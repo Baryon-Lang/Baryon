@@ -1,0 +1,87 @@
+"""Regions of an image and the files that hold them (roadmap 4.7.35), after AstroPy's `regions`
+0.13: `Regions` reads and writes the region files of SAOImage DS9, each region one of
+Photutils-Baryon's apertures.
+
+```
+from regions import Regions
+
+regions = Regions.read("sources.reg")
+print(len(regions), len(regions.skipped))
+```
+"""
+
+from pathlib import Path
+
+from os import ErrorKind
+from regions_ds9_read import parsed
+from regions_ds9_write import ds9_text
+from regions_region import AnyAperture as AnyAperture
+from regions_region import Region as Region
+from regions_region import SkippedRegion as SkippedRegion
+
+
+class Regions(Struct):
+    """A list of regions, as a region file holds: `len(regions)`, `regions[0]` and `for region in
+    regions` go through them. `skipped` lists each shape of the file that no aperture can hold,
+    with the reason, so that nothing is lost unseen.
+
+    ```
+    from photutils.aperture import CircularAperture
+    from regions import Region, Regions
+
+    regions = Regions([Region(CircularAperture((30.0, 40.0), r=5.0), text="star 1")])
+    print(regions.serialize())
+    ```
+    """
+
+    regions: list[Region]  # the regions, in the file's order
+    skipped: list[SkippedRegion]  # what the file has that no aperture can hold
+
+    def __init__(
+        self, regions: Owned[list[Region]] = [], *, skipped: Owned[list[SkippedRegion]] = [],
+    ):
+        """The regions `regions`, and those a file had that are not among them, `skipped`."""
+        self.regions = regions
+        self.skipped = skipped
+
+    def parse(text: str) -> Raises[Regions, ValueError]:
+        """The regions that `text`, the contents of a DS9 region file, describes. Raises
+        `ValueError`, naming the line, for a line that is not DS9's. Gives an
+        `AstropyUserWarning` for each shape put in `skipped`."""
+        regions, skipped = parsed(text)
+        return Regions(regions, skipped=skipped)
+
+    def read(path: str) -> Raises[Regions, OSError | ValueError]:
+        """The regions of the DS9 region file at `path`, as `parse` reads them."""
+        return Regions.parse(Path(path).read_text())
+
+    def serialize(self, *, precision: int = 8) -> Raises[str, ValueError]:
+        """The regions as the text of a DS9 region file, with `precision` decimals, 0 to 12: of a
+        pixel, of a degree for a position on the sky, and of an arcsecond for a size there. An
+        aperture of many positions is a region at each. Raises `ValueError` for a position in a frame, or
+        a label, that DS9's files cannot hold, and for another `precision`."""
+        return ds9_text(self.regions, precision)
+
+    def write(
+        self, path: str, *, precision: int = 8, overwrite: bool = False,
+    ) -> Raises[None, OSError | ValueError]:
+        """Writes the regions to the DS9 region file `path`, as `serialize` has them. Raises
+        `OSError` when the file is there, unless `overwrite`."""
+        if not overwrite and Path(path).exists():
+            raise OSError(ErrorKind.FILE_EXISTS, i32(0), f"{path} already exists", "")
+        text = self.serialize(precision=precision)
+        with open(path, "w") as out:
+            out.write(text)
+
+    def append(self: InOut[Self], region: Owned[Region]) -> None:
+        """Adds `region` at the end."""
+        self.regions.append(region)
+
+    def __len__(self) -> int:
+        """How many regions there are."""
+        return len(self.regions)
+
+    def __getitem__(self, index: int) -> Borrow[Region]:
+        """The region at `index` itself, counted from the end when negative. Panics past the
+        ends, as a list does."""
+        return self.regions[index if index >= 0 else len(self.regions) + index]

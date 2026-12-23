@@ -159,7 +159,7 @@ impl<'db> Expander<'_, '_, 'db> {
 
     /// Ends the block being written by going to `then` when `condition` holds, else to
     /// `otherwise`, and continues writing `next`.
-    fn branch(
+    pub(super) fn branch(
         &mut self,
         condition: Operand<'db>,
         (then, otherwise): (mir::BlockId, mir::BlockId),

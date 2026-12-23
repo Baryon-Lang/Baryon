@@ -70,7 +70,7 @@ impl<'db> Function<'_, '_, 'db> {
         }
         let mut later = Vec::new();
         let mut position = 0;
-        while let Ok(field) = self.field(ty, position) {
+        while let Ok(field) = self.types.field(ty, position) {
             path.push(Hop::Field(ty, position));
             if !self.holds_link(field) && self.owns_memory(field) && self.quiet(field) {
                 steps.push(Step::Drop(path.clone(), field));
@@ -126,7 +126,7 @@ impl<'db> Function<'_, '_, 'db> {
             TypeKind::Optional(value) => self.holds_link(*value),
             TypeKind::Union(members) => members.iter().any(|&member| self.holds_link(member)),
             TypeKind::Tuple(_) | TypeKind::Struct(_) => (0..)
-                .map_while(|position| self.field(ty, position).ok())
+                .map_while(|position| self.types.field(ty, position).ok())
                 .any(|field| self.holds_link(field)),
             _ => false,
         }
@@ -155,7 +155,7 @@ impl<'db> Function<'_, '_, 'db> {
             TypeKind::Tuple(_) | TypeKind::Struct(_) => {
                 open.push(ty);
                 let quiet = (0..)
-                    .map_while(|position| self.field(ty, position).ok())
+                    .map_while(|position| self.types.field(ty, position).ok())
                     .all(|field| self.quiet_within(field, open));
                 open.pop();
                 quiet

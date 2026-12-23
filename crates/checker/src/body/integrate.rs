@@ -1,6 +1,7 @@
-//! `events=` of `integrate.solve_ivp`, chosen when compiling (decision 0065 point 2 and card 73).
+//! `events=` and `jac=` of `integrate.solve_ivp`, chosen when compiling (decision 0065 point 2
+//! and card 73).
 //!
-//! A call of `solve_ivp` without `events=` is not routed here: its overloads in `integrate`
+//! A call of `solve_ivp` with neither is not routed here: its overloads in `integrate`
 //! list the methods as literals, so the overload chooser sends a written method to its
 //! integrator, a variable to the overload that picks at run time, and reports an unknown literal
 //! (decision 0067, amendment of 2026-12-05).
@@ -10,6 +11,10 @@
 //! one entry for each event, or the one-event form when `terminal=` is written as `True` or
 //! `False` or `direction=` as a number. The events forms take the event function fourth, so
 //! the arguments after `y0` are passed by keyword with it.
+//!
+//! A call with `jac=`, a function as well, goes to the Jacobian form of an implicit method,
+//! `"Radau"` or `"BDF"`, which takes it fourth too (roadmap 3.19.11). The explicit methods use no
+//! Jacobian, where `SciPy` warns that it ignores one.
 
 use super::Body;
 use super::calls::Arguments;
@@ -19,7 +24,7 @@ use types::Type;
 
 /// The methods `solve_ivp` builds, in `SciPy`'s spelling: the library module each is checked
 /// in, and its function with a list of events and with one event.
-const METHODS: [(&str, &str, [&str; 2]); 2] = [
+const METHODS: [(&str, &str, [&str; 2]); 4] = [
     (
         "RK45",
         "integrate_ivp",
@@ -30,6 +35,22 @@ const METHODS: [(&str, &str, [&str; 2]); 2] = [
         "integrate_dop853",
         ["solve_ivp_dop853_events", "solve_ivp_dop853_event"],
     ),
+    (
+        "Radau",
+        "integrate_stiff",
+        ["solve_ivp_radau_events", "solve_ivp_radau_event"],
+    ),
+    (
+        "BDF",
+        "integrate_stiff",
+        ["solve_ivp_bdf_events", "solve_ivp_bdf_event"],
+    ),
+];
+
+/// The methods that use a Jacobian, and the function of `integrate_stiff` that takes one.
+const WITH_JACOBIAN: [(&str, &str); 2] = [
+    ("Radau", "solve_ivp_radau_jac"),
+    ("BDF", "solve_ivp_bdf_jac"),
 ];
 
 /// The functions that pick the method at run time, with a list of events and with one event,
@@ -57,6 +78,9 @@ impl<'db> Body<'db> {
     ) -> Result<(File, NodeId), Type<'db>> {
         if self.library_function("integrate", "solve_ivp") != Some((file, name)) {
             return Ok((file, name));
+        }
+        if let Some(jacobian) = self.keyword_value(arguments, "jac") {
+            return self.jacobian_form((file, name), arguments, jacobian);
         }
         let Some(form) = self.events_form(arguments)? else {
             return Ok((file, name));
@@ -89,6 +113,58 @@ impl<'db> Body<'db> {
         Ok(self
             .library_function(module, routed)
             .unwrap_or((file, name)))
+    }
+
+    /// The Jacobian form of `solve_ivp`, the function `whole`, that a call with `jac=`, given as
+    /// `jacobian`, asks for.
+    ///
+    /// # Errors
+    ///
+    /// The call's type, as [`Self::ode_method`] gives it, after reporting a method that uses no
+    /// Jacobian or is not written in the call, `events=` beside `jac=`, or a fourth positional
+    /// argument, which the form would take as the Jacobian.
+    fn jacobian_form(
+        &mut self,
+        whole: (File, NodeId),
+        arguments: &Arguments,
+        jacobian: NodeId,
+    ) -> Result<(File, NodeId), Type<'db>> {
+        let extra = arguments.positional.get(3).copied();
+        let written = self
+            .keyword_value(arguments, "method")
+            .or(extra)
+            .and_then(|method| super::files::literal(self.tree, self.text, method));
+        let form = WITH_JACOBIAN
+            .iter()
+            .find(|&&(method, _)| written.as_deref() == Some(method));
+        let events = self.keyword_value(arguments, "events");
+        let (place, message, label, note) = match (form, events, extra) {
+            (Some(&(_, function)), None, None) => {
+                return Ok(self
+                    .library_function("integrate_stiff", function)
+                    .unwrap_or(whole));
+            }
+            (Some(_), Some(events), _) => (
+                events,
+                "`solve_ivp` does not take `jac=` and `events=` together yet",
+                "with `jac=`",
+                "leave out `jac=`: the Jacobian then comes from finite differences",
+            ),
+            (Some(_), None, Some(extra)) => (
+                extra,
+                "with `jac=`, `solve_ivp` takes `method` and the arguments after it by keyword",
+                "passed by position",
+                "the Jacobian takes the fourth place",
+            ),
+            (None, ..) => (
+                jacobian,
+                "`jac=` is for the methods that use a Jacobian",
+                "not used by this method",
+                "write `method=\"Radau\"` or `method=\"BDF\"` in the call, or leave out `jac=`",
+            ),
+        };
+        self.untyped(arguments);
+        Err(self.lowerer.error(place, message, label, Some(note)))
     }
 
     /// Which events form of `solve_ivp` the call asks for: `None` without `events=`, 0 for the

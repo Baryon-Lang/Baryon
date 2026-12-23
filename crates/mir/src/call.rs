@@ -81,6 +81,17 @@ pub enum Builtin {
     /// expansion rewrites every call into loops, so no backend builds it. The call cannot fail
     /// except by an integer overflow, which panics.
     SumAlong,
+    /// `a.min()` of a whole-array expression (decision 0041, amended): one argument, the array,
+    /// an `Array` of floats or integers passed `Borrow`; the destination has the element type and
+    /// gets the smallest element. The bits are those of a scan of the array in row-major order
+    /// that keeps the first of several equal elements, which matters for `0.0` and `-0.0`, and
+    /// the last NaN if there is any. An empty array panics, through a
+    /// [`NotEmpty`](crate::Check::NotEmpty) check at the call. Lowering writes it only on a
+    /// temporary it has just assigned a whole-array expression to, and array expansion rewrites
+    /// every call into loops, so no backend builds it. The call cannot fail otherwise.
+    Min,
+    /// `a.max()` of a whole-array expression: as [`Min`](Self::Min), the largest element.
+    Max,
     /// `a.dot(b)` of two rank-1 `Array` or `Fixed` arrays of floats: two arguments, the arrays,
     /// each passed `Borrow`, of one element type and the same length, which lowering checks
     /// first; the destination has the element type. Each product is rounded to the element
@@ -364,6 +375,7 @@ impl Builtin {
     /// assert_eq!(mir::Builtin::Math(mir::MathFunction::Sqrt).name(), "math.sqrt");
     /// assert_eq!(mir::Builtin::Sum.name(), "sum");
     /// assert_eq!(mir::Builtin::SumAlong.name(), "sum along an axis");
+    /// assert_eq!(mir::Builtin::Max.name(), "max");
     /// assert_eq!(mir::Builtin::Dot.name(), "dot");
     /// assert_eq!(mir::Builtin::MatrixProduct.name(), "@ through BLAS");
     /// assert_eq!(mir::Builtin::PairwiseCombine.name(), "pairwise combine");
@@ -401,6 +413,8 @@ impl Builtin {
             Self::Math(function) => function.name(),
             Self::Sum => "sum",
             Self::SumAlong => "sum along an axis",
+            Self::Min => "min",
+            Self::Max => "max",
             Self::Dot => "dot",
             Self::MatrixProduct => "@ through BLAS",
             Self::PairwiseLeaves => "pairwise leaves",

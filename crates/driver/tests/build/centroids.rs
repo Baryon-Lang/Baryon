@@ -110,6 +110,16 @@ fn bad_centroids_raise_photutils_errors() -> io::Result<()> {
     )
 }
 
+/// `CentroidQuadratic` with a box of other rows than columns gives Photutils' centroids, errors
+/// and warnings.
+#[test]
+fn quadratic_boxes_match_photutils() -> io::Result<()> {
+    let program = include_str!("../fixtures/centroids/boxes.byn");
+    let shown = include_str!("../fixtures/centroids/boxes.txt");
+    let warned = include_str!("../fixtures/centroids/boxes_warnings.txt");
+    prints_and_warns("photutils-quadratic-boxes", program, shown, warned)
+}
+
 /// The centroids page's examples, read from the page itself, print what the page shows.
 #[test]
 fn the_reference_s_centroids_examples_run() -> io::Result<()> {

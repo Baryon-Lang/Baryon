@@ -274,7 +274,11 @@ impl<'db> Builder<'db> {
                 Some((Place::from(local), self.local_type(local)))
             }
             SyntaxKind::Attribute | SyntaxKind::Subscript => {
-                Some((self.place(target)?, self.ty(target)))
+                let place = match self.state_target(target) {
+                    Some(element) => element,
+                    None => self.place(target)?,
+                };
+                Some((place, self.ty(target)))
             }
             _ => {
                 self.unsupported(target, "assignments to this target");

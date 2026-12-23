@@ -1,0 +1,133 @@
+SkyCircularAperture fk5 2.024864300e+02 4.720844900e+01 3.964000700e+00
+  include 1 text Star; A
+  tags ['foo', 'foo bar']
+  settings color=pink, dash=0, dashlist=8 3, delete=1, edit=1, fixed=0, font=times 10 normal roman, highlite=1, move=1, select=1, source=1, width=3
+SkyEllipticalAperture fk5 2.024824700e+02 4.720470400e+01 7.928001400e+00 3.964000700e+00
+  turned -9.991240642e-01 4.184619921e-02
+  include 0 text Galaxy
+  tags []
+  settings color=#0ff, dash=0, dashlist=8 3, delete=1, edit=1, fixed=0, font=helvetica 10 normal roman, highlite=1, move=1, select=1, source=1, width=1
+SkyRectangularAperture fk5 2.024772100e+02 4.720126900e+01 1.585600300e+01 7.928001400e+00
+  turned -7.384752190e-01 6.742806174e-01
+  include 1 text it is "here" now
+  tags []
+  settings color=green, dash=0, dashlist=8 3, delete=1, edit=1, fixed=0, font=helvetica 10 normal roman, highlite=1, move=1, select=1, source=1, width=4
+SkyPolygonAperture fk5 2.024724800e+02 4.719913400e+01 2.024681500e+02 4.719925700e+01 2.024679700e+02 4.719632000e+01 2.024723000e+02 4.719619700e+01
+  include 1 text 
+  tags []
+  settings color=green, dash=0, dashlist=8 3, delete=1, edit=0, fixed=0, font=helvetica 10 normal roman, highlite=1, move=1, rotate=0, select=1, source=1, width=1
+SkyCircularAnnulus fk5 2.024925700e+02 4.720391000e+01 1.982000300e+00 3.964000700e+00
+  include 1 text Two rings
+  tags []
+  settings color=magenta, dash=0, dashlist=8 3, delete=1, edit=1, fixed=0, font=helvetica 10 normal roman, highlite=1, move=1, select=1, source=1, width=1
+SkyCircularAnnulus fk5 2.024925700e+02 4.720391000e+01 3.964000700e+00 5.946001000e+00
+  include 1 text Two rings
+  tags []
+  settings color=magenta, dash=0, dashlist=8 3, delete=1, edit=1, fixed=0, font=helvetica 10 normal roman, highlite=1, move=1, select=1, source=1, width=1
+SkyEllipticalAnnulus fk5 2.024877200e+02 4.720058000e+01 2.973000500e+00 1.486500300e+00 5.946001000e+00 2.973000500e+00
+  turned -9.766786084e-01 2.147065344e-01
+  include 1 text 
+  tags []
+  settings color=red, dash=0, dashlist=8 3, delete=1, edit=1, fixed=0, font=helvetica 10 normal roman, highlite=1, move=1, select=1, source=1, width=1
+SkyRectangularAnnulus fk5 2.024825800e+02 4.719729800e+01 4.000000000e+00 2.000000000e+00 8.000000000e+00 4.000000000e+00
+  turned -2.164396139e-01 9.762960071e-01
+  include 1 text Two box rings
+  tags []
+  settings color=green, dash=0, dashlist=8 3, delete=1, edit=1, fixed=0, font=helvetica 10 normal roman, highlite=1, move=1, select=1, source=1, width=1
+SkyRectangularAnnulus fk5 2.024825800e+02 4.719729800e+01 8.000000000e+00 4.000000000e+00 1.200000000e+01 6.000000000e+00
+  turned -2.164396139e-01 9.762960071e-01
+  include 1 text Two box rings
+  tags []
+  settings color=green, dash=0, dashlist=8 3, delete=1, edit=1, fixed=0, font=helvetica 10 normal roman, highlite=1, move=1, select=1, source=1, width=1
+SkyCircularAnnulus fk5 2.024925700e+02 4.720391000e+01 3.000000000e+00 6.000000000e+00
+  include 1 text A ring from 0
+  tags []
+  settings color=green, dash=0, dashlist=8 3, delete=1, edit=1, fixed=0, font=helvetica 10 normal roman, highlite=1, move=1, select=1, source=1, width=1
+SkyCircularAperture fk5 1.885557102e+02 1.203140560e+01 6.000000000e+01
+  include 1 text hello; world
+  tags []
+  settings color=red, dash=0, dashlist=8 3, delete=1, edit=1, fixed=0, font=helvetica 10 normal roman, highlite=1, move=1, select=1, source=1, width=1
+SkyCircularAperture galactic 2.405733333e-01 1.255722222e-02 3.040000000e+01
+  include 1 text 
+  tags []
+  settings color=green, dash=0, dashlist=8 3, delete=1, edit=1, fixed=0, font=helvetica 10 normal roman, highlite=1, move=1, source=1, width=2
+SkyCircularAperture galactic 1.885557102e+02 1.203140560e+01 1.620000000e+01
+  include 1 text both a " and : in it
+  tags []
+  settings color=green, dash=0, dashlist=8 3, delete=1, edit=1, fixed=0, font=helvetica 10 normal roman, highlite=1, move=1, select=1, source=1, textangle=30, width=1
+SkyEllipticalAperture fk4 2.024864292e+02 4.720878333e+01 1.200000000e+01 6.000000000e+00
+  turned -1.736481777e-01 9.848077530e-01
+  include 1 text 
+  tags []
+  settings color=green, dash=0, dashlist=8 3, delete=1, edit=1, fixed=0, font=helvetica 10 normal roman, highlite=1, move=1, select=1, source=1, width=1
+SkyCircularAperture fk4 2.005352283e+02 4.583662361e+01 2.062648062e+01
+  include 1 text 
+  tags []
+  settings color=green, dash=0, dashlist=8 3, delete=1, edit=1, fixed=0, font=helvetica 10 normal roman, highlite=1, move=1, select=1, source=1, width=1
+SkyCircularAperture icrs 2.012500000e+01 2.051944444e+00 7.200000000e+03
+  include 1 text 
+  tags []
+  settings color=green, dash=0, dashlist=8 3, delete=1, edit=1, fixed=0, font=helvetica 10 normal roman, highlite=1, move=1, select=1, source=1, width=1
+SkyRectangularAperture icrs 1.015000000e+02 -2.025000000e+01 3.600000000e+01 1.800000000e+01
+  turned -8.660254038e-01 -5.000000000e-01
+  include 1 text text='a;b'
+  tags []
+  settings color=green, dash=0, dashlist=8 3, delete=1, edit=1, fixed=0, font=helvetica 10 normal roman, highlite=1, move=1, select=1, source=1, width=1
+SkyCircularAnnulus barycentricmeanecliptic 1.050000000e+01 -5.250000000e+00 3.000000000e+00 9.000000000e+00
+  include 1 text 
+  tags []
+  settings color=green, dash=0, dashlist=8 3, delete=1, edit=1, fixed=0, font=helvetica 10 normal roman, highlite=1, move=1, select=1, source=1, width=1
+SkyPolygonAperture barycentricmeanecliptic 1.000000000e+01 2.000000000e+01 1.001000000e+01 2.000000000e+01 1.001000000e+01 2.002000000e+01
+  include 1 text 
+  tags []
+  settings color=green, dash=1, dashlist=8 3, delete=1, edit=1, fixed=0, font=helvetica 10 normal roman, highlite=1, move=1, select=1, source=1, width=1
+CircularAperture 9.900000000e+01 1.495000000e+02 2.000000000e+01
+  include 1 text in a composite
+  tags []
+  settings color=blue, dash=0, dashlist=8 3, delete=1, edit=1, fixed=0, font=helvetica 10 normal roman, highlite=1, move=1, select=1, source=1, width=1
+RectangularAperture 2.092500000e+02 2.290000000e+02 4.000000000e+01 2.000000000e+01
+  turned 5.000000000e-01 8.660254038e-01
+  include 0 text 
+  tags []
+  settings color=blue, dash=0, dashlist=8 3, delete=1, edit=1, fixed=0, font=helvetica 10 normal roman, highlite=1, move=1, select=1, source=1, width=9
+CircularAnnulus 1.990000000e+02 2.090000000e+02 5.000000000e+00 1.000000000e+01
+  include 1 text 
+  tags []
+  settings color=blue, dash=0, dashlist=8 3, delete=1, edit=1, fixed=0, font=helvetica 10 normal roman, highlite=1, move=1, select=1, source=1, width=1
+CircularAnnulus 1.990000000e+02 2.090000000e+02 1.000000000e+01 1.500000000e+01
+  include 1 text 
+  tags []
+  settings color=blue, dash=0, dashlist=8 3, delete=1, edit=1, fixed=0, font=helvetica 10 normal roman, highlite=1, move=1, select=1, source=1, width=1
+CircularAperture 2.990000000e+02 3.090000000e+02 1.200000000e+01
+  include 1 text 
+  tags []
+  settings color=yellow, dash=0, dashlist=8 3, delete=1, edit=1, fixed=0, font=helvetica 10 normal roman, highlite=1, move=1, select=1, source=1, width=1
+EllipticalAperture 1.190000000e+02 1.290000000e+02 2.000000000e+01 1.000000000e+01
+  turned 5.000000000e-01 8.660254038e-01
+  include 1 text 
+  tags ['one', 'two words']
+  settings color=green, dash=0, dashlist=8 3, delete=1, edit=1, fixed=0, font=helvetica 10 normal roman, highlite=1, move=1, select=1, source=1, width=1
+EllipticalAnnulus 1.190000000e+02 1.290000000e+02 5.000000000e+00 3.000000000e+00 1.000000000e+01 6.000000000e+00
+  turned 2.588190451e-01 9.659258263e-01
+  include 1 text 
+  tags []
+  settings color=green, dash=0, dashlist=8 3, delete=1, edit=1, fixed=0, font=helvetica 10 normal roman, highlite=1, move=1, select=1, source=1, width=1
+EllipticalAnnulus 1.190000000e+02 1.290000000e+02 1.000000000e+01 6.000000000e+00 2.000000000e+01 1.200000000e+01
+  turned 2.588190451e-01 9.659258263e-01
+  include 1 text 
+  tags []
+  settings color=green, dash=0, dashlist=8 3, delete=1, edit=1, fixed=0, font=helvetica 10 normal roman, highlite=1, move=1, select=1, source=1, width=1
+RectangularAperture 1.490000000e+02 1.590000000e+02 1.200000000e+01 8.000000000e+00
+  turned 0.000000000e+00 1.000000000e+00
+  include 1 text 
+  tags []
+  settings color=green, dash=0, dashlist=8 3, delete=1, edit=1, fixed=0, font=helvetica 10 normal roman, highlite=1, move=1, select=1, source=1, width=1
+RectangularAnnulus 1.490000000e+02 1.590000000e+02 1.000000000e+01 4.000000000e+00 2.000000000e+01 8.000000000e+00
+  turned -3.420201433e-01 -9.396926208e-01
+  include 1 text 
+  tags []
+  settings color=green, dash=0, dashlist=8 3, delete=1, edit=1, fixed=0, font=helvetica 10 normal roman, highlite=1, move=1, select=1, source=1, width=1
+PolygonAperture 9.000000000e+00 9.000000000e+00 3.900000000e+01 1.100000000e+01 3.400000000e+01 4.300000000e+01 1.100000000e+01 2.900000000e+01
+  include 1 text 
+  tags []
+  settings color=green, dash=0, dashlist=8 3, delete=1, edit=1, fixed=0, font=helvetica 10 normal roman, highlite=1, move=1, select=1, source=1, width=1

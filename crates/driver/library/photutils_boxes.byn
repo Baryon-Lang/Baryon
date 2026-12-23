@@ -14,6 +14,7 @@ from byplot import Axes
 from photutils_masks import ApertureMask, BoundingBox, aperture_masks, bounding_boxes
 from photutils_masks import overlap_areas
 from photutils_photometry import Shape, rectangle_shape
+from photutils_places import chosen_places
 from photutils_placing import PixelAperture
 from photutils_plot import plot_shapes
 from photutils_polyaperture import PolygonAperture
@@ -89,6 +90,38 @@ class RectangularAperture(Struct, PixelAperture):
         self.w = positive_size(w, "w")
         self.h = positive_size(h, "h")
         self.theta = finite_theta(theta.value)
+
+    def __init__(self, other: RectangularAperture, at: Array[int, 1]):
+        """The rectangles of `other` at the places `at`. Internal: indexing makes one."""
+        self.positions = other.positions[at]
+        self.w = other.w
+        self.h = other.h
+        self.theta = other.theta
+
+    def __len__(self) -> int:
+        """How many rectangles there are."""
+        return self.positions.shape[0]
+
+    def __getitem__(self, index: int) -> RectangularAperture:
+        """The one of the rectangles at `index`, counted from the end when negative. Panics past the
+        ends, as an array does."""
+        return RectangularAperture(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: slice) -> RectangularAperture:
+        """The rectangles in the slice `index`."""
+        return RectangularAperture(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: list[int]) -> RectangularAperture:
+        """The rectangles at the places `index`, in that order."""
+        return RectangularAperture(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: Array[int, 1]) -> RectangularAperture:
+        """The rectangles at the places `index`, as an array's `argsort` gives them."""
+        return RectangularAperture(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: Array[bool, 1]) -> RectangularAperture:
+        """The rectangles where the mask `index`, one value each, holds True."""
+        return RectangularAperture(self, chosen_places(len(self), index))
 
     @property
     def area(self) -> f64:
@@ -232,6 +265,40 @@ class RectangularAnnulus(Struct, PixelAperture):
         self.h_out = positive_size(h_out, "h_out")
         self.h_in = inner_size(w_in * h_out / w_out, h_in, h_out, "h_in", "h_out")
         self.theta = finite_theta(theta.value)
+
+    def __init__(self, other: RectangularAnnulus, at: Array[int, 1]):
+        """The rings of `other` at the places `at`. Internal: indexing makes one."""
+        self.positions = other.positions[at]
+        self.w_in = other.w_in
+        self.w_out = other.w_out
+        self.h_in = other.h_in
+        self.h_out = other.h_out
+        self.theta = other.theta
+
+    def __len__(self) -> int:
+        """How many rings there are."""
+        return self.positions.shape[0]
+
+    def __getitem__(self, index: int) -> RectangularAnnulus:
+        """The one of the rings at `index`, counted from the end when negative. Panics past the
+        ends, as an array does."""
+        return RectangularAnnulus(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: slice) -> RectangularAnnulus:
+        """The rings in the slice `index`."""
+        return RectangularAnnulus(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: list[int]) -> RectangularAnnulus:
+        """The rings at the places `index`, in that order."""
+        return RectangularAnnulus(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: Array[int, 1]) -> RectangularAnnulus:
+        """The rings at the places `index`, as an array's `argsort` gives them."""
+        return RectangularAnnulus(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: Array[bool, 1]) -> RectangularAnnulus:
+        """The rings where the mask `index`, one value each, holds True."""
+        return RectangularAnnulus(self, chosen_places(len(self), index))
 
     @property
     def area(self) -> f64:

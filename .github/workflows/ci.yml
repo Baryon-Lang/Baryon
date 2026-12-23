@@ -5,12 +5,16 @@ name: CI
 # then, and on every push to main, it runs on macOS too. A change that touches only Markdown runs
 # the conflict, roadmap and link checks and skips the build. The benchmark kernels have their own
 # workflow, kernels.yml, which runs only when they change.
+#
+# A draft runs nothing until it is marked ready for review or gets the label (roadmap 0.9.4). A
+# job that was skipped is not a pass: a merge needs every job to say `success` on the last commit,
+# and GitHub refuses to merge a draft.
 
 on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, synchronize, reopened, labeled]
+    types: [opened, synchronize, reopened, labeled, ready_for_review]
 
 permissions:
   contents: read
@@ -18,11 +22,15 @@ permissions:
 concurrency:
   # One group per pull request, so a new push cancels the run of the commit before it, macOS
   # included. Adding the label replaces the Linux-only run with one on both systems, so no commit
-  # is left with a cancelled check. Any other label runs nothing and gets a group of its own, so it
-  # cancels nothing. A pull request opened with the label gets macOS from the label's own run.
+  # is left with a cancelled check. Any other label runs nothing, and nor does marking a draft
+  # ready that has the label, since the label's run already tests its commit on both systems; each
+  # gets a group of its own, so it cancels nothing. A pull request opened with the label gets macOS
+  # from the label's own run.
   group: >-
     ci-${{ github.event.pull_request.number || github.ref }}${{
-      github.event.action == 'labeled' && github.event.label.name != 'ready-to-merge'
+      (github.event.action == 'labeled' && github.event.label.name != 'ready-to-merge'
+       || github.event.action == 'ready_for_review'
+          && contains(github.event.pull_request.labels.*.name, 'ready-to-merge'))
       && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
@@ -34,8 +42,16 @@ jobs:
     name: >-
       cargo xtask ci (${{ matrix.os }}${{
         matrix.shard && format(', part {0}', matrix.shard) || '' }})
-    # Any other label changes nothing, so it runs nothing.
-    if: github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge'
+    # In turn: the label runs everything, and any other label nothing; marking a draft ready runs
+    # Linux, unless the label already ran both systems; anything else runs unless it is on a draft
+    # without the label. A push to main has no action and no pull request, so it always runs.
+    if: >-
+      github.event.action == 'labeled' && github.event.label.name == 'ready-to-merge'
+      || github.event.action == 'ready_for_review'
+         && !contains(github.event.pull_request.labels.*.name, 'ready-to-merge')
+      || github.event.action != 'labeled' && github.event.action != 'ready_for_review'
+         && (!github.event.pull_request.draft
+             || contains(github.event.pull_request.labels.*.name, 'ready-to-merge'))
     # A run of the slowest part takes about 30 minutes, and twice that on a slow runner. A hung
     # runner fails here instead of holding the pull request for GitHub's six-hour limit.
     timeout-minutes: 330

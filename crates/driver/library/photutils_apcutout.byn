@@ -71,14 +71,13 @@ def covered(
     )
 
 
-def pictures_at(pictures: Pictures, at: Array[int, 1]) -> Raises[Pictures, ValueError]:
-    """`pictures` for the apertures at the places `at` alone. Raises as `_same_clip`.
-    Cost: a copy of the images."""
+def pictures_at(pictures: Pictures, at: Array[int, 1]) -> Pictures:
+    """`pictures` for the apertures at the places `at` alone. Cost: a copy of the images."""
     return Pictures(
         data=pictures.data.copy(), error=_same_image(pictures.error),
         mask=_same_mask(pictures.mask), segmentation=_same_labels(pictures.segmentation),
         origin=pictures.origin, shape=_same_shape(pictures.shape),
-        clip=_same_clip(pictures.clip),
+        clip=_clip_copy(pictures.clip),
         how=Method(pictures.how.use_exact, pictures.how.subpixels), masking=pictures.masking,
         labels=pictures.labels[at], backgrounds=pictures.backgrounds[at],
     )
@@ -104,6 +103,11 @@ def _same_shape(shape: Shape) -> Shape:
     return Shape(
         shape.code, shape.params.copy(), shape.ext_x, shape.ext_y, shape.off_x, shape.off_y,
     )
+
+
+def _clip_copy(clip: SigmaClip | None) -> SigmaClip | None:
+    """A copy of a `clip` already checked, or `None` without a clipper."""
+    return None if clip is None else SigmaClip(clip)
 
 
 def _same_clip(clip: SigmaClip | None) -> Raises[SigmaClip | None, ValueError]:
