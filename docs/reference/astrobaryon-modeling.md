@@ -202,7 +202,7 @@ It prints what AstroPy 8.0.3 prints, to the last digit:
   not compile. Its parameter holds the number of kelvins, `sun.temperature.value`, with a lower
   bound of 0, as does `scale`. `BlackBody` raises `ValueError` with AstroPy's message for a
   temperature below zero; `BlackBodyNu(...)` and `BlackBodyLambda(...)` build without the
-  check and stop the program with the same message when called.
+  check and stop the program with the same message when called. A NaN temperature gives NaN.
 - A frequency or wavelength that is negative or not finite gives an `AstropyUserWarning`, as in
   AstroPy, and a frequency of 0 does too.
 - A black body is called on a frequency, a wavelength or a photon energy, one quantity or an
