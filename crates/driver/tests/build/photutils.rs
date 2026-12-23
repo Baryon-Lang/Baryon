@@ -8,6 +8,7 @@
 //! transition guide's coverage list, `docs/reference/photutils-coverage.md`, against the 197
 //! public names it recorded.
 
+use super::examples::prints;
 use super::{baryon_build, package, stderr};
 use std::collections::BTreeSet;
 use std::fs;
@@ -131,6 +132,51 @@ fn aperture_photometry_flags_match_photutils() -> io::Result<()> {
          done\n"
     );
     Ok(())
+}
+
+/// `AperturePhotometry` with a list of apertures, of one shape or of several, gives Photutils'
+/// fluxes, errors, areas and flags for 48 recorded calls, segmentation masking included, and the
+/// bits each aperture gives alone; its table, its decoded flags and Photutils' messages for an
+/// empty list and for positions that differ.
+#[test]
+fn several_apertures_match_photutils() -> io::Result<()> {
+    let program = include_str!("../fixtures/photutils/several.byn");
+    let output = printed("photutils-several", program, &["several.txt"])?;
+    let expected = "  \
+         \x20id  x_center  y_center        flux  flux_err       area  flags\n\
+         0   1      20.0      15.0  323.882715       NaN  27.274334     16\n\
+         1   2      52.0      20.0  208.477647       NaN  17.115277     18\n\
+         {1: [['non_finite_data', 'all_masked'], ['non_finite_data']], \
+         2: [[], ['partial_overlap', 'non_finite_data']]}\n\
+         apertures must not be empty\n\
+         Input apertures must all have identical positions\n\
+         Input apertures must all have identical positions\n\
+         done\n";
+    assert_eq!(output, expected);
+    Ok(())
+}
+
+/// The aperture page's two programs that measure several apertures run and print what the page
+/// shows, which is what Photutils prints for the same image.
+#[test]
+fn the_aperture_page_s_several_apertures_examples_run() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/photutils-aperture.md");
+    let section = page
+        .split("### Several apertures at once\n")
+        .nth(1)
+        .unwrap_or_default();
+    let blocks = |kind: &str| -> Vec<String> {
+        section
+            .split(kind)
+            .skip(1)
+            .take(2)
+            .map(|block| block[..block.find("```").unwrap_or_default()].to_owned())
+            .collect()
+    };
+    let programs = blocks("```python\n");
+    let shown = blocks("```text\n");
+    prints("photutils-circles-page", &programs[0], &shown[0])?;
+    prints("photutils-shapes-page", &programs[1], &shown[1])
 }
 
 /// `ApertureStats` gives Photutils' 66 statistics, bounding box and flags for each of the five

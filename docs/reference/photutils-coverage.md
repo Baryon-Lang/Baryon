@@ -38,7 +38,7 @@ Baryon and in what order the rows are built.
 | `Aperture` | Not provided | An abstract base class: Baryon has no class inheritance, so each aperture is its own struct with the same properties and methods |
 | `ApertureAttribute` | Not provided | A descriptor that checks an attribute when it is set: each aperture checks its arguments in `__init__`, with Photutils' messages |
 | `ApertureMask` | Mapped | [`ApertureMask`](photutils-aperture.md#masks-and-bounding-boxes) |
-| `AperturePhotometry` | Mapped | [`AperturePhotometry`](photutils-aperture.md) |
+| `AperturePhotometry` | Mapped | [`AperturePhotometry`](photutils-aperture.md); a list of apertures in one call; `to_table` for one aperture |
 | `ApertureStats` | Mapped | [`ApertureStats`](photutils-aperture-stats.md) |
 | `BoundingBox` | Mapped | [`BoundingBox`](photutils-aperture.md#masks-and-bounding-boxes) |
 | `CircularAnnulus` | Mapped | [`CircularAnnulus`](photutils-aperture.md) |
@@ -47,7 +47,7 @@ Baryon and in what order the rows are built.
 | `EllipticalAnnulus` | Mapped | [`EllipticalAnnulus`](photutils-aperture.md) |
 | `EllipticalAperture` | Mapped | [`EllipticalAperture`](photutils-aperture.md) |
 | `EllipticalMaskMixin` | Not provided | A mixin giving `to_mask`: each elliptical aperture has its own `to_mask` |
-| `PixelAperture` | Not provided | An abstract base class, as for `Aperture` |
+| `PixelAperture` | Mapped | A trait the seven pixel apertures have, for [functions that take any](photutils-aperture.md#several-apertures-at-once) |
 | `PixelPositions` | Not provided | A descriptor that checks positions: each aperture checks them in `__init__`, with Photutils' messages |
 | `PolygonAperture` | Mapped | [`PolygonAperture`](photutils-aperture.md) |
 | `PositiveScalar` | Not provided | A descriptor that checks a size: each aperture checks its sizes in `__init__`, with Photutils' messages |
@@ -57,16 +57,16 @@ Baryon and in what order the rows are built.
 | `RectangularMaskMixin` | Not provided | A mixin giving `to_mask`: each rectangular aperture has its own `to_mask` |
 | `ScalarAngle` | Not provided | A descriptor that checks `theta`: an angle is a number of radians, taken as given |
 | `ScalarAngleOrValue` | Not provided | A descriptor that checks `theta`, as for `ScalarAngle` |
-| `SkyAperture` | Not provided | An abstract base class, as for `Aperture` |
+| `SkyAperture` | Mapped | A trait the seven sky apertures have, as `PixelAperture` |
 | `SkyCircularAnnulus` | Mapped | [`SkyCircularAnnulus`](photutils-sky-apertures.md) |
 | `SkyCircularAperture` | Mapped | [`SkyCircularAperture`](photutils-sky-apertures.md) |
 | `SkyCoordPositions` | Not provided | A descriptor that checks positions: a sky aperture takes one `SkyCoord`, of one position or many, or a list of them |
 | `SkyEllipticalAnnulus` | Mapped | [`SkyEllipticalAnnulus`](photutils-sky-apertures.md) |
 | `SkyEllipticalAperture` | Mapped | [`SkyEllipticalAperture`](photutils-sky-apertures.md) |
-| `SkyPolygonAperture` | Mapped | [Sky apertures](photutils-sky-apertures.md); offsets in arcseconds, `vertices()` a method; `from_vertices`, `from_regular_polygon` and the regular-polygon properties wait for class methods |
+| `SkyPolygonAperture` | Mapped | [Sky apertures](photutils-sky-apertures.md); offsets in arcseconds, `vertices()` a method; `from_vertices`, `from_regular_polygon` and the regular-polygon properties are 4.7.29 |
 | `SkyRectangularAnnulus` | Mapped | [`SkyRectangularAnnulus`](photutils-sky-apertures.md) |
 | `SkyRectangularAperture` | Mapped | [`SkyRectangularAperture`](photutils-sky-apertures.md) |
-| `aperture_photometry` | Mapped | [`aperture_photometry`](photutils-aperture.md), every shape but the polygon so far, which is 4.7.4 |
+| `aperture_photometry` | Mapped | [`aperture_photometry`](photutils-aperture.md); one aperture a call, [`AperturePhotometry`](photutils-aperture.md#several-apertures-at-once) for several |
 | `aperture_to_region` | Not provided | Hands shapes to the `regions` package, which has no Baryon counterpart |
 | `decode_aperture_flags` | Mapped | [`decode_aperture_flags`](photutils-aperture.md) |
 | `region_to_aperture` | Not provided | Hands shapes to the `regions` package, which has no Baryon counterpart |

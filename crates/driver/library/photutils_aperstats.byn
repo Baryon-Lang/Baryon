@@ -8,7 +8,7 @@ the data's units, areas in square pixels, moments in data units times pixels to 
 
 The statistics are properties of `ApertureResults`, in `photutils_aperstats_results.byn`, which
 `ApertureStats` embeds, so each is read on `ApertureStats` itself (roadmap 1.7.37, card 202);
-this file holds the constructors, one per aperture shape.
+this file holds the constructors, one for pixel apertures and one for sky apertures.
 
 Internal to the standard library: `photutils.aperture` re-exports `ApertureStats`. Photutils is
 copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
@@ -18,13 +18,10 @@ is in `THIRD-PARTY-NOTICES.md`.
 from astrobaryon_wcs_wcs import WCS
 
 from astrobaryon_stats_clip import SigmaClip
+from photutils_anyaperture import placed
 from photutils_aperstats_results import ApertureResults, results
 from photutils_apshape import measure
-from photutils_boxes import PolygonAperture, RectangularAnnulus, RectangularAperture
-from photutils_shapes import (
-    CircularAnnulus, CircularAperture, EllipticalAnnulus, EllipticalAperture,
-)
-from photutils_skyplaced import SkyAperture, placed
+from photutils_placing import PixelAperture, SkyAperture
 
 
 class ApertureStats(Struct):
@@ -47,8 +44,8 @@ class ApertureStats(Struct):
 
     results: Embed[ApertureResults]  # what was measured, its properties read on the struct itself
 
-    def __init__(
-        self, data: Array[f64, 2], aperture: CircularAperture,
+    def __init__[A: PixelAperture](
+        self, data: Array[f64, 2], aperture: A,
         error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
         sigma_clip: SigmaClip | None = None,
         sum_method: str = "exact", subpixels: int = 5, ddof: int = 0,
@@ -64,99 +61,16 @@ class ApertureStats(Struct):
         `data`'s, an unknown `sum_method`, `subpixels` below 1 with `"subpixel"`, a negative
         `ddof`, or a `local_bkg` of another length or not finite.
         Cost: each aperture's bounding box four times and one sort of its values."""
+        found = placed(aperture, None)
         measured = measure(
-            data, aperture.positions, aperture._shape(), error, mask, sigma_clip, sum_method,
+            data, found.positions, found.shape, error, mask, sigma_clip, sum_method,
             subpixels, ddof, local_bkg,
         )
-        self.results = results(measured, aperture.positions, sum_method, subpixels, ddof, wcs)
+        self.results = results(measured, found.positions, sum_method, subpixels, ddof, wcs)
 
-    def __init__(
-        self, data: Array[f64, 2], aperture: CircularAnnulus,
-        error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
-        sigma_clip: SigmaClip | None = None,
-        sum_method: str = "exact", subpixels: int = 5, ddof: int = 0,
-        local_bkg: Array[f64, 1] | None = None, wcs: WCS | None = None,
-    ) -> Raises[None, ValueError]:
-        """Measures `data` inside circular rings, otherwise as for circles."""
-        measured = measure(
-            data, aperture.positions, aperture._shape(), error, mask, sigma_clip, sum_method,
-            subpixels, ddof, local_bkg,
-        )
-        self.results = results(measured, aperture.positions, sum_method, subpixels, ddof, wcs)
-
-    def __init__(
-        self, data: Array[f64, 2], aperture: EllipticalAperture,
-        error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
-        sigma_clip: SigmaClip | None = None,
-        sum_method: str = "exact", subpixels: int = 5, ddof: int = 0,
-        local_bkg: Array[f64, 1] | None = None, wcs: WCS | None = None,
-    ) -> Raises[None, ValueError]:
-        """Measures `data` inside ellipses, otherwise as for circles."""
-        measured = measure(
-            data, aperture.positions, aperture._shape(), error, mask, sigma_clip, sum_method,
-            subpixels, ddof, local_bkg,
-        )
-        self.results = results(measured, aperture.positions, sum_method, subpixels, ddof, wcs)
-
-    def __init__(
-        self, data: Array[f64, 2], aperture: EllipticalAnnulus,
-        error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
-        sigma_clip: SigmaClip | None = None,
-        sum_method: str = "exact", subpixels: int = 5, ddof: int = 0,
-        local_bkg: Array[f64, 1] | None = None, wcs: WCS | None = None,
-    ) -> Raises[None, ValueError]:
-        """Measures `data` inside elliptical rings, otherwise as for circles."""
-        measured = measure(
-            data, aperture.positions, aperture._shape(), error, mask, sigma_clip, sum_method,
-            subpixels, ddof, local_bkg,
-        )
-        self.results = results(measured, aperture.positions, sum_method, subpixels, ddof, wcs)
-
-    def __init__(
-        self, data: Array[f64, 2], aperture: RectangularAperture,
-        error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
-        sigma_clip: SigmaClip | None = None,
-        sum_method: str = "exact", subpixels: int = 5, ddof: int = 0,
-        local_bkg: Array[f64, 1] | None = None, wcs: WCS | None = None,
-    ) -> Raises[None, ValueError]:
-        """Measures `data` inside rectangles, otherwise as for circles."""
-        measured = measure(
-            data, aperture.positions, aperture._shape(), error, mask, sigma_clip, sum_method,
-            subpixels, ddof, local_bkg,
-        )
-        self.results = results(measured, aperture.positions, sum_method, subpixels, ddof, wcs)
-
-    def __init__(
-        self, data: Array[f64, 2], aperture: RectangularAnnulus,
-        error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
-        sigma_clip: SigmaClip | None = None,
-        sum_method: str = "exact", subpixels: int = 5, ddof: int = 0,
-        local_bkg: Array[f64, 1] | None = None, wcs: WCS | None = None,
-    ) -> Raises[None, ValueError]:
-        """Measures `data` inside rectangular rings, otherwise as for circles."""
-        measured = measure(
-            data, aperture.positions, aperture._shape(), error, mask, sigma_clip, sum_method,
-            subpixels, ddof, local_bkg,
-        )
-        self.results = results(measured, aperture.positions, sum_method, subpixels, ddof, wcs)
-
-    def __init__(
-        self, data: Array[f64, 2], aperture: PolygonAperture,
-        error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
-        sigma_clip: SigmaClip | None = None,
-        sum_method: str = "exact", subpixels: int = 5, ddof: int = 0,
-        local_bkg: Array[f64, 1] | None = None, wcs: WCS | None = None,
-    ) -> Raises[None, ValueError]:
-        """Measures `data` inside polygons, otherwise as for circles."""
-        measured = measure(
-            data, aperture.positions, aperture._shape(), error, mask, sigma_clip, sum_method,
-            subpixels, ddof, local_bkg,
-        )
-        self.results = results(measured, aperture.positions, sum_method, subpixels, ddof, wcs)
-
-    def __init__(
+    def __init__[A: SkyAperture](
         self, data: Array[f64, 2],
-        aperture: SkyAperture,
+        aperture: A,
         error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
         sigma_clip: SigmaClip | None = None,
         sum_method: str = "exact", subpixels: int = 5, ddof: int = 0,
@@ -165,7 +79,7 @@ class ApertureStats(Struct):
         """Measures `data` inside sky apertures carried to pixels through `wcs` by their
         `to_pixel`, otherwise as for their pixel shapes. `wcs` is needed, where Photutils
         raises `ValueError` without one."""
-        found = placed(aperture, wcs)
+        found = aperture._placed(wcs)
         measured = measure(
             data, found.positions, found.shape, error, mask, sigma_clip, sum_method,
             subpixels, ddof, local_bkg,

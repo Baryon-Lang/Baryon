@@ -119,7 +119,7 @@ pixels and for the pixels of the sums, `no_overlap` only when both have it, and 
 | `stats.data_cutout`, `data_sum_cutout`, `error_sum_cutout` | Not yet built | No masked arrays yet |
 | `stats.inertia_tensor` | `stats.moments_central` | Deprecated in Photutils 3.1, so not ported |
 | `ApertureStats(data, sky_aperture, wcs=w)`, `stats.sky_centroid`, `sky_centroid_icrs`, `sky_orientation` | The same, with an [`astrobaryon.wcs.WCS`](astrobaryon-wcs.md) | `wcs` is needed with a [sky aperture](photutils-sky-apertures.md), a compile error without it where Photutils raises `ValueError`; without `wcs` the sky properties are `None`, not arrays of `None`; centroids are lists of `SkyCoord`; `sky_orientation` is a number of degrees within 1e-6 degrees of Photutils' |
-| `segmentation_image=`, `labels=`, `mask_method=` | Not yet built | Segmentation masking comes with segmentation images, row 4.7.9 |
+| `segmentation_image=`, `labels=`, `mask_method=` | Not yet built | Row 4.7.25; `AperturePhotometry` has it |
 | `n_threads=` | Not yet built | One thread |
 | `stats.to_table()`, `properties`, `copy()`, `stats[0]`, `select_id`, `select_ids`, `ids`, `n_apertures`, `isscalar` | Not yet built | Read the properties; `id` and `n_positions` are there |
 | `decode_flags(return_bit_values=True)` | Not yet built | Test the bits with `&` |

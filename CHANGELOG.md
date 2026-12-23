@@ -163,6 +163,13 @@ Changes merged since 0.4.2. They become the notes of the next release.
 - Faster: an `Angle` read from text, 300,000 in 0.17 seconds where 0.4.1 took 0.55, and a `Time`
   read from text, 0.07 seconds where it took 0.10. Both read the text's bytes once instead of
   cutting it into pieces, with the same values and messages (roadmap 4.2.4.15).
+- Several apertures in one call: `AperturePhotometry(image, [circle, ring])` measures a list of
+  apertures at the same positions, a row per position and a column per aperture. Every aperture
+  takes its positions as a list, `CircularAperture([(30.0, 40.0), (50.0, 60.0)], r=3)`, and
+  `to_table` gives the results as a `DataFrame`. Aperture photometry uses every core: 100,000
+  circles take 0.12 s on 4 cores, where they took 0.33 s
+  ([Several apertures at once](docs/reference/photutils-aperture.md#several-apertures-at-once),
+  roadmap 4.7.24).
 - `SourceCatalog.select_label` and `select_labels` make a catalog of some of the sources, in any
   order, with nothing measured again
   ([Choosing sources](docs/reference/photutils-catalog.md#choosing-sources), roadmap 4.7.20).

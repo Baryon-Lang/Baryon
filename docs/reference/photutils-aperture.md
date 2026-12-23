@@ -38,6 +38,7 @@ named.
 | --- | --- |
 | `CircularAperture(positions, r)` | Circles of radius `r` pixels about each row `(x, y)` of `positions`, an `N` by 2 `Array[f64, 2]` |
 | `CircularAperture((x, y), r)` | One circle |
+| `CircularAperture([(x1, y1), (x2, y2)], r)` | Circles about a list of positions, as every aperture here takes; write the numbers as floats, `30.0` |
 | `aperture.positions` | The positions, `N` by 2 |
 | `aperture.r` | The radius |
 | `aperture.area` | The circle's exact area, `pi * r**2`, in square pixels |
@@ -261,9 +262,10 @@ aperture makes its sum NaN or infinite, as in Photutils; mask such pixels to lea
 `aperture_sum_err` is optional, so name it and test it before use. Copy any other column you
 still need first, as the example does: taking a field moves the table.
 
-Cost: one pass over each aperture's bounding box, `(2r + 2)**2` pixels or fewer, with `r` the
-outer radius or semi-axis. The exact method does the geometry only for the pixels an edge
-crosses.
+Cost: one pass over each aperture's bounding box, `(2r + 2)**2` pixels or fewer, with `r` the outer
+radius or semi-axis. The positions are shared among the cores, and the sums have the same bits on
+any number of them: 100,000 circles of 4 pixels take 0.12 s on 4 cores and 0.40 s on one. The exact
+method does the geometry only for the pixels an edge crosses.
 
 ## `AperturePhotometry` and quality flags
 
@@ -312,7 +314,8 @@ its NaN centre pixel, and the second aperture runs off the image's right edge.
 | `.flags` | Each aperture's flag bits, `Array[int, 1]` |
 | `.id`, `.x_center`, `.y_center`, `.n_positions` | As in `aperture_photometry`'s table, and the count |
 | `.method`, `.subpixels`, `.mask_method` | The arguments |
-| `.decode_flags()` | The names of each aperture's flags, a `dict` by `id` |
+| `.decode_flags()` | The names of each aperture's flags, a `dict` by `id`; with several apertures, a list for each |
+| `.to_table()` | A `DataFrame` of `id`, `x_center`, `y_center`, `flux`, `flux_err`, `area` and `flags`, a row per position, for a photometry of one aperture |
 
 | Flag | Bit | Set when |
 | --- | --- | --- |
@@ -330,6 +333,70 @@ its NaN centre pixel, and the second aperture runs off the image's right edge.
 of an `Array[int, 1]`, and raises `ValueError` for a negative value. The other bits of
 Photutils' flag table, 512 to 16384, belong to
 [`ApertureStats`](photutils-aperture-stats.md); it names them too.
+
+### Several apertures at once
+
+A list of apertures at the same positions is measured in one call, as in Photutils: circles of
+several radii for a curve of growth, or a circle and a ring for the sky around it. Then `flux`,
+`flux_err`, `area` and `flags` have a row per position and a column per aperture, in the list's
+order.
+
+```python
+from photutils.aperture import AperturePhotometry, CircularAperture
+from photutils.datasets import make_4gaussians_image
+
+
+def main() -> Raises[None, ValueError]:
+    image = make_4gaussians_image(noise=False) - 5.0
+    stars = [(150.0, 25.0), (90.0, 60.0)]
+    circles = [CircularAperture(stars, r) for r in [5.0, 10.0, 20.0]]
+    flux = AperturePhotometry(image, circles).flux
+    for k in range(2):
+        print(f"{flux[k, 0]:.1f} {flux[k, 1]:.1f} {flux[k, 2]:.1f}")
+```
+
+It prints, as Photutils does:
+
+```text
+6334.9 8447.6 8482.3
+13736.2 35026.7 49357.2
+```
+
+A list of different shapes is declared `list[AnyPixelAperture]`, or `list[AnySkyAperture]` for
+sky apertures with `wcs=`:
+
+```python
+from photutils.aperture import AnyPixelAperture, AperturePhotometry
+from photutils.aperture import CircularAnnulus, CircularAperture
+from photutils.datasets import make_4gaussians_image
+
+
+def main() -> Raises[None, ValueError]:
+    image = make_4gaussians_image(noise=False)
+    star = (150.0, 25.0)
+    shapes: list[AnyPixelAperture] = []
+    shapes.append(CircularAperture(star, 10.0))
+    shapes.append(CircularAnnulus(star, 15.0, 20.0))
+    phot = AperturePhotometry(image, shapes)
+    sky = phot.flux[0, 1] / phot.area[0, 1]
+    print(f"{phot.flux[0, 0] - sky * phot.area[0, 0]:.3f}")
+```
+
+It prints, as Photutils does:
+
+```text
+8447.630
+```
+
+Unlike a ring's full `area`, `phot.area` counts only the pixels measured,
+so this holds for a ring that the image's edge cuts or a mask covers in part.
+
+An empty list, and apertures whose positions are not all the same, raise `ValueError` with
+Photutils' messages. In a function's signature, the type with several apertures is
+`AperturePhotometry[Array[f64, 2], Array[int, 2]]`, and with one it is `AperturePhotometry`.
+
+A function of your own takes any aperture through the traits `PixelAperture` and `SkyAperture`:
+`def flux[A: PixelAperture](image: Array[f64, 2], aperture: A)`.
 
 ### Masking neighbouring sources
 
@@ -356,7 +423,7 @@ another shape, when `mask_method` is not `"none"`; no `labels` when it is not `"
 `AperturePhotometry` measures when it is made, so its arguments' errors are raised there:
 `ValueError` with Photutils' messages for an `error` or `mask` whose shape is not `data`'s, an
 unknown method, `subpixels` below 1 with `"subpixel"`, or segmentation arguments that do not
-fit. Cost: as `aperture_photometry`, plus,
+fit. Cost: as `aperture_photometry` for each aperture, plus,
 outside `"exact"`, a pass over the off-image pixels of each box the image's edge cuts.
 
 ## For Photutils users
@@ -370,28 +437,29 @@ outside `"exact"`, a pass over the off-image pixels of each box the image's edge
 | `RectangularAperture((30, 40), w=8, h=4, theta=0.5)` | `RectangularAperture((30.0, 40.0), 8.0, 4.0, theta=0.5)` | None |
 | `RectangularAnnulus((30, 40), w_in=8, w_out=12, h_out=6)` | `RectangularAnnulus((30.0, 40.0), 8.0, 12.0, 6.0)` | None |
 | `PolygonAperture((30, 40), [(0, 0), (4, 0), (4, 3)])` | `PolygonAperture((30.0, 40.0), corners)` with `corners` a 3 by 2 array | A list of tuples is not taken yet |
-| `PolygonAperture.from_vertices`, `from_regular_polygon`; `is_regular`, `side_length` and the other regular-polygon properties | Not yet built | Baryon has no class methods yet; the properties come with them |
-| `CircularAperture([(30, 40), (50, 60)], r=3)` | `CircularAperture(positions, 3.0)` with `positions` an `N` by 2 array, or `CircularAperture((30.0, 40.0), 3.0)` for one | A list of tuples is not taken yet |
+| `PolygonAperture.from_vertices`, `from_regular_polygon`; `is_regular`, `side_length` and the other regular-polygon properties | Not yet built | Row 4.7.29 |
+| `CircularAperture([(30, 40), (50, 60)], r=3)` | `CircularAperture([(30.0, 40.0), (50.0, 60.0)], r=3)` | Positions are floats: a tuple of whole numbers is a compile error |
 | `aperture.area` | The same | None |
 | `aperture_photometry(data, aperture, error=error, mask=mask, method="subpixel", subpixels=5)` | The same | None: the same sums and errors, to the bit |
 | `table["aperture_sum"]` | `table.aperture_sum` | A struct of arrays, not a `QTable`; no metadata |
 | `table["aperture_sum_err"]` | `table.aperture_sum_err` | `None` without `error`, where Photutils leaves the column out |
-| A list of apertures, `aperture_photometry(data, [a1, a2])` | One call per aperture | Columns `aperture_sum_0`, ... are not made yet |
+| A list of apertures, `aperture_photometry(data, [a1, a2])` | `AperturePhotometry(data, [a1, a2])`, or one call per aperture | `AperturePhotometry`'s `flux[k, j]` is `aperture_sum_j` of row `k`; columns named when the program runs, `aperture_sum_0`, ..., wait for idea I.89 |
 | `aperture_photometry(data, sky_aperture, wcs=w)`, `AperturePhotometry(data, sky_aperture, wcs=w)` | The same | `wcs` is needed with a sky aperture: leaving it out is a compile error, where Photutils raises `ValueError` |
 | `aperture_photometry(data, aperture, wcs=w)` with a pixel aperture; `table["sky_center"]`, `phot.sky_center` | `table.sky_center`, `phot.sky_center` | A `list[SkyCoord]`, or `None` without `wcs` or a sky aperture |
 | `NDData` input, `Quantity` data | Not yet built | None |
 | `aperture.to_mask()` for one position | `aperture.to_mask().pop()` | Baryon always gives a list, one mask per position |
 | `aperture.bbox` for one position | `aperture.bbox[0]` | A list, as for masks |
-| `BoundingBox.from_float(xmin, xmax, ymin, ymax)` | Not yet built | Baryon has no class methods yet |
+| `BoundingBox.from_float(xmin, xmax, ymin, ymax)` | Not yet built | Row 4.7.29 |
 | `mask.cutout(data, copy=False)` | `mask.cutout(data)` | Always a copy |
 | `aperture.plot(ax=ax, color="white", lw=1.5)` | `aperture.plot(ax, color="w", lw=1.5)` | `ax` is needed, as `byplot` has no current axes; only `color`, `lw` and `fill` are taken; nothing is returned, where Photutils returns the patches; color names are `byplot`'s |
 | `bbox.plot(ax=ax)` | `bbox.plot(ax)` | As for apertures |
 | `AperturePhotometry(data, aperture, error=error, mask=mask)` | The same | None: the same fluxes, errors, areas and flags, to the bit |
 | `phot.flux` for an aperture of one position | `phot.flux[0]` | Always an array; Photutils gives a number for a single position |
 | `phot.area` | The same | A number of square pixels, not a `Quantity` |
-| `phot.to_table()` | The properties | No table type yet |
+| `phot.to_table()` | The same, for one aperture | A `DataFrame`, without `sky_center`, which no table column holds yet; with several apertures read the properties |
 | `AperturePhotometry(..., segmentation_image=segm, labels=labels, mask_method="mask")` | The same, with `labels` a `list[int]` | `labels` is always a list, even for one position; `.segmentation_image` and `.labels` are not kept on the result |
-| `AperturePhotometry(..., n_threads=)`, a list of apertures | Not yet built | Row 4.7.4 |
+| `AperturePhotometry(data, [a1, a2])` | The same; a list of different shapes is declared `list[AnyPixelAperture]` | None: the same shape of result, to the bit |
+| `AperturePhotometry(..., n_threads=4)` | Nothing to pass | Every core is used, with the same bits |
 | `decode_aperture_flags(flags, return_bit_values=True)` | Not yet built | Test the bits with `&` |
 
 [Photutils-Baryon coverage](photutils-coverage.md) lists every public name of Photutils and
@@ -421,13 +489,8 @@ from photutils.datasets import make_4gaussians_image
 def main() -> Raises[None, ValueError]:
     image = make_4gaussians_image(noise=False) - 5.0
     error: Array[f64, 2] = Array.zeros((100, 200)) + 5.0
-    positions: Array[f64, 2] = Array.zeros((4, 2))
-    centres = [(160.0, 70.0), (25.0, 40.0), (150.0, 25.0), (90.0, 60.0)]
-    for k in range(4):
-        x, y = centres[k]
-        positions[k, 0] = x
-        positions[k, 1] = y
-    table = aperture_photometry(image, CircularAperture(positions, 20.0), error=error)
+    positions = [(160.0, 70.0), (25.0, 40.0), (150.0, 25.0), (90.0, 60.0)]
+    table = aperture_photometry(image, CircularAperture(positions, r=20.0), error=error)
     sums = table.aperture_sum.copy()
     errors = table.aperture_sum_err
     if errors is not None:
@@ -455,6 +518,9 @@ Both print `10028.785 +- 175.680`, `5607.155 +- 175.680`, `8482.300 +- 175.680` 
 - `AperturePhotometry` in 20 calls of five random positions for every shape on images with NaN
   and infinite data pixels and NaN error pixels, with every method and with and without an
   error image and a mask: 700 fluxes, errors and areas, and 700 flags, every one Photutils'.
+- `AperturePhotometry` with a list of apertures in 48 calls: one to four circles, or a circle, a
+  ring, an ellipse and a rectangle, with every method and `mask_method`. Each circle alone gives
+  the same bits.
 - `AperturePhotometry` with segmentation masking, in the segmentation tests: 80 calls, sixteen
   of each `mask_method`, on deblended blends of stars with NaN pixels, with circles, rings,
   ellipses and rectangles, every method, some masks and error images, positions on sources, off
@@ -471,4 +537,4 @@ error messages and what `BoundingBox` and `ApertureMask` print for a mask that r
 
 - `PolygonAperture.from_vertices`, `from_regular_polygon` and the regular-polygon properties.
 - `BoundingBox.from_float`.
-- `AperturePhotometry`'s `to_table`, a list of apertures and threads.
+- `aperture_photometry` with a list of apertures, whose columns are named when the program runs.
