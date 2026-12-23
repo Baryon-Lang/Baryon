@@ -1,7 +1,8 @@
-//! XCF files that GIMP 3.2.2 saved (roadmap 4.8.18.1): a built program opens those of
-//! `tests/fixtures/gimp_xcf`, mixes their layers and compares the pictures with what GIMP shows.
-//! It also opens damaged ones, and another program writes such files (roadmap 4.8.18.3). The library's files are copied beside the program because a program
-//! cannot import its internal ones.
+//! XCF files that GIMP 3.2.2 and 2.8.22 saved (roadmap 4.8.18.1 and 4.8.18.2): a built program
+//! opens those of `tests/fixtures/gimp_xcf`, mixes their layers and compares the pictures with what
+//! GIMP shows. It also opens damaged ones, and another program writes such files (roadmap
+//! 4.8.18.3). The library's files are copied beside the program because a program cannot import its
+//! internal ones.
 
 use super::{Scratch, baryon_build, package, program_command, stderr};
 use std::fs;
@@ -63,8 +64,8 @@ fn run(name: &str, main: &str, expected: &str) -> io::Result<Scratch> {
     Ok(directory)
 }
 
-/// Every layer, mask, group, mode, kind of sample and kind of tile gives the picture GIMP shows; what
-/// is left out is named, and what cannot be read is refused.
+/// Every layer, mask, group, mode, kind of sample and kind of tile gives the picture GIMP shows;
+/// what is left out is named, and what cannot be read is refused.
 #[test]
 fn files_from_gimp_give_the_picture_gimp_shows() -> io::Result<()> {
     let main = include_str!("../fixtures/gimp_xcf/main.byn");
@@ -91,6 +92,7 @@ layers: RGBA True, left out: 0
 rgb-u16-non-linear: RGBA;16 True, left out: 0
 gray-u8-non-linear: LA True, left out: 0
 gray-float-non-linear: LA;F True, left out: 0
+older-modes: RGBA True, left out: 0
 size: a picture is at least 1 by 1
 long: a side of 524289 pixels is too long for an XCF file
 nothing: 0
@@ -107,6 +109,7 @@ fn written_files_are_those_gimp_opened() -> io::Result<()> {
         "written-rgb-u16-non-linear.xcf",
         "written-gray-u8-non-linear.xcf",
         "written-gray-float-non-linear.xcf",
+        "written-older-modes.xcf",
     ] {
         let same = fs::read(directory.join(name))? == fs::read(fixtures.join(name))?;
         assert!(same, "{name}");

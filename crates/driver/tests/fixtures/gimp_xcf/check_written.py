@@ -1,6 +1,6 @@
 """Has GIMP open the files `written-*.xcf` that `write.byn` writes, and compares what it shows
-with what it shows for the files they were made from. Run it as root after `record.py`, with the
-folder that holds the new files, and copy them here when it finds no difference:
+with what it shows for the files they were made from. Run it as root after `record_older.py`, with
+the folder that holds the new files, and copy them here when it finds no difference:
 
     python3 check_written.py /opt/gimp folder
 """
@@ -13,7 +13,9 @@ import numpy as np
 
 import record
 
-NAMES = ["layers", "rgb-u16-non-linear", "gray-u8-non-linear", "gray-float-non-linear"]
+NAMES = [
+    "layers", "rgb-u16-non-linear", "gray-u8-non-linear", "gray-float-non-linear", "older-modes",
+]
 
 
 def main():

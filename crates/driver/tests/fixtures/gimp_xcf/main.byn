@@ -57,6 +57,21 @@ def small() -> Raises[None, OSError | ValueError]:
             print("  left out:", what)
 
 
+def older() -> Raises[None, OSError | ValueError]:
+    """Files that GIMP 2.8 saved. "older-modes" and "older-gray" have each of its modes on a part of
+    their own; dividing, as Dodge does, makes the rounding of 32-bit numbers larger. GIMP
+    rounded what it shows of "older-indexed" to 8 bits."""
+    theirs: Array[f32, 4] = Array.load("older.npy")
+    for i, name in enumerate(["older-modes", "older-stack", "older-gray", "older-indexed"]):
+        picture = gimp_picture(Array.fromfile(name + ".xcf", u8))
+        far = farthest(picture, theirs[i, :, :, :].copy())
+        print(f"{name}: {picture.mode} {far < (0.0045 if i == 3 else 5e-6)}")
+        if name == "older-stack":
+            tell(picture.layers, "  ")
+        for what in picture.left_out:
+            print("  left out:", what)
+
+
 def damaged() -> Raises[None, OSError | ValueError]:
     """Cuts a file short at every byte, then changes each byte in turn, in three small files. What
     is read must still be a picture, and what is not must be refused."""
@@ -90,9 +105,10 @@ def refused(data: Owned[Array[u8, 1]]) -> int:
 def main() -> Raises[None, OSError | ValueError]:
     large()
     small()
+    older()
     damaged()
     for name in [
-        "old-mode", "dissolve", "erase", "blend-space", "composite-space", "effect", "floating",
+        "dissolve", "erase", "blend-space", "composite-space", "effect", "floating",
     ]:
         try:
             gimp_picture(Array.fromfile(name + ".xcf", u8))

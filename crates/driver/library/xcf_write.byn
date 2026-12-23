@@ -10,7 +10,7 @@ from images import Image
 from images_blend import Blend, Composite, usual_composite
 from images_layered import Layer, check
 from images_modes import mode_name
-from images_xcf import FIRST_MODE, PASSES, modes
+from images_xcf import FIRST_MODE, PASSES, modes, older_modes
 from xcf_read import (
     APPLY_MASK,
     COMPOSITE_MODE,
@@ -199,7 +199,7 @@ def _put_settings(
     for kind, value in [
         (VISIBLE, int(layer.shown)),
         (APPLY_MASK, int(has_mask)),
-        (MODE, PASSES if layer.passes else _number_of(layer.mode)),
+        (MODE, PASSES if layer.passes else _number_of(layer)),
         (COMPOSITE_MODE, _composite_of(layer)),
     ]:
         _put_property(out, kind, 4)
@@ -210,11 +210,16 @@ def _put_settings(
     _put_property(out, 0, 0)
 
 
-def _number_of(mode: Blend) -> int:
-    """The number of `mode` in the format."""
+def _number_of(layer: Layer) -> int:
+    """The number of the mode of `layer` in the format."""
+    if layer.is_older:
+        older = older_modes()
+        for i in range(len(older)):
+            if older[i] == layer.mode:
+                return i
     known = modes()
     for i in range(len(known)):
-        if known[i][0] == mode:
+        if known[i][0] == layer.mode:
             return FIRST_MODE + i
     return FIRST_MODE
 

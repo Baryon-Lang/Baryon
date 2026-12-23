@@ -1,8 +1,8 @@
 # Files that GIMP saved
 
-XCF files from GIMP 3.2.2 and what GIMP shows for each, which
+XCF files from GIMP 3.2.2 and 2.8.22 and what GIMP 3.2.2 shows for each, which
 [`../../build/gimp_xcf.rs`](../../build/gimp_xcf.rs) compares with `images_xcf` and `xcf_read` of the
-image library (roadmap 4.8.18.1). GIMP is run as a finished program and its source is never read, as
+image library (roadmap 4.8.18.1 and 4.8.18.2). GIMP is run as a finished program and its source is never read, as
 [`../gimp/README.md`](../gimp/README.md) says. The format is read from
 [the specification GIMP publishes](https://developer.gimp.org/core/standards/xcf/).
 
@@ -13,15 +13,23 @@ image library (roadmap 4.8.18.1). GIMP is run as a finished program and its sour
 | `rgb-*.xcf`, `gray-*.xcf`, `indexed.xcf` | 9 by 7 pixels in every kind of sample GIMP has |
 | `extras.xcf` | What a file holds beside its layers: guides, a path, a channel, a text, locks |
 | `small.npy` | What GIMP shows for those 26 files, as red, green, blue and alpha in linear light |
-| `old-mode.xcf`, `dissolve.xcf`, `erase.xcf`, `blend-space.xcf`, `composite-space.xcf`, `effect.xcf`, `floating.xcf` | Files that are refused, because a stack of layers cannot make their picture |
+| `older-*.xcf`, `older.npy` | Files that GIMP 2.8.22 saved, in versions 1 to 3 of the format: each of its modes in colour and in grey, groups with a masked and a hidden layer, and a palette; and what GIMP 3.2.2 shows for them |
+| `dissolve.xcf`, `erase.xcf`, `blend-space.xcf`, `composite-space.xcf`, `effect.xcf`, `floating.xcf` | Files that are refused, because a stack of layers cannot make their picture |
 | `main.byn`, `printed.txt` | The program that opens them all, and what it prints |
-| `write.byn`, `written-*.xcf` | The program that writes four of the stacks as new files (roadmap 4.8.18.3), and those files, for which GIMP shows the same picture to the bit |
+| `write.byn`, `written-*.xcf` | The program that writes five of the stacks as new files (roadmap 4.8.18.3), and those files, for which GIMP shows the same picture within 1e-6 |
 | `tell.byn` | Prints a stack, for both programs |
 | `record.py`, `inside_gimp.py` | The scripts that write the files, the second run by GIMP |
+| `record_older.py`, `inside_gimp_2_8.scm` | The same for GIMP 2.8, which `../gimp/prepare_gimp.sh` unpacks too |
 | `check_written.py` | Has GIMP open the files of `write.byn` and compares |
 
-The pictures are within 2e-6 on a scale of 1, and within 3e-5 where a mode works in LCh. GIMP rounded
-what it shows of `extras.xcf` and `indexed.xcf` to 8 bits.
+The pictures are within 2e-6 on a scale of 1, and within 3e-5 where a mode works in LCh. Those of
+GIMP 2.8 are within 5e-6. GIMP rounded
+what it shows of `extras.xcf` and of the files with a palette to 8 bits.
+
+GIMP 2.8 itself showed its files a little differently, because it rounded to 8 bits after every
+layer: by 1 or 2 steps in most modes, by 10 at most in Dodge. In grey pictures it took the four HSV
+and HSL modes for Normal, as its published description says; GIMP 3 does not, and Baryon does what
+GIMP 3 does.
 
 ## Read off GIMP's files
 

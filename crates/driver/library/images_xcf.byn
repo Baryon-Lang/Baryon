@@ -1,5 +1,5 @@
-"""Internal file of the image library (roadmap 4.8.18.1): makes a stack of layers of an XCF file,
-GIMP's own format. A program cannot import this file.
+"""Internal file of the image library (roadmap 4.8.18.1 and 4.8.18.2): makes a stack of layers of an
+XCF file, GIMP's own format, as every GIMP from 2.8 on saves it. A program cannot import this file.
 
 `xcf_read` reads the file, and `images_layered` holds the stack and mixes it. What a file has and a
 stack has not is never dropped in silence. If the picture would look wrong without it, such as a
@@ -115,6 +115,7 @@ def _layer(file: Xcf, given: XcfLayer, inside: Owned[list[Layer]]) -> Raises[Lay
     if given.effects > 0:
         raise bad_xcf(f"layer \"{given.name}\" has effects, which are not read: merge them in GIMP")
     mode = Blend.NORMAL
+    is_older = given.mode >= 0 and given.mode < FIRST_MODE
     if not (given.is_group and given.mode == PASSES):
         mode = _mode(file, given)
     if given.is_group:
@@ -129,6 +130,7 @@ def _layer(file: Xcf, given: XcfLayer, inside: Owned[list[Layer]]) -> Raises[Lay
         if len(given.mask.data) > 0:
             made.shares = _shares(file, given.mask)
     made.name = given.name.copy()
+    made.is_older = is_older
     made.opacity = given.opacity
     made.shown = setting(file.data, given.properties, VISIBLE, 1) != 0
     # A negative number is what GIMP would choose itself, written down all the same.
@@ -146,6 +148,8 @@ def _mode(file: Xcf, given: XcfLayer) -> Raises[Blend, OSError]:
     name = _missing(given.mode)
     if name != "":
         raise bad_xcf(f"layer \"{given.name}\" has the blend mode {name}, which is not read")
+    if given.mode < FIRST_MODE:
+        return older_modes()[given.mode]  # GIMP mixes these in their own space, whatever is asked
     mode, usual = modes()[given.mode - FIRST_MODE]
     space = abs(setting(file.data, given.properties, BLEND_SPACE, 0))
     space = PERCEPTUAL if space == 4 else space
@@ -161,15 +165,45 @@ def _missing(mode: int) -> str:
     """The name of a mode that the stack does not have, or nothing for one it has."""
     if mode == 1:
         return "Dissolve"
-    if mode >= 0 and mode < FIRST_MODE:
-        return f"{mode} of GIMP 2.8 and before"
-    if mode == 29:
+    if mode == 2 or mode == 29:
         return "Behind"
+    if mode == 22:
+        return "Color erase"
+    if mode >= 0 and mode < FIRST_MODE:
+        return ""
     if mode >= 57 and mode <= 60:
         return ["Color erase", "Erase", "Merge", "Split"][mode - 57].copy()
     if mode < 0 or mode >= 57:
         return f"{mode}"
     return ""
+
+
+def older_modes() -> list[Blend]:
+    """The modes from 0 up to 21, those of GIMP 2.8 and before."""
+    return [
+        Blend.NORMAL,
+        Blend.NORMAL,  # Dissolve, which `_missing` refuses
+        Blend.NORMAL,  # Behind, which it refuses too
+        Blend.MULTIPLY,
+        Blend.SCREEN,
+        Blend.OVERLAY,
+        Blend.DIFFERENCE,
+        Blend.ADDITION,
+        Blend.SUBTRACT,
+        Blend.DARKEN,
+        Blend.LIGHTEN,
+        Blend.HSV_HUE,
+        Blend.HSV_SATURATION,
+        Blend.HSL_COLOR,
+        Blend.HSV_VALUE,
+        Blend.DIVIDE,
+        Blend.DODGE,
+        Blend.BURN,
+        Blend.HARD_LIGHT,
+        Blend.SOFT_LIGHT,
+        Blend.GRAIN_EXTRACT,
+        Blend.GRAIN_MERGE,
+    ]
 
 
 def modes() -> list[tuple[Blend, int]]:

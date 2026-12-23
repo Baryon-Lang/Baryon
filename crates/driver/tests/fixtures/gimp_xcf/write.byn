@@ -7,25 +7,31 @@ from tell import tell
 from xcf_write import written
 
 
-def same(ours: GimpPicture, theirs: GimpPicture) -> Raises[bool, ValueError]:
-    """Whether two stacks make the same picture, to the bit."""
+def apart(ours: GimpPicture, theirs: GimpPicture) -> Raises[f64, ValueError]:
+    """How far the pictures of two stacks are apart at most."""
     one = layered(ours.layers, ours.width, ours.height, "RGBA;F").to_array(f32)
     other = layered(theirs.layers, theirs.width, theirs.height, "RGBA;F").to_array(f32)
+    most = 0.0
     for row in range(one.shape[0]):
         for column in range(one.shape[1]):
             for channel in range(4):
-                if one[row, column, channel] != other[row, column, channel]:
-                    return False
-    return True
+                here, there = one[row, column, channel], other[row, column, channel]
+                most = max(most, abs(f64(here) - f64(there)))
+    return most
 
 
 def main() -> Raises[None, OSError | ValueError]:
-    for name in ["layers", "rgb-u16-non-linear", "gray-u8-non-linear", "gray-float-non-linear"]:
+    for name in [
+        "layers", "rgb-u16-non-linear", "gray-u8-non-linear", "gray-float-non-linear",
+        "older-modes",
+    ]:
         given = gimp_picture(Array.fromfile(name + ".xcf", u8))
         data = written(given.layers, given.width, given.height)
         data.tofile("written-" + name + ".xcf")
         back = gimp_picture(data)
-        print(f"{name}: {back.mode} {same(given, back)}, left out: {len(back.left_out)}")
+        # GIMP 2.8 had opacities in steps of 1/255, which the newer format holds as 32-bit floats.
+        is_same = apart(given, back) <= (1e-6 if name == "older-modes" else 0.0)
+        print(f"{name}: {back.mode} {is_same}, left out: {len(back.left_out)}")
         if name == "layers":
             tell(back.layers, "  ")
     bare = gimp_picture(Array.fromfile("rgb-u8-non-linear.xcf", u8))

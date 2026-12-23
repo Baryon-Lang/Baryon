@@ -76,10 +76,21 @@ rgb-u8-linear: RGBA;F True
   left out: the metadata, such as Exif
 rgb-u8-non-linear: RGBA True
   left out: the metadata, such as Exif
+older-modes: RGBA True
+older-stack: RGBA True
+  Hidden: 14x13 at 0,40 1.00 hidden
+  Masked: 14x13 at 30,30 0.90 masked
+  Group: group at 0,0 0.80
+    Inner: group at 0,0 0.50
+      Screen: 14x13 at 8,6 1.00
+      In both: 14x13 at 3,2 1.00
+    Over the edge: 14x13 at -5,-4 0.60
+  Ground: 70x66 at 0,0 1.00
+older-gray: LA True
+older-indexed: RGBA True
 rgb-u8-non-linear: 1874 of 1874 cut and True changed files refused
 indexed: 1482 of 1482 cut and True changed files refused
 extras: 2925 of 3073 cut and True changed files refused
-old-mode: XCF file: layer "Above" has the blend mode 3 of GIMP 2.8 and before, which is not read
 dissolve: XCF file: layer "Above" has the blend mode Dissolve, which is not read
 erase: XCF file: layer "Above" has the blend mode Erase, which is not read
 blend-space: XCF file: layer "Above" is blended in another space than usual
