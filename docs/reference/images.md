@@ -9,6 +9,9 @@ JPEG and TIFF are [roadmap](../../ROADMAP.md) 4.6.4 and later. [Image filters an
 layers](image-filters.md) has the adjustments, blurs and blend modes, and
 [Image selections](image-selections.md) limits them to a part of a picture.
 
+This module is a **preview**. It is complete in what it lists, but a later release may still change
+its names and forms, and will say so in the [change log](../../CHANGELOG.md).
+
 | Name | What it is |
 | --- | --- |
 | [`Image.open(fp)`](#opening-a-file) | The picture in the PNG file at `fp` |
@@ -203,6 +206,9 @@ centre:
   enough for all of it instead.
 - What was outside is black, and transparent when there is alpha. `convert("RGBA")` first gives
   clean edges to paste.
+- Positions count from the corner of the picture, as in Pillow, so the middle of the first pixel is
+  at (0.5, 0.5) and the centre of a picture 100 pixels wide at 50. Star positions from Photutils
+  count from the middle of that pixel, half a pixel apart.
 - `Resampling.NEAREST`, the default, takes one old pixel for each new one and gives jagged lines.
   `BILINEAR` takes a mean of four and `BICUBIC` a cubic through sixteen. The other filters raise
   `ValueError`.

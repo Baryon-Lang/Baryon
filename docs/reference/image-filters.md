@@ -2,8 +2,8 @@
 
 `images.filters` changes how a picture from [`images`](images.md) looks, with the adjustments of
 GIMP's Colors menu and the effects of its Filters menu. `images.layers` lays one picture on another
-through a blend mode. Both are a first draft; what is still to come is in
-[roadmap](../../ROADMAP.md) 4.8.
+through a blend mode. Both are a **preview**: a later release may change their names and forms. What
+is still to come is in [roadmap](../../ROADMAP.md) 4.8.
 
 | Name | What it does |
 | --- | --- |

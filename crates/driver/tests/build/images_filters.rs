@@ -2,8 +2,107 @@
 //! behind them is compared with GIMP in `gimp_images.rs`; these check that each filter hands its
 //! settings on, treats every mode alike and refuses wrong settings.
 
-use super::images::{page_holds, printed, printed_beside};
+use super::images::{page_holds, printed};
 use std::io;
+
+/// `gaussian_blur` gives what the paper's filter gives when it runs far past the edges, and what
+/// `ndimage` gives, at sizes around the width of the strips it works in, in every mode.
+#[test]
+fn the_fast_blur_gives_what_slower_ways_give() -> io::Result<()> {
+    let found = printed(
+        "images-gauss",
+        include_str!("../fixtures/images/gauss.byn"),
+        &[],
+    )?;
+    assert_eq!(found, GAUSS);
+    Ok(())
+}
+
+/// What `gauss.byn` prints.
+const GAUSS: &str = "\
+filters and layers, 8 and 16 bits against floats: at most 1 step True
+the paper's filter: equal to 1e-6
+ndimage: equal to 1e-6
+exact, ndimage up to 8 deviations: equal to 1e-6
+on its side: equal to 1e-6
+8 bits against floats: at most 1 step True
+16 bits against floats: at most 1 step True
+";
+
+/// `median_blur` counts the samples of 8-bit and 16-bit pictures and sorts those of float ones: both
+/// give the same, with every alpha, and where the circle is larger than the picture.
+#[test]
+fn counting_and_sorting_find_the_same_medians() -> io::Result<()> {
+    let found = printed(
+        "images-ranks",
+        include_str!("../fixtures/images/ranks.byn"),
+        &[],
+    )?;
+    assert_eq!(found, RANKS);
+    Ok(())
+}
+
+/// What `ranks.byn` prints.
+const RANKS: &str = "\
+1 by 1: 24 pixels, 0 samples differ
+7 by 2: 336 pixels, 0 samples differ
+1 by 13: 312 pixels, 0 samples differ
+24 by 19: 10944 pixels, 0 samples differ
+";
+
+/// The filters and layers a program calls: nothing changes without a setting, single pixels follow
+/// their formulas, the mode and the alpha stay, and wrong settings raise.
+#[test]
+fn filters_and_layers_keep_the_mode_and_check_their_settings() -> io::Result<()> {
+    let found = printed(
+        "images-filters",
+        include_str!("../fixtures/images/filters.byn"),
+        &[],
+    )?;
+    assert_eq!(found, FILTERS);
+    Ok(())
+}
+
+/// What `filters.byn` prints. `NumPy` gave the same for the pixels that have a formula.
+const FILTERS: &str = "\
+RGBA 0 samples changed
+RGBA;16 0 samples changed
+LA 0 samples changed
+RGB 0 samples changed
+levels RGB [  0 128 255]
+levels, gamma 2 RGB [114 181 228]
+levels, turned round RGB [204 127  51]
+brightness RGB [190 205 231]
+contrast RGB [188 188 188]
+hue RGB [204  51 128]
+no saturation RGB [128 128 128]
+16 bits RGB;16 [  0 128 255]
+float RGB;F [  0 128 255]
+grey L [114]
+speck RGB [  0 255   0]
+median RGB [0 0 0]
+gaussian RGB [ 0 77  0]
+flat RGB [ 51 128 204]
+flat, sharper RGB [ 51 128 204]
+sharper RGB [ 0 96  0]
+half white RGB [188 188 188]
+multiply RGB [51 61  0]
+screen RGB [255 192 204]
+in the picture's mode L;F [151]
+on nothing RGBA [255 128   0 255]
+on nothing, multiply RGBA [0 0 0 0]
+nothing on it RGB [ 51 128 204]
+low_input and high_input must differ
+gamma must be > 0
+a setting must be finite
+contrast is -1 to 1, not 1.5
+saturation is -1 to 1, not nan
+radius must be >= 0
+radius must be >= 0
+threshold must be >= 0
+opacity is 0 to 1, not 1.1
+images do not match
+";
 
 /// The colour adjustments give what their formulas say for one pixel, agree between 8 bits, 16 bits
 /// and floats, and keep the alpha.
@@ -246,81 +345,12 @@ fn the_page_on_detail_prints_what_it_says() -> io::Result<()> {
     )
 }
 
-/// The filters that follow published rules or our own, not GIMP's, give what those rules say.
+/// Each program of the page on filters and layers prints what the page says.
 #[test]
-fn own_rules_give_the_numbers_worked_out() -> io::Result<()> {
-    let found = printed_beside(
-        "images-rules",
-        include_str!("../fixtures/images/rules.byn"),
-        &[
-            (
-                "images_blur.byn",
-                include_str!("../../library/images_blur.byn"),
-            ),
-            (
-                "images_colors.byn",
-                include_str!("../../library/images_colors.byn"),
-            ),
-            (
-                "images_edges.byn",
-                include_str!("../../library/images_edges.byn"),
-            ),
-            (
-                "images_gauss.byn",
-                include_str!("../../library/images_gauss.byn"),
-            ),
-            (
-                "images_hues.byn",
-                include_str!("../../library/images_hues.byn"),
-            ),
-            (
-                "images_lens.byn",
-                include_str!("../../library/images_lens.byn"),
-            ),
-            (
-                "images_spread.byn",
-                include_str!("../../library/images_spread.byn"),
-            ),
-            (
-                "images_tables.byn",
-                include_str!("../../library/images_tables.byn"),
-            ),
-            (
-                "images_tones.byn",
-                include_str!("../../library/images_tones.byn"),
-            ),
-        ],
-        &["motion_in.npy", "motion_out.npy"],
-    )?;
-    assert_eq!(found, RULES);
-    Ok(())
+fn the_page_on_filters_prints_what_it_says() -> io::Result<()> {
+    page_holds(
+        "image-filters",
+        include_str!("../../../../docs/reference/image-filters.md"),
+        2,
+    )
 }
-
-/// What `rules.byn` prints.
-const RULES: &str = "\
-brighter: 0.6000 1.0000
-darker: 0.1000 0.0000
-contrast 0.5: 0.2000 0.5000 0.8000
-contrast -0.5: 0.4000 0.5000 0.6000
-contrast 1: 0.0000 0.5000 1.0000
-contrast -1: 0.5000 0.5000 0.5000
-there and back: 0.4500
-red of grey 0.0: 0.4000 0.0000 0.0000
-red of grey 0.5: 0.6000 0.7000 0.6000
-red of grey 1.0: 1.0000 1.0000 0.6000
-alike in all: 0.5000 0.5000 0.3000
-lightness kept: 0.6250 0.3750 0.3750 0.5000
-5 given up: 0.0000 0.5000 1.0000
-6 are not: 0.2500 0.6250 1.0000
-three pixels: 0.0000 0.3333 1.0000
-gradient: 0.0000 0.2500 0.0000 0.0000 0.5000 0.0000
-roberts: 0.0000 0.3536 0.0000 0.0000 0.7071 0.0000
-differential: 0.0000 0.5000 0.0000 0.0000 1.0000 0.0000
-laplace: 0.0000 0.2500 0.0000 0.0000
-zoom: 0.002 at most, 0.0002 on average
-zoom outwards, off centre: 0.011 at most, 0.0005 on average
-a quarter turn: 0.014 at most, 0.0002 on average
-a whole turn, off centre: 0.007 at most, 0.0001 on average
-a whole turn and the part inside: 0.001 apart
-far away, one colour: True True
-";
