@@ -25,6 +25,9 @@ its `inverse`. An optional number is a float or `None`.
   on the image, then `inverse(points)`; the word `error` for both when `vmin` is above `vmax`
 - `simple rows columns image name power asinh_a vmin vmax min_percent max_percent percent clip
   log_a invalid sinh_a => vmin vmax normalized`: `simple_norm(image, ...)` called on the image
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import warnings

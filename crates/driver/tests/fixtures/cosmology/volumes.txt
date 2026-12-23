@@ -37,7 +37,7 @@ w0wacdm comoving_volume 0.0 0.0
 w0wacdm comoving_volume 0.1 298598794.03914183
 w0wacdm comoving_volume 0.5 25381028105.98692
 w0wacdm comoving_volume 1.0 130025357018.04999
-w0wacdm comoving_volume 3.0 920703921150.2137
+w0wacdm comoving_volume 3.0 920703921150.2136
 w0wacdm comoving_volume 10.0 3220402791268.3047
 w0wacdm comoving_volume 1100.0 11042769848165.234
 wpwacdm comoving_volume 0.0 0.0

@@ -1,8 +1,9 @@
 //! Powers of floats, and `math` functions of `f32` constants, give the same bits in a debug and a
 //! release build (decision 0048, roadmap 1.9.2045 and 1.9.2048, issues #1946 and #1957). Both
 //! builds compute `**` with an exponent written as 2, 0.5 or -1 as `x * x`, a square root or
-//! `1 / x`, and any other `**`, and every `math` function, with the C library, also in a loop
-//! that LLVM vectorizes (roadmap 1.9.2067), and on arrays as on numbers (roadmap 1.9.2069).
+//! `1 / x`, and any other `**`, and most `math` functions, with the runtime's correctly rounded
+//! ones (roadmap 1.13.25), also in a loop that LLVM vectorizes (roadmap 1.9.2067), and on arrays
+//! as on numbers (roadmap 1.9.2069).
 
 use super::{BARYON, build_runtime, package, stderr};
 use std::fmt::Write as _;
@@ -11,10 +12,10 @@ use std::process::Command;
 
 /// Counts, over 20,000 numbers, the powers that are not what both builds must compute: the three
 /// short ones on an `f64`, an `f32`, a type parameter, an array and in place, and `math.pow` and a
-/// variable exponent, which must agree with each other. Before the fix a debug build counted some
-/// of the first three and a release build some of the last. Then it prints powers no equation
-/// gives, which only the comparison of the two builds' output checks: those of 8 and 0.25
-/// differed in every second line.
+/// variable exponent, which must agree with each other and with the square. Before the fix a debug
+/// build counted some of the first three and a release build some of the last. Then it prints
+/// powers no equation gives, which only the comparison of the two builds' output checks: those of 8
+/// and 0.25 differed in every second line.
 const PROGRAM: &str = "\
 import math
 
@@ -55,7 +56,7 @@ def main():
         different[4] += int(math.pow(v, 2.0) != raised(v, exponents[0]))
         different[4] += int(math.pow(v, 0.5) != raised(v, exponents[1]))
         different[4] += int(math.pow(v, -1.0) != raised(v, exponents[2]))
-        different[4] += int(math.pow(2.0, v) != 2.0 ** v)
+        different[4] += int(math.pow(2.0, v) != 2.0 ** v) + int(raised(v, 2.0) != v * v)
     print(different)
     for z in [-0.0, -math.inf, math.inf, math.nan, -4.0]:
         print(z ** 0.5, z ** 2, z ** -1, raised(z, 0.5), raised(z, -1.0), math.pow(z, 0.5))
@@ -93,7 +94,7 @@ fn both_builds(name: &str, program: &str) -> io::Result<[String; 2]> {
 fn powers_are_the_same_in_both_builds() {
     let [debug, release] = both_builds("powers", PROGRAM).unwrap();
     let expected = "\
-21887.395338138023 21887.395338138027 21887.395338138027
+21887.395338138023 21887.395338138023 21887.395338138023
 [0, 0, 0, 0, 0]
 0.0 0.0 -inf 0.0 -inf 0.0
 inf inf -0.0 inf -0.0 inf
@@ -263,14 +264,15 @@ def main():
     print(gaps[0] == p)
 ";
 
-/// An exponent that is a `Final`, not a number written there, is C's `pow` on an array as on a
-/// number: `(a ** NF)[0]` was `x * x` and `a[0] ** NF` was not (roadmap 1.9.2069, issue #2012).
+/// An exponent that is a `Final`, not a number written there, is `pow` on an array as on a number.
+/// Correctly rounded, that is `x * x` for 2, which it was not before roadmap 1.13.25: `(a **
+/// NF)[0]` was `x * x` and `a[0] ** NF` was not (roadmap 1.9.2069, issue #2012).
 #[test]
 fn a_named_exponent_gives_an_array_what_it_gives_a_number() {
     let [debug, release] = both_builds("named-exponents", NAMED).unwrap();
     assert_eq!(
         debug,
-        "21887.395338138027 21887.395338138023\nTrue True True True\nTrue True True\n\
+        "21887.395338138023 21887.395338138023\nTrue True True True\nTrue True True\n\
          True True True True\nTrue True\nTrue\n"
     );
     assert_eq!(debug, release);

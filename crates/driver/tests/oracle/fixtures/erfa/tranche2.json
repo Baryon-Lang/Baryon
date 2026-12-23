@@ -889,7 +889,7 @@
         "ii": 0,
         "strs": [],
         "kind": "f64s",
-        "hex": "ee19ad79a19716400ad61101159dcf3f000000000000f87f000000000000f87f"
+        "hex": "ee19ad79a19716400bd61101159dcf3f000000000000f87f000000000000f87f"
       },
       {
         "id": "tporv/rand/7",
@@ -14091,7 +14091,7 @@
         "ii": 0,
         "strs": [],
         "kind": "f64s",
-        "hex": "d81da25df52c513e"
+        "hex": "3811a15df52c513e"
       },
       {
         "id": "xys00a/rand/8",
@@ -14118,7 +14118,7 @@
         "ii": 0,
         "strs": [],
         "kind": "f64s",
-        "hex": "d9325a1f0fca80bf0000b229890f08bfd81da25df52c513e"
+        "hex": "d9325a1f0fca80bf0020b229890f08bf3811a15df52c513e"
       },
       {
         "id": "xy06/rand/8",
@@ -14280,7 +14280,7 @@
         "ii": 0,
         "strs": [],
         "kind": "f64s",
-        "hex": "827df1b008ddef3fb95dfc130189b7bf9f4898549ab3803f1ca74e73c788b73f67faffb84eddef3f233791d718144a3fdbacae2bdbc780bf05a48860546a06bf4df65999b9ffef3f"
+        "hex": "837df1b008ddef3fb95dfc130189b7bf9c4898549ab3803f1da74e73c788b73f67faffb84eddef3f183991d718144a3fdbacae2bdbc780bf80c38860546a06bf4df65999b9ffef3f"
       },
       {
         "id": "c2txy/rand/8",
@@ -18070,7 +18070,7 @@
         "strs": [],
         "kind": "astrom",
         "mode": "full",
-        "hex": "42cb28002d0031402e41bdc0188fc6bfa91b67d3a380ec3f5f5d7774d2b2d83fa8b372bfde61c7bf9040cea7cbddec3f6e344dde5c06d93facbafd405e77ef3f62eec4b9aa0b1abfa5a258e5facef1bed921651184dcdebe121642fdffffef3fedf2c92efdffef3f00000038a1902a3efd7f9f3af9da5abf0000f08207da733ead2b68ffffffef3f619396e7cea4083f2b4f2a3af9da5a3f00206be6d0a408bfa71e322efdffef3f5ad84254fb21094000000000000000008fedb5a0f7c6b0be8dedb5a0f7c6b03e000000000000f0bf075c143326a6913c00000000000000005816f6a5a1a321408bf67390d9f4343f92262330411c96be"
+        "hex": "42cb28002d0031402d41bdc0188fc6bfa91b67d3a380ec3f5f5d7774d2b2d83fa7b372bfde61c7bf9040cea7cbddec3f6e344dde5c06d93facbafd405e77ef3f62eec4b9aa0b1abfa5a258e5facef1bed921651184dcdebe121642fdffffef3fedf2c92efdffef3f00000038a1902a3efd7f9f3af9da5abf0000f08207da733ead2b68ffffffef3f619396e7cea4083f2b4f2a3af9da5a3f00206be6d0a408bfa71e322efdffef3f5ad84254fb21094000000000000000008fedb5a0f7c6b0be8dedb5a0f7c6b03e000000000000f0bf075c143326a6913c00000000000000005816f6a5a1a321408bf67390d9f4343f92262330411c96be"
       },
       {
         "id": "aper13/edge/rev_split",
@@ -18080,7 +18080,7 @@
         "strs": [],
         "kind": "astrom",
         "mode": "full",
-        "hex": "42cb28002d0031402e41bdc0188fc6bfa91b67d3a380ec3f5f5d7774d2b2d83fa8b372bfde61c7bf9040cea7cbddec3f6e344dde5c06d93facbafd405e77ef3f62eec4b9aa0b1abfa5a258e5facef1bed921651184dcdebe121642fdffffef3fedf2c92efdffef3f00000038a1902a3efd7f9f3af9da5abf0000f08207da733ead2b68ffffffef3f619396e7cea4083f2b4f2a3af9da5a3f00206be6d0a408bfa71e322efdffef3f5ad84254fb21094000000000000000008fedb5a0f7c6b0be8dedb5a0f7c6b03e000000000000f0bf075c143326a6913c0000000000000000bd7e5a7b4a9713408bf67390d9f4343f92262330411c96be"
+        "hex": "42cb28002d0031402d41bdc0188fc6bfa91b67d3a380ec3f5f5d7774d2b2d83fa7b372bfde61c7bf9040cea7cbddec3f6e344dde5c06d93facbafd405e77ef3f62eec4b9aa0b1abfa5a258e5facef1bed921651184dcdebe121642fdffffef3fedf2c92efdffef3f00000038a1902a3efd7f9f3af9da5abf0000f08207da733ead2b68ffffffef3f619396e7cea4083f2b4f2a3af9da5a3f00206be6d0a408bfa71e322efdffef3f5ad84254fb21094000000000000000008fedb5a0f7c6b0be8dedb5a0f7c6b03e000000000000f0bf075c143326a6913c0000000000000000bd7e5a7b4a9713408bf67390d9f4343f92262330411c96be"
       },
       {
         "id": "atciq/edge/rev_split",
@@ -18668,7 +18668,7 @@
         "ii": 108,
         "strs": [],
         "kind": "f64s",
-        "hex": "62e107ce56ae054069612c67b447c63f"
+        "hex": "62e107ce56ae05406a612c67b447c63f"
       },
       {
         "id": "ldn/edge/inside_dl",
@@ -18866,7 +18866,7 @@
         "ii": 116,
         "strs": [],
         "kind": "f64s",
-        "hex": "4524d41156e8c7bf4594518bce41ebbf34693fc07453df3f"
+        "hex": "4624d41156e8c7bf4694518bce41ebbf36693fc07453df3f"
       },
       {
         "id": "atciqn/rand/4",
@@ -18947,7 +18947,7 @@
         "ii": 119,
         "strs": [],
         "kind": "f64s",
-        "hex": "ef34b33cb5fddc3f2712ea1cbfa5ea3fdb1df3b43460d4bf"
+        "hex": "ee34b33cb5fddc3f2612ea1cbfa5ea3fda1df3b43460d4bf"
       },
       {
         "id": "atciqn/rand/7",

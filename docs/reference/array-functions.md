@@ -232,8 +232,8 @@ error. A marked function takes numbers as plain parameters with no default, retu
 `bool`, cannot raise, and is not a method or a generic function. An array of `int`s does not convert
 to a marked function's `f64` parameter yet: write `a * 1.0` or `a.astype(f64)`.
 
-They and float `**` follow IEEE 754 and the C math library, as NumPy does, never raising and never
-returning a complex number. This is the rule [float division by zero](types.md#numbers) already
+They and float `**` follow IEEE 754, as NumPy does, never raising and never returning a complex
+number. This is the rule [float division by zero](types.md#numbers) already
 follows:
 
 | Expression | Python | Here |
@@ -248,14 +248,49 @@ follows:
 | `0.0 ** -1.0` | `ZeroDivisionError` | `inf` |
 
 A negative base with a whole-number exponent gives a real result, as in Python. `x ** y` and
-`pow(x, y)` on floats are C's `pow(x, y)`, as in Python, with one difference: `**` with an exponent
-written as 2, 0.5 or -1 is `x * x`, the square root or `1 / x`. These are faster and are the floats
-nearest the exact answers, so about one in a thousand differs from Python's in the last digit:
-`147.94389253408883 ** 2` is `21887.395338138023`, and `21887.395338138027` in Python.
-An exponent in a variable that is 2 when the program runs, one named by a constant such as
-`N: Final = 2`, and `pow(x, 2.0)`, give Python's digits. `a ** y` on an array gives each element
-what `a[i] ** y` gives it. A debug and a release build give the same digits for every power. `**` on
-integers needs a non-negative exponent; a negative one panics.
+`pow(x, y)` on floats are the same function, and `a ** y` on an array gives each element what
+`a[i] ** y` gives it. `**` with an exponent written as 2, 0.5 or -1 is computed as `x * x`, the
+square root or `1 / x`: faster, and the same digits. `**` on integers needs a non-negative exponent;
+a negative one panics.
+
+### Correct rounding
+
+The exact value of `sin(x)` almost never fits a float, so every library rounds it. These functions,
+for `f64` and `f32`, always give the float nearest the exact value:
+
+`sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `exp`, `log` (of one
+argument), `log2`, `log10`, `cbrt`, `hypot`, `pow` and `**`. So does `sqrt`, here as everywhere.
+
+There is only one nearest float, so a program prints the same digits on Linux and on macOS, on
+every processor, and in a debug and a release build. The rarer functions, `exp2`, `expm1`, `log1p`,
+`asinh`, `acosh`, `atanh`, `erf`, `erfc`, `gamma` and `lgamma`, are the system's C math library's,
+whose last digit can differ between platforms (roadmap I.96). So is a power of floats in a `Final`
+constant, `SCALE: Final = 2.5 ** 1.3`, which the compiler computes: about one in a thousand differs
+in its last digit from the same power computed by the program (roadmap I.98).
+
+**Python's last digit can differ.** Python calls the C math library, whose functions miss the
+nearest float now and then. Of 4,001 random arguments, this many gave another last digit in Python
+on Linux:
+
+| Function | Differ from Python on Linux |
+| --- | --- |
+| `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `exp`, `log`, `log2`, `pow`, `**` | under 0.4% |
+| `log10`, `tanh` | 5 to 7% |
+| `sinh`, `cosh` | 23 to 26% |
+| `cbrt` | 46% |
+| `hypot` | none: Python rounds it correctly too |
+
+For example, `228.3 ** 3` is `11899199.187` here, which is exact, and `11899199.187000003` in
+Python. NumPy uses functions of its own on many processors, which differ more often. To check a
+program against Python to the last digit, compare it with Python
+[running on these functions](../../crates/driver/tests/fixtures/rounded/README.md), as this
+repository's own tests do.
+
+**Cost.** On one 2.1 GHz x86-64 core a call takes 6 to 17 ns. That is between a third of and twice the time
+of the C library's, which is fastest when arguments rise smoothly, as a time series does, and
+slowest when they come in random order. A processor without fused multiply-add, an x86-64 one from
+before about 2013, takes up to twice as long again. The algorithms and every measurement are in the
+[study](../design/correctly-rounded-maths-study.md).
 
 ### Exact sums
 

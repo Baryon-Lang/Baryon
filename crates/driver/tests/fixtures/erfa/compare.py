@@ -8,6 +8,9 @@ Usage, with pyerfa 2.0.1.5 installed, from this directory:
 The script draws the inputs from a fixed seed, calls `pyerfa` on the arrays, and writes
 Baryon programs that call `erfa` on each input and check each result against `pyerfa`'s to
 the last bit. A result that differs prints a line; `main` prints `done` at the end.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import sys

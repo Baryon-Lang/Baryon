@@ -9,6 +9,9 @@ float by `repr`:
   `compute_pixel_areas` at them, square arcseconds;
 - an image's `ny nx`, the step given (0 for None, -1 for `interpolate=False`);
 - `compute_pixel_area_map` of that image with that step: every 17th area in C order.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import warnings

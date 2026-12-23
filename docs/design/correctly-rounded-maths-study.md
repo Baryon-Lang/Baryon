@@ -211,6 +211,10 @@ The chief designer answered all three on 2026-12-10, each with the recommended o
 bit against references re-recorded with correctly rounded maths (row 3.31.3); vectorised
 functions when a benchmark shows the need (row 1.13.26). The questions stay below as asked.
 
+On 2026-12-23, with the slowdowns of the finished functions measured, the chief designer chose to
+switch the compiler to them at once, `hypot` included, rather than wait for row 1.13.26 (card
+244).
+
 1. **Should Baryon's mathematics functions be correctly rounded by default?**
    - **Yes, by default, on every platform** (recommended). Why I recommend: the same bits on
      every processor and operating system, measured at about the same speed for ERFA and 1.35

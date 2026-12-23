@@ -8,8 +8,8 @@ Each source is evaluated at the centre of every pixel of a box around it, the bo
 `Gaussian2D.bounding_box` gives at `factor` standard deviations, rounded up and cut to the image
 as AstroPy's `overlap_slices` cuts it in `"trim"` mode, and added to the image in the table's
 order. Every operation is AstroPy's, in its order, so the noiseless images agree with Photutils'
-to the last bit wherever `exp` rounds as the C library's does; NumPy's own `exp` differs from it
-in the last bit for some arguments, which is the only difference.
+to the last bit wherever NumPy's `exp` is correctly rounded, as Baryon's always is; it is not for
+some arguments, which is the only difference.
 
 The tables are Photutils' `datasets/data/4gaussians_params.ecsv` and `100gaussians_params.ecsv`,
 their `amplitude`, `x_mean`, `y_mean`, `x_stddev`, `y_stddev` and `theta` columns in that order,

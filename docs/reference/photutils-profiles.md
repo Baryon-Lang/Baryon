@@ -110,15 +110,14 @@ Photutils' within 1e-14 relative (2.2e-15 seen), the bound the chief designer ap
 ## Validation
 
 `crates/driver/tests/build/photutils_profiles.rs` checks these against 140 cases that
-`tests/fixtures/profiles/record.py` recorded with Photutils 3.1.1: 50 radial profiles and 90
-curves of growth of circles, ellipses and squares, of noisy sources centred on and off the image,
-with NaN and infinite pixels, error images, masks, every method, a first radius of 0, either
-normalization, and the curves read at sizes and enclosed fluxes in and out of range. Every value
-has Photutils' bits on Linux, but the sizes found from an enclosed flux, which agree to 1e-14
-relative; elsewhere the C library's `asin` and `sin` can round a last bit differently, so the
-test allows 1e-14 of the value there.
-Photutils' error messages are checked too, and the page's example runs and prints what the page
-shows.
+`tests/fixtures/profiles/record.py` recorded with Photutils 3.1.1: 50 radial profiles and 90 curves
+of growth of circles, ellipses and squares, of noisy sources centred on and off the image, with NaN
+and infinite pixels, error images, masks, every method, a first radius of 0, either normalization,
+and the curves read at sizes and enclosed fluxes in and out of range. Every value has the bits of
+Photutils on Baryon's [correctly rounded functions](array-functions.md#correct-rounding), but the
+sizes found from an enclosed flux, which agree to 1e-14 relative; on macOS the test still allows
+1e-14 of every value (roadmap 3.31.3). Photutils' error messages are checked too, and the page's
+example runs and prints what the page shows.
 
 ## Not built yet
 

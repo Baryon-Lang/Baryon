@@ -16,7 +16,7 @@
 //! result is `nan+nanj`. Where Python raises `OverflowError`, the parts are infinite, as for
 //! float `**` (language reference, "Math functions").
 
-use crate::print;
+use crate::{print, rounded};
 use std::fmt::Write as _;
 
 /// A complex number as its real and imaginary parts.
@@ -97,7 +97,8 @@ fn unsigned_power(base: Parts, n: i64) -> Parts {
 }
 
 /// `base ** exponent` through polar form, as CPython's `_Py_c_pow`; `None` where Python raises,
-/// zero to a negative or complex power.
+/// zero to a negative or complex power. Each function in it is the correctly rounded one, as in
+/// `math`, so the result has the same bits on every platform.
 fn polar_power(base: Parts, exponent: Parts) -> Option<Parts> {
     if exponent == (0.0, 0.0) {
         return Some((1.0, 0.0));
@@ -108,15 +109,16 @@ fn polar_power(base: Parts, exponent: Parts) -> Option<Parts> {
         }
         return Some((0.0, 0.0));
     }
-    let size = base.0.hypot(base.1);
-    let mut length = size.powf(exponent.0);
-    let angle = base.1.atan2(base.0);
+    let modulus = rounded::hypot(base.0, base.1);
+    let mut length = rounded::pow(modulus, exponent.0);
+    let angle = rounded::atan2(base.1, base.0);
     let mut phase = angle * exponent.0;
     if exponent.1 != 0.0 {
-        length /= (angle * exponent.1).exp();
-        phase += exponent.1 * size.ln();
+        length /= rounded::exp(angle * exponent.1);
+        phase += exponent.1 * rounded::log(modulus);
     }
-    Some((length * phase.cos(), length * phase.sin()))
+    let (sine, cosine) = rounded::sin_and_cos(phase);
+    Some((length * cosine, length * sine))
 }
 
 /// `a * b`, as CPython's `_Py_c_prod`.

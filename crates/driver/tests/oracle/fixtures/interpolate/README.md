@@ -47,7 +47,9 @@ PYTHONDONTWRITEBYTECODE=1 uv run --with numpy==2.5.5 --with scipy==1.18.1 --with
   error cases.
 - `rect_bivariate.json`: `RectBivariateSpline` (`s=0`, all 25 `(kx, ky)` pairs in `1..5` on `8x6`
   and minimal `(kx+1)x(ky+1)` grids, wider `bbox=`, `__call__`, `ev` 1-D/2-D/broadcasting,
-  clamping/`Inf`/`NaN`, `dx`/`dy` derivatives, `integral`, and error cases).
+  clamping/`Inf`/`NaN`, `dx`/`dy` derivatives, `integral`, and error cases). Recorded with NumPy
+  running on Baryon's correctly rounded functions, as
+  [`rounded/README.md`](../../../fixtures/rounded/README.md) shows (roadmap 3.31.3).
 
 ## Platform and OpenBLAS note
 

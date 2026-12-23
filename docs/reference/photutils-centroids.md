@@ -118,18 +118,18 @@ what Baryon has for it.
 ## Validation
 
 `crates/driver/tests/build/centroids.rs` checks the centroids against 180 cases that
-`tests/fixtures/centroids/record.py` recorded with Photutils 3.1.1: images of 3 to 30 pixels a
-side with one to three stars on a noisy sky, some with NaN or infinite pixels and some masked; 40
-of `centroid_com`, 40 of `centroid_quadratic` with boxes of 3 to 9 pixels, 40 of
-`centroid_sources` with either centroid, boxes of 3 to 15 pixels or circular footprints, and 60 of
-`centroid_symmetry` with random radii or the default, four on flat images and 14 that end with
-L-BFGS-B. Every
-centre of mass has Photutils' bits on every platform, as its sums are NumPy's pairwise sums in
-NumPy's order; every quadratic centroid is within 1e-13 pixels of Photutils', the largest
-difference recorded being 7e-14; every centre of symmetry has Photutils' bits on Linux, and NaN
-matches NaN. Elsewhere the Gaussian that fills masked pixels goes through another C library's
-`exp`, and a last-bit difference there can lead Nelder-Mead, which stops within 1e-5 pixels of
-the minimum, to another point that close, so the test allows 1e-5 pixels. A second test checks
+`tests/fixtures/centroids/record.py` recorded with Photutils 3.1.1: images of 3 to 30 pixels a side
+with one to three stars on a noisy sky, some with NaN or infinite pixels and some masked; 40 of
+`centroid_com`, 40 of `centroid_quadratic` with boxes of 3 to 9 pixels, 40 of `centroid_sources`
+with either centroid, boxes of 3 to 15 pixels or circular footprints, and 60 of `centroid_symmetry`
+with random radii or the default, four on flat images and 14 that end with L-BFGS-B. Every centre
+of mass has Photutils' bits on every platform, as its sums are NumPy's pairwise sums in NumPy's
+order; every quadratic centroid is within 1e-13 pixels of Photutils', the largest difference
+recorded being 7e-14; every centre of symmetry has the bits of Photutils on Baryon's [correctly
+rounded functions](array-functions.md#correct-rounding), and NaN matches NaN. With an ordinary
+Photutils the Gaussian that fills masked pixels goes through another `exp`, and a last-bit
+difference there can lead Nelder-Mead, which stops within 1e-5 pixels of the minimum, to another
+point that close. On macOS the test still allows 1e-5 pixels (roadmap 3.31.3). A second test checks
 every error message.
 
 ## Not built yet

@@ -28,6 +28,9 @@ library's; the script checks that it is off. It writes, beside itself:
   kernel; the result.
 
 Every float is written with `repr`, so it reads back to the same bits.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import math

@@ -200,7 +200,7 @@ fn the_public_module_finds_redshifts_and_runs_arrays() {
     let printed = String::from_utf8_lossy(&ran.stdout);
     let redshifts: [f64; 7] = [
         3.191_303_928_287_439,
-        1.716_331_297_686_079_6,
+        1.716_331_297_686_079_4,
         0.904_256_952_614_803_1,
         0.942_001_948_820_337_5,
         0.680_444_522_033_171_4,

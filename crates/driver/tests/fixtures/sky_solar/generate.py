@@ -15,6 +15,9 @@ for an array, through chains that carry the equinox and the time of observation,
 what AstroPy prints for the same calls, every float as its shortest round-trip text, so the
 test checks each digit. A transform AstroPy refuses, a direction across a move of origin, is
 left out here; `sky_solar.rs` checks that it stops the program.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import random

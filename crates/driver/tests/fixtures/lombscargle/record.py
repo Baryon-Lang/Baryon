@@ -9,6 +9,9 @@ inputs, then AstroPy's results, every float written as Python's shortest text fo
 
 The bootstrap cases draw their resamplings as AstroBaryon does, `floor(n * u)` for the
 uniform draws `u` of NumPy's `Generator(Philox(key=seed))`, in place of AstroPy's PCG64.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import numpy as np

@@ -16,6 +16,9 @@ sources with `detect_sources` (threshold 2, 5 pixels), and measures them with an
 - `sky_centroid_err`, `sky_centroid_win_err` and `sky_centroid_quad_err`, a line each,
   `east north` of each source in arcseconds;
 - `sky_orientation`, degrees.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import warnings

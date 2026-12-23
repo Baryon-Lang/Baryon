@@ -160,11 +160,12 @@ so they keep its bits.
 
 ## Accuracy
 
-Every model gives AstroPy 8.0.3's bits, values and derivatives, where the C library is glibc;
-elsewhere each is within 1e-14 of the value, or of the amplitude where the value is smaller.
-Four models use special functions whose last bits differ from SciPy's, and are held to wider
-bounds, each of the value or of the amplitude where the value is smaller, on every platform (the
-chief designer, 2026-12-20, card 214):
+Every model gives the bits of AstroPy 8.0.3 on Baryon's [correctly rounded
+functions](array-functions.md#correct-rounding), values and derivatives; on macOS the tests still
+allow 1e-14 of the value, or of the amplitude where the value is smaller (roadmap 3.31.3). Four
+models use special functions whose last bits differ from SciPy's, and are held to wider bounds,
+each of the value or of the amplitude where the value is smaller, on every platform (the chief
+designer, 2026-12-20, card 214):
 
 | Models | Bound | Why |
 | --- | --- | --- |
@@ -186,7 +187,7 @@ one array of one row per parameter and one column per point: a fit of a 25 by 25
 | AstroPy | AstroBaryon | Differences |
 | --- | --- | --- |
 | `from astropy.modeling.models import Gaussian2D` | `from astrobaryon.modeling.models import Gaussian2D` | None |
-| `g(x, y)`, `g.evaluate(...)`, `g.fit_deriv(...)`, `g.x_fwhm` | The same | None, to the last bit where the C library is glibc, elsewhere within 1e-14 of the value or of the amplitude when the value is smaller; `fit_deriv` gives one array with a row per parameter rather than a list of arrays |
+| `g(x, y)`, `g.evaluate(...)`, `g.fit_deriv(...)`, `g.x_fwhm` | The same | None, to the last bit when AstroPy runs on Baryon's [correctly rounded functions](array-functions.md#correct-rounding); `fit_deriv` gives one array with a row per parameter rather than a list of arrays |
 | `g.amplitude * 2`, `g.amplitude = 3.0` | `g.amplitude.value * 2`, `g.amplitude.value = 3.0` | A parameter is not a number: read and set its `value` |
 | `g.param_names` | The same | A list rather than a tuple |
 | `print(g.amplitude)` | `print(g.amplitude.value)` | Printing a parameter shows every field, not AstroPy's `Parameter('amplitude', value=1.0)` |

@@ -43,6 +43,9 @@ itself:
 
 Later rows add their cases here, each to a file of its own, so the files already recorded keep
 their values.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import ast

@@ -1,4 +1,4 @@
-# recorded with AstroPy 8.0.2, pyerfa 2.0.1.5, NumPy 2.5.3, SciPy 1.18.1
+# recorded with AstroPy 8.0.3, pyerfa 2.0.1.5, NumPy 2.5.5, SciPy 1.18.1
 # Time(utc): its isot text, mjd and jd, and the same instant as TT text
 # utc_jd1 utc_jd2 isot mjd jd tt_isot
 2457204.0 -5.786970058208052e-06 2015-06-30T12:00:00.000 57203.49999421303 2457203.999994213 2015-06-30T12:01:07.184

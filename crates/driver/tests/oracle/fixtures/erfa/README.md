@@ -51,8 +51,10 @@ PYTHONDONTWRITEBYTECODE=1 uv run --with pyerfa==2.0.1.5 --with numpy==2.5.5 \
 Per [`docs/reference/erfa.md`](../../../../../../docs/reference/erfa.md) and
 [`docs/reference/erfa-further-routines.md`](../../../../../../docs/reference/erfa-further-routines.md):
 
-- **Linux (glibc)**: every floating-point result matches Linux x86_64 glibc `pyerfa` `2.0.1.5`
-  bit for bit (`f64::to_bits()`).
+- **Linux**: every floating-point result matches `pyerfa` `2.0.1.5` bit for bit
+  (`f64::to_bits()`), recorded with `pyerfa` and NumPy running on Baryon's correctly rounded
+  functions. Set the two variables [`rounded/README.md`](../../../fixtures/rounded/README.md) gives
+  before regenerating (roadmap 3.31.3).
 - **macOS / non-Linux**: Apple `libm` may round `sin`, `cos`, and `atan2` by 1–2 ULP differently,
   so non-Linux targets allow `1e-14 * expected.abs().max(1.0)`.
 - **`tpors` and `tporv` unuseful solutions**: ERFA returns a solution count (`0`, `1`, or `2`) and

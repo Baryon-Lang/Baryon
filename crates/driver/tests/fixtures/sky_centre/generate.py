@@ -15,6 +15,9 @@ frame, and carries a frame's attributes through chains, and writes what AstroPy 
 same calls, every float as its shortest round-trip text, so the test checks each digit. A
 direction, which AstroPy refuses to move to the Galactic centre, is left out here;
 `sky_centre.rs` checks that it stops the program.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import random

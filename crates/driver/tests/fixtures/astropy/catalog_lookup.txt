@@ -1,4 +1,4 @@
-# recorded with AstroPy 8.0.2, pyerfa 2.0.1.5, NumPy 2.5.3, SciPy 1.18.1
+# recorded with AstroPy 8.0.3, pyerfa 2.0.1.5, NumPy 2.5.5, SciPy 1.18.1
 # each row of catalog.csv: SkyCoord(ra_hms, dec_dms, unit=(hourangle, deg)) in deg, and that position at J2000.0 (TDB) moved with its pm (mas/yr), parallax (mas) and zero radial velocity to J2025.0; `_` in the name is a space
 # name ra dec ra_2025 dec_2025
 TEST_1 0.0 0.0 359.99802493445327 -0.0031303991874035634

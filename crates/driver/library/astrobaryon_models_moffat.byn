@@ -1,6 +1,7 @@
 """AstroBaryon's `Moffat2D` and `Const2D` (roadmap 4.2.7.1), as `AstroPy` 8.0's
 `astropy.modeling.models` evaluates and differentiates them, in the same order of operations,
-so every value has `AstroPy`'s bits where the C library's `pow` and `log` are glibc's.
+so every value has `AstroPy`'s bits when `AstroPy` runs on correctly rounded `pow` and `log`, as
+Baryon does.
 
 Internal to the standard library: `astrobaryon.modeling.models` re-exports the public names.
 `AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;

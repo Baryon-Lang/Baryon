@@ -1,4 +1,4 @@
-# recorded with AstroPy 8.0.2, pyerfa 2.0.1.5, NumPy 2.5.3, SciPy 1.18.1
+# recorded with AstroPy 8.0.3, pyerfa 2.0.1.5, NumPy 2.5.5, SciPy 1.18.1
 # astropy.constants.<name>, SI; a `.` in a unit is a space, `_` in a reference
 # name value uncertainty unit system reference
 G 6.6743e-11 1.5e-15 m3./.(kg.s2) - CODATA_2022

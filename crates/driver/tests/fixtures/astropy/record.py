@@ -11,6 +11,9 @@ the same versions and file writes the same files.
 
 Every file is text, one case to a line, fields separated by single spaces, floats written as
 Python's `repr` writes them; lines starting with `#` say what the columns are.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import pathlib

@@ -12,6 +12,9 @@ and without a distance (`ITRS` without), and from `AltAz` back to ICRS, each row
 time with frames interpolated at a resolution of 300 s, and AstroPy's results for the same
 transforms under `erfa_astrom.set(ErfaAstromInterpolator(300 * u.s))`: each row's longitude
 and latitude in degrees, and its distance in parsecs, as shortest round-trip text, followed by `pc`.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import random
