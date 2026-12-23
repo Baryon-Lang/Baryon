@@ -11,9 +11,9 @@
 //!    each column of times what `fits_times` of `<std>/astrobaryon_table_fits_times.byn` needs to
 //!    make it.
 //! 3. To write, `fits_table_units` gives what each column's `TUNITn` card holds, and for a frame
-//! with a column of positions `fits_described` of `<std>/astrobaryon_table_fits_positions.byn`
-//! gives the
-//!    lines of comment that name their frame.
+//!    with a column of positions `fits_described` of
+//!    `<std>/astrobaryon_table_fits_positions.byn` gives the lines of comment that name their
+//!    frame.
 
 use crate::builder::Builder;
 use crate::optional_arrays::VALUES;
