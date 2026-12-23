@@ -43,24 +43,21 @@ def make_kernel(
     print(make_kernel(source, target, window=TopHatWindow(0.9)))
     ```
     """
-    pair = _normalized_pair(source_psf, target_psf)
-    if not (regularization >= 0.0 and regularization < 1.0):
-        raise ValueError(f"regularization must be in the range [0, 1), got {regularization}.")
-    source = fft2(_complex(pair[0]))
-    target = fft2(_complex(pair[1]))
-    rows = source.shape[0]
-    columns = source.shape[1]
-    largest = 0.0
-    for i in range(rows):
-        for j in range(columns):
-            largest = max(largest, _modulus(source[i, j]))
-    floor_value = regularization * largest
-    ratio: Array[complex128, 2] = Array.zeros((rows, columns), complex128)
-    for i in range(rows):
-        for j in range(columns):
-            if _modulus(source[i, j]) > floor_value:
-                ratio[i, j] = target[i, j] / source[i, j]
-    return _kernel(ratio, window)
+    ratio = _ratio(source_psf, target_psf, regularization)
+    return _kernel(ratio, _taper(window, source_psf))
+
+
+def make_kernel(
+    source_psf: Array[f64, 2], target_psf: Array[f64, 2], regularization: f64 = 0.0001, *,
+    window: Callable[[tuple[int, int]], Array[f64, 2]],
+) -> Raises[Array[f64, 2], ValueError]:
+    """`make_kernel` with a window of the program's own: a function that takes the shape of the
+    PSFs and gives an image of values from 0 to 1, centred on the zero frequency. Raises
+    `ValueError` with Photutils' messages, too, for a window of another shape than the PSFs or
+    with a value outside [0, 1]."""
+    ratio = _ratio(source_psf, target_psf, regularization)
+    taper = window((ratio.shape[0], ratio.shape[1]))
+    return _kernel(ratio, _checked_taper(taper, ratio))
 
 
 def make_wiener_kernel(
@@ -78,20 +75,98 @@ def make_wiener_kernel(
     Raises `ValueError` with Photutils' messages as `make_kernel`, for a regularization not
     above 0, an unknown penalty, or PSFs smaller than the penalty's operator. Cost: three or
     four 2-D Fourier transforms."""
+    filtered = _wiener(source_psf, target_psf, regularization, _named_operator(penalty))
+    return _kernel(filtered, _taper(window, source_psf))
+
+
+def make_wiener_kernel(
+    source_psf: Array[f64, 2], target_psf: Array[f64, 2], regularization: f64 = 0.0001, *,
+    penalty: Array[f64, 2], window: Window | None = None,
+) -> Raises[Array[f64, 2], ValueError]:
+    """`make_wiener_kernel` with a penalty operator of the program's own, such as a derivative
+    along one axis. Raises `ValueError` with Photutils' messages, too, for an operator with an
+    even side, a value that is not finite, or nothing but zeros."""
+    filtered = _wiener(source_psf, target_psf, regularization, _checked_operator(penalty))
+    return _kernel(filtered, _taper(window, source_psf))
+
+
+def make_wiener_kernel(
+    source_psf: Array[f64, 2], target_psf: Array[f64, 2], regularization: f64 = 0.0001,
+    penalty: str | None = None, *, window: Callable[[tuple[int, int]], Array[f64, 2]],
+) -> Raises[Array[f64, 2], ValueError]:
+    """`make_wiener_kernel` with a window of the program's own, checked as `make_kernel` checks
+    it."""
+    filtered = _wiener(source_psf, target_psf, regularization, _named_operator(penalty))
+    taper = window((filtered.shape[0], filtered.shape[1]))
+    return _kernel(filtered, _checked_taper(taper, filtered))
+
+
+def make_wiener_kernel(
+    source_psf: Array[f64, 2], target_psf: Array[f64, 2], regularization: f64 = 0.0001, *,
+    penalty: Array[f64, 2], window: Callable[[tuple[int, int]], Array[f64, 2]],
+) -> Raises[Array[f64, 2], ValueError]:
+    """`make_wiener_kernel` with a penalty operator and a window of the program's own."""
+    filtered = _wiener(source_psf, target_psf, regularization, _checked_operator(penalty))
+    taper = window((filtered.shape[0], filtered.shape[1]))
+    return _kernel(filtered, _checked_taper(taper, filtered))
+
+
+def create_matching_kernel(
+    source_psf: Array[f64, 2], target_psf: Array[f64, 2], regularization: f64 = 0.0001,
+    window: Window | None = None,
+) -> Raises[Array[f64, 2], ValueError]:
+    """`make_kernel`, under the name Photutils deprecated in 3.0."""
+    return make_kernel(source_psf, target_psf, regularization, window)
+
+
+def create_matching_kernel(
+    source_psf: Array[f64, 2], target_psf: Array[f64, 2], regularization: f64 = 0.0001, *,
+    window: Callable[[tuple[int, int]], Array[f64, 2]],
+) -> Raises[Array[f64, 2], ValueError]:
+    """`make_kernel` with a window of the program's own, under its deprecated name."""
+    return make_kernel(source_psf, target_psf, regularization, window=window)
+
+
+def _ratio(
+    source_psf: Array[f64, 2], target_psf: Array[f64, 2], regularization: f64,
+) -> Raises[Array[complex128, 2], ValueError]:
+    """The ratio of the PSFs' transforms that `make_kernel` tapers."""
+    pair = _normalized_pair(source_psf, target_psf)
+    if not (regularization >= 0.0 and regularization < 1.0):
+        raise ValueError(f"regularization must be in the range [0, 1), got {regularization}.")
+    source = fft2(_complex(pair[0]))
+    target = fft2(_complex(pair[1]))
+    rows = source.shape[0]
+    columns = source.shape[1]
+    largest = 0.0
+    for i in range(rows):
+        for j in range(columns):
+            largest = max(largest, _modulus(source[i, j]))
+    floor_value = regularization * largest
+    ratio: Array[complex128, 2] = Array.zeros((rows, columns), complex128)
+    for i in range(rows):
+        for j in range(columns):
+            if _modulus(source[i, j]) > floor_value:
+                ratio[i, j] = target[i, j] / source[i, j]
+    return ratio
+
+
+def _wiener(
+    source_psf: Array[f64, 2], target_psf: Array[f64, 2], regularization: f64,
+    operator: Array[f64, 2] | None,
+) -> Raises[Array[complex128, 2], ValueError]:
+    """The Wiener-filtered ratio that `make_wiener_kernel` tapers, with the penalty `operator`."""
     pair = _normalized_pair(source_psf, target_psf)
     if not regularization > 0.0:
         raise ValueError("regularization must be a positive number.")
     rows = pair[0].shape[0]
     columns = pair[0].shape[1]
-    operator: Array[f64, 2] | None = None
-    if penalty is not None:
-        found = penalty_operator(penalty)
-        if rows < found.shape[0] or columns < found.shape[1]:
+    if operator is not None:
+        if rows < operator.shape[0] or columns < operator.shape[1]:
             raise ValueError(
                 f"PSFs must be at least as large as the penalty operator. PSF shape is ({rows}, "
-                + f"{columns}), but penalty shape is ({found.shape[0]}, {found.shape[1]})."
+                + f"{columns}), but penalty shape is ({operator.shape[0]}, {operator.shape[1]})."
             )
-        operator = found
     source = fft2(_complex(pair[0]))
     target = fft2(_complex(pair[1]))
     power: Array[f64, 2] = Array.zeros((rows, columns))
@@ -113,15 +188,55 @@ def make_wiener_kernel(
         for j in range(columns):
             denominator = complex(power[i, j] + terms[i, j], 0.0)
             filtered[i, j] = target[i, j] * source[i, j].conjugate() / denominator
-    return _kernel(filtered, window)
+    return filtered
 
 
-def create_matching_kernel(
-    source_psf: Array[f64, 2], target_psf: Array[f64, 2], regularization: f64 = 0.0001,
-    window: Window | None = None,
+def _named_operator(penalty: str | None) -> Raises[Array[f64, 2] | None, ValueError]:
+    """The operator named `penalty`, or None without one."""
+    if penalty is None:
+        return None
+    return penalty_operator(penalty)
+
+
+def _checked_operator(penalty: Array[f64, 2]) -> Raises[Array[f64, 2], ValueError]:
+    """A program's own penalty operator, checked as `_build_penalty_array` checks it."""
+    rows = penalty.shape[0]
+    columns = penalty.shape[1]
+    if rows % 2 == 0 or columns % 2 == 0:
+        raise ValueError(f"penalty array must have odd dimensions, got shape ({rows}, {columns}).")
+    if not isfinite(penalty).all():
+        raise ValueError("penalty array contains NaN or Inf values.")
+    if (penalty == 0.0).all():
+        raise ValueError(
+            "penalty array must not be all zeros because it would apply no regularization."
+        )
+    return penalty.copy()
+
+
+def _taper(window: Window | None, psf: Array[f64, 2]) -> Array[f64, 2] | None:
+    """One of the five windows as an image of `psf`'s shape, or None without one."""
+    if window is None:
+        return None
+    return window_of(window, (psf.shape[0], psf.shape[1]))
+
+
+def _checked_taper(
+    taper: Owned[Array[f64, 2]], transformed: Array[complex128, 2],
 ) -> Raises[Array[f64, 2], ValueError]:
-    """`make_kernel`, under the name Photutils deprecated in 3.0."""
-    return make_kernel(source_psf, target_psf, regularization, window)
+    """The image of a program's own window, checked as `_validate_window_array` checks it."""
+    rows = transformed.shape[0]
+    columns = transformed.shape[1]
+    if taper.shape[0] != rows or taper.shape[1] != columns:
+        raise ValueError(
+            f"window function must return an array with shape ({rows}, {columns}), got "
+            + f"({taper.shape[0]}, {taper.shape[1]})."
+        )
+    if (taper < 0.0).any() or (taper > 1.0).any():
+        raise ValueError(
+            "window function values must be in the range [0, 1], got range "
+            + f"[{taper.min()}, {taper.max()}]."
+        )
+    return taper
 
 
 def penalty_operator(penalty: str) -> Raises[Array[f64, 2], ValueError]:
@@ -241,16 +356,15 @@ def _shifted(image: Array[complex128, 2], inverse: bool) -> Array[complex128, 2]
 
 
 def _kernel(
-    transformed: Array[complex128, 2], window: Window | None,
+    transformed: Array[complex128, 2], taper: Array[f64, 2] | None,
 ) -> Raises[Array[f64, 2], ValueError]:
-    """The kernel of the Fourier-space kernel `transformed`: tapered by `window`, transformed
-    back, centred and normalized to sum 1, as Photutils' `_apply_window_to_fourier` and
+    """The kernel of the Fourier-space kernel `transformed`: multiplied by `taper`,
+    transformed back, centred and normalized to sum 1, as Photutils' `_apply_window_to_fourier` and
     `_normalize_kernel`."""
     rows = transformed.shape[0]
     columns = transformed.shape[1]
     tapered = transformed.copy()
-    if window is not None:
-        taper = window_of(window, (rows, columns))
+    if taper is not None:
         centred = _shifted(transformed, False)
         for i in range(rows):
             for j in range(columns):

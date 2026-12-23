@@ -7,7 +7,7 @@ copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; t
 is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from astrobaryon.units import deg as _deg
+from astrobaryon.units import deg as _deg, rad as _rad
 from astrobaryon_wcs_wcs import WCS
 from byplot import Axes
 from photutils_masks import ApertureMask, BoundingBox, aperture_masks, bounding_boxes
@@ -127,6 +127,27 @@ class PolygonAperture(Struct, PixelAperture):
     ) -> Raises[PolygonAperture, ValueError]:
         """Regular polygons about each `(x, y)` of `positions`, a list."""
         corners = regular_corners(n_vertices, radius, theta, "")
+        return PolygonAperture(positions, corners)
+
+    def from_regular_polygon(
+        positions: Array[f64, 2], n_vertices: int, radius: f64, *, theta: Quantity[_rad],
+    ) -> Raises[PolygonAperture, ValueError]:
+        """The same with `theta` as an angle with a unit, such as `30.0 * u.deg`."""
+        corners = regular_corners(n_vertices, radius, theta.value, "")
+        return PolygonAperture(positions, corners)
+
+    def from_regular_polygon(
+        positions: tuple[f64, f64], n_vertices: int, radius: f64, *, theta: Quantity[_rad],
+    ) -> Raises[PolygonAperture, ValueError]:
+        """The same about one position."""
+        corners = regular_corners(n_vertices, radius, theta.value, "")
+        return PolygonAperture(positions, corners)
+
+    def from_regular_polygon(
+        positions: list[tuple[f64, f64]], n_vertices: int, radius: f64, *, theta: Quantity[_rad],
+    ) -> Raises[PolygonAperture, ValueError]:
+        """The same about each position of a list."""
+        corners = regular_corners(n_vertices, radius, theta.value, "")
         return PolygonAperture(positions, corners)
 
     @property
