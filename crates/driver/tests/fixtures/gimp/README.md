@@ -28,7 +28,7 @@ reads its source, nor the plug-ins and scripts inside its packages.
 | --- | --- | --- |
 | Linear light, HSV, HSL, CMYK | 1e-5 | 1.1e-6, the rounding of GIMP's `f32` |
 | Lab, LCh | 0.01 in CIEDE2000 | 0.0025 |
-| The Colors menu: 27 adjustments and 6 curves | 1e-5 | 4.3e-6 |
+| The Colors menu: 27 adjustments and 6 curves | 1e-5 | 4.2e-6 |
 | The seven files | Equal | None |
 
 GIMP differs in these places, by choice of definition:
