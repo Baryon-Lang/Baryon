@@ -68,6 +68,21 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Changed
 
+- A guide page, [Calibrated frames, crowded stars and spectra](docs/guide/astronomy-calibration.md):
+  CCD arithmetic with errors, PSF photometry, compound models with tied parameters and a finding
+  chart with sky axes, each program beside its AstroPy and Photutils version (roadmap 4.2.12.3).
+- `photutils.isophote`'s integrator names `BILINEAR`, `MEAN`, `MEDIAN` and `NEAREST_NEIGHBOR`, and
+  `IsophoteList.get_names` ([Isophotes](docs/reference/photutils-isophote.md), roadmap 4.7.17).
+- `transform_to(frame, erfa_astrom=ErfaAstromInterpolator(300 * u.s))`: into and out of `GCRS`,
+  `CIRS`, `ITRS` and `AltAz` about 45 times faster when every position has its own time, as
+  AstroPy's interpolator is, for a largest change of 0.06 microarcseconds in a star. Leave it out
+  for satellites, which can move by arcseconds
+  ([Faster transforms at many times](docs/reference/sky-interpolation.md), roadmap 4.2.4.6).
+- `get_body_barycentric` and `get_body_barycentric_posvel`: where the Sun, the Moon and the
+  planets are from the solar system's barycentre, and how fast they move, always in au and au a
+  day, where AstroPy gives km from a JPL file
+  ([Where a body is](docs/reference/sky-bodies.md#where-a-body-is-from-the-barycentre),
+  roadmap 4.2.4.10).
 - `astrobaryon.visualization.wcsaxes`: `WCSAxes` draws an image with right ascension and
   declination, or any two celestial coordinates, along its edges and their grid over it, with
   AstroPy's ticks and labels, and marks `SkyCoord` positions on it
@@ -204,16 +219,6 @@ Changes merged since 0.4.2. They become the notes of the next release.
   instead of 4.9 s, with the same results (roadmap 4.2.15.3; #1854).
 - Faster: `x in [a, b, c]` with the list written out there compares `x` with each item and makes
   no list, for numbers, `bool`s, enum members and text literals (roadmap 4.2.4.15).
-- `transform_to(frame, erfa_astrom=ErfaAstromInterpolator(300 * u.s))`: into and out of `GCRS`,
-  `CIRS`, `ITRS` and `AltAz` about 45 times faster when every position has its own time, as
-  AstroPy's interpolator is, for a largest change of 0.06 microarcseconds in a star. Leave it out
-  for satellites, which can move by arcseconds
-  ([Faster transforms at many times](docs/reference/sky-interpolation.md), roadmap 4.2.4.6).
-- `get_body_barycentric` and `get_body_barycentric_posvel`: where the Sun, the Moon and the
-  planets are from the solar system's barycentre, and how fast they move, always in au and au a
-  day, where AstroPy gives km from a JPL file
-  ([Where a body is](docs/reference/sky-bodies.md#where-a-body-is-from-the-barycentre),
-  roadmap 4.2.4.10).
 - `SkyCoord(c.ra, c.dec)` and `SkyCoord(ra=c.ra, dec=c.dec)` make a position from the angles of
   another, one or many, and two arrays of `Angle` make many positions, as in AstroPy
   ([Making a position](docs/reference/sky-coordinates.md#making-a-position), roadmap 4.2.4.14).

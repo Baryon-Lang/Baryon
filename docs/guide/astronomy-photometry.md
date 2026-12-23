@@ -164,9 +164,9 @@ def main() -> Raises[None, ValueError]:
     wcs.wcs.crpix = Array([50.5, 50.5])
     wcs.wcs.crval = Array([150.1163, 2.2055])
     wcs.wcs.cdelt = Array([-0.4 / 3600.0, 0.4 / 3600.0])  # 0.4 arcseconds a pixel
-    stars = [
-        SkyCoord(150.1190 * u.deg, 2.2078 * u.deg), SkyCoord(150.1128 * u.deg, 2.2041 * u.deg),
-    ]
+    stars = SkyCoord(
+        ra=Array([150.1190, 150.1128]) * u.deg, dec=Array([2.2078, 2.2041]) * u.deg,
+    )
 
     x, y = wcs.world_to_pixel(stars)
     bright = CircularGaussianPRF(flux=5000.0, x_0=x[0], y_0=y[0], fwhm=2.5)
@@ -200,8 +200,8 @@ pixel (80.98, 36.90)  sky 12.00  flux 798.3  mag 17.745
 
 The stars were made with 5000 and 800 counts, and both come back within 0.3%.
 
-- **`wcs.world_to_pixel(stars)`** takes a list of `SkyCoord` and gives the x and y pixels as two
-  arrays. The sky apertures take the same list.
+- **`wcs.world_to_pixel(stars)`** gives the x and y pixels of the positions `stars` holds as two
+  arrays. The sky apertures take the same `SkyCoord`, or a list of positions.
 - **The median in the ring** is a sky estimate that a faint star in the ring barely moves.
 - **`circles.to_pixel(wcs)`** gives the circles in pixels, whose `area` is the sky's share: the
   sky's median times the area comes off the sum.
@@ -426,6 +426,8 @@ print(f"rebuilt from 5 to 25 px within {100 * worst:.1f}%")
 
 ## Where to go next
 
+- [Calibrated frames, crowded stars and spectra](astronomy-calibration.md) carries an error with
+  every pixel, measures stars that overlap and fits spectral lines with a model of your own.
 - [Photutils coverage](../reference/photutils-coverage.md) lists every name in Photutils and
   where it is in Baryon, for moving a program over.
 - [PSF photometry](../reference/photutils-psf-photometry.md) fits stars that overlap.
