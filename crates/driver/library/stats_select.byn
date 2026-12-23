@@ -20,7 +20,7 @@ def selected(values: InOut[Array[f64, 1]], k: int) -> f64:
 
 def _put(values: InOut[Array[f64, 1]], first: int, last: int, k: int):
     """Puts the `k`th smallest element in its sorted place among those from `first` to `last`,
-    as `selected` says: Hoare's selection.
+    as `selected` says: selection by partition (Hoare's FIND).
 
     The pivot of a short range is the median of its first, middle and last elements. A long
     range takes it by Floyd and Rivest's method (Algorithm 489, Communications of the ACM 18,
@@ -36,25 +36,40 @@ def _put(values: InOut[Array[f64, 1]], first: int, last: int, k: int):
             pivot = values[k]
         else:
             pivot = _middle_of_three(values, low, high)
-        i = low
-        j = high
-        while i <= j:
-            while values[i] < pivot:
-                i += 1
-            while pivot < values[j]:
-                j -= 1
-            if i <= j:
-                swap = values[i]
-                values[i] = values[j]
-                values[j] = swap
-                i += 1
-                j -= 1
-        if k <= j:
-            high = j
-        elif k >= i:
-            low = i
-        else:
+        smaller = _smaller_first(values, low, high, pivot)
+        if k < smaller:
+            high = smaller - 1
+            continue
+        # The pivot stands among the rest, so taking its equals out always leaves fewer.
+        equal = _equal_first(values, smaller, high, pivot)
+        if k < equal:
             return
+        low = equal
+
+
+def _smaller_first(values: InOut[Array[f64, 1]], low: int, high: int, pivot: f64) -> int:
+    """Moves the elements from `low` to `high` smaller than `pivot` before the others, and says
+    where the others begin. Every element takes the same steps, without a branch on its value,
+    which the processor could guess only half of the time."""
+    place = low
+    for i in range(low, high + 1):
+        value = values[i]
+        values[i] = values[place]
+        values[place] = value
+        place += int(value < pivot)
+    return place
+
+
+def _equal_first(values: InOut[Array[f64, 1]], low: int, high: int, pivot: f64) -> int:
+    """`_smaller_first` for the elements equal to `pivot`, where none is smaller."""
+    place = low
+    for i in range(low, high + 1):
+        value = values[i]
+        if value == pivot:
+            values[i] = values[place]
+            values[place] = value
+            place += 1
+    return place
 
 
 def _put_in_sample(values: InOut[Array[f64, 1]], low: int, high: int, k: int):
