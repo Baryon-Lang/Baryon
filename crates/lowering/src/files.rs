@@ -111,6 +111,7 @@ impl<'db> Builder<'db> {
         if !is_file {
             return self.block(statement, Role::Body);
         }
+        let file = self.held_part(file, self.ty(value));
         let exit = Exit::close(file, self.loops.len(), self.handlers.len(), statement);
         self.exits.push(exit);
         self.block(statement, Role::Body);

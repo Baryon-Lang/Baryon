@@ -249,12 +249,10 @@ def untouched() -> None:
     assert_eq!(found.matches("error:").count(), 5, "{found}");
 }
 
-/// A `with` target whose variable was declared wider holds the value inside a union, where
-/// `__exit__` would read it as its own type; it is refused as not built yet rather than
-/// stopping at `build` (roadmap 1.9.390, issue #1140, found by the pre-tag data re-scan as
-/// R34).
+/// A `with` target may be a variable declared wider (roadmap 1.7.31). The block still holds it: it
+/// cannot be assigned inside, and an `Owned` `__exit__` leaves nothing to read after it.
 #[test]
-fn a_with_target_declared_wider_is_not_built_yet() {
+fn a_with_target_declared_wider_is_held() {
     let program = format!(
         "{PRELUDE}{}",
         r#"
@@ -263,17 +261,20 @@ def wider() -> None:
     probe: Probe | None = None
     with Probe(f"p{1}") as probe:
         print(probe.label)
+        probe = None
+    print(probe is None)
 "#
     );
     let found = check_one(&program);
     assert!(
-        found.contains(
-            "error: `probe` has type `Probe | None`; binding a `with` value of type `Probe` to \
-             it is not built yet"
-        ),
+        found.contains("`probe` is held by a `with` block, so it cannot be assigned"),
         "{found}"
     );
-    assert_eq!(found.matches("error:").count(), 1, "{found}");
+    assert!(
+        found.contains("`probe` is read after its `with` block ended"),
+        "{found}"
+    );
+    assert_eq!(found.matches("error:").count(), 2, "{found}");
 }
 
 /// A `with` block may not bind its value to an `InOut` parameter when the block's end consumes

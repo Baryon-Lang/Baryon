@@ -1,0 +1,30 @@
+open new 0
+in new 0
+close new 0
+after new 0
+open new 1
+close new 1
+early new 1
+unlock d0
+in d0 0
+lock d0
+unlock d1
+lock d1
+unlock d2
+in d2 2
+lock d2
+Door(name='last', width=9)
+open g1
+in gate g1
+close g1
+gate g1
+unlock d1
+open inner
+in door d1 1 inner
+close inner
+lock d1
+none
+3
+error mark 6
+one
+two
