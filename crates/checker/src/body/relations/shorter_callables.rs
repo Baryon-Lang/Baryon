@@ -28,15 +28,12 @@ pub(crate) fn shown<'db>(
 /// those with a default, under the conditions [`fitting`] cuts a signature by, so a call
 /// `f(5)` of a local `f = target` passes `target`'s defaults as `target(5)` does (roadmap
 /// 1.9.1212), and monomorphization adds them as it does for a shorter `Callable`. None for a
-/// generic function's instance or one that can raise.
+/// generic function's instance.
 pub(crate) fn defaulted<'db>(
     db: &'db dyn TypeDb,
     (item, type_arguments, callable): (Item<'db>, &[Type<'db>], Type<'db>),
 ) -> Option<Vec<bool>> {
-    let TypeKind::Callable { returns, .. } = callable.kind(db) else {
-        return None;
-    };
-    if !type_arguments.is_empty() || matches!(returns.kind(db), TypeKind::Fallible { .. }) {
+    if !type_arguments.is_empty() || !matches!(callable.kind(db), TypeKind::Callable { .. }) {
         return None;
     }
     let Declaration::Function(signature) = &db.declaration(item).declaration else {
@@ -56,9 +53,9 @@ pub(crate) fn defaulted<'db>(
 /// parameter of `item` past them has a default, the signature cut to the `Callable`'s length.
 ///
 /// Not cut, so not fitting, when a parameter left out is `InOut`, whose change a caller could
-/// never see; when the function can raise, since a default's own function then raises too and
-/// monomorphization adds no error path for it; and for a generic function's instance
-/// (decision 0092), whose defaults may name its type parameters.
+/// never see; and for a generic function's instance (decision 0092), whose defaults may name its
+/// type parameters. An error that a default raises reaches the caller as one of the function's
+/// own does (roadmap 1.7.49).
 fn fitting<'db>(
     db: &'db dyn TypeDb,
     expected: Type<'db>,
@@ -81,11 +78,7 @@ fn fitting<'db>(
     let unpacked = wanted
         .iter()
         .any(|ty| matches!(ty.kind(db), TypeKind::Unpacked(_)));
-    if unpacked
-        || !type_arguments.is_empty()
-        || parameters.len() <= wanted.len()
-        || matches!(returns.kind(db), TypeKind::Fallible { .. })
-    {
+    if unpacked || !type_arguments.is_empty() || parameters.len() <= wanted.len() {
         return callable;
     }
     let Declaration::Function(signature) = &db.declaration(item).declaration else {
