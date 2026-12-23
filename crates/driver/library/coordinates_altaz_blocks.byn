@@ -210,7 +210,9 @@ def altaz_in_blocks(
             stop = at + 1
             while stop < end and group[stop] == group[at]:
                 stop += 1
-            _block(h, at, stop - at, frames[int(group[at])].astrom, at - begin, lon[b, :], lat[b, :])
+            _block(
+                h, at, stop - at, frames[int(group[at])].astrom, at - begin, lon[b, :], lat[b, :]
+            )
             at = stop
     return Held(
         lon.reshape(blocks * _BLOCK)[:n].copy(), lat.reshape(blocks * _BLOCK)[:n].copy(), 2,

@@ -3,10 +3,10 @@
 frame to another, for every position of a catalog at once.
 
 Each position runs the scalar path whole, `from_icrs_any`, `to_icrs_any` or `between_any`, in a
-`prange` loop, or the same operations in blocks for directions into `AltAz`, so it gets exactly the bits a one-position `SkyCoord` gets, at any thread count: the
-positions are independent and nothing is reduced across them. The frame, made once, is shared
-read-only by every thread, so its cost, mostly ERFA's `epv00` and `pnm06a`, is paid once per
-array and not once per position.
+`prange` loop, or the same operations in blocks for directions into `AltAz`, so it gets exactly
+the bits a one-position `SkyCoord` gets, at any thread count: the positions are independent and
+nothing is reduced across them. The frame, made once, is shared read-only by every thread, so its
+cost, mostly ERFA's `epv00` and `pnm06a`, is paid once per array and not once per position.
 
 No program can import this file until the public `SkyCoord` holds arrays; its tests put it in
 their package.
