@@ -32,6 +32,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([Creating arrays](docs/reference/arrays.md#creating-arrays), roadmap 1.7.48).
 - Lists have `sort`, with `reverse=`, `reverse` and `count`
   ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.48).
+- A function that can raise may be passed where a `Callable` takes fewer parameters, when the rest
+  have defaults
+  ([A function with defaulted extra parameters](docs/reference/function-types.md#a-function-with-defaulted-extra-parameters),
+  roadmap 1.7.49).
 
 ### Changed
 
