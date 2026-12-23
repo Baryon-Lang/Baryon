@@ -19,6 +19,18 @@ def model(fixed: bool = False) -> Raises[CircularGaussianPRF, ValueError]:
     return star
 
 
+def cannot_tie() -> Raises[None, RuntimeError | NonFiniteValueError]:
+    """Prints why a model with a tied parameter cannot be fitted."""
+    try:
+        tied = model()
+        tied.fwhm.tied = True
+        photometry = PSFPhotometry(tied, (5, 5), aperture_radius=3.0)
+        data: Array[f64, 2] = Array.zeros((20, 20)) + 1.0
+        photometry(data, init_params=PSFInitParams(Array([10.0]), Array([9.0])))
+    except ValueError as error:
+        print(error.message)
+
+
 def cannot_make(
     fit_shape: tuple[int, int] = (5, 5), reach: f64 | None = None, radius: f64 = 3.0,
     steps: int = 100,
@@ -81,6 +93,7 @@ def main() -> Raises[None, RuntimeError | ValueError | NonFiniteValueError]:
     cannot_fit(3.0, None)
     cannot_fit(None, place)
     cannot_fit(3.0, place, fixed=True)
+    cannot_tie()
     cannot_fit(3.0, place, mask=Array.zeros((20, 19), dtype=bool))
     cannot_fit(3.0, place, error=Array.zeros((19, 20)))
     cannot_fit(3.0, place, error=Array.zeros((20, 20)))
