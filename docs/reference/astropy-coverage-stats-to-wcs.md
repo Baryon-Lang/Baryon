@@ -266,9 +266,9 @@ first part says what each status means and how the list is checked.
 
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
-| `AsinhMapping` | Not yet built | Roadmap 4.2.10: colour images |
+| `AsinhMapping` | Mapped | [`AsinhMapping`](astrobaryon-visualization.md#colour-images) |
 | `AsinhStretch` | Mapped | [`AsinhStretch`](astrobaryon-visualization.md) |
-| `AsinhZScaleMapping` | Not yet built | Roadmap 4.2.10: colour images |
+| `AsinhZScaleMapping` | Mapped | [`AsinhZScaleMapping`](astrobaryon-visualization.md#colour-images) |
 | `AsymmetricPercentileInterval` | Mapped | [`AsymmetricPercentileInterval`](astrobaryon-visualization.md) |
 | `BaseFrame` | Not provided | A base class: Baryon has no class inheritance, so each stretch, interval or frame is its own struct |
 | `BaseInterval` | Not provided | A base class: Baryon has no class inheritance, so each stretch, interval or frame is its own struct |
@@ -283,13 +283,13 @@ first part says what each status means and how the list is checked.
 | `EllipticalFrame` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
 | `HistEqStretch` | Mapped | [`HistEqStretch`](astrobaryon-visualization.md) |
 | `ImageNormalize` | Mapped | [`ImageNormalize`](astrobaryon-visualization.md) |
-| `LinearMapping` | Not yet built | Roadmap 4.2.10: colour images |
+| `LinearMapping` | Mapped | [`LinearMapping`](astrobaryon-visualization.md#colour-images) |
 | `LinearStretch` | Mapped | [`LinearStretch`](astrobaryon-visualization.md) |
 | `LogStretch` | Mapped | [`LogStretch`](astrobaryon-visualization.md) |
-| `LuptonAsinhStretch` | Not yet built | Roadmap 4.2.10: colour images |
-| `LuptonAsinhZscaleStretch` | Not yet built | Roadmap 4.2.10: colour images |
+| `LuptonAsinhStretch` | Mapped | [`LuptonAsinhStretch`](astrobaryon-visualization.md#colour-images) |
+| `LuptonAsinhZscaleStretch` | Mapped | [`LuptonAsinhZscaleStretch`](astrobaryon-visualization.md#colour-images) |
 | `ManualInterval` | Mapped | [`ManualInterval`](astrobaryon-visualization.md) |
-| `Mapping` | Not yet built | Roadmap 4.2.10: colour images |
+| `Mapping` | Not provided | A base class: Baryon has no class inheritance, so `LinearMapping` and `AsinhMapping` are each their own struct |
 | `MinMaxInterval` | Mapped | [`MinMaxInterval`](astrobaryon-visualization.md) |
 | `MplQuantityConverter` | Not provided | Matplotlib settings: Baryon's plots are its own, not Matplotlib |
 | `PercentileInterval` | Mapped | [`PercentileInterval`](astrobaryon-visualization.md) |
@@ -319,12 +319,12 @@ first part says what each status means and how the list is checked.
 | `auto_assign_coord_positions` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
 | `custom_ucd_coord_meta_mapping` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
 | `fits2bitmap` | Not provided | A command-line script |
-| `hist` | Not yet built | Roadmap 4.2.10; `histogram` with AstroPy's bin rules is in [`astrobaryon.stats`](astrobaryon-blocks.md) |
+| `hist` | Mapped | [`hist`](astrobaryon-visualization.md#histograms) |
 | `imshow_norm` | Mapped | [`imshow_norm`](astrobaryon-visualization.md) |
 | `imshow_simple_norm` | Mapped | [`imshow_simple_norm`](astrobaryon-visualization.md) |
 | `main` | Not provided | A command-line script |
-| `make_lupton_rgb` | Not yet built | Roadmap 4.2.10: colour images |
-| `make_rgb` | Not yet built | Roadmap 4.2.10: colour images |
+| `make_lupton_rgb` | Mapped | [`make_lupton_rgb`](astrobaryon-visualization.md#colour-images) |
+| `make_rgb` | Mapped | [`make_rgb`](astrobaryon-visualization.md#colour-images) |
 | `quantity_support` | Not provided | Matplotlib settings: Baryon's plots are its own, not Matplotlib |
 | `select_step_degree` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
 | `select_step_hour` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
