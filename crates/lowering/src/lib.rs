@@ -242,8 +242,12 @@
 //! #[salsa::tracked(returns(ref))]
 //! fn declaration<'db>(db: &'db dyn TypeDb, _: Item<'db>) -> Checked<'db> {
 //!     let x = Parameter { name: "x".into(), ty: f64_type(db), mode: Mode::Borrow, default: false };
-//!     let signature =
-//!         Signature { type_parameters: Vec::new(), parameters: vec![x], returns: f64_type(db) };
+//!     let signature = Signature {
+//!         type_parameters: Vec::new(),
+//!         parameters: vec![x],
+//!         returns: f64_type(db),
+//!         borrows: false,
+//!     };
 //!     Checked { declaration: Declaration::Function(signature), diagnostics: Vec::new() }
 //! }
 //!
@@ -292,21 +296,26 @@ mod array_joining;
 mod array_math;
 mod array_sums;
 mod arrays;
+mod assertions;
 mod axes;
 mod axis_lines;
 mod boolean_chains;
+mod borrowed_items;
 mod builder;
 mod callable_defaults;
 mod calls;
 mod changed_arguments;
 mod chosen_rows;
 mod chosen_stores;
+mod class_items;
+mod class_loops;
 mod collections;
 mod complex;
 mod comprehensions;
 mod conditionals;
 mod constant_integers;
 mod constants;
+mod conversions;
 mod creation;
 mod defaults;
 mod device;
@@ -348,10 +357,14 @@ mod held_lists;
 mod in_place;
 mod initializers;
 mod integer_checks;
+mod item_comparisons;
 mod iterators;
+mod joining;
 mod kept_axes;
 mod lanes;
+mod light_curves;
 mod list_contains;
+mod list_methods;
 mod lists;
 mod loops;
 mod managers;
@@ -362,6 +375,7 @@ mod named_constants;
 mod nested_arrays;
 mod netcdf;
 mod numpy_methods;
+mod object_columns;
 mod operators;
 mod optional_arithmetic;
 mod optional_arrays;
@@ -382,7 +396,9 @@ mod random;
 mod range_walks;
 mod reductions;
 mod selection;
+mod sequence_comparisons;
 mod shown_holders;
+mod slice_values;
 mod slices;
 mod spread;
 mod statements;
@@ -391,6 +407,8 @@ mod statistics;
 mod streams;
 mod struct_operators;
 mod subprocess;
+mod table_files;
+mod table_fits;
 #[cfg(test)]
 mod tests;
 mod text;

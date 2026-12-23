@@ -12,26 +12,19 @@ use std::io;
 use std::path::Path;
 use std::process::Command;
 
-/// How far a value may stray from `AstroPy`'s, relative to the larger of the value and the
-/// case's largest value: 0, every bit, on Linux, and elsewhere 1e-14, the bound the chief
-/// designer approved for the platform's last-bit differences in its maths functions
-/// (2026-12-13).
-fn tolerance() -> &'static str {
-    if cfg!(target_os = "linux") {
-        "0\n"
-    } else {
-        "1e-14\n"
-    }
-}
+/// How far a value may stray from `AstroPy`'s, relative to the larger of the value and the case's
+/// largest value: 0, every bit, on every platform, since Baryon's maths functions are correctly
+/// rounded (roadmap 3.31.3).
+const TOLERANCE: &str = "0\n";
 
 /// Builds the program `program` of `tests/fixtures/astrobaryon_compound/`, runs it beside the
-/// recorded cases `cases` and [`tolerance`], and checks that it prints `done`.
+/// recorded cases `cases` and [`TOLERANCE`], and checks that it prints `done`.
 fn matches_recorded(name: &str, program: &str, cases: &str) -> io::Result<()> {
     let directory = package(name, &[("main.byn", program)])?;
     let fixtures =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/astrobaryon_compound");
     fs::copy(fixtures.join(cases), directory.join(cases))?;
-    fs::write(directory.join("tolerance.txt"), tolerance())?;
+    fs::write(directory.join("tolerance.txt"), TOLERANCE)?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).current_dir(&directory).output()?;
@@ -40,9 +33,8 @@ fn matches_recorded(name: &str, program: &str, cases: &str) -> io::Result<()> {
     Ok(())
 }
 
-/// Compounds of up to six models joined by every operator give `AstroPy`'s values and
-/// derivatives in the recorded cases, and None where `AstroPy` gives no derivatives: on Linux
-/// to the last bit and elsewhere to [`tolerance`].
+/// Compounds of up to six models joined by every operator give `AstroPy`'s values and derivatives
+/// in the recorded cases, and None where `AstroPy` gives no derivatives, to the last bit.
 #[test]
 fn compound_models_match_astropy() -> io::Result<()> {
     let program = include_str!("../fixtures/astrobaryon_compound/compound.byn");
@@ -60,12 +52,9 @@ fn nested_compounds_match_astropy() -> io::Result<()> {
 
 /// `LevMarLSQFitter` fits a compound of images and one through `|` to `AstroPy`'s last bit and
 /// `TRFLSQFitter` within its stopping tolerance, and both fit a compound of `fix_inputs`, which
-/// `AstroPy` refuses. On Linux alone, as [`compound_models_fit_as_astropy`].
+/// `AstroPy` refuses.
 #[test]
 fn nested_compounds_fit_as_astropy() -> io::Result<()> {
-    if !cfg!(target_os = "linux") {
-        return Ok(());
-    }
     prints(
         "astrobaryon-nested-fits",
         include_str!("../fixtures/astrobaryon_compound/nested_fits.byn"),
@@ -238,8 +227,8 @@ def main() -> Raises[None, KeyError | NonFiniteValueError | ValueError]:
 "#;
 
 /// `LevMarLSQFitter` fits a compound through its chain-rule derivatives and gives `AstroPy`
-/// 8.0.3's parameters to the last bit on Linux, as this script printed them, run with
-/// `NumPy`'s AVX-512 code off:
+/// 8.0.3's parameters to the last bit, as this script printed them, run with `NumPy`'s AVX-512
+/// code off:
 ///
 /// ```text
 /// import numpy as np, math
@@ -258,14 +247,8 @@ def main() -> Raises[None, KeyError | NonFiniteValueError | ValueError]:
 /// model.mean_2.fixed = True
 /// print(*f(model, x, y).parameters)
 /// ```
-///
-/// Elsewhere the C library's last bits differ and a fit carries them on, as
-/// `astrobaryon_fitting`'s test allows, so the test runs on Linux alone.
 #[test]
 fn compound_models_fit_as_astropy() -> io::Result<()> {
-    if !cfg!(target_os = "linux") {
-        return Ok(());
-    }
     prints(
         "astrobaryon-compound-fits",
         FITS,
@@ -298,15 +281,11 @@ fn the_reference_s_compound_examples_run() -> io::Result<()> {
     Ok(())
 }
 
-/// Compounds of models a program writes itself, of one input and of two, with each other and
-/// with the library's on either side of an operator, have `AstroPy`'s names, values and
-/// derivatives to the last bit, and `LevMarLSQFitter` fits them to `AstroPy`'s last bit. On
-/// Linux alone, as [`compound_models_fit_as_astropy`].
+/// Compounds of models a program writes itself, of one input and of two, with each other and with
+/// the library's on either side of an operator, have `AstroPy`'s names, values and derivatives to
+/// the last bit, and `LevMarLSQFitter` fits them to `AstroPy`'s last bit.
 #[test]
 fn compounds_of_own_models_match_astropy() -> io::Result<()> {
-    if !cfg!(target_os = "linux") {
-        return Ok(());
-    }
     prints(
         "astrobaryon-own-compounds",
         include_str!("../fixtures/astrobaryon_compound/own.byn"),

@@ -7,11 +7,15 @@ of a peak. `BoxLeastSquares` finds periodic transits, box-shaped dips such as a 
 passing in front of its star, and measures their depth.
 
 `fold` folds times on a period, as `TimeSeries.fold` does; `aggregate_downsample` bins a column
-in time, as AstroPy's function of that name does, giving a `Downsampled`; and
-`light_curve_times` reads the times of a Kepler or TESS light curve, as AstroPy's
-`TimeSeries.read(..., format="tess.fits")` makes them. These work on times and plain arrays:
-the `TimeSeries` and `BinnedTimeSeries` tables that hold the other columns wait for a later
-choice (card 221).
+in time, as AstroPy's function of that name does, giving a `Downsampled`. These work on times and
+plain arrays.
+
+`TimeSeries.read(path, format="tess.fits")` reads a TESS or Kepler light curve into a `DataFrame`
+whose struct has a column `time: Time` (decision 0100, rule 8), and `light_curve_times` reads its
+times alone.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
 from astrobaryon_ls_class import LombScargle as LombScargle
@@ -23,3 +27,9 @@ from astrobaryon_timeseries_functions import LightCurveTimes as LightCurveTimes
 from astrobaryon_timeseries_functions import aggregate_downsample as aggregate_downsample
 from astrobaryon_timeseries_functions import fold as fold
 from astrobaryon_timeseries_functions import light_curve_times as light_curve_times
+
+
+class TimeSeries(Struct):
+    """The name `TimeSeries.read` is called on. A time series itself is a `DataFrame` with a column
+    of times, so this class has no fields. The compiler knows `read`, since what it gives depends on
+    the frame's struct."""

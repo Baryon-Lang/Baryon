@@ -85,9 +85,8 @@ fn the_position_of_an_extreme_of_nothing_panics() {
         let (status, printed, errors) = run(&format!("array-walks-{method}"), &program).unwrap();
         assert_eq!(status, Some(101), "{method}");
         assert_eq!(printed, "", "{method}");
-        let message = format!(
-            "panic: assertion failed: len(a) > 0, \"attempt to get {method} of an empty sequence\""
-        );
+        let message =
+            format!("panic: assertion failed: attempt to get {method} of an empty sequence");
         assert_eq!(errors.lines().next(), Some(message.as_str()), "{method}");
     }
 }

@@ -7,6 +7,7 @@
 use crate::code::{BlockIndex, Code};
 use crate::control::{Loop, Pending};
 use crate::graph::Graph;
+use crate::messages::without_messages;
 use crate::module::{Id, Module};
 use crate::opcode::{Opcode, Storage};
 use crate::routine::Name;
@@ -64,7 +65,7 @@ pub(crate) struct Function<'k, 'a, 'db> {
     /// What it shares with the kernel's other functions.
     pub(crate) kernel: &'k mut Writer<'a, 'db>,
     /// Its body.
-    pub(crate) body: &'a Body<'db>,
+    pub(crate) body: &'k Body<'db>,
     /// Its instructions.
     pub(crate) code: Code,
     /// The jumps of its body.
@@ -83,11 +84,12 @@ pub(crate) struct Function<'k, 'a, 'db> {
     pub(crate) fails: bool,
 }
 
-impl<'a, 'db> Writer<'a, 'db> {
+impl<'db> Writer<'_, 'db> {
     /// Writes `body` as a function and returns what to call it by. A `Borrow` or `Owned`
     /// parameter arrives as a value, an `InOut` one as a pointer to a variable of the caller,
     /// and one that holds nothing does not arrive.
-    pub(crate) fn function(&mut self, body: &'a Body<'db>) -> Result<Written, Unsupported> {
+    pub(crate) fn function(&mut self, body: &Body<'db>) -> Result<Written, Unsupported> {
+        let body = &*without_messages(self.db, body);
         if !body.outlined.is_empty() {
             return Err(Unsupported::new("a `prange` loop in a function it calls"));
         }

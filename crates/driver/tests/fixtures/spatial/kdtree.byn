@@ -1,12 +1,11 @@
 """The `spatial` k-d tree against the 180 cases SciPy 1.18.1 recorded in `kdtree.txt` (see
-`record.py`): `query`, `query_ball_point` and `query_pairs` on random points in 1 to 5
-dimensions, with every norm, `eps`, leaf size and way of splitting, and 30 queries on
-whole-number points where many distances tie. Every index must be SciPy's, except that of points
-at exactly the same distance the port may give them in another order (the chief designer,
-2026-12-14): an index that differs passes when its point lies at the recorded distance and the
-row names no point twice. Every distance must have SciPy's bits, except that for the norm 3.5
-they go through the C library's `pow`, so where it is not glibc they may stray by the relative
-bound in `tolerance.txt`. Prints `done`, or each value that differs."""
+`record.py`): `query`, `query_ball_point` and `query_pairs` on random points in 1 to 5 dimensions,
+with every norm, `eps`, leaf size and way of splitting, and 30 queries on whole-number points where
+many distances tie. Every index must be SciPy's, except that of points at exactly the same distance
+the port may give them in another order (the chief designer, 2026-12-14): an index that differs
+passes when its point lies at the recorded distance and the row names no point twice. Every
+distance must have SciPy's bits, those for the norm 3.5, which go through `pow`, to the relative
+bound in `tolerance.txt`, 0. Prints `done`, or each value that differs."""
 
 from math import inf
 

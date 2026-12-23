@@ -1,0 +1,102 @@
+# `__getitem__` that hands out the element itself, `Borrow[T]` (decision 0101): a field, an
+# element of a list, an array and a dict, read, changed, passed `InOut` and looped over.
+
+class Node(Struct):
+    text: str
+    children: list[Self]
+
+    def __getitem__(self, i: int) -> Borrow[Self]:
+        if i < 0:
+            return self.children[len(self.children) + i]
+        return self.children[i]
+
+    def __setitem__(self: InOut[Self], i: int, value: Owned[Self]):
+        self.children[i] = value
+
+    def __len__(self) -> int:
+        return len(self.children)
+
+
+class Grid[T: Copy](Struct):
+    inner: tuple[int, Array[T, 2]]
+
+    def __getitem__(self, at: tuple[int, int]) -> Borrow[T]:
+        return self.inner[-1][at[0], at[1]]
+
+    def __setitem__(self: InOut[Self], at: tuple[int, int], value: T):
+        self.inner[1][at[0], at[1]] = value
+
+
+class Table(Struct):
+    rows: dict[str, list[str]]
+    title: str
+
+    def __getitem__(self, key: str) -> Raises[Borrow[list[str]], KeyError]:
+        if key not in self.rows:
+            raise KeyError("no " + key)
+        return self.rows[key]
+
+    def __getitem__(self, whole: bool) -> Borrow[str]:
+        return self.title
+
+
+class Book(Struct):
+    tables: list[Table]
+
+    def __getitem__(self, i: int) -> Borrow[Table]:
+        return self.tables[i]
+
+
+def mark(node: InOut[Node], s: str):
+    node.text += s
+
+
+def pair(a: str, b: str):
+    print(a, b)
+
+
+def show(node: Node) -> int:
+    print(node.text, len(node))
+    return len(node)
+
+
+def tree(n: int) -> Node:
+    return Node(f"node number {n}", [Node(f"child {i} of {n}", []) for i in range(n)])
+
+
+def main():
+    root = tree(3)
+    print(root[0].text, root[-1].text, root[1].text.upper())
+    root[0].text = "changed in place, long enough"
+    root[1].children.append(tree(2))
+    mark(root[-1], " marked")
+    root[1][0][1].text = root[0].text + "!"
+    print(root[1][0][1].text, show(root[1]) + show(root[1][0]))
+    root[2] = tree(1)
+    kept = root[2][0].text.copy()
+    print(kept, len(root[2]), len(root))
+    for child in root:
+        print(child.text, len(child))
+        for c in child:
+            print("  ", c.text)
+    print(tree(2)[1].text)
+    g = Grid((1, Array.ones((2, 3))))
+    g[1, 2] = 5.0
+    g[0, 0] += g[1, 2] * 2.0
+    x = g[0, 0]
+    print(g.inner[1], x, g[1, 2] + 1.0)
+    book = Book([Table({"a": ["one", "two"]}, "the title")])
+    try:
+        book[0]["a"].append("three" + kept)
+        book[0]["a"][0] = "first" + kept
+        for w in book[0]["a"]:
+            print(w)
+        print(len(book[0]["a"]), book[0][True], book[0]["a"][-1])
+        print(len(book[0]["zz"]))
+    except KeyError as e:
+        print("key", e)
+    pair(root[0].text, root[1].text)
+    root[0].text = root[1].text + root[2].text
+    root[1].text = root[0].text.copy()
+    print(root[1].text)
+    print(root[1 if len(root[1]) > 0 else 0].children[0].text)

@@ -1,0 +1,137 @@
+class Ellipse(Struct):
+    name: str
+    sma: float
+
+
+class Isophotes(Struct):
+    items: list[Ellipse]
+
+    def __getitem__(self, i: int) -> Borrow[Ellipse]:
+        return self.items[i]
+
+    def __len__(self) -> int:
+        return len(self.items)
+
+
+class Words(Struct):
+    count: int
+
+    def __getitem__(self, name: str) -> int:
+        return len(name)
+
+    def __getitem__(self, i: int) -> str:
+        return f"word number {i} of {self.count}"
+
+    def __len__(self) -> int:
+        return self.count
+
+
+class Sheet[K](Struct):
+    pages: list[str]
+    key: K
+
+    def __getitem__(self, i: K) -> str:
+        print("page", i)
+        return self.pages[0] + f" {i}"
+
+    def __len__(self) -> int:
+        return 2
+
+
+class Shaky(Struct):
+    good: int
+
+    def __getitem__(self, i: Owned[int]) -> Raises[str, ValueError]:
+        if i >= self.good:
+            raise ValueError(f"item {i} is gone")
+        return f"a sound item, number {i}"
+
+    def __len__(self) -> int:
+        return 3
+
+
+def isophotes() -> Isophotes:
+    return Isophotes([Ellipse(f"ring {k}", 0.5 * k) for k in range(3)])
+
+
+def comprehensions(rings: Isophotes, words: Words):
+    print([ring.sma for ring in rings])
+    print([ring.name.copy() for ring in rings if ring.sma > 0.2])
+    print([word for word in words])
+    print({word: len(word) for word in words if "1" in word})
+    print([f"{ring.name}, {word}" for ring in rings for word in words])
+    print([ring.sma for ring in isophotes()], [word.upper() for word in Words(1)])
+    print([[word[:4] for word in words] for ring in rings])
+
+
+def walks(rings: Isophotes, words: Words):
+    for i, ring in enumerate(rings):
+        print(i, ring.name)
+    for i, word in enumerate(words, start=1):
+        print(i, word)
+    for ring, word in zip(rings, words):
+        print(ring.name, word)
+    for word in reversed(words):
+        print(word)
+    for i, (ring, word) in enumerate(zip(reversed(rings), reversed(Words(4)))):
+        if i == 1:
+            continue
+        print(i, ring.name, word)
+    for x, word in zip([1.5, 2.5], words):
+        if x > 2.0:
+            break
+        print(x, word)
+    print([(i, word.copy()) for i, word in enumerate(words)])
+    print([ring.sma + x for ring, x in zip(rings, [1.0, 2.0, 3.0])])
+    for i, page in enumerate(Sheet(["leaf"], 7)):
+        print(i, page)
+    for i, word in enumerate(Words(0)):
+        print("never", i, word)
+
+
+def gather(shaky: Shaky) -> Raises[list[str], ValueError]:
+    return [item for item in shaky]
+
+
+def number(shaky: Shaky) -> Raises[int, ValueError]:
+    total = 0
+    for i, item in enumerate(shaky):
+        total += i + len(item)
+    return total
+
+
+def beside(shaky: Shaky) -> Raises[None, ValueError]:
+    for item, other in zip(shaky, Shaky(3)):
+        print(item, "|", other)
+
+
+def first(words: Words) -> str:
+    for i, word in enumerate(words):
+        if i == 1:
+            return word.copy()
+    return "none"
+
+
+def main():
+    rings, words = isophotes(), Words(2)
+    comprehensions(rings, words)
+    walks(rings, words)
+    print(first(words))
+    for good in [3, 2, 0]:
+        try:
+            print(gather(Shaky(good)))
+            print(number(Shaky(good)))
+        except ValueError as error:
+            print(error)
+        try:
+            print([(i, item.copy()) for i, item in enumerate(Shaky(good))])
+        except ValueError as error:
+            print(error)
+        try:
+            print({item: 1 for item in reversed(Shaky(good))})
+        except ValueError as error:
+            print(error)
+        try:
+            beside(Shaky(good))
+        except ValueError as error:
+            print(error)

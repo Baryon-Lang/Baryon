@@ -24,9 +24,11 @@ impl<'db> Builder<'db> {
     pub(crate) fn is_struct_operator(&self, node: NodeId) -> bool {
         match self.tree.kind(node) {
             // A property read, `t.jd`, is recorded as a call the same way (decision 0083).
-            SyntaxKind::BinaryOperation | SyntaxKind::UnaryOperation | SyntaxKind::Attribute => {
-                self.is_operator_call(node)
-            }
+            // So is an item of a struct, `x[i]`, that is a new value (decision 0101).
+            SyntaxKind::BinaryOperation
+            | SyntaxKind::UnaryOperation
+            | SyntaxKind::Attribute
+            | SyntaxKind::Subscript => self.is_operator_call(node) && !self.is_class_element(node),
             SyntaxKind::Compare => self.is_struct_comparison(node),
             _ => false,
         }
@@ -52,7 +54,7 @@ impl<'db> Builder<'db> {
 
     /// The name of the operator method the checker recorded for `node`, such as `__add__`, or
     /// `None` when it recorded no method call there.
-    fn operator_method(&self, node: NodeId) -> Option<&'db str> {
+    pub(crate) fn operator_method(&self, node: NodeId) -> Option<&'db str> {
         let Callee::Method(item) = self.typed.call(node)?.callee else {
             return None;
         };
@@ -62,11 +64,12 @@ impl<'db> Builder<'db> {
     }
 
     /// The comparison link `node`, with operator `operator`, on a struct, into `place`: the
-    /// call of its method, which gives a `bool`. `a != b` whose classes define no `__ne__`
-    /// was recorded as a call of `__eq__`, and is `not` of what that gives, as in Python.
+    /// call of its method, whatever that gives. `a != b` whose classes define no `__ne__`
+    /// was recorded as a call of `__eq__`, and is `not` of what that gives, as in Python. So
+    /// is `a not in b`, recorded as a call of `b.__contains__(a)` (decision 0101).
     pub(crate) fn struct_comparison(&mut self, place: Place, operator: Operator, node: NodeId) {
-        let negated =
-            operator == Operator::NotEqual && self.operator_method(node) == Some("__eq__");
+        let negated = operator == Operator::NotIn
+            || operator == Operator::NotEqual && self.operator_method(node) == Some("__eq__");
         if !negated {
             return self.call(place, node);
         }

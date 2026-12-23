@@ -5,8 +5,8 @@ use super::{
     run, sources, span, step_body, symbol_of,
 };
 use mir::{
-    BinaryOperator, BlockId, Body, Callee, Check, Local, LocalKind, Operand, Rvalue, Statement,
-    StatementKind, TerminatorKind,
+    BinaryOperator, BlockId, Body, Callee, Check, Constant, ConstantValue, Local, LocalKind,
+    Operand, Rvalue, Statement, StatementKind, TerminatorKind,
 };
 use source::{FileId, Span};
 use types::{Float, Integer, Mode, Primitive, Type, TypeKind};
@@ -70,7 +70,7 @@ fn assertions_print_their_source() {
     let body = assert_body(
         &database,
         BinaryOperator::GreaterEqual,
-        Check::Assertion,
+        Check::Assertion { message: None },
         statement,
     );
     let executable = build(
@@ -86,6 +86,47 @@ fn assertions_print_their_source() {
                 .to_owned()
         )
     );
+}
+
+/// A failed `assert` with a message prints the message and not its source, whether the text is
+/// a constant or a `str` the program built (roadmap 1.7.44).
+#[test]
+fn assertions_print_their_message() {
+    let database = Database::default();
+    let str = Type::new(&database, TypeKind::Str);
+    let text = Operand::Constant(Constant {
+        ty: str,
+        value: ConstantValue::Str("assertion failed: 3\nof 4".to_owned()),
+    });
+    for built in [false, true] {
+        let check = Check::Assertion {
+            message: Some(text.clone()),
+        };
+        let mut body = assert_body(&database, BinaryOperator::Less, check, span());
+        if built {
+            let message = body.push_local(str, LocalKind::Temporary, span());
+            let TerminatorKind::Assert { check, .. } = &mut body.blocks[0].terminator.kind else {
+                unreachable!("the first block ends with the check")
+            };
+            *check = Check::Assertion {
+                message: Some(Operand::Move(message.into())),
+            };
+            body.blocks[0].statements.push(Statement {
+                kind: StatementKind::Assign(message.into(), Rvalue::Use(text.clone())),
+                span: span(),
+            });
+        }
+        let executable = build(
+            "message",
+            &super::module(&database, &[("check", body)]),
+            MAIN,
+        );
+        assert_eq!(run(&executable, &["3", "4"]).as_deref(), Ok("ok\n"));
+        assert_eq!(
+            run(&executable, &["4", "4"]),
+            Err("panic: assertion failed: 3\nof 4\n  --> heat.byn:1:1\n".to_owned())
+        );
+    }
 }
 
 /// A failed emptiness check quotes the call from the source, here the word `total`, and names
@@ -163,7 +204,8 @@ fn index_checks_report_the_dimension() {
 #[test]
 fn rejected_bodies_leave_no_constants() {
     let database = Database::default();
-    let mut body = assert_body(&database, BinaryOperator::Equal, Check::Assertion, span());
+    let check = Check::Assertion { message: None };
+    let mut body = assert_body(&database, BinaryOperator::Equal, check, span());
     body.blocks[1].terminator = end(TerminatorKind::Call {
         callee: Callee::Value(Operand::Copy(Local::new(1).into())),
         arguments: Vec::new(),

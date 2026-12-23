@@ -3,7 +3,7 @@
 //! program's own models. Each kernel is its model's values, so it is `AstroPy`'s to the last bit
 //! where the model's values are.
 
-use super::astrobaryon_convolution_fft::{kernel_bounds, printed};
+use super::astrobaryon_convolution_fft::{KERNEL_BOUNDS, printed};
 use super::examples::prints;
 use std::io;
 
@@ -17,7 +17,7 @@ fn model_kernels_match_astropy() -> io::Result<()> {
         "astrobaryon-model-kernels",
         program,
         "models.txt",
-        kernel_bounds(),
+        KERNEL_BOUNDS,
     )?;
     assert_eq!(models, "done\n");
     Ok(())

@@ -64,7 +64,7 @@ documentation is unfinished, and unfinished code is not merged.
   affects: rustdoc, `docs/`, the README and, once it exists, the language reference. A language
   feature ships with its reference entry and a worked example in the same pull request, and a
   change that teaches lowering or a backend to build a feature updates
-  [What builds today](docs/reference/status.md).
+  [What works and what is coming](docs/reference/status.md).
 - **Links stay alive.** `cargo xtask check-links` fails on any relative link in the Markdown
   documentation that points nowhere.
 - **Write for a learner.** Plain words, short sentences, and a definition the first time a term
@@ -191,7 +191,10 @@ dependency must be usable under both licenses (rule 6).
    Types: `feat`, `fix`, `perf`, `refactor`, `test`, `docs`, `build`, `ci`, `chore`.
 9. Mark the pull request ready for review and add the `ready-to-merge` label, which starts the
    macOS run. A pull request merges only when every job, macOS included, is green on its last
-   commit. `main` always passes CI; pull requests are squash-merged.
+   commit. `main` always passes CI; pull requests are squash-merged. Until 1.0.0 is out, 8 to 15
+   reviewed pull requests may share one run: they are stacked on one branch, every Linux and macOS
+   job runs on the result, and when it is green they merge one after another and leave `main` as
+   exactly the tree that was tested. After 1.0.0 every pull request needs its own green run again.
 
 The Rust toolchain is pinned in [`rust-toolchain.toml`](rust-toolchain.toml) and `Cargo.lock` is
 committed, so every machine builds the same thing.

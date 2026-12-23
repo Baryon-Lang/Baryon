@@ -56,7 +56,7 @@ class BSpline(Struct):
         assert k >= 0, "Spline order cannot be negative."
         # `len(t) >= 2 * k + 2` with the knots halved instead of `k` doubled, which overflowed
         # for the largest `k` (roadmap 1.9.1069 and 1.9.1376).
-        assert (len(t) - 2) // 2 >= k, f"Need at least {2 * k + 2} knots for degree {k}"
+        assert (len(t) - 2) // 2 >= k, f"Need at least {count_text(2, k, 2)} knots for degree {k}"
         n = len(t) - k - 1
         for i in range(len(t) - 1):
             assert not (t[i + 1] - t[i] < 0.0), "Knots must be in a non-decreasing order."
@@ -395,3 +395,11 @@ def _spline_integrals(t: Array[f64, 1], count: int, x: f64, y: f64) -> Array[f64
         for i in range(count):
             integrals[i] = -integrals[i]
     return integrals
+
+
+def count_text(times: int, count: int, more: int) -> str:
+    """`times * count + more` as a message writes it, for a `count` as large as an `int` holds:
+    past the largest `int`, where the sum would overflow, it is the nearest `f64`."""
+    if count <= (9223372036854775807 - more) // times:
+        return f"{times * count + more}"
+    return f"{f64(times) * f64(count) + f64(more):.0f}"

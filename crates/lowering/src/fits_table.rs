@@ -29,7 +29,7 @@
 //!    type of its field, `fits_put_f64` or `fits_put_optional_str`, borrows the column, its
 //!    values and validity bitmap for one that may be `None`, and gives its bytes as the table
 //!    stores them and its cards' values.
-//! 2. `fits_table_write(path, names, columns, rows, overwrite)` of
+//! 2. `fits_table_write(path, names, units, columns, rows, overwrite)` of
 //!    `<std>/frame_fits_write.byn` writes the file.
 
 use crate::builder::Builder;
@@ -38,7 +38,7 @@ use crate::frames::erase;
 use crate::optional_arrays::{VALIDITY, VALUES};
 use mir::{Argument, Constant, ConstantValue, Operand, Place, Projection, Rvalue};
 use syntax::NodeId;
-use types::{Float, Integer, Primitive, Type, TypeKind};
+use types::{Column, Float, Integer, Primitive, Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// `fits.getdata(path, ext)` into `place`, the frame's type being the call's own, which the
@@ -90,11 +90,31 @@ impl<'db> Builder<'db> {
         }
         self.drop_later(plan);
         let plan = Place::from(plan);
+        let names = Place::from(names);
+        let Some(built) = self.fits_columns_read(columns, (plan, path, names), None, node) else {
+            return;
+        };
+        self.assign(place, Rvalue::Aggregate(ty, built), node);
+    }
+
+    /// The columns of a frame, `columns`, read from the table that the plan at `plan` describes,
+    /// in the file named at `path`; the list at `names` names each, for an error. `converted`
+    /// holds, for a table whose columns have units, the columns as the checker found them and the
+    /// list of the numbers that convert each to its field's unit. A column of times is that of a
+    /// light curve, the one FITS table such a column is read from. `None` after a report.
+    pub(crate) fn fits_columns_read(
+        &mut self,
+        columns: &[Column<'db>],
+        (plan, path, names): (Place, Place, Place),
+        converted: Option<&(&[Column<'db>], Place)>,
+        node: NodeId,
+    ) -> Option<Vec<Operand<'db>>> {
+        let int = self.int_type();
         let read = self.temporary(self.fits_read_type(), node);
         let given = [plan.clone(), path.clone()];
         let given = given.into_iter().map(Argument::Borrow).collect();
         if !self.csv_call("fits_table_read", given, Place::from(read), node) {
-            return;
+            return None;
         }
         self.drop_later(read);
         let read = Place::from(read);
@@ -103,42 +123,62 @@ impl<'db> Builder<'db> {
         self.enter();
         let mut built = Vec::with_capacity(columns.len());
         for (position, column) in (0_i128..).zip(columns) {
+            if self.is_object(column.element) {
+                let times = self.temporary(erase(self.db, column.array(self.db)), node);
+                let given = vec![
+                    Argument::Borrow(path.clone()),
+                    Argument::InOut(read.clone()),
+                ];
+                // It takes its column off `read`, as the function of every column does.
+                if !self.csv_call("light_curve_column", given, Place::from(times), node) {
+                    self.forget();
+                    return None;
+                }
+                self.drop_later(times);
+                built.push(Operand::Move(Place::from(times)));
+                continue;
+            }
             let (element, optional) = match column.element.kind(self.db) {
                 TypeKind::Optional(value) => (*value, true),
                 _ => (column.element, false),
             };
             let Some(suffix) = suffix(self.db, element) else {
-                self.unsupported(node, "`fits.getdata` of a table column of this type");
+                self.unsupported(node, "a FITS table's column of this type");
                 self.forget();
-                return;
+                return None;
             };
             let function = if optional {
                 format!("fits_table_optional_{suffix}")
             } else {
                 format!("fits_table_{suffix}")
             };
+            let written = converted.and_then(|(written, factors)| {
+                let written = written.get(built.len())?;
+                Some((written.element, factors.clone()))
+            });
             let position = Operand::Constant(Constant::integer(int, position));
-            let position = Place::from(self.held(int, position, node));
-            let label = Operand::Constant(name(&column.name));
-            let label = Place::from(self.held(text, label, node));
+            let position = self.held(int, position, node);
             let given = vec![
                 Argument::Borrow(plan.clone()),
-                Argument::Borrow(position),
+                Argument::Borrow(Place::from(position)),
                 Argument::Borrow(path.clone()),
                 Argument::InOut(read.clone()),
-                Argument::Borrow(label),
+                Argument::Borrow(names.clone().project(Projection::Index(vec![position]))),
             ];
             let stored = erase(self.db, column.array(self.db));
             let values = self.temporary(stored, node);
             if !self.csv_call(&function, given, Place::from(values), node) {
                 self.forget();
-                return;
+                return None;
+            }
+            if let Some((written, factors)) = written {
+                self.table_converted(values, written, (factors, position), node);
             }
             self.drop_later(values);
             built.push(Operand::Move(Place::from(values)));
         }
         self.forget();
-        self.assign(place, Rvalue::Aggregate(ty, built), node);
+        Some(built)
     }
 
     /// `fits.writeto(path, frame, overwrite)` of a frame, which gives nothing, into `place`:
@@ -159,30 +199,54 @@ impl<'db> Builder<'db> {
             return self.unsupported(node, "`fits.writeto` of a value that is not a frame");
         };
         let text = Type::new(self.db, TypeKind::Str);
-        let int = self.int_type();
-        let bool = Type::new(self.db, TypeKind::Primitive(Primitive::Bool));
-        let list = |item| Type::new(self.db, TypeKind::List(item));
-        let bytes = Type::new(
-            self.db,
-            TypeKind::Array {
-                element: Type::new(
-                    self.db,
-                    TypeKind::Primitive(Primitive::Integer(Integer::U8)),
-                ),
-                rank: 1,
+        let boolean = self.boolean_type();
+        let names = columns
+            .iter()
+            .map(|column| self.table_text_constant(&column.name))
+            .collect();
+        let names = Place::from(self.table_list(text, names, node));
+        let units = Place::from(self.table_list(text, Vec::new(), node));
+        let overwrite = overwrite.map_or_else(
+            || {
+                Operand::Constant(Constant {
+                    ty: boolean,
+                    value: ConstantValue::Bool(false),
+                })
             },
+            |overwrite| self.operand(overwrite),
         );
-        let column_type = Type::new(self.db, TypeKind::Tuple(vec![bytes, list(text)]));
-        let first = match self.ty(frame).kind(self.db) {
-            TypeKind::Tuple(stored) => stored.first().copied(),
-            _ => None,
-        };
+        let overwrite = Place::from(self.held(boolean, overwrite, node));
+        let path = self.borrow(path);
         let stored = self.borrow(frame);
+        self.fits_columns_write(
+            place,
+            (frame, stored),
+            [path, names, units, overwrite],
+            node,
+        );
+    }
+
+    /// Writes the frame `frame`, stored at `stored`, to a FITS file, and nothing into `place`.
+    /// `given` holds the places of the path, of the lists of the columns' names and of what
+    /// their `TUNIT` cards hold, and of whether a file there already is replaced.
+    pub(crate) fn fits_columns_write(
+        &mut self,
+        place: Place,
+        (frame, stored): (NodeId, Place),
+        [path, names, units, overwrite]: [Place; 4],
+        node: NodeId,
+    ) {
+        let Some(columns) = self.frame_columns(frame) else {
+            return self.unsupported(node, "a FITS file of a value that is not a frame");
+        };
+        let column_type = Type::new(
+            self.db,
+            TypeKind::Tuple(vec![self.bitmap_type(), self.texts_type()]),
+        );
         // Each column's bytes are an owning temporary of this scope while a later column may
         // fail, and the list's once none can.
         self.enter();
         let mut built = Vec::with_capacity(columns.len());
-        let mut names = Vec::with_capacity(columns.len());
         for (position, column) in (0_u32..).zip(columns) {
             let at = stored.clone().project(Projection::Field(position));
             let (element, optional) = match column.element.kind(self.db) {
@@ -190,7 +254,7 @@ impl<'db> Builder<'db> {
                 _ => (column.element, false),
             };
             let Some(suffix) = suffix(self.db, element) else {
-                self.unsupported(node, "`fits.writeto` of a table column of this type");
+                self.unsupported(node, "a FITS table's column of this type");
                 self.forget();
                 return;
             };
@@ -209,40 +273,17 @@ impl<'db> Builder<'db> {
             }
             self.drop_later(put);
             built.push(Operand::Move(Place::from(put)));
-            names.push(Operand::Constant(Constant {
-                ty: text,
-                value: ConstantValue::Str(column.name.clone()),
-            }));
         }
         self.forget();
-        let mut lists = Vec::with_capacity(2);
-        for (item, values) in [(text, names), (column_type, built)] {
-            let held = self.temporary(list(item), node);
-            self.assign(
-                Place::from(held),
-                Rvalue::Aggregate(list(item), values),
-                node,
-            );
-            self.drop_later(held);
-            lists.push(Place::from(held));
-        }
+        let built = Place::from(self.table_list(column_type, built, node));
+        let first = match self.ty(frame).kind(self.db) {
+            TypeKind::Tuple(stored) => stored.first().copied(),
+            _ => None,
+        };
         let rows = stored.project(Projection::Field(0));
         let rows = self.column_length(rows, first, node);
-        let rows = Place::from(self.held(int, rows, node));
-        let overwrite = overwrite.map_or_else(
-            || {
-                Operand::Constant(Constant {
-                    ty: bool,
-                    value: ConstantValue::Bool(false),
-                })
-            },
-            |overwrite| self.operand(overwrite),
-        );
-        let overwrite = Place::from(self.held(bool, overwrite, node));
-        let mut given = vec![self.borrow(path)];
-        given.extend(lists);
-        given.push(rows);
-        given.push(overwrite);
+        let rows = Place::from(self.held(self.int_type(), rows, node));
+        let given = [path, names, units, built, rows, overwrite];
         let given = given.into_iter().map(Argument::Borrow).collect();
         self.csv_call("fits_table_write", given, place, node);
     }

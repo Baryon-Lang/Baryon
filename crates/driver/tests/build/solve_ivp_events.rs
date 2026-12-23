@@ -385,8 +385,8 @@ def main():
     assert_eq!(ran.status.code(), Some(101), "{ran:?}");
     assert_eq!(
         panic_report(&ran),
-        "panic: assertion failed: len(terminal) == count, \"`terminal` needs one entry for each \
-         event.\"\n  --> <std>/integrate_events.byn:77:9\n"
+        "panic: assertion failed: `terminal` needs one entry for each \
+         event.\n  --> <std>/integrate_events.byn:77:9\n"
     );
 }
 

@@ -4,9 +4,10 @@ The standard `gpu` module puts arrays in a graphics card's memory, and a `prange
 runs there. The loop is written as one over ordinary arrays, and its results are checked the same
 way. What moves between the processor and the card is always a call you can see.
 
-This chapter is a preview: it works on Linux with a Vulkan driver, and it may change. So far it
-has been tested on Mesa's software driver only, not on a graphics card. [What builds
-today](status.md#arrays-and-loops-on-a-gpu) lists what is left out. The choices behind it are
+This chapter is a preview: it works on Linux with a Vulkan driver, and it may change in any
+release, outside [what 1.0.0 promises](README.md#what-100-promises). So far it has been tested on
+Mesa's software driver only, not on a graphics card. [What works and what is
+coming](status.md#arrays-and-loops-on-a-gpu) lists what is left out. The choices behind it are
 decisions [0093](../decisions/0093-gpu-backends-and-device-arrays.md) and
 [0099](../decisions/0099-parallel-loops-on-a-gpu.md).
 
@@ -186,10 +187,11 @@ function around it declares `Raises[..., DeviceError]` or puts the loop in a `tr
 
 ### What goes wrong, and when you hear of it
 
-**A bug in the body** panics as on the host, with the same message and source line: an index out
-of range, a failed `assert`, whole-number overflow in a debug build, division of whole numbers by
-zero. The panic comes when the loop ends rather than at once. When several iterations fail, the
-one reported may differ from run to run.
+**A bug in the body** panics as on the host, with the same message and source line: an index out of
+range, a failed `assert`, whole-number overflow in a debug build, division of whole numbers by
+zero. The message of an `assert` prints its value only when it is plain text: an f-string, say, is
+[shown as its source](errors.md#the-message-of-an-assert). The panic comes when the loop ends
+rather than at once. When several iterations fail, the one reported may differ from run to run.
 
 **A failure of the device** raises `DeviceError`, whose `message` names the device and whose
 `kind` says what happened:

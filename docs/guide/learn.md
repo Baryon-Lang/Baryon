@@ -7,8 +7,8 @@ and `baryon` compiles it to machine code through LLVM.
 
 This site teaches the language. Every program on its guide pages is built and run in CI exactly
 as written, and every output shown is what the program printed, so the pages cannot drift from
-the compiler. The compiler is a prototype: [What builds today](../reference/status.md) says
-what it builds and what it still rejects.
+the compiler. The compiler is a prototype: [What works and what is coming](../reference/status.md)
+says what it builds and what it still rejects.
 
 ## A first look
 

@@ -52,8 +52,8 @@ The rules are those of a [parameter's default](function-types.md#default-paramet
 - Error types, `Copy` structs and generic structs take defaults too. A field of a generic struct
   whose type is a type parameter may default to a number, `step: T = T(1)`, which becomes that
   number at the type each struct is built with, and one of type `T | None` to `None`.
-  [What builds today](status.md#syntax) lists the defaults of generic structs that do not build
-  yet.
+  [What works and what is coming](status.md#syntax) lists the defaults of generic structs that do
+  not build yet.
 
 A struct of options with defaults can name the trait `Fields`, and `argparse.parse_args` then
 fills it from a tool's command line ([Command-line tools](command-line-tools.md)).
