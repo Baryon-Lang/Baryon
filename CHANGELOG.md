@@ -253,6 +253,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `astrobaryon.nddata` ([reference](docs/reference/astrobaryon-nddata.md#blocks-and-flags)), and
   `discretize_model` and `kernel_arithmetics` in `astrobaryon.convolution`
   ([reference](docs/reference/astrobaryon-convolution.md#what-it-holds)).
+- Colour images in `astrobaryon.visualization` (roadmap 4.2.10.4): `make_lupton_rgb`, `make_rgb`,
+  `LuptonAsinhStretch`, `LuptonAsinhZscaleStretch`, `LinearMapping`, `AsinhMapping` and
+  `AsinhZScaleMapping`, written as PNG files with `filename=`; and `hist`, a histogram drawn with
+  bins fitted to the data ([reference](docs/reference/astrobaryon-visualization.md#colour-images)).
 
 ### Changed
 

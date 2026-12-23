@@ -1,0 +1,312 @@
+"""AstroBaryon's colour images (roadmap 4.2.10.4): `make_rgb` and `make_lupton_rgb`, from AstroPy
+8.0.3's `astropy/visualization/basic_rgb.py` and `lupton_rgb.py`, which combine three images of
+one part of the sky, taken through three filters, into one colour image. Internal to
+`astrobaryon.visualization`, which re-exports them.
+
+AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from png import write_png
+
+from astrobaryon_viz_apply import Stretch, stretched
+from astrobaryon_viz_curves import AsinhStretch, InvertedLogStretch, InvertedPowerDistStretch
+from astrobaryon_viz_curves import LogStretch, PowerDistStretch, SinhStretch
+from astrobaryon_viz_histeq import HistEqStretch, InvertedHistEqStretch
+from astrobaryon_viz_interval import Interval, ManualInterval, duplicate_interval, limits_of
+from astrobaryon_viz_lupton import LuptonAsinhStretch, byte, intensity_of, same_shape
+from astrobaryon_viz_steps import clipped, flat
+from astrobaryon_viz_stretch import ContrastBiasStretch, InvertedContrastBiasStretch
+from astrobaryon_viz_stretch import LinearStretch, PowerStretch, SqrtStretch, SquaredStretch
+
+Curve = (
+    LinearStretch | SqrtStretch | PowerStretch | SquaredStretch | ContrastBiasStretch
+    | InvertedContrastBiasStretch | PowerDistStretch | InvertedPowerDistStretch | LogStretch
+    | InvertedLogStretch | AsinhStretch | SinhStretch | HistEqStretch | InvertedHistEqStretch
+    | LuptonAsinhStretch
+)
+
+
+def make_rgb(
+    image_r: Array[f64, 2], image_g: Array[f64, 2], image_b: Array[f64, 2],
+    interval: Interval | None = None, stretch: Stretch | None = None,
+    filename: str | None = None,
+) -> Raises[Array[u8, 3], ValueError | OSError]:
+    """A colour image from a red, a green and a blue image of one shape, each scaled by
+    `interval` and stretched on its own, as AstroPy's `make_rgb`: rows, columns, then red, green
+    and blue from 0 to 255.
+
+    ```
+    from astrobaryon.visualization import ManualInterval, SqrtStretch, make_rgb
+
+    red: Array[f64, 2] = Array([[0.0, 50.0], [100.0, 200.0]])
+    pixels = make_rgb(red, red * 0.5, red * 0.1, ManualInterval(0.0, 200.0), SqrtStretch())
+    print(pixels[1, 1, :])
+    ```
+
+    `interval` is from 0 to each image's largest value when it is left out, and `stretch` is
+    linear. `filename` also writes the image to a PNG file, row 0 at the bottom, as AstroPy
+    does. Raises `ValueError` with AstroPy's message when the shapes differ, NumPy's for an image
+    with no finite value, and one for a `filename` that does not end in `.png`; `OSError` when
+    the file cannot be written. Cost: one pass over each image, and three arrays its size."""
+    if interval is None:
+        return _basic(image_r, image_g, image_b, _from_zero(), stretch, filename)
+    intervals: list[Interval] = []
+    for _ in range(3):
+        intervals.append(duplicate_interval(interval))
+    return _basic(image_r, image_g, image_b, intervals, stretch, filename)
+
+
+def make_rgb(
+    image_r: Array[f64, 2], image_g: Array[f64, 2], image_b: Array[f64, 2],
+    interval: list[ManualInterval], stretch: Stretch | None = None,
+    filename: str | None = None,
+) -> Raises[Array[u8, 3], ValueError | OSError]:
+    """A colour image whose red, green and blue images each have their own of three intervals.
+    Another kind of interval gives its limits by `get_limits`. Raises AstroPy's `ValueError` for
+    another number of them."""
+    return _basic(image_r, image_g, image_b, _listed(interval), stretch, filename)
+
+
+def _basic(
+    image_r: Array[f64, 2], image_g: Array[f64, 2], image_b: Array[f64, 2],
+    intervals: list[Interval], stretch: Stretch | None, filename: str | None,
+) -> Raises[Array[u8, 3], ValueError | OSError]:
+    """`make_rgb` with the three intervals listed."""
+    same_shape(image_r, image_g, image_b)
+    if stretch is None:
+        linear = LinearStretch()
+        red = _band(image_r, intervals[0], linear)
+        green = _band(image_g, intervals[1], linear)
+        blue = _band(image_b, intervals[2], linear)
+        return _saved(_pixels(red, green, blue, image_r.shape[1]), filename)
+    red = _band(image_r, intervals[0], stretch)
+    green = _band(image_g, intervals[1], stretch)
+    blue = _band(image_b, intervals[2], stretch)
+    return _saved(_pixels(red, green, blue, image_r.shape[1]), filename)
+
+
+def _band(
+    image: Array[f64, 2], interval: Interval, stretch: Stretch,
+) -> Raises[Array[f64, 1], ValueError]:
+    """The values of `image`, row after row, scaled by `interval`, clipped into 0 to 1 and
+    stretched."""
+    values = flat(image)
+    vmin, vmax = limits_of(interval, values)
+    width = vmax - vmin
+    for k in range(len(values)):
+        values[k] = clipped((values[k] - vmin) / width)
+    return stretched(stretch, values, False, None)
+
+
+def _pixels(
+    red: Array[f64, 1], green: Array[f64, 1], blue: Array[f64, 1], columns: int,
+) -> Array[u8, 3]:
+    """Three bands from 0 to 1, row after row of `columns` pixels, as an image of bytes."""
+    rows = 0
+    if columns > 0:
+        rows = len(red) // columns
+    pixels: Array[u8, 3] = Array.zeros((rows, columns, 3), u8)
+    for i in prange(rows):
+        for j in range(columns):
+            pixels[i, j, 0] = byte(red[i * columns + j] * 255.0)
+            pixels[i, j, 1] = byte(green[i * columns + j] * 255.0)
+            pixels[i, j, 2] = byte(blue[i * columns + j] * 255.0)
+    return pixels
+
+
+def _listed(intervals: list[ManualInterval]) -> Raises[list[Interval], ValueError]:
+    """The three `intervals`, each as an `Interval`. Raises AstroPy's `ValueError` for another
+    number of them."""
+    if len(intervals) != 3:
+        raise ValueError("please provide 1 or 3 instances for interval.")
+    three: list[Interval] = []
+    for k in range(3):
+        three.append(ManualInterval(intervals[k].vmin, intervals[k].vmax))
+    return three
+
+
+def _from_zero() -> list[Interval]:
+    """AstroPy's default interval, from 0 to the largest value, for each band."""
+    intervals: list[Interval] = []
+    for _ in range(3):
+        intervals.append(ManualInterval(0.0, None))
+    return intervals
+
+
+def make_lupton_rgb(
+    image_r: Array[f64, 2], image_g: Array[f64, 2], image_b: Array[f64, 2],
+    interval: Interval | None = None, stretch_object: Curve | None = None,
+    minimum: f64 | None = None, stretch: f64 = 5.0, Q: f64 = 8.0, filename: str | None = None,
+) -> Raises[Array[u8, 3], ValueError | OSError]:
+    """A colour image from a red, a green and a blue image of one shape, as AstroPy's
+    `make_lupton_rgb`: the three bands of a pixel are scaled by one number, found by stretching
+    their mean, so a bright star keeps its colour (Lupton et al., 2004). Rows, columns, then
+    red, green and blue from 0 to 255.
+
+    ```
+    from astrobaryon.visualization import make_lupton_rgb
+
+    red: Array[f64, 2] = Array([[0.0, 0.5], [1.0, 9.0]])
+    print(make_lupton_rgb(red, red * 0.5, red * 0.1, stretch=0.5, Q=10.0)[1, 1, :])
+    ```
+
+    `minimum` is black, or the lower limit of `interval` for each image, and 0 when both are left
+    out. The curve is linear up to about `stretch`, then logarithmic, sooner for a larger `Q`;
+    `stretch_object` takes its place. `filename` also writes the image to a PNG file, row 0 at
+    the bottom. Raises what `make_rgb` raises, and as `LuptonAsinhStretch` does for `stretch` and
+    `Q`. Cost: one pass over each image, and three arrays its size."""
+    intervals: list[Interval] = []
+    if interval is not None:
+        for _ in range(3):
+            intervals.append(duplicate_interval(interval))
+    elif minimum is not None:
+        for _ in range(3):
+            intervals.append(ManualInterval(minimum, None))
+    else:
+        intervals = _from_zero()
+    return _chosen(image_r, image_g, image_b, intervals, stretch_object, stretch, Q, filename)
+
+
+def make_lupton_rgb(
+    image_r: Array[f64, 2], image_g: Array[f64, 2], image_b: Array[f64, 2],
+    interval: list[ManualInterval], stretch_object: Curve | None = None, *,
+    stretch: f64 = 5.0, Q: f64 = 8.0, filename: str | None = None,
+) -> Raises[Array[u8, 3], ValueError | OSError]:
+    """A Lupton image whose red, green and blue images each have their own of three intervals.
+    Another kind of interval gives its limits by `get_limits`. Raises AstroPy's `ValueError` for
+    another number of them."""
+    three = _listed(interval)
+    return _chosen(image_r, image_g, image_b, three, stretch_object, stretch, Q, filename)
+
+
+def make_lupton_rgb(
+    image_r: Array[f64, 2], image_g: Array[f64, 2], image_b: Array[f64, 2], *,
+    minimum: list[f64], stretch_object: Curve | None = None, stretch: f64 = 5.0, Q: f64 = 8.0,
+    filename: str | None = None,
+) -> Raises[Array[u8, 3], ValueError | OSError]:
+    """A Lupton image with a black of its own for red, green and blue. Raises AstroPy's
+    `ValueError` for another number of them."""
+    if len(minimum) != 3:
+        raise ValueError("please provide 1 or 3 values for minimum.")
+    intervals: list[Interval] = []
+    for k in range(3):
+        intervals.append(ManualInterval(minimum[k], None))
+    return _chosen(image_r, image_g, image_b, intervals, stretch_object, stretch, Q, filename)
+
+
+def _chosen(
+    image_r: Array[f64, 2], image_g: Array[f64, 2], image_b: Array[f64, 2],
+    intervals: list[Interval], stretch_object: Curve | None, stretch: f64, Q: f64,
+    filename: str | None,
+) -> Raises[Array[u8, 3], ValueError | OSError]:
+    """The Lupton image through `stretch_object`, or a `LuptonAsinhStretch` of `stretch` and
+    `Q` without one."""
+    if stretch_object is None:
+        curve = LuptonAsinhStretch(stretch, Q)
+        return _saved(_lupton(image_r, image_g, image_b, intervals, curve), filename)
+    return _saved(_lupton(image_r, image_g, image_b, intervals, stretch_object), filename)
+
+
+def _lupton(
+    image_r: Array[f64, 2], image_g: Array[f64, 2], image_b: Array[f64, 2],
+    intervals: list[Interval], stretch: Curve,
+) -> Raises[Array[u8, 3], ValueError]:
+    """The three images less their intervals' lower limits, each pixel times the stretch of its
+    mean over that mean; a pixel whose brightest band is past 1 is scaled down whole."""
+    same_shape(image_r, image_g, image_b)
+    red = image_r - _black(intervals[0], image_r)
+    green = image_g - _black(intervals[1], image_g)
+    blue = image_b - _black(intervals[2], image_b)
+    mean = flat(intensity_of(red, green, blue))
+    curve = _curved(stretch, mean)
+    rows = image_r.shape[0]
+    columns = image_r.shape[1]
+    pixels: Array[u8, 3] = Array.zeros((rows, columns, 3), u8)
+    for i in prange(rows):
+        for j in range(columns):
+            k = i * columns + j
+            factor = 0.0
+            if not mean[k] <= 0.0:
+                factor = curve[k] / mean[k]
+            r = _above_zero(red[i, j] * factor)
+            g = _above_zero(green[i, j] * factor)
+            b = _above_zero(blue[i, j] * factor)
+            brightest = max(max(r, g), b)
+            if brightest > 1.0:
+                r = r / brightest
+                g = g / brightest
+                b = b / brightest
+            pixels[i, j, 0] = byte(r * 255.0)
+            pixels[i, j, 1] = byte(g * 255.0)
+            pixels[i, j, 2] = byte(b * 255.0)
+    return pixels
+
+
+def _curved(stretch: Curve, mean: Array[f64, 1]) -> Array[f64, 1]:
+    """The stretch of each value of `mean`. `LuptonAsinhStretch` is kept out of `Stretch`, whose
+    others work on values scaled into 0 to 1, so each of those is named here to be passed on."""
+    match stretch:
+        case LuptonAsinhStretch() as lupton:
+            return lupton(mean)
+        case LinearStretch() as linear:
+            return stretched(linear, mean, False, None)
+        case SqrtStretch() as root:
+            return stretched(root, mean, False, None)
+        case PowerStretch() as power:
+            return stretched(power, mean, False, None)
+        case SquaredStretch() as square:
+            return stretched(square, mean, False, None)
+        case ContrastBiasStretch() as contrast:
+            return stretched(contrast, mean, False, None)
+        case InvertedContrastBiasStretch() as uncontrast:
+            return stretched(uncontrast, mean, False, None)
+        case PowerDistStretch() as powerdist:
+            return stretched(powerdist, mean, False, None)
+        case InvertedPowerDistStretch() as unpowerdist:
+            return stretched(unpowerdist, mean, False, None)
+        case LogStretch() as log:
+            return stretched(log, mean, False, None)
+        case InvertedLogStretch() as unlog:
+            return stretched(unlog, mean, False, None)
+        case AsinhStretch() as asinh:
+            return stretched(asinh, mean, False, None)
+        case SinhStretch() as sinh:
+            return stretched(sinh, mean, False, None)
+        case HistEqStretch() as histeq:
+            return stretched(histeq, mean, False, None)
+        case InvertedHistEqStretch() as unhisteq:
+            return stretched(unhisteq, mean, False, None)
+
+
+def _black(interval: Interval, image: Array[f64, 2]) -> Raises[f64, ValueError]:
+    """The lower limit `interval` finds for `image`."""
+    vmin, _ = limits_of(interval, flat(image))
+    return vmin
+
+
+def _above_zero(value: f64) -> f64:
+    """`value`, or 0 when it is below 0; NaN stays."""
+    if value < 0.0:
+        return 0.0
+    return value
+
+
+def _saved(
+    pixels: Owned[Array[u8, 3]], filename: str | None,
+) -> Raises[Array[u8, 3], ValueError | OSError]:
+    """`pixels`, also written to the PNG file `filename` when it is given, row 0 at the
+    bottom."""
+    if filename is None:
+        return pixels
+    if not filename.lower().endswith(".png"):
+        raise ValueError(f"filename must end in .png, got {filename}")
+    rows = pixels.shape[0]
+    page: Array[u8, 3] = Array.zeros((rows, pixels.shape[1], 4), u8)
+    for i in range(rows):
+        for j in range(pixels.shape[1]):
+            for channel in range(3):
+                page[i, j, channel] = pixels[rows - 1 - i, j, channel]
+            page[i, j, 3] = u8(255)
+    write_png(page).tofile(filename)
+    return pixels
