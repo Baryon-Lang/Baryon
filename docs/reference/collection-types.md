@@ -84,7 +84,8 @@ def main():
 ```
 
 `sum(values)`, `min(values)` and `max(values)` reduce a list, or a rank-1 array, of numbers;
-Python's `default=` and `key=` of `min` and `max` are not built.
+`sum` of `bool`s counts the `True`s, and `sum` also takes a
+[generator](built-in-functions.md#generators-in-sum-any-and-all), `sum(x * x for x in xs)`. Python's `default=` and `key=` of `min` and `max` are not built.
 `sum(values, start)`, or `sum(values, start=...)`, starts from `start`, and its type is the common
 type of the elements and the start, as `+` mixes them. A list sums as CPython 3.12 sums it, bit
 for bit: integers exactly, each `+` checked for overflow; floats with Neumaier's compensation,

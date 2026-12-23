@@ -7,7 +7,7 @@
 
 use super::calls::Arguments;
 use super::{Body, numbers, relations};
-use syntax::NodeId;
+use syntax::{NodeId, SyntaxKind};
 use types::{Type, TypeKind};
 
 impl<'db> Body<'db> {
@@ -16,7 +16,7 @@ impl<'db> Body<'db> {
     /// reductions of a sequence and the caller should check it as before.
     ///
     /// `sum` gives the element type, or the common type of the elements and `start` when one
-    /// is given, as `+` mixes them; `min` and `max` give the element type. A sequence of
+    /// is given, as `+` mixes them, and counts the `True`s of `bool`s; `min` and `max` give the element type. A sequence of
     /// anything but numbers, or an array of rank 2 or more, is an error.
     pub(super) fn reduction(
         &mut self,
@@ -61,6 +61,10 @@ impl<'db> Body<'db> {
         }
         let primitive = match element.kind(self.db) {
             TypeKind::Primitive(primitive) if numbers::is_number(*primitive) => *primitive,
+            // `sum` counts the `True`s, as Python does, for whom a `bool` is 0 or 1.
+            TypeKind::Primitive(types::Primitive::Bool) if name == "sum" => {
+                types::Primitive::Integer(types::Integer::I64)
+            }
             // Python orders `str`s and tuples too; lowering reports those as not built yet.
             _ if name != "sum" => return Some(element),
             _ => return Some(self.not_numbers(sequence, ty)),
@@ -77,6 +81,7 @@ impl<'db> Body<'db> {
             }
             return Some(element);
         }
+        let element = Type::new(self.db, TypeKind::Primitive(primitive));
         Some(self.sum_start(node, (arguments, types), primitive, element))
     }
 
@@ -209,10 +214,15 @@ impl<'db> Body<'db> {
     /// Reports `sum(values)` of the sequence `sequence`, of type `ty`, whose elements are not
     /// numbers.
     fn not_numbers(&mut self, sequence: NodeId, ty: Type<'db>) -> Type<'db> {
-        let message = format!(
-            "`sum` of `{}`, whose elements are not numbers",
-            self.show(ty)
-        );
+        let message = match (self.tree.kind(sequence), ty.kind(self.db)) {
+            (SyntaxKind::Generator, &TypeKind::List(element)) => {
+                format!("`sum` of values of type `{}`", self.show(element))
+            }
+            _ => format!(
+                "`sum` of `{}`, whose elements are not numbers",
+                self.show(ty)
+            ),
+        };
         self.lowerer.error(sequence, &message, "not numbers", None)
     }
 

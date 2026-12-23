@@ -276,3 +276,17 @@ def prange_capture_run(flag: bool):
 def prange_capture():
     prange_capture_run(True)
     prange_capture_run(False)
+
+
+# site: generator_named
+# Generators reading each element of a variable, one of them left at its first value.
+def generator_named():
+    xs = make_list(3)
+    print(sum(size(x) for x in xs) > 0, any(size(x) > 0 for x in xs))
+    show(xs[2])
+
+
+# site: generator_temp
+# A generator that makes a value on each pass and is left early, over a list only it holds.
+def generator_temp():
+    print(all(size(make(size(x))) < 0 for x in make_list(3) for y in make_list(2)))

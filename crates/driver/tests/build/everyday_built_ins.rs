@@ -81,3 +81,176 @@ def main():
     )
     .unwrap();
 }
+
+/// The program of [`generators_give_what_python_gives`].
+const GENERATORS: &str = r#"
+def loud(x: int) -> bool:
+    print("loud", x)
+    return x > 2
+
+
+def words() -> list[str]:
+    print("words")
+    return ["ab", "c", "def"]
+
+
+def norm(xs: list[float]) -> float:
+    return sum(x * x for x in xs) ** 0.5
+
+
+def main():
+    xs = [1, 2, 3, 4]
+    fs = [0.1, 0.2, 0.3, 1e16, 1.0, -1e16]
+    print(sum(x * x for x in xs), sum((x for x in xs), 10), sum((x for x in xs), start=0.5))
+    print(sum(f for f in fs), sum(fs), sum([f for f in fs]))
+    print(sum((f for f in fs), 5), sum(fs, 5), sum((f for f in fs), 5.0), sum(fs, 5.0))
+    print(sum((f for f in fs), 9007199254740993), sum(fs, 9007199254740993))
+    print(sum(x > 2 for x in xs), sum([True, False, True]), sum((x > 2 for x in xs), 1.5))
+    print(any(loud(x) for x in xs))
+    print(all(loud(x) for x in xs))
+    print(any(x > 9 for x in xs), all(x > 0 for x in xs))
+    print(any(w == "c" for w in words()), all(len(w + "!") > 2 for w in words()))
+    print(any([False, True]), all([False, True]), any([x > 5 for x in xs]), all([x > 0 for x in xs]))
+    empty: list[bool] = []
+    print(any(empty), all(empty), sum(empty), sum(f for f in fs if f > 1e17), sum(x for x in xs if x > 9))
+    print(sum(i * j for i in range(4) for j in range(i) if j != 1))
+    print(any(loud(i * j) for i in range(5) for j in range(i)))
+    print(all(not loud(i * j) for i in range(5) if i != 1 for j in range(i)))
+    print(sum(a * b for a, b in zip(xs, fs)), norm([3.0, 4.0]))
+    print(sum(len(w) for w in words()), sum(c == "a" for c in "banana"))
+    print(sum(sum(x * y for y in xs) for x in xs), any(any(y == x + 3 for y in xs) for x in xs))
+    print(all(sum(y for y in xs if y < x) < 7 for x in xs), sum((x for x in xs), xs[0] + 1))
+    d = {"a": 1, "b": 2}
+    print(sum(v for v in d.values()), sum(d[k] for k in d), any(k == "b" for k in d))
+    flag = True
+    flag = any(flag and x == 7 for x in xs)
+    print(flag, 1 + sum(x for x in xs) * 2, "yes" if any(x == 2 for x in xs) else "no")
+    if len(xs) > 9 or all(x < 5 for x in xs) and not any(x == 9 for x in xs):
+        print("in")
+    n = 0
+    while any(x > n for x in xs):
+        n += 1
+    print(n, sum(1 for _ in xs), sum(1 for w in words() if any(c == "c" for c in w)))
+    print(sum(1e308 * 10.0 if x == 1 else 1.0 for x in xs), sum(-0.0 for x in xs))
+
+"#;
+
+/// `any`, `all` and generators in `sum`, `any` and `all`: which values are computed, in what
+/// order, and the bits of a float sum are CPython's (roadmap 1.7.69 and 1.7.70). Only the empty
+/// float sum differs, `0.0` where CPython gives the integer `0`.
+#[test]
+fn generators_give_what_python_gives() {
+    prints(
+        "built-ins-generators",
+        GENERATORS,
+        "30 20 10.5\n\
+         1.6 1.6 1.6\n\
+         6.6 6.6 6.6 6.6\n\
+         9007199254740994.0 9007199254740994.0\n\
+         2 2 3.5\n\
+         loud 1\n\
+         loud 2\n\
+         loud 3\n\
+         True\n\
+         loud 1\n\
+         False\n\
+         False True\n\
+         words\n\
+         words\n\
+         True False\n\
+         True False False True\n\
+         False True 0 0.0 0\n\
+         6\n\
+         loud 0\n\
+         loud 0\n\
+         loud 2\n\
+         loud 0\n\
+         loud 3\n\
+         True\n\
+         loud 0\n\
+         loud 2\n\
+         loud 0\n\
+         loud 3\n\
+         False\n\
+         4e+16 5.0\n\
+         words\n\
+         6 3\n\
+         100 True\n\
+         True 12\n\
+         3 3 True\n\
+         False 21 yes\n\
+         in\n\
+         words\n\
+         4 4 1\n\
+         inf 0.0\n",
+    )
+    .unwrap();
+}
+
+/// Generators whose values own memory, may fail or read arrays, and a generator inside a
+/// parallel loop.
+#[test]
+fn generators_over_text_structs_and_arrays() {
+    let program = r#"
+def names(n: int) -> list[str]:
+    return ["abcdefghijklmnopqrstuvwxyzabcdefghijkl" + str(i) for i in range(n)]
+
+
+class Star(Struct):
+    name: str
+    mass: f64
+
+
+def total(stars: list[Star]) -> f64:
+    return sum(s.mass for s in stars if len(s.name) > 2)
+
+
+def checked(words: list[str]) -> Raises[bool, ValueError]:
+    return any(int(w) > 2 for w in words)
+
+
+def main():
+    words = names(5)
+    print(any(w + "x" == "abcdefghijklmnopqrstuvwxyzabcdefghijkl3x" for w in words), all(w.upper() == w for w in words))
+    print(any(len(v + w) > 77 and v == w for v in names(3) for w in names(3) if len(v + w) > 1))
+    print(all([a + "q" for a in names(2)][0] == v + "q" for v in names(3)))
+    print(sum(len(w + "ab") for w in names(3)), any(w.startswith("2") for w in names(4)))
+    print(total([Star("Vega", 2.1), Star("Al", 9.0), Star("Sirius", 2.06)]))
+    try:
+        print(checked(["1", "3", "x"]))
+        print(checked(["1", "x", "3"]))
+    except ValueError as error:
+        print(error)
+    grid = Array([[True, False], [True, True]])
+    print(any(grid[0, :]), all(grid[1, :]), any(Array([1.0, 2.0]) > 1.5), all(Array([1.0, 2.0]) > 1.5))
+    print(sum(Array([True, True, False])), sum(x for x in Array([1.5, 2.5])))
+    print(any(v is None for v in [1.0, None]), sum(v for v in [1.0, None, 2.5] if v is not None))
+    out = Array.zeros(4)
+    for i in prange(4):
+        out[i] = sum(f64(i * j) for j in range(5))
+    print(out, all(o >= 0.0 for o in out))
+    print(any(line == "b" for line in "a\nb\nc".splitlines()))
+    print(any(k + str(v) == "b2" for k, v in {"a": 1, "b": 2}.items()))
+    small = [u8(200), u8(50)]
+    print(sum(x for x in small), sum(i64(x) for x in small))
+"#;
+    prints(
+        "built-ins-generators-owned",
+        program,
+        "True False\n\
+         True\n\
+         False\n\
+         123 False\n\
+         4.16\n\
+         True\n\
+         ValueError(message=\"invalid literal for int() with base 10: 'x'\")\n\
+         True True True False\n\
+         2 4.0\n\
+         True 3.5\n\
+         [ 0. 10. 20. 30.] True\n\
+         True\n\
+         True\n\
+         250 250\n",
+    )
+    .unwrap();
+}

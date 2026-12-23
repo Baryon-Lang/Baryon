@@ -48,6 +48,7 @@ library modules that keep a Python module's name.
 | `a[-1]` and `a[i]` with `i = -1` both read the last element | `a[-1]` reads the last element; a negative index computed at run time panics | In a stencil, `u[i - 1]` at `i = 0` is a bug, not a wrap-around. [Indexing](arrays.md#indexing) |
 | `a[0:100]` on a 10-element list gives 10 elements | A slice past the end panics, for arrays, lists and `str`s alike | A range that does not fit is usually a bug. [Slicing](arrays.md#slicing), [strings](types.md#indexing-slicing-and-methods) |
 | `sum` of an empty list is the integer `0`; `min([1.0, nan])` is `1.0` but `min([nan, 1.0])` is `nan`, and `sorted` leaves NaNs anywhere | `sum` gives the element type, so an empty `list[f64]` sums to `0.0`; `min` and `max` are NaN when any element is NaN, and panic on an empty list; `sorted` puts every NaN last | A value's type never depends on its length, and a NaN never hides depending on where it sits. [Lists](collection-types.md#lists) |
+| `any([1, 0])` and `all(names)` read a nonzero number or text that is not empty as true | The values must be `bool`s: `any(n != 0 for n in counts)` | The same rule as an `if`: the test is written, not guessed. [`any` and `all`](built-in-functions.md#any-and-all) |
 | A list can hold values of different types | `list[T]` holds one type | Values of one type are stored contiguously, with no boxing. [Lists](collection-types.md#lists) |
 | `xs.pop(0)` takes the first element out of a list | `pop` with an index is not built yet; `xs.pop()` takes the last element | A current limit (roadmap 1.9.427). [Lists](collection-types.md#lists) |
 | Any hashable value is a `dict` key, floats included, and `d[k]` for a missing key raises `KeyError` | Keys are integers, `bool`, `str`, enums and tuples of them; a missing key panics | A float key that misses by rounding is a silent bug. [Dictionaries](collection-types.md#dictionaries) |
@@ -132,7 +133,8 @@ library modules that keep a Python module's name.
 
 `lambda` and nested functions, generators and `yield`, `async`, `global` and `nonlocal`, `del`
 other than `del d[k]`, `*args` in a definition, `*` on anything but a tuple in a call, `**kwargs`,
-star assignment, `:=`, `set` displays, `set` comprehensions, generator expressions, `try` with
+star assignment, `:=`, `set` displays, `set` comprehensions, generator expressions but in
+[`sum`, `any` and `all`](built-in-functions.md#generators-in-sum-any-and-all), `try` with
 `finally` or `else`, `raise ... from`, `for` and `while` with `else`, `with` other than `with
 unsafe:`, files and [context managers](syntax.md#with-and-context-managers), decorators other than
 `@test`, `@bench`, `@layout("C")`, [`@deprecated`](warnings.md#deprecations) and

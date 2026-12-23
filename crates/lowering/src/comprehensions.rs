@@ -13,12 +13,24 @@
 //! rejects a comprehension over it and lowering never sees one. The
 //! temporaries a pass makes are dropped when the pass ends, so a pass that builds text or a list
 //! frees it before the next.
+//!
+//! The same loops run a generator expression given to `sum`, `any` or `all` (roadmap 1.7.70):
+//! what the innermost loop does with each value is the caller's, an [`Inner`], and `any` and
+//! `all` leave every loop at the first value that settles them.
 
 use crate::builder::Builder;
 use crate::loops::Pass;
-use mir::{Argument, Builtin, Callee, Place, Rvalue, TerminatorKind};
+use mir::{Argument, Builtin, Callee, Local, Operand, Place, Rvalue, TerminatorKind};
 use syntax::{NodeId, Role};
 use types::{Type, TypeKind};
+
+/// What the innermost loop of a comprehension or a generator does with one value, from the
+/// current block, inside a scope of its own.
+pub(crate) type Inner<'inner, 'db> = &'inner mut dyn FnMut(&mut Builder<'db>);
+
+/// When the loops of a generator stop before their end: when the `bool` in the local, which the
+/// innermost loop writes, is the one given.
+pub(crate) type Settled = Option<(Local, bool)>;
 
 impl<'db> Builder<'db> {
     /// The list comprehension `node` into `place`: an empty list, then one loop per `for`
@@ -31,8 +43,9 @@ impl<'db> Builder<'db> {
             return;
         }
         self.assign(place.clone(), Rvalue::Aggregate(ty, Vec::new()), node);
-        let clauses: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
-        self.clauses(place, ty, &clauses, node);
+        self.each_value(node, None, &mut |builder| {
+            builder.append_value(place, ty, node);
+        });
     }
 
     /// The dict comprehension `{k: v for ...}` into `place`: an empty `dict`, then, inside the
@@ -41,15 +54,27 @@ impl<'db> Builder<'db> {
     pub(crate) fn dict_comprehension(&mut self, place: &Place, node: NodeId) {
         let ty = self.ty(node);
         self.assign(place.clone(), Rvalue::Aggregate(ty, Vec::new()), node);
-        let clauses: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
-        self.clauses(place, ty, &clauses, node);
+        self.each_value(node, None, &mut |builder| {
+            builder.dict_comprehension_entry(place, node);
+        });
     }
 
-    /// The loops of `clauses`, the `for` clauses of the comprehension `node` from the current
-    /// one in, adding to the list or `dict` at `place`, of type `ty`, inside the innermost.
-    fn clauses(&mut self, place: &Place, ty: Type<'db>, clauses: &[NodeId], node: NodeId) {
+    /// The loops of the comprehension or generator `node`, running `inner` for each value, until
+    /// `settled` says to stop.
+    pub(crate) fn each_value(&mut self, node: NodeId, settled: Settled, inner: Inner<'_, 'db>) {
+        let clauses: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
+        self.clauses(&clauses, settled, inner);
+    }
+
+    /// The loops of `clauses`, the `for` clauses of a comprehension from the current one in,
+    /// running `inner` inside the innermost.
+    ///
+    /// With `settled`, each loop looks at its `bool` after each pass, once the pass's
+    /// temporaries are dropped, and leaves as a `break` does. An outer loop sees it settled by
+    /// the loop inside it and leaves in turn.
+    fn clauses(&mut self, clauses: &[NodeId], settled: Settled, inner: Inner<'_, 'db>) {
         let Some((&clause, rest)) = clauses.split_first() else {
-            return self.append_value(place, ty, node);
+            return inner(self);
         };
         let (Some(target), Some(iterator)) = (
             self.tree.child(clause, Role::Target),
@@ -60,7 +85,7 @@ impl<'db> Builder<'db> {
         // `simd` only asks for a vectorized loop, and a comprehension sums into nothing, so its
         // range runs as a plain one: the same values in the same order.
         let iterator = self.simd_range(iterator).unwrap_or(iterator);
-        let pass: Pass<'_, 'db> = &mut |builder, next, _end| {
+        let pass: Pass<'_, 'db> = &mut |builder, next, end| {
             let conditions: Vec<NodeId> = builder
                 .tree
                 .children_with(clause, Role::Condition)
@@ -72,9 +97,15 @@ impl<'db> Builder<'db> {
                 builder.start(passed);
             }
             builder.enter();
-            builder.clauses(place, ty, rest, node);
+            builder.clauses(rest, settled, inner);
             builder.leave(clause);
-            builder.jump(&mut Some(next), clause);
+            match settled {
+                Some((found, stop)) if !builder.is_dead() => {
+                    let exits = if stop { (end, next) } else { (next, end) };
+                    builder.branch(Operand::Copy(Place::from(found)), exits, clause);
+                }
+                _ => builder.jump(&mut Some(next), clause),
+            }
         };
         if self.is_range(iterator) {
             self.range_loop(clause, target, iterator, pass);
@@ -86,12 +117,8 @@ impl<'db> Builder<'db> {
     }
 
     /// Appends the value of the comprehension `node`, converted to the element type of `ty`, to
-    /// the list at `place`: [`Builtin::Append`] with the list `InOut` and the value `Owned`. For
-    /// a dict comprehension, sets the entry for its key and value instead.
+    /// the list at `place`: [`Builtin::Append`] with the list `InOut` and the value `Owned`.
     fn append_value(&mut self, place: &Place, ty: Type<'db>, node: NodeId) {
-        if matches!(ty.kind(self.db), TypeKind::Dict { .. }) {
-            return self.dict_comprehension_entry(place, node);
-        }
         let (Some(value), &TypeKind::List(element)) =
             (self.tree.child(node, Role::Value), ty.kind(self.db))
         else {

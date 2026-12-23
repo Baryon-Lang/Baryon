@@ -86,6 +86,7 @@ mod frame_stack;
 mod frames;
 mod function_instances;
 mod function_notes;
+mod generators;
 mod generics;
 mod h5by;
 mod h5by_membership;
