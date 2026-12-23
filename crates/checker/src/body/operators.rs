@@ -376,7 +376,12 @@ impl<'db> Body<'db> {
             {
                 return contains;
             }
-            if self.struct_comparison((node, comparator), operator, sides.0, sides.1) {
+            if let Some(given) =
+                self.struct_comparison((node, comparator), operator, sides.0, sides.1)
+            {
+                if count == 1 {
+                    return given;
+                }
                 (left, left_node) = (Some(right_type), right_node);
                 continue;
             }

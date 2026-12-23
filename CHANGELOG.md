@@ -18,6 +18,9 @@ Changes merged since 0.4.2. They become the notes of the next release.
   indexes a list, a `str` or an array. A `__getitem__` that returns `Borrow[T]` hands out the
   element itself, so `root[0].text = "x"` changes the tree
   ([reference](docs/reference/class-indexing.md), roadmap 3.34.3).
+- A class's comparison method may give anything, not only a `bool`: `fluxes > 2.0` can give an
+  `Array[bool, 1]`, one for each value, to choose among them
+  ([reference](docs/reference/operators.md#comparisons), roadmap 3.34.5).
 - `Final` constants of text and of truth values, `METHOD: Final = "median"`, where the build
   stopped before ([Constants](docs/reference/types.md#constants), roadmap 1.9.3).
 - **Warnings.** The [`warnings`](docs/reference/warnings.md) module has Python's names: `warn` with

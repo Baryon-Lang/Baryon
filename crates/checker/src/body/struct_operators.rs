@@ -97,22 +97,28 @@ impl<'db> Body<'db> {
 
     /// Checks the comparison `left op right`, the link `link` of the chain `chain`, when
     /// either operand is a struct, recording the call of the method that
-    /// computes it. Returns `false`, doing nothing, when neither is, for `is`, and for `in` a
-    /// struct with no `__contains__` ([`class_contains`](Self::class_contains)).
+    /// computes it. Returns the type of what the method gives, which may be anything, such as
+    /// one `bool` for each element (decision 0081, point 3), or `None`, doing nothing, when
+    /// neither is, for `is`, and for `in` a struct with no `__contains__`
+    /// ([`class_contains`](Self::class_contains)). After an error it returns `bool`.
     ///
-    /// `!=` with no `__ne__` on either side calls `__eq__`; lowering negates what it gives.
+    /// `!=` with no `__ne__` on either side calls `__eq__`; lowering negates what it gives,
+    /// which must then be a `bool`.
     pub(super) fn struct_comparison(
         &mut self,
         (chain, link): (NodeId, NodeId),
         operator: Operator,
         left: Operand<'db>,
         right: Operand<'db>,
-    ) -> bool {
+    ) -> Option<Type<'db>> {
         if !self.defines_operators(left.1) && !self.defines_operators(right.1) {
-            return false;
+            return None;
         }
+        let boolean = Type::new(self.db, TypeKind::Primitive(Primitive::Bool));
         let Some(dunders) = comparison_dunders(operator) else {
-            return self.class_contains((chain, link), operator, left, right);
+            return self
+                .class_contains((chain, link), operator, left, right)
+                .then_some(boolean);
         };
         let symbol = operator.symbol();
         let mut found = self.comparison_method(dunders, left, right);
@@ -121,12 +127,17 @@ impl<'db> Body<'db> {
         }
         let Some((name, method, operands)) = found else {
             self.no_operator_method(link, (symbol, "compare"), (left.1, right.1), dunders);
-            return true;
+            return Some(boolean);
         };
-        let boolean = Type::new(self.db, TypeKind::Primitive(Primitive::Bool));
-        if self.operator_value(&method.1) != boolean {
-            let message = format!("a `{name}` that returns anything but a `bool` is not built yet");
-            self.lowerer.error(link, &message, "not built yet", None);
+        let given = self.operator_value(&method.1);
+        if operator == Operator::NotEqual && name == "__eq__" && given != boolean {
+            let message = format!(
+                "`!=` needs a `__ne__` here: `__eq__` gives `{}`, which has no opposite",
+                self.show(given)
+            );
+            let hint = "with no `__ne__`, `a != b` is `not (a == b)`, and `not` takes a `bool`";
+            self.lowerer
+                .error(link, &message, "no `__ne__`", Some(hint));
         } else if self.tree.children_with(chain, Role::Item).count() > 1 {
             // One message for the chain, at its first link with a struct in it.
             if !self.struct_before(chain, link) {
@@ -136,9 +147,9 @@ impl<'db> Body<'db> {
                     .error(chain, message, "not built yet", Some(hint));
             }
         } else {
-            self.operator_call(link, name, method, &operands, &READS);
+            return Some(self.operator_call(link, name, method, &operands, &READS));
         }
-        true
+        Some(boolean)
     }
 
     /// Whether a link of the comparison chain `chain` before `link` is a struct's comparison,
