@@ -291,7 +291,11 @@ class CatalogValues(Struct):
     @property
     def conv_data_cutout(self) -> list[Array[f64, 2]]:
         """The convolved data in each source's bounding box, the data's without one."""
-        return box_cutouts(self.inputs.convolved, self.inputs.boxes)
+        match self.inputs.convolved:
+            case None:
+                return box_cutouts(self.inputs.data, self.inputs.boxes)
+            case convolved:
+                return box_cutouts(convolved, self.inputs.boxes)
 
     @property
     def error_cutout(self) -> list[Array[f64, 2] | None]:

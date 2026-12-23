@@ -5,15 +5,22 @@
 //! narrowed value a statement stores, `d[n.name] = n`, is computed before the move (roadmap
 //! 1.9.1152).
 use super::{baryon_build, package, stderr};
+use std::io;
 use std::process::Command;
 
-/// A field moved into a variable, into a call, out of a return, from a nested struct and in
-/// a loop, from optionals that hold a value and ones that do not. Under Valgrind, where there
-/// is one, nothing is read after it is freed, freed twice or lost.
-#[test]
-fn moving_a_field_of_a_narrowed_optional_frees_the_rest() {
-    let directory = package("optional-field-moves", &[("main.byn", PROGRAM)]).unwrap();
-    let (output, executable) = baryon_build(&directory).unwrap();
+/// Builds `program` as the package `name` and runs it, under Valgrind where there is one, which
+/// must find nothing read after it is freed, freed twice or lost. Returns what it printed.
+///
+/// # Errors
+///
+/// Fails when the package cannot be written or a program cannot be run.
+///
+/// # Panics
+///
+/// When the program does not build, does not exit with status 0 or prints an error.
+fn printed_with_no_memory_error(name: &str, program: &str) -> io::Result<String> {
+    let directory = package(name, &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let there = Command::new("valgrind")
         .arg("--version")
@@ -29,17 +36,38 @@ fn moving_a_field_of_a_narrowed_optional_frees_the_rest() {
                 "--show-leak-kinds=definite",
             ])
             .arg(&executable)
-            .output()
-            .unwrap()
+            .output()?
     } else {
-        Command::new(&executable).output().unwrap()
+        Command::new(&executable).output()?
     };
     assert_eq!(stderr(&ran), "");
     assert_eq!(ran.status.code(), Some(0));
+    Ok(String::from_utf8_lossy(&ran.stdout).into_owned())
+}
+
+/// Two selections by an array, a mask or a list, or two slices of lists or text, of the fields
+/// of a narrowed optional go into one call: each makes a new value and moves nothing (roadmap
+/// 1.9.2110). So do two selections of one array.
+#[test]
+fn two_selections_of_a_narrowed_optional_go_into_one_call() -> io::Result<()> {
+    let program = include_str!("../fixtures/narrowed_selections/main.byn");
     assert_eq!(
-        String::from_utf8_lossy(&ran.stdout),
+        printed_with_no_memory_error("narrowed-selections", program)?,
+        "[2. 1.] [4. 3.] [2.] [2. 1.] ['yy'] ['z'] w ord\n[2. 1.] [2. 1.] [1. 2.]\n"
+    );
+    Ok(())
+}
+
+/// A field moved into a variable, into a call, out of a return, from a nested struct and in
+/// a loop, from optionals that hold a value and ones that do not. Under Valgrind, where there
+/// is one, nothing is read after it is freed, freed twice or lost.
+#[test]
+fn moving_a_field_of_a_narrowed_optional_frees_the_rest() -> io::Result<()> {
+    assert_eq!(
+        printed_with_no_memory_error("optional-field-moves", PROGRAM)?,
         "a3\nn4\ne1\na5\nnone\nT6\n"
     );
+    Ok(())
 }
 
 /// The program of [`moving_a_field_of_a_narrowed_optional_frees_the_rest`].
@@ -100,29 +128,12 @@ def main():
 /// loop and from a variable that is not narrowed. Under Valgrind, where there is one, nothing
 /// is read after it is freed, freed twice or lost.
 #[test]
-fn a_key_read_from_the_stored_narrowed_value_comes_first() {
-    let directory = package("narrowed-dict-keys", &[("main.byn", KEYED)]).unwrap();
-    let (output, executable) = baryon_build(&directory).unwrap();
-    assert!(output.status.success(), "{}", stderr(&output));
-    let there = Command::new("valgrind")
-        .arg("--version")
-        .output()
-        .is_ok_and(|output| output.status.success());
-    let ran = if there {
-        Command::new("valgrind")
-            .args(["--quiet", "--error-exitcode=99", "--leak-check=full"])
-            .arg(&executable)
-            .output()
-            .unwrap()
-    } else {
-        Command::new(&executable).output().unwrap()
-    };
-    assert_eq!(stderr(&ran), "");
-    assert_eq!(ran.status.code(), Some(0));
+fn a_key_read_from_the_stored_narrowed_value_comes_first() -> io::Result<()> {
     assert_eq!(
-        String::from_utf8_lossy(&ran.stdout),
+        printed_with_no_memory_error("narrowed-dict-keys", KEYED)?,
         "node_1 node_1\nnode_3 node_3\nnode_4 node_4\nplain_5 plain_5\nnode_2 1\n"
     );
+    Ok(())
 }
 
 /// The program of [`a_key_read_from_the_stored_narrowed_value_comes_first`].

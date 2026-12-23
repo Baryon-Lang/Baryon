@@ -367,9 +367,9 @@ fn has_parameter(db: &dyn Db, ty: Type<'_>) -> bool {
             has_parameter(db, *item)
         }
         TypeKind::Dict { key, value } => has_parameter(db, *key) || has_parameter(db, *value),
-        TypeKind::Array { element, .. } | TypeKind::Fixed { element, .. } => {
-            has_parameter(db, *element)
-        }
+        TypeKind::Array { element, .. }
+        | TypeKind::DeviceArray { element, .. }
+        | TypeKind::Fixed { element, .. } => has_parameter(db, *element),
         TypeKind::DataFrame { columns, row } => {
             columns
                 .iter()

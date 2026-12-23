@@ -3,9 +3,10 @@ many sources in one image, from `centroids/core.py`. Each source's centroid is a
 function's on the cutout of a box or footprint about its first position, with the pixels
 outside the footprint masked, moved back into the image's pixels.
 
-The centroid function is any function of an image and a mask that returns `(x, y)`, such as
-`centroid_com` or `centroid_quadratic`. Where Photutils passes extra keywords on to it, a
-Baryon program writes a small function that calls the centroid with them.
+The centroid function is any function of an image and a mask, or of an image, its errors and a
+mask, that returns `(x, y)`: every centroid of `photutils.centroids` is one or the other. Where
+Photutils passes extra keywords on to it, a Baryon program writes a small function that calls the
+centroid with them.
 
 Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
 full notice is in `THIRD-PARTY-NOTICES.md`.
@@ -13,7 +14,15 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import ceil, isfinite, nan
 
-from photutils_centroids import box_sides
+from photutils_centroids import box_sides, centroid_com
+
+
+class _Cutout(Struct):
+    """The part of an image about one source, and where it lies."""
+
+    mask: Array[bool, 2]  # the pixels outside the footprint, and those masked in the image
+    row: int  # the image's row of the first pixel
+    column: int  # the image's column of the first pixel
 
 
 def _footprint(
@@ -62,19 +71,18 @@ def centroid_sources(
     footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
     centroid_func: Callable[
         [Array[f64, 2], Array[bool, 2] | None], Raises[Array[f64, 1], ValueError]
-    ],
+    ] = centroid_com,
 ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
     """The centroids of the sources first placed at `xpos` and `ypos`, as Photutils'
-    `centroid_sources`: `centroid_func` of the cutout of `data` under `footprint`, or a
-    `box_size` square, centred on each, with the pixels outside the footprint and those `mask`
-    marks masked. Returns the centroids' x and y, in the image's pixels; a source whose
-    centroid raises `ValueError` gets NaN for both, where Photutils warns.
+    `centroid_sources`: `centroid_func`, `centroid_com` unless given, of the cutout of `data`
+    under `footprint`, or a `box_size` square, centred on each, with the pixels outside the
+    footprint and those `mask` marks masked. Returns the centroids' x and y, in the image's
+    pixels; a source whose centroid raises `ValueError` gets NaN for both, where Photutils warns.
 
     ```
-    from photutils.centroids import centroid_com, centroid_sources
+    from photutils.centroids import centroid_sources
 
-    x, y = centroid_sources(image, Array([25.0, 70.0]), Array([30.0, 60.0]), box_size=21,
-                            centroid_func=centroid_com)
+    x, y = centroid_sources(image, Array([25.0, 70.0]), Array([30.0, 60.0]), box_size=21)
     ```
 
     Raises Photutils' `ValueError` for positions of different numbers, not finite or outside
@@ -83,28 +91,89 @@ def centroid_sources(
     """
     _check_positions(data, xpos, ypos)
     shape = _footprint(footprint, box_size)
-    if mask is not None:
-        if mask.shape[0] != data.shape[0] or mask.shape[1] != data.shape[1]:
-            raise ValueError("mask and data must have the same shape")
+    _check_mask(data, mask)
     count = xpos.shape[0]
-    x_out: Array[f64, 1] = Array.zeros(count)
-    y_out: Array[f64, 1] = Array.zeros(count)
+    x_out: Array[f64, 1] = Array.zeros(count) + nan
+    y_out: Array[f64, 1] = Array.zeros(count) + nan
     for k in range(count):
-        centre = _centroid_source(data, mask, shape, xpos[k], ypos[k], centroid_func)
-        x_out[k] = centre[0]
-        y_out[k] = centre[1]
+        cutout = _cutout(data, mask, shape, xpos[k], ypos[k])
+        values = _part(data, cutout)
+        try:
+            centre = centroid_func(values, cutout.mask)
+            x_out[k] = centre[0] + f64(cutout.column)
+            y_out[k] = centre[1] + f64(cutout.row)
+        except ValueError:
+            pass
     return (x_out, y_out)
 
 
-def _centroid_source(
-    data: Array[f64, 2], mask: Array[bool, 2] | None, footprint: Array[bool, 2], x: f64,
-    y: f64,
+def centroid_sources(
+    data: Array[f64, 2], xpos: Array[f64, 1], ypos: Array[f64, 1], *, box_size: int = 11,
+    footprint: Array[bool, 2] | None = None, error: Array[f64, 2] | None = None,
+    mask: Array[bool, 2] | None = None,
     centroid_func: Callable[
-        [Array[f64, 2], Array[bool, 2] | None], Raises[Array[f64, 1], ValueError]
+        [Array[f64, 2], Array[f64, 2] | None, Array[bool, 2] | None],
+        Raises[Array[f64, 1], ValueError],
     ],
-) -> Raises[Array[f64, 1], ValueError]:
-    """The centroid of the source first placed at `(x, y)`, in the image's pixels, or NaN for
-    both where `centroid_func` raises `ValueError` on its cutout."""
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """`centroid_sources` with a centroid that takes the image's errors, `centroid_1dg` or
+    `centroid_2dg`: each source's cutout of `error`, the 1-sigma error of each pixel, goes to
+    `centroid_func` with its cutout of `data`.
+
+    ```
+    from photutils.centroids import centroid_2dg, centroid_sources
+
+    x, y = centroid_sources(image, xs, ys, box_size=21, error=noise, centroid_func=centroid_2dg)
+    ```
+
+    Raises the errors of the form without `error`, and Photutils' `ValueError` for errors of
+    another shape than the image.
+    """
+    if error is not None:
+        if error.shape[0] != data.shape[0] or error.shape[1] != data.shape[1]:
+            raise ValueError("error and data must have the same shape")
+    _check_positions(data, xpos, ypos)
+    shape = _footprint(footprint, box_size)
+    _check_mask(data, mask)
+    count = xpos.shape[0]
+    x_out: Array[f64, 1] = Array.zeros(count) + nan
+    y_out: Array[f64, 1] = Array.zeros(count) + nan
+    for k in range(count):
+        cutout = _cutout(data, mask, shape, xpos[k], ypos[k])
+        values = _part(data, cutout)
+        errors: Array[f64, 2] | None = None
+        if error is not None:
+            errors = _part(error, cutout)
+        try:
+            centre = centroid_func(values, errors, cutout.mask)
+            x_out[k] = centre[0] + f64(cutout.column)
+            y_out[k] = centre[1] + f64(cutout.row)
+        except ValueError:
+            pass
+    return (x_out, y_out)
+
+
+def _check_mask(data: Array[f64, 2], mask: Array[bool, 2] | None) -> Raises[None, ValueError]:
+    """Raises Photutils' `ValueError` for a mask of another shape than the image."""
+    if mask is not None:
+        if mask.shape[0] != data.shape[0] or mask.shape[1] != data.shape[1]:
+            raise ValueError("mask and data must have the same shape")
+
+
+def _part(values: Array[f64, 2], cutout: _Cutout) -> Array[f64, 2]:
+    """A copy of the pixels of `values` that `cutout` covers."""
+    rows = cutout.mask.shape[0]
+    columns = cutout.mask.shape[1]
+    row = cutout.row
+    column = cutout.column
+    return values[row:row + rows, column:column + columns].copy()
+
+
+def _cutout(
+    data: Array[f64, 2], mask: Array[bool, 2] | None, footprint: Array[bool, 2], x: f64, y: f64,
+) -> Raises[_Cutout, ValueError]:
+    """The part of the image under `footprint` centred on `(x, y)`. Raises Photutils'
+    `ValueError` where every pixel of it is masked."""
     row_low = _low(y, footprint.shape[0])
     column_low = _low(x, footprint.shape[1])
     row_start = max(0, row_low)
@@ -113,12 +182,10 @@ def _centroid_source(
     column_stop = min(data.shape[1], column_low + footprint.shape[1])
     rows = row_stop - row_start
     columns = column_stop - column_start
-    cutout: Array[f64, 2] = Array.zeros((rows, columns))
     masked: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
     everywhere = True
     for i in range(rows):
         for j in range(columns):
-            cutout[i, j] = data[row_start + i, column_start + j]
             hidden = not footprint[row_start - row_low + i, column_start - column_low + j]
             if mask is not None:
                 hidden = hidden or mask[row_start + i, column_start + j]
@@ -130,8 +197,4 @@ def _centroid_source(
             + "input mask and footprint. Also note that footprint must be a small, local "
             + "footprint."
         )
-    try:
-        centre = centroid_func(cutout, masked)
-    except ValueError:
-        return Array([nan, nan])
-    return Array([centre[0] + f64(column_start), centre[1] + f64(row_start)])
+    return _Cutout(masked, row_start, column_start)

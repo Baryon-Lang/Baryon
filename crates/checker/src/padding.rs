@@ -225,6 +225,10 @@ impl<'db> Substitution<'_, 'db> {
                 element: self.apply(db, *element),
                 rank: *rank,
             },
+            TypeKind::DeviceArray { element, rank } => TypeKind::DeviceArray {
+                element: self.apply(db, *element),
+                rank: *rank,
+            },
             TypeKind::Fixed { element, shape } => TypeKind::Fixed {
                 element: self.apply(db, *element),
                 shape: shape.clone(),

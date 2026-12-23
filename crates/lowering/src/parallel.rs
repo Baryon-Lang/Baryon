@@ -216,6 +216,7 @@ impl<'db> Builder<'db> {
             reductions,
             accumulations,
             target,
+            device: None,
         });
     }
 

@@ -78,6 +78,65 @@ pub fn union<'db>(db: &'db dyn Db, members: impl IntoIterator<Item = Type<'db>>)
     }
 }
 
+/// `value | None` once `value` is known, as when a call fixes the `T` of `T | None`: `None` for
+/// `None`, `value` itself when it already [admits `None`](admits_none), as Python's
+/// `Optional[Optional[int]]` is `Optional[int]`, the union with `None` as its last member for a
+/// union, as [`union`] builds it, and else [`TypeKind::Optional`].
+///
+/// The union with `None` holds its other members exactly as `value` does, with the same tags in
+/// the same memory, so a `value` can be read from it in place. That fails for one of 256
+/// members, whose tag `None` would widen: it stays a [`TypeKind::Optional`] of the union.
+///
+/// ```
+/// use types::{Type, TypeKind};
+///
+/// let database = salsa::DatabaseImpl::default();
+/// let text = Type::new(&database, TypeKind::Str);
+/// let once = types::optional(&database, text);
+/// assert_eq!(once, Type::new(&database, TypeKind::Optional(text)));
+/// assert_eq!(types::optional(&database, once), once);
+///
+/// // A union takes `None` as one more member.
+/// let none = Type::new(&database, TypeKind::None);
+/// let texts = Type::new(&database, TypeKind::List(text));
+/// let either = Type::new(&database, TypeKind::Union(vec![texts, text]));
+/// let written = Type::new(&database, TypeKind::Union(vec![texts, text, none]));
+/// assert_eq!(types::optional(&database, either), written);
+/// ```
+pub fn optional<'db>(db: &'db dyn salsa::Database, value: Type<'db>) -> Type<'db> {
+    if admits_none(db, value) {
+        return value;
+    }
+    match value.kind(db) {
+        TypeKind::Union(members) if members.len() < 0x100 => {
+            let none = Type::new(db, TypeKind::None);
+            Type::new(db, TypeKind::Union([members.as_slice(), &[none]].concat()))
+        }
+        _ => Type::new(db, TypeKind::Optional(value)),
+    }
+}
+
+/// Whether a value of `ty` may be `None`: `ty` is `None`, a `T | None`, or a union with `None`
+/// among its members.
+///
+/// ```
+/// use types::{Type, TypeKind};
+///
+/// let database = salsa::DatabaseImpl::default();
+/// let none = Type::new(&database, TypeKind::None);
+/// assert!(types::admits_none(&database, none));
+/// assert!(!types::admits_none(&database, Type::new(&database, TypeKind::Str)));
+/// ```
+pub fn admits_none<'db>(db: &'db dyn salsa::Database, ty: Type<'db>) -> bool {
+    match ty.kind(db) {
+        TypeKind::None | TypeKind::Optional(_) => true,
+        TypeKind::Union(members) => members
+            .iter()
+            .any(|member| matches!(member.kind(db), TypeKind::None)),
+        _ => false,
+    }
+}
+
 /// Adds `member` to `flat`, or its members when it is a union or an optional type.
 fn flatten<'db>(db: &'db dyn Db, member: Type<'db>, flat: &mut Vec<Type<'db>>) {
     match member.kind(db) {

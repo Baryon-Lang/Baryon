@@ -47,6 +47,7 @@ pub(crate) fn erase<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> Type<'db> {
         | TypeKind::Str
         | TypeKind::None
         | TypeKind::Array { .. }
+        | TypeKind::DeviceArray { .. }
         | TypeKind::Fixed { .. }
         | TypeKind::Function { .. }
         | TypeKind::Standard(_)

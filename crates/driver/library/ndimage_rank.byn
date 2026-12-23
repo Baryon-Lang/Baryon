@@ -2,8 +2,9 @@
 `maximum_filter1d`, `minimum_filter1d`, `maximum_filter`, `minimum_filter` and
 `generic_filter`, with SciPy's loops, so NaN and signed zeros come out where SciPy's do.
 
-A box is filtered one axis at a time with Richard Harter's sliding-window deque, a constant
-number of comparisons per pixel whatever the box's size. Any other footprint compares the
+A box is filtered one axis at a time, whole rows at once, or for a small image and one with a NaN
+with Richard Harter's sliding-window deque, a constant number of comparisons per pixel
+whatever the box's size. Any other footprint compares the
 footprint's points in row-major order. `generic_filter` hands a function the footprint's
 values in that order.
 
@@ -12,8 +13,14 @@ Internal to the standard library: `ndimage` re-exports the public names. SciPy i
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from ndimage_lines import OUTSIDE, axis_index, origin_inside, extended, line_count, line_of
-from ndimage_lines import mapping, mode_code, set_line
+from math import inf, isnan
+
+from ndimage_lines import OUTSIDE, SHARED_STEPS, axis_index, origin_inside, extended, line_count
+from ndimage_lines import line_of, mapping, mode_code, set_line
+
+_FEW: Final = 32  # the longest window down a column compared value by value
+_LINE_STEPS: Final = 10  # about how many comparisons a pixel costs a filter of one line
+_BLOCK: Final = 512  # the pixels of a row compared at once, few enough to stay in the cache
 
 
 def _extreme_line(
@@ -39,15 +46,17 @@ def _extreme_line(
     for step in range(1, size + len(line) - 1):
         value = buffer[step]
         if deaths[best] == step:
-            best = (best + 1) % size
+            best += 1
+            if best == size:
+                best = 0
         if (minimum and value <= values[best]) or (not minimum and value >= values[best]):
             values[best] = value
             deaths[best] = step + size
             last = best
         else:
             while (minimum and values[last] >= value) or (not minimum and values[last] <= value):
-                last = (last + size - 1) % size
-            last = (last + 1) % size
+                last = size - 1 if last == 0 else last - 1
+            last = 0 if last == size - 1 else last + 1
             values[last] = value
             deaths[last] = step + size
         if step >= size - 1:
@@ -68,15 +77,112 @@ def _extreme_lines(
     input: Array[f64, 2], size: int, axis: int, mode: str, cval: f64, origin: int,
     minimum: bool,
 ) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
-    """The minimum or maximum filter of `size` along each line of the image along `axis`."""
+    """The minimum or maximum filter of `size` along each line of the image along `axis`. A small
+    image is filtered line by line, and so is one with a NaN, whose place in the window decides
+    what it does; any other on every core, whole rows at once."""
     along = axis_index(axis, 2)
     _checked(size, origin)
     code = mode_code(mode)
-    result = input.copy()
-    for index in range(line_count(input, along)):
-        line = line_of(input, along, index)
-        set_line(result, along, index, _extreme_line(line, size, origin, code, cval, minimum))
+    small = input.shape[0] * input.shape[1] * _LINE_STEPS < SHARED_STEPS
+    if small or isnan(cval) or _any_nan(input):
+        result = input.copy()
+        for index in range(line_count(input, along)):
+            line = line_of(input, along, index)
+            set_line(result, along, index, _extreme_line(line, size, origin, code, cval, minimum))
+        return result
+    if along == 1:
+        return _row_extremes(input, size, code, cval, origin, minimum)
+    if size <= _FEW:
+        return _column_extremes(input, size, code, cval, origin, minimum)
+    return _turned(_row_extremes(_turned(input), size, code, cval, origin, minimum))
+
+
+def _turned(image: Array[f64, 2]) -> Array[f64, 2]:
+    """`image` with its rows and columns exchanged, copied so that each row is one run of
+    memory."""
+    rows = image.shape[0]
+    turned: Array[f64, 2] = Array.zeros((image.shape[1], rows))
+    for j in prange(image.shape[1]):
+        for i in range(rows):
+            turned[j, i] = image[i, j]
+    return turned
+
+
+def _any_nan(input: Array[f64, 2]) -> bool:
+    """Whether `input` holds a NaN."""
+    count = 0
+    for i in prange(input.shape[0]):
+        for j in range(input.shape[1]):
+            count += 1 if isnan(input[i, j]) else 0
+    return count > 0
+
+
+def _row_extremes(
+    input: Array[f64, 2], size: int, mode: int, cval: f64, origin: int, minimum: bool,
+) -> Array[f64, 2]:
+    """The extreme of each window of `size` pixels along each row of an image without NaN. Of
+    equal values each pixel takes the last in its window, as the ring does, so of 0.0 and -0.0
+    both keep the same one."""
+    before = size // 2 + origin
+    result: Array[f64, 2] = Array.zeros((input.shape[0], input.shape[1]))
+    for i in prange(input.shape[0]):
+        line = extended(input[i, :], before, size - before - 1, mode, cval)
+        result[i, :] = _windowed(line, size, minimum)
     return result
+
+
+def _column_extremes(
+    input: Array[f64, 2], size: int, mode: int, cval: f64, origin: int, minimum: bool,
+) -> Array[f64, 2]:
+    """As `_row_extremes`, for a window down each column: each row is compared with the `size`
+    rows its windows cover, a block of columns at a time."""
+    rows = input.shape[0]
+    columns = input.shape[1]
+    before = size // 2 + origin
+    # The row each place of an extended column reads, or -1 for `cval`.
+    numbers = Array([f64(i) for i in range(rows)])
+    reads = extended(numbers, before, size - before - 1, mode, -1.0)
+    edge = Array.fill((columns,), cval)
+    result: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in prange(rows):
+        for start in range(0, columns, _BLOCK):
+            stop = min(start + _BLOCK, columns)
+            best = Array.fill((stop - start,), inf if minimum else -inf)
+            for k in range(size):
+                row = int(reads[i + k])
+                if row < 0:
+                    best = _more_extreme(best, edge[start:stop], minimum)
+                else:
+                    best = _more_extreme(best, input[row, start:stop], minimum)
+            result[i, start:stop] = best
+    return result
+
+
+def _windowed(line: Array[f64, 1], size: int, minimum: bool) -> Array[f64, 1]:
+    """The extreme of each window of `size` values along `line`. The extremes of windows of 2, 4,
+    8 values and on come each from two of the half; two that overlap make up `size`."""
+    best = line.copy()
+    width = 1
+    while 2 * width <= size:
+        best = _more_extreme(best[:len(best) - width], best[width:], minimum)
+        width *= 2
+    if width == size:
+        return best
+    rest = size - width
+    return _more_extreme(best[:len(best) - rest], best[rest:], minimum)
+
+
+def _more_extreme(first: Array[f64, 1], later: Array[f64, 1], minimum: bool) -> Array[f64, 1]:
+    """The more extreme of each pair, the later one when they are equal. The result is a new
+    array because the processor cannot compare several places at once and store only some."""
+    best: Array[f64, 1] = Array.zeros(len(later))
+    if minimum:
+        for j in range(len(best)):
+            best[j] = first[j] if first[j] < later[j] else later[j]
+        return best
+    for j in range(len(best)):
+        best[j] = first[j] if first[j] > later[j] else later[j]
+    return best
 
 
 def maximum_filter1d(

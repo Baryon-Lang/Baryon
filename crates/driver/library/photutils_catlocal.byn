@@ -28,7 +28,7 @@ class LocalBackgrounds(Struct):
 
 
 def local_backgrounds(
-    data: Array[f64, 2], plane: Array[int, 2], segm: Array[int, 2], boxes: Array[int, 2],
+    data: Array[f64, 2], plane: Array[u8, 2], segm: Array[int, 2], boxes: Array[int, 2],
     width: int,
 ) -> LocalBackgrounds:
     """The local background of each box of `boxes`, `(iymin, iymax, ixmin, ixmax)`, in an
@@ -38,7 +38,7 @@ def local_backgrounds(
     found = LocalBackgrounds(values=Array.zeros(count), pixels=Array.zeros(count, int))
     if width == 0:
         return found
-    for i in range(count):
+    for i in prange(count):
         values = _annulus(data, plane, segm, boxes, i, width)
         found.pixels[i] = values.shape[0]
         found.values[i] = _background(values)
@@ -46,7 +46,7 @@ def local_backgrounds(
 
 
 def _annulus(
-    data: Array[f64, 2], plane: Array[int, 2], segm: Array[int, 2], boxes: Array[int, 2], i: int,
+    data: Array[f64, 2], plane: Array[u8, 2], segm: Array[int, 2], boxes: Array[int, 2], i: int,
     width: int,
 ) -> Array[f64, 1]:
     """The usable pixels of box `i`'s annulus in row order: inside the outer rectangle and not
