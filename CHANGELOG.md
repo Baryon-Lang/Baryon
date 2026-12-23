@@ -100,6 +100,15 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([reference](docs/reference/astrobaryon-units.md#scales-of-a-telescope-and-constants)); and
   `cosmology_equal` in `astrobaryon.cosmology`
   ([reference](docs/reference/astrobaryon-cosmology.md#comparing-two-cosmologies), roadmap 4.2.18.4).
+- `fit_wcs_from_points` in `astrobaryon.wcs.utils`: the world coordinate system of an image from
+  stars of known position, with a SIP distortion when asked, within 4e-11 degrees of AstroPy
+  8.0.3's; `pixel_to_pixel`, the pixels of one image in another; `celestial_frame_to_wcs`,
+  `is_proj_plane_distorted`, `non_celestial_pixel_scales` and `local_partial_pixel_derivatives`;
+  and images in FK4 give and take `SkyCoord`s
+  ([reference](docs/reference/astrobaryon-wcs.md#fitting-a-system-to-stars), roadmap 4.2.18.5).
+- `return_status=True` in `IERS_A`'s `ut1_utc` and `pm_xy` says whether a value is final, measured
+  or predicted, with AstroPy's codes, `FROM_IERS_B` to `TIME_BEYOND_IERS_RANGE`
+  ([reference](docs/reference/earth-orientation.md#how-a-value-is-found), roadmap 4.2.18.6).
 
 ### Changed
 

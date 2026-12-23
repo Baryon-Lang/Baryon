@@ -384,6 +384,7 @@ mod warnings;
 mod warnings_loops;
 mod watching;
 mod wcs;
+mod wcs_fit;
 mod wider_borrows;
 mod wider_counters;
 mod with_file_exits;

@@ -376,8 +376,10 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon_wcs_sip.byn`](crates/driver/library/astrobaryon_wcs_sip.byn) | `Sip` and its polynomials, from `astropy/wcs/src/sip.c` and `sip_wrap.c`, and `WCS._read_sip_kw` of `astropy/wcs/wcs.py` |
 | [`crates/driver/library/astrobaryon_wcs_solve.byn`](crates/driver/library/astrobaryon_wcs_solve.byn) | `WCS._all_world2pix` and `NoConvergence` of `astropy/wcs/wcs.py` |
 | [`crates/driver/library/astrobaryon_wcs_sky.byn`](crates/driver/library/astrobaryon_wcs_sky.byn) | `wcs_to_celestial_frame` of `astropy/wcs/utils.py` |
-| [`crates/driver/library/astrobaryon_wcs_convert.byn`](crates/driver/library/astrobaryon_wcs_convert.byn) | `pixel_to_skycoord` and `skycoord_to_pixel` of `astropy/wcs/utils.py` |
-| [`crates/driver/library/astrobaryon_wcs_scales.byn`](crates/driver/library/astrobaryon_wcs_scales.byn) | `proj_plane_pixel_scales` and `proj_plane_pixel_area` of `astropy/wcs/utils.py` |
+| [`crates/driver/library/astrobaryon_wcs_convert.byn`](crates/driver/library/astrobaryon_wcs_convert.byn) | `pixel_to_skycoord`, `skycoord_to_pixel` and `pixel_to_pixel` of `astropy/wcs/utils.py` |
+| [`crates/driver/library/astrobaryon_wcs_fit.byn`](crates/driver/library/astrobaryon_wcs_fit.byn) | `fit_wcs_from_points` of `astropy/wcs/utils.py` |
+| [`crates/driver/library/astrobaryon_wcs_made.byn`](crates/driver/library/astrobaryon_wcs_made.byn) | `celestial_frame_to_wcs` of `astropy/wcs/utils.py` |
+| [`crates/driver/library/astrobaryon_wcs_scales.byn`](crates/driver/library/astrobaryon_wcs_scales.byn) | `proj_plane_pixel_scales`, `proj_plane_pixel_area`, `is_proj_plane_distorted`, `non_celestial_pixel_scales` and `local_partial_pixel_derivatives` of `astropy/wcs/utils.py` |
 | [`crates/driver/library/astrobaryon_nddata_utils.byn`](crates/driver/library/astrobaryon_nddata_utils.byn) | `overlap_slices` and `extract_array` of `astropy/nddata/utils.py`, which Photutils' `CutoutImage` calls too |
 | [`crates/driver/library/astrobaryon_nddata_cutout.byn`](crates/driver/library/astrobaryon_nddata_cutout.byn) | `Cutout2D` of `astropy/nddata/utils.py`: its rounding, modes, cut world coordinate system and error messages |
 | [`crates/driver/tests/fixtures/astrobaryon_modeling/`](crates/driver/tests/fixtures/astrobaryon_modeling/) | The script that records AstroPy's models, and the program that checks them, with its values |

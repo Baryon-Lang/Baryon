@@ -438,7 +438,7 @@ def main() -> Raises[None, ValueError | IntegrationError]:
         distance = model.comoving_distance(z).value
         print(near(distance, distances[k]), near(model.age(z).value, ages[k]))
 ";
-    super::examples::prints("cosmology-recollapsing", program, &"True True\n".repeat(7))?;
+    prints("cosmology-recollapsing", program, &"True True\n".repeat(7))?;
     Ok(())
 }
 
