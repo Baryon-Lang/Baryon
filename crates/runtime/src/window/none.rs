@@ -11,9 +11,9 @@ impl Window {
     ///
     /// # Errors
     ///
-    /// Always [`Fault::NoLibrary`].
+    /// Always [`Fault::NotBuilt`].
     pub(crate) fn open(_title: &str, _width: u32, _height: u32) -> Result<Self, Fault> {
-        Err(Fault::NoLibrary)
+        Err(Fault::NotBuilt)
     }
 
     /// Never called.
