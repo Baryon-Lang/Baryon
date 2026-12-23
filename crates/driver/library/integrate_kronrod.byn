@@ -1,0 +1,160 @@
+"""QUADPACK's 21-point Gauss-Kronrod rule `dqk21` (roadmap 3.19.4), translated step for step from
+the public-domain Fortran of Piessens, de Doncker-Kapenga, Überhuber and Kahaner (1983), which
+SciPy 1.18 runs as C. Every sum is in the Fortran's order, so results have SciPy's bits.
+
+`kronrod21` calls its function on one point at a time. `kronrod21_points` and `kronrod21_sum` are
+the same rule for a function that takes all 21 at once. The compiler reads this file for
+`integrate_quadpack` and `astrobaryon_models_integrate`; a program cannot import it.
+"""
+
+from math import pow
+
+EPSILON: Final = 2.220446049250313e-16  # d1mach(4), the spacing of f64 at 1
+TINY: Final = 2.2250738585072014e-308  # d1mach(1), the smallest normal f64
+_Rule = Fixed[f64, (11,)]  # the 21-point rule's nodes or weights, from the middle out
+_Gauss = Fixed[f64, (5,)]  # the embedded 10-point Gauss rule's weights
+_Values = Fixed[f64, (10,)]  # f at the nodes on one side of the middle
+
+
+def _gauss10() -> _Gauss:
+    """The weights of the embedded 10-point Gauss rule."""
+    return _Gauss(
+        0.066671344308688137593568809893332,
+        0.149451349150580593145776339657697,
+        0.219086362515982043995534934228163,
+        0.269266719309996355091226921569469,
+        0.295524224714752870173892994651338,
+    )
+
+
+def _nodes21() -> _Rule:
+    """The 21-point rule's nodes on one side of the middle, and the middle, 0."""
+    return _Rule(
+        0.995657163025808080735527280689003,
+        0.973906528517171720077964012084452,
+        0.930157491355708226001207180059508,
+        0.865063366688984510732096688423493,
+        0.780817726586416897063717578345042,
+        0.679409568299024406234327365114874,
+        0.562757134668604683339000099272694,
+        0.433395394129247190799265943165784,
+        0.294392862701460198131126603103866,
+        0.148874338981631210884826001129720,
+        0.0,
+    )
+
+
+def _weights21() -> _Rule:
+    """The weights of `_nodes21`."""
+    return _Rule(
+        0.011694638867371874278064396062192,
+        0.032558162307964727478818972459390,
+        0.054755896574351996031381300244580,
+        0.075039674810919952767043140916190,
+        0.093125454583697605535065465083366,
+        0.109387158802297641899210590325805,
+        0.123491976262065851077958109831074,
+        0.134709217311473325928054001771707,
+        0.142775938577060080797094273138717,
+        0.147739104901338491374841515972068,
+        0.149445554002916905664936468389821,
+    )
+
+
+def kronrod21[*Ts](
+    f: Callable[[f64, *Ts], f64], a: f64, b: f64, args: tuple[*Ts]
+) -> tuple[f64, f64, f64, f64]:
+    """The 21-point Gauss-Kronrod rule on [a, b], as `dqk21`: the Kronrod estimate, its error
+    estimate from the embedded 10-point Gauss rule, the integral of |f| and the integral of
+    |f − mean|. 21 calls of `f`."""
+    gauss = _gauss10()
+    nodes = _nodes21()
+    weights = _weights21()
+    left = _Values.zeros()
+    right = _Values.zeros()
+    centre = 0.5 * (a + b)
+    half = 0.5 * (b - a)
+    gauss_sum = 0.0
+    middle = f(centre, *args)
+    kronrod = weights[10] * middle
+    absolute = abs(kronrod)
+    for j in range(5):
+        k = 2 * j + 1
+        step = half * nodes[k]
+        low = f(centre - step, *args)
+        high = f(centre + step, *args)
+        left[k] = low
+        right[k] = high
+        pair = low + high
+        gauss_sum = gauss_sum + gauss[j] * pair
+        kronrod = kronrod + weights[k] * pair
+        absolute = absolute + weights[k] * (abs(low) + abs(high))
+    for j in range(5):
+        k = 2 * j
+        step = half * nodes[k]
+        low = f(centre - step, *args)
+        high = f(centre + step, *args)
+        left[k] = low
+        right[k] = high
+        pair = low + high
+        kronrod = kronrod + weights[k] * pair
+        absolute = absolute + weights[k] * (abs(low) + abs(high))
+    mean = kronrod * 0.5
+    deviation = weights[10] * abs(middle - mean)
+    for j in range(10):
+        deviation = deviation + weights[j] * (abs(left[j] - mean) + abs(right[j] - mean))
+    return _estimate(kronrod, gauss_sum, absolute, deviation, half)
+
+
+def kronrod21_points(a: f64, b: f64) -> Array[f64, 1]:
+    """The 21 points at which `kronrod21` calls its function on [a, b], for one that takes them
+    all at once: the middle, then the pair at each node, below and above it."""
+    nodes = _nodes21()
+    centre = 0.5 * (a + b)
+    half = 0.5 * (b - a)
+    points: Array[f64, 1] = Array.fill(21, centre)
+    for k in range(10):
+        points[2 * k + 1] = centre - half * nodes[k]
+        points[2 * k + 2] = centre + half * nodes[k]
+    return points
+
+
+def kronrod21_sum(values: Array[f64, 1], a: f64, b: f64) -> tuple[f64, f64, f64, f64]:
+    """`kronrod21` on [a, b] of the function whose `values` are those at `kronrod21_points`, the
+    same sums in the same order."""
+    gauss = _gauss10()
+    weights = _weights21()
+    half = 0.5 * (b - a)
+    gauss_sum = 0.0
+    kronrod = weights[10] * values[0]
+    absolute = abs(kronrod)
+    for n in range(10):
+        k = 2 * n + 1 if n < 5 else 2 * (n - 5)
+        low = values[2 * k + 1]
+        high = values[2 * k + 2]
+        pair = low + high
+        if n < 5:
+            gauss_sum = gauss_sum + gauss[n] * pair
+        kronrod = kronrod + weights[k] * pair
+        absolute = absolute + weights[k] * (abs(low) + abs(high))
+    mean = kronrod * 0.5
+    deviation = weights[10] * abs(values[0] - mean)
+    for k in range(10):
+        below = abs(values[2 * k + 1] - mean)
+        above = abs(values[2 * k + 2] - mean)
+        deviation = deviation + weights[k] * (below + above)
+    return _estimate(kronrod, gauss_sum, absolute, deviation, half)
+
+
+def _estimate(
+    kronrod: f64, gauss_sum: f64, absolute: f64, deviation: f64, half: f64
+) -> tuple[f64, f64, f64, f64]:
+    """What `dqk21` gives for its sums over an interval of half-width `half`."""
+    absolute = absolute * abs(half)
+    deviation = deviation * abs(half)
+    error = abs((kronrod - gauss_sum) * half)
+    if deviation != 0.0 and error != 0.0:
+        error = deviation * min(1.0, pow(200.0 * error / deviation, 1.5))
+    if absolute > TINY / (50.0 * EPSILON):
+        error = max((EPSILON * 50.0) * absolute, error)
+    return (kronrod * half, error, absolute, deviation)

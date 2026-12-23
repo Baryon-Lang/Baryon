@@ -1,0 +1,87 @@
+"""NumPy's `nansum`, `nanmean`, `nanmedian` and `nanstd` of a line (roadmap 4.7.27), with NumPy's
+bits, for the statistics AstroPy and Photutils take of clipped values, whose NaNs mark what was
+left out.
+
+NumPy puts 0 in each NaN's place and sums what results, so a sum of a line with NaN pairs its
+elements by their places in the line and not by their order among the ones left. It sums in one
+of two ways: pairwise along the axis the elements lie together in, and one after another, a
+running sum, along the other axis of an image. Each function's `running` says which.
+
+Internal to the standard library.
+"""
+
+from math import isnan, nan, sqrt
+from stats import median
+
+
+def numbers(values: Array[f64, 1]) -> Array[f64, 1]:
+    """The elements of `values` that are not NaN, in order."""
+    count = 0
+    for i in range(len(values)):
+        if not isnan(values[i]):
+            count += 1
+    kept: Array[f64, 1] = Array.zeros(count)
+    count = 0
+    for i in range(len(values)):
+        if not isnan(values[i]):
+            kept[count] = values[i]
+            count += 1
+    return kept
+
+
+def _total(values: Array[f64, 1], running: bool) -> f64:
+    """The sum of `values`, a NaN among them included: pairwise, or one after another with
+    `running`."""
+    if not running:
+        return values.sum()
+    total = 0.0
+    for i in range(len(values)):
+        total += values[i]
+    return total
+
+
+def nan_sum(values: Array[f64, 1], running: bool = False) -> f64:
+    """The sum of `values` with each NaN taken as 0, as `numpy.nansum`: pairwise, or one after
+    another with `running`."""
+    zeroed = values.copy()
+    for i in range(len(zeroed)):
+        if isnan(zeroed[i]):
+            zeroed[i] = 0.0
+    return _total(zeroed, running)
+
+
+def _count(values: Array[f64, 1]) -> int:
+    """How many of `values` are not NaN."""
+    count = 0
+    for i in range(len(values)):
+        if not isnan(values[i]):
+            count += 1
+    return count
+
+
+def nan_mean(values: Array[f64, 1], running: bool = False) -> f64:
+    """The mean of the values that are not NaN, as `numpy.nanmean`: NaN when all are."""
+    count = _count(values)
+    if count == 0:
+        return nan
+    return nan_sum(values, running) / float(count)
+
+
+def nan_median(values: Array[f64, 1]) -> f64:
+    """The median of the values that are not NaN, as `numpy.nanmedian`: NaN when all are."""
+    return median(numbers(values))
+
+
+def nan_std(values: Array[f64, 1], ddof: int = 0, running: bool = False) -> f64:
+    """The standard deviation of the values that are not NaN, their squares divided by their
+    count less `ddof`, as `numpy.nanstd`: NaN when that is not above 0, or for an infinite
+    value."""
+    count = _count(values)
+    if count - ddof <= 0 or count == 0:
+        return nan
+    mean = nan_sum(values, running) / float(count)
+    squares: Array[f64, 1] = Array.zeros(len(values))
+    for i in range(len(values)):
+        if not isnan(values[i]):
+            squares[i] = (values[i] - mean) * (values[i] - mean)
+    return sqrt(_total(squares, running) / float(count - ddof))
