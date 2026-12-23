@@ -374,6 +374,11 @@ fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
         "image-symmetry",
         include_str!("../../../../docs/reference/image-symmetry.md"),
         3,
+    )?;
+    page_holds(
+        "image-render",
+        include_str!("../../../../docs/reference/image-render.md"),
+        3,
     )
 }
 

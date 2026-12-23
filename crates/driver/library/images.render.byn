@@ -1,0 +1,160 @@
+"""Pictures from nothing but numbers, as GIMP's Filters > Render menu makes (roadmap 4.8.11): noise
+that looks like clouds or marble, and cells like those of skin, stone or cracked mud.
+
+```python
+from images.render import noise
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    clouds = noise((800, 600), 200.0, octaves=6)
+    clouds.convert("L").save("clouds.png")
+```
+
+Each result depends on its settings and `seed` alone, however many cores work on it. The patterns
+are not those GIMP draws for the same seed.
+"""
+
+from math import isfinite
+
+from images import Image
+from images_render_cells import nearest, scattered
+from images_render_noise import lattice_noise
+
+
+class Lattice(Enum):
+    """Where the random slopes of `noise` are."""
+
+    SQUARES = 0  # Perlin's noise: many edges run straight across or down
+    TRIANGLES = 1  # simplex noise: rounder, no direction stands out
+
+
+def noise(
+    size: tuple[int, int],
+    scale: f64 = 64.0,
+    octaves: int = 1,
+    roughness: f64 = 0.5,
+    lattice: Lattice = Lattice.TRIANGLES,
+    turbulent: bool = False,
+    tileable: bool = False,
+    turn: f64 = 0.0,
+    seed: int = 0,
+) -> Raises[Image, ValueError]:
+    """Smooth noise of `size`, width first, in mode "L;F" from 0 to 1, about 0.5 on average.
+
+    Its spots are about `scale` pixels wide. Each further one of the `octaves` adds spots half as
+    wide and `roughness` times as strong, down to 2 pixels. When `turbulent`, light and dark meet
+    in dark creases, as in marble or smoke. A `tileable` one joins with itself on every side.
+    `turn` from 0 to 1 moves it smoothly and back to where it was, for an animation; halfway, light
+    and dark have changed places.
+
+    ```python
+    def main() -> Raises[None, ValueError]:
+        print(noise((64, 48), 16.0, octaves=3).to_array(f32).mean())
+    ```
+
+    # Errors
+
+    `ValueError` when a side of `size` is below 1, `scale` is below 2 pixels or not finite, there
+    are fewer than 1 of `octaves`, `roughness` is not from 0 to 1, or `turn` is not finite.
+    """
+    _check(size, scale)
+    if octaves < 1:
+        raise ValueError(f"there is at least 1 octave, not {octaves}")
+    if not (roughness >= 0.0 and roughness <= 1.0):
+        raise ValueError(f"roughness is 0 to 1, not {roughness}")
+    if not isfinite(turn):
+        raise ValueError("turn must be finite")
+    triangles = lattice == Lattice.TRIANGLES
+    return Image.fromarray(lattice_noise(
+        size, scale, octaves, roughness, triangles, turbulent, tileable, turn, seed
+    ))
+
+
+def cells(
+    size: tuple[int, int],
+    scale: f64 = 64.0,
+    rank: int = 1,
+    norm: f64 = 2.0,
+    tileable: bool = False,
+    seed: int = 0,
+) -> Raises[Image, ValueError]:
+    """How far each pixel is from the nearest of points scattered at random, in mode "L;F": 0 at a
+    point and 1 at `scale` pixels from it, or more beyond. There is one point on average in each
+    square of `scale` pixels.
+
+    `rank` 2 or 3 takes the second or third nearest point. `norm` is Minkowski's: 1 gives cells
+    like diamonds, 2 round ones, infinity square ones, and any number between is allowed.
+
+    ```python
+    def main() -> Raises[None, ValueError]:
+        near, next = cells((64, 48), 12.0).to_array(f32), cells((64, 48), 12.0, 2).to_array(f32)
+        walls = next - near  # 0 where two cells meet
+        print(walls.min() >= 0.0)
+    ```
+
+    # Errors
+
+    `ValueError` when a side of `size` is below 1, `scale` is below 2 pixels or not finite, `rank`
+    is not 1, 2 or 3, or `norm` is below 1.
+    """
+    _check_cells(size, scale, rank, norm)
+    points = scattered(size, scale, tileable, seed)
+    samples = Array.zeros((size[1], size[0]), f32)
+    width = size[0]
+    for row in prange(size[1]):
+        for column in range(width):
+            samples[row, column] = f32(nearest(points, column, row, rank, norm)[0])
+    return Image.fromarray(samples)
+
+
+def cell_colors(
+    size: tuple[int, int],
+    scale: f64 = 64.0,
+    rank: int = 1,
+    norm: f64 = 2.0,
+    tileable: bool = False,
+    seed: int = 0,
+) -> Raises[Image, ValueError]:
+    """The cells of [`cells`] with the same settings, each filled with a colour of its own at
+    random, in mode "RGB": a Voronoi diagram when `rank` is 1.
+
+    ```python
+    def main() -> Raises[None, ValueError]:
+        print(cell_colors((64, 48), 12.0).mode)
+    ```
+
+    # Errors
+
+    `ValueError` as for [`cells`].
+    """
+    _check_cells(size, scale, rank, norm)
+    points = scattered(size, scale, tileable, seed)
+    samples = Array.zeros((size[1], size[0], 3), u8)
+    width = size[0]
+    for row in prange(size[1]):
+        for column in range(width):
+            which = nearest(points, column, row, rank, norm)[1]
+            color = points.colors[which] if which >= 0 else 0
+            samples[row, column, 0] = u8(color >> 16)
+            samples[row, column, 1] = u8((color >> 8) % 256)
+            samples[row, column, 2] = u8(color % 256)
+    return Image.fromarray(samples)
+
+
+def _check_cells(
+    size: tuple[int, int], scale: f64, rank: int, norm: f64
+) -> Raises[None, ValueError]:
+    """`ValueError` unless there can be cells with these settings."""
+    _check(size, scale)
+    if rank < 1 or rank > 3:
+        raise ValueError(f"rank is 1, 2 or 3, not {rank}")
+    if not (norm >= 1.0):
+        raise ValueError(f"norm is at least 1, not {norm}")
+
+
+def _check(size: tuple[int, int], scale: f64) -> Raises[None, ValueError]:
+    """`ValueError` unless there can be a picture of `size` with parts of `scale` pixels."""
+    if size[0] < 1 or size[1] < 1:
+        raise ValueError(f"a picture has at least one pixel, not {size[0]} by {size[1]}")
+    if not (scale >= 2.0 and isfinite(scale)):
+        raise ValueError(f"scale is at least 2 pixels, not {scale}")

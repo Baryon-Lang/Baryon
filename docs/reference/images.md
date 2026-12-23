@@ -13,7 +13,8 @@ paths](image-paths.md) has curves to fill and to draw along, [Image text](image-
 [Image fills](image-fills.md) gradients and patterns, which
 [Image resources](image-resources.md) also reads from files.
 [Image retouching](image-retouch.md) repairs a picture with its own parts.
-[Image symmetry](image-symmetry.md) makes patterns of a path.
+[Image symmetry](image-symmetry.md) makes patterns of a path, and
+[Image render](image-render.md) clouds and cells of nothing but numbers.
 
 | Name | What it is |
 | --- | --- |
