@@ -67,9 +67,9 @@ each star's first position and returns each star's centroid in the image's pixel
 
 Every result is `(x, y)` in pixels, from the centre of the first pixel, `x` along a row. Where
 Photutils warns and gives a value, Baryon gives the same value and the same `AstropyUserWarning`
-([Warnings](warnings.md#warnings-of-the-libraries)): `centroid_quadratic` gives the peak's own pixel when the peak is on the image's
-edge, and NaN for both when fewer than 6 values are left to fit, the polynomial has no maximum,
-or the maximum lies outside the image; `centroid_sources` gives NaN for a source whose centroid
+([Warnings](warnings.md#warnings-of-the-libraries)): `centroid_quadratic` gives the peak's
+own pixel when the peak is on the image's edge, and NaN for both when fewer than 6 values are
+left to fit, the polynomial has no maximum, or the maximum lies outside the image; `centroid_sources` gives NaN for a source whose centroid
 raises `ValueError`.
 
 `centroid_1dg` and `centroid_2dg` start from the data's moments and fit with

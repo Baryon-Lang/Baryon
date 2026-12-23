@@ -114,7 +114,8 @@ def points_of(
     model, and the measured values) and `weights`. With `keep_finite`, the points where any of
     them is not finite are left out, as `filter_non_finite=True` does, with its warning. Raises
     `ValueError` with `AstroPy`'s message when none is left, and with `AstroPy`'s or NumPy's when
-    the lengths differ; one weight is taken for every point, as NumPy broadcasts it (roadmap 1.9.1198)."""
+    the lengths differ; one weight is taken for every point, as NumPy broadcasts it (roadmap
+    1.9.1198)."""
     x, y, measured = arrays
     m = len(measured)
     if len(y) == 0 and len(x) != m:

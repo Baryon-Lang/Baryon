@@ -59,7 +59,8 @@ aperture off the image measures NaN.
 `normalize(method="max")` divides `profile` and `profile_error` by their largest value, or by
 their sum with `method="sum"`, NaN values ignored; `normalization_value` holds what it divided
 by. When that is not finite or not above 0 the profile is left as it is, with an
-`AstropyUserWarning`. `unnormalize()` undoes it. `profile_error` is empty when no error image was given.
+`AstropyUserWarning`. `unnormalize()` undoes it. `profile_error` is empty when no error image was
+given.
 
 ## `RadialProfile`
 

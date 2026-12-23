@@ -116,8 +116,8 @@ ignored. The `BARYON_WARNINGS` environment variable adds filters before the prog
 syntax of Python's `PYTHONWARNINGS`: entries `action:message:category:module:line` separated by
 commas, the later winning, so `BARYON_WARNINGS=error::RuntimeWarning` turns every
 `RuntimeWarning` into a panic. A category is given by its class name alone, whatever module it is
-from, as in `ignore::NoDetectionsWarning`. `-W` on [`baryon run` and `baryon test`](commands.md#warnings-filters) adds
-filters the same way.
+from, as in `ignore::NoDetectionsWarning`. `-W` on [`baryon run` and `baryon test`](commands.md#warnings-filters)
+adds filters the same way.
 
 ```python
 import warnings
