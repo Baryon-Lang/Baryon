@@ -189,6 +189,7 @@ mod images_filters;
 mod images_gif;
 mod images_layers;
 mod images_maths;
+mod images_paths;
 mod images_selections;
 mod independent_loops;
 mod inflate;

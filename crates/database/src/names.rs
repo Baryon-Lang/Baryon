@@ -183,7 +183,8 @@ pub const BUILTINS: [&str; 74] = [
 /// `images.transforms` is roadmap 4.8.9's transforms and resampling of pictures and astronomical
 /// frames.
 /// `images.stacking` is roadmap 4.9.10's stacking of frames with rejection of outliers.
-pub const STANDARD_MODULES: [&str; 75] = [
+/// `images.paths` and `images.vectors` are roadmap 4.8.14's paths and vector layers.
+pub const STANDARD_MODULES: [&str; 77] = [
     "math",
     "random",
     "sys",
@@ -200,7 +201,9 @@ pub const STANDARD_MODULES: [&str; 75] = [
     "images",
     "images.filters",
     "images.layers",
+    "images.paths",
     "images.selections",
+    "images.vectors",
     "images.stacking",
     "images.transforms",
     "spatial",

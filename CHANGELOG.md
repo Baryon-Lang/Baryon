@@ -410,6 +410,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   offset for each frame, and says how many frames each pixel used. Given paths of `.npy` or FITS
   files, compressed ones too, it reads some rows of each at a time, so 100 frames of 4096 by 4096
   stack in 450 MB. The numbers are ccdproc's and AstroPy's to the last bit (roadmap 4.9.10).
+- **Paths and vector layers.** [`images.paths`](docs/reference/image-paths.md) has curves through
+  nodes, drawn step by step, as whole shapes or read from SVG text, that fill, stroke with caps,
+  joins and dashes, or select a part of a picture; an outline of a selection comes back as a path.
+  `images.vectors` keeps a path with its fill and pen to change until it is drawn. Previews, like
+  every module of the image library (roadmap 4.8.14).
 
 ### Changed
 
