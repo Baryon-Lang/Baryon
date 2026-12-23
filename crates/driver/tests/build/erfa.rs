@@ -42,8 +42,9 @@ pub(super) fn passes(name: &str, program: &str) -> io::Result<()> {
 /// checks allow the `SLACK` the file states.
 ///
 /// The programs check values, on random dates past ERFA's leap seconds too, so their
-/// `ErfaWarning`s are turned off; [`warnings_match_pyerfa`] and the `Time` warnings program,
-/// which record what they check with filters of their own, test the warnings.
+/// `ErfaWarning`s, and `Time`'s of a leap second, are turned off; [`warnings_match_pyerfa`] and
+/// the `Time` warnings program, which record what they check with filters of their own, test the
+/// warnings.
 pub(super) fn passes_with(name: &str, program: &str, others: &[(&str, &str)]) -> io::Result<()> {
     let texts: Vec<(&str, String)> = std::iter::once(("main.byn", program))
         .chain(others.iter().copied())
@@ -57,7 +58,10 @@ pub(super) fn passes_with(name: &str, program: &str, others: &[(&str, &str)]) ->
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = program_command(&executable)
-        .env("BARYON_WARNINGS", "ignore::erfa.ErfaWarning")
+        .env(
+            "BARYON_WARNINGS",
+            "ignore::ErfaWarning,ignore::AstropyDatetimeLeapSecondWarning",
+        )
         .output()?;
     assert_eq!(stderr(&ran), "");
     assert_eq!(String::from_utf8_lossy(&ran.stdout), "done\n");

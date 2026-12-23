@@ -20,7 +20,7 @@ from photutils_masks import BoundingBox, boxes_of
 from photutils_outline import Outline, outline
 from photutils_segmedit import (
     border, checked_stats, consecutive_numbers, grown_mask, labels_outside, masked_labels,
-    refuse_missing, runs_from,
+    refuse_missing, runs_from, warn_no_labels,
 )
 from photutils_segment import Segment, make_segment
 from photutils_segmplot import (
@@ -381,10 +381,11 @@ class SegmentationImage(Struct):
 
     def relabel_consecutive(self: InOut[Self], start_label: int = 1) -> Raises[None, ValueError]:
         """Renumbers the labels `start_label`, `start_label + 1` and on, keeping their order.
-        An image with no labels is left as it is, silently. Raises Photutils' `ValueError` for
-        a `start_label` below 1."""
+        An image with no labels is left as it is, with Photutils' warning. Raises Photutils'
+        `ValueError` for a `start_label` below 1."""
         n = len(self._stats.labels)
         if n == 0:
+            warn_no_labels()
             return
         if start_label <= 0:
             raise ValueError("start_label must be > 0")

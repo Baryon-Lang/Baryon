@@ -14,6 +14,10 @@
 //! read from its header, or a `Fixed`, whose elements are in place in row-major order, so its
 //! lengths and strides are constants.
 //!
+//! A slice of a `DeviceArray` is the same with the header the `device` module describes: it keeps
+//! the runtime's handle of the memory and moves the address on the device, in bytes. Only a
+//! `DeviceArray` that owns its memory is ever dropped, so the handle has one owner still.
+//!
 //! The header goes in a stack slot of its own that the entry block makes, so building a view
 //! inside a loop does not grow the stack; LLVM keeps its fields in registers once it sees the
 //! slot is only stored and loaded.
@@ -24,10 +28,18 @@ use mir::{Local, SliceIndex};
 use std::fmt::Write as _;
 use types::{Type, TypeKind};
 
+/// Where the elements of an array or a view start, as operands.
+enum Start {
+    /// In the host's memory, at this pointer.
+    Host(String),
+    /// On a device: the runtime's handle of the memory, and the address there.
+    Device(String, String),
+}
+
 impl<'db> Function<'_, '_, 'db> {
     /// The address of the header of the view `dimensions` of the array of type `ty` at
-    /// `address`, built in a new stack slot, and the view's type: an `Array` of the base's
-    /// element type with one dimension per range.
+    /// `address`, built in a new stack slot, and the view's type: an `Array`, or a
+    /// `DeviceArray` for a view of one, of the base's element type with one dimension per range.
     ///
     /// Cost: a multiply and an add per dimension, and a store of the header.
     pub(crate) fn view(
@@ -78,8 +90,17 @@ impl<'db> Function<'_, '_, 'db> {
             };
         }
         let llvm = self.types.value(element)?;
-        // Not `inbounds`: an empty view may start one past the end, or before a reversed one.
-        let start = self.emit(&format!("getelementptr {llvm}, ptr {data}, i64 {offset}"));
+        let start = match data {
+            // Not `inbounds`: an empty view may start one past the end, or before a reversed one.
+            Start::Host(data) => {
+                Start::Host(self.emit(&format!("getelementptr {llvm}, ptr {data}, i64 {offset}")))
+            }
+            Start::Device(handle, first) => {
+                let size = self.element_size(element)?;
+                let bytes = self.emit(&format!("mul i64 {offset}, {size}"));
+                Start::Device(handle, self.emit(&format!("add i64 {first}, {bytes}")))
+            }
+        };
         self.header(element, &start, &lengths, &steps)
     }
 
@@ -130,8 +151,8 @@ impl<'db> Function<'_, '_, 'db> {
         self.header(element, &data, &lengths, &strides)
     }
 
-    /// The base of a view of the array of type `ty` at `address`: its element type, its data
-    /// pointer, and its lengths, when `lengths` asks for them, and strides, in elements, as
+    /// The base of a view of the array of type `ty` at `address`: its element type, where its
+    /// elements start, and its lengths, when `lengths` asks for them, and strides, in elements, as
     /// operands. An `Array`'s are read from its header; a `Fixed`'s elements are in place in
     /// row-major order, so its lengths and strides are constants.
     fn base(
@@ -139,7 +160,7 @@ impl<'db> Function<'_, '_, 'db> {
         address: &str,
         ty: Type<'db>,
         lengths: bool,
-    ) -> Result<(Type<'db>, String, Vec<String>, Vec<String>), Unsupported> {
+    ) -> Result<(Type<'db>, Start, Vec<String>, Vec<String>), Unsupported> {
         match ty.kind(self.types.db) {
             TypeKind::Fixed { element, shape } => {
                 // Row-major: each stride is the product of the lengths after it.
@@ -149,16 +170,30 @@ impl<'db> Function<'_, '_, 'db> {
                 }
                 let lengths = shape.lengths().iter().map(ToString::to_string).collect();
                 let strides = strides.iter().map(ToString::to_string).collect();
-                Ok((*element, address.to_owned(), lengths, strides))
+                let start = Start::Host(address.to_owned());
+                Ok((*element, start, lengths, strides))
             }
-            &TypeKind::Array { element, rank } => {
+            &TypeKind::Array { element, rank } | &TypeKind::DeviceArray { element, rank } => {
                 let header = self.types.value(ty)?;
                 let data = self.emit(&format!("load ptr, ptr {address}"));
-                let parts: &[u32] = if lengths { &[1, 2] } else { &[2] };
+                let (start, first) = if matches!(ty.kind(self.types.db), TypeKind::Array { .. }) {
+                    (Start::Host(data), 1)
+                } else {
+                    let field = self.emit(&format!(
+                        "getelementptr inbounds {header}, ptr {address}, i32 0, i32 1"
+                    ));
+                    let place = self.emit(&format!("load i64, ptr {field}"));
+                    (Start::Device(data, place), crate::device::LENGTHS)
+                };
+                let parts = if lengths {
+                    first..first + 2
+                } else {
+                    first + 1..first + 2
+                };
                 let (mut lengths, mut strides) = (Vec::new(), Vec::new());
                 for dimension in 0..rank {
-                    for &part in parts {
-                        let values = if part == 1 {
+                    for part in parts.clone() {
+                        let values = if part == first {
                             &mut lengths
                         } else {
                             &mut strides
@@ -169,27 +204,37 @@ impl<'db> Function<'_, '_, 'db> {
                         values.push(self.emit(&format!("load i64, ptr {field}")));
                     }
                 }
-                Ok((element, data, lengths, strides))
+                Ok((element, start, lengths, strides))
             }
             _ => Err(self.types.unsupported(ty)),
         }
     }
 
-    /// Stores the header of a view of `element`s that starts at `data`, with `lengths` and
+    /// Stores the header of a view of `element`s that starts at `start`, with `lengths` and
     /// `strides` as operands, in a new stack slot, and returns the slot and the view's type.
     fn header(
         &mut self,
         element: Type<'db>,
-        data: &str,
+        start: &Start,
         lengths: &[String],
         strides: &[String],
     ) -> Result<(String, Type<'db>), Unsupported> {
         let rank = u32::try_from(lengths.len())
             .map_err(|_| Unsupported::new("a view with too many dimensions"))?;
-        let view = Type::new(self.types.db, TypeKind::Array { element, rank });
+        let (kind, data, first) = match start {
+            Start::Host(data) => (TypeKind::Array { element, rank }, data, 1),
+            Start::Device(handle, _) => {
+                let kind = TypeKind::DeviceArray { element, rank };
+                (kind, handle, crate::device::LENGTHS)
+            }
+        };
+        let view = Type::new(self.types.db, kind);
         let header = self.types.value(view)?;
         let mut value = self.emit(&format!("insertvalue {header} poison, ptr {data}, 0"));
-        for (part, values) in [(1, lengths), (2, strides)] {
+        if let Start::Device(_, address) = start {
+            value = self.emit(&format!("insertvalue {header} {value}, i64 {address}, 1"));
+        }
+        for (part, values) in [(first, lengths), (first + 1, strides)] {
             for (dimension, item) in values.iter().enumerate() {
                 value = self.emit(&format!(
                     "insertvalue {header} {value}, i64 {item}, {part}, {dimension}"

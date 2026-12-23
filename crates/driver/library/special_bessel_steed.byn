@@ -465,29 +465,6 @@ def _steed_k(mu: f64, x: f64) -> tuple[f64, f64]:
     return k_mu, k_next
 
 
-def reflected_first_kind(ordinary: bool, v: f64, m: int, x: f64) -> f64:
-    """J (`ordinary`) or I of the order v − m below 0, for a whole `m` and `x` above 0, by the
-    reflection formulas J₋μ = cos(μπ) Jμ − sin(μπ) Yμ and I₋μ = Iμ + (2/π) sin(μπ) Kμ with
-    μ = m − v, whose sine and cosine are taken of `v` itself: sin(μπ) = −(−1)ᵐ sin(vπ). Formed
-    first, v − m rounds a small v away, by about m · 1e-16, and Y and K at an order of 20 to 30
-    are 1e10 to 1e30 times J and I, so the sums of `jvp` and `ivp` lost every digit at
-    v = 1e-15 (roadmap 1.9.298)."""
-    sign = -1.0 if m % 2 != 0 else 1.0
-    sine = -sign * sinpi(v)
-    cosine = sign * cospi(v)
-    if ordinary:
-        j, y, j_slope, y_slope = bessel_jy(float(m) - v, x)
-        if sine == 0.0:
-            return cosine * j
-        if cosine == 0.0:
-            return -sine * y
-        return cosine * j - sine * y
-    i, k, i_slope, k_slope = bessel_ik(float(m) - v, x, False)
-    if sine == 0.0:
-        return i
-    return i + 2.0 / pi * sine * k
-
-
 def scaled_reflected_i(mu: f64, x: f64) -> f64:
     """I₋μ(x) e⁻ˣ for `mu` above 0 and not whole and `x` above 0: Iμ e⁻ˣ + (2/π) sin(μπ) Kμ eˣ
     e⁻²ˣ, with Kμ eˣ carried as a fraction times a power of 2 and e⁻²ˣ as the square of

@@ -1,6 +1,8 @@
 //! Tests of [`Builtin::Math`](mir::Builtin::Math): every [`MathFunction`] at `f64` and `f32`
-//! gives the C math library's result, bit for bit, on arguments that cover each function's
-//! ordinary values, its edges and NaN.
+//! gives the result of the function it is named after, bit for bit, on arguments that cover each
+//! function's ordinary values, its edges and NaN. The runtime's correctly rounded functions are
+//! stood in for by the C library's ([`STAND_INS`]): this crate does not depend on the runtime,
+//! which tests its own.
 
 use super::{Database, build, end, module, parameter, primitive, run, span};
 use mir::{Argument, BlockId, Body, Builtin, Callee, Local, MathFunction, Operand, TerminatorKind};
@@ -48,6 +50,26 @@ const FUNCTIONS: &[(MathFunction, &str)] = &[
     (MathFunction::RoundEven, "rint"),
 ];
 
+/// The functions that the runtime computes, correctly rounded.
+const ROUNDED: &[&str] = &[
+    "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "sinh", "cosh", "tanh", "exp", "log",
+    "log2", "log10", "cbrt", "pow", "hypot",
+];
+
+/// The runtime's functions, written in C as calls of the C library's.
+const STAND_INS: &str = "\
+#define ONE(name) \\
+    double baryon_rt_##name##_f64(double x) { return name(x); } \\
+    float baryon_rt_##name##_f32(float x) { return name##f(x); }
+#define TWO(name) \\
+    double baryon_rt_##name##_f64(double x, double y) { return name(x, y); } \\
+    float baryon_rt_##name##_f32(float x, float y) { return name##f(x, y); }
+ONE(sin) ONE(cos) ONE(tan) ONE(asin) ONE(acos) ONE(atan) ONE(sinh) ONE(cosh) ONE(tanh)
+ONE(exp) ONE(log) ONE(log2) ONE(log10) ONE(cbrt) TWO(atan2) TWO(pow) TWO(hypot)
+struct both { double sine, cosine; };
+struct both baryon_rt_sin_and_cos_f64(double x) { return (struct both){sin(x), cos(x)}; }
+";
+
 /// `def f(a: T, …) -> T: return function(a, …)`, with as many parameters as `function` takes.
 fn call(ty: Type<'_>, function: MathFunction) -> Body<'_> {
     let mut body = Body::new(ty, span());
@@ -93,7 +115,8 @@ fn main_program() -> String {
             }
             let _ = write!(
                 checks,
-                "    {{ {ty} x[N]; for (int n = 0; n < N; n++) x[n] = ({ty})values[n] * one;\n      \
+                "    {{ {ty} x[N];\n      \
+                 for (int n = 0; n < N; n++) x[n] = ({ty})values[n] * one;\n      \
                  {loops}{{ {ty} got = {name}({arguments}), want = {library};\n        \
                  if (!same(got, want)) printf(\"{c}{suffix}: %a gives %a, not %a\\n\", \
                  (double)x[i], (double)got, (double)want); }} }}\n"
@@ -102,7 +125,7 @@ fn main_program() -> String {
     }
     format!(
         "#define _GNU_SOURCE\n#include <math.h>\n#include <stdio.h>\n#include <string.h>\n\
-         double lgamma_r(double, int *);\nfloat lgammaf_r(float, int *);\n{declarations}\
+         double lgamma_r(double, int *);\nfloat lgammaf_r(float, int *);\n{STAND_INS}{declarations}\
          static int same(double a, double b) {{ return (isnan(a) && isnan(b)) || \
          memcmp(&a, &b, sizeof a) == 0; }}\n\
          #define N 12\n\
@@ -113,11 +136,11 @@ fn main_program() -> String {
     )
 }
 
-/// Each function at `f64` and `f32` gives the C library's bits on ordinary values, signed
-/// zeros, values outside its domain, infinities and NaN, so lowering can rely on a
+/// Each function at `f64` and `f32` gives the bits of the function of its name on ordinary values,
+/// signed zeros, values outside its domain, infinities and NaN, so lowering can rely on a
 /// [`MathFunction`] meaning exactly the C function it is named after.
 #[test]
-fn every_math_function_matches_the_c_library() {
+fn every_math_function_is_the_one_it_is_named_after() {
     let database = Database::default();
     let mut functions = Vec::new();
     for &(function, c) in FUNCTIONS {
@@ -148,4 +171,50 @@ fn every_math_function_is_text_that_clang_15_reads() {
             assert!(!text.contains("memory("), "`{c}` at {float:?}:\n{text}");
         }
     }
+}
+
+/// The functions that the runtime rounds correctly are called there, and no other is.
+#[test]
+fn rounded_functions_are_called_in_the_runtime() {
+    let database = Database::default();
+    for &(function, c) in FUNCTIONS {
+        for (float, suffix) in [(Float::F64, "f64"), (Float::F32, "f32")] {
+            let ty = primitive(&database, Primitive::Float(float));
+            let text = module(&database, &[("function", call(ty, function))]);
+            let symbol = format!("@baryon_rt_{c}_{suffix}(");
+            assert_eq!(text.contains(&symbol), ROUNDED.contains(&c), "{text}");
+        }
+    }
+}
+
+/// Outside a loop, the sine and the cosine of one angle come from one function that computes both,
+/// and those of two angles from the functions for one. In a loop they stay apart (the `eight_lanes`
+/// tests).
+#[test]
+fn a_sine_and_cosine_of_one_angle_are_computed_together() {
+    let database = Database::default();
+    let ty = primitive(&database, Primitive::Float(Float::F64));
+    let text = |cosine_of: &str| {
+        let mut body = Body::new(ty, span());
+        let a = body.push_local(ty, parameter("a", Mode::Borrow), span());
+        let b = body.push_local(ty, parameter("b", Mode::Borrow), span());
+        let angle = if cosine_of == "a" { a } else { b };
+        for (index, (function, angle)) in [(MathFunction::Sin, a), (MathFunction::Cos, angle)]
+            .into_iter()
+            .enumerate()
+        {
+            body.push_block(end(TerminatorKind::Call {
+                callee: Callee::Builtin(Builtin::Math(function)),
+                arguments: vec![Argument::Owned(Operand::Copy(angle.into()))],
+                destination: Local::RETURN.into(),
+                target: BlockId::new(index + 1),
+                error: None,
+            }));
+        }
+        body.push_block(end(TerminatorKind::Return));
+        module(&database, &[("function", body)])
+    };
+    let calls = |text: &str, symbol: &str| text.matches(&format!("}} @{symbol}(double %")).count();
+    assert_eq!(calls(&text("a"), "baryon_rt_sin_and_cos_f64"), 2);
+    assert_eq!(calls(&text("b"), "baryon_rt_sin_and_cos_f64"), 0);
 }

@@ -1,0 +1,163 @@
+"""Calls that make Photutils warn, with the warnings ours give (roadmap 1.7.26): profiles.
+Written by `record_warnings.py`, whose Photutils 3.1.1 gives `warnings_profiles.txt`."""
+
+import warnings
+from astrobaryon.modeling.fitting import NonFiniteValueError
+from math import exp, nan, sin
+from photutils.isophote import Ellipse, EllipseGeometry
+from photutils.profiles import CurveOfGrowth, RadialProfile
+from photutils.psf_matching import SplitCosineBellWindow
+
+
+def stars(places: list[tuple[f64, f64]], shape: tuple[int, int]) -> Array[f64, 2]:
+    """An image of `shape` with a round star of height 100 at each of `places`, `(x, y)`."""
+    image: Array[f64, 2] = Array.zeros((shape[0], shape[1]))
+    for i in range(shape[0]):
+        for j in range(shape[1]):
+            for x, y in places:
+                far = (f64(j) - x) ** 2 + (f64(i) - y) ** 2
+                image[i, j] += 100.0 * exp(-far / 4.5)
+    return image
+
+
+def numbered(shape: tuple[int, int]) -> Array[f64, 2]:
+    """An image of `shape` whose pixels are all different, and small."""
+    image: Array[f64, 2] = Array.zeros((shape[0], shape[1]))
+    for i in range(shape[0]):
+        for j in range(shape[1]):
+            image[i, j] = sin(f64(7 * i + 13 * j)) + 2.0
+    return image
+
+
+def show(name: str, log: list[warnings.WarningMessage]) -> None:
+    """Prints the name of a case, and the category and text of each of its warnings."""
+    print(name)
+    for warning in log:
+        print(f"    {warning.category}: {warning.message}")
+
+
+def case_growth_zero() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `growth_zero`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        curve = CurveOfGrowth(Array.zeros((21, 21)), (10.0, 10.0), Array([1.0, 3.0, 5.0]))
+        curve.normalize()
+    show("growth_zero", log.records())
+
+
+def case_growth() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `growth`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        image = stars([(10.0, 10.0)], (21, 21))
+        curve = CurveOfGrowth(image, (10.0, 10.0), Array([1.0, 3.0, 5.0]))
+        curve.normalize()
+    show("growth", log.records())
+
+
+def case_growth_not_finite() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `growth_not_finite`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        image = stars([(10.0, 10.0)], (21, 21))
+        image[9, 9] = nan
+        CurveOfGrowth(image, (10.0, 10.0), Array([1.0, 3.0, 5.0])).normalize()
+    show("growth_not_finite", log.records())
+
+
+def case_radial_zero() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `radial_zero`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        edges = Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
+        profile = RadialProfile(Array.zeros((21, 21)), (10.0, 10.0), edges)
+        profile.normalize(method="sum")
+        gaussian = profile.gaussian_fit
+        moffat = profile.moffat_fit
+    show("radial_zero", log.records())
+
+
+def case_radial() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `radial`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        edges = Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
+        image = stars([(10.0, 10.0)], (21, 21))
+        profile = RadialProfile(image, (10.0, 10.0), edges)
+        profile.normalize()
+        gaussian = profile.gaussian_fit
+        moffat = profile.moffat_fit
+    show("radial", log.records())
+
+
+def case_radial_masked() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `radial_masked`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        edges = Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
+        image = stars([(10.0, 10.0)], (21, 21))
+        mask = Array.ones((21, 21), bool)
+        profile = RadialProfile(image, (10.0, 10.0), edges, mask=mask)
+        gaussian = profile.gaussian_fit
+        moffat = profile.moffat_fit
+    show("radial_masked", log.records())
+
+
+def case_radial_far_out() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `radial_far_out`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        edges = Array([3.0, 4.0, 5.0, 6.0])
+        image = stars([(10.0, 10.0)], (21, 21))
+        gaussian = RadialProfile(image, (10.0, 10.0), edges).gaussian_fit
+    show("radial_far_out", log.records())
+
+
+def case_isophote_fixed() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `isophote_fixed`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        geometry = EllipseGeometry(20.0, 20.0, 5.0, 0.2, 0.5)
+        ellipse = Ellipse(stars([(20.0, 20.0)], (41, 41)), geometry=geometry)
+        ellipse.fit_image(fix_center=True, fix_pa=True, fix_eps=True)
+    show("isophote_fixed", log.records())
+
+
+def case_isophote_far_off() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `isophote_far_off`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        geometry = EllipseGeometry(30.0, 30.0, 4.0, 0.2, 0.5)
+        Ellipse(numbered((61, 61)), geometry=geometry).fit_image()
+    show("isophote_far_off", log.records())
+
+
+def case_window() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `window`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        SplitCosineBellWindow(alpha=0.6, beta=0.6)
+    show("window", log.records())
+
+
+def case_window_whole() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `window_whole`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        SplitCosineBellWindow(alpha=0.4, beta=0.5)
+    show("window_whole", log.records())
+
+
+def main() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """Every case."""
+    case_growth_zero()
+    case_growth()
+    case_growth_not_finite()
+    case_radial_zero()
+    case_radial()
+    case_radial_masked()
+    case_radial_far_out()
+    case_isophote_fixed()
+    case_isophote_far_off()
+    case_window()
+    case_window_whole()

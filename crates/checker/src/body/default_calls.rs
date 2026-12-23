@@ -17,16 +17,17 @@
 //!
 //! The arguments are then checked once. Checking them first, to learn that `B` stayed open, and
 //! again at the default checked a call nested in an argument twice at each level: twenty levels
-//! took seconds. A parameter that an argument does name is found from the arguments first; only
-//! when they still leave it open, as `[]` does for `list[B]`, is the call checked again (the
-//! `initializer_calls` and `class_functions` modules).
+//! took seconds. An argument written `[]` or `None`, which fits a `list[B]` or a `B | None`
+//! whatever `B` is, counts as naming nothing (roadmap 1.9.2051, issue #1960). A parameter that
+//! another argument does name is found from the arguments first; only when they still leave it
+//! open is the call checked again (the `initializer_calls` and `class_functions` modules).
 
 use super::Body;
 use super::calls::Arguments;
 use super::relations;
 use database::File;
-use syntax::NodeId;
-use types::{Signature, Type, TypeDb, TypeKind};
+use syntax::{NodeId, SyntaxKind};
+use types::{Parameter, Signature, Type, TypeDb, TypeKind};
 
 /// The class's type arguments that a call's defaults settle, in the order of the class's type
 /// parameters, each `None` where the call's arguments may fix it.
@@ -99,8 +100,9 @@ impl<'db> Body<'db> {
 
     /// The type arguments of the class `name` of `file`, whose type parameters are `class`,
     /// that a call of its method `signature` with `arguments` takes from the class's defaults:
-    /// those of the parameters that no given argument's declared type names. A left-out
-    /// `args: tuple[*Ts]` names `Ts`, as it makes it empty.
+    /// those of the parameters that no given argument's declared type names, an argument that
+    /// [says nothing](Self::says_nothing) left out. A left-out `args: tuple[*Ts]` names `Ts`,
+    /// as it makes it empty.
     pub(super) fn settled_arguments(
         &self,
         (file, name): (File, NodeId),
@@ -112,20 +114,24 @@ impl<'db> Body<'db> {
         let Some(defaults) = self.lowerer.filled_arguments((file, name), &unknown) else {
             return Settled::open(class.len());
         };
-        let given = |index: usize, parameter: &str| {
-            index < arguments.positional.len()
-                || arguments
-                    .keywords
-                    .iter()
-                    .any(|&(keyword, _)| self.tree.text(keyword, self.text) == parameter)
+        // The argument a parameter is given, when it can fix a type parameter its type names.
+        let given = |index: usize, parameter: &Parameter<'db>| {
+            let keyword = || {
+                let named = |keyword| self.tree.text(keyword, self.text) == parameter.name;
+                let mut keywords = arguments.keywords.iter();
+                keywords.find(|&&(keyword, _)| named(keyword))
+            };
+            arguments
+                .positional
+                .get(index)
+                .or_else(|| keyword().map(|(_, value)| value))
+                .is_some_and(|&value| !self.says_nothing(value, parameter.ty))
         };
         let fixing: Vec<Type<'db>> = signature
             .parameters
             .iter()
             .enumerate()
-            .filter(|(index, parameter)| {
-                given(*index, &parameter.name) || self.is_pack(parameter.ty)
-            })
+            .filter(|(index, parameter)| given(*index, parameter) || self.is_pack(parameter.ty))
             .map(|(_, parameter)| parameter.ty)
             .collect();
         let settle = |(&parameter, default)| {
@@ -135,5 +141,19 @@ impl<'db> Body<'db> {
             (!named).then_some(default)
         };
         Settled(class.iter().zip(defaults).map(settle).collect())
+    }
+
+    /// Whether the argument `value` of a parameter of type `ty` fits every type its type
+    /// parameters can take, and so fixes none of them: `[]` where a list is wanted, and `None`
+    /// for `T | None`.
+    fn says_nothing(&self, value: NodeId, ty: Type<'db>) -> bool {
+        match self.tree.kind(value) {
+            SyntaxKind::List => {
+                matches!(ty.kind(self.db), TypeKind::List(_))
+                    && self.tree.children(value).next().is_none()
+            }
+            SyntaxKind::None => matches!(ty.kind(self.db), TypeKind::Optional(_)),
+            _ => false,
+        }
     }
 }

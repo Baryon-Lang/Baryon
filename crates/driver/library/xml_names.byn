@@ -1,0 +1,102 @@
+"""Internal file of Baryon's XML reader (roadmap 3.28.1): the namespaces in force at each element.
+A program cannot import this file.
+
+`<v:table xmlns:v="urn:x">` binds the prefix `v` to the namespace `urn:x` inside that element.
+The reader gives such a name as Python's `xml.etree.ElementTree` does, the namespace in braces and
+then the local name: `{urn:x}table`.
+"""
+
+_FREE_BYTES: Final = 8388608  # of namespaces a document may write out before the ratio counts
+_RATIO: Final = 100  # bytes of namespaces written out for each byte read, at most
+
+
+class Bindings(Struct):
+    """The prefixes bound where the reader stands, and how to go back at each end tag."""
+
+    uris: dict[str, str]  # each prefix's namespace; `""` is the default one's prefix
+    changed: list[str]  # the prefixes bound by the open elements, outermost first
+    before: list[str]  # what each of them meant before, `""` for nothing
+    counts: list[int]  # how many each open element bound
+    written: int  # the bytes of namespaces written into names so far
+
+
+def xml_namespace() -> str:
+    """The namespace the prefix `xml` always means."""
+    return "http://www.w3.org/XML/1998/namespace"
+
+
+def no_bindings() -> Bindings:
+    """The bindings outside the document's root."""
+    return Bindings({"xml": xml_namespace()}, [], [], [], 0)
+
+
+def binding_error(prefix: str, uri: str) -> str:
+    """What is wrong with binding `prefix` to `uri`, or `""`. The words are expat's."""
+    if prefix == "xmlns":
+        return "reserved prefix (xmlns) must not be declared or undeclared"
+    if prefix == "xml":
+        if uri == xml_namespace():
+            return ""
+        return (
+            "reserved prefix (xml) must not be undeclared or bound to another namespace name"
+        )
+    if uri == xml_namespace() or uri == "http://www.w3.org/2000/xmlns/":
+        return "prefix must not be bound to one of the reserved namespace names"
+    if uri == "" and prefix != "":
+        return "must not undeclare prefix"
+    return ""
+
+
+def bind(bindings: InOut[Bindings], prefix: str, uri: str):
+    """Binds `prefix` to `uri` for the element whose start tag is being read."""
+    bindings.changed.append(prefix.copy())
+    bindings.before.append(bindings.uris.get(prefix, "").copy())
+    bindings.uris[prefix.copy()] = uri.copy()
+
+
+def unbind(bindings: InOut[Bindings]):
+    """Takes back what the element that ends had bound."""
+    count = bindings.counts.pop()
+    for _ in range(count):
+        prefix = bindings.changed.pop()
+        uri = bindings.before.pop()
+        bindings.uris[prefix] = uri
+
+
+def full_name(bindings: InOut[Bindings], raw: str, attribute: bool) -> str:
+    """The name `raw` with its namespace, `{uri}local`; `""` when its prefix is not bound. An
+    `attribute` without a prefix has no namespace."""
+    colon = raw.find(":")
+    if colon < 0 and attribute:
+        return raw.copy()
+    prefix = raw[: max(colon, 0)]
+    uri = bindings.uris.get(prefix, "")
+    if uri == "":
+        return raw.copy() if colon < 0 else ""
+    bindings.written += len(uri)
+    return f"{{{uri}}}{raw[colon + 1 :]}"
+
+
+def too_long(bindings: Bindings, read: int) -> bool:
+    """Whether the names given so far hold far more text than the `read` bytes they came from: a
+    crafted document can bind one huge namespace and use it in a million short names."""
+    return bindings.written > _FREE_BYTES + _RATIO * read
+
+
+def usual_prefix(uri: str) -> str:
+    """The prefix Python's `ElementTree` writes for the well-known namespace `uri`, or `""`."""
+    if uri == xml_namespace():
+        return "xml"
+    if uri == "http://www.w3.org/1999/xhtml":
+        return "html"
+    if uri == "http://www.w3.org/1999/02/22-rdf-syntax-ns#":
+        return "rdf"
+    if uri == "http://schemas.xmlsoap.org/wsdl/":
+        return "wsdl"
+    if uri == "http://www.w3.org/2001/XMLSchema":
+        return "xs"
+    if uri == "http://www.w3.org/2001/XMLSchema-instance":
+        return "xsi"
+    if uri == "http://purl.org/dc/elements/1.1/":
+        return "dc"
+    return ""

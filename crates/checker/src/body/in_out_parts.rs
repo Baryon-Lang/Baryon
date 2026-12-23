@@ -22,7 +22,7 @@ impl<'db> Body<'db> {
         parameter: &Parameter<'db>,
         changed: Type<'db>,
     ) {
-        if !self.unchangeable_part(argument) {
+        if !self.unchangeable_part(argument) && !self.device_slice_changed(argument, changed) {
             self.changed_exactly(argument, parameter, changed);
         }
     }

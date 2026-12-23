@@ -2,10 +2,10 @@
 Gaussian, box, disk, ring, trapezoid, Ricker wavelet, Airy and Moffat models of `AstroPy` 8.0's
 `astropy.modeling`, centred on 0, sampled on a kernel's
 pixels as `astropy.convolution`'s `discretize_model` samples them, in the same order of
-operations, so that every weight has `AstroPy`'s bits where the C library's `exp`, `sin`,
-`cos` and `pow` are glibc's, as NumPy's are on a processor without AVX-512. The Airy disk is
-the exception: it goes through Baryon's Bessel function `j1` where `AstroPy` goes through
-SciPy's, and the two differ in their last bits.
+operations, so that every weight has `AstroPy`'s bits when `AstroPy` runs on correctly rounded
+`exp`, `sin`, `cos` and `pow`, as Baryon does. The Airy disk is the exception: it goes through
+Baryon's Bessel function `j1` where `AstroPy` goes through SciPy's, and the two differ in their
+last bits.
 
 Internal to the standard library: `astrobaryon.convolution` re-exports the public names.
 `AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;

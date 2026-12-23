@@ -30,7 +30,7 @@ def _binomial(k: int, n: int, confidence_level: f64, interval: str) -> tuple[f64
         if interval == "wald":
             halflength = kappa * sqrt(p * (1.0 - p) / trials)
             return (p - halflength, p + halflength)
-        square = pow(kappa, 2.0)  # the C library's `pow`, as `**2` of a number is in Python
+        square = pow(kappa, 2.0)  # `kappa * kappa` to the last bit
         midpoint = (f64(k) + square / 2.0) / (trials + square)
         spread = sqrt(p * (1.0 - p) + square / (4.0 * trials))
         halflength = (kappa * sqrt(trials)) / (trials + square) * spread

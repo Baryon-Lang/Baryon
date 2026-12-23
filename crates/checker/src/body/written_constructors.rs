@@ -126,7 +126,7 @@ impl<'db> Body<'db> {
                         &type_arguments,
                     ),
                     mode: Mode::Owned,
-                    default: false,
+                    default: field.default,
                 })
                 .collect(),
             returns: built,
