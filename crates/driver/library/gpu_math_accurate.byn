@@ -3,18 +3,10 @@ bits, for the arguments the fast step of `gpu_math.byn` leaves undecided. They a
 `wide_sine_and_cosine` of the runtime's `rounded` module. A program cannot import this file.
 """
 
+from gpu_math_exp_tables import wide_power_high, wide_power_low, wide_term_high, wide_term_low
 from gpu_math_pair import nearest
 from gpu_math_reduction import in_turns
-from gpu_math_tables import (
-    turns,
-    wide_power_high,
-    wide_power_low,
-    wide_sine_exponent,
-    wide_sine_high,
-    wide_sine_low,
-    wide_term_high,
-    wide_term_low,
-)
+from gpu_math_sine_tables import turns, wide_sine_exponent, wide_sine_high, wide_sine_low
 from gpu_math_wide import (
     Whole,
     Wide,

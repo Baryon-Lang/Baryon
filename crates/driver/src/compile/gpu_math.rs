@@ -23,11 +23,11 @@ pub(super) fn holds(db: &dyn TypeDb, item: Item<'_>) -> bool {
 /// that it does not define, which loops on a GPU refuse.
 ///
 /// Cost: a pass over the statements of the file, once for each call of a function in a kernel.
-pub(super) fn function<'db>(
-    db: &'db dyn TypeDb,
+pub(super) fn function(
+    db: &dyn TypeDb,
     package: Package,
     function: MathFunction,
-) -> Option<Item<'db>> {
+) -> Option<Item<'_>> {
     let wanted = function.name().strip_prefix("math.")?;
     let file = database::modules(db, package).library(MODULE)?;
     let tree = db.parse(file).tree();

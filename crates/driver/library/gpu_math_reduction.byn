@@ -4,7 +4,7 @@ the method is exact enough. A program cannot import this file.
 """
 
 from gpu_math_pair import Pair, exact_product, exact_sum, nearest
-from gpu_math_tables import turns
+from gpu_math_sine_tables import turns
 from gpu_math_wide import exponent_field
 
 

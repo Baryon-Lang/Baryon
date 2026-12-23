@@ -67,6 +67,11 @@ impl<'db> Builder<'db> {
             let name = name.clone();
             return self.device_call(place, &name, &given, node);
         }
+        if matches!(&call.callee, types::Callee::Builtin(name) if name.starts_with("float._"))
+            && let [Some(number)] = given[..]
+        {
+            return self.reinterpret(place, number, node);
+        }
         if let types::Callee::Builtin(name) = &call.callee
             && name.starts_with("h5by.")
         {
@@ -253,9 +258,6 @@ impl<'db> Builder<'db> {
             (Some(("dict", method)), _) => self.dict_method(place, method, arguments, node),
             (Some(("Array" | "Fixed", method)), _) => {
                 self.array_call(place, method, arguments, node);
-            }
-            (Some(("float", "_bits" | "_float")), [number]) => {
-                self.reinterpret(place, *number, node)
             }
             (Some(("math", member)), _) => self.math_function(place, member, arguments, node),
             (Some((owner, member)), _) if STANDARD_OWNERS.contains(&owner) => {

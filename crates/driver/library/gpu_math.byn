@@ -13,9 +13,10 @@ and `n._float()` turns them back.
 
 import math
 from gpu_math_accurate import accurate_exp, accurate_sin
+from gpu_math_exp_tables import power_high, power_low
 from gpu_math_pair import Pair, exact_product, exact_sum, nearest, pair_plus, pair_times
 from gpu_math_reduction import in_turns
-from gpu_math_tables import power_high, power_low, sine_high, sine_low
+from gpu_math_sine_tables import sine_high, sine_low
 from gpu_math_wide import exponent_field, joined
 
 
