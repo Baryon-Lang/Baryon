@@ -270,6 +270,56 @@ It prints:
 (100, 100) RGB 255 0
 ```
 
+## Drawing
+
+`line`, `rectangle` and `ellipse` draw on the picture itself, changing it:
+
+- `image.line(points, fill="white", width=1)` joins the points, each a column and a row, with
+  straight lines. Wide lines have square ends, and a sharp corner shows a gap.
+- `image.rectangle(box, fill, outline, width)` takes the left, upper, right and lower edge. Unlike
+  in `crop`, all four are part of the shape. `fill` colours the whole and `outline` a border
+  `width` pixels wide. With neither, the border is white.
+- `image.ellipse(box, fill, outline, width)` draws the ellipse that touches the four edges, a
+  circle when the box is square. It is at most 46340 pixels wide and high.
+
+A colour is text: one of the 148 CSS names, `"#f80"`, `"#ff8800"`, `"rgb(255, 136, 0)"`, or with
+alpha `"#ff880080"` or `"rgba(255, 136, 0, 128)"`. It is changed to the mode of the picture, so
+`"white"` is 65535 in 16 bits and 1 in float, and `"red"` a dark grey on a grey picture. The colour
+replaces the pixel, its alpha too: it is not mixed with what was there. To mix, draw on a clear
+picture and `paste` it. Edges are not smoothed; drawing at twice the size and using `resize`
+smooths them.
+
+What falls outside the picture is left out. A colour that cannot be read, a box with its edges the
+wrong way round or a negative width raises `ValueError`, and the picture stays as it was.
+
+`image.offset(xoffset, yoffset)` gives the picture moved to the right and down, or the other way
+when negative. What leaves on one side comes back on the opposite one, which shows whether a
+texture repeats without a seam.
+
+```python
+from images import Image
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    dark: Array[u8, 2] = Array.zeros((60, 100), u8)
+    image = Image.fromarray(dark).convert("RGB")
+    image.rectangle((0, 0, 99, 59), outline="#404040")
+    image.ellipse((30, 10, 70, 50), fill="navy", outline="orange", width=3)
+    image.line([(10, 50), (50, 30), (90, 50)], fill="rgb(255, 255, 255)", width=2)
+    image.save("marked.png")
+
+    pixels = image.to_array(u8)
+    print(pixels[0, 0, :], pixels[11, 50, :], pixels[20, 50, :], pixels[30, 50, :])
+    print(image.offset(50, 30).to_array(u8)[0, 0, :])
+```
+
+It prints:
+
+```text
+[64 64 64] [255 165   0] [  0   0 128] [255 255 255]
+[255 255 255]
+```
+
 ## Saving
 
 `image.save(fp, compress_level=6)` writes a PNG file, 8-bit or 16-bit as the picture is, replacing a
@@ -313,6 +363,11 @@ and enlarging the result back 0.28 and 0.37. Rotating it takes 0.6 seconds with 
   Pillow's modes `"P"` and `"1"` do not exist here yet.
 - **There is no mode `"F"`**, since `"L;F"` runs from 0 to 1.
 
+- **Shapes are drawn on the image itself**, `image.line(...)`, where Pillow draws them through an
+  `ImageDraw.Draw(image)` object, which would have to keep hold of the image. Colours are text, not
+  numbers, and `"hsl(...)"` and `"hsv(...)"` are not read yet. Points are whole numbers, and `line`
+  has no `joint`. `offset` is a method, where Pillow has `ImageChops.offset`.
+
 Smaller ones: `Resampling` is imported from `images`, where Pillow has `Image.Resampling`; `resize`
 has no `box` or `reducing_gap`, and `thumbnail` weighs every pixel, as Pillow's does with
 `reducing_gap=None`; `rotate` has no `center`, `translate` or `fillcolor`; `paste` takes a picture,
@@ -327,4 +382,6 @@ each to all 12 modes, and compares the samples with Pillow's for the 8-bit modes
 for the others. It saves each in the 8 modes PNG holds and opens it again. All 65,536 16-bit values
 are changed to the other types and back. Pictures of noise are resized with every filter, turned,
 cropped and pasted in 473 cases: Pillow's 8-bit results are met exactly, and its 16-bit and float
-ones to one step and to the rounding of `f32`. Every program on this page is run.
+ones to one step and to the rounding of `f32`. 617 lines, rectangles and ellipses,
+which reach past every side, cover exactly Pillow's pixels, and every colour name gives Pillow's
+samples. Every program on this page is run.

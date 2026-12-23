@@ -20,7 +20,8 @@ how samples stand for light: those of an sRGB file stay sRGB.
 
 `images_depth` changes a sample's number type and `images_modes` the channels, `images_resample`
 makes a picture larger or smaller, `images_turn` turns one, `images_paste` cuts and joins pictures,
-and `png_read` and `png_write`, with the files they import, know the file format.
+`images_shapes` says which pixels a shape covers, and `images_named` reads a colour. `png_read` and
+`png_write`, with the files they import, know the file format.
 """
 
 from math import ceil, floor, isfinite
@@ -38,12 +39,15 @@ from images_depth import (
     to_floats,
     to_words,
 )
-from images_modes import channels_in, depth_in, mode_name, one_channel, regrouped
+from images_modes import channels_in, check_channels, depth_in, mode_name, one_channel, regrouped
+from images_named import color_of
 from images_paste import cut, put, put_through
 from images_resample import Resampling as Resampling
 from images_resample import resized
+from images_shapes import Span, check_box, check_ellipse, check_place
+from images_shapes import ellipse_spans, line_spans, paint, rectangle_spans
 from images_turn import Transpose as Transpose
-from images_turn import rotated, turned
+from images_turn import moved, rotated, turned
 from png_read import GREY, GREY_ALPHA, RGB, RGBA, PngImage, is_png, read_png
 from png_samples import expanded8, expanded16
 from png_write import packed8, packed16, write_png
@@ -106,17 +110,17 @@ class Image(Struct):
 
         `ValueError` for no channels or more than 4.
         """
-        _check_channels(obj.shape[2])
+        check_channels(obj.shape[2])
         return _of_bytes(obj.copy())
 
     def fromarray(obj: Array[u16, 3]) -> Raises[Image, ValueError]:
         """The same with 16-bit samples, white 65535."""
-        _check_channels(obj.shape[2])
+        check_channels(obj.shape[2])
         return _of_words(obj.copy())
 
     def fromarray(obj: Array[f32, 3]) -> Raises[Image, ValueError]:
         """The same with float samples, white 1. Values below 0 and above 1 are kept."""
-        _check_channels(obj.shape[2])
+        check_channels(obj.shape[2])
         return _of_floats(obj.copy())
 
     @property
@@ -241,7 +245,8 @@ class Image(Struct):
 
         # Errors
 
-        `ValueError` when a side of `size` is less than 1.
+        `ValueError` when a side of `size` is less than 1, or when one side of this image is 0 and
+        the other does not fit.
         """
         width, height = size
         if width < 1 or height < 1:
@@ -309,6 +314,15 @@ class Image(Struct):
             return _of_words(rotated(self._words, turn, resample, expand))
         return _of_floats(rotated(self._floats, turn, resample, expand))
 
+    def offset(self, xoffset: int, yoffset: int) -> Image:
+        """The picture moved `xoffset` columns to the right and `yoffset` rows down, or the other
+        way when negative. What leaves on one side comes back on the opposite one."""
+        if self._depth == 8:
+            return _of_bytes(moved(self._bytes, xoffset, yoffset))
+        if self._depth == 16:
+            return _of_words(moved(self._words, xoffset, yoffset))
+        return _of_floats(moved(self._floats, xoffset, yoffset))
+
     def crop(self, box: tuple[int, int, int, int]) -> Raises[Image, ValueError]:
         """A copy of the rectangle `box`: its left and upper edges and its right and lower ones,
         in pixels from the upper left corner, the last two left out. A part of `box` outside the
@@ -374,6 +388,52 @@ class Image(Struct):
                 to_float,
             )
 
+    def line(
+        self: InOut[Self], xy: list[tuple[int, int]], fill: str = "white", width: int = 1
+    ) -> Raises[None, ValueError]:
+        """Draws a line through the points `xy`, each a column and a row, changing the picture. It
+        is `width` pixels wide and has the colour `fill`: a CSS name, `"#rrggbb"`, `"#rrggbbaa"`
+        or `"rgb(r, g, b)"`, changed to this image's mode. The colour replaces what was there, its
+        alpha too. What falls outside is left out.
+
+        # Errors
+
+        `ValueError` for a colour that cannot be read, a negative width, or a point more than
+        2147483647 from the corner.
+        """
+        for x, y in xy:
+            check_place(x, y, width)
+        self._draw(line_spans(xy, width, (self.height, self.width)), fill)
+
+    def rectangle(
+        self: InOut[Self], xy: tuple[int, int, int, int], fill: str | None = None,
+        outline: str | None = None, width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """Draws the rectangle `xy`, its left and upper edge and its right and lower one, all four
+        inside it, changing the picture. `fill` colours the whole and `outline` a border `width`
+        pixels wide inside it, both as `line` takes them; with neither, the border is white.
+
+        # Errors
+
+        `ValueError` as for `line`, and for edges the wrong way round.
+        """
+        check_box(xy, width)
+        self._draw_box(xy, fill, outline, width, rectangle_spans)
+
+    def ellipse(
+        self: InOut[Self], xy: tuple[int, int, int, int], fill: str | None = None,
+        outline: str | None = None, width: int = 1,
+    ) -> Raises[None, ValueError]:
+        """Draws the ellipse that touches the four edges of `xy`, a circle when it is square. The
+        arguments are those of `rectangle`. The edge is not smoothed.
+
+        # Errors
+
+        `ValueError` as for `rectangle`, and for one more than 46340 pixels wide or high.
+        """
+        check_ellipse(xy, width)
+        self._draw_box(xy, fill, outline, width, ellipse_spans)
+
     def save(self, fp: str, compress_level: int = 6) -> Raises[None, OSError | ValueError]:
         """Writes the image to a PNG file at `fp`, replacing one already there. The name must
         end in `.png`, in capitals or not. `compress_level` is `zlib`'s, from 0, which only
@@ -401,6 +461,32 @@ class Image(Struct):
         held = PngImage(rows, none.copy(), none, [], width, height, self._depth, layout)
         write_png(held, compress_level).tofile(fp)
 
+    def _draw_box(
+        self: InOut[Self], box: tuple[int, int, int, int], fill: str | None, outline: str | None,
+        width: int, spans: Callable[[tuple[int, int, int, int], int | None, tuple[int, int]],
+        list[Span]],
+    ) -> Raises[None, ValueError]:
+        """Draws the shape in `box` whose pixels `spans` gives: filled, then its outline."""
+        size = (self.height, self.width)
+        if fill is not None:
+            self._draw(spans(box, None, size), fill)
+        if outline is not None:
+            self._draw(spans(box, width, size), outline)
+        elif fill is None:
+            self._draw(spans(box, width, size), "white")
+
+    def _draw(self: InOut[Self], spans: list[Span], color: str) -> Raises[None, ValueError]:
+        """Gives the pixels of `spans` the colour written as `color`, in this image's mode."""
+        pixel: Array[u8, 3] = Array.zeros((1, 1, 4), u8)
+        pixel[0, 0, :] = color_of(color)
+        ink = Image.fromarray(pixel).convert(self.mode)
+        if self._depth == 8:
+            paint(self._bytes, spans, ink._bytes[0, 0, :])
+        elif self._depth == 16:
+            paint(self._words, spans, ink._words[0, 0, :])
+        else:
+            paint(self._floats, spans, ink._floats[0, 0, :])
+
     def _shape(self) -> tuple[int, int, int]:
         """The height, the width and the channels of the array that holds the samples."""
         if self._depth == 8:
@@ -423,9 +509,3 @@ def _of_words(samples: Owned[Array[u16, 3]]) -> Image:
 def _of_floats(samples: Owned[Array[f32, 3]]) -> Image:
     """The image that holds the float `samples`."""
     return Image(Array.zeros((0, 0, 0), u8), Array.zeros((0, 0, 0), u16), samples, 32)
-
-
-def _check_channels(channels: int) -> Raises[None, ValueError]:
-    """Raises `ValueError` unless an image can have `channels` channels, 1 to 4."""
-    if channels < 1 or channels > 4:
-        raise ValueError(f"an image has 1 to 4 channels, not {channels}")

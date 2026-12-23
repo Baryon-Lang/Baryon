@@ -34,6 +34,12 @@ def channels_in(mode: str) -> int:
     return len(code)
 
 
+def check_channels(channels: int) -> Raises[None, ValueError]:
+    """Raises `ValueError` unless an image can have `channels` channels, 1 to 4."""
+    if channels < 1 or channels > 4:
+        raise ValueError(f"an image has 1 to 4 channels, not {channels}")
+
+
 def one_channel[T: Number](plane: Array[T, 2]) -> Array[T, 3]:
     """A copy of `plane`, height by width, as the samples of a grey image, one channel deep."""
     height, width = plane.shape

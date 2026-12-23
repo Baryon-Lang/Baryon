@@ -1,5 +1,6 @@
-"""Internal file of `images` (roadmap 4.6.5.2): turns samples by quarters, mirrors them, and rotates
-them by any angle, with Pillow's names and numbers. A program cannot import this file.
+"""Internal file of `images` (roadmap 4.6.5.2): turns samples by quarters, mirrors them, rotates them
+by any angle and moves them around, with Pillow's names and numbers. A program cannot import this
+file.
 
 A rotation looks up, for the centre of each new pixel, the place in the old picture that lands
 there, and reads the samples around it. A place outside the old picture gives 0.
@@ -59,6 +60,24 @@ def turned[T: Number](samples: Array[T, 3], method: Transpose) -> Array[T, 3]:
                 place = columns - 1 - place
             for channel in range(channels):
                 out[row, column, channel] = samples[old, place, channel]
+    return out
+
+
+def moved[T: Number](samples: Array[T, 3], right: int, down: int) -> Array[T, 3]:
+    """`samples` moved `right` columns and `down` rows, either of them negative for the other way.
+    What leaves on one side comes back on the opposite one."""
+    height, width, channels = samples.shape
+    out: Array[T, 3] = Array.zeros((height, width, channels), T)
+    if height == 0 or width == 0:
+        return out
+    # Both kept from 0 up first, so that a sum cannot pass an integer's range.
+    left = (width - right % width) % width
+    top = (height - down % height) % height
+    for row in prange(height):
+        old = (row + top) % height
+        for column in range(width):
+            for channel in range(channels):
+                out[row, column, channel] = samples[old, (column + left) % width, channel]
     return out
 
 
