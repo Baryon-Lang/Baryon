@@ -1,0 +1,7 @@
+zero 7 one two 5 6
+left side-right
+three 5 ints 9 text st
+none floats 3.5 leaf
+empty 1 in box 2
+False 4 -1
+8 0

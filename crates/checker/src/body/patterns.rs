@@ -137,8 +137,8 @@ impl<'db> Body<'db> {
                 format!("add `case _:` at the end; {guards}"),
             )
         } else if example.contains('[') {
-            // A generic struct's instantiation, `Pair[str]()`, cannot be written as a pattern,
-            // and a pattern through its alias is not lowered on a union yet (roadmap 1.9.387).
+            // A generic struct's instantiation, `Pair[str]()`, cannot be written as a pattern
+            // (roadmap 1.9.387); only an alias of it can, which the program may not have.
             (
                 format!("this `match` does not handle `{example}`"),
                 format!("add `case _:` for every value not matched yet; {guards}"),

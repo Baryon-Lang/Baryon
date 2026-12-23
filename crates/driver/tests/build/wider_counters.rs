@@ -92,7 +92,7 @@ fn a_with_target_may_be_a_wider_variable() -> io::Result<()> {
 
 /// Builds `program`, debug and release, runs it under Valgrind with the path of a file it may
 /// write, and checks that it prints `expected` with no invalid read and no leak.
-fn prints_cleanly(name: &str, program: &str, expected: &str) -> io::Result<()> {
+pub(super) fn prints_cleanly(name: &str, program: &str, expected: &str) -> io::Result<()> {
     build_runtime();
     let directory = package(name, &[("main.byn", program)])?;
     let file = directory.join("lines.txt");

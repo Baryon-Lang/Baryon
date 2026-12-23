@@ -14,6 +14,9 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 - `with Gate() as g:` binds a `g` declared before with a wider type, `g: Gate | None = None` or a
   union, for context managers and files (roadmap 1.7.31).
+- Class patterns on generic structs: `case Pair(a=x):` on a `Pair[i64]`, and on a union a pattern
+  through an alias of one instantiation, `PS = Pair[str]` then `case PS(a=x):`. On a union of two
+  of them the plain name is a compile error that says to write the alias (roadmap 1.7.30).
 
 ### Changed
 

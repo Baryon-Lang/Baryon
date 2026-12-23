@@ -401,6 +401,9 @@ it is one. A union is not accepted where a wider union is expected yet, such as 
 fields by position, in declaration order, or by keyword; fields it does not name match anything.
 An alias of a generic struct with its type arguments, `PI = Pair[i64]`, names that struct with
 those arguments, so `case PI(a=x):` picks the `Pair[i64]` member of a union (roadmap 1.9.366).
+The plain name, `case Pair(a=x):`, matches a `Pair` with any type argument. On a union of two of
+them, `Pair[i64] | Pair[str]`, it is a compile error, since `x` would have two types: name each
+with an alias (roadmap 1.7.30).
 A capture binds the field's value. A field of a copy type is copied; any other field is borrowed
 when the subject is borrowed, such as a read-only parameter or `self`, a loop variable that
 borrows its element (`for cat in cats: match cat:`), a variable a `prange` body shares
