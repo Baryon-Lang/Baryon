@@ -561,7 +561,7 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `LombScargle`'s `"fast"` method is 2.7 times faster than it was: 30 ms for the same star, against
   55 ms in AstroPy. Every method keeps more digits on a long light curve, where its peaks' heights
   are now as close to the exact ones as AstroPy's
-  ([Lomb-Scargle cost](docs/reference/astrobaryon-lombscargle.md#cost), roadmap 4.2.14.10).
+  ([Lomb-Scargle cost](docs/reference/astrobaryon-lombscargle.md#cost), roadmap 4.2.14.11).
 
 ### Fixed
 
