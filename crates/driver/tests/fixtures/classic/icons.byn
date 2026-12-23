@@ -1,0 +1,116 @@
+"""Reads the files of `icons.txt` and `icons_damaged.txt`, ICO, CUR, XPM and XBM, which
+`record_icons.py` writes, and writes some of the pictures again (roadmap 4.8.19.5).
+"""
+
+from checks import check_damaged, check_hurt, check_pictures, from_hex, picture
+from icon_files import icons_in, is_icon, largest_icon, read_icon, write_icons
+from xbm_files import is_xbm, read_xbm, write_xbm
+from xpm_files import is_xpm, read_xpm, write_xpm
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    check_pictures("icons.txt", told)
+    check_damaged("icons_damaged.txt", told)
+    check_hurt("icons.txt", told)
+    written()
+    several()
+    many_colours()
+    refused()
+
+
+def told(data: Array[u8, 1]) -> Raises[str, OSError]:
+    """The picture in `data`, in short, where it is not larger than a million pixels; of several the
+    largest."""
+    if is_xpm(data):
+        return picture(read_xpm(data, 1000000))
+    if is_xbm(data):
+        return picture(read_xbm(data, 1000000))
+    icons = icons_in(data)
+    return picture(read_icon(data, icons[largest_icon(icons)], 1000000))
+
+
+def written() -> Raises[None, OSError | ValueError]:
+    """Writes the pictures of the files that have the layout the writers choose, which must give the
+    same bytes."""
+    same = 0
+    with open("icons.txt") as file:
+        for line in file:
+            words = line.split()
+            if not words[0].startswith("write-"):
+                continue
+            data = from_hex(words[1])
+            made: Array[u8, 1] = Array.zeros(0, u8)
+            if is_xpm(data):
+                made = write_xpm(read_xpm(data))
+            elif is_xbm(data):
+                made = write_xbm(read_xbm(data))
+            else:
+                pictures: list[Array[u8, 3]] = []
+                spots: list[tuple[int, int]] = []
+                for icon in icons_in(data):
+                    pictures.append(read_icon(data, icon))
+                    if data[2] == 2:
+                        spots.append((icon.hot_x, icon.hot_y))
+                made = write_icons(pictures, spots)
+            if len(made) == len(data) and (made == data).all():
+                same += 1
+            else:
+                print(f"{words[0]} is written in another way")
+    print(f"{same} files written the same")
+
+
+def several() -> Raises[None, OSError | ValueError]:
+    """An icon of three sizes, one of them stored as PNG, and what the list of its file says."""
+    pictures: list[Array[u8, 3]] = []
+    for size in [16, 256, 48]:
+        slope: Array[u8, 3] = Array.zeros((size, size, 4), u8)
+        for row in range(size):
+            for column in range(size):
+                slope[row, column, 0] = u8(row * 255 // size)
+                slope[row, column, 3] = u8(column * 255 // size)
+        pictures.append(slope)
+    data = write_icons(pictures, [])
+    icons = icons_in(data)
+    for i in range(len(icons)):
+        same = (read_icon(data, icons[i]) == pictures[i]).all()
+        print(icons[i].width, icons[i].height, icons[i].bits, "the same:", same)
+    print("largest:", largest_icon(icons))
+
+
+def many_colours() -> Raises[None, OSError | ValueError]:
+    """XPM pictures whose colours take one, two and three letters."""
+    for count in [92, 93, 8465]:
+        wide: Array[u8, 3] = Array.zeros((1, count, 3), u8)
+        for column in range(count):
+            wide[0, column, 1] = u8(column // 256)
+            wide[0, column, 2] = u8(column % 256)
+        print(count, "colours the same:", (read_xpm(write_xpm(wide)) == wide).all())
+
+
+def refused() -> None:
+    """Pictures that a format has no room for."""
+    none: list[Array[u8, 3]] = []
+    small: list[Array[u8, 3]] = [Array.zeros((2, 2, 4), u8)]
+    wide: list[Array[u8, 3]] = [Array.zeros((2, 257, 4), u8)]
+    for case in range(9):
+        try:
+            if case == 0:
+                write_icons(none, [])
+            elif case == 1:
+                write_icons(small, [(0, 0), (1, 1)])
+            elif case == 2:
+                write_icons(small, [(0, 2)])
+            elif case == 3:
+                write_icons(wide, [])
+            elif case == 4:
+                write_xpm(Array.zeros((0, 2, 3), u8))
+            elif case == 5:
+                write_xpm(Array.fill((1, 1, 2), u8(9)))
+            elif case == 6:
+                write_xbm(Array.zeros((2, 0, 1), u8))
+            elif case == 7:
+                write_xbm(Array.zeros((2, 2, 3), u8))
+            else:
+                write_xbm(Array.fill((1, 1, 1), u8(9)))
+        except ValueError as error:
+            print(error.message)
