@@ -26,6 +26,10 @@ distance_with_two_redshifts
 age_too_old
     AstropyUserWarning: fval is not bracketed by func(zmin)=13.786885157494158 Gyr and func(zmax)=0.0004300976252327786 Gyr. This means either there is no solution, or that there is more than one solution between zmin and zmax satisfying fval = func(z).
 age
+light_of_no_frequency
+    AstropyUserWarning: Input contains invalid wavelength/frequency value(s)
+    AstropyUserWarning: Input contains invalid wavelength/frequency value(s)
+    AstropyUserWarning: Input contains invalid wavelength/frequency value(s)
 full_angles
     IllegalMinuteWarning: 'minute' was found  to be '60', which is not in range [0,60). Treating as 0 min, +1 hr/deg
     IllegalSecondWarning: 'second' was found  to be '60', which is not in range [0,60). Treating as 0 sec, +1 min

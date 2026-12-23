@@ -9,7 +9,7 @@ from astrobaryon.coordinates import Angle
 from astrobaryon.cosmology import CosmologyError, Planck18
 from astrobaryon.modeling.fitting import LevMarLSQFitter, LinearLSQFitter, TRFLSQFitter
 from astrobaryon.modeling.fitting import NonFiniteValueError
-from astrobaryon.modeling.models import Gaussian1D, Polynomial1D
+from astrobaryon.modeling.models import BlackBody, Gaussian1D, Polynomial1D
 from astrobaryon.stats import SigmaClip, bayesian_blocks, sigma_clip, sigma_clipped_stats
 from astrobaryon.time import Time
 from astrobaryon.utils.iers import IERS_A, IERSRangeError
@@ -194,6 +194,18 @@ def case_age() -> Raises[None, IERSRangeError | IndexError | LinAlgError | OSErr
     show("age", log.records())
 
 
+def case_light_of_no_frequency() -> Raises[None, IERSRangeError | IndexError | LinAlgError | OSError | RuntimeError | ValueError | CosmologyError | KernelSizeError | NonFiniteValueError]:
+    """The case `light_of_no_frequency`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        body = BlackBody(temperature=5000.0 * u.K)
+        body(0.0 * u.Hz)
+        body(5e14 * u.Hz)
+        body(Array([5e14, -1.0, 0.0]) * u.Hz)
+        body(-1.0 * u.AA)
+    show("light_of_no_frequency", log.records())
+
+
 def case_full_angles() -> Raises[None, IERSRangeError | IndexError | LinAlgError | OSError | RuntimeError | ValueError | CosmologyError | KernelSizeError | NonFiniteValueError]:
     """The case `full_angles`."""
     with warnings.catch_warnings(record=True) as log:
@@ -286,6 +298,7 @@ def main() -> Raises[None, IERSRangeError | IndexError | LinAlgError | OSError |
     case_distance_with_two_redshifts()
     case_age_too_old()
     case_age()
+    case_light_of_no_frequency()
     case_full_angles()
     case_leap_second()
     case_past_the_table()

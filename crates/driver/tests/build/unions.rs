@@ -317,3 +317,113 @@ def main():
         (printed.to_owned(), String::new())
     );
 }
+
+/// A class pattern takes a generic struct apart (roadmap 4.2.7.6), its fields at the struct's
+/// type arguments: alone, as a member of a union, and as one of two instantiations in it, which
+/// an alias tells apart. Parts and members that own memory are borrowed, none freed twice.
+#[test]
+fn generic_members_are_picked_and_taken_apart() {
+    let program = r#"class Pair[T](Struct):
+    a: T
+    b: list[T]
+
+
+class Named(Struct):
+    name: str
+    size: i64 | None
+
+
+@default_types(f64)
+class Slot[T](Struct):
+    value: T | None
+    names: list[str]
+
+
+Texts = Pair[str]
+Wholes = Pair[i64]
+Any = Pair[i64] | Pair[str] | Slot | Named
+
+
+def told(q: Any) -> str:
+    match q:
+        case Texts() as texts:
+            return f"texts {texts.a} {len(texts.b)} {texts.b[0]}"
+        case Wholes(a=0):
+            return "zero"
+        case Wholes(whole) as pair:
+            return f"whole {whole} {pair.b}"
+        case Slot(value=None):
+            return "empty"
+        case Slot(value=v) as slot:
+            return f"slot {v} {slot.names}"
+        case Named(size=size) as named:
+            return f"{named.name} {size}"
+
+
+def alone[T: Copy](p: Pair[T]) -> T:
+    match p:
+        case Pair(first, _):
+            return first
+
+
+def main():
+    values: list[Any] = [
+        Pair("stop", ["x"]), Pair("going", [f"{7:30}"]), Pair(0, [1]), Pair(7, [8, 9]),
+        Slot[f64](None, ["n"]), Slot(2.5, [f"{8:20}"]), Named("n", 3),
+    ]
+    for value in values:
+        print(told(value))
+    print(alone(Pair(4, [5])), alone(Pair(1.5, [5.0])))
+"#;
+    let printed = "\
+texts stop 1 x
+texts going 1                              7
+zero
+whole 7 [8, 9]
+empty
+slot 2.5 ['                   8']
+n 3
+4 1.5
+";
+    assert_eq!(
+        run("unions-generic-members", program).unwrap(),
+        (printed.to_owned(), String::new())
+    );
+}
+
+/// A method called on a union runs the member's own, also where the first member is a generic
+/// struct, whose type arguments the call needs (roadmap 4.2.7.6).
+#[test]
+fn methods_run_on_a_union_with_a_generic_first_member() {
+    let program = r#"class Stack[T](Struct):
+    items: list[T]
+
+    def described(self, mark: str) -> str:
+        return f"{mark} {len(self.items)} {self.items}"
+
+
+class Tag(Struct):
+    label: str
+
+    def described(self, mark: str) -> str:
+        return f"{mark} {self.label}"
+
+
+def told(value: Stack[str] | Tag) -> str:
+    return value.described("-")
+
+
+def told_too(value: Tag | Stack[i64]) -> str:
+    return value.described("+")
+
+
+def main():
+    print(told(Stack(["a", f"{1:20}"])), told(Tag("b")))
+    print(told_too(Stack([1, 2])), told_too(Tag("c")))
+"#;
+    let printed = "- 2 ['a', '                   1'] - b\n+ 2 [1, 2] + c\n";
+    assert_eq!(
+        run("unions-generic-first", program).unwrap(),
+        (printed.to_owned(), String::new())
+    );
+}

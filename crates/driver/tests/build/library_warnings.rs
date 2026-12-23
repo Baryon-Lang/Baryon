@@ -63,7 +63,7 @@ areas! {
     psf_photometry_warns_as_photutils: "photutils/warnings_psf",
     /// Depths, pixel areas, figures, and clipped estimators.
     utilities_warn_as_photutils: "photutils/warnings_utils",
-    /// Clipping, blocks, convolution, cosmology, time and Earth orientation.
+    /// Clipping, blocks, convolution, cosmology, black bodies, time and Earth orientation.
     astrobaryon_warns_as_astropy: "astrobaryon/warnings_astrobaryon",
     /// The cards of FITS headers: made, inserted, checked and written.
     fits_headers_warn_as_astropy: "fits_headers/warnings_fits",

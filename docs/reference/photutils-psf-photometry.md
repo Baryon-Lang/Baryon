@@ -233,6 +233,7 @@ Photutils 3.1.1 took as long with `n_threads=4` as without:
 | `table["fwhm_fit"]` | `photometry.param_fit("fwhm")` | A table's columns are fixed when a program compiles, so other free parameters are read by name |
 | `init_params["fwhm_init"]` | `PSFInitParams(x, y, extra={"fwhm": widths})` | The same values |
 | `fitter=` | Not taken | Always `TRFLSQFitter`, Photutils' default |
+| A PSF model with a `tied` parameter | `ValueError` | [Ties](astrobaryon-fitting.md#tied-parameters) are the fitters' own, and are not taken here yet |
 | A group's fit | The same method with exact derivatives | Photutils' model of a group has none, so its fitter estimates them. Places and fluxes agree to 1e-6 of their value; a star with no useful pixels can differ more |
 | `finder=` any function | One of the three star finders | A function of your own is not taken: find the stars and pass `init_params` |
 | `xy_bounds=0.5` | `xy_bounds=(0.5, 0.5)` | Always a pair, as is `fit_shape` |

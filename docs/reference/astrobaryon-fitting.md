@@ -113,6 +113,72 @@ one that left points out; a program reads `fit_info.ierr` (1 to 4 for success) o
 `cost`, `nfev`, `njev`, `status`, `success`, `message` and the rest, read directly, and
 `param_cov`, which AstroPy forms from `jac` by its singular values.
 
+## Tied parameters
+
+A *tied* parameter is not moved by the fit: a function of the other parameters sets it after
+every step, as AstroPy's `tied` does. Two lines of a doublet keep their separation and share one
+width; a spot keeps its axis ratio. Flag each tied parameter with `tied = True`, as `fixed` is
+flagged, and pass the function that sets them to the fitter as `tied=`. The function takes the
+model as `InOut` and changes it in place; a compound model reads and sets its parameters by name
+with `value` and `set_value`:
+
+```python
+from astrobaryon.modeling.fitting import LevMarLSQFitter, NonFiniteValueError
+from astrobaryon.modeling.models import CompoundModel1D, Gaussian1D
+
+
+def doublet(model: InOut[CompoundModel1D]):
+    model.set_value("mean_1", model.value("mean_0") + 2.0)
+    model.set_value("stddev_1", model.value("stddev_0"))
+
+
+def main() -> Raises[None, ValueError | KeyError]:
+    x = Array.linspace(-4.0, 6.0, 51)
+    truth = Gaussian1D(amplitude=3.0, mean=-0.5, stddev=0.4) + Gaussian1D(
+        amplitude=1.5, mean=1.5, stddev=0.4
+    )
+    y = truth(x)
+    for k in range(len(y)):
+        y[k] += 0.02 * f64(k % 5 - 2)
+    lines = Gaussian1D(amplitude=2.0, mean=-0.3, stddev=0.5) + Gaussian1D(
+        amplitude=1.0, mean=1.0, stddev=0.5
+    )
+    for name in ["mean_1", "stddev_1"]:
+        tied = lines.parameter(name)
+        tied.tied = True
+        lines.set_parameter(name, tied)
+    fitter = LevMarLSQFitter()
+    try:
+        fitted = fitter(lines, x, y, tied=doublet)
+    except NonFiniteValueError as error:
+        raise ValueError(error.message)
+    for name in fitted.param_names:
+        print(name, round(fitted.value(name), 6))
+```
+
+```text
+amplitude_0 3.008064
+mean_0 -0.498818
+stddev_0 0.398209
+amplitude_1 1.504721
+mean_1 1.501182
+stddev_1 0.398209
+```
+
+These are AstroPy's numbers for the same fit, where `mean_1.tied` and `stddev_1.tied` hold
+`lambda m: m.mean_0 + 2.0` and `lambda m: m.stddev_0`. Both `LevMarLSQFitter` and
+`TRFLSQFitter` take `tied=`; the fit is compiled for the function, so applying it costs a direct
+call per step, plus a copy of the model. The function runs on every call of the model and of its
+derivatives, as AstroPy runs the ties, and once more on the fitted model. A tied parameter's
+derivative is left out of the Jacobian, as AstroPy leaves it out, and `param_cov` holds only the
+parameters the fit moves.
+
+A parameter flagged `tied` with no `tied=` given, or `tied=` given with no parameter flagged, is
+a `ValueError`: AstroPy keeps the function in the parameter, so the two cannot disagree there.
+`LinearLSQFitter` cannot hold a tied parameter, and raises AstroPy's `ValueError`, "Optimizer
+cannot handle tied parameter constraints.". A model of your own carries `tied` from
+`fit_parameters` to `with_parameters` as it carries `fixed`.
+
 ## Linear models
 
 `LinearLSQFitter` fits the polynomials, `Const1D`, `Linear1D` and `Planar2D` in one solve, with
@@ -160,7 +226,7 @@ A fitter fits any struct with one of two traits, named as AstroPy's base classes
 
 | Method | What it gives |
 | --- | --- |
-| `fit_parameters(self) -> list[Parameter]` | Its parameters, with their values, `fixed` and bounds, in order |
+| `fit_parameters(self) -> list[Parameter]` | Its parameters, with their values, `fixed`, `tied` and bounds, in order |
 | `with_parameters(self, values) -> Self` | A copy holding `values`, in that order, with the same constraints |
 | `fit_evaluate(self, x, values)`, or `(self, x, y, values)` | The model of `values` at each point |
 | `fit_derivatives(self, x, values)`, or `(self, x, y, values)` | Its derivatives, one row per parameter and one column per point, or None to have the fitter estimate them |
@@ -225,7 +291,7 @@ lines of points.
 | `fitter.fit_info["nfev"]` | `fitter.fit_info.nfev`, after checking `fit_info` is not None | `fit_info` is a struct, not a dictionary; `LevMarLSQFitter`'s has no `param_jac`, which AstroPy leaves None |
 | `except NonFiniteValueError` | The same | A value, not a subclass of `RuntimeError`: catch it by its own name |
 | A warning when a fit may have failed | The same | `"Model is linear in parameters; consider using linear fitting methods."` is not given: the fitters take any model of yours, and cannot tell a linear one |
-| `model.x_stddev.tied = function` | Not yet | Roadmap 4.2.7.2: a parameter that holds a function needs a language change (decision 0026) |
+| `model.stddev_1.tied = lambda m: m.stddev_0` | `stddev_1` flagged `tied = True`, and `fitter(model, x, y, tied=same_width)` with `def same_width(model: InOut[CompoundModel1D])` setting it | The function goes to the fitter's call, not the parameter, so a model does not carry its ties to the next fit (card 218); one function sets every tied parameter; Baryon has no lambdas, so it is a named function |
 | `LevMarLSQFitter(calc_uncertainties=True)`, `model.cov_matrix`, `model.stds` | `fitter.fit_info.param_cov` | The covariance is in `fit_info`; the models do not hold it |
 | `LinearLSQFitter(calc_uncertainties=True)` | `LinearLSQFitter()` | Uncertainties of a linear fit are not provided yet |
 | `LMLSQFitter`, `DogBoxLSQFitter`, `SLSQPLSQFitter`, `SimplexLSQFitter`, `FittingWithOutlierRemoval` | Not yet | Roadmap 4.2.7 |

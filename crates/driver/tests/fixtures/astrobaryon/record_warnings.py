@@ -17,7 +17,7 @@ from astrobaryon import units as u
 from astrobaryon.convolution import CustomKernel, Gaussian1DKernel, convolve, convolve_fft
 from astrobaryon.coordinates import Angle
 from astrobaryon.modeling.fitting import LevMarLSQFitter, LinearLSQFitter, TRFLSQFitter
-from astrobaryon.modeling.models import Gaussian1D, Polynomial1D
+from astrobaryon.modeling.models import BlackBody, Gaussian1D, Polynomial1D
 from astrobaryon.stats import SigmaClip, bayesian_blocks, sigma_clip, sigma_clipped_stats
 from astrobaryon.time import Time
 """
@@ -153,6 +153,13 @@ CASES = [
     ("distance_with_two_redshifts", "solve_distance(1500.0)"),
     ("age_too_old", "solve_age(20.0)"),
     ("age", "solve_age(5.0)"),
+    ("light_of_no_frequency", """
+        body = BlackBody(temperature=5000.0 * u.K)
+        body(0.0 * u.Hz)
+        body(5e14 * u.Hz)
+        body(Array([5e14, -1.0, 0.0]) * u.Hz)
+        body(-1.0 * u.AA)
+    """),
     ("full_angles", """
         Angle("10d60m00s")
         Angle("10:059:060", unit="deg")

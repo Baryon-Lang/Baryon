@@ -18,6 +18,7 @@ from astrobaryon_fitting import (
     limits_of, scaled_cov, trf_cov, trf_run_fd, trf_run_jac, weighted,
 )
 from astrobaryon_models_fittable import Fittable1DModel, Fittable2DModel, FittableModel
+from astrobaryon_models_parameter import Parameter
 from optimize_least_squares import LeastSquaresResult
 
 
@@ -32,34 +33,36 @@ class Options(Struct, Copy):
 
 
 def residuals_1d[M: Fittable1DModel](
-    free: Array[f64, 1], model: M, points: Points, limits: Limits
+    free: Array[f64, 1], model: M, points: Points, limits: Limits, tie: Callable[[InOut[M]], None]
 ) -> Array[f64, 1]:
-    """The residuals of the one-input `model` at the free parameter values `free`."""
-    values = full_values(free, limits, limits.clip)
+    """The residuals of the one-input `model` at the free parameter values `free`, its tied
+    parameters set by `tie`."""
+    values = tied_values(model, full_values(free, limits, limits.clip), limits, tie)
     return weighted(model.fit_evaluate(points.x, values), points)
 
 
 def jacobian_1d[M: Fittable1DModel](
-    free: Array[f64, 1], model: M, points: Points, limits: Limits
+    free: Array[f64, 1], model: M, points: Points, limits: Limits, tie: Callable[[InOut[M]], None]
 ) -> Array[f64, 2]:
     """The Jacobian of `residuals_1d`, from the model's derivatives."""
-    values = derivative_values(free, limits)
+    values = tied_values(model, derivative_values(free, limits), limits, tie)
     return free_jacobian(model.fit_derivatives(points.x, values), points, limits)
 
 
 def residuals_2d[M: Fittable2DModel](
-    free: Array[f64, 1], model: M, points: Points, limits: Limits
+    free: Array[f64, 1], model: M, points: Points, limits: Limits, tie: Callable[[InOut[M]], None]
 ) -> Array[f64, 1]:
-    """The residuals of the two-input `model` at the free parameter values `free`."""
-    values = full_values(free, limits, limits.clip)
+    """The residuals of the two-input `model` at the free parameter values `free`, its tied
+    parameters set by `tie`."""
+    values = tied_values(model, full_values(free, limits, limits.clip), limits, tie)
     return weighted(model.fit_evaluate(points.x, points.y, values), points)
 
 
 def jacobian_2d[M: Fittable2DModel](
-    free: Array[f64, 1], model: M, points: Points, limits: Limits
+    free: Array[f64, 1], model: M, points: Points, limits: Limits, tie: Callable[[InOut[M]], None]
 ) -> Array[f64, 2]:
     """The Jacobian of `residuals_2d`, from the model's derivatives."""
-    values = derivative_values(free, limits)
+    values = tied_values(model, derivative_values(free, limits), limits, tie)
     return free_jacobian(model.fit_derivatives(points.x, points.y, values), points, limits)
 
 
@@ -192,56 +195,58 @@ def trf_checked(limits: Limits, points: Points, options: Options) -> Raises[None
 
 
 def levmar_1d[M: Fittable1DModel](
-    model: M, points: Owned[Points], options: Options
+    model: M, points: Owned[Points], options: Options, tie: Callable[[InOut[M]], None]
 ) -> Raises[tuple[M, LevMarFitInfo], NonFiniteValueError | ValueError]:
     """`LevMarLSQFitter`'s fit of the one-input `model` to `points`: the fitted model and the
-    fit's `fit_info`."""
+    fit's `fit_info`. `tie` sets the tied parameters after each step."""
     limits = limits_of(model.fit_parameters(), True)
     x0 = free_values(limits)
     plain = points.weights is None
     deriving = not options.estimate_jacobian
     if deriving:
         deriving = model.fit_derivatives(points.x, limits.start) is not None
-    args = (model.with_parameters(limits.start), points, limits_of(model.fit_parameters(), True))
+    held = limits_of(model.fit_parameters(), True)
+    args = (model.with_parameters(limits.start), points, held, tie)
     settings = (_maxfev(options.maxiter, len(x0), deriving), options.acc)
     if deriving:
         state, info, njev = levmar_jac(residuals_1d[M], jacobian_1d[M], x0, settings, args)
         fit = levmar_info(state, info, njev, settings)
-        return levmar_done(model, limits, fit, state.x, (options, plain))
+        return levmar_done(model, limits, fit, state.x, (options, plain), tie)
     step = options.epsilon * options.epsilon
     state, info = levmar_fd(residuals_1d[M], x0, (settings[0], options.acc, step), args)
     fit = levmar_info(state, info, None, settings)
-    return levmar_done(model, limits, fit, state.x, (options, plain))
+    return levmar_done(model, limits, fit, state.x, (options, plain), tie)
 
 
 def levmar_2d[M: Fittable2DModel](
-    model: M, points: Owned[Points], options: Options
+    model: M, points: Owned[Points], options: Options, tie: Callable[[InOut[M]], None]
 ) -> Raises[tuple[M, LevMarFitInfo], NonFiniteValueError | ValueError]:
     """`LevMarLSQFitter`'s fit of the two-input `model` to `points`: the fitted model and the
-    fit's `fit_info`."""
+    fit's `fit_info`. `tie` sets the tied parameters after each step."""
     limits = limits_of(model.fit_parameters(), True)
     x0 = free_values(limits)
     plain = points.weights is None
     deriving = not options.estimate_jacobian
     if deriving:
         deriving = model.fit_derivatives(points.x, points.y, limits.start) is not None
-    args = (model.with_parameters(limits.start), points, limits_of(model.fit_parameters(), True))
+    held = limits_of(model.fit_parameters(), True)
+    args = (model.with_parameters(limits.start), points, held, tie)
     settings = (_maxfev(options.maxiter, len(x0), deriving), options.acc)
     if deriving:
         state, info, njev = levmar_jac(residuals_2d[M], jacobian_2d[M], x0, settings, args)
         fit = levmar_info(state, info, njev, settings)
-        return levmar_done(model, limits, fit, state.x, (options, plain))
+        return levmar_done(model, limits, fit, state.x, (options, plain), tie)
     step = options.epsilon * options.epsilon
     state, info = levmar_fd(residuals_2d[M], x0, (settings[0], options.acc, step), args)
     fit = levmar_info(state, info, None, settings)
-    return levmar_done(model, limits, fit, state.x, (options, plain))
+    return levmar_done(model, limits, fit, state.x, (options, plain), tie)
 
 
 def trf_1d[M: Fittable1DModel](
-    model: M, points: Owned[Points], options: Options
+    model: M, points: Owned[Points], options: Options, tie: Callable[[InOut[M]], None]
 ) -> Raises[tuple[M, TRFFitInfo], NonFiniteValueError | ValueError]:
     """`TRFLSQFitter`'s fit of the one-input `model` to `points`: the fitted model and the
-    fit's `fit_info`."""
+    fit's `fit_info`. `tie` sets the tied parameters after each step."""
     limits = limits_of(model.fit_parameters(), False)
     x0 = free_values(limits)
     plain = points.weights is None
@@ -249,7 +254,8 @@ def trf_1d[M: Fittable1DModel](
     if deriving:
         deriving = model.fit_derivatives(points.x, limits.start) is not None
     trf_checked(limits, points, options)
-    args = (model.with_parameters(limits.start), points, limits_of(model.fit_parameters(), False))
+    held = limits_of(model.fit_parameters(), False)
+    args = (model.with_parameters(limits.start), points, held, tie)
     bounds = free_bounds(limits)
     if deriving:
         settings = (options.maxiter, options.acc)
@@ -257,14 +263,14 @@ def trf_1d[M: Fittable1DModel](
     else:
         settings_fd = (options.maxiter, options.acc, options.epsilon)
         fit = trf_run_fd(residuals_1d[M], x0, bounds, settings_fd, args)
-    return trf_done(model, limits, fit, (options, plain))
+    return trf_done(model, limits, fit, (options, plain), tie)
 
 
 def trf_2d[M: Fittable2DModel](
-    model: M, points: Owned[Points], options: Options
+    model: M, points: Owned[Points], options: Options, tie: Callable[[InOut[M]], None]
 ) -> Raises[tuple[M, TRFFitInfo], NonFiniteValueError | ValueError]:
     """`TRFLSQFitter`'s fit of the two-input `model` to `points`: the fitted model and the
-    fit's `fit_info`."""
+    fit's `fit_info`. `tie` sets the tied parameters after each step."""
     limits = limits_of(model.fit_parameters(), False)
     x0 = free_values(limits)
     plain = points.weights is None
@@ -272,7 +278,8 @@ def trf_2d[M: Fittable2DModel](
     if deriving:
         deriving = model.fit_derivatives(points.x, points.y, limits.start) is not None
     trf_checked(limits, points, options)
-    args = (model.with_parameters(limits.start), points, limits_of(model.fit_parameters(), False))
+    held = limits_of(model.fit_parameters(), False)
+    args = (model.with_parameters(limits.start), points, held, tie)
     bounds = free_bounds(limits)
     if deriving:
         settings = (options.maxiter, options.acc)
@@ -280,34 +287,36 @@ def trf_2d[M: Fittable2DModel](
     else:
         settings_fd = (options.maxiter, options.acc, options.epsilon)
         fit = trf_run_fd(residuals_2d[M], x0, bounds, settings_fd, args)
-    return trf_done(model, limits, fit, (options, plain))
-
+    return trf_done(model, limits, fit, (options, plain), tie)
 
 
 def levmar_done[M: FittableModel](
     model: M, limits: Limits, fit: Owned[LevMarFitInfo], x: Array[f64, 1],
-    settings: tuple[Options, bool],
+    settings: tuple[Options, bool], tie: Callable[[InOut[M]], None],
 ) -> tuple[M, LevMarFitInfo]:
     """The model fitted by `LevMarLSQFitter`, holding the free values `x` clipped to their
-    bounds, as `fitter_to_model_params` puts them back, and `fit` with its `param_cov`;
-    `settings` holds the fit's options and whether it had no weights."""
+    bounds and its tied ones set by `tie`, as `fitter_to_model_params` puts them back, and `fit`
+    with its `param_cov`; `settings` holds the fit's options and whether it had no weights."""
     options, plain = settings
     counts = (options.length, len(limits.free))
     fit.param_cov = scaled_cov(fit.cov_x, fit.fvec, counts, plain)
-    return (model.with_parameters(full_values(x, limits, limits.has_bounds)), fit)
+    values = tied_values(model, full_values(x, limits, limits.has_bounds), limits, tie)
+    return (model.with_parameters(values), fit)
 
 
 def trf_done[M: FittableModel](
-    model: M, limits: Limits, fit: Owned[LeastSquaresResult], settings: tuple[Options, bool]
+    model: M, limits: Limits, fit: Owned[LeastSquaresResult], settings: tuple[Options, bool],
+    tie: Callable[[InOut[M]], None],
 ) -> Raises[tuple[M, TRFFitInfo], ValueError]:
-    """The model fitted by `TRFLSQFitter`, holding the free values `least_squares` found, as
-    they are, and `fit` with `AstroPy`'s `param_cov`; `settings` holds the fit's options and
-    whether it had no weights."""
+    """The model fitted by `TRFLSQFitter`, holding the free values `least_squares` found, as they
+    are, its tied ones set by `tie`, and `fit` with `AstroPy`'s `param_cov`; `settings` holds
+    the fit's options and whether it had no weights."""
     options, plain = settings
     counts = (options.length, len(limits.free))
     cov_x = trf_cov(fit.jac)
     param_cov = scaled_cov(cov_x, fit.fun, counts, plain)
-    fitted = model.with_parameters(full_values(fit.x, limits, False))
+    values = tied_values(model, full_values(fit.x, limits, False), limits, tie)
+    fitted = model.with_parameters(values)
     return (fitted, TRFFitInfo(fit, param_cov))
 
 
@@ -327,3 +336,44 @@ def warn_unsuccessful_trf(info: TRFFitInfo) -> None:
         warnings.warn(
             f"The fit may be unsuccessful; check: \n    {info.message}", AstropyUserWarning,
         )
+
+
+def untied[M: FittableModel](model: InOut[M]):
+    """The tie of a fit with no tied parameter: it changes nothing, and the fit never calls
+    it."""
+    pass
+
+
+def tied_values[M: FittableModel](
+    model: M, values: Owned[Array[f64, 1]], limits: Limits, tie: Callable[[InOut[M]], None]
+) -> Array[f64, 1]:
+    """Every parameter's value from `values` with the tied ones set: `model` holding `values`,
+    changed by `tie`, as `fitter_to_model_params_array` sets the values on the model and then
+    calls each tie. `values` as they are when no parameter is tied.
+
+    Cost: a copy of the model and a list of its parameters per call, only for a tied fit."""
+    if not limits.has_tied:
+        return values
+    changed = model.with_parameters(values)
+    tie(changed)
+    parameters = changed.fit_parameters()
+    out: Array[f64, 1] = Array.zeros(len(parameters))
+    for k in range(len(parameters)):
+        out[k] = parameters[k].value
+    return out
+
+
+def checked_ties(parameters: list[Parameter], given: bool) -> Raises[None, ValueError]:
+    """Nothing when a tie function was `given` exactly when some parameter is tied; otherwise
+    `ValueError`. `AstroPy` keeps each tie's function in its parameter, so the two cannot
+    disagree there; here the flag is on the parameter and the function on the fitter's call."""
+    for parameter in parameters:
+        if parameter.tied and not given:
+            raise ValueError(
+                f"The parameter '{parameter.name}' is tied, but no tie function was given; "
+                + "pass one as tied=."
+            )
+        if parameter.tied:
+            return
+    if given:
+        raise ValueError("A tie function was given as tied=, but no parameter is tied.")
