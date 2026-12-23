@@ -302,7 +302,7 @@ error: `reversed` takes one sequence
 
 /// `sum` adds a list or a rank-1 array of numbers, from a number `start` given second or as
 /// `start=` (roadmap 1.13.13). `min` and `max` of a list of `str`s are accepted, as Python orders
-/// them, and are left to lowering.
+/// them.
 #[test]
 fn sum_checks_its_sequence_and_start() {
     let program = "
