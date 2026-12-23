@@ -17,6 +17,7 @@ from images.selections import Selection
 from images_blend import Blend, Composite, usual_composite
 from images_colors import encoded
 from images_layered import Layer
+from images_limit import MOST_PIXELS
 from xcf_read import (
     APPLY_MASK,
     BLEND_SPACE,
@@ -59,16 +60,18 @@ class GimpPicture(Struct):
     mode: str  # that of an image which holds the picture without loss
 
 
-def gimp_picture(data: Owned[Array[u8, 1]]) -> Raises[GimpPicture, OSError]:
+def gimp_picture(
+    data: Owned[Array[u8, 1]], most_pixels: int = MOST_PIXELS
+) -> Raises[GimpPicture, OSError]:
     """The picture in `data`, all bytes of an XCF file, as `layered` takes it.
 
     # Errors
 
-    `OSError` when it is not an XCF file, is damaged, or holds what would make the picture look
-    wrong if it were left out."""
+    `OSError` when it is not an XCF file, is damaged, has more than `most_pixels`, or holds what
+    would make the picture look wrong if it were left out."""
     if not is_xcf(data):
         raise bad_xcf("it does not start as one")
-    file = read_xcf(data)
+    file = read_xcf(data, most_pixels)
     left_out = _left_out(file)
     _check_order(file.layers)
     # From the lowest layer up, so that what a group holds is there before the group is. Each list

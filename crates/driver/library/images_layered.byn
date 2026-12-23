@@ -1,5 +1,6 @@
 """Internal file of the image library (roadmap 4.8.12.2): a stack of layers, with groups, masks and
-offsets, made into one picture. A program cannot import this file; `images.layers` re-exports `Layer`.
+offsets, made into one picture. A program cannot import this file; `images.layers` re-exports
+`Layer`.
 
 The picture is kept as linear light while layer after layer goes on it, so it is converted once at
 each end, however many layers there are. What becomes of a pixel is `laid_over` of `images_blend`,
@@ -33,7 +34,6 @@ class Layer(Struct):
 
     ```python
     from images import Image
-from images.selections import Selection
     from images.layers import Blend, Layer, merge_layers
 
 

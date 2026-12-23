@@ -26,8 +26,8 @@ image library (roadmap 4.8.18.1, 4.8.18.2 and 4.8.18.4). GIMP is run as a finish
 | `check_written.py` | Has GIMP open the files of `write.byn` and compares |
 
 The pictures are within 2e-6 on a scale of 1, and within 3e-5 where a mode works in LCh. Those of
-GIMP 2.8 are within 5e-6. GIMP rounded
-what it shows of `extras.xcf` and of the files with a palette to 8 bits.
+GIMP 2.8 are within 5e-6. GIMP rounded what it shows of `extras.xcf` and of the files with a palette
+to 8 bits.
 
 GIMP 2.8 itself showed its files a little differently, because it rounded to 8 bits after every
 layer: by 1 or 2 steps in most modes, by 10 at most in Dodge. In grey pictures it took the four HSV

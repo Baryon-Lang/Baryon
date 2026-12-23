@@ -1,5 +1,5 @@
-"""What `images.layers` does with a list of layers: the mode of the result, a file and back, and what
-it refuses."""
+"""What `images.layers` does with a list of layers: the mode of the result, a file and back, and
+what it refuses."""
 
 from images import Image
 from images.layers import Blend, Composite, Layer, merge_layers, open_layers, save_layers
@@ -32,7 +32,8 @@ def stack(mode: str) -> Raises[list[Layer], ValueError]:
 
 
 def files() -> Raises[None, OSError | ValueError]:
-    """Saves the layers in every depth and says whether what comes back differs by at most a step."""
+    """Saves the layers in every depth and says whether what comes back differs by at most a
+    step."""
     size = (40, 30)
     for mode in ["L", "RGB", "RGBA", "I;16", "RGB;16", "RGBA;16", "RGB;F", "RGBA;F"]:
         layers = stack(mode)

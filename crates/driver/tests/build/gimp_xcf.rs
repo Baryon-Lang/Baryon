@@ -10,18 +10,21 @@ use std::io;
 use std::path::Path;
 
 /// The files of the library that the program needs beside `images`.
-const PARTS: [&str; 11] = [
+const PARTS: [&str; 14] = [
     "images_blend",
     "images_colors",
     "images_hues",
     "images_layered",
     "images_light",
+    "images_limit",
     "images_modes",
     "images_tables",
     "images_tones",
     "images_xcf",
     "xcf_read",
     "xcf_write",
+    "zlib_inflate",
+    "zlib_streams",
 ];
 
 /// Builds the program `main`, runs it beside the files of the fixtures, checks that it prints
@@ -138,10 +141,13 @@ written-gray-u16 LA;F 0
   Ellipse True
   Slope True
 the channel \"Small\" is 5 by 5 and the picture 9 by 7
+XCF file: it is 524288 by 524288, more than the limit of 178956970 pixels
+XCF file: it is 70 by 66, more than the limit of 4619 pixels
+70 by 66
 ";
 
-/// The saved channels of GIMP's files are what GIMP selects by them, in every kind of sample, and the
-/// files written with them are, byte for byte, those by whose channels GIMP selected the same.
+/// The saved channels of GIMP's files are what GIMP selects by them, in every kind of sample, and
+/// the files written with them are, byte for byte, those by whose channels GIMP selected the same.
 #[test]
 fn saved_channels_are_what_gimp_selects() -> io::Result<()> {
     let main = include_str!("../fixtures/gimp_xcf/channels.byn");

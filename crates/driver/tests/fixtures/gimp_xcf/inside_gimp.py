@@ -30,10 +30,10 @@ def save(image, name):
 
 
 def view(name):
-    """Opens `name`.xcf, or the .png of what GIMP 2.8 has "-seen", and keeps what is seen of it: red,
-    green, blue and alpha in linear light. GIMP rounds that to the image's own samples, so it is
-    asked for floats first, but not for "extras", where that loses the pixels of a text layer, nor
-    for a palette, which has no floats."""
+    """Opens `name`.xcf, or the .png of what GIMP 2.8 has "-seen", and keeps what is seen of it:
+    red, green, blue and alpha in linear light. GIMP rounds that to the image's own samples, so it
+    is asked for floats first, but not for "extras", where that loses the pixels of a text layer,
+    nor for a palette, which has no floats."""
     file = file_of(name + (".png" if name.endswith("-seen") else ".xcf"))
     image = Gimp.file_load(Gimp.RunMode.NONINTERACTIVE, file)
     if name != "extras" and "indexed" not in name:

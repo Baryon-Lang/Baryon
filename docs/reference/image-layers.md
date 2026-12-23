@@ -10,7 +10,7 @@ files, GIMP's own format. To lay one picture on another once and be done, use
 | [`Layer(image, mode=Blend.NORMAL, opacity=1.0, *, at=(0, 0), mask=None, name="", visible=True, composite=None)`](#a-layer) | One layer |
 | [`Layer.group(layers, mode=Blend.NORMAL, opacity=1.0, *, mask=None, name="", visible=True, composite=None, pass_through=False)`](#a-group) | Several layers treated as one |
 | [`merge_layers(layers, size)`](#putting-layers-together) | The picture they make |
-| [`open_layers(path)`](#opening-an-xcf-file) | The layers, saved channels, size and mode of an XCF file, and what was not read |
+| [`open_layers(path, max_pixels=178956970)`](#opening-an-xcf-file) | The layers, saved channels, size and mode of an XCF file, and what was not read |
 | [`save_layers(path, layers, size, *, channels=None)`](#saving-an-xcf-file) | An XCF file |
 
 A stack of layers is an ordinary list, the lowest layer first. `append`, `pop`, slices and
@@ -119,6 +119,9 @@ a palette. It gives a `LayeredImage`:
 | `size` | The width and the height |
 | `mode` | The mode of an image that holds the picture without loss, such as `"LA"` for a grey one. `merge_layers` gives colours in any case; `convert(opened.mode)` changes that |
 | `left_out` | What else the file holds, in words, such as `the guides`. Saving the layers again loses it |
+
+A picture of more than `max_pixels`, 178,956,970 unless you say otherwise, raises `OSError` before
+memory is taken for it, because a small file can claim to hold a very large picture.
 
 Paths, guides, metadata, colour profiles and the letters of a text layer are left
 out; the text's pixels are kept. Something whose absence would make the picture look wrong is an

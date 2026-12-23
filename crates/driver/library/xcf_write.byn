@@ -53,12 +53,13 @@ def written(
     layers: list[Layer], width: int, height: int, channels: dict[str, Selection] | None = None
 ) -> Raises[Array[u8, 1], ValueError]:
     """The bytes of an XCF file with `layers`, the lowest first, in a picture `width` by `height`,
-    and the saved `channels` by their names. It has colours if a layer has, and the depth of the deepest layer, to which a mask and
-    a channel are rounded.
+    and the saved `channels` by their names. It has colours if a layer has, and the depth of the
+    deepest layer, to which a mask and a channel are rounded.
 
     # Errors
 
-    `ValueError` as for `layered`, when a channel is not as large as the picture, or when a side is longer than XCF files are read."""
+    `ValueError` as for `layered`, when a channel is not as large as the picture, or when a side is
+    longer than XCF files are read."""
     if width < 1 or height < 1:
         raise ValueError("a picture is at least 1 by 1")
     check(layers, width, height)
@@ -107,8 +108,8 @@ def _check_channels(
 def _write_channel(
     out: InOut[Out], name: str, channel: Selection
 ) -> Raises[None, ValueError]:
-    """Writes a saved channel. It is hidden, as GIMP saves one, because it tints the picture where it
-    shows, half black as a new one is."""
+    """Writes a saved channel. It is hidden, as GIMP saves one, because it tints the picture where
+    it shows, half black as a new one is."""
     _put(out, channel.size[0], 4)
     _put(out, channel.size[1], 4)
     _put_text(out, name)

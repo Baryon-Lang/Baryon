@@ -11,7 +11,9 @@ compression here shrinks a tile more than 1032 times, which is the most DEFLATE 
 """
 
 from os import ErrorKind
-from zlib import decompress
+
+from images_limit import MOST_PIXELS, past_limit
+from zlib_streams import first_bytes
 
 NEWEST: Final = 26  # the version of the format that GIMP 3.2.6 writes
 SIDE: Final = 64  # the width and the height of a tile that no edge cuts
@@ -167,17 +169,23 @@ def setting(
     return signed(data, properties[i].start)
 
 
-def read_xcf(data: Owned[Array[u8, 1]]) -> Raises[Xcf, OSError]:
+def read_xcf(
+    data: Owned[Array[u8, 1]], most_pixels: int = MOST_PIXELS
+) -> Raises[Xcf, OSError]:
     """What the file `data`, one that `is_xcf`, holds.
 
     # Errors
 
-    `OSError` when the file is damaged, or of a version or precision that is not read."""
+    `OSError` when the file is damaged, of a version or precision that is not read, or of a picture
+    with more than `most_pixels`."""
     version = _version(data)
     if version > NEWEST:
         raise bad_xcf(f"version {version} is newer than {NEWEST}, the newest that is read")
     width, height = word(data, 14), word(data, 18)
     _check_size(width, height, "the picture")
+    too_large = past_limit(width, height, most_pixels)
+    if too_large != "":
+        raise bad_xcf(too_large)
     base = word(data, 22)
     if base > INDEXED:
         raise bad_xcf(f"there is no base type {base}")
@@ -454,13 +462,9 @@ def _tile(
         return data[start:start + size].copy() if size <= len(data) - start else Array.zeros(0, u8)
     # No stream of this many bytes is longer than this (RFC 1951, blocks stored as they are).
     stop = min(len(data), start + size + size // 1000 + 64)
-    try:
-        made = decompress(data[start:stop].copy(), bufsize=size)
-        if len(made) == size:
-            return made
-    except OSError:
-        pass
-    return Array.zeros(0, u8)
+    # One byte more than the tile has, so that a stream that holds more is seen to be damaged.
+    made, error = first_bytes(data[start:stop], size + 1)
+    return made if error == 0 and len(made) == size else Array.zeros(0, u8)
 
 
 def _runs(data: Array[u8, 1], start: int, count: int, pixel: int) -> Array[u8, 1]:
