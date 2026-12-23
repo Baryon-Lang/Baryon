@@ -7,7 +7,7 @@ Every step does the same arithmetic to a whole row, which the processor does two
 a time. Each line gets the operations `fft_engine.transform` gives it alone, in the same order, so
 its bits are the same, on any number of cores.
 
-`fft.byn` and `fft_axes.byn` import what they call here; `fft` re-exports none of it, so no
+`fft.byn`, `fft_axes.byn` and `astrobaryon_ls_trig.byn` import what they call here; `fft` re-exports none of it, so no
 program sees them (decision 0062).
 """
 
@@ -98,6 +98,15 @@ def transform_columns(
         for j in range(columns):
             result[i, j] = done[j // LINES, i, j % LINES]
     return result
+
+
+def transform_lines(
+    real: Owned[Array[f64, 2]], imag: Owned[Array[f64, 2]], sign: f64
+) -> tuple[Array[f64, 2], Array[f64, 2]]:
+    """The unscaled transform of each column of the matrix whose real and imaginary parts are
+    `real` and `imag`, held the same way, on one core. The tables are computed once for all the
+    columns. Meant for a few columns, up to about `LINES`."""
+    return _transformed(_planned(real.shape[0], sign), real, imag)
 
 
 def _planned(n: int, sign: f64) -> Plan:
