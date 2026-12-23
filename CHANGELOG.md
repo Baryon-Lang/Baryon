@@ -103,6 +103,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   that lists their methods, `[T: Ring]`. A chain with `in` or `is` may share a computed operand,
   `0 < rank(name) in ranks`
   ([reference](docs/reference/operators.md), roadmap 3.34.1).
+- **Regular expressions**: the [`re`](docs/reference/regular-expressions.md) module with Python's
+  names, patterns and matches, written in Baryon. A pattern that breaks the rules stops the program
+  with Python's message, and `re.try_compile` raises instead, for a pattern that a user types. No
+  pattern without a backreference takes a time that doubles with each letter (roadmap 3.26).
 
 ### Changed
 
