@@ -65,7 +65,7 @@ fn wrong_calls_say_what_to_write() {
     );
     assert_eq!(
         said(&["run"], ""),
-        "baryon: usage: baryon run [--release] [--blas] [--timings] [-W <filter>] <directory>\n"
+        "baryon: usage: baryon run [--release] [--blas] [--timings] [-W <filter>] <directory> [-- <argument>...]\n"
     );
     assert!(said(&["repl"], "").starts_with("baryon: there is no command `repl`\nusage: "));
 }

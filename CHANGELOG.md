@@ -497,6 +497,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   (`df.assign(snr=...)`) and text joined to a number. Every unhandled error of a function names
   one `Raises` that covers them all, and a call that none of many overloads takes says which
   argument is wrong instead of listing 8,000 characters of signatures (roadmap 1.7.90).
+- `baryon run tool -- 1 2` starts the program with the arguments after `--`, which it reads in
+  `sys.argv` ([Arguments for the program](docs/reference/commands.md#arguments-for-the-program),
+  roadmap 1.7.86).
 
 ### Changed
 
