@@ -103,6 +103,59 @@ Point(x=1.5, y=0.0) Point(x=1.5, y=0.0) Point(x=1.5, y=2.0)\n\
     .unwrap();
 }
 
+/// A field and a parameter of type `T | None` may default to `None`, in a call from a generic
+/// function too, and a default may hold comprehensions, whose variables are its own (issues #2209
+/// and #2215).
+#[test]
+fn none_at_a_type_parameter_and_comprehensions_are_defaults() {
+    let program = r#"class Node[T](Struct):
+    value: T
+    label: T | None = None
+
+
+class Bins(Struct):
+    edges: list[int] = [i * 10 for i in range(3)]
+    names: list[str] = [f"{a}{b}" for a in ["x", "yy"] for b in range(2) if b != 5]
+    table: dict[int, str] = {i: f"{i}" for i in range(2)}
+    rows: list[list[int]] = [[i * j for i in range(j)] for j in range(3)]
+
+
+def is_alone[T: Number](x: T, other: T | None = None) -> bool:
+    return other is None
+
+
+def wrap[T: Number](x: T) -> bool:
+    return Node[T](x).label is None and is_alone(x)
+
+
+def total(xs: list[int] = [i for i in range(4)], ys: list[int] = [i for i in [1, 2]]) -> int:
+    i = 100
+    return i + sum(xs) + sum(ys)
+
+
+def main():
+    print(Node[i64](1), Node[f64](1.5, 2.0), Node[str]("a"), Node[str]("a", "b"))
+    print(wrap(2.5), wrap(3), is_alone(1, 2))
+    print(Bins())
+    print(Bins(edges=[1]).edges)
+    print(total(), total([5]))
+"#;
+    prints(
+        "field-defaults-none",
+        program,
+        "\
+Node(value=1, label=None) Node(value=1.5, label=2.0) Node(value='a', label=None) \
+Node(value='a', label='b')\n\
+True True False\n\
+Bins(edges=[0, 10, 20], names=['x0', 'x1', 'yy0', 'yy1'], table={0: '0', 1: '1'}, \
+rows=[[], [0], [0, 2]])\n\
+[1]\n\
+109 108\n\
+",
+    )
+    .unwrap();
+}
+
 /// Leaving out a computed default of a generic struct is a listed limit, as leaving out a
 /// computed default of a generic function's parameter is: lowering says so where the struct is
 /// built.

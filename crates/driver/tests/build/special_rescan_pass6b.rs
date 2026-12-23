@@ -3,6 +3,7 @@
 //! and 1.9.382), and `zeta` near 0 (1.9.385). Each true value is mpmath's at 40 digits or more;
 //! each test fails without its fix.
 
+use super::examples::prints;
 use super::special_sweep::matches;
 use std::io;
 
@@ -231,4 +232,19 @@ def main():
             (-0.5, 0.0),
         ],
     )
+}
+
+/// The Hurwitz zeta function at a negative `q` that is not whole is NaN at once for an `s` that is
+/// not whole, where the sum took `s` steps to say so, months at 1e15 (issue #2226); a whole `s`
+/// still has its value.
+#[test]
+fn hurwitz_zeta_of_a_negative_shift_ends_at_once() {
+    let program = r"from special import zeta
+
+
+def main():
+    print(zeta(1e15 + 0.5, -2.5), zeta(1.5, -1e-9))
+    print(zeta(3.0, -2.5) > 0.0, zeta(1.5, -2.0))
+";
+    prints("special-zeta-negative", program, "nan nan\nTrue inf\n").unwrap();
 }
