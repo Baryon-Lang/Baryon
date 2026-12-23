@@ -253,20 +253,22 @@ RGBA;F RGBA;F [92, 67, 42, 67, 92] RGBA;F [234, 123, 51, 123, 234]
 True
 [0. 1. 1. 1. 0.] True
 what a brush refuses
-ValueError(message='size must be finite and >= 0, not -1.0')
-ValueError(message='size must be finite and >= 0, not nan')
+ValueError(message='size is 0 to 1e+09, not -1.0')
+ValueError(message='size is 0 to 1e+09, not nan')
 ValueError(message='hardness is 0 to 1, not 1.5')
 ValueError(message='aspect must be above 0')
 ValueError(message='angle must be finite, not inf')
 ValueError(message='spacing must be finite and >= 0, not -0.1')
-ValueError(message='jitter must be finite and >= 0, not nan')
+ValueError(message='jitter is 0 to 1e+09, not nan')
 ValueError(message='opacity is 0 to 1, not 2.0')
 ValueError(message='flow is 0 to 1, not -0.5')
 ValueError(message='full must be above 0, not 0.0')
 ValueError(message='a curve needs a point')
-ValueError(message='the points of a curve must be finite, and their values >= 0')
+ValueError(message='the places on a curve must be finite, the values 0 to 1e9')
 ValueError(message='the points of a curve go from left to right')
+ValueError(message='a path must stay within 1e9 pixels of the corner')
 ValueError(message='a touch must be finite')
+ValueError(message='size is 0 to 1e+09, not 10000000000.0')
 ValueError(message='the stroke has more than a million marks')
 ValueError(message='a picture has at least one pixel, not 0 by 4')
 ValueError(message='a path must stay within 1e9 pixels of the corner')
@@ -448,7 +450,7 @@ a stamp too small to see
 [0, 0, 0, 0, 0, 0, 0, 0]
 what a stamp refuses
 a stamp needs a picture
-size must be finite and >= 0, not -1.0
+size is 0 to 1e+09, not -1.0
 opacity is 0 to 1, not 1.5
 the pictures of a stamp are all grey, or none is
 ";

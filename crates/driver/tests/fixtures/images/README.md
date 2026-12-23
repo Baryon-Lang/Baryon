@@ -77,11 +77,13 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `stamps.byn` | The program that paints with brushes made of pictures, and every error |
 | `fills.byn` | The program that checks gradients, patterns and fills against numbers worked out by hand |
 | `resources.byn` | The program that reads palettes, gradients, patterns and brushes written byte by byte, whole and damaged |
+| `boxes.byn` | The program that checks that painting and retouching change only what a mark can reach, over an edge and beside the picture too, with the sums of the same calls on the whole picture |
 | `retouch.byn` | The program that checks where `clone` copies from and to, also in perspective |
 | `heal.byn` | The program that checks `heal` against exact solutions of its equation |
 | `smudge.byn` | The program that drags colours with `Brush.smudge` and lightens with `dodge`, against numbers worked out by hand |
 | `symmetry.byn` | The program that checks where mirrored, turned and tiled copies of a path lie |
 | `render_noise.byn` | The program that checks noise and cells: their values, tiles and errors |
+| `render_more.byn` | The program that checks a flame's symmetry and last map, and `coupled_maps`, against numbers from NumPy |
 | `render_flames.byn` | The program that checks `images.flames`: each variation, a fern, and every error |
 | `figures.byn` | The program that checks the curves and mazes of `images.figures`, and every error |
 | `render_patterns.byn` | The program that checks patterns, the Mandelbrot and Julia sets, and `color_by_brightness` |

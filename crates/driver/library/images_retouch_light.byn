@@ -33,9 +33,9 @@ def dragged(pixels: InOut[Array[f64, 3]], tip: Tip, dabs: list[Dab], rate: f64) 
         right, down = dab.x - dabs[k - 1].x, dab.y - dabs[k - 1].y
         # The box in which a mark can cover anything, whichever way it is turned.
         reach = 1.5 * max(dab.radius, 0.5) + 1.0
-        top = max(0, int(floor(max(dab.y - reach, 0.0))))
+        top = int(floor(min(max(dab.y - reach, 0.0), float(rows))))
         low = min(rows, int(ceil(max(min(dab.y + reach, float(rows)), 0.0))))
-        left = max(0, int(floor(max(dab.x - reach, 0.0))))
+        left = int(floor(min(max(dab.x - reach, 0.0), float(columns))))
         last = min(columns, int(ceil(max(min(dab.x + reach, float(columns)), 0.0))))
         if low <= top or last <= left:
             continue
@@ -98,6 +98,8 @@ def _lightness(luminance: f64) -> f64:
 def _between(pixels: Array[f64, 3], x: f64, y: f64, channel: int) -> f64:
     """A channel of `pixels` at a place counted from the middle of the first pixel, between the four
     nearest. Past an edge the edge's own pixel counts again."""
+    x = min(max(x, -1.0), float(pixels.shape[1]))
+    y = min(max(y, -1.0), float(pixels.shape[0]))
     left, top = int(floor(x)), int(floor(y))
     right, low = x - floor(x), y - floor(y)
     first, second = _held(top, pixels.shape[0]), _held(top + 1, pixels.shape[0])
