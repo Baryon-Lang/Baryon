@@ -241,7 +241,8 @@ impl<'db> Function<'_, '_, 'db> {
             | Builtin::ArrayFile(_)
             | Builtin::Run
             | Builtin::Input
-            | Builtin::Path(_) => Err(Unsupported::new(builtin.name())),
+            | Builtin::Path(_)
+            | Builtin::Device(_) => Err(Unsupported::new(builtin.name())),
         }
     }
 }

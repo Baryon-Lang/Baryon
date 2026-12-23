@@ -229,6 +229,10 @@ impl<'db> Builder<'db> {
                 element: map(*element),
                 rank: *rank,
             },
+            TypeKind::DeviceArray { element, rank } => TypeKind::DeviceArray {
+                element: map(*element),
+                rank: *rank,
+            },
             TypeKind::Fixed { element, shape } => TypeKind::Fixed {
                 element: map(*element),
                 shape: shape.clone(),

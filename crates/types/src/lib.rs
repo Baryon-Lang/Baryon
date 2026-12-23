@@ -202,6 +202,16 @@ pub enum TypeKind<'db> {
         /// The number of dimensions, at least 1.
         rank: u32,
     },
+    /// `DeviceArray[T, rank]`: an array in the memory of a GPU, whose shape is known at run time
+    /// (decision 0093). It is a type of its own, so every copy between it and an
+    /// [`Array`](Self::Array) is a call the program writes, and only a kernel reads or writes
+    /// its elements. The value held on the host is a handle that owns the device memory.
+    DeviceArray {
+        /// The element type, always a copy type of numbers.
+        element: Type<'db>,
+        /// The number of dimensions, at least 1.
+        rank: u32,
+    },
     /// `Fixed[T, shape]`: an array whose shape is part of its type, stored inline.
     Fixed {
         /// The element type, always a copy type.

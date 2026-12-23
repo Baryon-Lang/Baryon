@@ -136,6 +136,8 @@ pub const BUILTINS: [&str; 67] = [
 /// `astropy.visualization` is, and `astrobaryon.nddata` roadmap 4.2.15.1's cutouts and image
 /// containers, named as `astropy.nddata` is, and `astrobaryon.timeseries` roadmap 4.2.9.2's
 /// Lomb-Scargle and box least squares periodograms, named as `astropy.timeseries` is.
+/// `gpu` is roadmap 4.5.2's device arrays, the visible copies between them and the host's, and
+/// the errors a GPU can fail with (decision 0093).
 /// `AstroBaryon`'s modules keep `AstroPy`'s paths under the `astrobaryon` package (decision 0039;
 /// the chief designer, 2026-12-09), so `astropy.utils.iers` becomes `astrobaryon.utils.iers`.
 /// Their files are `<std>/astrobaryon.utils.iers.byn` and `<std>/astrobaryon.coordinates.byn`,
@@ -155,7 +157,7 @@ pub const BUILTINS: [&str; 67] = [
 /// `warnings` is roadmap 1.7.23's warnings, named as Python's `warnings` is (decision 0082), and
 /// `bytest` roadmap 1.7.25's test helpers, with `pytest`'s names and no "py" in its own (the
 /// chief designer, 2026-12-09).
-pub const STANDARD_MODULES: [&str; 58] = [
+pub const STANDARD_MODULES: [&str; 59] = [
     "math",
     "random",
     "sys",
@@ -214,6 +216,7 @@ pub const STANDARD_MODULES: [&str; 58] = [
     "argparse",
     "warnings",
     "bytest",
+    "gpu",
 ];
 
 /// What a name refers to.

@@ -308,6 +308,7 @@ impl Writer<'_> {
                 reductions,
                 accumulations,
                 target,
+                device,
             } => {
                 let mut values = self.arguments(arguments);
                 values.extend(reductions.iter().map(|reduction| {
@@ -319,11 +320,21 @@ impl Writer<'_> {
                         .iter()
                         .map(|place| format!("accumulate {}", place_text(place))),
                 );
+                let edges = device.as_ref().map_or_else(
+                    || format!("bb{}", target.index()),
+                    |edge| {
+                        format!(
+                            "[return: bb{}, error _{}: bb{}] on a device",
+                            target.index(),
+                            edge.error.index(),
+                            edge.target.index()
+                        )
+                    },
+                );
                 format!(
-                    "parallel_for body{body}({}; {}) -> bb{}",
+                    "parallel_for body{body}({}; {}) -> {edges}",
                     self.operand(count),
                     values.join(", "),
-                    target.index()
                 )
             }
             TerminatorKind::Assert {
