@@ -1,7 +1,7 @@
 """Compares every colour conversion with the values of `colors.txt`, and takes each result back
 through the conversion's inverse. Prints one line for each kind: how many values it checked, and
-any that are further than `NEAR` from the reference, as a fraction of 1 or of the value where
-that is larger; the sRGB curve comes back within `JOINED`.
+any that are further than `NEAR` from the reference, or `NEAR_LAB` for Lab, as a fraction of 1 or
+of the value where that is larger; the sRGB curve comes back within `JOINED`.
 """
 
 from images_colors import (
@@ -26,7 +26,8 @@ from images_colors import (
     xyz_to_rgb,
 )
 
-NEAR: Final = 1e-13
+NEAR: Final = 1e-14
+NEAR_LAB: Final = 1e-13  # a* is 500 times a difference, so the last bit of X moves it 5e-14
 JOINED: Final = 4e-8  # the standard's two pieces of the sRGB curve do not quite meet
 
 Triple = tuple[f64, f64, f64]
@@ -105,6 +106,12 @@ def far(found: list[f64], wanted: list[f64]) -> f64:
     return worst
 
 
+def bound(kind: str) -> f64:
+    """How near the conversion `kind` must come: Lab's, and the colour difference worked out from
+    Lab, have numbers up to 100 and more made by subtraction."""
+    return NEAR_LAB if kind in ["lab65", "lab50", "lch", "difference"] else NEAR
+
+
 def main() -> Raises[None, OSError | ValueError]:
     """Checks the file."""
     counts: dict[str, int] = {}
@@ -123,12 +130,12 @@ def main() -> Raises[None, OSError | ValueError]:
                     given.append(float(words[i]))
             found = converted(words[0], given)
             error = far(found, wanted)
-            if not error <= NEAR:
+            if not error <= bound(words[0]):
                 print(f"{words[0]} {given}: {found}, {error:.1e} from {wanted}")
             if words[0] != "difference":
                 error = far(returned(words[0], found), given)
                 curve = words[0] == "linear" or words[0] == "encoded"
-                if not error <= (JOINED if curve else NEAR):
+                if not error <= (JOINED if curve else bound(words[0])):
                     print(f"{words[0]} {given}: comes back {error:.1e} away")
             counts[words[0].copy()] = counts.get(words[0], 0) + 1
     for kind, count in counts.items():

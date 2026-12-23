@@ -8,8 +8,9 @@ use super::{baryon_build, package, program_command, stderr};
 use std::fs;
 use std::io;
 
-/// Every conversion gives the reference value to 1e-13, and its inverse gives back the colour it
-/// started from, colours outside the sRGB range included.
+/// Every conversion gives the reference value to 1e-14, or 1e-13 for Lab and the difference worked
+/// out from it, and its inverse gives back the colour it started from, colours outside the sRGB
+/// range included.
 #[test]
 fn conversions_match_the_standards_and_come_back() -> io::Result<()> {
     let directory = package(
