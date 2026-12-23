@@ -168,8 +168,8 @@ pub enum Rvalue<'db> {
     Elementwise(Box<Elementwise<'db>>),
     /// A new, owned `str` written from its pieces in order: an f-string such as
     /// `f"step {i}: {energy:.6f}"`, a `copy()` of a `str`, which is one piece with the default
-    /// specification, or `a + b` of two. Each value is read where it is, as a borrow, and its
-    /// specification has been checked against its type (decision 0022).
+    /// specification, or `a + b` of two. Each value is read where it is, as a borrow, and a
+    /// specification written in the source has been checked against its type (decision 0022).
     Format(Vec<Piece>),
 }
 
@@ -182,6 +182,36 @@ pub enum Piece {
     /// The number, `bool` or `str` at the place, written as the specification says; the
     /// default specification writes it as `print` does.
     Value(Place, FormatSpec),
+    /// The value at the first place, written with the specification the `str` at the second
+    /// holds, which the program made as it ran: `f"{x:{width}}"`. A specification that is
+    /// malformed, or that the value's type does not take, panics, where Python raises
+    /// `ValueError`; the empty one writes the value as `print` does.
+    Formatted(Place, Place),
+    /// The value at the place, written as Python's `repr` writes it, for `f"{x=}"` and
+    /// `f"{x!r}"`: as `print` writes it inside a list, so a `str` is quoted.
+    Repr(Place),
+}
+
+impl Piece {
+    /// The places the piece reads: none for literal text, the value, and the specification when
+    /// the program made it.
+    ///
+    /// ```
+    /// use mir::{Local, Piece};
+    ///
+    /// let (value, spec) = (Local::new(1), Local::new(2));
+    /// let piece = Piece::Formatted(value.into(), spec.into());
+    /// assert_eq!(piece.places().count(), 2);
+    /// assert_eq!(Piece::Text("T = ".to_owned()).places().count(), 0);
+    /// ```
+    pub fn places(&self) -> impl Iterator<Item = &Place> {
+        let (value, spec) = match self {
+            Self::Text(_) => (None, None),
+            Self::Value(value, _) | Self::Repr(value) => (Some(value), None),
+            Self::Formatted(value, spec) => (Some(value), Some(spec)),
+        };
+        value.into_iter().chain(spec)
+    }
 }
 
 /// One node of a whole-array expression. Leaves are arrays, all of one shape, or scalars that

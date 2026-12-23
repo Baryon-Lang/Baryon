@@ -99,6 +99,10 @@ impl Function<'_, '_, '_> {
                     };
                     self.append_value(&builder, place, &spec)?;
                 }
+                Piece::Formatted(..) => {
+                    return Err(Unsupported::new("a value inside a format specification"));
+                }
+                Piece::Repr(_) => return Err(Unsupported::new("`=` and `!r` in an f-string")),
             }
         }
         self.declare(
