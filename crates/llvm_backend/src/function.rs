@@ -6,8 +6,10 @@ use crate::constant_lists;
 use crate::constants::Constants;
 use crate::debug::UNWIND_TABLE;
 use crate::eight_lanes::Lanes;
+use crate::independent::Independent;
 use crate::late_checks::LateChecks;
 use crate::literal::wrap;
+use crate::tested_sums;
 use crate::ty::{Repr, Types};
 use mir::{BlockId, Body, LocalKind, Statement, StatementKind, Terminator, TerminatorKind};
 use source::Span;
@@ -15,6 +17,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 use types::{Item, Mode, Type, TypeKind};
 
+mod loops;
 mod outlined;
 mod passing;
 mod places;
@@ -84,6 +87,8 @@ pub(crate) struct Function<'f, 'a, 'db> {
     pub(crate) lanes: Lanes,
     /// The loops whose conversions report a lost value after the loop.
     pub(crate) late: LateChecks<'db>,
+    /// The loops whose iterations touch no element another one changes.
+    independent: Independent,
 }
 
 impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
@@ -119,8 +124,9 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
             ssa: ssa::Ssa::default(),
             in_place: Vec::new(),
             block: BlockId::new(0),
-            lanes: Lanes::new(body),
+            lanes: Lanes::new(types, body),
             late: LateChecks::default(),
+            independent: Independent::new(types.db, body),
         }
     }
 
@@ -139,7 +145,8 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
         let mut demoted = std::collections::BTreeSet::new();
         loop {
             let mark = constants.mark();
-            let (body, late) = LateChecks::new(types, body);
+            let moved = tested_sums::moved(types, body, &demoted);
+            let (body, late) = LateChecks::new(types, moved.as_ref().unwrap_or(body));
             let mut function = Function::new(types, symbol, &mut *constants, &body, errors);
             function.late = late;
             function.ssa = function.candidates(&demoted)?;
@@ -234,29 +241,6 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
         Ok(text)
     }
 
-    /// Writes the loop metadata of the loops that have a request for LLVM: to vectorize a `simd`
-    /// loop, or to run a loop eight iterations to a step (the `eight_lanes` module). LLVM reads it
-    /// on a back edge, a jump to the loop's first block. `headers` holds the block each jump to an
-    /// earlier block goes to, and `ends`, at the same index, where that jump's line ends in the
-    /// text. Each loop has one node, whatever the number of its back edges.
-    fn mark_loops(&mut self, headers: &[BlockId], ends: &[usize]) {
-        let mut nodes: BTreeMap<BlockId, String> = BTreeMap::new();
-        for &header in headers {
-            let simd = self.body.vectorized.contains(&header);
-            let eight = self.lanes.wanted.contains(&header);
-            if simd || eight {
-                nodes
-                    .entry(header)
-                    .or_insert_with(|| self.constants.vectorize(simd, eight));
-            }
-        }
-        for (header, &end) in headers.iter().zip(ends).rev() {
-            if let Some(node) = nodes.get(header) {
-                self.code.insert_str(end, &format!(", !llvm.loop {node}"));
-            }
-        }
-    }
-
     /// Writes one statement.
     fn statement(&mut self, statement: &Statement<'db>) -> Result<(), Unsupported> {
         match &statement.kind {
@@ -289,7 +273,8 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
                     return Ok(());
                 }
                 if let Some(value) = self.rvalue(rvalue, ty)? {
-                    self.line(&format!("store {llvm} {value}, ptr {address}"));
+                    let group = self.group(place);
+                    self.line(&format!("store {llvm} {value}, ptr {address}{group}"));
                     self.zero_padding(&address, ty)?;
                 }
                 Ok(())
