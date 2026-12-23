@@ -122,6 +122,7 @@ mod netcdf;
 mod netcdf_writing;
 mod npy;
 mod number_builtins;
+mod number_conversions;
 mod numbers;
 mod operator_methods;
 mod operators;
