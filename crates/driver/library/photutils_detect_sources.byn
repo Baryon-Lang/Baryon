@@ -22,8 +22,8 @@ from astrobaryon.stats import SigmaClip
 from astrobaryon.utils.exceptions import AstropyUserWarning
 from astrobaryon_stats_bounds import whole_bounds
 from astrobaryon_stats_clip import warn_invalid
-from photutils_calc import nanmean, nanstd
-from photutils_estimators import default_clip
+from astrobaryon_stats_grow import grown
+from photutils_calc import default_clip, nanmean, nanstd
 from photutils_exceptions import NoDetectionsWarning
 from photutils_labels import LabelStats
 from photutils_segmimage import SegmentationImage
@@ -37,7 +37,8 @@ def _statistics_values(
     `sigma_clip(..., masked=False)` returns, the values that survived every pass. That set can
     be smaller than the values inside the final bounds, which can widen on a later pass, and
     it is not padded, so NumPy sums it in other pairs than the image. Without, every pixel row
-    by row with NaN for the masked and the non-finite ones. Raises `ValueError` for a mask of
+    by row with NaN for the masked and the non-finite ones, and with `grow` for the clipped ones
+    too. Raises `ValueError` for a mask of
     another shape."""
     rows = data.shape[0]
     columns = data.shape[1]
@@ -47,6 +48,9 @@ def _statistics_values(
     flat: Array[f64, 1] = Array.zeros(rows * columns)
     count = 0
     nonfinite = False
+    placed = sigma_clip is None
+    if sigma_clip is not None:
+        placed = sigma_clip.grow > 0.0
     for i in range(rows):
         for j in range(columns):
             value = data[i, j]
@@ -58,7 +62,7 @@ def _statistics_values(
             elif not isfinite(value):
                 nonfinite = True
                 value = nan
-            if sigma_clip is None or not isnan(value):
+            if placed or not isnan(value):
                 flat[count] = value
                 count += 1
     if sigma_clip is None:
@@ -70,6 +74,8 @@ def _statistics_values(
         return flat
     if nonfinite:
         warn_invalid()
+    if sigma_clip.grow > 0.0:
+        return grown(flat, columns, sigma_clip._clipping()).values.copy()
     finite: Array[f64, 1] = Array.zeros(count)
     for k in range(count):
         finite[k] = flat[k]

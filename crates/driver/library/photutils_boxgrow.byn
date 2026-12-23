@@ -1,0 +1,79 @@
+"""The statistics of a box or a ring whose clipper has `grow` (roadmap 4.7.27), which Photutils
+3.1.1 measures on its slower path: AstroPy's clipping of the pixels in their places, then the
+estimators' NaN-ignoring statistics of the ones left.
+
+Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isnan, nan, sqrt
+
+from astrobaryon_stats_biweight import deviation, location, midvariance
+from astrobaryon_stats_bounds import Clipping
+from astrobaryon_stats_grow import grown
+from astrobaryon_stats_nan import nan_mean, nan_median, nan_std
+from photutils_boxstats import (
+    CENTRE_MEDIAN, MAD_STD_SCALE, SPREAD_MAD_STD, BoxSpec, BoxStats,
+)
+
+
+def clipping_of(spec: BoxSpec) -> Clipping:
+    """The clipper of `spec` as AstroPy's paths read it."""
+    return Clipping(
+        sigma_lower=spec.sigma_lower, sigma_upper=spec.sigma_upper, maxiters=spec.maxiters,
+        unlimited=spec.unlimited, use_median=spec.centre == CENTRE_MEDIAN,
+        use_mad_std=spec.spread == SPREAD_MAD_STD, grow=spec.grow,
+    )
+
+
+def _centre(m: f64) -> f64 | None:
+    """A spec's biweight centre as the biweight functions take it: NaN is the median."""
+    if isnan(m):
+        return None
+    return m
+
+
+def grown_stats(values: Array[f64, 1], columns: int, spec: BoxSpec) -> BoxStats:
+    """The statistics of `values`, an image of `columns` columns in C order with NaN for the
+    pixels left out, after clipping them as `spec` says with its `grow`."""
+    left = grown(values, columns, clipping_of(spec)).values
+    count = 0
+    for value in left:
+        if not isnan(value):
+            count += 1
+    result = BoxStats(
+        mean=nan_mean(left), median=nan_median(left), std=nan_std(left), mad_std=nan,
+        location=nan, scale=nan, count=count,
+    )
+    if spec.mad_std:
+        result.mad_std = deviation(left, True) * MAD_STD_SCALE
+    if spec.biweight_location:
+        result.location = location(left, spec.location_c, _centre(spec.location_m), True)
+    if spec.biweight_scale:
+        result.scale = sqrt(
+            midvariance(left, spec.scale_c, _centre(spec.scale_m), False, True)
+        )
+    return result
+
+
+def grown_box(
+    data: Array[f64, 2], bad: Array[bool, 2], rows: tuple[int, int], columns: tuple[int, int],
+    box: tuple[int, int], spec: BoxSpec,
+) -> BoxStats:
+    """The statistics of the box of `data` from the first of `rows` and `columns` up to the
+    second, `bad` pixels left out. Photutils unrolls a box into a line before it clips it, so a
+    clipped pixel takes with it the ones beside it in that line: row after row for a whole box,
+    and column after column for one cut short by one edge. The box at the corner, cut by both,
+    it clips as an image. The same is done here."""
+    top, bottom = rows
+    left, right = columns
+    height = bottom - top
+    width = right - left
+    down = (height < box[0]) != (width < box[1])
+    values = Array.fill(height * width, nan)
+    for i in range(height):
+        for j in range(width):
+            if not bad[top + i, left + j]:
+                values[j * height + i if down else i * width + j] = data[top + i, left + j]
+    corner = height < box[0] and width < box[1]
+    return grown_stats(values, width if corner else height * width, spec)

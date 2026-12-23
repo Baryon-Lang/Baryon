@@ -169,7 +169,8 @@ the image's edges and from every masked pixel, shifted by up to half a pixel eac
 `overlap=False`, no two apertures of an iteration are within two radii of each other, and
 fewer than `n_apertures` may fit. The fluxes are clipped by Photutils' default clipper, 3 sigma
 and at most 10 passes; pass a `SigmaClip`, or None for no clipping, as the second argument:
-`ImageDepth(3.0, None)`. After a call, `apertures`, `n_apertures_used`, `fluxes`, `flux_limits`
+`ImageDepth(3.0, None)`. A clipper that grows measures the fluxes it keeps, where Photutils 3.1.1
+gives NaN for both limits once a flux is clipped. After a call, `apertures`, `n_apertures_used`, `fluxes`, `flux_limits`
 and `mag_limits` hold each iteration's.
 
 Photutils draws the apertures from NumPy's PCG64 generator, which Baryon does not have. Baryon

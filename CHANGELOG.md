@@ -179,6 +179,13 @@ Changes merged since 0.4.2. They become the notes of the next release.
   their masks. It runs on every core: 100,000 circles take 0.6 s on 4 cores, where Photutils takes
   1.1 s ([Crowded fields](docs/reference/photutils-aperture-stats.md#crowded-fields), roadmap
   4.7.25).
+- `SigmaClip`, `sigma_clip` and `sigma_clipped_stats` take `grow=`, which clips the neighbours of a
+  clipped value too ([Clipping that grows](docs/reference/astrobaryon-stats.md#clipping-that-grows)),
+  in every part of Photutils-Baryon that takes a clipper. The background and RMS estimators take
+  `axis=`; `Background2D` takes `filter_size=3` and draws its boxes with `plot_meshes`; and
+  `LocalBackground` takes lists of positions and runs on every core: 20,000 rings take 0.10 s on 4
+  cores, where Photutils takes 0.20 s with 4 threads
+  ([Background estimation](docs/reference/photutils-background.md), roadmap 4.7.27).
 - `SourceCatalog` gives each source's own apertures, to draw or to measure another image in:
   `kron_aperture`, `make_kron_apertures`, `make_circular_apertures`, `local_background_aperture`,
   `plot_kron_apertures` and `plot_circular_apertures`. A Kron aperture is always an ellipse, where
