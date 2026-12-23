@@ -27,6 +27,9 @@ impl<'db> Body<'db> {
             self.raise_again(target);
             return;
         }
+        if targets.len() > 1 {
+            return self.several_targets(&targets, value);
+        }
         let expected = match targets.as_slice() {
             [target] => self.declared(*target),
             _ => None,
@@ -50,7 +53,7 @@ impl<'db> Body<'db> {
 
     /// `target = value` for one attribute or subscript `target`: checks the place, then the
     /// value in its context.
-    fn place_assignment(&mut self, target: NodeId, value: NodeId) {
+    pub(super) fn place_assignment(&mut self, target: NodeId, value: NodeId) {
         {
             // The place's type is the value's context, so `p.mass = 2` on an `f32` field
             // makes `2` an `f32`, as `x: f32 = 2` does.

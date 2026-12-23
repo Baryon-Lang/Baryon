@@ -2,6 +2,7 @@
 //! are in the `loops` module.
 
 use crate::builder::{Builder, Loop};
+use crate::evaluation_order::Evaluated;
 use crate::operators::arithmetic;
 use mir::{Constant, ConstantValue, Local, Operand, Place, Rvalue, StatementKind, TerminatorKind};
 use syntax::{NodeId, Operator, Role, SyntaxKind};
@@ -54,7 +55,8 @@ impl<'db> Builder<'db> {
                     self.tree.children_with(statement, Role::Target).collect();
                 match (targets.as_slice(), child(Role::Value)) {
                     ([target], Some(value)) => self.store(*target, value),
-                    _ => self.unsupported(statement, "assignments to several targets"),
+                    (targets, Some(value)) => self.store_in_each(targets, value),
+                    _ => {}
                 }
             }
             SyntaxKind::AnnotatedAssign => {
@@ -229,6 +231,26 @@ impl<'db> Builder<'db> {
         }
         self.write(Place::from(temporary), ty, value);
         self.replace(place, Operand::Move(Place::from(temporary)), target);
+    }
+
+    /// `first = second = value`: the value once, then each of `targets` from left to right, as in
+    /// Python. The checker allows only a value copied by its bits. A number written out goes to
+    /// each target as it is, so a loop's bound is still known to be that number.
+    fn store_in_each(&mut self, targets: &[NodeId], value: NodeId) {
+        let literal = matches!(
+            self.tree.kind(value),
+            SyntaxKind::Integer | SyntaxKind::Float | SyntaxKind::True | SyntaxKind::False
+        );
+        if !literal {
+            let ty = self.ty(value);
+            let temporary = self.temporary(ty, value);
+            self.write(Place::from(temporary), ty, value);
+            self.evaluated.insert(value, Evaluated::Value(temporary));
+        }
+        for &target in targets {
+            self.store(target, value);
+        }
+        self.forget_evaluated(&[value]);
     }
 
     /// `target = value` where computing the target's place calls a function, as
