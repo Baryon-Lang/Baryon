@@ -13,12 +13,22 @@ numbers, each `BYTEPIX` bytes wide (1, 2 or 4), as Rice, White and Pence describ
   written whole, in 8, 16 or 32 bits; any other code `k + 1` means each folded difference `f`
   is written as `f >> k` zero bits, a one bit, then the low `k` bits of `f`.
 
-Bits are read from the most significant bit of each byte first, a byte at a time. Sums wrap
+Bits are read from the most significant bit of each byte first. Sums wrap
 at the pixel's width, as the coder's unsigned arithmetic does. `rice_decoded` reads a tile and
 `rice_coded` writes one. A program cannot import this file.
 """
 
 from fits_tiles_header import damaged
+
+
+def _leading() -> Array[int, 1]:
+    """For each byte, the zero bits before its first one bit; 8 for the byte 0."""
+    zeros = Array.fill((256,), 8)
+    for byte in range(1, 256):
+        zeros[byte] = 0
+        while byte >> (7 - zeros[byte]) == 0:
+            zeros[byte] += 1
+    return zeros
 
 
 def rice_decoded(
@@ -38,6 +48,7 @@ def rice_decoded(
     largest = {1: 6, 2: 14, 4: 25}[bytepix]
     width = 8 * bytepix
     mask = (1 << width) - 1
+    sign = 1 << (width - 1)
     values = Array.fill((count,), i64(0))
     if count == 0:
         return values
@@ -47,12 +58,14 @@ def rice_decoded(
     for index in range(bytepix):
         last = (last << 8) | int(coded[index])
     # The bits not yet read: `held` of them at the bottom of `buffer`, the next one highest;
-    # bytes are taken from `at` one at a time, so `buffer` never holds more than 40 bits.
+    # bytes are taken from `at` one at a time, or 4 with fewer than 31 bits held, so `buffer` never
+    # holds more than 62 bits.
     at = bytepix
     size = len(coded)
     buffer = 0
     held = 0
     start = 0
+    zeros = _leading()
     while start < count:
         end = min(start + blocksize, count)
         while held < code_bits:
@@ -64,7 +77,34 @@ def rice_decoded(
         held -= code_bits
         split = ((buffer >> held) & ((1 << code_bits) - 1)) - 1
         buffer &= (1 << held) - 1
-        for index in range(start, end):
+        # Most differences are in the next 8 bits and the `split` after them, which are taken from 4
+        # bytes read at once. From the first that is not, the block goes on below, a byte at a time.
+        index = start
+        if 0 <= split <= 24 and split != largest:
+            low = (1 << split) - 1
+            while index < end:
+                if held < 31 and at + 4 <= size:
+                    four = (int(coded[at]) << 24) | (int(coded[at + 1]) << 16)
+                    four |= (int(coded[at + 2]) << 8) | int(coded[at + 3])
+                    buffer = (buffer << 32) | four
+                    at += 4
+                    held += 32
+                if held < 8:
+                    break
+                high = zeros[buffer >> (held - 8)]
+                left = held - high - 1 - split
+                if high == 8 or left < 0:
+                    break
+                held = left
+                folded = ((high << split) | ((buffer >> held) & low)) & mask
+                buffer &= (1 << held) - 1
+                last = (last + ((folded >> 1) ^ -(folded & 1))) & mask
+                values[index] = (last ^ sign) - sign
+                index += 1
+            at -= held // 8  # whole bytes not used go back
+            buffer >>= held // 8 * 8
+            held %= 8
+        for place in range(index, end):
             folded = 0
             if split == largest:
                 while held < width:
@@ -102,9 +142,8 @@ def rice_decoded(
                 held -= split
                 folded = ((high << split) | (buffer >> held)) & mask
                 buffer &= (1 << held) - 1
-            difference = -(folded >> 1) - 1 if folded & 1 == 1 else folded >> 1
-            last = (last + difference) & mask
-            values[index] = last - (1 << width) if last >= 1 << (width - 1) else last
+            last = (last + ((folded >> 1) ^ -(folded & 1))) & mask
+            values[place] = (last ^ sign) - sign
         start = end
     if at < size:
         raise damaged(path, "a RICE_1 tile has unused bytes at its end")
