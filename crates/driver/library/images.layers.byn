@@ -1,0 +1,75 @@
+"""Layers: one picture laid on another through a blend mode, as in GIMP's Layers dialog
+(roadmap 4.8.5.6).
+
+```python
+from images import Image
+from images.filters import gaussian_blur
+from images.layers import Blend, with_layer
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    photo = Image.open("moon.png")
+    glow = gaussian_blur(photo, 8.0)
+    with_layer(photo, glow, Blend.SCREEN, 0.4).save("glow.png")
+```
+
+The maths of the modes, and where each comes from, is in the file `images_blend`.
+"""
+
+from images import Image
+from images_blend import Blend as Blend
+from images_blend import laid_over, usual_composite
+from images_colors import encoded, linear
+
+
+def with_layer(
+    image: Image, layer: Image, mode: Blend = Blend.NORMAL, opacity: f64 = 1.0
+) -> Raises[Image, ValueError]:
+    """`image` with `layer` on top of it. `mode` says how their colours mix: `Blend.MULTIPLY`
+    darkens, `Blend.SCREEN` lightens, `Blend.NORMAL` covers. `opacity`, 0 to 1, is how much of the
+    layer shows, and each of its pixels also counts by its own alpha.
+
+    The result has the mode of `image`, so on a picture without alpha it is opaque. `NORMAL` adds
+    the layer where `image` is clear; every other mode only changes what is there, as in GIMP. The
+    two are mixed as light, which makes half a white layer on black brighter than the mean of their
+    sRGB numbers, 188 of 255 and not 128.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        photo = Image.open("moon.png")
+        paper = Image.open("paper.png")
+        with_layer(photo, paper, Blend.MULTIPLY).save("print.png")
+    ```
+
+    # Errors
+
+    `ValueError` when the sizes differ, or `opacity` is outside 0 to 1.
+    """
+    if image.width != layer.width or image.height != layer.height:
+        raise ValueError("images do not match")
+    if not (opacity >= 0.0 and opacity <= 1.0):
+        raise ValueError(f"opacity is 0 to 1, not {opacity}")
+    composite = usual_composite(mode)
+    below = image.convert("RGBA;F").to_array(f32)
+    above = layer.convert("RGBA;F").to_array(f32)
+    made = Array.zeros((below.shape[0], below.shape[1], 4), f32)
+    for row in prange(below.shape[0]):
+        for column in range(below.shape[1]):
+            mixed = laid_over(
+                _light(below, row, column), _light(above, row, column), mode, opacity, composite
+            )
+            made[row, column, 0] = f32(encoded(mixed[0]))
+            made[row, column, 1] = f32(encoded(mixed[1]))
+            made[row, column, 2] = f32(encoded(mixed[2]))
+            made[row, column, 3] = f32(mixed[3])
+    return Image.fromarray(made).convert(image.mode)
+
+
+def _light(pixels: Array[f32, 3], row: int, column: int) -> tuple[f64, f64, f64, f64]:
+    """The linear light of a pixel's red, green and blue, and its alpha."""
+    return (
+        linear(f64(pixels[row, column, 0])),
+        linear(f64(pixels[row, column, 1])),
+        linear(f64(pixels[row, column, 2])),
+        f64(pixels[row, column, 3]),
+    )

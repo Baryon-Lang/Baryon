@@ -18,6 +18,7 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `record.py` | The script that writes `modes.txt` |
 | `record_sizes.py` | The script that writes `sizes.txt` |
 | `record_shapes.py` | The script that writes `shapes.txt` and `colors.txt` |
+| `filters.byn` | The program that checks `images.filters` and `images.layers` as a program calls them; the maths behind them is checked in [`../gimp`](../gimp/README.md) |
 
 ## Regenerating
 
