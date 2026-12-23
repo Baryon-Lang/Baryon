@@ -19,6 +19,11 @@ fn results_are_within_the_marks_of_gimp() -> io::Result<()> {
         &[
             ("main.byn", include_str!("../fixtures/gimp/marks.byn")),
             ("tones.byn", include_str!("../fixtures/gimp/tones.byn")),
+            ("hues.byn", include_str!("../fixtures/gimp/hues.byn")),
+            (
+                "images_hues.byn",
+                include_str!("../../library/images_hues.byn"),
+            ),
             (
                 "images_tones.byn",
                 include_str!("../../library/images_tones.byn"),
@@ -83,6 +88,25 @@ curve 3: within 1e-05
 curve 4: within 1e-05
 curve 5: within 1e-05
 curve 6: within 1e-05
+hue: within 1e-05
+hue and lighter: within 1e-05
+hue and darker: within 1e-05
+reds with overlap: within 1e-05
+cyans: within 1e-05
+balance shadows: within 1e-05
+balance midtones: within 1e-05
+balance highlights: within 1e-05
+balance, preserving: within 1e-05
+colorize, lighter: within 1e-05
+colorize, darker: within 1e-05
+hue in LCh: within 0.01
+less chroma: within 0.01
+hue and chroma: within 0.01
+colder: within 0.5
+warmer: within 0.5
+colour to alpha 1: within 1e-05
+colour to alpha 2: within 1e-05
+colour to alpha 3: within 1e-05
 rgb8.png: RGB, equal
 rgba8.png: RGBA, equal
 grey8.png: L, equal

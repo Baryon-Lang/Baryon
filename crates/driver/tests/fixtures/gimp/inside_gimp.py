@@ -10,6 +10,7 @@ gi.require_version("Gegl", "0.4")
 gi.require_version("Gimp", "3.0")
 sys.path.insert(0, "/work")
 from gi.repository import Gegl, Gimp, Gio  # noqa: E402
+from hues import CLEAR, HUES  # noqa: E402
 from tones import CURVES, TONES  # noqa: E402
 
 COLORS = {
@@ -47,6 +48,8 @@ def adjusted(image, operation, settings, kind):
     copy = image.duplicate()
     copy.convert_precision(Gimp.Precision.FLOAT_NON_LINEAR)
     layer = copy.get_layers()[0]
+    if "A" in kind:
+        layer.add_alpha()
     change = Gimp.DrawableFilter.new(layer, operation, operation)
     config = change.get_config()
     for name, value in settings.items():
@@ -56,6 +59,13 @@ def adjusted(image, operation, settings, kind):
             value = getattr(Gimp.HistogramChannel, value)
         elif name == "mode":
             value = getattr(Gimp.DesaturateMode, value)
+        elif name == "range":
+            kinds = Gimp.HueRange if operation == "gimp:hue-saturation" else Gimp.TransferMode
+            value = getattr(kinds, value)
+        elif name == "color":
+            made = Gegl.Color.new("black")
+            made.set_rgba(*value, 1.0)
+            value = made
         config.set_property(name, value)
     change.update()
     layer.merge_filter(change)
@@ -79,8 +89,8 @@ def recorded():
     for name, kind in COLORS.items():
         kept(name + ".raw", samples(chart, kind))
 
-    tones = [adjusted(chart, *case) for case in TONES]
-    kept("tones.raw", b"".join(tones))
+    for name, cases in [("tones", TONES), ("hues", HUES), ("clear", CLEAR)]:
+        kept(name + ".raw", b"".join(adjusted(chart, *case) for case in cases))
     ramp = opened("ramp.png")
     bends = [adjusted(ramp, "gimp:curves", {"curve": curve(c)}, "R'G'B' float") for c in CURVES]
     kept("curves.raw", b"".join(bends))

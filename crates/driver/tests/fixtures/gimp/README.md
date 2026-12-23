@@ -17,10 +17,11 @@ reads its source, nor the plug-ins and scripts inside its packages.
 | `rgb8.png` to `indexed.png` | A small picture saved by GIMP in seven kinds of PNG file |
 | `rgb8.npy` to `indexed.npy` | What GIMP reads back from each, as red, green, blue and alpha |
 | `tones.npy` | The chart after each case of `tones.py`: GIMP's Colors menu |
+| `hues.npy`, `clear.npy` | The chart after each case of `hues.py`; the second has alpha |
 | `curves.npy` | 256 greys after each curve of `tones.py` |
-| `marks.byn`, `tones.byn` | The program that compares |
+| `marks.byn`, `tones.byn`, `hues.byn` | The program that compares |
 | `prepare_gimp.sh` | Unpacks GIMP 3.2.2 from Ubuntu's archive into a folder of its own |
-| `record.py`, `inside_gimp.py`, `tones.py` | The scripts that write the files above, the last two run by GIMP |
+| `record.py`, `inside_gimp.py`, `tones.py`, `hues.py` | The scripts that write the files above, all but the first run by GIMP |
 
 ## The marks
 
@@ -29,6 +30,9 @@ reads its source, nor the plug-ins and scripts inside its packages.
 | Linear light, HSV, HSL, CMYK | 1e-5 | 1.1e-6, the rounding of GIMP's `f32` |
 | Lab, LCh | 0.01 in CIEDE2000 | 0.0025 |
 | The Colors menu: 27 adjustments and 6 curves | 1e-5 | 4.2e-6 |
+| Hue-saturation, colour balance, colorize and colour to alpha | 1e-5 | 1.5e-6 |
+| Hue-chroma | 0.01 in CIEDE2000 | 0.0072 |
+| Colour temperature | 0.5 in CIEDE2000 | 0.24 |
 | The seven files | Equal | None |
 
 GIMP differs in these places, by choice of definition:
@@ -36,6 +40,9 @@ GIMP differs in these places, by choice of definition:
 - Its white D50 is 0.9642, 1, 0.8249, as ICC profiles round it. Ours is worked out from the
   chromaticity 0.3457, 0.3585, which gives 0.9643, 1, 0.8251. That is the whole difference in Lab.
 - It gives pure black all four inks. Ours gives it black ink alone.
+- It does not say how it finds the colour of a temperature. Ours follows Krystek's published fit,
+  within 0.4% of GIMP's in each channel, and a difference of 1 in CIEDE2000 is about the least an
+  eye can see.
 - It draws a curve from 256 places and moves each point to the nearest, by up to 0.002. Ours keeps
   the points where they are, so the cases here have theirs on those places.
 - Levels with both inputs equal, and an exposure whose black is as bright as its white, stretch

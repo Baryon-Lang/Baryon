@@ -17,10 +17,12 @@ from images_colors import (
     rgb_to_xyz,
     xyz_to_lab,
 )
+from hues import cleared, hue_changed, hue_names
 from tones import adjusted, bent, curves, names
 
 POINTWISE: Final = 1e-5  # the mark of an operation on one pixel, on a scale of 1
 COLORS: Final = 0.01  # that of a conversion to another colour space, in CIEDE2000
+GLOW: Final = 0.5  # that of colour temperature, whose method GIMP does not publish, in CIEDE2000
 
 
 def judged(name: str, worst: f64, mark: f64) -> None:
@@ -42,8 +44,12 @@ def light(chart: Array[f64, 3], row: int, column: int) -> tuple[f64, f64, f64]:
 
 def lab_of(chart: Array[f64, 3], row: int, column: int) -> tuple[f64, f64, f64]:
     """A pixel of the chart in Lab under D50, the white GIMP uses."""
-    red, green, blue = light(chart, row, column)
-    x, y, z = rgb_to_xyz(red, green, blue)
+    return lab_of_light(light(chart, row, column))
+
+
+def lab_of_light(color: tuple[f64, f64, f64]) -> tuple[f64, f64, f64]:
+    """The linear light `color` in Lab under D50."""
+    x, y, z = rgb_to_xyz(color[0], color[1], color[2])
     x, y, z = d65_to_d50(x, y, z)
     return xyz_to_lab(x, y, z, d50())
 
@@ -129,6 +135,43 @@ def tones() -> Raises[None, OSError | ValueError]:
         judged(f"curve {case + 1}", worst, POINTWISE)
 
 
+def hues() -> Raises[None, OSError | ValueError]:
+    """The adjustments of the Colors menu that turn, balance or replace colours. The ones that
+    convert to another colour space, or follow a glowing body, are judged by eye: in CIEDE2000."""
+    chart = Image.open("chart.png").to_array(u16).astype(f64) / 65535.0
+    given: Array[f32, 4] = Array.load("hues.npy")
+    assert given.shape[0] == len(hue_names()), "every case has a name"
+    for case, name in enumerate(hue_names()):
+        worst = 0.0
+        for row in range(chart.shape[0]):
+            for column in range(chart.shape[1]):
+                pixel = (chart[row, column, 0], chart[row, column, 1], chart[row, column, 2])
+                ours = hue_changed(case, pixel)
+                wanted = (
+                    f64(given[case, row, column, 0]),
+                    f64(given[case, row, column, 1]),
+                    f64(given[case, row, column, 2]),
+                )
+                if case >= 11:
+                    worst = max(worst, ciede2000(lab_of_light(ours), lab_of_light(wanted)))
+                    continue
+                worst = max(worst, abs(ours[0] - wanted[0]))
+                worst = max(worst, abs(ours[1] - wanted[1]))
+                worst = max(worst, abs(ours[2] - wanted[2]))
+        judged(name, worst, POINTWISE if case < 11 else COLORS if case < 14 else GLOW)
+    clear: Array[f32, 4] = Array.load("clear.npy")
+    for case in range(clear.shape[0]):
+        worst = 0.0
+        for row in range(chart.shape[0]):
+            for column in range(chart.shape[1]):
+                pixel = (chart[row, column, 0], chart[row, column, 1], chart[row, column, 2])
+                red, green, blue, alpha = cleared(case, pixel)
+                for channel, value in enumerate([red, green, blue, alpha]):
+                    if channel == 3 or alpha > 0.0:
+                        worst = max(worst, abs(value - f64(clear[case, row, column, channel])))
+        judged(f"colour to alpha {case + 1}", worst, POINTWISE)
+
+
 def files() -> Raises[None, OSError | ValueError]:
     """The PNG files GIMP wrote, against the samples it reads back from them."""
     for name in ["rgb8", "rgba8", "grey8", "indexed"]:
@@ -147,4 +190,5 @@ def main() -> Raises[None, OSError | ValueError]:
     """Runs every case."""
     colors()
     tones()
+    hues()
     files()

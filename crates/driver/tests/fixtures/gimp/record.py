@@ -67,7 +67,7 @@ def main():
     png(os.path.join(work, "color.png"), scene()[:, :, :3])
     png(os.path.join(work, "clear.png"), scene())
     png(os.path.join(work, "ramp.png"), ramp())
-    for script in ["inside_gimp.py", "tones.py"]:
+    for script in ["inside_gimp.py", "tones.py", "hues.py"]:
         shutil.copy(os.path.join(HERE, script), work)
     run = "exec(open('/work/inside_gimp.py').read())"
     environment = {
@@ -84,8 +84,9 @@ def main():
     for name in ["light", "lab", "lch", "hsv", "hsl", "cmyk"]:
         data = np.fromfile(os.path.join(work, name + ".raw"), "<f4")
         np.save(os.path.join(HERE, name + ".npy"), data.reshape(20, 20, CHANNELS.get(name, 3)))
-    tones = np.fromfile(os.path.join(work, "tones.raw"), "<f4").reshape(-1, 20, 20, 3)
-    np.save(os.path.join(HERE, "tones.npy"), tones)
+    for name, channels in [("tones", 3), ("hues", 3), ("clear", 4)]:
+        data = np.fromfile(os.path.join(work, name + ".raw"), "<f4")
+        np.save(os.path.join(HERE, name + ".npy"), data.reshape(-1, 20, 20, channels))
     curves = np.fromfile(os.path.join(work, "curves.raw"), "<f4").reshape(-1, 256, 3)
     np.save(os.path.join(HERE, "curves.npy"), curves[:, :, 0])
     for name in FILES:
