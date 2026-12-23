@@ -72,7 +72,7 @@ ValueError: unknown file extension: .webp
 ValueError: unknown file extension: 
 ValueError: compress_level is 0 to 9, not 10
 OSError: ErrorKind.FILE_NOT_FOUND No such file or directory missing/picture.png
-OSError: ErrorKind.INVALID_DATA cannot write mode RGB;F as PNG 
+OSError: ErrorKind.INVALID_DATA cannot write mode RGB;F as PNG: change it first, `image.convert(\"RGB;16\")` 
 ValueError: cannot write empty image
 OSError: ErrorKind.FILE_NOT_FOUND No such file or directory nowhere.png
 OSError: ErrorKind.INVALID_DATA cannot identify image file numbers.txt
@@ -140,9 +140,9 @@ it has 2 pages, counted from 0, and page -1 was asked for
 (30, 20) JPEG file: it is 30 by 20, more than the limit of 599 pixels
 (30, 20) TIFF file: it is 30 by 20, more than the limit of 599 pixels
 it has 1 page, counted from 0, and page 1 was asked for
-OSError cannot write mode RGBA as JPEG
-OSError cannot write mode I;16 as JPEG
-OSError cannot write mode L;F as PNG
+OSError cannot write mode RGBA as JPEG: change it first, `image.convert(\"RGB\")`
+OSError cannot write mode I;16 as JPEG: change it first, `image.convert(\"L\")`
+OSError cannot write mode L;F as PNG: change it first, `image.convert(\"I;16\")`
 ValueError ValueError(message='quality is 1 to 100, not 0')
 ValueError ValueError(message='unknown file extension: .webp')
 ValueError ValueError(message='cannot write empty image')

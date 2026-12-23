@@ -24,6 +24,13 @@ from tiff_samples import is_indexed, tiff_bytes, tiff_floats, tiff_indexes, tiff
 from tiff_write import page_of_bytes, page_of_floats, page_of_indexes, page_of_words, write_tiff
 
 
+def _wrong_mode(depth: int, channels: int, format: str, held: str) -> OSError:
+    """The error for a picture of `depth` bits and `channels` that `format` cannot hold, naming
+    `held`, the nearest mode it can."""
+    problem = f"cannot write mode {mode_name(depth, channels)} as {format}"
+    return _bad_file(f'{problem}: change it first, `image.convert("{held}")`')
+
+
 def _bad_file(problem: Owned[str]) -> OSError:
     """The error for a file that no reader takes, or that lacks what was asked for."""
     return OSError(ErrorKind.INVALID_DATA, i32(0), problem, "")
@@ -179,9 +186,9 @@ def file_of(
     is_tiff_name = extension.startswith(".t")
     is_jpeg_name = extension.startswith(".j")
     if is_jpeg_name and (depth != 8 or channels % 2 == 0):
-        raise _bad_file("cannot write mode " + mode_name(depth, channels) + " as JPEG")
+        raise _wrong_mode(depth, channels, "JPEG", mode_name(8, 1 if channels < 3 else 3))
     if depth == 32 and not is_tiff_name:
-        raise _bad_file("cannot write mode " + mode_name(depth, channels) + " as PNG")
+        raise _wrong_mode(depth, channels, "PNG", mode_name(16, channels))
     if height == 0 or width == 0:
         raise ValueError("cannot write empty image")
     if is_jpeg_name:
