@@ -57,8 +57,9 @@ pub(crate) struct Filter {
     /// its default filters. It matches the modules inside that one too, which Python's does not,
     /// so that `erfa` covers the internal files of `erfa`.
     pub(crate) whole_module: bool,
-    /// The line it matches, or 0 for every line.
-    pub(crate) line: u32,
+    /// The line it matches, or 0 for every line. Wider than a line, so that a number no line has
+    /// matches none, as in Python.
+    pub(crate) line: u64,
 }
 
 impl Filter {
@@ -95,7 +96,7 @@ impl Filter {
                 .is_some_and(|rest| !whole || rest.is_empty() || rest.starts_with('.'));
         category
             && module
-            && (self.line == 0 || self.line == warning.line)
+            && (self.line == 0 || self.line == u64::from(warning.line))
             && warning.message.to_lowercase().starts_with(&self.message)
     }
 
