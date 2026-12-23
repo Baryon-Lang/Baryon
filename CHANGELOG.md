@@ -366,10 +366,18 @@ Changes merged since 0.5.0. They become the notes of the next release.
   side by side, and loops that write `out[i, first + 1]`, convert several elements at once too
   (roadmap 2.19).
 - Faster work on large arrays and FITS headers, with the same results. On Linux an array of 4 MiB
-  or more asks for 2 MiB memory pages, as NumPy's do. On a 2048 by 2048 image `SqrtStretch` takes
-  28 ms instead of 45 ms, `centroid_com` 42 ms instead of 64 ms and `detect_sources` 53 ms instead
-  of 65 ms. Setting 1,000 keywords of a FITS header takes 0.22 s instead of 1.06 s (roadmap
+  or more asks for 2 MiB memory pages, as NumPy's do, unless a large power of two divides its size
+  ([Layout](docs/reference/arrays.md#layout), roadmap 2.27), and large arrays start at different
+  distances from a page's edge. Adding up the columns of a 4000 by 4000 array takes 38 ms instead
+  of 139. On a 2048 by 2048 image `SqrtStretch` takes 27 ms instead of 34 and `centroid_com` 36
+  instead of 47. Setting 1,000 keywords of a FITS header takes 0.22 s instead of 1.06 s (roadmap
   4.2.14.10).
+- Faster and more accurate: `fft` and `ifft` of a power of two work in blocks that fit the
+  processor's cache, 25 ms for 2²⁰ points where they took 59, and 8 microseconds for 1,024 where
+  they took 12. Every other length is 10 to 40% faster. The twiddle factors at the quarters of the
+  circle are exact and the rounding error of a result is about half of what it was, as small as
+  NumPy's for a power of two, so the last digits of a transform can differ from 0.5.0's
+  ([`fft`](docs/reference/linear-algebra.md#fft), roadmap 2.27).
 - `fits.writeto` and `fits.getdata` of plain images turn several numbers at a time: a 2048 by 2048
   image of `f64`s is written over an old file in 14 ms, where it took 93, and read in 21, where it
   took 35; one of `i16`s is written in 3 ms, where it took 19, and read as `f64`s in 13, where it

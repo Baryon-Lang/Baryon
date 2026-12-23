@@ -14,6 +14,7 @@ program sees them (decision 0062).
 from math import cos, pi, sin
 
 from fft_engine import largest_prime_factor, power_of_two_value, smallest_prime_factor
+from fft_powers import circle
 
 LINES: Final = 32  # lines taken together; 16 and 64 measured slower
 
@@ -107,9 +108,9 @@ def _planned(n: int, sign: f64) -> Plan:
     assert n > 0, "an FFT needs at least one point"
     none = Array.zeros(0, complex128)
     if n & (n - 1) == 0:
-        return Plan(n, sign, POWER_OF_TWO, 0, _circle(n, n // 2, sign), none, none.copy())
+        return Plan(n, sign, POWER_OF_TWO, 0, circle(n, n // 2, sign), none, none.copy())
     if largest_prime_factor(n) <= 23:
-        return Plan(n, sign, MIXED_RADIX, 0, _circle(n, n, sign), none, none.copy())
+        return Plan(n, sign, MIXED_RADIX, 0, circle(n, n, sign), none, none.copy())
     m = 1
     while m < 2 * n - 1:
         m *= 2
@@ -124,22 +125,12 @@ def _planned(n: int, sign: f64) -> Plan:
         if j > 0:
             real[m - j, 0] = chirp[j].real
             imag[m - j, 0] = -chirp[j].imag
-    forward = _circle(m, m // 2, -1.0)
+    forward = circle(m, m // 2, -1.0)
     _power_of_two(real, imag, forward, False)
     response = Array.zeros(m, complex128)
     for k in range(m):
         response[k] = complex(real[k, 0], imag[k, 0])
     return Plan(n, sign, BLUESTEIN, m, forward, chirp, response)
-
-
-def _circle(n: int, count: int, sign: f64) -> Array[complex128, 1]:
-    """The first `count` of the `n` points `exp(sign * 2πi k / n)`, each from `cos` and `sin`
-    and never by repeated multiplication, so errors do not grow."""
-    points = Array.zeros(count, complex128)
-    for k in range(count):
-        angle = 2.0 * pi * k / n
-        points[k] = complex(cos(angle), sign * sin(angle))
-    return points
 
 
 def _transformed(
@@ -314,7 +305,7 @@ def _power_of_two(
     conjugated: bool,
 ):
     """Transforms lines whose length n is a power of two, in place, as
-    `fft_engine._power_of_two` does: bit-reversal order, then log2(n) passes of butterflies, each
+    `fft_powers.transform_power_of_two` does: bit-reversal order, then log2(n) passes of butterflies, each
     twiddle factor read from the n / 2 in `twiddles`, or its conjugate when `conjugated`, which
     transforms the other way.
     """

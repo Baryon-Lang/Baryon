@@ -164,6 +164,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "fft_axes",
     "fft_engine",
     "fft_lines",
+    "fft_powers",
     "fields_texts",
     "figure",
     "fits",

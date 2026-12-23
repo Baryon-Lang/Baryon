@@ -410,13 +410,14 @@ prints
 5.0 32.0
 ```
 
-Any length works. A power of two uses the radix-2 algorithm, 0.08 s for 2²⁰ points on one core,
-about twice NumPy's time. A length whose prime factors are all 23 or less, such as 1000, 3072 or
-10⁶, uses a mixed-radix algorithm, one pass for each factor, at most about twice the time of a
-power of two near it. Any other length uses Bluestein's algorithm, three power-of-two transforms
-of at least twice the length, so it costs about six times as much. The twiddle factors
-come from `cos` and `sin` for each angle, never from repeated multiplication, so the error stays
-within a few units in the last place of the largest entry, as NumPy's does. Bluestein's
+Any length works. A power of two uses the radix-2 algorithm, 0.025 s for 2²⁰ points and 8
+microseconds for 1,024 on one core, where NumPy takes 0.021 s and 9 microseconds. A length whose prime factors are all 23 or less, such as 1000, 3072 or
+10⁶, uses a mixed-radix algorithm, one pass for each factor, at most about three times the time of
+a power of two near it. Any other length uses Bluestein's algorithm, three power-of-two transforms
+of at least twice the length, so it costs about eight times as much. The twiddle factors
+come from `cos` and `sin` for each angle in one eighth of the circle, never from repeated
+multiplication, and the rest are those mirrored, so the error stays within a few units in the last
+place of the largest entry, as NumPy's does. Bluestein's
 algorithm scales an input above 2⁵⁰⁰ by a power of two, so values up to the largest `f64` work.
 
 Differences from NumPy: `fft` and `ifft` take a `complex128` array, so real samples go through
@@ -516,4 +517,5 @@ internal files. A panic inside a transform names the file it is in.
 | `fft_axes` | `fftn` and `ifftn`, one overload for each rank from 1 to 4 |
 | `fft_engine` | The transform of one vector, radix-2, mixed-radix or Bluestein's by its length |
 | `fft_lines` | The transforms of a matrix's rows and columns, 32 lines at a time on every core, with the bits `fft_engine` gives each line |
+| `fft_powers` | The transform of a power of two, in blocks that fit the processor's cache, and the twiddle factors |
 

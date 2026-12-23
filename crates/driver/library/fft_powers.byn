@@ -1,0 +1,268 @@
+"""The transform of a power-of-two length under the `fft` module (decision 0040), in blocks that fit
+the cache (roadmap 2.27), and the points on the circle every transform multiplies by.
+`fft_engine.byn` and `fft_lines.byn` import them; no program sees this file (decision 0062).
+
+A transform of n points takes log2(n) passes over them. Made one after the other, each pass over a
+long array reads all of it from memory again, and its points and twiddle factors lie a large power
+of two apart, where they push each other out of the processor's cache. Here the passes over a part
+that fits the cache are finished before the next part is begun, two passes are made in one sweep,
+and each pass has its twiddle factors side by side. The operations on each point are those of the
+passes made one by one, so the bits of the result are too.
+
+Real and imaginary parts are held in two arrays, on which the processor works two numbers at a time.
+"""
+
+from math import cos, pi, sin
+
+SMALL: Final = 1024  # points whose passes are made one after the other, 16 KiB of a 32 KiB cache
+CORNER: Final = 32  # the side of the squares `bit_reversed` moves
+
+
+def transform_power_of_two(x: Array[complex128, 1], sign: f64) -> Array[complex128, 1]:
+    """The transform of `x`, whose length is a power of two, unscaled: `fft_engine.transform`
+    without its choice of method. Holds four more arrays of `len(x)` floats meanwhile.
+    """
+    n = len(x)
+    real, imag = bit_reversed(x)
+    turns_r, turns_i = twiddle_tables(n, sign)
+    make_passes(real, imag, turns_r, turns_i, 0, n)
+    result = Array.zeros(n, complex128)
+    for k in range(n):
+        result[k] = complex(real[k], imag[k])
+    return result
+
+
+def circle(n: int, count: int, sign: f64) -> Array[complex128, 1]:
+    """The first `count` of the `n` points `exp(sign * 2πi k / n)`, for a `count` up to `n`. One
+    eighth of the circle, or as much as `n` divides into, comes from `cos` and `sin`, never from
+    multiplying other points, so errors do not grow; the rest are those points mirrored, so
+    the quarter points are exactly 1, ±i and -1.
+    """
+    points = Array.zeros(count, complex128)
+    # The indices of the last point at or before an eighth, a quarter and half of the circle.
+    half = n // 2
+    quarter = half // 2 if n % 4 == 0 else half
+    eighth = quarter // 2 if n % 8 == 0 else quarter
+    for k in range(min(eighth + 1, count)):
+        angle = 2.0 * pi * k / n
+        points[k] = complex(cos(angle), sign * sin(angle))
+    for k in range(eighth + 1, min(quarter + 1, count)):
+        mirror = points[quarter - k]
+        points[k] = complex(sign * mirror.imag, sign * mirror.real)
+    for k in range(quarter + 1, min(half + 1, count)):
+        mirror = points[half - k]
+        points[k] = complex(-mirror.real, mirror.imag)
+    for k in range(half + 1, count):
+        points[k] = points[n - k].conjugate()
+    return points
+
+
+def twiddle_tables(n: int, sign: f64) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The real and imaginary parts of the twiddle factors of every pass over a power of two `n`
+    points: for the pass that joins halves of `half` points, `exp(sign * πi k / half)` at
+    `half + k`.
+    """
+    half = n // 2
+    points = circle(n, half, sign)
+    real = Array.zeros(max(n, 2))
+    imag = Array.zeros(max(n, 2))
+    for k in range(half):
+        real[half + k] = points[k].real
+        imag[half + k] = points[k].imag
+    # Every other factor of a pass is one of the pass before it.
+    for k in range(half - 1, 0, -1):
+        real[k] = real[2 * k]
+        imag[k] = imag[2 * k]
+    return real, imag
+
+
+def bit_reversed(x: Array[complex128, 1]) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The real and imaginary parts of `x`, whose length is a power of two, in bit-reversed order:
+    entry `j` goes to the index whose binary digits are those of `j` read backwards.
+
+    Neighbours land far apart, so a long array is moved in squares: the entries whose indices share
+    their middle digits, `CORNER` rows of `CORNER` neighbours, are turned in a small array and
+    written as rows of neighbours again.
+    """
+    n = len(x)
+    real = Array.zeros(n)
+    imag = Array.zeros(n)
+    if n < CORNER * CORNER:
+        target = 0
+        for j in range(n):
+            real[target] = x[j].real
+            imag[target] = x[j].imag
+            target = _next_reversed(target, n)
+        return real, imag
+    order = [0 for _ in range(CORNER)]
+    for j in range(1, CORNER):
+        order[j] = _next_reversed(order[j - 1], CORNER)
+    apart = n // CORNER
+    middles = apart // CORNER
+    square_r = Array.zeros((CORNER, CORNER))
+    square_i = Array.zeros((CORNER, CORNER))
+    turned = 0
+    for middle in range(middles):
+        for high in range(CORNER):
+            row = high * apart + middle * CORNER
+            column = order[high]
+            for low in range(CORNER):
+                square_r[low, column] = x[row + low].real
+                square_i[low, column] = x[row + low].imag
+        for low in range(CORNER):
+            row = order[low] * apart + turned * CORNER
+            for high in range(CORNER):
+                real[row + high] = square_r[low, high]
+                imag[row + high] = square_i[low, high]
+        turned = _next_reversed(turned, middles)
+    return real, imag
+
+
+def _next_reversed(index: int, n: int) -> int:
+    """The bit-reversed form of `j + 1` below the power of two `n`, given that of `j`: adding one
+    from the highest digit down. That of the last index is 0.
+    """
+    bit = n >> 1
+    while index & bit != 0:
+        index ^= bit
+        bit >>= 1
+    return index | bit
+
+
+def make_passes(
+    real: InOut[Array[f64, 1]], imag: InOut[Array[f64, 1]], turns_r: Array[f64, 1],
+    turns_i: Array[f64, 1], start: int, size: int,
+):
+    """Transforms the `size` points from `start` on, a power of two in bit-reversed order, with the
+    `twiddle_tables` of at least `size` points. Given `imag` as `real` and `real` as `imag`, it
+    transforms the other way.
+    """
+    if size > SMALL:
+        quarter = size // 4
+        for part in range(4):
+            make_passes(real, imag, turns_r, turns_i, start + part * quarter, quarter)
+        _two_passes(real, imag, turns_r, turns_i, start, quarter)
+        return
+    done = 1
+    if size >= 4:
+        _first_passes(real, imag, turns_r, turns_i, start, size)
+        done = 4
+    while 4 * done <= size:
+        for first in range(start, start + size, 4 * done):
+            _two_passes(real, imag, turns_r, turns_i, first, done)
+        done *= 4
+    if done < size:
+        _last_pass(real, imag, turns_r, turns_i, start, done)
+
+
+def _last_pass(
+    real: InOut[Array[f64, 1]], imag: InOut[Array[f64, 1]], turns_r: Array[f64, 1],
+    turns_i: Array[f64, 1], start: int, half: int,
+):
+    """The pass that joins two halves of `half` points from `start` on: each point of the second is
+    turned by its twiddle factor, then added to and taken from its fellow of the first.
+    """
+    second = start + half
+    assert start >= 0 and half >= 1 and second + half <= min(len(real), len(imag))
+    assert 2 * half <= min(len(turns_r), len(turns_i))
+    with unsafe:  # the two lines above keep every index in range
+        for k in range(half):
+            r = real.unchecked[second + k]
+            i = imag.unchecked[second + k]
+            w = turns_r.unchecked[half + k]
+            v = turns_i.unchecked[half + k]
+            shift_r = r * w - i * v
+            shift_i = r * v + i * w
+            r = real.unchecked[start + k]
+            i = imag.unchecked[start + k]
+            real.unchecked[second + k] = r - shift_r
+            imag.unchecked[second + k] = i - shift_i
+            real.unchecked[start + k] = r + shift_r
+            imag.unchecked[start + k] = i + shift_i
+
+
+def _first_passes(
+    real: InOut[Array[f64, 1]], imag: InOut[Array[f64, 1]], turns_r: Array[f64, 1],
+    turns_i: Array[f64, 1], start: int, size: int,
+):
+    """`_two_passes` for every four points of the `size` from `start` on."""
+    w1 = turns_r[1]
+    v1 = turns_i[1]
+    w2 = turns_r[2]
+    v2 = turns_i[2]
+    w3 = turns_r[3]
+    v3 = turns_i[3]
+    for a in range(start, start + size, 4):
+        b = a + 1
+        c = a + 2
+        d = a + 3
+        shift_r = real[b] * w1 - imag[b] * v1
+        shift_i = real[b] * v1 + imag[b] * w1
+        other_r = real[d] * w1 - imag[d] * v1
+        other_i = real[d] * v1 + imag[d] * w1
+        ar = real[a] + shift_r
+        ai = imag[a] + shift_i
+        br = real[a] - shift_r
+        bi = imag[a] - shift_i
+        cr = real[c] + other_r
+        ci = imag[c] + other_i
+        dr = real[c] - other_r
+        di = imag[c] - other_i
+        shift_r = cr * w2 - ci * v2
+        shift_i = cr * v2 + ci * w2
+        other_r = dr * w3 - di * v3
+        other_i = dr * v3 + di * w3
+        real[a] = ar + shift_r
+        imag[a] = ai + shift_i
+        real[b] = br + other_r
+        imag[b] = bi + other_i
+        real[c] = ar - shift_r
+        imag[c] = ai - shift_i
+        real[d] = br - other_r
+        imag[d] = bi - other_i
+
+
+def _two_passes(
+    real: InOut[Array[f64, 1]], imag: InOut[Array[f64, 1]], turns_r: Array[f64, 1],
+    turns_i: Array[f64, 1], a: int, quarter: int,
+):
+    """Two passes over the four quarters of `quarter` points each from `a` on: the first joins the
+    quarters in pairs, the second the two halves that gives.
+    """
+    assert a >= 0 and quarter >= 1 and a + 4 * quarter <= min(len(real), len(imag))
+    assert 4 * quarter <= min(len(turns_r), len(turns_i))
+    b = a + quarter
+    c = b + quarter
+    d = c + quarter
+    with unsafe:  # the first two lines keep every index in range
+        for k in range(quarter):
+            w1 = turns_r.unchecked[quarter + k]
+            v1 = turns_i.unchecked[quarter + k]
+            shift_r = real.unchecked[b + k] * w1 - imag.unchecked[b + k] * v1
+            shift_i = real.unchecked[b + k] * v1 + imag.unchecked[b + k] * w1
+            other_r = real.unchecked[d + k] * w1 - imag.unchecked[d + k] * v1
+            other_i = real.unchecked[d + k] * v1 + imag.unchecked[d + k] * w1
+            ar = real.unchecked[a + k] + shift_r
+            ai = imag.unchecked[a + k] + shift_i
+            br = real.unchecked[a + k] - shift_r
+            bi = imag.unchecked[a + k] - shift_i
+            cr = real.unchecked[c + k] + other_r
+            ci = imag.unchecked[c + k] + other_i
+            dr = real.unchecked[c + k] - other_r
+            di = imag.unchecked[c + k] - other_i
+            w2 = turns_r.unchecked[2 * quarter + k]
+            v2 = turns_i.unchecked[2 * quarter + k]
+            w3 = turns_r.unchecked[3 * quarter + k]
+            v3 = turns_i.unchecked[3 * quarter + k]
+            shift_r = cr * w2 - ci * v2
+            shift_i = cr * v2 + ci * w2
+            other_r = dr * w3 - di * v3
+            other_i = dr * v3 + di * w3
+            real.unchecked[a + k] = ar + shift_r
+            imag.unchecked[a + k] = ai + shift_i
+            real.unchecked[b + k] = br + other_r
+            imag.unchecked[b + k] = bi + other_i
+            real.unchecked[c + k] = ar - shift_r
+            imag.unchecked[c + k] = ai - shift_i
+            real.unchecked[d + k] = br - other_r
+            imag.unchecked[d + k] = bi - other_i
