@@ -4,7 +4,8 @@ Pillow's filters and to the same numbers. A program cannot import this file.
 Each pixel of the result is a weighted mean of the pixels its place covers. The weights follow a
 filter curve centred there, which is widened by the scale when the picture shrinks, so that every
 pixel counts (Turkowski, "Filters for Common Resampling Tasks", Graphics Gems, 1990). Rows are
-done first, then columns, and 8-bit and 16-bit samples are rounded in between.
+done first, then columns, unless the picture loses much more height than width; 8-bit and 16-bit
+samples are rounded in between, so the order shows in the result.
 """
 
 from math import ceil, cos, floor, pi, sin
@@ -107,15 +108,25 @@ def divided[T: Number](
 def _picked[T: Number](samples: Array[T, 3], height: int, width: int) -> Array[T, 3]:
     """`samples` at `height` by `width`, each pixel the one under its centre."""
     out: Array[T, 3] = Array.zeros((height, width, samples.shape[2]), T)
-    down = f64(samples.shape[0]) / f64(height)
-    across = f64(samples.shape[1]) / f64(width)
+    sources = _centres(samples.shape[0], height)
+    places = _centres(samples.shape[1], width)
     for row in prange(height):
-        source = min(int(f64(row) * down + down * 0.5), samples.shape[0] - 1)
         for column in range(width):
-            place = min(int(f64(column) * across + across * 0.5), samples.shape[1] - 1)
             for channel in range(samples.shape[2]):
-                out[row, column, channel] = samples[source, place, channel]
+                out[row, column, channel] = samples[sources[row], places[column], channel]
     return out
+
+
+def _centres(length: int, wanted: int) -> Array[int, 1]:
+    """The pixel of a line of `length` under the centre of each pixel of a line of `wanted`. The
+    step is added up, as Pillow does, which settles a centre between two pixels as it does."""
+    places = Array.zeros(wanted, int)
+    step = f64(length) / f64(wanted)
+    at = step * 0.5
+    for i in range(wanted):
+        places[i] = min(int(at), length - 1)
+        at += step
+    return places
 
 
 def _weighed[T: Number](
@@ -125,22 +136,35 @@ def _weighed[T: Number](
     """`samples` at `height` by `width` by `filter`, one that weighs. `whole` rounds the weights
     to steps of 2⁻²², as Pillow does for 8-bit samples. A side that keeps its length is not
     weighed, and one of the two must change."""
-    rows, columns, channels = samples.shape
+    rows, columns, _ = samples.shape
     if width == columns:
         return _down(samples, _weights(rows, height, filter, whole), load, store)
     across = _weights(columns, width, filter, whole)
-    wide: Array[T, 3] = Array.zeros((rows, width, channels), T)
+    if height == rows:
+        return _across(samples, across, load, store)
+    down = _weights(rows, height, filter, whole)
+    if rows - height > max(2 * (columns - width), 0):
+        # Pillow's rule, which leaves fewer pixels for the second pass.
+        return _across(_down(samples, down, load, store), across, load, store)
+    return _down(_across(samples, across, load, store), down, load, store)
+
+
+def _across[T: Number](
+    samples: Array[T, 3], weights: _Weights, load: Callable[[T], f64], store: Callable[[f64], T],
+) -> Array[T, 3]:
+    """`samples` with their rows weighed by `weights`."""
+    width = len(weights.firsts)
+    rows, _, channels = samples.shape
+    out: Array[T, 3] = Array.zeros((rows, width, channels), T)
     for row in prange(rows):
         for column in range(width):
-            first = across.firsts[column]
+            first = weights.firsts[column]
             for channel in range(channels):
                 total = 0.0
-                for i in range(across.counts[column]):
-                    total += load(samples[row, first + i, channel]) * across.values[column, i]
-                wide[row, column, channel] = store(total)
-    if height == rows:
-        return wide
-    return _down(wide, _weights(rows, height, filter, whole), load, store)
+                for i in range(weights.counts[column]):
+                    total += load(samples[row, first + i, channel]) * weights.values[column, i]
+                out[row, column, channel] = store(total)
+    return out
 
 
 def _down[T: Number](

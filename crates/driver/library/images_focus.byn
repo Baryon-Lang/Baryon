@@ -7,8 +7,8 @@ channels is the alpha, and colours are not multiplied by it: a pixel counts by i
 Sources: GIMP 3.2's manual, <https://docs.gimp.org/3.2/en/>, for what Variable, Focus and Tileable
 Blur do; Williams, "Pyramidal parametrics" (SIGGRAPH 1983), for mixing the two nearest of several
 blurs and for keeping the wide ones small; Perlin and Hoffert, "Hypertexture" (SIGGRAPH 1989), for
-the bend that puts a midpoint where it is wanted. GIMP's source was not read, and its blurs of these
-names give other results.
+the bend that puts a midpoint where it is wanted. GIMP's blurs of these names give
+other results.
 `crates/driver/tests/fixtures/gimp/sources.md` says what is our own.
 """
 
