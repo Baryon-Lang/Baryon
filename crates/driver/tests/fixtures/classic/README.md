@@ -15,6 +15,7 @@ The files [`../../build/classic.rs`](../../build/classic.rs) reads (roadmap 4.8.
 | `icons.txt`, `icons_damaged.txt`, `icons.byn`, `record_icons.py` | The same for ICO, CUR, XPM and XBM, with 35 pictures |
 | `hdr.txt`, `hdr_damaged.txt`, `hdr.byn`, `record_hdr.py` | The same for Radiance HDR, with 27 pictures |
 | `dds.txt`, `dds_damaged.txt`, `dds.byn`, `record_dds.py` | The same for DDS, with 73 pictures |
+| `gif.txt`, `gif_damaged.txt`, `gif.byn`, `record_gif.py` | The same for GIF, with 127 pictures, 96 of them in animations. The picture noted is what is seen in the turn of the file's last |
 | `bmp_printed.txt` and the other `_printed.txt` | What each program prints when all is well |
 | `checks.byn` | What the programs for each format share |
 
@@ -53,6 +54,10 @@ DDS's BC6H and BC7. Where Pillow reads the same layout, it sees the same picture
 - Pillow does not read XPM colours given by a name, by keys for several screens or by more than 6
   digits, and XBM with numbers of 16 bits, in decimal or in capitals.
 - Pillow does not read Radiance HDR.
+- **GIF, pictures that leave a part of the frame empty:** Pillow fills it with the background
+  colour, makes the frame larger for a picture that reaches past it, and shows another picture after
+  some that are wiped. Here the empty part is clear and the frame keeps its size, as in web
+  browsers: Chromium's `ImageDecoder` sees all 127 pictures as they are noted here.
 - **DDS, blocks of BC1 to BC5:** the script works the colours out by the formulas, in fractions, and
   rounds once. Pillow is up to 1 off. It does not divide colours that are stored multiplied by
   alpha.
@@ -77,4 +82,5 @@ python3 record_raster.py
 python3 record_icons.py
 python3 record_hdr.py
 python3 record_dds.py
+python3 record_gif.py
 ```

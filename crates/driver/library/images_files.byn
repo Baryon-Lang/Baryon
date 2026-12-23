@@ -8,6 +8,7 @@ A writer is chosen by the extension. Each format's own files know nothing of the
 
 from os import ErrorKind
 
+from gif_read import gif_parts, is_gif, read_gif
 from images_classic import classic_file, classic_format, classic_in
 from images_index import bits_for, check_indexes, looked_up
 from images_modes import mode_name
@@ -23,6 +24,13 @@ from tiff_samples import is_indexed, tiff_bytes, tiff_floats, tiff_indexes, tiff
 from tiff_write import page_of_bytes, page_of_floats, page_of_indexes, page_of_words, write_tiff
 
 
+def _wrong_mode(depth: int, channels: int, format: str, held: str) -> OSError:
+    """The error for a picture of `depth` bits and `channels` that `format` cannot hold, naming
+    `held`, the nearest mode it can."""
+    problem = f"cannot write mode {mode_name(depth, channels)} as {format}"
+    return _bad_file(f'{problem}: change it first, `image.convert("{held}")`')
+
+
 def _bad_file(problem: Owned[str]) -> OSError:
     """The error for a file that no reader takes, or that lacks what was asked for."""
     return OSError(ErrorKind.INVALID_DATA, i32(0), problem, "")
@@ -32,8 +40,8 @@ def samples_in(
     data: Array[u8, 1], upright: bool, max_pixels: int, page: int
 ) -> Raises[Samples, OSError]:
     """The picture in `data`, the bytes of a whole file of any format known here. With `upright` it
-    is turned as the file's orientation note says. `page` counts from 0, and only TIFF has more than
-    one.
+    is turned as the file's orientation note says. `page` counts from 0; only TIFF files and GIF
+    animations have more than one.
 
     # Errors
 
@@ -56,6 +64,11 @@ def samples_in(
     if is_jpeg(data):
         _check_page(page, 1)
         return _turned(of_bytes(read_jpeg(data, max_pixels)), _exif_turn(data) if upright else 1)
+    if is_gif(data):
+        file = gif_parts(data)
+        _check_page(page, len(file.parts))
+        shown = read_gif(data, file, page, max_pixels)
+        return of_indexes(shown.pixels, shown.palette)
     classic = classic_in(data, max_pixels)
     if classic is None:
         raise _bad_file("cannot identify image file")
@@ -173,9 +186,9 @@ def file_of(
     is_tiff_name = extension.startswith(".t")
     is_jpeg_name = extension.startswith(".j")
     if is_jpeg_name and (depth != 8 or channels % 2 == 0):
-        raise _bad_file("cannot write mode " + mode_name(depth, channels) + " as JPEG")
+        raise _wrong_mode(depth, channels, "JPEG", mode_name(8, 1 if channels < 3 else 3))
     if depth == 32 and not is_tiff_name:
-        raise _bad_file("cannot write mode " + mode_name(depth, channels) + " as PNG")
+        raise _wrong_mode(depth, channels, "PNG", mode_name(16, channels))
     if height == 0 or width == 0:
         raise ValueError("cannot write empty image")
     if is_jpeg_name:

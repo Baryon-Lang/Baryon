@@ -295,3 +295,27 @@ fn dds_files_hold_what_they_were_made_from() -> io::Result<()> {
         include_str!("../fixtures/classic/dds_printed.txt"),
     )
 }
+
+/// The same for GIF files, whose pictures are laid over each other in turn.
+///
+/// # Errors
+///
+/// Fails when the package cannot be written or the program cannot be run.
+#[test]
+fn gif_files_hold_what_they_were_made_from() -> io::Result<()> {
+    check(
+        "classic-gif",
+        &[
+            ("main.byn", include_str!("../fixtures/classic/gif.byn")),
+            ("gif_read.byn", include_str!("../../library/gif_read.byn")),
+        ],
+        &[
+            ("gif.txt", include_str!("../fixtures/classic/gif.txt")),
+            (
+                "gif_damaged.txt",
+                include_str!("../fixtures/classic/gif_damaged.txt"),
+            ),
+        ],
+        include_str!("../fixtures/classic/gif_printed.txt"),
+    )
+}
