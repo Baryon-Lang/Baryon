@@ -47,7 +47,8 @@ the opaque pointers the backend emits. `check`, `doc` and `lsp` do not need it.
   can find it, and links with the system linker otherwise.
 - **Which `clang` runs:** `clang` if it is 15 or newer, and otherwise the newest of `clang-30`
   down to `clang-15` that `baryon` finds, the names distributions give versions installed side
-  by side. So on Ubuntu 22.04, whose `clang` is 14, `sudo apt install clang-15` is enough.
+  by side. So on Ubuntu 22.04 and Debian 12, whose `clang` is 14, `sudo apt install clang-15` is
+  enough.
 - **With no new enough `clang`,** `build` says which version it found and how to install one.
 
 Only a build with [`--blas`](#matrix-products-through-blas) needs a BLAS library. macOS has one,
