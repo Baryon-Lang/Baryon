@@ -350,10 +350,15 @@ impl<'db> Builder<'db> {
         if !optional {
             return Some(cells);
         }
+        // The caller's scope forgets what it holds once the lists move into the table, and these
+        // texts do not move: they are dropped here.
+        self.enter();
         self.drop_later(cells);
         let bits = at.project(Projection::Field(VALIDITY));
         let given = vec![Place::from(cells), bits];
-        self.frame_call("ecsv_gaps", Vec::new(), given, list, node)
+        let gaps = self.frame_call("ecsv_gaps", Vec::new(), given, list, node);
+        self.leave(node);
+        gaps
     }
 
     /// What the library is told of each of `columns`, a frame's as the checker found them: six
