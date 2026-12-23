@@ -66,6 +66,9 @@ Changes merged since 0.4.2. They become the notes of the next release.
 - **[`astrobaryon.table`](docs/reference/astrobaryon-table.md)**: `Table.read` and `Table.write` read
   and write AstroPy's ECSV files, units included, and convert the file's unit to the field's.
   `columns={"color": "B-V"}` ties a field to a column of any name (roadmap 4.2.6.2 and 4.2.6.3).
+- **`Table.info(path)`** lists a file's columns with their types, units, missing values and
+  descriptions, and its notes. `info.struct("Star")` writes the struct and the `Table.read` call that
+  read the file, to paste into a program (roadmap 4.2.6.8).
 
 ### Arrays and loops on a GPU
 
