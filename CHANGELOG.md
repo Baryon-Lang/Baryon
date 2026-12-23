@@ -9,12 +9,14 @@ each may carry new features as well as fixes.
 
 Changes merged since 0.5.0. They become the notes of the next release.
 
-### Fixed
+### Added
 
-- Two functions of a class without `self` may share a name when only their first parameter differs,
-  `make(pixels: Array[u8, 3])` and `make(pixels: Array[u16, 3])`; they were refused as defined twice
-  ([Methods defined more than once](docs/reference/overloads.md#methods-and-__init__-defined-more-than-once),
-  [#2186](https://github.com/Baryon-Lang/Baryon/issues/2186), found by Claude, roadmap 1.9.2121).
+- **Images.** The [`images`](docs/reference/images.md) module opens, converts and saves PNG files
+  with Pillow's names, 16-bit colour included, and gives their pixels as arrays:
+  `Image.open("moon.png").to_array(f32)`. `resize`, `rotate`, `crop`, `paste`, `line`,
+  `rectangle` and `ellipse` give Pillow's pixels, and `Image.save_all` writes animated GIFs. A
+  program's own `images.byn` must be renamed. The module is a preview, whose names and forms may
+  still change (roadmap 4.6.3, 4.6.5).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

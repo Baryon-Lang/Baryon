@@ -1,0 +1,38 @@
+# What images hold in every mode
+
+The list [`../../build/images.rs`](../../build/images.rs) checks `images` against (roadmap 4.6.3.3,
+4.6.5.1, 4.6.5.2 and 4.6.5.4).
+
+| File | What it is |
+| --- | --- |
+| `modes.txt` | For each of the 155 PNG files of [`../png/images.txt`](../png/README.md), the mode it opens in and the CRC-32 of its samples in each of the 12 modes. Pillow 13.0.0 makes the changes among 8-bit modes; it has no 16-bit or float colour, so NumPy makes the others, from the rules [the reference](../../../../../docs/reference/images.md) states |
+| `modes.byn` | The program that opens each file, converts it to every mode, and saves it and opens it again in each one PNG can hold |
+| `numbers.byn` | The program that changes every 8-bit and 16-bit value to the other types and back, and tries each error |
+| `pieces.byn` | The program that saves and opens pictures larger than one piece of the compressor |
+| `sizes.txt` | What Pillow makes of 473 resizes, crops, pastes and turns of small pictures of noise: a CRC-32 for 8 bits, the samples for 16-bit and float |
+| `sizes.byn` | The program that does the same and compares |
+| `shapes.txt` | 617 lines, rectangles and ellipses, and the CRC-32 of a small picture on which Pillow drew each |
+| `colors.txt` | 158 colours written as text, and the samples Pillow gives each in 4 modes |
+| `shapes.byn` | The program that draws the shapes and colours and compares, and tries `offset` and the errors |
+| `animations.byn` | The program that writes animations and their samples, which [`../../build/images_gif.rs`](../../build/images_gif.rs) reads back |
+| `record.py` | The script that writes `modes.txt` |
+| `record_sizes.py` | The script that writes `sizes.txt` |
+| `record_shapes.py` | The script that writes `shapes.txt` and `colors.txt` |
+
+## Regenerating
+
+With Pillow 13.0.0, `pypng` 0.20220715.0, NumPy, SciPy and scikit-image installed,
+run this from this directory:
+
+```sh
+python3 record.py
+python3 record_sizes.py
+python3 record_shapes.py
+python3 clean.py
+python3 noise.py
+python3 select.py
+python3 scissors.py
+python3 matting.py
+python3 transfer.py
+python3 focus.py
+```
