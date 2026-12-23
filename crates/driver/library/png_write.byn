@@ -25,6 +25,7 @@ from png_read import (
 from png_rows import paeth
 
 PIECE: Final = 1048576  # the bytes compressed as one piece, large enough to lose almost nothing
+LARGEST: Final = 0x7FFFFFFF  # the bytes a chunk may hold (section 5.3)
 
 
 def packed8(samples: Array[u8, 3], depth: int) -> Array[u8, 1]:
@@ -71,21 +72,24 @@ def packed16(samples: Array[u16, 3]) -> Array[u8, 1]:
     return rows
 
 
-def write_png(image: PngImage, level: int = 6) -> Array[u8, 1]:
+def write_png(image: PngImage, level: int = 6, largest: int = LARGEST) -> Array[u8, 1]:
     """The bytes of a PNG file holding `image`, its data compressed at `zlib`'s `level`, 0 to 9.
 
     The palette and transparent colours are written when `image` has them. Of `image.extras`,
     those a decoder must meet before the palette come first, then the palette, then the rest,
-    each group in the order it has. Costs about five passes over the rows to choose their
-    filters, and one to compress them, which takes most of the time.
+    each group in the order it has. Compressed data of more than `largest` bytes goes into
+    several `IDAT` chunks, which a decoder joins; only a test asks for fewer than the format
+    allows. Costs about five passes over the rows to choose their filters, and one to compress
+    them, which takes most of the time.
 
     # Panics
 
     When `image` breaks a rule `read_png` checks: a width or height outside 1 to 2147483647,
     rows of another size, or a palette that is missing or of the wrong length. When `level` is
-    not from 0 to 9.
+    not from 0 to 9, or `largest` not from 1 to 2147483647.
     """
     assert level >= 0 and level <= 9, "a compression level is 0 to 9"
+    assert largest >= 1 and largest <= LARGEST, "a chunk holds 1 to 2147483647 bytes"
     bits = image.depth * channels_of(image.layout)
     row_size = (image.width * bits + 7) // 8
     assert image.width > 0 and image.width <= 0x7FFFFFFF, "a PNG file is 1 to 2147483647 wide"
@@ -103,7 +107,8 @@ def write_png(image: PngImage, level: int = 6) -> Array[u8, 1]:
         assert len(image.transparency) == 0, "an image with alpha names no transparent colour"
     plain = image.layout == INDEXED or image.depth < 8
     data = _compressed(_filtered(image, row_size, max(bits // 8, 1), plain), level, not plain)
-    size = 57 + len(data) + 24 + len(image.palette) + len(image.transparency)
+    parts = (len(data) + largest - 1) // largest
+    size = 45 + 12 * parts + len(data) + 24 + len(image.palette) + len(image.transparency)
     for extra in image.extras:
         size += 12 + len(extra.data)
     out: Array[u8, 1] = Array.zeros(size, u8)
@@ -126,7 +131,9 @@ def write_png(image: PngImage, level: int = 6) -> Array[u8, 1]:
     for extra in image.extras:
         if not _before_palette(extra.kind):
             at = _chunk(out, at, extra.kind, extra.data)
-    at = _chunk(out, at, IDAT, data)
+    for part in range(parts):
+        start = part * largest
+        at = _chunk(out, at, IDAT, data[start : min(start + largest, len(data))])
     at = _chunk(out, at, IEND, Array.zeros(0, u8))
     return out[0:at].copy()
 

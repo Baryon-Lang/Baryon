@@ -257,13 +257,13 @@ and enlarging the result back 0.28 and 0.37.
 - **16-bit colour is kept.** Pillow opens such a file as 8-bit without saying so, and has no mode
   for it.
 - **16 bits become 8 by scaling.** Pillow cuts 16-bit grey off at 255, so 1000 of 65535 becomes
-  white;  here it becomes 4.
+  white; here it becomes 4.
 - **Floats run from 0 to 1.** Pillow's float grey keeps the numbers it was given, commonly 0 to 255.
-- **Grey has a channel dimension.** `to_array` gives height by width by 1, where NumPy's  `asarray`
-  of a Pillow image gives height by width. The compiler must know how many dimensions an  array has,
+- **Grey has a channel dimension.** `to_array` gives height by width by 1, where NumPy's `asarray`
+  of a Pillow image gives height by width. The compiler must know how many dimensions an array has,
   and only the file says whether it is grey.
 - **Palette pictures give colours.** `asarray` of a Pillow image gives the palette's indexes.
-  Pillow's modes  `"P"` and `"1"` do not exist here yet.
+  Pillow's modes `"P"` and `"1"` do not exist here yet.
 - **There is no mode `"F"`**, since `"L;F"` runs from 0 to 1.
 
 Smaller ones: `Resampling` is imported from `images`, where Pillow has `Image.Resampling`; `resize`

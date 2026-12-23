@@ -1,9 +1,10 @@
 """Writes `sizes.txt`: what Pillow 13.0.0 makes of small pictures it resizes, crops and pastes.
 
 Each line is a case, as `sizes.byn` names it, and the CRC-32 of the samples; a 16-bit or float
-case has the samples themselves, since the last digit of a sine may move one of them a step. Pillow has no 16-bit or float colour, so its one-channel results are put
-together a channel at a time, with alpha multiplied in and out in NumPy as Pillow does for 8 bits.
-Run it from this directory with Pillow and NumPy installed.
+case has the samples themselves, since the last digit of a sine may move one of them a step.
+Pillow has no 16-bit or float colour, so its one-channel results are put together a channel at a
+time, with alpha multiplied in and out in NumPy as Pillow does for 8 bits. Run it from this
+directory with Pillow and NumPy installed.
 """
 
 import zlib
