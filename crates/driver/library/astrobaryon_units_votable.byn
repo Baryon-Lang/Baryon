@@ -17,11 +17,13 @@ from astrobaryon_units_text import unit_parts
 
 def votable_unit_read(text: str) -> str:
     """The unit a VOTable writes as `text`, as `unit_parts` reads it: without the quotes around a
-    unit the standard does not name, with `1.5x10+11m` as `1.5 10+11m`, and with nothing for `-` and
-    `---`, a plain number."""
+    unit the standard does not name, with `1.5x10+11m` as `1.5 10+11m`, with nothing for `-` and
+    `---`, a plain number, and with `dex` for `[-]`, the logarithm of one."""
     unit = text.strip()
     if unit == "-" or unit == "---":
         return ""
+    if unit == "[-]":
+        return "dex"
     return unit.replace("'", "").replace("\"", "").replace("x10", " 10")
 
 

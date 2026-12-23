@@ -27,6 +27,9 @@ DASHES: Final = 2
 NO_HEADER: Final = 3
 """AstroPy's `fixed_width_no_header`."""
 
+MACHINE: Final = 4
+"""A table of the CDS or the AAS, whose header `<std>/astrobaryon_table_cds.byn` reads."""
+
 HASH: Final = 35
 """`#`, which starts a comment in a fixed-width file."""
 SLASH: Final = 92
@@ -41,7 +44,7 @@ class TextTable(Struct):
     """A table of text whose header is read, and how far its rows are."""
 
     form: int
-    """Which of the formats it is, `IPAC` to `NO_HEADER`."""
+    """Which of the formats it is, `IPAC` to `MACHINE`."""
     columns: TableColumns
     """What the header says about the columns; a type is empty where it gives none."""
     starts: list[int]
@@ -68,10 +71,12 @@ def text_form(format: str) -> int:
         return BARS
     if format == "ascii.fixed_width_two_line":
         return DASHES
+    if format in ["ascii.cds", "cds", "ascii.mrt", "mrt"]:
+        return MACHINE
     return NO_HEADER if format == "ascii.fixed_width_no_header" else -1
 
 
-def _line(file: TextTable, start: int) -> Raises[tuple[str, int], ValueError]:
+def text_line(file: TextTable, start: int) -> Raises[tuple[str, int], ValueError]:
     """The line that starts at the byte `start`, without the spaces at its end, and where the next
     one starts."""
     end = start
@@ -80,7 +85,7 @@ def _line(file: TextTable, start: int) -> Raises[tuple[str, int], ValueError]:
     return (file.data[start:end].decode().rstrip(), end + 1)
 
 
-def _add_column(file: InOut[TextTable], name: str, start: int, end: int) -> None:
+def add_column(file: InOut[TextTable], name: str, start: int, end: int) -> None:
     """Adds the column `name`, which stands from the character `start` to before `end`, with no
     type or unit yet."""
     file.columns.names.append(name.copy())
@@ -159,7 +164,7 @@ def _ipac_header(path: str, file: InOut[TextTable]) -> Raises[None, ValueError]:
     comments: list[YamlNode] = []
     lines: list[list[str]] = []
     while file.at < len(file.data):
-        line, after = _line(file, file.at)
+        line, after = text_line(file, file.at)
         if line.startswith("\\"):
             _add_note(notes, comments, line)
         elif line.startswith("|"):
@@ -179,7 +184,7 @@ def _ipac_header(path: str, file: InOut[TextTable]) -> Raises[None, ValueError]:
     file.columns.notes.append(notes)
     start = 1
     for part in lines[0]:
-        _add_column(file, part.strip(" -"), start, start + len(part))
+        add_column(file, part.strip(" -"), start, start + len(part))
         start += len(part) + 1
     for index in range(1, len(lines)):
         if len(lines[index]) != len(lines[0]):
@@ -205,7 +210,7 @@ def _next_line(file: InOut[TextTable]) -> Raises[str, ValueError]:
     """The next line of a fixed-width file that is neither blank nor a comment; empty when none is
     left. `file.at` stays where it is."""
     while file.at < len(file.data):
-        line, after = _line(file, file.at)
+        line, after = text_line(file, file.at)
         if line != "" and not line.lstrip().startswith("#"):
             return line
         file.at = after
@@ -233,7 +238,7 @@ def _fixed_header(path: str, file: InOut[TextTable]) -> Raises[None, ValueError]
         message = f"{path}: the file is empty, and a table's first line says where its columns"
         raise ValueError(message + " are")
     if file.form == DASHES:
-        _, file.at = _line(file, file.at)
+        _, file.at = text_line(file, file.at)
         dashes = _next_line(file)
         mark = dashes.strip()[:1].copy() if dashes != "" else " "
         if _MARKS.find(mark) < 0 or dashes.replace(mark, "").strip() != "":
@@ -245,14 +250,14 @@ def _fixed_header(path: str, file: InOut[TextTable]) -> Raises[None, ValueError]
             end = start + len(pieces[index])
             # The line of names may be shorter than the dashes.
             name = line[min(start, len(line)) : min(end, len(line))].strip()
-            _add_column(file, name, start, end)
+            add_column(file, name, start, end)
     else:
         pieces, starts = _pieces(line, "|")
         for index in range(len(pieces)):
             name = pieces[index].strip() if file.form == BARS else f"col{index + 1}"
-            _add_column(file, name, starts[index], starts[index] + len(pieces[index]))
+            add_column(file, name, starts[index], starts[index] + len(pieces[index]))
     if file.form != NO_HEADER:
-        _, file.at = _line(file, file.at)
+        _, file.at = text_line(file, file.at)
 
 
 def text_header(
