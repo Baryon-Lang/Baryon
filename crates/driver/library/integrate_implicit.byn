@@ -1,0 +1,410 @@
+"""What SciPy's two implicit methods for stiff problems share in `solve_ivp` (roadmap 3.19.11):
+the record of a run, the Jacobian by finite differences, and the norms and factorizations of
+their Newton iterations. `integrate_radau` and `integrate_bdf` hold the methods.
+
+A stiff problem has parts that die out much faster than the solution changes. An explicit method
+such as RK45 must take steps as short as the fastest part, though that part is long gone. An
+implicit method solves for the state at the end of the step, by Newton's method with the
+Jacobian d`fun`/d`y`, and its step is limited only by the accuracy asked for.
+
+The Jacobian comes from finite differences or from `jac=`. A method's `advance` function runs
+until it needs a new one and says so, and the loop around it fills it in, so the method's code
+is written once for each way of getting one.
+
+The compiler reads this file for `integrate_radau` and `integrate_bdf`; a program cannot import
+it.
+"""
+
+from math import fabs, inf, isfinite, sqrt
+from integrate_events import active_events, can_end, event_values, record_events, start_events
+from integrate_ivp import checked_times, initial_step
+from integrate_solution import OdeResult, OdeSolution, ode_result, ode_solution, step_state
+from linalg_common import LinAlgError
+from linalg_complex import complex_lu_factor
+from linalg_factor import lu_factor
+
+# The rounding of an `f64`, SciPy's `EPS`, below which `rtol` is raised to 100 times it.
+_EPSILON: Final = 2.220446049250313e-16
+# SciPy's limits for `num_jac`, powers of `EPS`: a difference below `EPS**0.875` of the values
+# is noise and is taken again with a longer step; one below `EPS**0.75` lengthens the next
+# Jacobian's step, and one above `EPS**0.25` shortens it.
+_REJECT: Final = 2.0097183471152322e-14
+_SMALL: Final = 1.8189894035458565e-12
+_BIG: Final = 0.0001220703125
+# The shortest relative step of `num_jac`, `1e3 * EPS`, and its first, `EPS**0.5`.
+_MIN_STEP: Final = 2.220446049250313e-13
+_FIRST_STEP: Final = 1.4901161193847656e-08
+
+
+class Run[S](Struct):
+    """A run of an implicit method: what `solve_ivp` was asked for and what it has kept."""
+
+    # A state of the run's type and length, from which `as_state` makes others.
+    like: S
+    # The times to report, `t_eval` in the run's order, and the next one's position in it.
+    wanted: Array[f64, 1]
+    position: int
+    # The times and states reported so far.
+    ts: list[f64]
+    ys: list[S]
+    # With `dense_output`, the times between the steps, the state each step's interpolant starts
+    # from, its coefficients one after another, and the last step's length, for `sol`.
+    steps: list[f64]
+    starts: list[S]
+    polynomials: list[S]
+    last: f64
+    # Each event's value now, its limit, direction and count, and its times and states.
+    g: list[f64]
+    limits: list[int]
+    directions: list[f64]
+    counts: list[int]
+    t_events: list[list[f64]]
+    y_events: list[list[S]]
+    # The run's end, its longest step, its direction, 1 or -1, and its tolerances.
+    t_bound: f64
+    max_step: f64
+    direction: f64
+    rtol: f64
+    atol: f64
+    # How often `fun` was called, Jacobians were computed and matrices factored.
+    nfev: int
+    njev: int
+    nlu: int
+    # SciPy's `status`: 1 once a terminal event stopped the run, -1 once a step failed.
+    status: int
+    # The step's interpolant, `RADAU_INTERPOLANT` or `BDF_INTERPOLANT`, and its coefficients.
+    interpolant: int
+    terms: int
+    # Whether every step is reported, `sol` is wanted, and events are watched.
+    every_step: bool
+    dense_output: bool
+    watching: bool
+
+
+def begin_run[S: VectorSpace, E: VectorSpace, *Ts](
+    events: Callable[[f64, S, *Ts], E],
+    t_span: tuple[f64, f64],
+    y0: S,
+    t_eval: Array[f64, 1] | None,
+    dense_output: bool,
+    args: tuple[*Ts],
+    controls: tuple[f64, f64, f64],
+    watching: bool,
+    terminal: list[int] | None,
+    event_direction: list[f64] | None,
+    interpolant: tuple[int, int],
+) -> Run[S]:
+    """The run of `t_span` from `y0`, with `controls` as `(max_step, rtol, atol)` and
+    `interpolant` as the method's interpolant and its number of coefficients. Checks what
+    `solve_ivp` checks, with its panics, and calls `events` once when `watching`."""
+    t0, t_bound = t_span
+    max_step, rtol, atol = controls
+    assert max_step > 0.0, "`max_step` must be positive."
+    if not (watching and can_end(terminal) and isfinite(t0) and fabs(t_bound) == inf):
+        assert isfinite(t0) and isfinite(t_bound), "`t_span` must hold finite times."
+    assert atol >= 0.0, "`atol` must be positive."
+    g, limits, directions, counts, t_events, y_events = start_events(
+        watching, events, args, t0, y0, terminal, event_direction
+    )
+    # An empty `t_span` reports none of the times asked for, as in RK45's run.
+    wanted: Array[f64, 1] = Array.zeros(0)
+    if t_eval is not None:
+        checked = checked_times(t_eval, t0, t_bound)
+        if t_bound != t0:
+            wanted = checked
+    every_step = t_eval is None
+    ts: list[f64] = []
+    ys: list[S] = []
+    if every_step:
+        ts.append(t0)
+        ys.append(y0 * 1.0)
+    direction = -1.0 if t_bound < t0 else 1.0
+    kind, terms = interpolant
+    return Run(
+        y0 * 1.0, wanted, 0, ts, ys, [t0], [], [], 0.0, g, limits, directions, counts, t_events,
+        y_events, t_bound, max_step, direction, max(rtol, 100.0 * _EPSILON), atol, 0, 0, 0, 0,
+        kind, terms, every_step, dense_output, watching
+    )
+
+
+def first_size[S: VectorSpace, *Ts](
+    run: InOut[Run[S]],
+    fun: Callable[[f64, S, *Ts], S],
+    t0: f64,
+    y0: S,
+    f0: S,
+    args: tuple[*Ts],
+    first_step: f64 | None,
+    exponent: f64,
+) -> f64:
+    """The length of the run's first step: `first_step`, after SciPy's checks, or SciPy's choice
+    from the slope `f0`, with `exponent` as in `initial_step`, which calls `fun` once."""
+    if first_step is not None:
+        assert first_step > 0.0, "`first_step` must be positive."
+        assert first_step <= fabs(run.t_bound - t0), "`first_step` exceeds bounds."
+        return first_step
+    if len(y0) == 0 or run.t_bound == t0:
+        return 0.0
+    run.nfev += 1
+    bounds = (run.t_bound, run.max_step, run.direction)
+    return initial_step(fun, t0, y0, f0, args, bounds, (run.rtol, run.atol), exponent)
+
+
+def keep_step[S: VectorSpace, E: VectorSpace, *Ts](
+    run: InOut[Run[S]],
+    events: Callable[[f64, S, *Ts], E],
+    args: tuple[*Ts],
+    step: tuple[f64, f64],
+    base: S,
+    y: S,
+    coefficients: list[S],
+) -> bool:
+    """Keeps the step from `t_old` to `t`, given as `(t_old, t)`, that ended in the state `y`:
+    locates its events, and reports its times of `t_eval`, or its end. `coefficients` is the
+    step's interpolant, which starts from `base`. Returns whether the run is over: at the end of
+    `t_span`, or at a terminal event."""
+    t_old, t = step
+    h = t - t_old
+    active: list[int] = []
+    if run.watching:
+        g_new = event_values(events(t, y, *args))
+        active = active_events(run.g, g_new, run.directions)
+        run.g = g_new
+    # The run ends at a terminal event's time, at its state on the interpolant.
+    t_end = t
+    if len(active) > 0:
+        located = record_events(
+            events, args, (run.interpolant, t_old, h), base, coefficients, active, run.limits,
+            run.counts, run.t_events, run.y_events
+        )
+        if located is not None:
+            t_end = located
+            run.status = 1
+    while run.position < len(run.wanted):
+        time = run.wanted[run.position]
+        if run.direction * (time - t_end) > 0.0:
+            break
+        run.ts.append(time)
+        run.ys.append(step_state(run.interpolant, (t_old, h), base, coefficients, time))
+        run.position += 1
+    # With `dense_output`, SciPy keeps no step that ends where the last one did, as one that
+    # stops at an event at its start does.
+    repeated = len(run.ts) > 1 and run.ts[len(run.ts) - 1] == t_end
+    skip = run.every_step and run.dense_output and repeated and run.status == 1
+    if run.dense_output and not skip:
+        run.steps.append(t_end)
+        run.starts.append(base * 1.0)
+        run.last = h
+        for coefficient in coefficients:
+            run.polynomials.append(coefficient * 1.0)
+    if run.every_step and not skip:
+        run.ts.append(t_end)
+        if run.status == 1:
+            run.ys.append(step_state(run.interpolant, (t_old, h), base, coefficients, t_end))
+        else:
+            run.ys.append(y * 1.0)
+    return run.status == 1 or run.direction * (t - run.t_bound) >= 0.0
+
+
+def keep_nothing[S: VectorSpace, E: VectorSpace, *Ts](
+    run: InOut[Run[S]],
+    events: Callable[[f64, S, *Ts], E],
+    args: tuple[*Ts],
+    t: f64,
+    y: S,
+):
+    """Ends a run that has no step to take, from the time `t`: over an empty `t_span`, or of an
+    empty state. SciPy takes one step to the end of `t_span` in which nothing changes."""
+    constant: list[S] = []
+    for _ in range(run.terms):
+        constant.append(y * 0.0)
+    keep_step(run, events, args, (t, run.t_bound), y, y, constant)
+
+
+def end_run[S: VectorSpace](run: Run[S], n: int) -> OdeResult:
+    """The `OdeResult` of a finished run of a state of `n` elements."""
+    sol: OdeSolution | None = None
+    if run.dense_output:
+        sol = ode_solution(
+            run.steps, run.starts, run.polynomials, (n, run.terms), run.interpolant, run.last
+        )
+    result = ode_result(
+        run.ts, run.ys, n, (run.nfev, run.status), sol, run.watching, run.t_events, run.y_events
+    )
+    result.njev = run.njev
+    result.nlu = run.nlu
+    return result
+
+
+def as_array[S: VectorSpace](y: S) -> Array[f64, 1]:
+    """The elements of the state `y` in a new array, where the linear algebra is done."""
+    values: Array[f64, 1] = Array.zeros(len(y))
+    for i in range(len(y)):
+        values[i] = y[i]
+    return values
+
+
+def as_state[S: VectorSpace](like: S, values: Array[f64, 1]) -> S:
+    """The state of `like`'s type and length with the elements `values`."""
+    state = like * 1.0
+    for i in range(len(values)):
+        state[i] = values[i]
+    return state
+
+
+def same_state[S: VectorSpace](like: S, value: f64) -> S:
+    """The state of `like`'s type and length with every element `value`."""
+    state = like * 1.0
+    for i in range(len(like)):
+        state[i] = value
+    return state
+
+
+def finite(values: Array[f64, 1]) -> bool:
+    """Whether every element of `values` is finite."""
+    for value in values:
+        if not isfinite(value):
+            return False
+    return True
+
+
+def scaled_norm(values: Array[f64, 1], scale: Array[f64, 1]) -> f64:
+    """SciPy's root-mean-square norm of `values / scale`."""
+    total = 0.0
+    for i in range(len(values)):
+        ratio = values[i] / scale[i]
+        total += ratio * ratio
+    return sqrt(total) / sqrt(f64(len(values)))
+
+
+def newton_tolerance(rtol: f64) -> f64:
+    """How small, against the step's tolerance, the error left by Newton's method must be."""
+    return max(10.0 * _EPSILON / rtol, min(0.03, sqrt(rtol)))
+
+
+def growth(error_norm: f64, exponent: f64) -> f64:
+    """`error_norm ** exponent` for a negative `exponent`, infinity for an error of 0."""
+    if error_norm == 0.0:
+        return inf
+    return error_norm**exponent
+
+
+class Factors(Struct):
+    """The LU factors of a real matrix, or the news that it has none."""
+
+    lu: Array[f64, 2]
+    pivots: Array[int, 1]
+    # A singular matrix ends Newton's method, as the infinities SciPy goes on with do.
+    singular: bool
+
+
+class ComplexFactors(Struct):
+    """The LU factors of a complex matrix, as `Factors` holds a real one's."""
+
+    lu: Array[complex128, 2]
+    pivots: Array[int, 1]
+    singular: bool
+
+
+def factored(matrix: Array[f64, 2]) -> Factors:
+    """The LU factors of `matrix`, `n` by `n`: about 2n³/3 multiply-adds."""
+    try:
+        lu, pivots = lu_factor(matrix)
+        return Factors(lu, pivots, False)
+    except LinAlgError:
+        return Factors(Array.zeros((0, 0)), Array.zeros(0, int), True)
+
+
+def complex_factored(matrix: Array[complex128, 2]) -> ComplexFactors:
+    """The LU factors of the complex `matrix`: about 2n³/3 complex multiply-adds."""
+    try:
+        lu, pivots = complex_lu_factor(matrix)
+        return ComplexFactors(lu, pivots, False)
+    except LinAlgError:
+        return ComplexFactors(Array.zeros((0, 0), complex128), Array.zeros(0, int), True)
+
+
+def checked_jacobian(matrix: Array[f64, 2], n: int) -> Array[f64, 2]:
+    """A copy of the Jacobian `matrix` that `jac` gave, after checking its shape. Panics where
+    SciPy raises `ValueError`."""
+    square = matrix.shape[0] == n and matrix.shape[1] == n
+    assert square, "`jac` is expected to have shape (n, n), with n = len(y0)."
+    return matrix.copy()
+
+
+def _largest(column: Array[f64, 1]) -> int:
+    """The position of the largest of `column` in size, the first of equals."""
+    position = 0
+    for i in range(1, len(column)):
+        if fabs(column[i]) > fabs(column[position]):
+            position = i
+    return position
+
+
+def _column[S: VectorSpace, *Ts](
+    fun: Callable[[f64, S, *Ts], S],
+    t: f64,
+    y: S,
+    f: S,
+    args: tuple[*Ts],
+    j: int,
+    h: f64,
+) -> tuple[Array[f64, 1], f64, f64]:
+    """How `fun` changes when element `j` of `y` moves by `h`, the size of the largest change,
+    and the size of `fun` there, the larger of its values before and after."""
+    moved = y * 1.0
+    moved[j] = y[j] + h
+    f_new = fun(t, moved, *args)
+    change = as_array(f_new - f)
+    largest = _largest(change)
+    size = fabs(change[largest])
+    return (change, size, max(fabs(f[largest]), fabs(f_new[largest])))
+
+
+def numeric_jacobian[S: VectorSpace, *Ts](
+    fun: Callable[[f64, S, *Ts], S],
+    t: f64,
+    y: S,
+    f: S,
+    args: tuple[*Ts],
+    threshold: f64,
+    factor: InOut[Array[f64, 1]],
+) -> Array[f64, 2]:
+    """The Jacobian of `fun` at `(t, y)`, where its value is `f`, by forward differences:
+    SciPy's `num_jac`. Element `[i, j]` is d`fun[i]`/d`y[j]`.
+
+    Column `j` moves `y[j]` by `factor[j] * max(threshold, |y[j]|)`, in the direction the
+    solution goes. A change lost in rounding is measured again with a step ten times longer, and
+    `factor` is adjusted for the next Jacobian, starting from the empty array. Calls `fun` once
+    or twice a column; SciPy leaves these calls out of `nfev`, and so does `solve_ivp`."""
+    n = len(y)
+    if len(factor) == 0:
+        factor = Array.fill(n, _FIRST_STEP)
+    jacobian: Array[f64, 2] = Array.zeros((n, n))
+    for j in range(n):
+        scale = max(threshold, fabs(y[j]))
+        if f[j] < 0.0:
+            scale = -scale
+        h = (y[j] + factor[j] * scale) - y[j]
+        while h == 0.0 and scale != 0.0:
+            factor[j] *= 10.0
+            h = (y[j] + factor[j] * scale) - y[j]
+        change, size, around = _column(fun, t, y, f, args, j, h)
+        if size < _REJECT * around:
+            longer = 10.0 * factor[j]
+            h_longer = (y[j] + longer * scale) - y[j]
+            again, size_again, around_again = _column(fun, t, y, f, args, j, h_longer)
+            if size * around_again < size_again * around:
+                factor[j] = longer
+                h = h_longer
+                change = again
+                size = size_again
+                around = around_again
+        for i in range(n):
+            jacobian[i, j] = change[i] / h
+        if size < _SMALL * around:
+            factor[j] *= 10.0
+        if size > _BIG * around:
+            factor[j] *= 0.1
+        factor[j] = max(factor[j], _MIN_STEP)
+    return jacobian

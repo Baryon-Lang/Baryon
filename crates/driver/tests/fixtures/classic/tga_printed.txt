@@ -1,0 +1,28 @@
+58 pictures agree
+empty: TGA file: it ends inside the header
+cut-header: TGA file: it ends inside the header
+kind-0: TGA file: its header makes no sense
+kind-32: TGA file: its header makes no sense
+png: TGA file: its header makes no sense
+strange-palette: TGA file: its header makes no sense
+zero-width: TGA file: its width or height is 0
+zero-height: TGA file: its width or height is 0
+past-limit: TGA file: it is 2000 by 2000, more than the limit of 1000000 pixels
+bits-12: TGA file: 12 bits a pixel are not supported for pictures of kind 2
+greys-24: TGA file: 24 bits a pixel are not supported for pictures of kind 3
+palette-8: TGA file: palettes of 8 bits a colour are not supported
+no-palette: TGA file: its palette is missing
+interleaved: TGA file: interleaved rows are not supported
+cut-note: TGA file: it ends before its image data
+cut-palette: TGA file: it ends before its image data
+cut-pixels: TGA file: its image data is cut short
+few-packets: TGA file: its image data is cut short
+cut-packet: TGA file: its image data is cut short
+cut-between: TGA file: its image data is cut short
+long-packet: TGA file: its image data runs past the picture
+lost-colour: TGA file: a pixel names a colour that its palette lacks
+before-first: TGA file: a pixel names a colour that its palette lacks
+52 cut files and 18647 changed ones give a picture
+8 files written the same, 116 pictures read back
+52 pictures of long runs read back
+a TGA file is 1 to 65535 pixels wide and high, not 65536 by 1

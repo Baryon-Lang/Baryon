@@ -1,0 +1,260 @@
+"""Internal file of the image library (roadmap 4.6.3.2): writes a `PngImage` as a PNG file (W3C,
+third edition, 2025). A program cannot import this file.
+
+`packed8` and `packed16` pack an array of samples into rows as the file stores them, and
+`write_png` filters the rows, compresses them with `zlib` and lays out the chunks. Images are
+written without interlacing, which makes a file larger.
+"""
+
+from zlib import adler32, crc32
+from zlib_codes import Writer
+from zlib_deflate import deflate
+
+from png_read import (
+    GREY,
+    IDAT,
+    IEND,
+    IHDR,
+    INDEXED,
+    PLTE,
+    RGB,
+    TRNS,
+    PngImage,
+    channels_of,
+)
+from png_rows import paeth
+
+PIECE: Final = 1048576  # the bytes compressed as one piece, large enough to lose almost nothing
+LARGEST: Final = 0x7FFFFFFF  # the bytes a chunk may hold (section 5.3)
+
+
+def packed8(samples: Array[u8, 3], depth: int) -> Array[u8, 1]:
+    """The rows of `samples`, height by width by channel, at `depth` bits a sample, 1, 2, 4 or 8,
+    each row padded to a whole byte. Below 8 bits there must be one channel, as in the
+    specification.
+
+    # Panics
+
+    When `depth` is another number, when there are several channels below 8 bits, or when a
+    sample needs more than `depth` bits.
+    """
+    height, width, channels = samples.shape
+    if depth == 8:
+        rows: Array[u8, 1] = Array.zeros(height * width * channels, u8)
+        rows.reshape(height, width, channels)[:, :, :] = samples
+        return rows
+    assert depth == 1 or depth == 2 or depth == 4, "a sample has 1, 2, 4 or 8 bits"
+    assert channels == 1, "a PNG file has one channel below 8 bits a sample"
+    row_size = (width * depth + 7) // 8
+    packed: Array[u8, 1] = Array.zeros(row_size * height, u8)
+    for row in range(height):
+        for column in range(width):
+            sample = int(samples[row, column, 0])
+            assert sample < 1 << depth, "a sample does not fit the image's bits a sample"
+            byte = row * row_size + column * depth // 8
+            shifted = sample << (8 - depth - column * depth % 8)
+            packed[byte] = u8(int(packed[byte]) | shifted)
+    return packed
+
+
+def packed16(samples: Array[u16, 3]) -> Array[u8, 1]:
+    """The rows of `samples`, height by width by channel, at 16 bits a sample, high byte first."""
+    height, width, channels = samples.shape
+    rows: Array[u8, 1] = Array.zeros(2 * height * width * channels, u8)
+    at = 0
+    for row in range(height):
+        for column in range(width):
+            for channel in range(channels):
+                sample = int(samples[row, column, channel])
+                rows[at] = u8(sample >> 8)
+                rows[at + 1] = u8(sample & 255)
+                at += 2
+    return rows
+
+
+def write_png(image: PngImage, level: int = 6, largest: int = LARGEST) -> Array[u8, 1]:
+    """The bytes of a PNG file holding `image`, its data compressed at `zlib`'s `level`, 0 to 9.
+
+    The palette and transparent colours are written when `image` has them. Of `image.extras`,
+    those a decoder must meet before the palette come first, then the palette, then the rest,
+    each group in the order it has. Compressed data of more than `largest` bytes goes into
+    several `IDAT` chunks, which a decoder joins; only a test asks for fewer than the format
+    allows. Costs about five passes over the rows to choose their filters, and one to compress
+    them, which takes most of the time.
+
+    # Panics
+
+    When `image` breaks a rule `read_png` checks: a width or height outside 1 to 2147483647,
+    rows of another size, or a palette that is missing or of the wrong length. When `level` is
+    not from 0 to 9, or `largest` not from 1 to 2147483647.
+    """
+    assert level >= 0 and level <= 9, "a compression level is 0 to 9"
+    assert largest >= 1 and largest <= LARGEST, "a chunk holds 1 to 2147483647 bytes"
+    bits = image.depth * channels_of(image.layout)
+    row_size = (image.width * bits + 7) // 8
+    assert image.width > 0 and image.width <= 0x7FFFFFFF, "a PNG file is 1 to 2147483647 wide"
+    assert image.height > 0 and image.height <= 0x7FFFFFFF, "a PNG file is 1 to 2147483647 high"
+    assert len(image.rows) == row_size * image.height, "the rows do not match the image's size"
+    entries = len(image.palette) // 3
+    assert entries * 3 == len(image.palette) and entries <= 256, "a palette has 1 to 256 colours"
+    if image.layout == INDEXED:
+        assert entries > 0 and entries <= 1 << image.depth, "the palette does not fit the indices"
+        assert len(image.transparency) <= entries, "more alphas than palette colours"
+    elif image.layout == RGB or image.layout == GREY:
+        keys = len(image.transparency)
+        assert keys == 0 or keys == 2 * channels_of(image.layout), "one transparent colour"
+    else:
+        assert len(image.transparency) == 0, "an image with alpha names no transparent colour"
+    plain = image.layout == INDEXED or image.depth < 8
+    data = _compressed(_filtered(image, row_size, max(bits // 8, 1), plain), level, not plain)
+    parts = (len(data) + largest - 1) // largest
+    size = 45 + 12 * parts + len(data) + 24 + len(image.palette) + len(image.transparency)
+    for extra in image.extras:
+        size += 12 + len(extra.data)
+    out: Array[u8, 1] = Array.zeros(size, u8)
+    signature = [137, 80, 78, 71, 13, 10, 26, 10]
+    for i in range(8):
+        out[i] = u8(signature[i])
+    header: Array[u8, 1] = Array.zeros(13, u8)
+    _put32(header, 0, image.width)
+    _put32(header, 4, image.height)
+    header[8] = u8(image.depth)
+    header[9] = u8(image.layout)
+    at = _chunk(out, 8, IHDR, header)
+    for extra in image.extras:
+        if _before_palette(extra.kind):
+            at = _chunk(out, at, extra.kind, extra.data)
+    if entries > 0:
+        at = _chunk(out, at, PLTE, image.palette)
+    if len(image.transparency) > 0:
+        at = _chunk(out, at, TRNS, image.transparency)
+    for extra in image.extras:
+        if not _before_palette(extra.kind):
+            at = _chunk(out, at, extra.kind, extra.data)
+    for part in range(parts):
+        start = part * largest
+        at = _chunk(out, at, IDAT, data[start : min(start + largest, len(data))])
+    at = _chunk(out, at, IEND, Array.zeros(0, u8))
+    return out[0:at].copy()
+
+
+def _before_palette(kind: int) -> bool:
+    """Whether the specification puts a chunk of `kind` before the palette: `cHRM`, `cICP`,
+    `gAMA`, `iCCP`, `mDCV`, `cLLI`, `sBIT` and `sRGB`, which say what the colours mean."""
+    for early in [
+        0x6348524D,
+        0x63494350,
+        0x67414D41,
+        0x69434350,
+        0x6D444356,
+        0x634C4C49,
+        0x73424954,
+        0x73524742,
+    ]:
+        if kind == early:
+            return True
+    return False
+
+
+def _put32(out: InOut[Array[u8, 1]], at: int, value: int) -> None:
+    """Writes `value` at byte `at` of `out` as four bytes, highest first."""
+    for i in range(4):
+        out[at + i] = u8((value >> (24 - 8 * i)) & 255)
+
+
+def _chunk(out: InOut[Array[u8, 1]], at: int, kind: int, data: Array[u8, 1]) -> int:
+    """Writes a chunk at byte `at` of `out`: its length, `kind`, `data`, and the CRC-32 of the
+    last two. Gives the byte after it."""
+    end = at + 8 + len(data)
+    _put32(out, at, len(data))
+    _put32(out, at + 4, kind)
+    out[at + 8 : end] = data
+    _put32(out, end, crc32(out[at + 4 : end]))
+    return end + 4
+
+
+def _compressed(raw: Array[u8, 1], level: int, filtered: bool) -> Array[u8, 1]:
+    """`raw` as a zlib stream (RFC 1950) with a window of 32 KiB, compressed at `level` with
+    `deflate`'s `filtered`, which `zlib.compress` does not offer. On a photograph's filtered
+    rows it takes a tenth off the size, and libpng compresses them the same way.
+
+    Pieces of `PIECE` bytes are compressed on every core at once, each with the 32 KiB before it
+    to match against, so cutting costs a few dozen bytes a piece. The pieces do not
+    depend on how many cores there are, and neither does the file."""
+    count = max((len(raw) + PIECE - 1) // PIECE, 1)
+    # A piece that does not shrink is stored, at five bytes more for each block.
+    room = min(len(raw), PIECE) + PIECE // 1024 + 64
+    packed: Array[u8, 2] = Array.zeros((count, room), u8)
+    sizes = Array.zeros(count, int)
+    for i in prange(count):
+        start = i * PIECE
+        before = min(start, 32768)
+        piece = raw[start - before : min(start + PIECE, len(raw))].copy()
+        writer = Writer(Array.zeros(room, u8), 0, 0, 0)
+        deflate(piece, level, 15, writer, filtered, start=before, last=i == count - 1)
+        packed[i, : writer.length] = writer.data[: writer.length]
+        sizes[i] = writer.length
+    out: Array[u8, 1] = Array.zeros(int(sizes.sum()) + 6, u8)
+    flags = 0 if level < 2 else (1 if level < 6 else (2 if level == 6 else 3))
+    header = 0x7800 | (flags << 6)
+    header += 31 - header % 31
+    out[0] = u8(header >> 8)
+    out[1] = u8(header & 255)
+    at = 2
+    for i in range(count):
+        out[at : at + sizes[i]] = packed[i, : sizes[i]]
+        at += sizes[i]
+    _put32(out, at, adler32(raw))
+    return out
+
+
+def _filtered(image: PngImage, row_size: int, step: int, plain: bool) -> Array[u8, 1]:
+    """The rows of `image`, each after the byte that names its filter: 0, no filter, for every
+    row when `plain`, as suits an indexed image and one of fewer than 8 bits a sample. Else a
+    row takes the filter that leaves the smallest sum of differences, each byte read as -128 to
+    127, the choice the specification recommends (section 12.7)."""
+    out: Array[u8, 2] = Array.zeros((image.height, row_size + 1), u8)
+    for row in prange(image.height):
+        at = row * row_size
+        out[row, 1:] = image.rows[at : at + row_size]
+        if plain:
+            continue
+        trial: Array[u8, 1] = Array.zeros(row_size, u8)
+        best = _filter_row(image.rows, at, row_size, step, 0, trial)
+        for kind in range(1, 5):
+            if row == 0 and kind != 1 and kind != 3:
+                continue  # with nothing above, Up is no filter and Paeth is Sub
+            total = _filter_row(image.rows, at, row_size, step, kind, trial)
+            if total < best:
+                best = total
+                out[row, 0] = u8(kind)
+                out[row, 1:] = trial
+    return out.reshape((row_size + 1) * image.height).copy()
+
+
+def _filter_row(
+    rows: Array[u8, 1], at: int, size: int, step: int, kind: int, out: InOut[Array[u8, 1]]
+) -> int:
+    """Writes the row of `size` bytes at `at` in `rows` to `out` through the filter `kind`, and
+    gives the sum of its bytes' sizes, each read as -128 to 127. `step` is the bytes a pixel
+    takes. Bytes left of the row and above the first row count as 0."""
+    first = at < size
+    total = 0
+    for i in range(size):
+        guess = 0
+        if kind == 1:
+            guess = int(rows[at + i - step]) if i >= step else 0
+        elif kind == 2:
+            guess = int(rows[at + i - size])
+        elif kind >= 3:
+            left = int(rows[at + i - step]) if i >= step else 0
+            above = 0 if first else int(rows[at + i - size])
+            if kind == 3:
+                guess = (left + above) // 2
+            else:
+                corner = int(rows[at + i - size - step]) if i >= step else 0
+                guess = paeth(left, above, corner)
+        value = (int(rows[at + i]) - guess) & 255
+        out[i] = u8(value)
+        total += value if value < 128 else 256 - value
+    return total

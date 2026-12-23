@@ -23,7 +23,10 @@ from photutils_anyaperture import AnyPixelAperture as AnyPixelAperture
 from photutils_anyaperture import AnySkyAperture as AnySkyAperture
 from photutils_anyaperture import placed, sky_placed
 from photutils_aperstats import ApertureStats as ApertureStats
+from photutils_apflags import decode_aperture_flags as decode_aperture_flags
 from photutils_apstable import ApertureStatsRow as ApertureStatsRow
+from photutils_ellipticals import EllipticalAnnulus as EllipticalAnnulus
+from photutils_ellipticals import EllipticalAperture as EllipticalAperture
 from photutils_polyaperture import PolygonAperture as PolygonAperture
 from photutils_boxes import RectangularAnnulus as RectangularAnnulus
 from photutils_boxes import RectangularAperture as RectangularAperture
@@ -34,11 +37,8 @@ from photutils_placing import PixelAperture as PixelAperture
 from photutils_placing import Placed
 from photutils_placing import SkyAperture as SkyAperture
 from photutils_results import AperturePhotometry as AperturePhotometry
-from photutils_results import decode_aperture_flags as decode_aperture_flags
 from photutils_shapes import CircularAnnulus as CircularAnnulus
 from photutils_shapes import CircularAperture as CircularAperture
-from photutils_shapes import EllipticalAnnulus as EllipticalAnnulus
-from photutils_shapes import EllipticalAperture as EllipticalAperture
 from photutils_skyapertures import SkyCircularAnnulus as SkyCircularAnnulus
 from photutils_skyapertures import SkyCircularAperture as SkyCircularAperture
 from photutils_skyapertures import SkyEllipticalAnnulus as SkyEllipticalAnnulus

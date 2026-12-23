@@ -1,0 +1,67 @@
+"""Internal file of the image library (roadmap 4.8.19.1): writes a BMP file, from Microsoft's
+description of bitmap files. A program cannot import this file.
+"""
+
+
+def write_bmp(samples: Array[u8, 3]) -> Raises[Array[u8, 1], ValueError]:
+    """The bytes of an uncompressed BMP file with the picture `samples`, rows by columns by
+    channels: 1 for greys, 2 for greys with alpha, 3 for red, green and blue, 4 with alpha.
+    `read_bmp` gives the same samples back, but greys with alpha become colours with alpha, as BMP
+    has no such layout.
+
+    Greys and colours get the header that every program reads. Alpha needs that of Windows 95, the
+    first that can say which bits it takes; an older program shows such a picture without it.
+
+    # Errors
+
+    `ValueError` for a picture without pixels, wider or higher than 2147483647 pixels, or whose file
+    would pass the 4 GiB that the format can name.
+    """
+    height, width, channels = samples.shape
+    if height == 0 or width == 0:
+        raise ValueError("a BMP file needs at least one pixel")
+    has_alpha = channels == 2 or channels == 4
+    step = 4 if has_alpha else channels
+    header = 108 if has_alpha else 40
+    colours = 256 if channels == 1 else 0
+    start = 14 + header + 4 * colours
+    size = (width * step + 3) // 4 * 4
+    if width > 2147483647 or height > 2147483647 or height > (4294967295 - start) // size:
+        raise ValueError(f"a picture of {width} by {height} is too large for a BMP file")
+    out: Array[u8, 1] = Array.zeros(start + size * height, u8)
+    out[0] = u8(66)
+    out[1] = u8(77)
+    _put(out, 2, len(out), 4)
+    _put(out, 10, start, 4)
+    _put(out, 14, header, 4)
+    _put(out, 18, width, 4)
+    _put(out, 22, height, 4)
+    _put(out, 26, 1, 2)
+    _put(out, 28, 8 * step, 2)
+    _put(out, 34, size * height, 4)
+    _put(out, 46, colours, 4)
+    if has_alpha:
+        _put(out, 30, 3, 4)  # the masks below say where each channel is
+        for channel, mask in enumerate([255 << 16, 255 << 8, 255, 255 << 24]):
+            _put(out, 54 + 4 * channel, mask, 4)
+        _put(out, 70, 0x73524742, 4)  # the colours are sRGB
+    for index in range(colours):
+        for channel in range(3):
+            out[start - 1024 + 4 * index + channel] = u8(index)
+    rows: Array[u8, 2] = Array.zeros((height, size), u8)
+    for line in prange(height):
+        row = height - 1 - line  # the lowest row comes first
+        for column in range(width):
+            for channel in range(min(step, 3)):
+                source = 2 - channel if channels >= 3 else 0
+                rows[line, column * step + channel] = samples[row, column, source]
+            if has_alpha:
+                rows[line, column * step + 3] = samples[row, column, channels - 1]
+    out[start:] = rows.reshape(size * height)
+    return out
+
+
+def _put(out: InOut[Array[u8, 1]], at: int, value: int, size: int) -> None:
+    """Writes `value` into the `size` bytes of `out` from `at`, the lowest first."""
+    for i in range(size):
+        out[at + i] = u8((value >> (8 * i)) & 255)

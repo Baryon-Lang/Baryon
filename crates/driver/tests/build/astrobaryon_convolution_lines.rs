@@ -6,7 +6,7 @@ use super::library_warnings::prints_and_warns;
 
 /// A line as long as a piece, one longer, of three pieces and far shorter than its kernel, and an
 /// image, convolved with kernels of one weight, of a few and of more than a piece, for each
-/// boundary, with and without NaN: every value equals the sum of its products in the kernel's
+/// boundary, without NaN, with a few and, in the image, with many: every value equals the sum of its products in the kernel's
 /// order. In the program, `total` is the kernel's sum, or NaN when the data holds a NaN.
 #[test]
 fn convolutions_are_the_plain_sums_to_the_bit() {
@@ -78,11 +78,15 @@ def main() -> Raises[None, ValueError | KernelSizeError | IndexError]:
                         wrong += 1
     image = drawn(draws, 37, 41)
     kernel = drawn(draws, 5, 7)
-    for holes in [False, True]:
-        if holes:
+    for missing in [0, 1, 2]:
+        if missing == 1:
             image[0, 3] = nan
             image[20, 20] = nan
-        total = nan if holes else kernel.sum()
+        if missing == 2:
+            for i in range(37):
+                image[i, 11] = nan
+                image[i, (i * 5) % 41] = nan
+        total = nan if missing > 0 else kernel.sum()
         for boundary in ["fill", "extend", "wrap"]:
             picture = convolve(image, kernel, boundary=boundary)
             for i in range(37):
@@ -103,5 +107,5 @@ def main() -> Raises[None, ValueError | KernelSizeError | IndexError]:
     let warning = "AstropyUserWarning: nan_treatment='interpolate', however, NaN values detected \
                    post convolution. A contiguous region of NaN values, larger than the kernel \
                    size, are present in the input array. Increase the kernel size to avoid this.\n";
-    prints_and_warns("convolution-plain-sums", program, "169384 0\n", warning).unwrap();
+    prints_and_warns("convolution-plain-sums", program, "175452 0\n", warning).unwrap();
 }

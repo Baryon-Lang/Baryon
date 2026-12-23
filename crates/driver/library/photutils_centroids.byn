@@ -35,20 +35,26 @@ class CentroidQuadratic(Struct):
 
     centroid = CentroidQuadratic(fit_boxsize=7)
     xy = centroid(image)
+    wide = CentroidQuadratic(fit_boxsize=(5, 9))(image)  # 5 rows, 9 columns
     ```
     """
 
-    fit_boxsize: int  # the side of the box fitted, odd
+    fit_boxsize: tuple[int, int]  # the rows and columns of the box fitted, odd
 
     def __init__(self, fit_boxsize: int = 5):
         """A quadratic centroid of a `fit_boxsize` by `fit_boxsize` box, 5 unless given."""
+        self.fit_boxsize = (fit_boxsize, fit_boxsize)
+
+    def __init__(self, fit_boxsize: tuple[int, int]):
+        """A quadratic centroid of a box of `fit_boxsize` rows and columns."""
         self.fit_boxsize = fit_boxsize
 
     def __call__(
         self, data: Array[f64, 2], mask: Array[bool, 2] | None = None,
     ) -> Raises[Array[f64, 1], ValueError]:
-        """`centroid_quadratic(data, mask, fit_boxsize=self.fit_boxsize)`."""
-        return centroid_quadratic(data, mask, fit_boxsize=self.fit_boxsize)
+        """The centroid of `data` as `centroid_quadratic` finds it, in this box. Raises its
+        `ValueError`s."""
+        return _quadratic(data, mask, self.fit_boxsize)
 
 
 def filled(
@@ -116,35 +122,34 @@ def centroid_com(
     values = filled(data, mask, 0.0)
     rows = values.shape[0]
     columns = values.shape[1]
-    flat: Array[f64, 1] = Array.zeros(rows * columns)
-    by_column: Array[f64, 1] = Array.zeros(rows * columns)
-    by_row: Array[f64, 1] = Array.zeros(rows * columns)
-    for i in range(rows):
-        for j in range(columns):
-            k = i * columns + j
-            flat[k] = values[i, j]
-            by_column[k] = f64(j) * values[i, j]
-            by_row[k] = f64(i) * values[i, j]
-    total = flat.sum()
+    total = values.sum()
     if abs(total) < 1.0e-30:
         return Array([nan, nan])
-    return Array([by_column.sum() / total, by_row.sum() / total])
+    weighted: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            weighted[i, j] = f64(j) * values[i, j]
+    x = weighted.sum() / total
+    for i in range(rows):
+        for j in range(columns):
+            weighted[i, j] = f64(i) * values[i, j]
+    return Array([x, weighted.sum() / total])
 
 
 def box_sides(
-    name: str, side: int, rows: int, columns: int,
+    name: str, sides: tuple[int, int], rows: int, columns: int,
 ) -> Raises[tuple[int, int], ValueError]:
-    """`side` for both axes, checked and cut to the image as Photutils' `as_pair` does with
+    """The rows and columns `sides`, checked and cut to the image as Photutils' `as_pair` does with
     `check_odd`: odd, above 0, and no larger than the image along each axis, an even image side
     giving the odd side below it, with Photutils' warning of the side taken. Raises Photutils'
     `ValueError` for an even side or one not above 0."""
-    if side % 2 != 1:
+    if sides[0] % 2 != 1 or sides[1] % 2 != 1:
         raise ValueError(f"{name} must have an odd value for both axes")
-    if side <= 0:
+    if sides[0] <= 0 or sides[1] <= 0:
         raise ValueError(f"{name} must be > 0")
-    box_rows = min(side, rows)
-    box_columns = min(side, columns)
-    if side > rows or side > columns:
+    box_rows = min(sides[0], rows)
+    box_columns = min(sides[1], columns)
+    if sides[0] > rows or sides[1] > columns:
         cut = box_rows % 2 == 0 or box_columns % 2 == 0
         if box_rows % 2 == 0:
             box_rows -= 1
@@ -235,8 +240,15 @@ def centroid_quadratic(
 
     Raises Photutils' `ValueError` for a mask of another shape, an image with every value
     masked or nonfinite, and a `fit_boxsize` that is even, not above 0 or gives fewer than 6
-    values.
+    values. For a box of other rows than columns use `CentroidQuadratic`.
     """
+    return _quadratic(data, mask, (fit_boxsize, fit_boxsize))
+
+
+def _quadratic(
+    data: Array[f64, 2], mask: Array[bool, 2] | None, fit_boxsize: tuple[int, int],
+) -> Raises[Array[f64, 1], ValueError]:
+    """`centroid_quadratic` of a box of `fit_boxsize` rows and columns."""
     values = filled(data, mask, nan)
     rows = values.shape[0]
     columns = values.shape[1]

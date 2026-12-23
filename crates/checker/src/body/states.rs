@@ -9,6 +9,7 @@
 
 use super::Body;
 use crate::traits::Trait;
+use database::LIBRARY_ROOT;
 use syntax::{Flags, NodeId, Role, SyntaxKind};
 use types::{Float, Primitive, Type, TypeKind};
 
@@ -103,9 +104,15 @@ impl<'db> Body<'db> {
     }
 
     /// Reports an assignment to `target` when it is an element of a `VectorSpace` state,
-    /// `y[i] = x`: a state's elements are only read.
+    /// `y[i] = x`: a state's elements are only read. The standard library may assign one, which
+    /// is how `solve_ivp`'s implicit methods turn the solution of a linear system into a state
+    /// (roadmap 3.19.11).
     pub(super) fn assigned_state_element(&mut self, target: NodeId) {
         if self.tree.kind(target) != SyntaxKind::Subscript {
+            return;
+        }
+        let source = self.lowerer.file.source(self.db);
+        if source.name().starts_with(LIBRARY_ROOT) {
             return;
         }
         let Some(value) = self.tree.child(target, Role::Value) else {

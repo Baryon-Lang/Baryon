@@ -58,7 +58,10 @@ def classify(
     `(outcome, x, y)`: the outcome `SOURCE` to `UNCORRECTED`, and the pixel whose data and
     error count, the pixel itself except when `CORRECTED`. `bounds` is the aperture's box on
     the image as `(ix0, ix1, iy0, iy1)`, last ones excluded; a mirror pixel outside it, of
-    another neighbour, or marked by `mask` is unusable. (`cx`, `cy`) is the centre pixel."""
+    another neighbour, or marked by `mask` is unusable. (`cx`, `cy`) is the centre pixel.
+
+    `MASK` and `CORRECT`, the methods of a catalog, keep every pixel of no source or of the
+    source itself, so the catalog's loops call this for the pixels of other sources alone."""
     value = segmentation[iy, ix]
     if method == MASK:
         if value != 0 and value != label:
