@@ -192,6 +192,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "frame_csv_records",
     "frame_csv_types",
     "frame_csv_write",
+    "frame_distinct",
     "frame_fits",
     "frame_fits_columns",
     "frame_fits_put",

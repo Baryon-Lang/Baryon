@@ -237,12 +237,23 @@ impl<'db> Builder<'db> {
     /// A number for each row of `keys`, columns of one length each with its element type:
     /// the same number for two rows exactly when every column holds the same value in both,
     /// two NaN counting as the same. The rows are sorted by the columns, the last first,
-    /// and numbered where the sorted values change. `None` after an error is reported.
+    /// and numbered where the sorted values change. One column of integers is numbered by
+    /// `integer_ids`, without a sort when they are close together. `None` after an error is
+    /// reported.
     pub(crate) fn key_ids(&mut self, keys: &[(Place, Type<'db>)], node: NodeId) -> Option<Local> {
         let (first, _) = keys.first()?;
         let int = self.int_type();
         let boolean = self.boolean_type();
         let positions = self.positions_type();
+        // One column of whole numbers needs no sort when they are close together.
+        if let [(key, element)] = keys
+            && self.sorted_as(*element) == int
+        {
+            let key = self.converted(key.clone(), *element, int, node);
+            let ids = self.frame_call("integer_ids", Vec::new(), vec![key], positions, node)?;
+            self.drop_later(ids);
+            return Some(ids);
+        }
         let total = self.temporary(int, node);
         self.assign(Place::from(total), Rvalue::Length(first.clone(), 0), node);
         let rising = Operand::Constant(Constant {
