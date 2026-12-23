@@ -1,6 +1,9 @@
 //! Assigning into a list slice, `xs[i:j] = ys` (roadmap 1.13.13), built and run: the list grows
-//! or shrinks as Python's does, and a range past the end panics as a slice read does.
+//! or shrinks as Python's does, and a range past the end panics as a slice read does. A slice
+//! with a step, `xs[::2] = ys`, keeps the list's length, so the lengths must match (roadmap
+//! 1.7.55). The ownership sweep runs both under Valgrind.
 
+use super::examples::prints;
 use super::{baryon_build, package, panic_report, stderr};
 use std::process::Command;
 
@@ -56,5 +59,69 @@ fn a_list_slice_past_the_end_panics() {
     assert_eq!(
         panic_report(&ran),
         "panic: slice 2:9 is out of range for dimension 0 of length 3\n  --> main.byn:3:8\n"
+    );
+}
+
+/// A step forward, backward, known only at run time, and of one, which is no step; a list
+/// turned round by a slice of itself; and elements that are text or tuples. Each line is what
+/// `CPython` prints for the same program.
+#[test]
+fn a_slice_with_a_step_is_assigned_in_place() {
+    let program = r#"
+def stepped(xs: list[int], step: int, ys: list[int]) -> list[int]:
+    work = xs.copy()
+    work[::step] = ys
+    return work
+
+
+def main():
+    xs = [0, 1, 2, 3, 4, 5, 6]
+    xs[::2] = [10, 20, 30, 40]
+    print(xs)
+    xs[5:0:-2] = [7, 8, 9]
+    print(xs)
+    xs[::-1] = xs
+    print(xs)
+    xs[1:3:1] = [5]
+    print(xs)
+    xs[0:0:3] = []
+    print(xs)
+    print(stepped([1, 2, 3], 1, [9, 9, 9, 9]), stepped([1, 2, 3], -1, [7, 8, 9]))
+    print(stepped([1, 2, 3], 2, [7, 8]))
+    words = ["a", "bb", "ccc", "dddd"]
+    more = ["x" * 3, "y"]
+    words[1::2] = more
+    print(words, more)
+    words[::-1] = words
+    print(words)
+    grid = [[1, 2, 3], [4, 5, 6]]
+    grid[1][::2] = grid[0][1:]
+    print(grid)
+    pairs = [(1, 2.5), (2, 3.5), (3, 4.5)]
+    pairs[::2] = [(8, 8.0), (9, 9.0)]
+    print(pairs)
+"#;
+    let expected = "[10, 1, 20, 3, 30, 5, 40]\n[10, 9, 20, 8, 30, 7, 40]\n\
+                    [40, 7, 30, 8, 20, 9, 10]\n[40, 5, 8, 20, 9, 10]\n[40, 5, 8, 20, 9, 10]\n\
+                    [9, 9, 9, 9] [9, 8, 7]\n[7, 2, 8]\n\
+                    ['a', 'xxx', 'ccc', 'y'] ['xxx', 'y']\n['y', 'ccc', 'xxx', 'a']\n\
+                    [[1, 2, 3], [2, 5, 3]]\n[(8, 8.0), (2, 3.5), (9, 9.0)]\n";
+    prints("list-stepped-slice", program, expected).unwrap();
+}
+
+/// A list of another length than a slice with a step panics, in the words of Python's
+/// `ValueError`, before anything is written.
+#[test]
+fn a_stepped_slice_of_another_length_panics() {
+    let program = "def main():\n    xs = [1, 2, 3]\n    xs[::2] = [7, 8, 9]\n";
+    let directory = package("list-stepped-slice-panic", &[("main.byn", program)]).unwrap();
+    let (output, program) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&program).output().unwrap();
+    assert_eq!(ran.status.code(), Some(101));
+    assert_eq!(
+        panic_report(&ran),
+        "panic: attempt to assign sequence of size 3 to extended slice of size 2\n  \
+         --> main.byn:3:5\n"
     );
 }
