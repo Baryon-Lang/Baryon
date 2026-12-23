@@ -38,8 +38,9 @@ def ordered(
         for column in range(columns):
             limit = limits[row % high, column % wide]
             for channel in range(3):
-                below, above = _steps(light[row, column, channel], _of(levels, channel))
-                share = (light[row, column, channel] - below) / (above - below)
+                wanted = _lit(light[row, column, channel])
+                below, above = _steps(wanted, _of(levels, channel))
+                share = (wanted - below) / (above - below)
                 result[row, column, channel] = above if share > limit else below
     return result
 
@@ -57,7 +58,7 @@ def diffused(light: Array[f64, 3], levels: tuple[int, int, int]) -> Array[f64, 3
             ahead = 1 if row % 2 == 0 else -1
             for step in range(columns):
                 column = step if ahead == 1 else columns - 1 - step
-                wanted = light[row, column, channel] + owed[column + 1]
+                wanted = _lit(light[row, column, channel]) + owed[column + 1]
                 below, above = _steps(wanted, count)
                 given = above if wanted - below > above - wanted else below
                 result[row, column, channel] = given
@@ -161,6 +162,11 @@ def _extreme(dots: Array[bool, 2], sums: Array[f64, 2], of_dots: bool) -> tuple[
                 if crowd > best + 1e-9:
                     best, at_row, at_column = crowd, row, column
     return (at_row, at_column)
+
+
+def _lit(sample: f64) -> f64:
+    """`sample`, or black for NaN, which has no place among the levels and would spread."""
+    return sample if sample == sample else 0.0
 
 
 def _of(levels: tuple[int, int, int], channel: int) -> int:
