@@ -345,6 +345,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - Faster: `ndimage.label` takes a third to a half of the time, with the same labels: on 4 cores a
   2048 by 2048 mask of 91,000 groups takes 16 ms, where it took 34 ms, and one of 15,000 large
   groups 42 ms, where it took 128 ms (roadmap 3.22.5).
+- Faster: `argsort` and `sort_values` of many floats run on every core, 4 million `f64` in 0.13
+  seconds where they took 0.22 and `f32` in 0.15 where they took 0.56, and short integers are
+  counted as `i64` are. `unique` and `nunique` of whole numbers close together, and a `merge` by
+  one such column, need no sort: 4 million in 7 ms, from 111. Nor do `unique` and `nunique` of
+  numbers with up to 65,536 distinct values: 35 ms, from 258. The results are the same
+  ([Array methods](docs/reference/array-methods.md#sorting-positions), roadmap 3.13.26).
 
 ### Fixed
 
