@@ -221,19 +221,21 @@ def _ecsv_info(
     return (file.columns, rows, missing)
 
 
-def table_info(path: str, format: str) -> Raises[TableInfo, OSError | ValueError]:
-    """What is in the file `path`, in any format `Table.read` reads. `format` is as for
-    `Table.read`. Raises `OSError` when the file cannot be read, and `ValueError`, naming it, when
-    it is not a table or a row of an ECSV file has another number of fields than the table has
-    columns."""
-    if table_is_fits(path, format):
+def table_info(
+    path: str, format: str, readme: str
+) -> Raises[TableInfo, OSError | ValueError]:
+    """What is in the file `path`, in any format `Table.read` reads. `format` and `readme`
+    are as for `Table.read`. Raises `OSError` when the file cannot be read, and `ValueError`, naming
+    it, when it is not a table or a row of an ECSV file has another number of fields than the table
+    has columns."""
+    if table_is_fits(path, format, readme):
         columns, rows, missing = fits_table_info(path)
         return _listed(path, format, columns, rows, missing)
     if table_is_votable(path, format):
         columns, rows, missing = votable_info(path)
         return _listed(path, format, columns, rows, missing)
     if table_is_text(format):
-        columns, rows, missing = text_info(path, format)
+        columns, rows, missing = text_info(path, format, readme)
         return _listed(path, format, columns, rows, missing)
     columns, rows, missing = _ecsv_info(path, format)
     return _listed(path, format, columns, rows, missing)
