@@ -163,6 +163,9 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
 - **[Hour angles and pointing directions](sky-pointing.md)** has `HADec`, the hour angle and
   declination an equatorial mount points by, and makes a position from the azimuth and altitude an
   instrument reads, `SkyCoord(az=..., alt=..., frame=frame)`.
+- **[Apparent places and satellites](sky-of-date.md)** has `TETE`, the right ascension and
+  declination of an almanac, and `TEME`, the frame satellite orbits come in, and makes a position in
+  any frame of a time from its angles or its x, y and z.
 
 ## The sky from the Earth's centre: GCRS and CIRS
 
@@ -304,7 +307,8 @@ at `new_obstime`, as `pmsafe` gives them, so a second move starts from them, as 
 | `SkyCoord(az=..., alt=..., frame=frame)`, `HADec`, `c.ha` | The same | [Hour angles and pointing directions](sky-pointing.md) |
 | `GCRS(obstime=t)`, `CIRS(obstime=t)` | The same, and `table=` for `CIRS` | `obstime` is required; `GCRS`'s `obsgeoloc` and `obsgeovel` and `CIRS`'s `location` are not taken, though a `CIRS` frame takes the place of an `AltAz` frame the coordinate came through |
 | `c.transform_to(GCRS(obstime=t)).ra`, `c.transform_to(CIRS(obstime=t)).dec` | The same | None, to the last bit |
-| `ITRS(obstime=t)`, `c.x`, `c.y`, `c.z` | The same, and `table=` | `obstime` is required and `location` is not taken; `x`, `y` and `z` are parsecs and stop the program for a direction, whose components `unit_vector` gives as plain numbers; `earth_location` is not built |
+| `ITRS(obstime=t)`, `c.x`, `c.y`, `c.z` | The same, and `table=` | `obstime` is required and `location` is not taken; `x`, `y` and `z` are parsecs and stop the program for a direction, whose components `unit_vector` gives as plain numbers; `earth_location` gives the place on the Earth |
+| `TETE(obstime=t, location=site)`, `TEME(obstime=t)`, `SkyCoord(x=..., y=..., z=..., frame=frame)`, `SkyCoord(ra=..., dec=..., frame=GCRS(...))` | The same | [Apparent places and satellites](sky-of-date.md#for-astropy-users) |
 | `get_body(body, time, location, ephemeris=...)`, `get_sun(time)` | The same, and `table=` after `location` | `ephemeris` is `"builtin"` or a file's path, with the settings file's file as the default ([JPL ephemeris files](jpl-ephemeris.md)), and `location` is required to be an `EarthLocation` or left out; `time.location` is not read |
 | `get_body_barycentric(body, time, ephemeris)`, `get_body_barycentric_posvel(...)` | The same | Always au and au a day, where AstroPy gives km and km a day from a JPL file; an array of three, `p[0]` for `p.x`; one time |
 | `with erfa_astrom.set(ErfaAstromInterpolator(300 * u.s)):` | `c.transform_to(frame, erfa_astrom=ErfaAstromInterpolator(300 * u.s))` | Named by the call, not set for a block ([Faster transforms at many times](sky-interpolation.md)) |
@@ -485,10 +489,9 @@ to about 0.1 s for a stated loss of accuracy: see
 - A frame of many times broadcast against positions of another count; `obstime` taken from
   the positions when a frame is given none; `SkyCoord.from_name` and `get_body` for many positions; velocities of many positions carried
   through a transform.
-- A position made directly in `GCRS`, `CIRS` or `ITRS`.
 - `get_body`, `get_body_barycentric` and `get_body_barycentric_posvel` for an array of times.
 - `GCRS(obsgeoloc=..., obsgeovel=...)`, `CIRS(location=...)`, `ITRS(location=...)`,
-  `earth_location`, and a dated frame's `obstime` taken from the coordinate's when the frame is
+  and a dated frame's `obstime` taken from the coordinate's when the frame is
   given none.
 - An `ITRS` position at a place moved into a GCRS at another time steps through a CIRS at that
   place and time, which needs UT1: the GCRS frame reads no Earth orientation table, so the step
@@ -502,4 +505,4 @@ to about 0.1 s for a stated loss of accuracy: see
   `get_body` or `get_sun`, and a frame passed as an object to `SkyCoord(...)`, but for `AltAz`,
   `HADec` and an offset frame.
 - `SkyCoord.from_name(name, parse=True)`, names that are coordinates.
-- AstroPy's other frames: Galactic LSR, TEME and the rest.
+- AstroPy's other frames: Galactic LSR and the rest.

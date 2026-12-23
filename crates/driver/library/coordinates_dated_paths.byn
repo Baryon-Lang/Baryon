@@ -39,10 +39,11 @@ from astrobaryon_frames import DEG_TO_RAD, RAD_TO_DEG, wrap_longitude
 from astrobaryon_frames_bodies import aticq_near, atciqz_near, gcrs_astrom_at, observer_posvel
 from astrobaryon_frames_dated import aticq, atciqz, celestial_pole, cirs_to_itrs, minus
 from astrobaryon_frames_dated import observer_astrom, plus
+from coordinates_apparent import is_geocentre
 from coordinates_dated import Air, Carried, DatedFrame, placed_at, same_frame, with_air
 from coordinates_frames import CIRS_FRAME, GALACTOCENTRIC_FRAME, GCRS_FRAME
-from coordinates_frames import HCRS_FRAME, ITRS_FRAME
-from coordinates_frames import PRECESSED_FRAME, frame_has_equinox, is_fk4, is_geocentric
+from coordinates_frames import HCRS_FRAME, ITRS_FRAME, PRECESSED_FRAME, TEME_FRAME, TETE_FRAME
+from coordinates_frames import frame_has_equinox, is_cartesian, is_fk4, is_geocentric
 from coordinates_frames import is_heliocentric, is_observed
 from coordinates_lengths import LENGTH_AU, LENGTH_PC, length_factor
 from coordinates_offset import Offset
@@ -124,8 +125,10 @@ def frame_attributes(code: int) -> int:
         return EQUINOX
     if code == GCRS_FRAME:
         return OBSTIME | OBSGEO
-    if code == CIRS_FRAME or code == ITRS_FRAME:
+    if code in [CIRS_FRAME, ITRS_FRAME, TETE_FRAME]:
         return OBSTIME | LOCATION
+    if code == TEME_FRAME:
+        return OBSTIME
     if is_observed(code):
         return OBSTIME | LOCATION | AIR
     return 0
@@ -135,10 +138,9 @@ def keeps_vector(given: int, code: int) -> bool:
     """Whether a transform into the frame numbered `code` leaves a turned position as the
     vector it is, for a coordinate whose set attributes are `given`. AstroPy's `SkyCoord` takes
     the new frame's data as it is when the coordinate carries no attribute the frame lacks, and
-    otherwise represents it in the frame's own way: angles, but in ITRS and Galactocentric, x, y
-    and z."""
-    cartesian = code == ITRS_FRAME or code == GALACTOCENTRIC_FRAME
-    return cartesian or given & ~frame_attributes(code) == 0
+    otherwise represents it in the frame's own way: angles, but x, y and z in the frames
+    that have them."""
+    return is_cartesian(code) or given & ~frame_attributes(code) == 0
 
 
 def held_angles(lon: f64, lat: f64, distance: f64, like: Held[f64]) -> Held[f64]:
@@ -323,7 +325,7 @@ def _with_time(frame: DatedFrame, other: DatedFrame) -> DatedFrame:
     return out
 
 
-def _itrs_at_site(frame: DatedFrame) -> DatedFrame:
+def itrs_at_site(frame: DatedFrame) -> DatedFrame:
     """The ITRS frame at an `AltAz` or `HADec` `frame`'s time and place, which AstroPy's
     `itrs_to_observed` and `observed_to_itrs` step through. Its steps on go through CIRS,
     which needs only `astrom`, so `paired` is left as the `AltAz` frame's."""
@@ -350,7 +352,7 @@ def _itrs_to_observed(h: Held[f64], source: DatedFrame, target: DatedFrame) -> H
     """The ITRS position `h` in `target`, an `AltAz` or `HADec` frame, AstroPy's `itrs_to_observed`:
     first the ITRS at the frame's time and place, then turned onto the horizon, with refraction when
     the frame's pressure is above zero."""
-    there = between(h, source, _itrs_at_site(target))
+    there = between(h, source, itrs_at_site(target))
     seen = held_at_vector(observed_vector(position_vector(there), target), h)
     seen.lon = observed_longitude(seen.lon, target.code)
     return seen
@@ -361,10 +363,10 @@ def _observed_to_itrs(h: Held[f64], source: DatedFrame, target: DatedFrame) -> H
     AstroPy's `observed_to_itrs`: refraction taken out, turned back into the ITRS at the frame's
     time and place, then moved to `target`."""
     here = held_at_vector(unobserved_vector(position_vector(h), source), h)
-    return between(here, _itrs_at_site(source), target)
+    return between(here, itrs_at_site(source), target)
 
 
-def _gcrs_of(frame: DatedFrame) -> DatedFrame:
+def gcrs_of(frame: DatedFrame) -> DatedFrame:
     """The GCRS frame at a CIRS `frame`'s time and place, which AstroPy's `gcrs_to_cirs` and
     `cirs_to_gcrs` step through: at the Earth's centre for a CIRS there, else at the place,
     which sets its `obsgeoloc` and `obsgeovel`."""
@@ -418,11 +420,11 @@ def between(
     if target.code == ITRS_FRAME:
         return turn_in(between(h, source, cirs_of(target)), target)
     if source.code == GCRS_FRAME and target.code == CIRS_FRAME:
-        there = between(h, source, _gcrs_of(target))
+        there = between(h, source, gcrs_of(target))
         return held_at_vector(rxp(target.c2i, position_vector(there)), h)
     if source.code == CIRS_FRAME and target.code == GCRS_FRAME:
         turned = held_at_vector(trxp(source.c2i, position_vector(h)), h)
-        return between(turned, _gcrs_of(source), target)
+        return between(turned, gcrs_of(source), target)
     if source.code == CIRS_FRAME and is_observed(target.code):
         there = between(h, source, _cirs_at_site(target))
         lon, lat = held_radians(there)
@@ -448,12 +450,14 @@ def merged(target: DatedFrame, carried: Carried | None) -> DatedFrame:
     """The dated frame `target` with the attributes the program left out taken from the `AltAz` or
     `HADec` frame a coordinate came through, `carried`, as AstroPy's `SkyCoord.transform_to` merges
     them: a `CIRS` or `ITRS` frame is put at `carried`'s place, its GCRS too, with the place's
-    position and velocity as AstroPy's `get_location_gcrs` gives them, and an `AltAz` or `HADec`
-    frame takes each value of the air the program gave `carried`'s frame and not `target`. A GCRS
-    frame takes neither."""
+    position and velocity as AstroPy's `get_location_gcrs` gives them, a `TETE` frame too when it
+    was given no place, and an `AltAz` or `HADec` frame takes each value of the air the program
+    gave `carried`'s frame and not `target`. A GCRS or `TEME` frame takes neither."""
     if carried is None:
         return target
     if target.code == CIRS_FRAME or target.code == ITRS_FRAME:
+        return placed_at(target, carried.place)
+    if target.code == TETE_FRAME and is_geocentre(target.place):
         return placed_at(target, carried.place)
     mine = target.air
     theirs = carried.air
@@ -466,3 +470,15 @@ def merged(target: DatedFrame, carried: Carried | None) -> DatedFrame:
         _air(mine, theirs, 8, mine.wavelength, theirs.wavelength),
         mine.given | theirs.given,
     ))
+
+
+def carried_from(frame: DatedFrame, before: Carried | None) -> Carried | None:
+    """What a coordinate keeps of the dated `frame` it moved into, having kept `before`: the place
+    and air of an `AltAz` or `HADec`, the place of a `TETE` given one, beside the air it had, and
+    else what it had."""
+    if is_observed(frame.code):
+        return Carried(frame.place, frame.air)
+    if frame.code == TETE_FRAME and not is_geocentre(frame.place):
+        air = frame.air if before is None else before.air
+        return Carried(frame.place, air)
+    return before
