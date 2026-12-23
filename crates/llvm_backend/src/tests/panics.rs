@@ -70,7 +70,7 @@ fn assertions_print_their_source() {
     let body = assert_body(
         &database,
         BinaryOperator::GreaterEqual,
-        Check::Assertion,
+        Check::Assertion { message: None },
         statement,
     );
     let executable = build(
@@ -163,7 +163,12 @@ fn index_checks_report_the_dimension() {
 #[test]
 fn rejected_bodies_leave_no_constants() {
     let database = Database::default();
-    let mut body = assert_body(&database, BinaryOperator::Equal, Check::Assertion, span());
+    let mut body = assert_body(
+        &database,
+        BinaryOperator::Equal,
+        Check::Assertion { message: None },
+        span(),
+    );
     body.blocks[1].terminator = end(TerminatorKind::Call {
         callee: Callee::Value(Operand::Copy(Local::new(1).into())),
         arguments: Vec::new(),
