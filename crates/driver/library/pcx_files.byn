@@ -82,7 +82,7 @@ def _number(data: Array[u8, 1], at: int) -> int:
 
 
 def _rows(data: Array[u8, 1], height: int, size: int) -> Raises[Array[u8, 2], OSError]:
-    """The rows of `size` bytes, decoded. A run may go on in the next row, as some programs write."""
+    """The rows of `size` bytes, decoded. A run may go on in the next row, as in some files."""
     is_plain = data[2] == 0
     # Two bytes give 63 at the most, and the last may be one that stands alone.
     least = height * size if is_plain else (height * size + 62) // 63 * 2 - 1

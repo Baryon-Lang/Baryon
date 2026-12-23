@@ -164,7 +164,8 @@ def write_sun(samples: Array[u8, 3]) -> Raises[Array[u8, 1], ValueError]:
     for row in prange(height):
         for column in range(width):
             for channel in range(channels):
-                rows[row, column * channels + channel] = samples[row, column, channels - 1 - channel]
+                source = channels - 1 - channel
+                rows[row, column * channels + channel] = samples[row, column, source]
     out: Array[u8, 1] = Array.zeros(32 + size * height, u8)
     for i, value in enumerate([0x59A66A95, width, height, 8 * channels, size * height, 1, 0, 0]):
         for j in range(4):
