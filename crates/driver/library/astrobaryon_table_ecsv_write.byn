@@ -18,6 +18,8 @@ from pathlib import Path
 
 from astrobaryon_table_ecsv_file import ecsv_format
 from astrobaryon_table_stored import written_columns, written_objects
+from astrobaryon_table_votable import no_objects, table_is_votable
+from astrobaryon_table_votable_write import votable_write
 from astrobaryon_units_text import unit_factor
 from frame_csv import csv_there
 from yaml_nodes import MAPPING, SEQUENCE, YamlNode, collection, scalar, shared
@@ -79,7 +81,7 @@ def ecsv_write(
     columns: list[list[str]],
     rows: int,
 ) -> Raises[None, OSError | ValueError]:
-    """Writes the ECSV file `path`: the header, which gives each column's name, unit and type, the
+    """Writes the file `path`, a VOTable by `votable_write` when it is one, or ECSV: the header, which gives each column's name, unit and type, the
     line of names, then `rows` lines of the cells `columns` holds, a list for each column. `kinds`
     holds the format, scale and precision of each column of times, as `iso tdb 3`, what
     `ecsv_position_kind` says of each of positions, whose cells are those of one part after another,
@@ -90,11 +92,17 @@ def ecsv_write(
     as the operating system does when it cannot be written, and `ValueError` for a format `Table`
     does not have and for two columns of one name.
     """
-    ecsv_format(path, format)
+    votable = table_is_votable(path, format)
+    if not votable:
+        ecsv_format(path, format)
     if not overwrite and Path(path).exists():
         message = f"File {path} already exists. If you mean to replace it then use the "
         message = message + "argument \"overwrite=True\"."
         raise OSError(ErrorKind.FILE_EXISTS, i32(0), message, "")
+    if votable:
+        no_objects(path, names, datatypes)
+        units_written = [_unit_written(units[at], scales[at], bases[at]) for at in range(len(units))]
+        return votable_write(path, names, datatypes, quantities, units_written, columns, rows)
     listed: list[YamlNode] = []
     headings: list[str] = []
     parts_of: list[int] = []

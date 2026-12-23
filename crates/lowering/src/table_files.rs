@@ -11,7 +11,8 @@
 //!    and, for each column, the number that converts it to its field's unit.
 //! 2. The functions that read a column of a CSV file read each column's cells
 //!    ([`Builder::csv_column`]).
-//! 3. `ecsv_converted` multiplies each column with a unit, in place.
+//! 3. `ecsv_widened` rounds a column of `f64`s that the file holds as `f32`s to those, and
+//!    `ecsv_converted` multiplies each column with a unit, in place.
 //! 4. The columns move into the frame's tuple.
 //!
 //! A column of times or of sky positions is one value of a class, not an array, so `ecsv_times` of
@@ -46,7 +47,7 @@ fn datatype<'db>(db: &'db dyn TypeDb, element: Type<'db>) -> Option<String> {
 }
 
 /// The type of the values of a column of `element`s, and whether each may be `None`.
-fn values_of<'db>(db: &'db dyn TypeDb, element: Type<'db>) -> (Type<'db>, bool) {
+pub(crate) fn values_of<'db>(db: &'db dyn TypeDb, element: Type<'db>) -> (Type<'db>, bool) {
     match element.kind(db) {
         TypeKind::Optional(value) => (*value, true),
         _ => (element, false),
@@ -151,6 +152,8 @@ impl<'db> Builder<'db> {
                 self.forget();
                 return;
             };
+            let kinds = Place::from(cells).project(Projection::Field(3));
+            self.table_widened(values, written.element, (kinds, position), node);
             let factors = Place::from(cells).project(Projection::Field(2));
             self.table_converted(values, written.element, (factors, position), node);
             self.drop_later(values);
