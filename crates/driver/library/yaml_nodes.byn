@@ -1,0 +1,220 @@
+"""The tree a YAML document is read into and written from (roadmap 4.2.6.1), for
+the headers AstroPy writes at the top of its ECSV tables.
+
+`<std>/yaml_reader.byn` reads a document into a `YamlNode` and `<std>/yaml_writer.byn` writes one;
+a program cannot import these files. A node keeps what the document says and leaves what a
+scalar means to its reader: `scalar_kind` tells which type YAML 1.1 gives a scalar's text, by the
+rules of PyYAML, the library AstroPy uses.
+
+PyYAML is copyright (c) 2017-2021 Ingy döt Net and (c) 2006-2016 Kirill Simonov, under the MIT
+license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+SCALAR: Final = 0
+SEQUENCE: Final = 1
+MAPPING: Final = 2
+
+
+class YamlNode(Struct):
+    """One node of a document: a scalar, a sequence or a mapping."""
+
+    tag: str
+    """The tag as written, such as `!!omap`; empty for a node without one."""
+    text: str
+    """A scalar's text, its quotes and escapes taken away; empty for the others."""
+    items: list[Self]
+    """A sequence's items, or a mapping's keys and values in turn."""
+    kind: int
+    """`SCALAR`, `SEQUENCE` or `MAPPING`."""
+    plain: bool
+    """Whether a scalar stood without quotes, so that its text may mean a number, a `bool` or
+    null."""
+
+    def copied(self) -> Self:
+        """This node and every node below it, again."""
+        items = [item.copied() for item in self.items]
+        return YamlNode(self.tag.copy(), self.text.copy(), items, self.kind, self.plain)
+
+    def size(self) -> int:
+        """How many nodes there are here and below."""
+        total = 1
+        for item in self.items:
+            total += item.size()
+        return total
+
+    def find(self, key: str) -> int:
+        """Where in `items` the value of the mapping key `key` is, or -1. The last one counts when
+        a key is there twice, as in Python."""
+        found = -1
+        if self.kind == MAPPING:
+            for at in range(0, len(self.items), 2):
+                if self.items[at].kind == SCALAR and self.items[at].text == key:
+                    found = at + 1
+        return found
+
+
+def scalar(text: str) -> YamlNode:
+    """A scalar that is the text `text`, whatever number or word it looks like."""
+    return YamlNode("", text.copy(), [], SCALAR, scalar_kind(text) == "str")
+
+
+def literal(text: str) -> YamlNode:
+    """A scalar written as `text` stands: a number, `true` or `null`."""
+    return YamlNode("", text.copy(), [], SCALAR, True)
+
+
+def collection(kind: int, tag: str, items: Owned[list[YamlNode]]) -> YamlNode:
+    """A sequence or a mapping of `items`."""
+    return YamlNode(tag.copy(), "", items, kind, False)
+
+
+def character(point: int) -> Raises[str, ValueError]:
+    """The character with the code point `point`. Raises `ValueError` for a number no character
+    has: a surrogate, or one past U+10FFFF."""
+    if (0xD800 <= point <= 0xDFFF) or point > 0x10FFFF:
+        raise ValueError(f"no character has the number {point}")
+    if point < 0x80:
+        return Array([u8(point)]).decode()
+    last = 0x80 | (point & 63)
+    if point < 0x800:
+        return Array([u8(0xC0 | (point >> 6)), u8(last)]).decode()
+    third = 0x80 | ((point >> 6) & 63)
+    if point < 0x10000:
+        return Array([u8(0xE0 | (point >> 12)), u8(third), u8(last)]).decode()
+    second = 0x80 | ((point >> 12) & 63)
+    return Array([u8(0xF0 | (point >> 18)), u8(second), u8(third), u8(last)]).decode()
+
+
+def code_point(one: str) -> int:
+    """The code point of the character `one`, as Python's `ord` gives it."""
+    data = one.encode()
+    lead = int(data[0])
+    if lead < 0x80:
+        return lead
+    point = lead & (0x1F if len(data) == 2 else (0x0F if len(data) == 3 else 0x07))
+    for at in range(1, len(data)):
+        point = (point << 6) | (int(data[at]) & 63)
+    return point
+
+
+def _run(text: list[str], start: int, allowed: str) -> int:
+    """Where the characters of `text` from `start` that are among `allowed` end."""
+    at = start
+    while at < len(text) and allowed.find(text[at]) >= 0:
+        at += 1
+    return at
+
+
+def _exponent(text: list[str], start: int) -> bool:
+    """Whether `text` from `start` is nothing or an exponent with its sign, `e+10`."""
+    if start == len(text):
+        return True
+    if start + 2 >= len(text) or "eE".find(text[start]) < 0 or "+-".find(text[start + 1]) < 0:
+        return False
+    return _run(text, start + 2, "0123456789") == len(text)
+
+
+def _sixties(text: list[str], start: int) -> int:
+    """Where the parts `:59` of a number in base 60 from `start` end; `start` when none is."""
+    at = start
+    while at + 1 < len(text) and text[at] == ":":
+        end = _run(text, at + 1, "0123456789")
+        width = end - at - 1
+        if width == 0 or width > 2 or (width == 2 and "012345".find(text[at + 1]) < 0):
+            return start
+        at = end
+    return at
+
+
+def _number(text: list[str]) -> str:
+    """`"int"` or `"float"` for the text of a number, else `"str"`."""
+    first = 1 if text[0] == "+" or text[0] == "-" else 0
+    size = len(text)
+    if first == size:
+        return "str"
+    if text[first] == ".":
+        fraction = _run(text, first + 1, "0123456789_")
+        digits = fraction > first + 1 and text[first + 1] != "_"
+        return "float" if first == 0 and digits and _exponent(text, fraction) else "str"
+    if "0123456789".find(text[first]) < 0:
+        return "str"
+    whole = _run(text, first, "0123456789_")
+    if whole < size and text[whole] == ".":
+        return "float" if _exponent(text, _run(text, whole + 1, "0123456789_")) else "str"
+    sixties = _sixties(text, whole)
+    if sixties > whole:
+        if sixties < size and text[sixties] == ".":
+            return "float" if _run(text, sixties + 1, "0123456789_") == size else "str"
+        return "int" if sixties == size and text[first] != "0" else "str"
+    if text[first] != "0" or whole == first + 1 == size:
+        return "int" if whole == size else "str"
+    if first + 2 < size and text[first + 1] == "b":
+        return "int" if _run(text, first + 2, "01_") == size else "str"
+    if first + 2 < size and text[first + 1] == "x":
+        return "int" if _run(text, first + 2, "0123456789abcdefABCDEF_") == size else "str"
+    return "int" if size > first + 1 and _run(text, first + 1, "01234567_") == size else "str"
+
+
+def _digits(text: list[str], start: int, least: int, most: int) -> int:
+    """Where `least` to `most` digits from `start` end, or -1 when they are not there."""
+    if start < 0:
+        return -1
+    end = _run(text, start, "0123456789")
+    end = min(end, start + most)
+    return end if end - start >= least else -1
+
+
+def _mark(text: list[str], at: int, mark: str) -> int:
+    """The place after the character `mark` at `at`, or -1 when it is not there."""
+    return at + 1 if at >= 0 and at < len(text) and text[at] == mark else -1
+
+
+def _is_time(text: list[str]) -> bool:
+    """Whether `text` is a date, `2001-12-14`, or a date and a time in YAML's form."""
+    year = _mark(text, _digits(text, 0, 4, 4), "-")
+    if _digits(text, _mark(text, _digits(text, year, 2, 2), "-"), 2, 2) == len(text):
+        return True
+    day = _digits(text, _mark(text, _digits(text, year, 1, 2), "-"), 1, 2)
+    if day < 0 or day == len(text):
+        return False
+    clock = day + 1 if text[day] == "T" or text[day] == "t" else _run(text, day, " \t")
+    if clock == day:
+        return False
+    minute = _mark(text, _digits(text, clock, 1, 2), ":")
+    end = _digits(text, _mark(text, _digits(text, minute, 2, 2), ":"), 2, 2)
+    if end < 0:
+        return False
+    if end < len(text) and text[end] == ".":
+        end = _run(text, end + 1, "0123456789")
+    zone = _run(text, end, " \t")
+    if end == len(text) or _mark(text, zone, "Z") == len(text):
+        return True
+    if zone == len(text) or "+-".find(text[zone]) < 0:
+        return False
+    hour = _digits(text, zone + 1, 1, 2)
+    return hour == len(text) or _digits(text, _mark(text, hour, ":"), 2, 2) == len(text)
+
+
+def scalar_kind(text: str) -> str:
+    """The type YAML 1.1 gives a scalar without quotes: `"null"`, `"bool"`, `"int"`, `"float"`,
+    `"timestamp"`, `"merge"` for `<<`, `"value"` for `=`, or `"str"` for any other text."""
+    if text in ["", "~", "null", "Null", "NULL"]:
+        return "null"
+    if text in ["yes", "Yes", "YES", "no", "No", "NO", "true", "True", "TRUE"]:
+        return "bool"
+    if text in ["false", "False", "FALSE", "on", "On", "ON", "off", "Off", "OFF"]:
+        return "bool"
+    if text in [".nan", ".NaN", ".NAN"]:
+        return "float"
+    bare = text[1:] if text[0] == "-" or text[0] == "+" else text.copy()
+    if bare in [".inf", ".Inf", ".INF"]:
+        return "float"
+    if text == "<<":
+        return "merge"
+    if text == "=":
+        return "value"
+    if "+-.0123456789".find(text[0]) < 0:
+        return "str"
+    characters = [character.copy() for character in text]
+    found = _number(characters)
+    return "timestamp" if found == "str" and _is_time(characters) else found

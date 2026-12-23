@@ -1,0 +1,317 @@
+"""The characters of a YAML document and its scalars, tags, anchors and aliases, for the reader of
+an ECSV table's header, `<std>/yaml_reader.byn` (roadmap 4.2.6.1).
+
+A `YamlScanner` stands at a place in the document. Its methods go over spaces and comments and read
+one piece each, by the rules of PyYAML's scanner. Internal to the standard library: a program cannot
+import it.
+
+PyYAML is copyright (c) 2017-2021 Ingy döt Net and (c) 2006-2016 Kirill Simonov, under the MIT
+license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from yaml_nodes import SCALAR, YamlNode, character
+
+MOST_NODES: Final = 1000000  # how many nodes the aliases of a document may make
+
+
+def is_blank(one: str) -> bool:
+    """Whether `one` is a space, a tab, a line end or, as empty text, the end of the document."""
+    return one == "" or one == " " or one == "\t" or one == "\n"
+
+
+def _joined(ends: int) -> str:
+    """What `ends` line ends in a row mean in a scalar: one is a space, and each further one a line
+    end."""
+    if ends == 1:
+        return " "
+    found = ""
+    for _ in range(ends - 1):
+        found += "\n"
+    return found
+
+
+class Properties(Struct):
+    """What stands before a node's value."""
+
+    tag: str
+    """Its tag, empty for none."""
+    anchor: str
+    """The name an alias may call it by, empty for none."""
+
+
+class YamlScanner(Struct):
+    """A document and how far it is read."""
+
+    text: list[str]
+    """The document's characters."""
+    at: int
+    """The place of the next character."""
+    line: int
+    """The line of the next character, from 1."""
+    column: int
+    """The column of the next character, from 0."""
+    depth: int
+    """How many nodes stand around the one being read."""
+    copies: int
+    """How many nodes the aliases read so far have made."""
+    anchors: list[str]
+    """The names of the anchors read."""
+    anchored: list[YamlNode]
+    """The node of each anchor."""
+
+    def error(self, message: str) -> ValueError:
+        """The error `message` at the line being read."""
+        return ValueError(f"line {self.line} of the header is not YAML this reads: {message}")
+
+    def peek(self, ahead: int) -> str:
+        """The character `ahead` places on, empty past the end."""
+        place = self.at + ahead
+        return self.text[place].copy() if place < len(self.text) else ""
+
+    def skip(self: InOut[Self], count: int) -> None:
+        """Goes `count` characters on."""
+        for _ in range(count):
+            if self.text[self.at] == "\n":
+                self.line += 1
+                self.column = 0
+            else:
+                self.column += 1
+            self.at += 1
+
+    def is_mark(self, mark: str) -> bool:
+        """Whether the next character is `mark` with a blank after it, as `-`, `?` and `:` stand in
+        a block."""
+        return self.peek(0) == mark and is_blank(self.peek(1))
+
+    def at_document_mark(self) -> bool:
+        """Whether a line `---` or `...`, which ends a document, starts here."""
+        first = self.peek(0)
+        if self.column != 0 or (first != "-" and first != "."):
+            return False
+        return self.peek(1) == first and self.peek(2) == first and is_blank(self.peek(3))
+
+    def finished(self) -> bool:
+        """Whether the document ends here."""
+        return self.at >= len(self.text) or self.at_document_mark()
+
+    def next_token(self: InOut[Self]) -> bool:
+        """Goes over spaces, comments and line ends to what stands next; whether that is on another
+        line."""
+        moved = False
+        while True:
+            while self.peek(0) == " ":
+                self.skip(1)
+            if self.peek(0) == "#":
+                while self.peek(0) != "" and self.peek(0) != "\n":
+                    self.skip(1)
+            if self.peek(0) != "\n":
+                return moved
+            self.skip(1)
+            moved = True
+
+    def word(self: InOut[Self], also: str) -> str:
+        """The letters, digits and characters of `also` that stand next."""
+        found = ""
+        while True:
+            one = self.peek(0)
+            letter = "a" <= one <= "z" or "A" <= one <= "Z" or "0" <= one <= "9"
+            if one == "" or not (letter or also.find(one) >= 0):
+                return found
+            found += one
+            self.skip(1)
+
+    def properties(self: InOut[Self]) -> Raises[Properties, ValueError]:
+        """The tag and the anchor that stand next, in either order, and the spaces after them."""
+        tag = ""
+        anchor = ""
+        while True:
+            mark = self.peek(0)
+            touching = ""  # what may stand right after, besides a blank
+            if mark == "!" and tag == "":
+                verbatim = self.peek(1) == "<"
+                tag = self.word("!-;/?:@&=+$,_.~*'()[]" + ("<>" if verbatim else ""))
+                if tag.startswith("!<tag:yaml.org,2002:") and tag.endswith(">"):
+                    tag = "!!" + tag[len("!<tag:yaml.org,2002:"):len(tag) - 1]
+                elif not verbatim and (tag[1:].find("!") > 0 or tag == "!!"):
+                    raise self.error(f"the tag `{tag}` has a handle that is not declared")
+            elif mark == "&" and anchor == "":
+                self.skip(1)
+                anchor = self.word("-_")
+                if anchor == "":
+                    raise self.error("an anchor `&` has no name")
+                touching = "?:,]}%@`"
+            else:
+                return Properties(tag, anchor)
+            if not is_blank(self.peek(0)) and touching.find(self.peek(0)) < 0:
+                raise self.error("a tag or an anchor has no space after it")
+            while self.peek(0) == " ":
+                self.skip(1)
+
+    def alias(self: InOut[Self]) -> Raises[YamlNode, ValueError]:
+        """A copy of the node the alias `*name` names."""
+        self.skip(1)
+        name = self.word("-_")
+        for at in range(len(self.anchors) - 1, -1, -1):
+            if self.anchors[at] == name:
+                self.copies += self.anchored[at].size()
+                if self.copies > MOST_NODES:
+                    raise self.error("its aliases make too many nodes")
+                return self.anchored[at].copied()
+        raise self.error(f"no anchor `&{name}` stands before the alias `*{name}`")
+
+    def folded(self: InOut[Self]) -> Raises[str, ValueError]:
+        """What the line ends, with the spaces and tabs around them, that stand next mean inside
+        quotes."""
+        ends = 0
+        while self.peek(0) == " " or self.peek(0) == "\t" or self.peek(0) == "\n":
+            if self.peek(0) == "\n":
+                ends += 1
+            self.skip(1)
+        if self.at_document_mark():
+            raise self.error("the document ends inside quotes")
+        return _joined(ends)
+
+    def blanks(self: InOut[Self]) -> Raises[str, ValueError]:
+        """The spaces that stand next inside quotes, or what the line ends among them mean."""
+        ahead = 0
+        found = ""
+        while self.peek(ahead) == " " or self.peek(ahead) == "\t":
+            found += self.peek(ahead)
+            ahead += 1
+        if self.peek(ahead) != "\n":
+            self.skip(ahead)
+            return found
+        return self.folded()
+
+    def escaped(self: InOut[Self]) -> Raises[str, ValueError]:
+        """What the escape after a backslash in double quotes means."""
+        self.skip(1)
+        one = self.peek(0)
+        if one == "\n":
+            meant = self.folded()
+            return "" if meant == " " else meant
+        if one == "":
+            raise self.error("a text in double quotes does not end")
+        width = 2 if one == "x" else (4 if one == "u" else (8 if one == "U" else 0))
+        if width == 0:
+            place = "0abt\tnvfre \"\\/N_LP".find(one)
+            if place < 0:
+                raise self.error(f"`\\{one}` is no escape")
+            points = [0, 7, 8, 9, 9, 10, 11, 12, 13, 27, 32, 34, 92, 47, 133, 160, 8232, 8233]
+            self.skip(1)
+            return character(points[place])
+        point = 0
+        for ahead in range(1, width + 1):
+            digit = "0123456789abcdef".find(self.peek(ahead).lower())
+            if digit < 0 or self.peek(ahead) == "":
+                raise self.error(f"`\\{one}` needs {width} hexadecimal digits")
+            point = point * 16 + digit
+        self.skip(width + 1)
+        return character(point)
+
+    def quoted(self: InOut[Self]) -> Raises[YamlNode, ValueError]:
+        """The scalar in single or double quotes that starts here."""
+        quote = self.peek(0)
+        self.skip(1)
+        found = ""
+        while True:
+            one = self.peek(0)
+            if one == "":
+                raise self.error("a text in quotes does not end")
+            if one == quote:
+                if quote == "\"" or self.peek(1) != "'":
+                    self.skip(1)
+                    return YamlNode("", found, [], SCALAR, False)
+                found += "'"
+                self.skip(2)
+            elif one == "\\" and quote == "\"":
+                found += self.escaped()
+            elif is_blank(one):
+                found += self.blanks()
+            else:
+                found += one
+                self.skip(1)
+
+    def plain_ends(self, ahead: int, flow: bool) -> bool:
+        """Whether a scalar without quotes ends before the character `ahead` places on, inside
+        brackets when `flow`."""
+        one = self.peek(ahead)
+        if is_blank(one):
+            return True
+        after = self.peek(ahead + 1)
+        if one == ":":
+            return is_blank(after) or (flow and ",[]{}".find(after) >= 0)
+        return flow and ",?[]{}".find(one) >= 0
+
+    def starts_plain(self, flow: bool) -> bool:
+        """Whether a scalar without quotes can start here, inside brackets when `flow`."""
+        one = self.peek(0)
+        if one == "-" or ((one == "?" or one == ":") and not flow):
+            return not is_blank(self.peek(1))
+        return not is_blank(one) and "?:,[]{}#&*!|>'\"%@`".find(one) < 0
+
+    def plain(self: InOut[Self], least: int, flow: bool) -> Raises[YamlNode, ValueError]:
+        """The scalar without quotes that starts here. A line after its first belongs to it from
+        column `least` on, or anywhere inside brackets, when `flow`."""
+        if self.at >= len(self.text):
+            raise self.error("it ends where a value is missing")
+        if not self.starts_plain(flow):
+            raise self.error(f"no value starts with `{self.peek(0)}`")
+        found = ""
+        while True:
+            while not self.plain_ends(0, flow):
+                found += self.peek(0)
+                self.skip(1)
+            ahead = 0
+            while self.peek(ahead) == " ":
+                ahead += 1
+            if self.peek(ahead) == "\n":
+                between = self.folded_plain()
+                if self.finished() or (not flow and self.column < least):
+                    return YamlNode("", found, [], SCALAR, True)
+            else:
+                between = ""
+                for _ in range(ahead):
+                    between += " "
+                self.skip(ahead)
+            if between == "" or self.peek(0) == "#" or self.plain_ends(0, flow):
+                return YamlNode("", found, [], SCALAR, True)
+            found += between
+
+    def folded_plain(self: InOut[Self]) -> str:
+        """What the line ends that stand next, with the spaces around them, mean in a scalar without
+        quotes, whose lines no tab may start and which a `---` or `...` ends."""
+        ends = 0
+        while self.peek(0) == " " or self.peek(0) == "\n":
+            if self.peek(0) == "\n":
+                ends += 1
+            self.skip(1)
+        return _joined(ends)
+
+    def starts_key(self) -> bool:
+        """Whether a key and its colon stand next on this line."""
+        ahead = 0
+        while self.peek(ahead) == "!" or self.peek(ahead) == "&":
+            while not is_blank(self.peek(ahead)):
+                ahead += 1
+            while self.peek(ahead) == " ":
+                ahead += 1
+        quote = self.peek(ahead)
+        if quote == "'" or quote == "\"":
+            ahead += 1
+            while self.peek(ahead) != quote or (quote == "'" and self.peek(ahead + 1) == "'"):
+                one = self.peek(ahead)
+                if one == "" or one == "\n":
+                    return False
+                ahead += 2 if one == quote or (quote == "\"" and one == "\\") else 1
+            ahead += 1
+        else:
+            if "[{".find(quote) >= 0:
+                return False
+            while not self.plain_ends(ahead, False) or self.peek(ahead) == " ":
+                if self.peek(ahead) == " " and self.peek(ahead + 1) == "#":
+                    return False
+                ahead += 1
+        while self.peek(ahead) == " ":
+            ahead += 1
+        return self.peek(ahead) == ":" and is_blank(self.peek(ahead + 1))
