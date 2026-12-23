@@ -10,8 +10,8 @@ file and writes one
 ([decision 0100](../decisions/0100-frames-with-units-times-and-positions.md), roadmap 4.2.6). A
 misspelled column or a wrong unit in the program is a compile error.
 
-Two formats keep the units. A [FITS table](#fits-files) is the binary format of telescopes and
-archives. ECSV is the text format AstroPy recommends for tables: a CSV file whose header, lines
+Three formats keep the units. A [FITS table](#fits-files) is the binary format of telescopes and
+archives, and a [VOTable](votable-files.md) the XML format of the Virtual Observatory. ECSV is the text format AstroPy recommends for tables: a CSV file whose header, lines
 that start with `#`, gives each column's type and unit. This is `stars.ecsv`:
 
 ```text
@@ -276,8 +276,9 @@ the file cannot be read, and `ValueError` when it does not fit the struct.
   written out and its keys are fields. A column's name may be any text, such as one the program's
   user typed.
 - **The file's unit is converted to the field's**, by the number AstroPy's `to` multiplies by.
-- **`format=`** is `"ascii.ecsv"` or `"ecsv"`, or `"fits"`. It may be left out when the path ends in
-  `.ecsv`, or in `.fits`, `.fit` or `.fts`, in small letters or capitals.
+- **`format=`** is `"ascii.ecsv"` or `"ecsv"`, `"fits"` or `"votable"`. It may be left out when the
+  path ends in `.ecsv`, in `.fits`, `.fit` or `.fts`, or in `.vot` or `.votable`, in small letters or
+  capitals.
 
 | Field | The file's column |
 | --- | --- |
@@ -289,6 +290,10 @@ the file cannot be read, and `ValueError` when it does not fit the struct.
 | `Time` | Times AstroPy or Baryon wrote, in the scale, format and precision the header gives |
 | `SkyCoord` | Positions AstroPy or Baryon wrote, in the frame the header gives: [the columns of one name](#columns-of-positions), `place.ra`, `place.dec` and the rest |
 | any of the four rows before `Time` with `\| None` | The same, where an empty cell, `""`, is `None` |
+
+A column of `float32` read into a field of `f64` holds the very numbers of the file's `f32`s, as
+AstroPy has them, whatever the format: a cell written `0.1` gives `0.10000000149011612`. Read it into
+an `f32` to see `0.1`.
 
 A missing number is NaN in a `Quantity` column and an error in a plain column that cannot hold
 `None`. A missing time or position is an error that names its row. An empty text in a `str` column is
@@ -360,6 +365,12 @@ without units.
   first and leaves the unit out.
 - **A frame with a column of times** is a `ValueError` for now. An ECSV file holds it.
 
+## VOTable files
+
+`Table.read("stars.vot")` and `Table.write(stars, "stars.vot")` read and write the format of the Gaia
+archive and VizieR, units included (roadmap 4.2.6.6). [VOTable files](votable-files.md) says what is
+read and written.
+
 ## `Table.info`
 
 `Table.info(path, format=)` says what is in a file whose columns are not known, and
@@ -407,7 +418,7 @@ Paste the struct and the call into a program that imports `astrobaryon.units` as
   `place: SkyCoord`.
 - A column `Table.read` does not read yet, such as a position in `altaz`, is a comment that names its
   type.
-- A column of floats in a FITS file that holds a NaN counts it as missing, so its field gets `| None`
+- A column of floats in a FITS file or a VOTable that holds a NaN counts it as missing, so its field gets `| None`
   too. Without it the NaN stays a NaN.
 
 `Table.info` gives a `TableInfo`, which a program can also use by its fields. Each list has one item
@@ -418,7 +429,7 @@ for each column, in the file's order.
 | `path: str`, `rows: int` | The file, and how many rows it has |
 | `names`, `types`, `units`, `descriptions`: `list[str]` | What the file says about each column, the last two empty where it says nothing. The type of a column that is part of an object is the object's, `Time` |
 | `fields`, `parts_of`: `list[str]` | The type of the field that reads each column, `Quantity[u.mas]`, empty when `Table.read` reads none; and for a part of positions, `place.ra`, the name of their column, `place` |
-| `missing: list[int]` | How many cells of each column are empty. In an ECSV file a NaN written as `nan` is a value and is not counted; in a FITS file a NaN is how a missing number is stored, and is |
+| `missing: list[int]` | How many cells of each column are empty. In an ECSV file a NaN written as `nan` is a value and is not counted; in a FITS file or a VOTable a NaN is how a missing number is stored, and is |
 | `meta: dict[str, str]` | The file's notes, AstroPy's `meta`, each as text: `2016.0`, `[1.45, 0.5]`, `{name: Gaia}`. In a FITS file they are the header's cards, `EXPTIME`, but those that describe the table |
 | `text: str` | What `print(info)` writes |
 
@@ -443,7 +454,7 @@ are until a column is asked for; Baryon builds every column the struct names.
 
 ## Not built yet
 
-- VOTable files (roadmap 4.2.6.6), and columns of times (4.2.6.11) or positions in FITS files. Each is
+- Columns of times (roadmap 4.2.6.11) or positions in FITS files, and either in VOTable files. Each is
   an error that says so.
 - Stacking or joining positions in a frame that is itself at many times, such as an `AltAz` with a time
   for each row, which stops the program.
