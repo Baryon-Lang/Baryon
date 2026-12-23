@@ -1,0 +1,452 @@
+"""Internal file of the image library (roadmap 4.8.18.1 and 4.8.18.2): makes a stack of layers of an
+XCF file, GIMP's own format, as every GIMP from 2.8 on saves it. A program cannot import this file.
+
+`xcf_read` reads the file, and `images_layered` holds the stack and mixes it. What a file has and a
+stack has not is never dropped in silence. If the picture would look wrong without it, such as a
+layer effect or a blend mode that is not built, the file is refused with the layer's name. If it
+would not, such as a guide or a path, `GimpPicture.left_out` names it. Only what GIMP's window alone
+uses is passed over: which layer is chosen, numbers of its own, the grid and the unit of lengths.
+
+The spaces that GIMP mixes each mode in were read off files that GIMP 3.2.2 wrote.
+"""
+
+from math import inf, nan
+
+from images import Image
+from images.selections import Selection
+from images_blend import Blend, Composite, usual_composite
+from images_colors import encoded
+from images_layered import Layer
+from images_limit import MOST_PIXELS
+from xcf_read import (
+    APPLY_MASK,
+    BLEND_SPACE,
+    COMPOSITE_MODE,
+    COMPOSITE_SPACE,
+    FLOATING,
+    GREY,
+    INDEXED,
+    PARASITES,
+    VISIBLE,
+    Pixels,
+    Property,
+    Xcf,
+    XcfLayer,
+    bad_xcf,
+    is_xcf,
+    last,
+    read_xcf,
+    setting,
+    text,
+    word,
+)
+
+LINEAR: Final = 1  # the spaces two colours are mixed in, by the numbers of the format: light
+PERCEPTUAL: Final = 2  # sRGB numbers; 4 stands for them too
+LAB: Final = 3  # CIE L*a*b*
+
+FIRST_MODE: Final = 23  # the first of the modes that `modes` lists
+PASSES: Final = 61  # the mode of a group that passes through
+
+
+class GimpPicture(Struct):
+    """A picture that GIMP saved, as a stack of layers."""
+
+    layers: list[Layer]  # the lowest first
+    channels: dict[str, Selection]  # the saved channels by name, the topmost first
+    left_out: list[str]  # what the file also holds and the layers do not
+    width: int
+    height: int
+    mode: str  # that of an image which holds the picture without loss
+
+
+def gimp_picture(
+    data: Owned[Array[u8, 1]], most_pixels: int = MOST_PIXELS
+) -> Raises[GimpPicture, OSError]:
+    """The picture in `data`, all bytes of an XCF file, as `layered` takes it.
+
+    # Errors
+
+    `OSError` when it is not an XCF file, is damaged, has more than `most_pixels`, or holds what
+    would make the picture look wrong if it were left out."""
+    if not is_xcf(data):
+        raise bad_xcf("it does not start as one")
+    file = read_xcf(data, most_pixels)
+    left_out = _left_out(file)
+    _check_order(file.layers)
+    # From the lowest layer up, so that what a group holds is there before the group is. Each list
+    # holds the layers so far of one group inside the one before it.
+    waiting: list[list[Layer]] = [[]]
+    for i in range(len(file.layers) - 1, -1, -1):
+        depth = max(len(file.layers[i].path), 1)
+        inside: list[Layer] = []
+        if file.layers[i].is_group and len(waiting) == depth + 1:
+            inside = waiting.pop()
+        while len(waiting) < depth:
+            waiting.append([])
+        waiting[depth - 1].append(_layer(file, file.layers[i], inside))
+    depth = 8 if file.precision == 150 else 32
+    if file.precision == 250:
+        depth = 16
+    mode = "LA" if file.base == GREY else "RGBA"
+    if depth > 8:
+        mode += ";16" if depth == 16 else ";F"
+    channels: dict[str, Selection] = {}
+    for channel in file.channels:
+        # GIMP gives each its own name. A file from elsewhere may not.
+        name = channel.name.copy()
+        while name in channels:
+            name += "'"
+        channels[name] = _selection(_shares(file, channel.pixels))
+    return GimpPicture(waiting.pop(), channels, left_out, file.width, file.height, mode)
+
+
+def _check_order(layers: list[XcfLayer]) -> Raises[None, OSError]:
+    """Refuses layers whose places in their groups are not those of their order in the file."""
+    counts = [0]  # how many layers came so far at each depth
+    is_group = False
+    for layer in layers:
+        depth = max(len(layer.path), 1)
+        if depth > len(counts) + (1 if is_group else 0):
+            raise bad_xcf(f"layer \"{layer.name}\" lies in no group")
+        while len(counts) > depth:
+            counts.pop()
+        if depth > len(counts):
+            counts.append(0)
+        counts[depth - 1] += 1
+        for i in range(len(layer.path)):
+            if layer.path[i] != counts[i] - 1:
+                raise bad_xcf(f"layer \"{layer.name}\" is out of order")
+        is_group = layer.is_group
+
+
+def _layer(file: Xcf, given: XcfLayer, inside: Owned[list[Layer]]) -> Raises[Layer, OSError]:
+    """The layer `given`, or the group of the layers `inside`."""
+    if last(given.properties, FLOATING) >= 0:
+        raise bad_xcf("it has a floating selection: anchor it in GIMP and save again")
+    if given.effects > 0:
+        raise bad_xcf(f"layer \"{given.name}\" has effects, which are not read: merge them in GIMP")
+    mode = Blend.NORMAL
+    is_older = given.mode >= 0 and given.mode < FIRST_MODE
+    if not (given.is_group and given.mode == PASSES):
+        mode = _mode(file, given)
+    if given.is_group:
+        made = Layer.group(inside, mode, pass_through=given.mode == PASSES)
+        if len(given.mask.data) > 0:
+            shares = _spread(_shares(file, given.mask), given, file.height, file.width)
+            made.mask = _selection(shares)
+    else:
+        made = Layer(_image(file, given.pixels), mode, at=(given.left, given.top))
+        if len(given.mask.data) > 0:
+            made.mask = _selection(_shares(file, given.mask))
+    made.name = given.name.copy()
+    made.is_older = is_older
+    made.opacity = given.opacity
+    made.visible = setting(file.data, given.properties, VISIBLE, 1) != 0
+    # A negative number is what GIMP would choose itself, written down all the same.
+    kind = abs(setting(file.data, given.properties, COMPOSITE_MODE, 0))
+    if kind > 4:
+        raise bad_xcf(f"layer \"{given.name}\" has no composite mode {kind}")
+    if kind > 0:
+        kinds = [Composite.UNION, Composite.BACKDROP, Composite.LAYER, Composite.INTERSECTION]
+        made.composite = kinds[kind - 1]
+    return made
+
+
+def _mode(file: Xcf, given: XcfLayer) -> Raises[Blend, OSError]:
+    """How `given` is mixed with what is below, if the stack mixes it in the same spaces."""
+    name = _missing(given.mode)
+    if name != "":
+        raise bad_xcf(f"layer \"{given.name}\" has the blend mode {name}, which is not read")
+    if given.mode < FIRST_MODE:
+        return older_modes()[given.mode]  # GIMP mixes these in their own space, whatever is asked
+    mode, usual = modes()[given.mode - FIRST_MODE]
+    space = abs(setting(file.data, given.properties, BLEND_SPACE, 0))
+    space = PERCEPTUAL if space == 4 else space
+    # Where the colours only cover each other or are compared, `usual` is 0: any space does.
+    if space != 0 and usual != 0 and space != usual:
+        raise bad_xcf(f"layer \"{given.name}\" is blended in another space than usual")
+    if abs(setting(file.data, given.properties, COMPOSITE_SPACE, 0)) > LINEAR:
+        raise bad_xcf(f"layer \"{given.name}\" is not composited in linear light")
+    return mode
+
+
+def _missing(mode: int) -> str:
+    """The name of a mode that the stack does not have, or nothing for one it has."""
+    if mode == 1:
+        return "Dissolve"
+    if mode == 2 or mode == 29:
+        return "Behind"
+    if mode == 22:
+        return "Color erase"
+    if mode >= 0 and mode < FIRST_MODE:
+        return ""
+    if mode >= 57 and mode <= 60:
+        return ["Color erase", "Erase", "Merge", "Split"][mode - 57].copy()
+    if mode < 0 or mode >= 57:
+        return f"{mode}"
+    return ""
+
+
+def older_modes() -> list[Blend]:
+    """The modes from 0 up to 21, those of GIMP 2.8 and before."""
+    return [
+        Blend.NORMAL,
+        Blend.NORMAL,  # Dissolve, which `_missing` refuses
+        Blend.NORMAL,  # Behind, which it refuses too
+        Blend.MULTIPLY,
+        Blend.SCREEN,
+        Blend.OVERLAY,
+        Blend.DIFFERENCE,
+        Blend.ADDITION,
+        Blend.SUBTRACT,
+        Blend.DARKEN,
+        Blend.LIGHTEN,
+        Blend.HSV_HUE,
+        Blend.HSV_SATURATION,
+        Blend.HSL_COLOR,
+        Blend.HSV_VALUE,
+        Blend.DIVIDE,
+        Blend.DODGE,
+        Blend.BURN,
+        Blend.HARD_LIGHT,
+        Blend.SOFT_LIGHT,
+        Blend.GRAIN_EXTRACT,
+        Blend.GRAIN_MERGE,
+    ]
+
+
+def modes() -> list[tuple[Blend, int]]:
+    """The modes from number `FIRST_MODE` on, each with the space GIMP blends it in."""
+    return [
+        (Blend.OVERLAY, PERCEPTUAL),
+        (Blend.LCH_HUE, LAB),
+        (Blend.LCH_CHROMA, LAB),
+        (Blend.LCH_COLOR, LAB),
+        (Blend.LCH_LIGHTNESS, LAB),
+        (Blend.NORMAL, 0),
+        (Blend.NORMAL, 0),  # Behind, which `_missing` refuses
+        (Blend.MULTIPLY, LINEAR),
+        (Blend.SCREEN, PERCEPTUAL),
+        (Blend.DIFFERENCE, PERCEPTUAL),
+        (Blend.ADDITION, LINEAR),
+        (Blend.SUBTRACT, LINEAR),
+        (Blend.DARKEN, 0),
+        (Blend.LIGHTEN, 0),
+        (Blend.HSV_HUE, PERCEPTUAL),
+        (Blend.HSV_SATURATION, PERCEPTUAL),
+        (Blend.HSL_COLOR, PERCEPTUAL),
+        (Blend.HSV_VALUE, PERCEPTUAL),
+        (Blend.DIVIDE, LINEAR),
+        (Blend.DODGE, PERCEPTUAL),
+        (Blend.BURN, PERCEPTUAL),
+        (Blend.HARD_LIGHT, PERCEPTUAL),
+        (Blend.SOFT_LIGHT, PERCEPTUAL),
+        (Blend.GRAIN_EXTRACT, PERCEPTUAL),
+        (Blend.GRAIN_MERGE, PERCEPTUAL),
+        (Blend.VIVID_LIGHT, PERCEPTUAL),
+        (Blend.PIN_LIGHT, PERCEPTUAL),
+        (Blend.LINEAR_LIGHT, PERCEPTUAL),
+        (Blend.HARD_MIX, PERCEPTUAL),
+        (Blend.EXCLUSION, PERCEPTUAL),
+        (Blend.LINEAR_BURN, PERCEPTUAL),
+        (Blend.LUMA_DARKEN, LINEAR),
+        (Blend.LUMA_LIGHTEN, LINEAR),
+        (Blend.LUMINANCE, LINEAR),
+    ]
+
+
+def _image(file: Xcf, pixels: Pixels) -> Raises[Image, OSError]:
+    """The picture a layer shows."""
+    try:
+        return _read(file, pixels)
+    except ValueError:
+        raise bad_xcf(f"a layer has {pixels.channels} channels")
+
+
+def _read(file: Xcf, pixels: Pixels) -> Raises[Image, OSError | ValueError]:
+    """The picture a layer shows. Samples of 8 or 16 bits stay as they are if they are sRGB numbers;
+    any others become `f32`.
+
+    # Errors
+
+    `OSError` for a colour that the palette lacks, `ValueError` for a wrong count of channels."""
+    rows, columns, channels = pixels.height, pixels.width, pixels.channels
+    if file.base == INDEXED:
+        return Image.fromarray(_colored(file.palette, pixels))
+    if file.precision == 150:
+        samples = Array.zeros((rows, columns, channels), u8)
+        for row in prange(rows):
+            for column in range(columns):
+                for channel in range(channels):
+                    at = (row * columns + column) * channels + channel
+                    samples[row, column, channel] = pixels.data[at]
+        return Image.fromarray(samples)
+    if file.precision == 250:
+        words = Array.frombuffer(pixels.data, u16, byteorder=">")
+        deep = Array.zeros((rows, columns, channels), u16)
+        for row in prange(rows):
+            for column in range(columns):
+                for channel in range(channels):
+                    at = (row * columns + column) * channels + channel
+                    deep[row, column, channel] = words[at]
+        return Image.fromarray(deep)
+    numbers = _numbers(file.precision, pixels.data)
+    is_light = file.precision % 100 == 0
+    colors = 3 if channels >= 3 else 1
+    fine = Array.zeros((rows, columns, channels), f32)
+    for row in prange(rows):
+        for column in range(columns):
+            for channel in range(channels):
+                value = f64(numbers[(row * columns + column) * channels + channel])
+                is_color = is_light and channel < colors
+                fine[row, column, channel] = f32(encoded(value) if is_color else value)
+    return Image.fromarray(fine)
+
+
+def _colored(palette: Array[u8, 1], pixels: Pixels) -> Raises[Array[u8, 3], OSError]:
+    """The colours of an indexed layer, with its alpha when it has one."""
+    rows, columns, channels = pixels.height, pixels.width, pixels.channels
+    samples = Array.zeros((rows, columns, channels + 2), u8)
+    for row in range(rows):
+        for column in range(columns):
+            at = (row * columns + column) * channels
+            entry = 3 * int(pixels.data[at])
+            if entry + 2 >= len(palette):
+                raise bad_xcf("a pixel has a colour that the palette lacks")
+            for channel in range(3):
+                samples[row, column, channel] = palette[entry + channel]
+            if channels == 2:
+                samples[row, column, 3] = pixels.data[at + 1]
+    return samples
+
+
+def _numbers(precision: int, data: Array[u8, 1]) -> Array[f32, 1]:
+    """The samples in `data`, with 1 as the full scale."""
+    kind = precision // 100
+    if kind == 6:
+        return Array.frombuffer(data, f32, byteorder=">")
+    if kind == 7:
+        return Array.frombuffer(data, f64, byteorder=">").astype(f32)
+    if kind == 3:
+        return (Array.frombuffer(data, u32, byteorder=">").astype(f64) / 4294967295.0).astype(f32)
+    if kind == 1:
+        return data.astype(f32) / f32(255.0)
+    words = Array.frombuffer(data, u16, byteorder=">")
+    if kind == 2:
+        return words.astype(f32) / f32(65535.0)
+    numbers = Array.zeros(len(words), f32)
+    for i in prange(len(words)):
+        numbers[i] = f32(_half(int(words[i])))
+    return numbers
+
+
+def _half(bits: int) -> f64:
+    """The number that 16 bits stand for: a sign, five bits of exponent and ten of fraction (IEEE
+    754, binary16)."""
+    exponent = (bits >> 10) & 31
+    fraction = f64(bits & 1023)
+    sign = -1.0 if bits >= 32768 else 1.0
+    if exponent == 0:
+        return sign * fraction / 16777216.0
+    if exponent == 31:
+        return sign * inf if fraction == 0.0 else nan
+    return sign * (1024.0 + fraction) * 2.0 ** f64(exponent - 25)
+
+
+def _shares(file: Xcf, mask: Pixels) -> Array[f32, 2]:
+    """How much `mask` shows of each pixel, 0 to 1. Its numbers count as they are, linear or not,
+    and one that a file of floats has outside of that as the nearer end."""
+    numbers = _numbers(file.precision, mask.data)
+    rows, columns = mask.height, mask.width
+    shares = Array.zeros((rows, columns), f32)
+    for row in prange(rows):
+        for column in range(columns):
+            number = numbers[row * columns + column]
+            shares[row, column] = min(number, f32(1.0)) if number > 0.0 else f32(0.0)
+    return shares
+
+
+def _selection(shares: Array[f32, 2]) -> Raises[Selection, OSError]:
+    """The numbers of a mask as a selection."""
+    try:
+        return Selection.from_array(shares)
+    except ValueError as error:
+        raise bad_xcf(error.message)
+
+
+def _spread(shares: Array[f32, 2], given: XcfLayer, rows: int, columns: int) -> Array[f32, 2]:
+    """The mask of the group `given`, which is as large as its layers together, as one of the whole
+    picture. No layer reaches past it, so it is 0 there."""
+    high, wide = shares.shape
+    left, top = given.left, given.top
+    whole = Array.zeros((rows, columns), f32)
+    for row in prange(rows):
+        for column in range(columns):
+            y, x = row - top, column - left
+            if y >= 0 and y < high and x >= 0 and x < wide:
+                whole[row, column] = shares[y, x]
+    return whole
+
+
+def _left_out(file: Xcf) -> Raises[list[str], OSError]:
+    """What the file holds and a stack of layers does not, in words."""
+    found: list[str] = []
+    for item in file.properties:
+        if item.kind == PARASITES:
+            for name in _attached(file.data, item):
+                if name == "icc-profile":
+                    found.append("the colour profile: colours are read as sRGB")
+                elif name == "gimp-image-metadata":
+                    found.append("the metadata, such as Exif")
+                elif name != "gimp-image-grid":
+                    found.append(f"the attached data \"{name}\"")
+        elif item.length > 0:
+            for kind, what in [
+                (18, "the guides"), (39, "the sample points"), (23, "the paths"),
+                (25, "the paths"), (40, "a saved set of layers, channels or paths"),
+            ]:
+                if item.kind == kind and what not in found:
+                    found.append(what.copy())
+    if file.paths > 0:
+        found.append("the paths")
+    for layer in file.layers:
+        for what in _left_out_of(file.data, layer):
+            found.append(f"{what} of layer \"{layer.name}\"")
+    return found
+
+
+def _left_out_of(data: Array[u8, 1], layer: XcfLayer) -> Raises[list[str], OSError]:
+    """What a layer has and one of a stack has not, in words."""
+    found: list[str] = []
+    for item in layer.properties:
+        if item.kind == PARASITES:
+            for name in _attached(data, item):
+                if name == "gimp-text-layer":
+                    found.append("the text, which is kept as pixels,")
+                else:
+                    found.append(f"the attached data \"{name}\"")
+        for kind, what in [
+            (9, "the chain"), (10, "the alpha lock"), (28, "the pixel lock"),
+            (32, "the position lock"), (42, "the visibility lock"), (34, "the colour tag"),
+        ]:
+            if item.kind == kind and setting(data, layer.properties, kind, 0) != 0:
+                found.append(what.copy())
+        if item.kind == 47:
+            found.append("the shape, which is kept as pixels,")
+        if item.kind > 47:
+            found.append(f"property {item.kind}")
+    if setting(data, layer.properties, APPLY_MASK, 1) == 0 and layer.has_mask:
+        found.append("the mask, which is turned off,")
+    return found
+
+
+def _attached(data: Array[u8, 1], item: Property) -> Raises[list[str], OSError]:
+    """The names of the pieces of data attached to a picture or a layer in the property `item`."""
+    names: list[str] = []
+    at = item.start
+    while at < item.start + item.length:
+        name, after = text(data, at)
+        names.append(name)
+        at = after + 8 + word(data, after + 4)
+    return names

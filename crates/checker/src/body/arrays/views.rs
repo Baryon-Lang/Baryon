@@ -145,15 +145,15 @@ impl<'db> Body<'db> {
         else {
             return false;
         };
-        // A new array, such as `a.copy()` or `a * 2.0`, is in row-major order.
-        if !matches!(
-            self.tree.kind(receiver),
-            SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript
-        ) && !self.is_array_view(receiver)
-        {
-            return true;
-        }
-        self.held_in_row_major(receiver)
+        // A new array, such as `a.copy()` or `a * 2.0`, is in row-major order. A conditional lends
+        // the branch that runs, so each must be.
+        self.branches(receiver).into_iter().all(|branch| {
+            !matches!(
+                self.tree.kind(branch),
+                SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript
+            ) && !self.is_array_view(branch)
+                || self.held_in_row_major(branch)
+        })
     }
 
     /// Whether the variable `receiver` holds an array of its own, in row-major order: not a

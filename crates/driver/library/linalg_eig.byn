@@ -16,10 +16,10 @@ def eig(a: Array[f64, 2]) -> Raises[tuple[Array[complex128, 1], Array[complex128
     its largest entry real, as LAPACK's `geev` returns them; complex eigenvalues come in conjugate
     pairs, the one with positive imaginary part first.
 
-    Balancing by powers of two (EISPACK's `balanc`, without permutations), reduction to
-    Hessenberg form (`orthes`), then the shifted double QR iteration with back-substitution for
-    the eigenvectors (`hqr2`), as JAMA writes them: about 25n³ multiply-adds. The order of the
-    eigenvalues is the algorithm's, which can differ from NumPy's. Raises
+    Balancing by swaps and by powers of two (EISPACK's `balanc`), reduction to Hessenberg form
+    (`orthes`), then the shifted double QR iteration with back-substitution for the eigenvectors
+    (`hqr2`), as JAMA writes them: about 25n³ multiply-adds. The order of the eigenvalues is the
+    algorithm's, which can differ from NumPy's. Raises
     `LinAlgError("Array must not contain infs or NaNs")` for such an entry, as NumPy does, and
     `LinAlgError("Eigenvalues did not converge")` after 100 iterations on one eigenvalue; panics
     when `a` is not square.
@@ -135,7 +135,8 @@ def _eigen_parts[T: Float](
             room += 1
         power = max(power + room - (127 if epsilon(h[0, 0]) > 1e-10 else 1023), 0)
     _divide_by_power(h, power)
-    powers = _balance(h)
+    swaps, low, high = _isolate(h)
+    powers = _balance(h, low, high)
     rest = scaling_power(h, 458, 39)
     _divide_by_power(h, rest)
     power += rest
@@ -149,6 +150,7 @@ def _eigen_parts[T: Float](
         real[i] = times_power_of_two(real[i], power)
         imaginary[i] = times_power_of_two(imaginary[i], power)
     _scale_back(v, powers, imaginary)
+    _swap_back(v, swaps, low, high)
     return v, real, imaginary
 
 
@@ -189,11 +191,81 @@ def _scale_back[T: Float](v: InOut[Array[T, 2]], powers: Array[int, 1], imaginar
                 v[i, column] = times_power_of_two(v[i, column], powers[i] - shift)
 
 
-def _balance[T: Float](a: InOut[Array[T, 2]]) -> Array[int, 1]:
-    """Scales the rows and columns of `a` by powers of two, `a = d⁻¹ a d`, until each row and its
-    column have about the same size, and returns the exponents of `d`'s diagonal, which can pass
-    `T`'s range: EISPACK's `balanc` without its permutations. Powers of two scale exactly, and a
-    balanced matrix's eigenvalues come out accurate when its entries span many orders of magnitude.
+def _isolate[T: Float](a: InOut[Array[T, 2]]) -> tuple[Array[int, 1], int, int]:
+    """Swaps rows and columns of `a` alike until every row and column that holds only zeros beside
+    the diagonal is out of the way, such rows at the bottom and such columns on the left: the
+    permutations of EISPACK's `balanc` and LAPACK's `gebal`. Returns the index each one was
+    swapped with, and the first and last index of the block between.
+
+    The diagonal entries outside that block are eigenvalues as they stand. Balancing them with
+    the rest scaled a tiny coupling up to the size of the ordinary entries, and an eigenvector
+    lost all its digits (roadmap 1.9.1427).
+    """
+    n = a.shape[0]
+    swaps = Array.arange(n)
+    low = 0
+    high = n - 1
+    found = True
+    while found and high > 0:
+        found = False
+        for i in range(high, -1, -1):
+            if not _others_are_zero(a[i, :], i, 0, high):
+                continue
+            swaps[high] = i
+            _swap_both(a, i, high)
+            high -= 1
+            found = True
+            break
+    found = True
+    while found and low < high:
+        found = False
+        for j in range(low, high + 1):
+            if not _others_are_zero(a[:, j], j, low, high):
+                continue
+            swaps[low] = j
+            _swap_both(a, j, low)
+            low += 1
+            found = True
+            break
+    return swaps, low, high
+
+
+def _others_are_zero[T: Float](line: Array[T, 1], own: int, first: int, last: int) -> bool:
+    """Whether the entries of `line` from `first` to `last` are all 0, but for the one at `own`."""
+    for k in range(first, last + 1):
+        if k != own and line[k] != 0.0:
+            return False
+    return True
+
+
+def _swap_both[T: Float](a: InOut[Array[T, 2]], i: int, j: int):
+    """Swaps the rows `i` and `j` of `a`, and its columns `i` and `j`."""
+    if i == j:
+        return
+    for k in range(a.shape[0]):
+        a[i, k], a[j, k] = a[j, k], a[i, k]
+    for k in range(a.shape[0]):
+        a[k, i], a[k, j] = a[k, j], a[k, i]
+
+
+def _swap_back[T: Float](v: InOut[Array[T, 2]], swaps: Array[int, 1], low: int, high: int):
+    """Puts the rows of the eigenvectors `v` in the order they had before `_isolate`, whose swaps
+    it undoes from the last to the first."""
+    n = v.shape[0]
+    for step in range(n):
+        i = low - 1 - step if step < low else step
+        if low <= i <= high or i == swaps[i]:
+            continue
+        for k in range(n):
+            v[i, k], v[swaps[i], k] = v[swaps[i], k], v[i, k]
+
+
+def _balance[T: Float](a: InOut[Array[T, 2]], low: int, high: int) -> Array[int, 1]:
+    """Scales the rows and columns `low` to `high` of `a` by powers of two, `a = d⁻¹ a d`, until
+    each row and its column have about the same size within that block, and returns the exponents
+    of `d`'s diagonal, which can pass `T`'s range: the scaling of EISPACK's `balanc`, after
+    `_isolate`. Powers of two scale exactly, and a balanced matrix's eigenvalues come out accurate
+    when its entries span many orders of magnitude.
 
     The sizes count the diagonal entry, as LAPACK's have since 3.5. Without it a row of nothing
     but one tiny entry beside the diagonal was scaled up to a column of ordinary ones, which
@@ -204,10 +276,10 @@ def _balance[T: Float](a: InOut[Array[T, 2]]) -> Array[int, 1]:
     unbalanced = True
     while unbalanced:
         unbalanced = False
-        for i in range(n):
+        for i in range(low, high + 1):
             column: T = 0.0
             row: T = 0.0
-            for j in range(n):
+            for j in range(low, high + 1):
                 if j != i:
                     column += fabs(a[j, i])
                     row += fabs(a[i, j])

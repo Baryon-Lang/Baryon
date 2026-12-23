@@ -73,7 +73,7 @@ What becomes easier, what becomes harder, and what we give up.
 | [0038. Standard-library classes are Baryon source shipped inside the compiler](0038-standard-library-in-baryon.md) | Accepted |
 | [0039. AstroBaryon keeps AstroPy's names](0039-astrobaryon-keeps-astropy-names.md) | Accepted |
 | [0040. `linalg` and `fft` follow NumPy and are written in Baryon](0040-linear-algebra-and-fft.md) | Accepted |
-| [0041. A sum of a whole-array expression is computed one pairwise leaf at a time](0041-one-pass-reductions.md) | Accepted, amended 2026-11-19 |
+| [0041. A sum of a whole-array expression is computed one pairwise leaf at a time](0041-one-pass-reductions.md) | Accepted, amended 2026-11-19 and 2026-12-23 |
 | [0042. Statistics keep NumPy's names and bits, and its functions live in `stats`](0042-statistics.md) | Accepted |
 | [0043. Text tables and `.npy` files are read and written with NumPy's names, as `Array` functions](0043-array-data-files.md) | Accepted |
 | [0044. FITS images and headers are read and written with AstroPy's names, in a `fits` module](0044-fits-images-and-headers.md) | Accepted |
@@ -133,3 +133,7 @@ What becomes easier, what becomes harder, and what we give up.
 | [0098. A property may raise, and reading it follows a call's rules](0098-properties-that-raise.md) | Accepted |
 | [0099. A `prange` loop over device arrays runs on the GPU, under six rules](0099-parallel-loops-on-a-gpu.md) | Accepted |
 | [0101. How a class defines indexing, membership and length](0101-indexing-on-user-classes.md) | Accepted |
+| [0102. The image library is `images`, with Pillow's names](0102-image-library-named-images.md) | Accepted |
+| [0103. The maths functions of GPU loops are one library file, written in Baryon](0103-maths-functions-for-gpu-loops.md) | Accepted |
+| [0105. A program that builds with 1.0.0 keeps building through every 1.x release](0105-what-1-0-0-promises.md) | Accepted |
+| [0100. A frame's columns may have units, be times and be sky positions, and `Table` reads and writes them](0100-frames-with-units-times-and-positions.md) | Accepted |

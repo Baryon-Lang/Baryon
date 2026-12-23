@@ -1,0 +1,138 @@
+"""A `DataFrame`'s column of times (roadmap 4.2.6.4, decision 0100, rule 6): what each operation on
+a frame does to a `Time` of many times, one for each row.
+
+The compiler calls these functions by name for a column whose field is a `Time`, where it calls
+those of `<std>/frames.byn` for a column of numbers; a program cannot import this file. A column has
+one scale, one format and one precision. Times of another scale put into it are converted to its
+scale, as AstroPy converts them.
+"""
+
+from astrobaryon.time import Time
+from astrobaryon_time_formats import to_iso
+from astrobaryon_time_many import at_geocentre_many, numbers_written, texts_written
+from astrobaryon_time_rules import (
+    BYEAR, CXCSEC, DATETIME, DECIMALYEAR, GPS, ISO, JD, JYEAR, MJD, UNIX, UNIX_TAI, scale_name,
+)
+from astrobaryon_time_texts import to_datetime
+from coordinates_sky_many import times_filled
+from frames import number_cells, shown
+
+
+def length(times: Time[Array[f64, 1]]) -> int:
+    """How many rows the column has."""
+    return len(times)
+
+
+def copied(times: Time[Array[f64, 1]]) -> Time[Array[f64, 1]]:
+    """A copy of the column."""
+    return times.copy()
+
+
+def masked(times: Time[Array[f64, 1]], mask: Array[bool, 1]) -> Time[Array[f64, 1]]:
+    """The rows where `mask` is true."""
+    return times[mask]
+
+
+def taken(times: Time[Array[f64, 1]], rows: Array[i64, 1]) -> Time[Array[f64, 1]]:
+    """The rows at the positions `rows`, in that order."""
+    return times[rows]
+
+
+def element(times: Time[Array[f64, 1]], row: int) -> Time[f64]:
+    """The time in one row."""
+    return times.at(row)
+
+
+def _put(
+    many: InOut[Time[Array[f64, 1]]], start: int, times: Time[Array[f64, 1]],
+):
+    """Writes `times` into the rows of `many` from `start` on, in the scale of `many`. To or from
+    UT1 this reads the Earth orientation table, and a date outside it stops the program with a
+    message that names the date; `times.to_scale("ut1", table)` before the frame is made raises
+    instead."""
+    n = start + len(times)
+    if times.scale_code == many.scale_code:
+        many.jd1[start:n] = times.jd1
+        many.jd2[start:n] = times.jd2
+        return
+    jd1, jd2 = at_geocentre_many(times.jd1, times.jd2, times.scale_code, many.scale_code)
+    many.jd1[start:n] = jd1
+    many.jd2[start:n] = jd2
+
+
+def repeated(rows: int, time: Time[f64]) -> Time[Array[f64, 1]]:
+    """A column of `rows` rows that each hold `time`."""
+    return times_filled(time, rows)
+
+
+def gathered(times: list[Time[f64]]) -> Time[Array[f64, 1]]:
+    """The column of `times`, in the scale, format and precision of the first. A frame of no rows
+    has a column of no times in UTC."""
+    rows = len(times)
+    if rows == 0:
+        return _none()
+    first = times[0]
+    many = times_filled(first, rows)
+    for row in range(rows):
+        time = times[row]
+        if time.scale_code == first.scale_code:
+            many.jd1[row] = time.jd1
+            many.jd2[row] = time.jd2
+        else:
+            _put(many, row, times_filled(time, 1))
+    return many
+
+
+def _none() -> Time[Array[f64, 1]]:
+    """No times, in UTC and the format `iso`."""
+    empty: Array[f64, 1] = Array.zeros(0)
+    many: Time[Array[f64, 1]] | None = None
+    try:
+        many = Time(empty, format="jd", scale="utc")
+    except ValueError as error:
+        assert False, error.message
+    assert many is not None
+    many.format_code = ISO
+    return many
+
+
+def joined(first: Time[Array[f64, 1]], second: Time[Array[f64, 1]]) -> Time[Array[f64, 1]]:
+    """The rows of `first`, then those of `second` in the scale of `first`. A column of no rows has
+    no scale to keep, so the other's is kept."""
+    if len(first) == 0:
+        return second.copy()
+    many = times_filled(first.at(0), len(first) + len(second))
+    _put(many, 0, first)
+    _put(many, len(first), second)
+    return many
+
+
+def unit(times: Time[Array[f64, 1]]) -> str:
+    """The unit in the second line of headings: none, as in AstroPy."""
+    return ""
+
+
+def _datetime_cell(jd1: f64, jd2: f64, scale: str) -> str:
+    """The time `jd1 + jd2` of a column in the format `datetime`. One that no `datetime` holds, in a
+    leap second or outside the years 1 to 9999, is shown as ISO text to the microsecond, since
+    printing a frame raises no error."""
+    try:
+        return to_datetime(jd1, jd2, scale, "raise")
+    except ValueError:
+        return to_iso(jd1, jd2, scale, 6, False)
+
+
+def cells(times: Time[Array[f64, 1]]) -> list[str]:
+    """Each time of the rows that `print` shows, in the format the times were given in, as AstroPy
+    prints a column of a table."""
+    kind = times.format_code
+    chosen = Array(shown(len(times)))
+    jd1 = times.jd1[chosen]
+    jd2 = times.jd2[chosen]
+    if kind in [JD, MJD, UNIX, UNIX_TAI, GPS, CXCSEC, DECIMALYEAR, JYEAR, BYEAR]:
+        return number_cells(numbers_written(jd1, jd2, times.scale_code, kind))
+    if kind == DATETIME:
+        scale = scale_name(times.scale_code)
+        return [_datetime_cell(jd1[row], jd2[row], scale) for row in range(len(jd1))]
+    written = texts_written(jd1, jd2, times.scale_code, times.precision, kind)
+    return [f"{text}" for text in written]

@@ -1,0 +1,161 @@
+"""Prints what Photutils-Baryon measures in an `NDData` and a `CCDData`, and in apertures whose
+angle has a unit, as `record.py` prints what Photutils does (roadmap 4.7.31)."""
+
+from astrobaryon import units as u
+from astrobaryon.modeling.fitting import NonFiniteValueError
+from astrobaryon.nddata import (
+    CCDData, InverseVariance, NDData, StdDevUncertainty, Uncertainty, VarianceUncertainty,
+)
+from astrobaryon.wcs import WCS
+from photutils.aperture import (
+    AnyPixelAperture, AperturePhotometry, ApertureStats, CircularAperture, EllipticalAnnulus,
+    EllipticalAperture, PolygonAperture, RectangularAnnulus, RectangularAperture,
+)
+from photutils.profiles import EllipticalCurveOfGrowth
+from photutils.psf import (
+    CircularGaussianPRF, GaussianPRF, GaussianPSF, PSFFinder, PSFInitParams, PSFPhotometry,
+)
+
+ROWS: Final = 40  # the rows and columns of the image
+
+
+class Known(Struct, PSFFinder):
+    """A finder that knows where the stars are."""
+
+    places: list[tuple[f64, f64]]  # their columns and rows
+
+    def find_centroids(
+        self, data: Array[f64, 2], mask: Array[bool, 2] | None
+    ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]] | None, RuntimeError | ValueError]:
+        """The places."""
+        return (Array([place[0] for place in self.places]),
+                Array([place[1] for place in self.places]))
+
+
+def show(name: str, columns: list[Array[f64, 1]]):
+    """Prints a name and each number of the columns to ten digits."""
+    line = name.copy()
+    for column in columns:
+        for value in column:
+            line += f" {value:.9e}"
+    print(line)
+
+
+def picture() -> Array[f64, 2]:
+    """Two stars on a pattern."""
+    first = CircularGaussianPRF(flux=900.0, x_0=12.3, y_0=14.1, fwhm=2.7)
+    second = CircularGaussianPRF(flux=1500.0, x_0=26.8, y_0=20.6, fwhm=2.7)
+    data: Array[f64, 2] = Array.zeros((ROWS, ROWS))
+    for i in range(ROWS):
+        for j in range(ROWS):
+            data[i, j] = f64((7 * i + 3 * j) % 11) / 4.0 + first(f64(j), f64(i))
+            data[i, j] += second(f64(j), f64(i))
+    return data
+
+
+def uncertainty_of(kind: str) -> Raises[Uncertainty | None, ValueError]:
+    """The errors of the picture, as the kind of uncertainty named."""
+    if kind == "none":
+        return None
+    errors: Array[f64, 2] = Array.zeros((ROWS, ROWS))
+    for i in range(ROWS):
+        for j in range(ROWS):
+            errors[i, j] = 1.0 + f64((3 * i + 5 * j) % 7) / 8.0
+    if kind == "std":
+        return StdDevUncertainty(errors)
+    if kind == "var":
+        return VarianceUncertainty(errors * errors)
+    return InverseVariance(1.0 / (errors * errors))
+
+
+def sky_of_picture() -> Raises[WCS, ValueError]:
+    """The picture's world coordinate system."""
+    wcs = WCS(naxis=2)
+    wcs.wcs.crpix = Array([20.0, 20.0])
+    wcs.wcs.cdelt = Array([-0.0002, 0.0002])
+    wcs.wcs.crval = Array([150.0, 2.0])
+    wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    return wcs
+
+
+def measured(
+    name: str, image: NDData | CCDData
+) -> Raises[None, RuntimeError | ValueError | NonFiniteValueError]:
+    """Prints the photometry of `image` in every form."""
+    wcs = sky_of_picture()
+    places = [(12.3, 14.1), (26.8, 20.6)]
+    circles = CircularAperture(places, r=4.0)
+    one = AperturePhotometry(image, circles)
+    show(f"{name} one", [one.flux, one.flux_err, one.area])
+    centres = one.sky_center
+    if centres is not None:
+        ra = Array([place.ra.value for place in centres])
+        show(f"{name} sky", [ra, Array([place.dec.value for place in centres])])
+    sky = AperturePhotometry(image, circles.to_sky(wcs))
+    show(f"{name} on-sky", [sky.flux, sky.area])
+    both = AperturePhotometry(image, [CircularAperture(places, r) for r in [4.0, 3.0]])
+    show(f"{name} two", [both.flux[:, 0].copy(), both.flux[:, 1].copy()])
+    shapes: list[AnyPixelAperture] = [CircularAperture(places, r=4.0)]
+    shapes.append(EllipticalAperture(places, 5.0, 3.0, theta=30.0 * u.deg))
+    mixed = AperturePhotometry(image, shapes)
+    show(f"{name} mixed", [mixed.flux[:, 0].copy(), mixed.flux[:, 1].copy()])
+    stats = ApertureStats(image, circles)
+    middles = stats.sky_centroid
+    if middles is not None:
+        ra = Array([place.ra.value for place in middles])
+        show(f"{name} stats", [stats.sum, stats.mean, ra])
+    on_sky = ApertureStats(image, circles.to_sky(wcs))
+    show(f"{name} sky-stats", [on_sky.sum, on_sky.median])
+    photometry = PSFPhotometry(CircularGaussianPRF(fwhm=2.7), (5, 5), aperture_radius=4.0)
+    start = PSFInitParams(Array([12.0, 27.0]), Array([14.0, 21.0]), flux=Array([800.0, 1400.0]))
+    stars = photometry(image, init_params=start)
+    if stars is not None:
+        show(f"{name} psf", [
+            stars.x_fit.copy(), stars.y_fit.copy(), stars.flux_fit.copy(), stars.flux_err.copy(),
+        ])
+        again = photometry(image, finder=Known([(12.0, 14.0), (27.0, 21.0)]))
+        if again is None or abs(again.flux_fit[1] / stars.flux_fit[1] - 1.0) > 1e-6:
+            print("a finder of the program's own gives another flux")
+
+
+def main() -> Raises[None, RuntimeError | ValueError | NonFiniteValueError]:
+    """Prints every case."""
+    data = picture()
+    mask: Array[bool, 2] = Array.zeros((ROWS, ROWS), dtype=bool)
+    mask[14, 13] = True
+    mask[20, 25] = True
+    for kind in ["none", "std", "var", "ivar"]:
+        plain = NDData(data, uncertainty=uncertainty_of(kind), mask=mask, wcs=sky_of_picture())
+        measured(f"NDData-{kind}", plain)
+        frame = CCDData(
+            data, unit="adu", uncertainty=uncertainty_of(kind), mask=mask, wcs=sky_of_picture()
+        )
+        measured(f"CCDData-{kind}", frame)
+
+    place = (12.3, 14.1)
+    ellipse = EllipticalAperture(place, 5.0, 3.0, theta=30.0 * u.deg)
+    show("ellipse", [AperturePhotometry(data, ellipse).flux])
+    ring = EllipticalAnnulus(place, 3.0, 6.0, 4.0, theta=0.4 * u.rad)
+    show("ellipse-ring", [AperturePhotometry(data, ring).flux])
+    box = RectangularAperture(place, 6.0, 3.0, theta=75.0 * u.arcmin)
+    show("box", [AperturePhotometry(data, box).flux])
+    rim = RectangularAnnulus(place, 3.0, 6.0, 4.0, theta=-120.0 * u.deg)
+    show("frame", [AperturePhotometry(data, rim).flux])
+    hexagon = PolygonAperture.from_regular_polygon(place, 6, 5.0, theta=20.0 * u.deg)
+    show("hexagon", [AperturePhotometry(data, hexagon).flux])
+    radii = Array([2.0, 4.0, 6.0])
+    growth = EllipticalCurveOfGrowth(data, place, radii, 0.5, theta=40.0 * u.deg)
+    show("growth", [growth.profile])
+    point = GaussianPSF(
+        flux=100.0, x_0=5.0, y_0=4.0, x_fwhm=3.0, y_fwhm=2.0, theta=0.5 * u.rad
+    )
+    show("GaussianPSF", [Array([point(6.0, 4.5)])])
+    pixel = GaussianPRF(
+        flux=100.0, x_0=5.0, y_0=4.0, x_fwhm=3.0, y_fwhm=2.0, theta=0.5 * u.rad
+    )
+    show("GaussianPRF", [Array([pixel(6.0, 4.5)])])
+    circles = CircularAperture([(12.3, 14.1), (26.8, 20.6)], r=4.0)
+    try:
+        AperturePhotometry(NDData(data), circles.to_sky(sky_of_picture()))
+    except ValueError as error:
+        print(error.message)

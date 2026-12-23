@@ -1,5 +1,5 @@
 //! The functions compiled code calls for `dict` (the `dict` module, decision 0035): find a key,
-//! add one, remove an entry, step to the next entry, free a table, and panic for a missing key.
+//! add one, copy a table, remove an entry, step to the next entry, free a table, and panic for a missing key.
 //!
 //! A `dict` value is one pointer to a [`Table`], null while the `dict` is empty, so an empty
 //! `dict` allocates nothing. Every call takes the [`DictLayout`] constant the compiler emitted
@@ -99,6 +99,61 @@ pub unsafe extern "C" fn baryon_rt_dict_insert(
     let table = unsafe { &mut **pointer };
     match table.insert(layout, key) {
         Ok(position) => position,
+        // SAFETY: the caller's promise about `location`, passed on.
+        Err(failure) => panic(failure, unsafe { super::location(location) }),
+    }
+}
+
+/// A new table with the entries of `table` at the same positions, for `d.copy()`, or null when
+/// `table` is null. The entries' bytes are copied as they are, so what a key or a value owns,
+/// such as a `str`'s text, is still the original's: compiled code replaces each such part with a
+/// copy before it uses or frees the new table.
+///
+/// Cost: two allocations and one copy of the table's bytes; nothing is hashed again.
+///
+/// # Panics
+///
+/// Ends the program with a panic, reporting `location`, when the system has no memory left.
+///
+/// # Safety
+///
+/// `table` is null or a table from [`baryon_rt_dict_insert`] that has not been freed, and
+/// `location` is null or points to a valid [`Location`] that lives as long as the program.
+///
+/// # Example
+///
+/// ```
+/// use runtime::{DictLayout, KeyPart, baryon_rt_dict_copy, baryon_rt_dict_find,
+///     baryon_rt_dict_free, baryon_rt_dict_insert, baryon_rt_dict_length};
+///
+/// static PARTS: [KeyPart; 1] = [KeyPart { offset: 0, kind: 8 }];
+/// let layout = DictLayout { entry_size: 24, key_size: 8, part_count: 1, parts: PARTS.as_ptr() };
+/// let mut table = std::ptr::null_mut();
+/// let (seven, eight) = (7_i64, 8_i64);
+/// // SAFETY: the table starts null, each table is freed once, and the layout and keys are valid.
+/// unsafe {
+///     baryon_rt_dict_insert(&mut table, &layout, (&raw const seven).cast(), std::ptr::null());
+///     let copy = baryon_rt_dict_copy(table, std::ptr::null());
+///     baryon_rt_dict_insert(&mut table, &layout, (&raw const eight).cast(), std::ptr::null());
+///     assert_eq!(baryon_rt_dict_length(copy), 1);
+///     assert_eq!(baryon_rt_dict_find(copy, &layout, (&raw const seven).cast()), 0);
+///     baryon_rt_dict_free(table);
+///     baryon_rt_dict_free(copy);
+/// }
+/// assert!(unsafe { baryon_rt_dict_copy(std::ptr::null(), std::ptr::null()) }.is_null());
+/// ```
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_dict_copy(
+    table: *const Table,
+    location: *const Location,
+) -> *mut Table {
+    // SAFETY: the caller guarantees `table` is null or a live table, used only for this call.
+    let Some(table) = (unsafe { table.as_ref() }) else {
+        return std::ptr::null_mut();
+    };
+    match table.duplicate() {
+        Ok(copy) => Box::into_raw(Box::new(copy)),
         // SAFETY: the caller's promise about `location`, passed on.
         Err(failure) => panic(failure, unsafe { super::location(location) }),
     }

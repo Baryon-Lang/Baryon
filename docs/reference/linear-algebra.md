@@ -1,7 +1,7 @@
 # Linear algebra and FFT
 
-[What builds today](status.md#linear-algebra-and-fft) says which parts of this chapter the
-compiler builds into programs yet.
+[What works and what is coming](status.md#linear-algebra-and-fft) says which parts of this chapter
+the compiler builds into programs yet.
 
 The standard modules `linalg` and `fft` solve linear systems, factor matrices and take Fourier
 transforms, with NumPy's names and results ([decision 0040](../decisions/0040-linear-algebra-and-fft.md)).
@@ -310,10 +310,13 @@ prints
 [5. 2.]
 ```
 
-The algorithm balances `a` by powers of two, so that rows and columns of very different sizes do
-not lose digits, reduces it to Hessenberg form with Householder reflections, then runs the shifted
-double QR iteration and finds the eigenvectors by back-substitution: EISPACK's `balanc`, `orthes`
-and `hqr2`, with the diagonal counted in the balancing, as LAPACK does. A matrix whose largest
+The algorithm first swaps rows and columns to set aside those that hold only zeros beside the
+diagonal, whose diagonal entries are eigenvalues as they stand. It balances the rest by powers of
+two, so that rows and columns of very different sizes do not lose digits, reduces it to Hessenberg
+form with Householder reflections, then runs the shifted double QR iteration and finds the
+eigenvectors by back-substitution: EISPACK's `balanc`, `orthes` and `hqr2`, with the diagonal
+counted in the balancing and an entry below the diagonal taken as 0 only by LAPACK's stricter test,
+as in `geev`. A matrix whose largest
 entry is past 2^±458 (2^±39 in `f32`) is scaled by a power of two, so the iteration cannot
 overflow: a small one before the balancing, as LAPACK's `geev` does, and a large one after it,
 which keeps the small entries of a matrix graded over 10^±100. An eigenvector whose entries would
@@ -325,8 +328,10 @@ within 100 steps for an eigenvalue; panics when `a` is not square.
 Accuracy: the eigenvalues match NumPy's on matrices that break simple eigenvalue codes, among them
 Jordan blocks, a matrix with entries from 10⁻¹⁰ to 10¹⁰, two eigenvalues 10⁻¹² apart and the
 companion matrix of Wilkinson's polynomial, whose roots it finds closer to the exact ones than
-NumPy does. A defective matrix, one without a full set of eigenvectors, gives eigenvalues with
-error near the square root of the rounding error, in NumPy as here.
+NumPy does. A matrix that mixes entries near 1 with ones near 10⁻¹⁶⁰ or subnormal ones can still
+give an eigenvector without correct digits, about as often as in NumPy. A defective matrix, one
+without a full set of eigenvectors, gives eigenvalues with error near the square root of the
+rounding error, in NumPy as here.
 
 Differences from NumPy: the order of the eigenvalues is the algorithm's, and can differ from
 NumPy's; sort them when the order matters. An `f32` matrix is computed in `f32` throughout, its
@@ -405,13 +410,28 @@ prints
 5.0 32.0
 ```
 
-Any length works. A power of two uses the radix-2 algorithm, 0.08 s for 2²⁰ points on one core,
-about twice NumPy's time. A length whose prime factors are all 23 or less, such as 1000, 3072 or
-10⁶, uses a mixed-radix algorithm, one pass for each factor, at most about twice the time of a
-power of two near it. Any other length uses Bluestein's algorithm, three power-of-two transforms
-of at least twice the length, so it costs about six times as much. The twiddle factors
-come from `cos` and `sin` for each angle, never from repeated multiplication, so the error stays
-within a few units in the last place of the largest entry, as NumPy's does. Bluestein's
+Any length works. A power of two uses the radix-2 algorithm. A length whose prime factors are all 23
+or less, such as 1000, 3072 or 10⁶, uses a mixed-radix algorithm, one pass for each factor, at most
+about twice the time of a power of two near it. Any other length uses Bluestein's algorithm, three
+power-of-two transforms of at least twice the length, so it costs about six times as much.
+
+From 65 536 points on (32 769 for Bluestein's algorithm) a transform runs on every core, with the
+same bits on any number of them, and holds two to three arrays the size of its result while it
+works. These are times in milliseconds of `fft`, beside NumPy's, which uses one core, on a 2.3 GHz
+Xeon:
+
+| Points | One core | Four cores | NumPy |
+| ---: | ---: | ---: | ---: |
+| 1024 | 0.014 | 0.014 | 0.009 |
+| 65 536 | 1.9 | 1.3 | 1.4 |
+| 2²⁰ | 47 | 20 | 36 |
+| 10⁶ | 74 | 24 | 35 |
+| 1 000 003, a prime | 430 | 230 | 260 |
+| 2²² | 275 | 139 | 199 |
+
+`rfft` and `irfft` cost what `fft` costs, where NumPy's cost about half of its `fft`. The twiddle
+factors come from `cos` and `sin` for each angle, never from repeated multiplication, so the error
+stays within a few units in the last place of the largest entry, as NumPy's does. Bluestein's
 algorithm scales an input above 2⁵⁰⁰ by a power of two, so values up to the largest `f64` work.
 
 Differences from NumPy: `fft` and `ifft` take a `complex128` array, so real samples go through
@@ -510,5 +530,8 @@ internal files. A panic inside a transform names the file it is in.
 | `fft` | `fft`, `ifft`, `rfft`, `irfft`, `fftfreq`, `rfftfreq`, `fft2`, `ifft2`, `rfft2` and `irfft2` |
 | `fft_axes` | `fftn` and `ifftn`, one overload for each rank from 1 to 4 |
 | `fft_engine` | The transform of one vector, radix-2, mixed-radix or Bluestein's by its length |
-| `fft_lines` | The transforms of a matrix's rows and columns, 32 lines at a time on every core, with the bits `fft_engine` gives each line |
+| `fft_lines` | The transforms of a matrix's rows and columns, 32 lines at a time on every core, with the bits `fft_engine` gives each line; a line alone goes to `fft_long` |
+| `fft_passes` | The passes that transform many lines at once, which `fft_lines` and `fft_long` share |
+| `fft_long` | The transform of one long vector in two steps on every core, with the bits of `fft_engine`, which it calls for a short one |
+| `fft_real` | What `rfft` and `irfft` do around the complex transform |
 

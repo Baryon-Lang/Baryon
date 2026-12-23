@@ -49,6 +49,9 @@ from coordinates_sky_parts import ecliptic_frames, equatorial_frames, new_place,
 from coordinates_sky_parts import frame_target, many_place_frame, place_frame, sides, unit_name
 from coordinates_sky_parts import keyword_parts, latitude_given, longitude_given, one_time
 from coordinates_sky_parts import ordered_motion, vincenty
+from coordinates_sky_apart import as_many, compared, frame_time, in_degrees
+from coordinates_sky_chosen import held_chosen, held_repeated, rows_chosen, times_chosen
+from coordinates_sky_chosen import times_repeated
 from coordinates_sky_match import catalog_checked, direction, directions, limits_checked
 from coordinates_sky_match import matched, one_held, pairs_within
 from coordinates_dated_many import HeldMany
@@ -62,7 +65,7 @@ from coordinates_sky_interpolated import sky_interpolated_to, sky_start
 from coordinates_sky_paths import time_at
 from coordinates_sky_steps import many_dated_to, many_rows_to, many_to, sky_dated_to
 from coordinates_sky_steps import many_more_to, sky_more_to, sky_space_moved, sky_to
-from coordinates_sky_steps import many_centre_to, sky_at, sky_centre_to, sky_each
+from coordinates_sky_steps import many_centre_to, one_at_each, sky_at, sky_centre_to, sky_each
 from math import isnan, nan, sin
 
 
@@ -841,6 +844,27 @@ class SkyCoord[V](Struct, Copy):
         apart, lat1, lat2 = self._sides(other)
         return Angle(bearing(apart, lat1, lat2) * u.rad)
 
+    def _pairs(
+        self: SkyCoord[f64], other: SkyCoord[Array[f64, 1]], direction: bool,
+    ) -> Array[f64, 1]:
+        """`compared` of this position with each of `other`, brought into its frame."""
+        frame = self.attributes.dated
+        alone = held_repeated(self.position, 1)
+        if frame is not None:
+            return compared(alone, other._dated_to(frame).position, len(other), direction)
+        there = other._to(self.frame_code, self.equinox1, self.equinox2, self.obstime)
+        return compared(alone, there.position, len(other), direction)
+
+    def separation(self: SkyCoord[f64], other: SkyCoord[Array[f64, 1]]) -> Angle[Array[f64, 1]]:
+        """The angle between this position and each of `other`, in degrees, as for two."""
+        return Angle(in_degrees(self._pairs(other, False)) * u.deg)
+
+    def position_angle(
+        self: SkyCoord[f64], other: SkyCoord[Array[f64, 1]]
+    ) -> Angle[Array[f64, 1]]:
+        """The direction from this position to each of `other`, in radians, as for two."""
+        return Angle(self._pairs(other, True) * u.rad)
+
     # Matching to a catalog (roadmap 4.2.4.5), each a short call into `coordinates_sky_match`.
 
     def _beside(self: SkyCoord[f64], other: SkyCoord[Array[f64, 1]]) -> SkyCoord[f64]:
@@ -849,7 +873,7 @@ class SkyCoord[V](Struct, Copy):
         frame = other.attributes.dated
         if frame is not None:
             return self._dated_to(frame)
-        seen = one_time(times_copy(other.obstime))
+        seen = frame_time(other.frame_code, other.obstime)
         return self._to(other.frame_code, other.equinox1, other.equinox2, seen)
 
     def match_to_catalog_sky(
@@ -1159,9 +1183,63 @@ class SkyCoord[V](Struct, Copy):
         self.attributes = other.attributes
         self.moved = other.moved
 
+    def __init__(
+        self: SkyCoord[Array[f64, 1]], other: SkyCoord[Array[f64, 1]], places: Array[i64, 1],
+    ):
+        """The positions of `other` at `places`. Internal: a program writes `other[places]`."""
+        self.frame_code = other.frame_code
+        self.equinox1 = other.equinox1
+        self.equinox2 = other.equinox2
+        self.position = held_chosen(other.position, places)
+        self.pm_lon_coslat = other.pm_lon_coslat[places]
+        self.pm_lat = other.pm_lat[places]
+        self.radial_velocity_km_s = other.radial_velocity_km_s[places]
+        self.obstime = times_chosen(other.obstime, places)
+        self.rows = rows_chosen(other.rows, places)
+        self.attributes = other.attributes
+        self.moved = other.moved
+
+    def __init__(self: SkyCoord[Array[f64, 1]], one: SkyCoord[f64], n: int):
+        """The position `one`, `n` times. Internal: a frame makes a column of positions with it."""
+        self.frame_code = one.frame_code
+        self.equinox1 = one.equinox1
+        self.equinox2 = one.equinox2
+        self.position = held_repeated(one.position, n)
+        self.pm_lon_coslat = Array.fill(n, one.pm_lon_coslat)
+        self.pm_lat = Array.fill(n, one.pm_lat)
+        self.radial_velocity_km_s = Array.fill(n, one.radial_velocity_km_s)
+        self.obstime = times_repeated(one.obstime, n)
+        self.rows = None
+        self.attributes = one.attributes
+        self.moved = one.moved
+
+    def __len__(self: SkyCoord[Array[f64, 1]]) -> int:
+        """How many positions there are."""
+        return len(self.position.lon)
+
+    def __getitem__(self: SkyCoord[Array[f64, 1]], index: int) -> SkyCoord[f64]:
+        """The position at `index`, as `at`: `stars[-1]` is the last."""
+        return sky_at(self, index)
+
+    def __getitem__(self: SkyCoord[Array[f64, 1]], rows: slice) -> SkyCoord[Array[f64, 1]]:
+        """The positions in a range, `stars[1:3]`, holding arrays of their own."""
+        return SkyCoord(self, Array.arange(len(self))[rows].copy())
+
+    def __getitem__(
+        self: SkyCoord[Array[f64, 1]], mask: Array[bool, 1],
+    ) -> SkyCoord[Array[f64, 1]]:
+        """The positions where `mask`, one `bool` for each, is true: `stars[parallax > 0.1]`."""
+        return SkyCoord(self, Array.arange(len(self))[mask])
+
+    def __getitem__(
+        self: SkyCoord[Array[f64, 1]], places: Array[i64, 1],
+    ) -> SkyCoord[Array[f64, 1]]:
+        """The positions at `places`, in their order, such as a match's indices."""
+        return SkyCoord(self, places)
+
     def at(self: SkyCoord[Array[f64, 1]], index: int) -> SkyCoord[f64]:
         """The position at `index`, one `SkyCoord`, as AstroPy's `c[index]`; a negative index
-        counts from the end. For many of them, `each` is faster."""
+        counts from the end. For all of them, `each` is faster."""
         return sky_at(self, index)
 
     def each(self: SkyCoord[Array[f64, 1]]) -> list[SkyCoord[f64]]:
@@ -1622,6 +1700,47 @@ class SkyCoord[V](Struct, Copy):
             return SkyCoord(self)
         return self._as(GALACTOCENTRIC_FRAME)
 
+    # Comparing positions, pair by pair, by `coordinates_sky_apart` (roadmap 4.2.6.13).
+
+    def _pairs(
+        self: SkyCoord[Array[f64, 1]], other: SkyCoord[f64], direction: bool,
+    ) -> Array[f64, 1]:
+        """`compared` of each position with `other`, brought into their frame, and in a frame at
+        many times into each one's."""
+        if self.rows is not None:
+            return compared(self.position, one_at_each(other, self), len(self), direction)
+        there = held_repeated(other._beside(self).position, 1)
+        return compared(self.position, there, len(self), direction)
+
+    def separation(self: SkyCoord[Array[f64, 1]], other: SkyCoord[f64]) -> Angle[Array[f64, 1]]:
+        """The angle between each position and `other`, in degrees, as for two: a search of a
+        cone is `stars[stars.separation(center).degree < 1.0]`."""
+        return Angle(in_degrees(self._pairs(other, False)) * u.deg)
+
+    def position_angle(
+        self: SkyCoord[Array[f64, 1]], other: SkyCoord[f64]
+    ) -> Angle[Array[f64, 1]]:
+        """The direction from each position to `other`, in radians, as for two."""
+        return Angle(self._pairs(other, True) * u.rad)
+
+    def separation(
+        self: SkyCoord[Array[f64, 1]], other: SkyCoord[Array[f64, 1]]
+    ) -> Raises[Angle[Array[f64, 1]], ValueError]:
+        """The angle between each position and the one of `other` at its place, in degrees, as
+        for two. Raises `ValueError` when the counts differ."""
+        as_many(len(self), len(other))
+        there = other._beside(self).position
+        return Angle(in_degrees(compared(self.position, there, len(self), False)) * u.deg)
+
+    def position_angle(
+        self: SkyCoord[Array[f64, 1]], other: SkyCoord[Array[f64, 1]]
+    ) -> Raises[Angle[Array[f64, 1]], ValueError]:
+        """The direction from each position to the one of `other` at its place, in radians, as
+        for two. Raises `ValueError` when the counts differ."""
+        as_many(len(self), len(other))
+        there = other._beside(self).position
+        return Angle(compared(self.position, there, len(self), True) * u.rad)
+
     # Matching to a catalog (roadmap 4.2.4.5), each a short call into `coordinates_sky_match`.
 
     def _beside(
@@ -1632,7 +1751,7 @@ class SkyCoord[V](Struct, Copy):
         frame = other.attributes.dated
         if frame is not None:
             return self._at_times(frame, other.obstime, other.rows)
-        seen = one_time(times_copy(other.obstime))
+        seen = frame_time(other.frame_code, other.obstime)
         return self._to(other.frame_code, other.equinox1, other.equinox2, seen)
 
     def _at_times(

@@ -127,38 +127,46 @@ error: `q` is not a format specification
     );
 }
 
-/// `{value=}`, `!r` and `!a` are reported by the checker, which lowering does not build yet
-/// (roadmap 1.9.71); `!s` is allowed, and so is `!r` in an `assert` message, which lowering
-/// does not compute yet.
+/// `!a`, and `!r` and `{value=}` of a value whose `repr` in Python is not what `print` shows, are
+/// reported by the checker, in the message of an `assert` too (roadmap 1.9.71, 1.7.45). `!r` and
+/// `{value=}` of text, numbers and collections of them are allowed, and so are `!s` and a
+/// `{value=}` with a format specification.
 #[test]
-fn equals_and_conversions_in_f_strings_are_reported() {
+fn conversions_not_built_in_f_strings_are_reported() {
     let program = r#"
-def show(xs: list[f64], name: str) -> str:
-    assert len(xs) > 0, f"{name!r} is empty"
-    return f"{xs=} {name!r} {name!a} {name!s}"
+def show(xs: Array[f64, 1], names: list[str], x: f64) -> str:
+    assert len(xs) > 0, f"{names!r} {x=} {xs!r}"
+    return f"{xs=} {names[0]!r:>9} {names[0]!a} {xs=!s} {x=:.2f} {x!r:.2f}"
 "#;
     assert_eq!(
         check(program),
-        r#"error: `{value=}` in an f-string is not supported yet
+        r#"error: `!r` of a value of type `Array[f64, 1]` is not supported yet
+ --> main.byn:3:42
+  |
+3 |     assert len(xs) > 0, f"{names!r} {x=} {xs!r}"
+  |                                          ^^^^^^ not supported yet
+  = note: leave out `!r`; the value is shown as `print` shows it
+
+error: `{value=}` of a value of type `Array[f64, 1]` is not supported yet
  --> main.byn:4:14
   |
-4 |     return f"{xs=} {name!r} {name!a} {name!s}"
+4 |     return f"{xs=} {names[0]!r:>9} {names[0]!a} {xs=!s} {x=:.2f} {x!r:.2f}"
   |              ^^^^^ not supported yet
-  = note: write the name before the value: `f"xs={xs}"`
-
-error: `!r` in an f-string is not supported yet
- --> main.byn:4:20
-  |
-4 |     return f"{xs=} {name!r} {name!a} {name!s}"
-  |                    ^^^^^^^^ not supported yet
-  = note: leave out `!r`; for text, write the quotes: `f"'{name}'"`
+  = note: write `{value=!s}`, which shows the value as `print` does
 
 error: `!a` in an f-string is not supported yet
- --> main.byn:4:29
+ --> main.byn:4:36
   |
-4 |     return f"{xs=} {name!r} {name!a} {name!s}"
-  |                             ^^^^^^^^ not supported yet
-  = note: leave out `!a`; the value is shown as `print` shows it"#
+4 |     return f"{xs=} {names[0]!r:>9} {names[0]!a} {xs=!s} {x=:.2f} {x!r:.2f}"
+  |                                    ^^^^^^^^^^^^ not supported yet
+  = note: leave out `!a`; the value is shown as `print` shows it
+
+error: format code `f` cannot format a `str`
+ --> main.byn:4:71
+  |
+4 |     return f"{xs=} {names[0]!r:>9} {names[0]!a} {xs=!s} {x=:.2f} {x!r:.2f}"
+  |                                                                       ^^^ formats a value of type `str`
+  = note: an f-string's format specification follows Python's format mini-language"#
     );
 }
 

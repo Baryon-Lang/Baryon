@@ -1,0 +1,382 @@
+{
+  "dblquad": {
+    "asym_order": {
+      "error": 5.645274677423948e-13,
+      "error_hex": "446e0ab7cfdc633d",
+      "kind": "ok",
+      "mpmath": 48.0,
+      "mpmath_hex": "0000000000004840",
+      "value": 48.0,
+      "value_hex": "0000000000004840"
+    },
+    "box_xy2": {
+      "error": 7.401486830834377e-15,
+      "error_hex": "abaaaaaaaaaa003d",
+      "kind": "ok",
+      "mpmath": 0.6666666666666666,
+      "mpmath_hex": "555555555555e53f",
+      "value": 0.6666666666666667,
+      "value_hex": "565555555555e53f"
+    },
+    "err_bad_tol": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "If 'epsabs'<=0, 'epsrel' must be greater than both 5e-29 and 50*(machine epsilon)."
+    },
+    "err_div": {
+      "error": 1.4344081478157023e-13,
+      "error_hex": "000000000030443d",
+      "kind": "warning",
+      "message": "The integral is probably divergent, or slowly convergent.",
+      "value": -2.0000000000000036,
+      "value_hex": "08000000000000c0"
+    },
+    "inf_gauss_full": {
+      "error": 2.5173086737433208e-08,
+      "error_hex": "3eae338086075b3e",
+      "kind": "ok",
+      "mpmath": 3.141592653589793,
+      "mpmath_hex": "182d4454fb210940",
+      "value": 3.141592653589777,
+      "value_hex": "f42c4454fb210940"
+    },
+    "inf_gauss_quad": {
+      "error": 1.4647640380321503e-08,
+      "error_hex": "20c3111ea0744f3e",
+      "kind": "ok",
+      "mpmath": 0.7853981633974483,
+      "mpmath_hex": "182d4454fb21e93f",
+      "value": 0.7853981633973343,
+      "value_hex": "15294454fb21e93f"
+    },
+    "inf_mixed": {
+      "error": 1.2003519073404095e-08,
+      "error_hex": "007d352001c7493e",
+      "kind": "ok",
+      "mpmath": 0.5939941502901619,
+      "mpmath_hex": "a75e30050002e33f",
+      "value": 0.5939941502901598,
+      "value_hex": "945e30050002e33f"
+    },
+    "inf_ninf_zero": {
+      "error": 1.4502657362107678e-08,
+      "error_hex": "00c05592eb244f3e",
+      "kind": "ok",
+      "mpmath": 1.0,
+      "mpmath_hex": "000000000000f03f",
+      "value": 0.9999999999976233,
+      "value_hex": "61acffffffffef3f"
+    },
+    "mixed_cf": {
+      "error": 4.9960036108132044e-14,
+      "error_hex": "0000000000202c3d",
+      "kind": "ok",
+      "mpmath": 4.333333333333333,
+      "mpmath_hex": "5555555555551140",
+      "value": 4.333333333333333,
+      "value_hex": "5555555555551140"
+    },
+    "mixed_fc": {
+      "error": 6.644473305680098e-14,
+      "error_hex": "b4c459fcd8b3323d",
+      "kind": "ok",
+      "mpmath": 3.1666666666666665,
+      "mpmath_hex": "5555555555550940",
+      "value": 3.1666666666666665,
+      "value_hex": "5555555555550940"
+    },
+    "rev_both": {
+      "error": 8.881784197001251e-14,
+      "error_hex": "ffffffffffff383d",
+      "kind": "ok",
+      "mpmath": 8.0,
+      "mpmath_hex": "0000000000002040",
+      "value": 7.999999999999999,
+      "value_hex": "ffffffffffff1f40"
+    },
+    "rev_inner": {
+      "error": 8.881784197001251e-14,
+      "error_hex": "ffffffffffff383d",
+      "kind": "ok",
+      "mpmath": -8.0,
+      "mpmath_hex": "00000000000020c0",
+      "value": -7.999999999999999,
+      "value_hex": "ffffffffffff1fc0"
+    },
+    "rev_outer": {
+      "error": 8.881784197001251e-14,
+      "error_hex": "ffffffffffff383d",
+      "kind": "ok",
+      "mpmath": -8.0,
+      "mpmath_hex": "00000000000020c0",
+      "value": -7.999999999999999,
+      "value_hex": "ffffffffffff1fc0"
+    },
+    "tol_tight": {
+      "error": 7.850215112680168e-15,
+      "error_hex": "f2fbd94557ad013d",
+      "kind": "ok",
+      "mpmath": 0.38682227139505565,
+      "mpmath_hex": "96654033b2c1d83f",
+      "value": 0.3868222713950556,
+      "value_hex": "95654033b2c1d83f"
+    },
+    "var_args1": {
+      "error": 5.551115123125783e-15,
+      "error_hex": "000000000000f93c",
+      "kind": "ok",
+      "mpmath": 0.3333333333333333,
+      "mpmath_hex": "555555555555d53f",
+      "value": 0.33333333333333337,
+      "value_hex": "565555555555d53f"
+    },
+    "var_args3": {
+      "error": 1.6653345369377348e-14,
+      "error_hex": "0000000000c0123d",
+      "kind": "ok",
+      "mpmath": 1.0,
+      "mpmath_hex": "000000000000f03f",
+      "value": 1.0,
+      "value_hex": "000000000000f03f"
+    },
+    "var_trig": {
+      "error": 1.1083280054755938e-14,
+      "error_hex": "e0b6017213f5083d",
+      "kind": "ok",
+      "mpmath": 0.41421356237309503,
+      "mpmath_hex": "32effc997982da3f",
+      "value": 0.41421356237309503,
+      "value_hex": "32effc997982da3f"
+    },
+    "zero_inner": {
+      "error": 0.0,
+      "error_hex": "0000000000000000",
+      "kind": "ok",
+      "mpmath": 0.0,
+      "mpmath_hex": "0000000000000000",
+      "value": 0.0,
+      "value_hex": "0000000000000000"
+    },
+    "zero_outer": {
+      "error": 0.0,
+      "error_hex": "0000000000000000",
+      "kind": "ok",
+      "mpmath": 0.0,
+      "mpmath_hex": "0000000000000000",
+      "value": 0.0,
+      "value_hex": "0000000000000000"
+    }
+  },
+  "fixed_quad": {
+    "args_lin": {
+      "kind": "ok",
+      "mpmath": 4.5,
+      "mpmath_hex": "0000000000001240",
+      "value": 4.499999999999999,
+      "value_hex": "ffffffffffff1140"
+    },
+    "args_mixed": {
+      "kind": "ok",
+      "mpmath": 0.8146084313875809,
+      "mpmath_hex": "6b607bb34511ea3f",
+      "value": 0.8146084313875837,
+      "value_hex": "84607bb34511ea3f"
+    },
+    "cos_n4": {
+      "kind": "ok",
+      "mpmath": 1.0,
+      "mpmath_hex": "000000000000f03f",
+      "value": 0.9999999771971152,
+      "value_hex": "d1fec1f3ffffef3f"
+    },
+    "cos_n5": {
+      "kind": "ok",
+      "mpmath": 1.0,
+      "mpmath_hex": "000000000000f03f",
+      "value": 1.000000000039565,
+      "value_hex": "09b802000000f03f"
+    },
+    "eq_x2": {
+      "kind": "ok",
+      "mpmath": 0.0,
+      "mpmath_hex": "0000000000000000",
+      "value": 0.0,
+      "value_hex": "0000000000000000"
+    },
+    "err_inf_b": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Gaussian quadrature is only available for finite limits."
+    },
+    "err_n0": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "n must be a positive integer."
+    },
+    "err_neg_n": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "n must be a positive integer."
+    },
+    "err_ninf_a": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Gaussian quadrature is only available for finite limits."
+    },
+    "exp_n1": {
+      "kind": "ok",
+      "value": 4.946163812100385,
+      "value_hex": "f584962adfc81340"
+    },
+    "exp_n16": {
+      "kind": "ok",
+      "mpmath": 7.021176657759208,
+      "mpmath_hex": "ba0e7255af151c40",
+      "value": 7.021176657759218,
+      "value_hex": "c60e7255af151c40"
+    },
+    "exp_n2": {
+      "kind": "ok",
+      "value": 6.919838238554913,
+      "value_hex": "7cd04013eaad1b40"
+    },
+    "exp_n32": {
+      "kind": "ok",
+      "mpmath": 4.399604071714166,
+      "mpmath_hex": "71714dcf31991140",
+      "value": 4.399604071714176,
+      "value_hex": "7c714dcf31991140"
+    },
+    "exp_n8": {
+      "kind": "ok",
+      "mpmath": 7.021176657759208,
+      "mpmath_hex": "ba0e7255af151c40",
+      "value": 7.021176657759202,
+      "value_hex": "b40e7255af151c40"
+    },
+    "rev_x2": {
+      "kind": "ok",
+      "mpmath": -2.6666666666666665,
+      "mpmath_hex": "55555555555505c0",
+      "value": -2.666666666666666,
+      "value_hex": "54555555555505c0"
+    },
+    "x8_n4": {
+      "kind": "ok",
+      "mpmath": 0.1111111111111111,
+      "mpmath_hex": "1cc7711cc771bc3f",
+      "value": 0.1110884353741496,
+      "value_hex": "f951e5ac4a70bc3f"
+    },
+    "x8_n5": {
+      "kind": "ok",
+      "mpmath": 0.1111111111111111,
+      "mpmath_hex": "1cc7711cc771bc3f",
+      "value": 0.11111111111111102,
+      "value_hex": "16c7711cc771bc3f"
+    }
+  },
+  "tplquad": {
+    "all_cb_args": {
+      "error": 1.3817584272380527e-14,
+      "error_hex": "9ba7bc864b1d0f3d",
+      "kind": "ok",
+      "mpmath": 0.3125,
+      "mpmath_hex": "000000000000d43f",
+      "value": 0.31250000000000006,
+      "value_hex": "010000000000d43f"
+    },
+    "asym_order": {
+      "error": 2.015130648177591e-11,
+      "error_hex": "88926ba91628b63d",
+      "kind": "ok",
+      "value": 677.25,
+      "value_hex": "00000000002a8540"
+    },
+    "box_xyz": {
+      "error": 3.324644794257407e-14,
+      "error_hex": "bf80e06e51b7223d",
+      "kind": "ok",
+      "mpmath": 1.875,
+      "mpmath_hex": "000000000000fe3f",
+      "value": 1.8750000000000002,
+      "value_hex": "010000000000fe3f"
+    },
+    "err_bad_tol": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "If 'epsabs'<=0, 'epsrel' must be greater than both 5e-29 and 50*(machine epsilon)."
+    },
+    "err_div": {
+      "error": 1.4344081478157023e-13,
+      "error_hex": "000000000030443d",
+      "kind": "warning",
+      "message": "The integral is probably divergent, or slowly convergent.",
+      "value": -2.0000000000000036,
+      "value_hex": "08000000000000c0"
+    },
+    "inf_gauss_oct": {
+      "error": 1.4884526702265109e-08,
+      "error_hex": "807d47e7daf64f3e",
+      "kind": "ok",
+      "mpmath": 0.6960409996039635,
+      "mpmath_hex": "6b2c3fc6f745e63f",
+      "value": 0.6960409996034802,
+      "value_hex": "6a1b3fc6f745e63f"
+    },
+    "rev_all": {
+      "error": 3.324644794257407e-14,
+      "error_hex": "bf80e06e51b7223d",
+      "kind": "ok",
+      "mpmath": -1.875,
+      "mpmath_hex": "000000000000febf",
+      "value": -1.8750000000000002,
+      "value_hex": "010000000000febf"
+    },
+    "rev_mid": {
+      "error": 3.324644794257407e-14,
+      "error_hex": "bf80e06e51b7223d",
+      "kind": "ok",
+      "mpmath": -1.875,
+      "mpmath_hex": "000000000000febf",
+      "value": -1.8750000000000002,
+      "value_hex": "010000000000febf"
+    },
+    "tetra": {
+      "error": 2.1774196738157757e-14,
+      "error_hex": "9d827823fc83183d",
+      "kind": "ok",
+      "mpmath": 0.05416666666666667,
+      "mpmath_hex": "bcbbbbbbbbbbab3f",
+      "value": 0.05416666666666667,
+      "value_hex": "bcbbbbbbbbbbab3f"
+    },
+    "tol_custom": {
+      "error": 6.98753626786867e-15,
+      "error_hex": "71851bb11478ff3c",
+      "kind": "ok",
+      "mpmath": 0.25258045782764715,
+      "mpmath_hex": "f49e7e39472ad03f",
+      "value": 0.25258045782764715,
+      "value_hex": "f49e7e39472ad03f"
+    },
+    "zero_inner": {
+      "error": 0.0,
+      "error_hex": "0000000000000000",
+      "kind": "ok",
+      "mpmath": 0.0,
+      "mpmath_hex": "0000000000000000",
+      "value": 0.0,
+      "value_hex": "0000000000000000"
+    },
+    "zero_outer": {
+      "error": 0.0,
+      "error_hex": "0000000000000000",
+      "kind": "ok",
+      "mpmath": 0.0,
+      "mpmath_hex": "0000000000000000",
+      "value": 0.0,
+      "value_hex": "0000000000000000"
+    }
+  }
+}

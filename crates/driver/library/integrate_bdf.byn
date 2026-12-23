@@ -1,0 +1,436 @@
+"""BDF for `solve_ivp` (roadmap 3.19.11): the backward differentiation formulas of orders 1 to
+5, SciPy's `method="BDF"`, for stiff problems.
+
+The method keeps the backward differences of the last states. Each step extrapolates them to
+guess the next state, then corrects the guess by at most four Newton iterations. It calls `fun`
+once an iteration, so a step costs less than one of Radau, whose steps are longer. The order
+rises and falls with the error each would make. The formulas are SciPy's: a quasi-constant step
+size and the modified NDF formulas of Shampine and Reichelt, "The MATLAB ODE suite". The
+constants and the rules for the order, the step size and the Jacobian are those of
+`scipy.integrate.BDF` 1.18, so a run takes SciPy's steps; the states agree to the accuracy of the
+linear algebra, not bit for bit.
+
+The checker sends a call of `solve_ivp` with `method="BDF"` here (decision 0065 point 2); a
+program cannot import this file.
+"""
+
+from math import fabs, inf
+from integrate_implicit import Factors, Run, as_array, as_state, begin_run, checked_jacobian
+from integrate_implicit import end_run, factored, finite, first_size, growth, keep_nothing
+from integrate_implicit import keep_step, newton_tolerance, numeric_jacobian, same_state
+from integrate_implicit import scaled_norm
+from integrate_ivp import spacing
+from integrate_solution import BDF_INTERPOLANT, OdeResult
+from linalg_factor import lu_solve
+
+# The highest order, and the most Newton iterations a step takes.
+_MAX_ORDER: Final = 5
+_ITERATIONS: Final = 4
+# The most a step shrinks or grows.
+_MIN_FACTOR: Final = 0.2
+_MAX_FACTOR: Final = 10.0
+
+
+class _Bdf(Struct):
+    """Where a BDF run stands between two Jacobians."""
+
+    # Row `k` is the `k`th backward difference of the states, at the spacing `h_abs`; row 0 is
+    # the state at the time `t`. Rows up to `order + 2` are kept.
+    differences: Array[f64, 2]
+    jacobian: Array[f64, 2]
+    # The factors of `I - c J`, when `is_factored`.
+    factors: Factors
+    # The time and state the wanted Jacobian is to be computed at.
+    t_wanted: f64
+    y_wanted: Array[f64, 1]
+    t: f64
+    h_abs: f64
+    # The length and end of the step being taken, a length of 0 when none is.
+    h_taken: f64
+    t_taken: f64
+    order: int
+    # How many steps of this length and order were taken in a row.
+    equal_steps: int
+    tolerance: f64
+    is_factored: bool
+    # Whether the Jacobian was computed for the step being taken.
+    is_current: bool
+
+
+class _Newton(Struct):
+    """What `_newton` found: the state at the step's end, as it is and less the guess, how many
+    iterations it took, and whether it converged."""
+
+    y: Array[f64, 1]
+    d: Array[f64, 1]
+    iterations: int
+    converged: bool
+
+
+def _kappa(order: int) -> f64:
+    """How far the formula of `order` is modified to lower its error: SciPy's `kappa`."""
+    if order == 1:
+        return -0.1850
+    if order == 2:
+        return -1.0 / 9.0
+    if order == 3:
+        return -0.0823
+    if order == 4:
+        return -0.0415
+    return 0.0
+
+
+def _gamma(order: int) -> f64:
+    """1 + 1/2 + ... + 1/`order`, the formula's coefficient of the new state."""
+    total = 0.0
+    for k in range(1, order + 1):
+        total += 1.0 / f64(k)
+    return total
+
+
+def _alpha(order: int) -> f64:
+    """`_gamma(order)` for the modified formula."""
+    return (1.0 - _kappa(order)) * _gamma(order)
+
+
+def _error_constant(order: int) -> f64:
+    """The error of the formula of `order`, as a part of its next backward difference."""
+    return _kappa(order) * _gamma(order) + 1.0 / f64(order + 1)
+
+
+def _rescale_matrix(order: int, factor: f64) -> Array[f64, 2]:
+    """SciPy's `compute_R`: the matrix that takes differences of `order` to a spacing `factor`
+    times as long, before `_rescale` applies it."""
+    matrix: Array[f64, 2] = Array.zeros((order + 1, order + 1))
+    for j in range(order + 1):
+        matrix[0, j] = 1.0
+        for i in range(1, order + 1):
+            if j > 0:
+                step = (f64(i) - 1.0 - factor * f64(j)) / f64(i)
+                matrix[i, j] = matrix[i - 1, j] * step
+    return matrix
+
+
+def _rescale(differences: InOut[Array[f64, 2]], order: int, factor: f64):
+    """Changes the spacing of the first `order + 1` differences by `factor`, SciPy's
+    `change_D`."""
+    change = _rescale_matrix(order, factor) @ _rescale_matrix(order, 1.0)
+    n = differences.shape[1]
+    column: Array[f64, 1] = Array.zeros(order + 1)
+    for i in range(n):
+        for row in range(order + 1):
+            total = 0.0
+            for k in range(order + 1):
+                total += change[k, row] * differences[k, i]
+            column[row] = total
+        for row in range(order + 1):
+            differences[row, i] = column[row]
+
+
+def _start[S: VectorSpace, *Ts](
+    run: InOut[Run[S]],
+    fun: Callable[[f64, S, *Ts], S],
+    t0: f64,
+    y0: S,
+    args: tuple[*Ts],
+    first_step: f64 | None,
+) -> _Bdf:
+    """The run at its start, with no Jacobian yet. Calls `fun` once, or twice when it chooses
+    the first step."""
+    f = fun(t0, y0, *args)
+    run.nfev += 1
+    h_abs = first_size(run, fun, t0, y0, f, args, first_step, 0.5)
+    n = len(y0)
+    differences: Array[f64, 2] = Array.zeros((_MAX_ORDER + 3, n))
+    for i in range(n):
+        differences[0, i] = y0[i]
+        differences[1, i] = f[i] * h_abs * run.direction
+    return _Bdf(
+        differences, Array.zeros((n, n)), factored(Array.zeros((0, 0))), t0, as_array(y0), t0,
+        h_abs, 0.0, 0.0, 1, 0, newton_tolerance(run.rtol), False, False
+    )
+
+
+def _newton[S: VectorSpace, *Ts](
+    run: InOut[Run[S]],
+    state: _Bdf,
+    fun: Callable[[f64, S, *Ts], S],
+    args: tuple[*Ts],
+    guess: Array[f64, 1],
+    scale: Array[f64, 1],
+) -> _Newton:
+    """The state at the end of a step, SciPy's `solve_bdf_system`: Newton's method from `guess`.
+    Stops without converging when it would not reach the tolerance in time, or when `fun` is
+    not finite. Calls `fun` once an iteration."""
+    n = len(guess)
+    alpha = _alpha(state.order)
+    c = state.h_taken / alpha
+    psi: Array[f64, 1] = Array.zeros(n)
+    for k in range(1, state.order + 1):
+        psi += state.differences[k, :] * _gamma(k)
+    psi = psi / alpha
+    y = guess.copy()
+    d: Array[f64, 1] = Array.zeros(n)
+    if state.factors.singular:
+        return _Newton(y, d, 1, False)
+    norm_old = 0.0
+    rate = 0.0
+    for k in range(_ITERATIONS):
+        f = as_array(fun(state.t_taken, as_state(run.like, y), *args))
+        run.nfev += 1
+        if not finite(f):
+            return _Newton(y, d, k + 1, False)
+        change = lu_solve(state.factors.lu, state.factors.pivots, c * f - psi - d)
+        norm = scaled_norm(change, scale)
+        if k > 0:
+            rate = norm / norm_old
+            if rate >= 1.0 or rate ** (_ITERATIONS - k) / (1.0 - rate) * norm > state.tolerance:
+                return _Newton(y, d, k + 1, False)
+        y += change
+        d += change
+        if norm == 0.0 or (k > 0 and rate / (1.0 - rate) * norm < state.tolerance):
+            return _Newton(y, d, k + 1, True)
+        norm_old = norm
+    return _Newton(y, d, _ITERATIONS, False)
+
+
+def _limit[S: VectorSpace](run: Run[S], state: InOut[_Bdf], min_step: f64) -> f64:
+    """The length to try for the next step, `h_abs` within the run's limits, after changing the
+    differences to it."""
+    h_abs = state.h_abs
+    if h_abs > run.max_step:
+        h_abs = run.max_step
+    elif h_abs < min_step:
+        h_abs = min_step
+    if h_abs != state.h_abs:
+        _rescale(state.differences, state.order, h_abs / state.h_abs)
+        state.equal_steps = 0
+    return h_abs
+
+
+def _begin_step[S: VectorSpace](run: Run[S], state: InOut[_Bdf], h_abs: f64) -> f64:
+    """Sets the end of a step of `h_abs`, no later than the run's, and returns its length."""
+    t_new = state.t + h_abs * run.direction
+    if run.direction * (t_new - run.t_bound) > 0.0:
+        t_new = run.t_bound
+        _rescale(state.differences, state.order, fabs(t_new - state.t) / h_abs)
+        state.equal_steps = 0
+        state.is_factored = False
+    state.t_taken = t_new
+    state.h_taken = t_new - state.t
+    return fabs(state.h_taken)
+
+
+def _factor(state: InOut[_Bdf]):
+    """Factors `I - c J` for the step being taken: about 2n³/3 multiply-adds."""
+    c = state.h_taken / _alpha(state.order)
+    matrix = state.jacobian * -c
+    for i in range(matrix.shape[0]):
+        matrix[i, i] += 1.0
+    state.factors = factored(matrix)
+    state.is_factored = True
+
+
+def _next_order(state: InOut[_Bdf], error: f64, scale: Array[f64, 1], safety: f64):
+    """After `order + 1` equal steps, moves to the order below or above when its error, or
+    `error` at this one, allows the longest step, and changes the step to it."""
+    order = state.order
+    below = inf
+    if order > 1:
+        below = scaled_norm(state.differences[order, :] * _error_constant(order - 1), scale)
+    above = inf
+    if order < _MAX_ORDER:
+        above = scaled_norm(state.differences[order + 2, :] * _error_constant(order + 1), scale)
+    best = growth(below, -1.0 / f64(order))
+    chosen = order - 1
+    same = growth(error, -1.0 / f64(order + 1))
+    if same > best:
+        best = same
+        chosen = order
+    higher = growth(above, -1.0 / f64(order + 2))
+    if higher > best:
+        best = higher
+        chosen = order + 1
+    state.order = chosen
+    factor = min(_MAX_FACTOR, safety * best)
+    state.h_abs *= factor
+    _rescale(state.differences, chosen, factor)
+    state.equal_steps = 0
+    state.is_factored = False
+
+
+def _interpolant[S: VectorSpace](run: Run[S], state: _Bdf) -> list[S]:
+    """The coefficients of the interpolant of the step that ended at `state.t`, SciPy's
+    `BdfDenseOutput`: the differences up to the order, 0 above it, then the spacing they are at
+    and the step's end."""
+    coefficients: list[S] = []
+    for k in range(1, _MAX_ORDER + 1):
+        if k <= state.order:
+            coefficients.append(as_state(run.like, state.differences[k, :].copy()))
+        else:
+            coefficients.append(run.like * 0.0)
+    coefficients.append(same_state(run.like, state.h_abs * run.direction))
+    coefficients.append(same_state(run.like, state.t))
+    return coefficients
+
+
+def _advance[S: VectorSpace, E: VectorSpace, *Ts](
+    run: InOut[Run[S]],
+    state: InOut[_Bdf],
+    fun: Callable[[f64, S, *Ts], S],
+    events: Callable[[f64, S, *Ts], E],
+    args: tuple[*Ts],
+) -> bool:
+    """Runs until it needs the Jacobian at `state.t_wanted`, `state.y_wanted`, and returns True,
+    or until the run is over, and returns False: SciPy's `BDF._step_impl` in a loop. The caller
+    puts the Jacobian in `state.jacobian` and calls again."""
+    n = state.differences.shape[1]
+    over = False
+    while not over:
+        if n == 0 or state.t == run.t_bound:
+            y = as_state(run.like, state.differences[0, :].copy())
+            keep_nothing(run, events, args, state.t, y)
+            return False
+        min_step = 10.0 * spacing(state.t, run.direction)
+        h_abs = fabs(state.h_taken)
+        if state.h_taken == 0.0:
+            h_abs = _limit(run, state, min_step)
+            state.is_current = False
+        accepted = False
+        while not accepted:
+            if state.h_taken == 0.0:
+                if h_abs < min_step:
+                    run.status = -1
+                    return False
+                h_abs = _begin_step(run, state, h_abs)
+            guess = state.differences[0, :].copy()
+            for k in range(1, state.order + 1):
+                guess += state.differences[k, :]
+            scale = as_array(guess)
+            for i in range(n):
+                scale[i] = run.atol + run.rtol * fabs(guess[i])
+            if not state.is_factored:
+                _factor(state)
+                run.nlu += 1
+            found = _newton(run, state, fun, args, guess, scale)
+            if not found.converged:
+                state.is_factored = False
+                if not state.is_current:
+                    state.is_current = True
+                    state.t_wanted = state.t_taken
+                    state.y_wanted = guess
+                    return True
+                h_abs *= 0.5
+                _rescale(state.differences, state.order, 0.5)
+                state.equal_steps = 0
+                state.h_taken = 0.0
+                continue
+            safety = 0.9 * f64(2 * _ITERATIONS + 1) / f64(2 * _ITERATIONS + found.iterations)
+            for i in range(n):
+                scale[i] = run.atol + run.rtol * fabs(found.y[i])
+            error = scaled_norm(found.d * _error_constant(state.order), scale)
+            if error > 1.0:
+                shrunk = safety * growth(error, -1.0 / f64(state.order + 1))
+                factor = max(_MIN_FACTOR, shrunk)
+                h_abs *= factor
+                _rescale(state.differences, state.order, factor)
+                state.equal_steps = 0
+                state.h_taken = 0.0
+                # The factors are kept, as in SciPy: Newton's method converged with them.
+                continue
+            accepted = True
+            before = state.t
+            state.t = state.t_taken
+            state.h_abs = h_abs
+            state.h_taken = 0.0
+            state.equal_steps += 1
+            _add_state(state, found.d)
+            if state.equal_steps >= state.order + 1:
+                _next_order(state, error, scale, safety)
+            base = as_state(run.like, state.differences[0, :].copy())
+            coefficients = _interpolant(run, state)
+            y = as_state(run.like, found.y)
+            over = keep_step(run, events, args, (before, state.t), base, y, coefficients)
+    return False
+
+
+def _add_state(state: InOut[_Bdf], d: Array[f64, 1]):
+    """Moves the differences on to the step's end: `d`, the state less the guess, is the new
+    difference of order `order + 1`, and each lower one adds the one above it."""
+    order = state.order
+    for i in range(len(d)):
+        state.differences[order + 2, i] = d[i] - state.differences[order + 1, i]
+        state.differences[order + 1, i] = d[i]
+        for k in range(order, -1, -1):
+            state.differences[k, i] += state.differences[k + 1, i]
+
+
+def _evaluated[S: VectorSpace, *Ts](
+    fun: Callable[[f64, S, *Ts], S],
+    run: Run[S],
+    state: _Bdf,
+    args: tuple[*Ts],
+    factor: InOut[Array[f64, 1]],
+) -> Array[f64, 2]:
+    """The Jacobian the run wants, by finite differences. Calls `fun` once more than
+    `numeric_jacobian`, uncounted in `nfev`, as SciPy's."""
+    y = as_state(run.like, state.y_wanted)
+    f = fun(state.t_wanted, y, *args)
+    return numeric_jacobian(fun, state.t_wanted, y, f, args, run.atol, factor)
+
+
+def bdf_differences[S: VectorSpace, E: VectorSpace, *Ts](
+    fun: Callable[[f64, S, *Ts], S],
+    events: Callable[[f64, S, *Ts], E],
+    t_span: tuple[f64, f64],
+    y0: S,
+    t_eval: Array[f64, 1] | None,
+    dense_output: bool,
+    args: tuple[*Ts],
+    first_step: f64 | None,
+    controls: tuple[f64, f64, f64],
+    watching: bool,
+    terminal: list[int] | None,
+    direction: list[f64] | None,
+) -> OdeResult:
+    """BDF's run with the Jacobian from finite differences, watching `events` when `watching`,
+    with `controls` as `(max_step, rtol, atol)`."""
+    run = begin_run(
+        events, t_span, y0, t_eval, dense_output, args, controls, watching, terminal, direction,
+        (BDF_INTERPOLANT, 7)
+    )
+    state = _start(run, fun, t_span[0], y0, args, first_step)
+    factor: Array[f64, 1] = Array.zeros(0)
+    wanted = True
+    while wanted:
+        state.jacobian = _evaluated(fun, run, state, args, factor)
+        run.njev += 1
+        wanted = _advance(run, state, fun, events, args)
+    return end_run(run, len(y0))
+
+
+def bdf_called[S: VectorSpace, *Ts](
+    fun: Callable[[f64, S, *Ts], S],
+    jac: Callable[[f64, S, *Ts], Array[f64, 2]],
+    t_span: tuple[f64, f64],
+    y0: S,
+    t_eval: Array[f64, 1] | None,
+    dense_output: bool,
+    args: tuple[*Ts],
+    first_step: f64 | None,
+    controls: tuple[f64, f64, f64],
+) -> OdeResult:
+    """BDF's run with the Jacobian `jac(t, y, *args)`. Panics when it is not `n` by `n`."""
+    n = len(y0)
+    run = begin_run(
+        fun, t_span, y0, t_eval, dense_output, args, controls, False, None, None,
+        (BDF_INTERPOLANT, 7)
+    )
+    state = _start(run, fun, t_span[0], y0, args, first_step)
+    wanted = True
+    while wanted:
+        y = as_state(y0, state.y_wanted)
+        state.jacobian = checked_jacobian(jac(state.t_wanted, y, *args), n)
+        run.njev += 1
+        wanted = _advance(run, state, fun, fun, args)
+    return end_run(run, n)

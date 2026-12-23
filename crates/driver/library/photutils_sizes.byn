@@ -1,0 +1,97 @@
+"""The checks every pixel aperture makes of its positions, sizes and angle (roadmap 4.7.4), with
+Photutils 3.1.1's messages, and positions given as one pair or a list turned into an array.
+
+Internal to the standard library: the aperture classes, the profiles and the background call it.
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isfinite
+
+LARGEST: Final = 4503599627370496.0  # 2^52: past it every float is whole and boxes overflow
+
+
+def checked_positions(positions: Array[f64, 2]) -> Raises[Array[f64, 2], ValueError]:
+    """`positions`, or `ValueError` when it is not `N` by 2 or holds a position that is not
+    finite, or one 2^52 pixels or more from the origin, whose bounding box no `int` pixel
+    index could hold once a size is added (roadmap 1.9.1017; Photutils casts it to garbage)."""
+    if positions.shape[1] != 2:
+        raise ValueError(
+            "'positions' must be a (x, y) pixel position or a list or array of (x, y) pixel "
+            + "positions, e.g., [(x1, y1), (x2, y2), (x3, y3)]"
+        )
+    for k in range(positions.shape[0]):
+        if not isfinite(positions[k, 0]) or not isfinite(positions[k, 1]):
+            raise ValueError(
+                "'positions' must not contain any nonfinite (e.g., NaN or inf) positions"
+            )
+        if not (abs(positions[k, 0]) < LARGEST and abs(positions[k, 1]) < LARGEST):
+            raise ValueError("'positions' must be within 2**52 pixels of the origin")
+    return positions.copy()
+
+
+def one_position(position: tuple[f64, f64]) -> Array[f64, 2]:
+    """The one position `(x, y)` as a 1 by 2 array."""
+    x, y = position
+    one: Array[f64, 2] = Array.zeros((1, 2))
+    one[0, 0] = x
+    one[0, 1] = y
+    return one
+
+
+def listed_positions(positions: list[tuple[f64, f64]]) -> Array[f64, 2]:
+    """The positions `(x, y)` of a list as an `N` by 2 array."""
+    rows: Array[f64, 2] = Array.zeros((len(positions), 2))
+    for k in range(len(positions)):
+        x, y = positions[k]
+        rows[k, 0] = x
+        rows[k, 1] = y
+    return rows
+
+
+def positive_size(r: f64, name: str) -> Raises[f64, ValueError]:
+    """`r`, or `ValueError` naming it `name` when it is not above zero, NaN is not, or when it
+    is 2^52 pixels or more, infinity included, whose bounding box no `int` pixel index holds
+    (roadmap 1.9.1017; Photutils takes it and casts the box to garbage)."""
+    if not r > 0.0:
+        raise ValueError(f"'{name}' must be a positive scalar")
+    if not r < LARGEST:
+        raise ValueError(f"'{name}' must be below 2**52 pixels")
+    return r
+
+
+def finite_theta(theta: f64) -> Raises[f64, ValueError]:
+    """`theta`, or `ValueError` when it is NaN or infinite, which turns no shape (roadmap
+    1.9.1017; Photutils takes it and casts the box to garbage)."""
+    if not isfinite(theta):
+        raise ValueError("'theta' must be a finite angle")
+    return theta
+
+
+def outer_radius(r_in: f64, r_out: f64) -> Raises[f64, ValueError]:
+    """`r_out`, or `ValueError` when it is not positive or not above `r_in`."""
+    return outer_size(r_in, r_out, "r_in", "r_out")
+
+
+def outer_size(
+    inner: f64, outer: f64, inner_name: str, outer_name: str,
+) -> Raises[f64, ValueError]:
+    """`outer`, or `ValueError` when it is not positive or not above `inner`, naming them."""
+    positive_size(outer, outer_name)
+    if not outer > inner:
+        raise ValueError(f"'{outer_name}' must be greater than '{inner_name}'")
+    return outer
+
+
+def inner_size(
+    scaled: f64, given: f64 | None, outer: f64, inner_name: str, outer_name: str,
+) -> Raises[f64, ValueError]:
+    """`given`, or `scaled`, the outer shape scaled to the inner size, when it is `None`;
+    `ValueError` naming them when it is not positive or not below `outer`."""
+    value = scaled
+    if given is not None:
+        value = given
+    positive_size(value, inner_name)
+    if not outer > value:
+        raise ValueError(f"'{outer_name}' must be greater than '{inner_name}'")
+    return value

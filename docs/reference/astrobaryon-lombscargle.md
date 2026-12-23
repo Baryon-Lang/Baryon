@@ -1,7 +1,8 @@
 # Lomb-Scargle periodograms: `astrobaryon.timeseries`
 
 `astrobaryon.timeseries` finds periodic signals in unevenly sampled data with AstroPy's
-`LombScargle` class (roadmap 4.2.9.2). A *periodogram* gives, for each trial frequency, how
+`LombScargle` class (roadmap 4.2.9.2), and in several filters at once with
+[`LombScargleMultiband`](#several-filters). A *periodogram* gives, for each trial frequency, how
 much better a sinusoid of that frequency fits the data than a constant does. The
 Lomb-Scargle periodogram (Lomb 1976, Scargle 1982) works for observations taken at any times,
 such as a star seen on the clear nights of a season, and its *generalized* form (Zechmeister
@@ -79,6 +80,68 @@ level for 1%: 0.4359
   frequencies; `"bootstrap"` resamples the data `n_bootstraps=1000` times, a keyword with
   `random_seed`. They need one term and centred data or a floating mean.
 
+## Several filters
+
+A telescope often observes a star through several colour filters, or *bands*, on different
+nights. Each band alone may hold too few observations to show the period.
+`LombScargleMultiband` (roadmap 4.2.9.7) searches them together, by the method of VanderPlas and
+Ivezic (2015): at each frequency it fits one sinusoid that every band shares, and a smaller
+correction for each band.
+
+```python
+from linalg import LinAlgError
+from math import pi, sin
+
+from astrobaryon.timeseries import LombScargleMultiband
+
+
+def main() -> Raises[None, ValueError | LinAlgError]:
+    # A 0.6-day pulsating star, observed 45 times in turn through three filters.
+    filters = ["g", "r", "i"]
+    means = [15.2, 14.8, 14.7]
+    t = Array.zeros(45)
+    y = Array.zeros(45)
+    bands: list[str] = []
+    for j in range(45):
+        t[j] = 0.9 * f64(j) + 0.4 * sin(1.7 * f64(j * j))
+        y[j] = means[j % 3] + 0.3 * sin(2.0 * pi * t[j] / 0.6) + 0.02 * sin(13.0 * f64(j))
+        bands.append(filters[j % 3].copy())
+    ls = LombScargleMultiband(t, y, bands, 0.02)
+    frequency, power = ls.autopower(samples_per_peak=20.0)
+    best = frequency[power.argmax()]
+    print(f"best period {1.0 / best:.4f} days, power {power.max():.4f}")
+    # The brightness in each filter at two moments, a row for each of g, i and r.
+    print(ls.model(Array([0.0, 0.15]), best))
+```
+
+This prints:
+
+```text
+best period 0.6001 days, power 0.9956
+[[15.20785195 15.49637987]
+ [14.70650491 15.00446965]
+ [14.80151127 15.10004918]]
+```
+
+| Name | Gives |
+| --- | --- |
+| `LombScargleMultiband(t, y, bands, dy=None, normalization="standard", nterms_base=1, nterms_band=1, reg_base=None, reg_band=1e-6, regularize_by_trace=True, center_data=True, fit_mean=True)` | The periodogram of observations `y` at times `t`, each through the filter named in `bands`, a `list[str]`. The shared model has `nterms_base` harmonics and each band's own `nterms_band` |
+| `.autofrequency(...)`, `.autopower(method="flexible", sb_method="auto", normalization="standard", ...)` | The frequency grid, with the arguments `LombScargle` takes, and the periodogram on it |
+| `.power(frequency, method="flexible", sb_method="auto", normalization="standard")` | The periodogram at each frequency, or at one |
+| `.model(t, frequency, bands_fit=None)` | The best-fit model at `frequency`: a row for each band, sorted by name unless `bands_fit` lists others, and a column for each time |
+| `.model_parameters(frequency)` | The shared model's offset and each harmonic's sine and cosine amplitudes, then the same for each band |
+| `.offset()` | The mean taken first from each observation: its band's |
+
+- **Regularization.** The shared model and the bands' could trade the same signal between them.
+  `reg_band` breaks the tie by pulling the bands' parameters toward 0, and a larger value makes
+  the bands more alike. `reg_base` does the same to the shared parameters. Both are multiplied by
+  the trace of the fit's matrix, which grows with the data, unless `regularize_by_trace=False`.
+- **Methods.** `"flexible"` is that fit; its power is always the `"standard"` one, whatever
+  `normalization` says, as in AstroPy. `"fast"` computes a `LombScargle` periodogram of each band
+  by the method `sb_method` and averages them, each weighted by the sum of its squares; it uses
+  `nterms_base`, `fit_mean` and `normalization` and ignores the regularization and `nterms_band`.
+  It is much faster and enough when every band is well observed.
+
 ## Cost
 
 `"slow"`, `"cython"`, `"scipy"` and `"chi2"` take about n sines and cosines per frequency (n
@@ -90,6 +153,11 @@ of about max(n, N) points, and `"fastchi2"` 3 `nterms` of them. A bootstrap comp
 time, from one table of sines and cosines. On one star's light curve from TESS (16,556 points, 3,150
 frequencies), one core of a 2.1 GHz Xeon, release build, best of 20, `autopower` takes 30 ms and
 AstroPy 8.0.3 takes 55 ms.
+
+`LombScargleMultiband`'s `"flexible"` method takes n sines and cosines per harmonic and
+solves one system of all the bands' parameters at each frequency: 900 observations in three bands
+at 11,250 frequencies took 0.29 s in a `--release` build on one core of the development
+container, where AstroPy took 2.0 s. `"fast"` took 0.05 s, and AstroPy 0.06 s.
 
 ## For AstroPy users
 
@@ -110,6 +178,11 @@ AstroPy 8.0.3 takes 55 ms.
 | An `oversampling` whose grid no array can hold | `ValueError` with NumPy's message, `Maximum allowed dimension exceeded`, as AstroPy |
 | Finite times near 1e308 with a fast method, whose place on the grid is infinite | `ValueError` with AstroBaryon's message; AstroPy gives NaN, or a `ValueError` from inside NumPy |
 | NaN or infinite times with a fast method | `ValueError` with AstroBaryon's message, where AstroPy's comes from inside NumPy |
+| `LombScargleMultiband` with `bands` a NumPy array of text | `bands` is a `list[str]` |
+| `LombScargleMultiband.model` of observations that do not begin with one of each band in sorted order | Each band's own mean. AstroPy 8.0.3 looks the mean up by the band's place among the observations, so sorted by band it can add one band's mean to every row |
+| `LombScargleMultiband.model` with `bands_fit` naming some of the bands | Those bands' rows; AstroPy raises `ValueError` from inside NumPy |
+| A list for `reg_base` or `reg_band`, one value for each parameter | Not built: one number for all of them |
+| `LombScargleMultiband`'s `offset(t_fit, bands_fit)`, `design_matrix` and `from_timeseries` | Not built. The first two have the faults above: a mean by the wrong band, and an error for data with one error each |
 
 ## Validation
 
@@ -147,3 +220,11 @@ ill-conditioned fit of three harmonics. The false-alarm probabilities differ in 
 because `special.gammaln` and SciPy's can differ by one unit in the last place at large arguments.
 `errors.byn` checks the message of each error AstroPy raises. The recorder runs NumPy on Baryon's
 [correctly rounded functions](array-functions.md#correct-rounding).
+
+`LombScargleMultiband` has its own
+[recorder](../../crates/driver/tests/fixtures/lombscargle_multiband/record.py): 142 `power` calls
+by both methods, 12 of them singular fits at the frequency 0, 12 frequency grids and 40 models
+with their parameters and means, of one to four bands with random settings. The grids are
+AstroPy's to the bit. Everything else is within 1e-15 times the condition number of the
+regularized normal equations, ten times tighter than the bound above; the largest seen is 4e-16
+times, for the parameters.

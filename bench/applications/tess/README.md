@@ -3,8 +3,9 @@
 A search of real light curves from NASA's TESS satellite for waves and for planets, written in
 Baryon and in AstroPy, timed on the same files and held against the truth. **Both find the same
 planets, and Baryon takes 61% of the time** on four cores ([results](#results),
-[accuracy](#accuracy)). It is part of the 1.0.0 release demo; [the plan](../../../docs/design/tess-period-search-demo.md) says why it looks
-the way it does and what each step computes.
+[accuracy](#accuracy)). It is part of the 1.0.0 release demo;
+[the plan](../../../docs/design/tess-period-search-demo.md) says why it looks the way it does and
+what each step computes.
 
 | File | What it is |
 | --- | --- |
@@ -149,6 +150,6 @@ AstroPy for 14; the median distances are 5e-15 and 1.2e-14. The first run had Ba
 With `--figure` the program lists the stars whose dip is strong, seen at least three times,
 shallower than 3%, and the same at odd and even transits. It lists 18,
 and the six published planets are the strongest five and the seventh. The other twelve are not
-claimed as planets: eleven repeat within 1.1 days, as the waves of a pulsating or spotted star do. The cuts were chosen after looking
-at these results, so they say what a planet looks like here, not how well the cuts would do on
-other stars.
+claimed as planets: eleven repeat within 1.1 days, as the waves of a pulsating or spotted star
+do. The cuts were chosen after looking at these results, so they say what a planet looks like
+here, not how well the cuts would do on other stars.

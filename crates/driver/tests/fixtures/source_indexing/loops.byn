@@ -1,0 +1,91 @@
+"""A source taken from a catalog by its place measures as the catalog does (roadmap 4.7.36)."""
+
+from math import isnan
+
+from photutils.datasets import make_100gaussians_image
+from photutils.utils import CutoutImage
+from photutils.segmentation import SourceCatalog, deblend_sources, detect_sources
+
+
+def same(a: f64, b: f64) -> bool:
+    """Whether `a` and `b` are the same number, or both NaN."""
+    return a == b or isnan(a) and isnan(b)
+
+
+def differing(first: list[f64], second: list[f64]) -> int:
+    """How many of the numbers differ."""
+    count = 0
+    for k in range(len(first)):
+        if not same(first[k], second[k]):
+            count += 1
+    return count
+
+
+def stamp_sum(cutout: CutoutImage | None) -> f64:
+    """A cutout's sum with the pixel of the image its first is in the thousands, 0 without one."""
+    if cutout is None:
+        return 0.0
+    return cutout.data.sum() + 1000.0 * float(cutout.xyorigin[0]) + float(cutout.xyorigin[1])
+
+
+def unlike(marks: Array[bool, 2]) -> int:
+    """How many pixels of `marks` are True."""
+    count = 0
+    for i in range(marks.shape[0]):
+        for j in range(marks.shape[1]):
+            count += 1 if marks[i, j] else 0
+    return count
+
+
+def main() -> Raises[None, ValueError]:
+    image = make_100gaussians_image(noise=False)[0:300, 0:500] - 5.0
+    error = image * 0.01 + 2.0
+    segm = detect_sources(image, 12.0, 10)
+    if segm is None:
+        return
+    split = deblend_sources(image, segm, 10)
+    refused = 0
+    for method in ["correct", "mask", "none"]:
+        catalog = SourceCatalog(
+            image, split, error=error, background=image * 0.0 + 5.0, local_bkg_width=6,
+            aperture_mask_method=method,
+        )
+        radii = catalog.flux_radius(0.5)
+        flux, flux_err = catalog.circular_photometry(9.0)
+        wide, _ = catalog.circular_photometry(120.0)
+        params: Array[f64, 1] = Array([3.0, 1.2, 2.0])
+        kron, kron_err = catalog.kron_photometry(params)
+        cutouts = catalog.data_cutout
+        masks = catalog.cutout_mask
+        labels = catalog.segment_cutout
+        stamps = catalog.make_cutouts((21, 31))
+        wrong = 0
+        k = 0
+        for source in catalog:
+            one, one_err = source.circular_photometry(9.0)
+            two, two_err = source.kron_photometry(params)
+            wrong += differing(
+                [
+                    source.flux_radius(0.5)[0], one[0], one_err[0], two[0], two_err[0],
+                    source.x_centroid[0], source.kron_flux[0], source.local_background[0],
+                ],
+                [
+                    radii[k], flux[k], flux_err[k], kron[k], kron_err[k],
+                    catalog.x_centroid[k], catalog.kron_flux[k], catalog.local_background[k],
+                ],
+            )
+            wrong += unlike(source.data_cutout[0] != cutouts[k])
+            wrong += unlike(source.cutout_mask[0] != masks[k])
+            wrong += unlike(source.segment_cutout[0] != labels[k])
+            stamp = stamp_sum(source.make_cutouts((21, 31))[0])
+            wrong += 0 if same(stamp, stamp_sum(stamps[k])) else 1
+            try:
+                far, _ = source.circular_photometry(120.0)
+                wrong += 0 if same(far[0], wide[k]) else 1
+            except ValueError as error:
+                refused += 1
+                if refused == 1:
+                    print(error.message)
+            k += 1
+        print(method, len(catalog), "sources,", wrong, "values differ")
+    print(refused, "refused")

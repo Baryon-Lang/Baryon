@@ -1,10 +1,10 @@
-//! Photutils-Baryon's background estimation, `photutils.background` (roadmap 4.7.3), against
-//! the `Background2D` results Photutils 3.1.1 recorded in `tests/fixtures/background/`, and
-//! Photutils' errors. Each box's statistics, the mesh filling, filtering and resampling take
-//! Photutils' steps in its order, so every value is Photutils' to the last bit, except where
-//! equally near boxes tie in the filling, which `background.byn` checks more loosely as each
-//! case's `ties` says; the spline filter under the resampling goes through the C library's
-//! `pow`, so the maps are Photutils' to the last bit where the C library is glibc.
+//! Photutils-Baryon's background estimation, `photutils.background` (roadmap 4.7.3), against the
+//! `Background2D` results Photutils 3.1.1 recorded in `tests/fixtures/background/`, and Photutils'
+//! errors. Each box's statistics, the mesh filling, filtering and resampling take Photutils' steps
+//! in its order, so every value is Photutils' to the last bit, except where equally near boxes tie
+//! in the filling, which `background.byn` checks more loosely as each case's `ties` says; the
+//! spline filter under the resampling goes through `pow`, which Baryon rounds correctly on every
+//! platform.
 
 use super::examples::prints;
 use super::{baryon_build, package, stderr};
@@ -13,17 +13,10 @@ use std::io;
 use std::path::Path;
 use std::process::Command;
 
-/// How far, relative to the value, a result that went through the C library's `pow` may stray
-/// from Photutils' where the C library is not glibc, as `NumPy`'s was when Photutils recorded
-/// it: 1e-14, the bound the chief designer approved for the platform's last-bit differences in
-/// its maths functions (2026-12-13). On Linux it is 0, every bit.
-fn tolerance() -> &'static str {
-    if cfg!(target_os = "linux") {
-        "0"
-    } else {
-        "1e-14"
-    }
-}
+/// How far, relative to the value, a result that went through `pow` may stray from Photutils': 0,
+/// every bit, on every platform, since Baryon's maths functions are correctly rounded (roadmap
+/// 3.31.3).
+const TOLERANCE: &str = "0";
 
 /// `Background2D` gives Photutils' meshes, counts, medians and maps in 120 cases: random images
 /// with gradients, stars, NaN and infinite pixels, masks and coverage masks, every background
@@ -37,7 +30,7 @@ fn background2d_matches_photutils() -> io::Result<()> {
         fixtures.join("background.txt"),
         directory.join("background.txt"),
     )?;
-    fs::write(directory.join("tolerance.txt"), tolerance())?;
+    fs::write(directory.join("tolerance.txt"), TOLERANCE)?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).current_dir(&directory).output()?;
@@ -65,17 +58,17 @@ fn local_background_matches_photutils() -> io::Result<()> {
     Ok(())
 }
 
-/// The background estimators called on their own give Photutils' estimates in 200 cases: lines
-/// and images with NaN and infinite values, every estimator with Photutils' default clipper,
-/// none or a random one. The biweight scale raises weights to the fourth power through the C
-/// library's `pow`, so elsewhere than Linux it may stray by `tolerance()`.
+/// The background estimators called on their own give Photutils' estimates in 200 cases: lines and
+/// images with NaN and infinite values, every estimator with Photutils' default clipper, none or a
+/// random one. The biweight scale raises weights to the fourth power through `pow`, so it is
+/// checked to `TOLERANCE`.
 #[test]
 fn estimators_on_their_own_match_photutils() -> io::Result<()> {
     let program = include_str!("../fixtures/background/calc.byn");
     let directory = package("photutils-estimators", &[("main.byn", program)])?;
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/background");
     fs::copy(fixtures.join("calc.txt"), directory.join("calc.txt"))?;
-    fs::write(directory.join("tolerance.txt"), tolerance())?;
+    fs::write(directory.join("tolerance.txt"), TOLERANCE)?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).current_dir(&directory).output()?;
@@ -202,4 +195,147 @@ def main() -> Raises[None, ValueError]:
 #[test]
 fn a_ring_with_no_pixels_has_no_background() -> io::Result<()> {
     prints("photutils-empty-ring", EMPTY_RING, "[11. nan]\n")
+}
+
+/// Builds `program` as the package `name`, runs it beside the recorded file `recorded` and
+/// [`TOLERANCE`], and checks that it finds no difference.
+///
+/// # Errors
+///
+/// Fails when the package cannot be written or the program cannot be run.
+fn agrees(name: &str, program: &str, recorded: &str) -> io::Result<()> {
+    let directory = package(name, &[("main.byn", program)])?;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/background");
+    fs::copy(fixtures.join(recorded), directory.join(recorded))?;
+    fs::write(directory.join("tolerance.txt"), TOLERANCE)?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "done\n");
+    Ok(())
+}
+
+/// Every background and RMS estimator along an axis of an image, or of a line, gives Photutils'
+/// array in 240 cases, with NaN and infinite values, any clipper or none, and both signs of
+/// `axis` (roadmap 4.7.27).
+#[test]
+fn estimators_along_an_axis_match_photutils() -> io::Result<()> {
+    agrees(
+        "photutils-estimators-axis",
+        include_str!("../fixtures/background/axis.byn"),
+        "axis.txt",
+    )
+}
+
+/// `Background2D`, `LocalBackground` and `ApertureStats` with a clipper that grows give
+/// Photutils' values in 80 cases, boxes cut by the image's edges included (roadmap 4.7.27).
+#[test]
+fn clippers_that_grow_match_photutils() -> io::Result<()> {
+    agrees(
+        "photutils-background-grown",
+        include_str!("../fixtures/background/grown.byn"),
+        "grown.txt",
+    )
+}
+
+/// One number for `filter_size` is both of its axes, lists of positions are arrays of them, and
+/// an even filter, an axis the data does not have and lists of two lengths raise `NumPy`'s and
+/// Photutils' messages.
+#[test]
+fn short_forms_agree_and_bad_axes_raise() -> io::Result<()> {
+    let program = "\
+from photutils.background import Background2D, LocalBackground, MedianBackground, StdBackgroundRMS
+
+
+def main() -> Raises[None, ValueError]:
+    data: Array[f64, 2] = Array.zeros((24, 24))
+    for i in range(24):
+        for j in range(24):
+            data[i, j] = 10.0 + float((7 * i + 5 * j * j) % 11)
+    one = Background2D(data, 6, filter_size=3)
+    two = Background2D(data, (6, 6), filter_size=(3, 3))
+    print(one.background[3, 17] == two.background[3, 17], one.background_median)
+    local = LocalBackground(2.0, 5.0)
+    print(local(data, [5.0, 90.0], [7.0, 7.0]))
+    print(local.to_aperture([5.0, 9.0], [7.0, 8.0]).positions[1, 1])
+    try:
+        Background2D(data, 6, filter_size=2)
+    except ValueError as error:
+        print(error.message)
+    try:
+        MedianBackground()(data, axis=2)
+    except ValueError as error:
+        print(error.message)
+    try:
+        StdBackgroundRMS()(Array([1.0, 2.0]), axis=1)
+    except ValueError as error:
+        print(error.message)
+    try:
+        local(data, [5.0], [7.0, 7.0])
+    except ValueError as error:
+        print(error.message)
+";
+    prints(
+        "photutils-background-forms",
+        program,
+        "True 14.65625\n\
+         [15. nan]\n\
+         8.0\n\
+         filter_size must have an odd value for both axes\n\
+         axis 2 is out of bounds for array of dimension 2\n\
+         axis 1 is out of bounds for array of dimension 1\n\
+         x and y must have the same shape\n",
+    )
+}
+
+/// `plot_meshes` marks the centres Photutils marks, `x` of 2.5 and 8.5 and `y` of 1.5, 5.5 and
+/// 9.5: the box the mask covers and the column cut by the image's edge, which are filled from
+/// their neighbours, get no marker and no outline.
+#[test]
+fn plot_meshes_marks_the_measured_boxes() -> io::Result<()> {
+    let program = "\
+import byplot as plt
+from photutils.background import Background2D
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    data: Array[f64, 2] = Array.zeros((12, 17))
+    mask: Array[bool, 2] = Array.zeros((12, 17), bool)
+    for i in range(12):
+        for j in range(17):
+            data[i, j] = 10.0 + float((7 * i + 3 * j) % 5)
+            mask[i, j] = 4 <= i < 8 and 6 <= j < 12
+    background = Background2D(data, (4, 6), mask=mask, filter_size=3)
+    marked = plt.axes()
+    background.plot_meshes(marked)
+    marked.savefig(\"marked.svg\")
+    outlined = plt.axes()
+    background.plot_meshes(outlined, color=\"r\", outlines=True, lw=2.0)
+    outlined.savefig(\"outlined.svg\")
+";
+    let directory = package("photutils-background-meshes", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    let marked = fs::read_to_string(directory.join("marked.svg"))?;
+    let outlined = fs::read_to_string(directory.join("outlined.svg"))?;
+    assert_eq!(marked.matches("<use href=\"#marker1\"").count(), 5);
+    assert!(!marked.contains("stroke-width=\"2.0\""));
+    let centres = [
+        (154.996, 255.168),
+        (317.324, 255.168),
+        (154.996, 174.528),
+        (154.996, 93.888),
+        (317.324, 93.888),
+    ]
+    .iter()
+    .map(|(x, y)| format!("<use href=\"#marker1\" x=\"{x:.3}\" y=\"{y:.3}\"/>"))
+    .collect::<Vec<_>>()
+    .concat();
+    assert!(outlined.contains(&centres), "{outlined}");
+    let edge = "stroke=\"#ff0000\" stroke-width=\"2.0\"";
+    assert_eq!(outlined.matches(edge).count(), 5);
+    Ok(())
 }

@@ -206,6 +206,9 @@ impl<'db> Function<'_, '_, 'db> {
             Builtin::SumAlong => Err(Unsupported::new(
                 "a sum along an axis left by array expansion",
             )),
+            Builtin::Min | Builtin::Max => Err(Unsupported::new(
+                "a smallest or largest element left by array expansion",
+            )),
             Builtin::Dot => self.dot(arguments, destination, target),
             Builtin::PairwiseLeaves | Builtin::PairwiseLeafEnd => {
                 self.pairwise_leaf(arguments, destination, target)
@@ -233,7 +236,7 @@ impl<'db> Function<'_, '_, 'db> {
             Builtin::Sort => self.list_sort(arguments, target),
             Builtin::RoundDigits => self.round_digits(arguments, destination, target),
             Builtin::MatrixProduct => self.matrix_product(arguments, target),
-            Builtin::Copy => self.copy_through_parameter(arguments, destination, target),
+            Builtin::Copy => self.copy_built(arguments, destination, target),
             Builtin::FromBuffer => self.read_buffer(arguments, destination, target),
             Builtin::ToBytes => self.write_bytes(arguments, destination, target),
             Builtin::Warnings(function) => {

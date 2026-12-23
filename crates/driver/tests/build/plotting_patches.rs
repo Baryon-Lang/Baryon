@@ -78,7 +78,7 @@ def main():
     let (ran, _directory) = run("plotting-patch-color", program).unwrap();
     assert_eq!(ran.status.code(), Some(101));
     assert!(
-        panic_report(&ran).starts_with("panic: assertion failed: False, f\"{c!r} is not a color"),
+        panic_report(&ran).starts_with("panic: assertion failed: 'white' is not a color"),
         "{}",
         panic_report(&ran)
     );

@@ -4,6 +4,9 @@ The `integrate` module is SciPy's `scipy.integrate` written in Baryon
 ([decision 0054](../decisions/0054-scipy-module-names.md)), with SciPy's names. It holds
 [`quad`](#quad-integrating-a-function), which integrates a function over a finite or infinite
 interval (roadmap 3.19.4 and 3.19.5),
+[`fixed_quad`](#fixed_quad-gauss-legendre-quadrature),
+[`dblquad`](#dblquad-double-integrals) and [`tplquad`](#tplquad-triple-integrals) (roadmap
+3.19.6; `nquad` is left out of 1.0.0 per issue #2161),
 [`solve_ivp`](differential-equations.md#solve_ivp-solving-an-ode), which solves an ordinary
 differential equation from its starting value (roadmap 3.19.7), and the fixed rules, which
 integrate samples already taken at known points (roadmap 3.19.3).
@@ -63,7 +66,7 @@ Samples that do not fit a rule are a mistake in the program, so they panic where
 `initial` other than 0.0, or a number of samples for `romb` that is not one plus a power of 2.
 
 ```text
-panic: assertion failed: n == intervals, "romb needs one plus a power of 2 samples"
+panic: assertion failed: romb needs one plus a power of 2 samples
 ```
 
 ## `quad`: integrating a function
@@ -198,10 +201,9 @@ error: `"tan"` is not a `weight` that `quad` takes
    = note: `weight` takes "cos", "sin", "cauchy", "alg", "alg-loga", "alg-logb", "alg-log"
 ```
 
-The integral and its error have SciPy's bits wherever SciPy gives a defined result. The
-routines call `math.cos`, `math.sin`, `pow` and `math.log` for the weight, so on a system whose
-mathematical library rounds those differently from Linux's, such as macOS, a result can differ
-from SciPy's on Linux in its last bits.
+The integral and its error have SciPy's bits wherever SciPy gives a defined result. The routines
+call `math.cos`, `math.sin`, `pow` and `math.log` for the weight, which Baryon [rounds
+correctly](array-functions.md#correct-rounding), so a result is the same on every platform.
 
 - **`"cos"` and `"sin"`** run QAWO on a finite interval: the modified Clenshaw-Curtis rule of
   degree 24 on pieces where ω times the half-length exceeds 2, against Chebyshev moments of
@@ -255,8 +257,115 @@ below 1, `epsabs <= 0` with `epsrel` below max(50 × 2.2e-16, 5e-29), a break po
 interval with too small a `limit`, or as many break points as `limit`.
 
 ```text
-panic: assertion failed: limit >= 1, "Invalid 'limit' argument. There must be at least one subinterval"
+panic: assertion failed: Invalid 'limit' argument. There must be at least one subinterval
 ```
+
+## `fixed_quad`: Gauss-Legendre quadrature
+
+`fixed_quad(func, a, b, args=(), n=5)` integrates `func(x, *args)` from `a` to `b` with the
+`n`-point Gauss-Legendre rule from `special.roots_legendre(n)`, returning a plain `f64` rather
+than SciPy's `(value, None)` (issue #2161). It maps `y = (b - a) * (x + 1) / 2 + a` and sums
+`weights * func(y, *args)` in NumPy's pairwise order via `Array.sum`, matching SciPy 1.18.1
+within a few ULP (because `special.roots_legendre` agrees with SciPy's nodes and weights
+within a few ULP).
+
+```python
+from integrate import fixed_quad
+
+
+def eighth(x: f64) -> f64:
+    return x ** 8
+
+
+def main():
+    print(fixed_quad(eighth, 0.0, 1.0, n=5))  # 0.11111111111111108
+```
+
+Panics when `n <= 0` (`"n must be a positive integer."`) or when `a` or `b` is infinite or NaN
+(`"Gaussian quadrature is only available for finite limits."`).
+
+## `dblquad`: double integrals
+
+`dblquad(func, a, b, gfun, hfun, args=(), epsabs=1.49e-8, epsrel=1.49e-8)` integrates
+`func(y, x, *args)` with `x` from `a` to `b` and `y` from `gfun(x)` to `hfun(x)`, returning
+`(integral, error)` with SciPy 1.18.1's bits on Linux x86-64. Note SciPy's argument order:
+`y` comes first and `x` second.
+
+Finite, reversed (`a > b` or `gfun > hfun`), zero-width and infinite (`±inf`) limits are all
+supported through QUADPACK's QAGS and QAGI, with `limit` fixed at 50 and `error` equal to the
+largest error estimate across inner and outer calls. `IntegrationError` propagates from either
+level; NaN limits or invalid tolerances panic.
+
+`gfun` and `hfun` may each be a `Callable[[f64], f64]` or a constant `f64`. Because version 0
+allows one variadic generic overload beside concrete ones
+([decision 0067](../decisions/0067-library-overloading.md)), the all-callable overload takes
+`args=` for extra arguments of any types, while the three overloads with a constant bound take
+a two-argument integrand with no `args` and keyword-only `epsabs=` and `epsrel=` (so `args=`
+can occupy the sixth position in a later 1.x release without breaking existing calls).
+
+```python
+from integrate import IntegrationError, dblquad
+
+
+def xy2(y: f64, x: f64) -> f64:
+    return x * y * y
+
+
+def axy(y: f64, x: f64, a: f64) -> f64:
+    return a * x * y
+
+
+def lo(x: f64) -> f64:
+    return x
+
+
+def hi(x: f64) -> f64:
+    return 2.0 - x
+
+
+def main() -> Raises[None, IntegrationError]:
+    # (0.6666666666666667, 7.401486830834377e-15)
+    print(dblquad(xy2, 0.0, 2.0, 0.0, 1.0))
+    # (1.0, 1.6653345369377348e-14)
+    print(dblquad(axy, 0.0, 1.0, lo, hi, args=(3.0,)))
+```
+
+## `tplquad`: triple integrals
+
+`tplquad(func, a, b, gfun, hfun, qfun, rfun, args=(), epsabs=1.49e-8, epsrel=1.49e-8)`
+integrates `func(z, y, x, *args)` with `x` from `a` to `b`, `y` from `gfun(x)` to `hfun(x)` and
+`z` from `qfun(x, y)` to `rfun(x, y)`, returning `(integral, error)` with SciPy 1.18.1's bits
+on Linux x86-64. Note SciPy's argument order: `func` takes `(z, y, x, *args)` while `qfun` and
+`rfun` take `(x, y)`.
+
+All 16 combinations of callable and constant `f64` bounds are provided. As in `dblquad`, the
+all-callable overload accepts `args=`, while the 15 overloads with any constant bound take a
+three-argument integrand with no `args` and keyword-only `epsabs=` and `epsrel=`.
+
+```python
+from integrate import IntegrationError, tplquad
+
+
+def xyz(z: f64, y: f64, x: f64) -> f64:
+    return x * y * z
+
+
+def top_y(x: f64) -> f64:
+    return 1.0 - 2.0 * x
+
+
+def top_z(x: f64, y: f64) -> f64:
+    return 1.0 - x - 2.0 * y
+
+
+def main() -> Raises[None, IntegrationError]:
+    # (1.8750000000000002, 3.324644794257407e-14)
+    print(tplquad(xyz, 1.0, 2.0, 2.0, 3.0, 0.0, 1.0))
+    # (0.05416666666666667, 2.1774196738157757e-14)
+    print(tplquad(xyz, 0.0, 1.0, 0.0, top_y, 0.0, top_z))
+```
+
+`nquad` is left out of 1.0.0 (issue #2161).
 
 ## `solve_ivp`: solving an ODE
 
@@ -293,9 +402,25 @@ t = 1, 5 and 10 with RK45 at `rtol=1e-6`, and within 1e-9 with DOP853 at `rtol=1
   moments it never computed, so its result is undefined. Baryon uses the moments of the
   deepest level computed, and gives the result of a larger `maxp1`.
 - `quad`'s `points` is a `list[f64]`; SciPy also takes an array or a tuple.
+- `fixed_quad` takes a scalar integrand `f(x, *args) -> f64` and returns a plain `f64`, where
+  SciPy takes a vectorized integrand and returns `(value, None)` (issue #2161). It also panics
+  on NaN limits with `"Gaussian quadrature is only available for finite limits."`, where SciPy
+  returns NaN.
+- `dblquad` and `tplquad` accept `args=` only on their all-callable overload; overloads with
+  constant `f64` bounds take no `args` and mark `epsabs=` and `epsrel=` keyword-only (decision
+  0067 allows one generic overload beside concrete ones). To pass `args=` with constant bounds,
+  wrap each constant bound in a function returning it.
+- `dblquad` and `tplquad` raise `IntegrationError` immediately from the first failing inner
+  or outer integral where SciPy warns and continues, and panic on NaN limits and on invalid
+  tolerances even when `a == b`.
+- `nquad` is not built in 1.0.0 (issue #2161).
 - `solve_ivp` takes an `f64`, a `Fixed` or an `Array[f64, 1]` state; SciPy also takes a list.
-  SciPy's other parameters, `vectorized=` and an array `atol`, are not built yet (ideas I.64 and
-  I.77), and `method=` takes only `"RK45"` and `"DOP853"`.
+  SciPy's other parameters, `vectorized=`, `jac_sparsity=` and an array `atol`, are not built yet
+  (ideas I.64 and I.77), and `method=` takes `"RK45"`, `"DOP853"`, `"Radau"` and `"BDF"`, not
+  `"RK23"` or `"LSODA"`.
+- `jac=` takes a function. SciPy also takes a matrix, for a Jacobian that never changes: write a
+  function that returns it. `jac=` is not taken with `events=` yet, and with a method that uses
+  no Jacobian it is a compile error, where SciPy warns.
 - `events=` takes one function returning every event's value, with `terminal=` and
   `direction=` lists on the call, where SciPy takes a list of functions with those attributes
   (card 73): version 0 holds no function in a list and no attribute on a function. `events`

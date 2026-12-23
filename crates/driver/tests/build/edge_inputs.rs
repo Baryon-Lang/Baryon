@@ -140,8 +140,8 @@ def main():
     r = optimize.minimize(f, Array.zeros(0), method=\"Nelder-Mead\", tol=math.nan, maxiter=5)
     print(r.fun)
 ",
-        "panic: assertion failed: n > 0, \"zero-size array to reduction operation maximum which \
-         has no identity\"",
+        "panic: assertion failed: zero-size array to reduction operation maximum which \
+         has no identity",
     ),
     (
         "edge-polygon",
@@ -155,6 +155,6 @@ def main() -> Raises[None, OSError | ValueError]:
     ax.add_patch(plt.Polygon(pts))
     print(\"ok\")
 ",
-        "panic: assertion failed: xy.shape[1] == 2, \"'vertices' must be 2D with shape (N, 2)\"",
+        "panic: assertion failed: 'vertices' must be 2D with shape (N, 2)",
     ),
 ];

@@ -260,7 +260,7 @@ def group_distinct[T: Number](
     return Array(result)
 
 
-def _shown(count: int) -> list[int]:
+def shown(count: int) -> list[int]:
     """The rows of a frame of `count` rows that are printed: all of 60 rows or fewer, or else
     the first 5 and the last 5."""
     rows: list[int] = []
@@ -341,7 +341,12 @@ def _floats(values: list[f64], small: bool) -> list[str]:
 
 def float_cells(column: Array[f64, 1]) -> list[str]:
     """The cells of the `f64` column `column`: one text for each row that is printed."""
-    values = [column[row] for row in _shown(len(column))]
+    return number_cells(Array([column[row] for row in shown(len(column))]))
+
+
+def number_cells(numbers: Array[f64, 1]) -> list[str]:
+    """The cells of `numbers`, those of a column's rows that are printed."""
+    values = [value for value in numbers]
     small = False
     for value in values:
         if abs(value) > 0.0 and abs(value) < 1.0e-6:
@@ -355,7 +360,7 @@ def single_cells(column: Array[f32, 1]) -> list[str]:
     Whether a value is under 0.000001 is tested in `f32`, as pandas tests it: the `f32`
     nearest 0.000001 is a little under it, and still prints with 6 decimals.
     """
-    values = [column[row] for row in _shown(len(column))]
+    values = [column[row] for row in shown(len(column))]
     limit = f32(1.0e-6)
     small = False
     for value in values:
@@ -366,7 +371,7 @@ def single_cells(column: Array[f32, 1]) -> list[str]:
 
 def cells[T: Copy](column: Array[T, 1]) -> list[str]:
     """The cells of a column of integers or of `bool`: each value as `print` writes it."""
-    return [_signed(f"{column[row]}") for row in _shown(len(column))]
+    return [_signed(f"{column[row]}") for row in shown(len(column))]
 
 
 def _text_cell(text: str) -> str:
@@ -381,7 +386,7 @@ def _text_cell(text: str) -> str:
 def text_cells(column: Array[str, 1]) -> list[str]:
     """The cells of a column of `str`: each shown row's text, without quotes, as pandas
     writes it."""
-    return [_text_cell(column[row]) for row in _shown(len(column))]
+    return [_text_cell(column[row]) for row in shown(len(column))]
 
 
 def _pad(text: str, width: int, left: bool) -> str:
@@ -393,15 +398,17 @@ def _pad(text: str, width: int, left: bool) -> str:
     return padding + text
 
 
-def _column(name: str, cells: list[str], left: bool, cut: bool) -> list[str]:
-    """One column of the table as its lines: the heading `name`, then `cells`, every line
+def _column(names: list[str], cells: list[str], left: bool, cut: bool) -> list[str]:
+    """One column of the table as its lines: the headings `names`, then `cells`, every line
     padded to the width of the longest. When `cut`, rows were left out after the fifth cell,
     and a line of dots stands for them: `...`, or `..` in a column 3 characters wide or less.
     """
-    width = len(name)
+    width = 0
+    for name in names:
+        width = max(width, len(name))
     for cell in cells:
         width = max(width, len(cell))
-    column = [_pad(name, width, left)]
+    column = [_pad(name, width, left) for name in names]
     for position in range(len(cells)):
         if cut and position == 5:
             column.append(_pad("..." if width > 3 else "..", width, left))
@@ -409,8 +416,17 @@ def _column(name: str, cells: list[str], left: bool, cut: bool) -> list[str]:
     return column
 
 
+def _headings(name: str, unit: str, lines: int) -> list[str]:
+    """The headings of one column: `name`, and under it `unit` when `lines` is 2."""
+    if lines == 1:
+        return [name.copy()]
+    return [name.copy(), unit.copy()]
+
+
 def _table(
     names: list[str],
+    units: list[str],
+    lines: int,
     columns: list[list[str]],
     text: list[bool],
     picked: list[int],
@@ -418,25 +434,32 @@ def _table(
     count: int,
 ) -> list[list[str]]:
     """The table's columns, each as its lines: the row numbers, then the columns `picked`,
-    which are positions in `names`, `columns` and `text`. A column of `...` goes before the
+    which are positions in `names`, `units`, `columns` and `text`. There are `lines` lines of
+    headings, 1 or 2, the second holding the units. A column of `...` goes before the
     picked column at position `dots`; pass -1 for none. `count` is the frame's number of
     rows. A heading has a space in front, as a number's cell has for its sign, except over
     a column of `str`, where `text` is true: pandas gives that heading no more room than
     its name."""
-    rows = _shown(count)
+    rows = shown(count)
     cut = len(rows) < count
-    table = [_column("", [f"{row}" for row in rows], True, cut)]
+    table = [_column(_headings("", "", lines), [f"{row}" for row in rows], True, cut)]
     for position in range(len(picked)):
         if position == dots:
-            table.append(_column(" ...", [" ..." for row in rows], False, cut))
+            dotted = _headings(" ...", " ...", lines)
+            table.append(_column(dotted, [" ..." for row in rows], False, cut))
         column = picked[position]
-        heading = names[column].copy() if text[column] else " " + names[column]
+        space = "" if text[column] else " "
+        heading = _headings(space + names[column], space + units[column], lines)
         table.append(_column(heading, columns[column], False, cut))
     return table
 
 
-def frame_text(names: list[str], columns: list[list[str]], text: list[bool], count: int) -> str:
-    """The text of a frame of `count` rows whose columns are named `names`; `columns` holds
+def frame_text(
+    names: list[str], units: list[str], columns: list[list[str]], text: list[bool], count: int
+) -> str:
+    """The text of a frame of `count` rows whose columns are named `names`; `units` holds the
+    name of each column's unit, empty for a column with none, and a second line of headings
+    shows them when any column has one, as AstroPy prints a table (decision 0100); `columns` holds
     each column's cells, from `float_cells`, `single_cells`, `cells` or `text_cells`, and
     `text` says which columns hold `str`.
 
@@ -447,7 +470,12 @@ def frame_text(names: list[str], columns: list[list[str]], text: list[bool], cou
     """
     if count == 0:
         return "Empty DataFrame\nColumns: [" + ", ".join(names) + "]\nIndex: []"
-    table = _table(names, columns, text, [column for column in range(len(names))], -1, count)
+    lines = 1
+    for unit in units:
+        if unit != "":
+            lines = 2
+    every = [column for column in range(len(names))]
+    table = _table(names, units, lines, columns, text, every, -1, count)
     widths = [len(column[0]) for column in table]
     excess = len(widths) - 80
     for width in widths:
@@ -466,11 +494,11 @@ def frame_text(names: list[str], columns: list[list[str]], text: list[bool], cou
         picked = [column for column in range(half)]
         for column in range(len(names) - half, len(names)):
             picked.append(column)
-        table = _table(names, columns, text, picked, half, count)
-    lines: list[str] = []
+        table = _table(names, units, lines, columns, text, picked, half, count)
+    written: list[str] = []
     for row in range(len(table[0])):
-        lines.append(" ".join([column[row].copy() for column in table]))
-    whole = "\n".join(lines)
-    if narrowed or len(table[0]) - 1 < count:
+        written.append(" ".join([column[row].copy() for column in table]))
+    whole = "\n".join(written)
+    if narrowed or len(table[0]) - lines < count:
         return whole + f"\n\n[{count} rows x {len(names)} columns]"
     return whole

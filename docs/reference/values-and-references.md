@@ -1,7 +1,7 @@
 # Values and references
 
-[What builds today](status.md#values-and-references) says which parts of this chapter the compiler
-builds into programs yet.
+[What works and what is coming](status.md#values-and-references) says which parts of this chapter
+the compiler builds into programs yet.
 
 This chapter is what makes the language as safe as Rust without a garbage collector, and it is the
 one with no Python equivalent. It is written as a decision procedure: a finite list of checks the
@@ -105,25 +105,38 @@ A value of any other type (an `Array`, a `list`, a `str`, a struct without `Copy
 A conditional expression passes its move on to each branch: `b = x if ok else y` moves `x` or
 `y`, so both count as moved after it, as on the two branches of an `if`.
 
-A conditional expression that is only lent, to a read-only parameter, a method, an operator or
-`print`, cannot yet have a branch that names a variable's value when that value moves, nor one that
-reads a part of a new value which still owns it: an element of a call's result, `names()[0]` or
-`sys.argv[1]`, or a field of one whose class has `__del__`. The compiler cannot yet lend whichever
-branch runs in place, so it reports the branch:
+A conditional expression that is only lent, to a read-only parameter, a method, an operator, a loop
+or `print`, moves nothing: it lends whichever branch runs, in place. A branch may name a variable,
+a part of one, or a part of a new value, which is dropped when the statement ends:
 
-```text
-error: a conditional expression cannot lend `name` yet
-  --> main.byn:10:40
-   |
-10 |     return size(name[0:1] if long else name)
-   |                                        ^^^^ freed with the conditional's value
-   = note: lend a copy, `name.copy()`, or choose with an `if` statement and pass `name` itself
+```python
+def longest(first: str, second: str) -> int:
+    print(first if len(first) > len(second) else second)
+    print(first, second)            # both are still there
+    return len(first if len(first) > len(second) else second)
+
+
+def main():
+    print(sys.argv[1] if len(sys.argv) > 1 else "none")
 ```
 
-Either fix works: `size(name[0:1] if long else name.copy())`, or an `if` statement that calls
-`size(name[0:1])` on one branch and `size(name)` on the other. A branch that builds a new value,
-such as `name[0:1]`, `name + "s"`, `names().pop()` or a literal, is fine, and so is a conditional of
-a copy type.
+Nothing is copied but the value's header (a pointer and its lengths) or a struct's fields, however
+large the list or array is. A slice of an array, `a[1:n]`, on a branch is copied, element by
+element.
+
+Since either branch may be lent, a call or a loop's body that changes one of them is refused as if
+it were named alone: `push(xs, (xs if ok else ys)[0])` with `xs` passed as `InOut` is an error. And
+a lent value is only read. Storing into a part of it, using a file or an iterator through it, or
+moving a part out of it is an error:
+
+```text
+error: a conditional expression cannot lend `cat` here yet
+  --> main.byn:10:6
+   |
+10 |     (cat if first else dog).name = "Tom"
+   |      ^^^ changed or moved through the conditional
+   = note: choose with an `if` statement and use `cat` itself
+```
 
 After a move, the old owner holds nothing. Using it is an error until a new value is assigned:
 
@@ -180,10 +193,9 @@ The copy a note suggests is one that compiles. A tuple has no `copy` method yet,
 the note rebuilds it from copies of its items, `(t[0].copy(), t[1])`, and for a `T | None`
 variable it copies the value only where there is one: `o.copy() if o is not None else None`.
 That conditional needs an expected type, so assigned to a name it needs an annotation,
-`kept: list[f64] | None = o.copy() if o is not None else None`, and the note says so. A struct's
-own `.copy()` is not built yet ([What builds today](status.md)), so for a struct, or a value
-that holds one, the note says the copy is not built instead of suggesting it; a struct that
-defines its own `copy` method gets `.copy()`.
+`kept: list[f64] | None = o.copy() if o is not None else None`, and the note says so. For a value
+that has no copy, such as one that holds a file, the note says that instead
+([What `.copy()` makes](copy-types.md#what-copy-makes)).
 
 Python programmers expect `b = a` to make two names for one list. Here it moves, and the error
 appears at the first use that would have shared data, which is where a Python bug of the same shape
@@ -230,6 +242,10 @@ A function says, for each parameter, how it receives its argument
 | `x: Owned[T]` | move | loses `x`, as in a move | owns `x`, and may keep or return it |
 
 Call sites look the same in every mode: `saxpy(2.0, x, y)`.
+
+A return type takes no mode: what a function returns is a new value, or one moved out. The one
+exception is a class's `__getitem__`, whose `-> Borrow[T]` hands out the element where it is
+stored ([indexing on classes](class-indexing.md#a-new-value-or-the-element-itself)).
 
 An `InOut` argument has exactly its parameter's type. A read-only parameter of type `str | None`
 accepts a `str`, but an `InOut[str | None]` one does not: the function may assign it `None`, which
@@ -319,7 +335,8 @@ function, planned with the array views work (roadmap 1.14).
 For every call, including method calls and operators that change their left side, the compiler:
 
 1. Lists the call's arguments that are places, each with its mode. A conditional argument, `a if c
-   else b`, may be either branch, so each branch counts as a place of its own. An argument that is
+   else b`, may be either branch, so each branch counts as a place of its own, and so does the
+   same part of each for `(a if c else b).name`. An argument that is
    not a place, such as `x + 1`, is a temporary and cannot conflict; a variable moved into a list,
    tuple or dict display, `eat([xs])`, is a place passed in the display's mode (roadmap 1.9.413). A
    temporary passed as `InOut`, or the receiver of a method that changes it, is changed and then
@@ -402,8 +419,11 @@ Common Python idioms the rule rejects, each with a rewrite that keeps Python's m
 `target op= value` changes `target`, and `value` may read it: `residual -= alpha * residual`. The
 result is as if `value` were computed in full before `target` changes. On arrays, the compiler
 writes the result in place, with no temporary array, when every read of `target` in `value` is at
-the same index being written, which is the common case. Otherwise it computes `value` into a
-temporary array first. NumPy behaves the same way. A single element of `target` that `value`
+the same index being written, which is the common case, or at another part of the array: a different
+row, or a range that ends before the other starts, as in `a[i, :] -= f * a[k, :]`. The program
+compares the indices when the statement runs. Otherwise it computes `value` into a temporary array
+first. NumPy behaves the same way, and so does a plain assignment such as
+`a[i, :] = 0.5 * (a[i, :] + a[i - 1, :])`. A single element of `target` that `value`
 reads, such as `a[0]` in `a /= a[0]`, is read once before any element changes, so
 `a = Array([2.0, 4.0, 6.0]); a /= a[0]` gives `[1. 2. 3.]`.
 

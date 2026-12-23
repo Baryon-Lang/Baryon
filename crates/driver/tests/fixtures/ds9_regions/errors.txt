@@ -1,0 +1,20 @@
+Unable to parse line "(10,20,3)".
+incorrect number of parameters (2) for shape "circle": circle(10,20)
+incorrect number of parameters (4) for shape "circle": circle(10,20,3,4)
+0 read
+a value is not a number in the region: circle(10,20,big)
+incorrect number of parameters (4) for shape "polygon": polygon(10,20,30,40)
+0 read
+a DS9 region file cannot hold a label or setting of several lines
+a DS9 region file cannot hold braces and both quotes in one label: { " '
+precision must be from 0 to 12 decimals, got 13
+a DS9 region file has fk5 at its usual equinox only
+True False
+a region on the sky needs wcs to be placed in pixels
+last
+two.reg already exists
+# Region file format: DS9 Baryon regions
+image
+circle(2.0,3.0,3.0) # text={first}
+circle(2.0,3.0,3.0) # text={last}
+

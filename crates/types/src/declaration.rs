@@ -65,10 +65,13 @@ pub enum Declaration<'db> {
         /// the trait's own `Name` node, which stands for the implementing type.
         methods: Vec<Item<'db>>,
     },
-    /// An enum: the names of its variants, in order.
+    /// An enum: the names of its variants, in order, and their values.
     Enum {
         /// The variant names, in declaration order.
         variants: Vec<String>,
+        /// The value written after each variant, in the same order, or `None` for one the
+        /// compiler does not read, such as a tuple.
+        values: Vec<Option<MemberValue>>,
     },
     /// A type alias, `Vec3 = Fixed[f64, (3,)]`: the type it names.
     Alias(Type<'db>),
@@ -91,6 +94,9 @@ pub struct Signature<'db> {
     pub parameters: Vec<Parameter<'db>>,
     /// The return type; `None` when the function returns nothing.
     pub returns: Type<'db>,
+    /// Whether the function returns `Borrow[T]`, with `returns` the `T`: a `__getitem__` that
+    /// hands out a part of its struct where it is, rather than a new value (decision 0101).
+    pub borrows: bool,
 }
 
 /// One parameter of a function.
@@ -131,6 +137,25 @@ pub struct Field<'db> {
     /// Whether the field has a default value, `radius: f64 = 3.0` (decision 0097), so the
     /// struct's constructor may leave it out, as a call may leave out a parameter with one.
     pub default: bool,
+}
+
+/// What is written after an enum member, `2` in `LIQUID = 2`, which Python calls the member's
+/// `value`.
+///
+/// ```
+/// use types::{MemberValue, Value};
+///
+/// let liquid = MemberValue::Number(Value::Integer(2));
+/// assert_ne!(liquid, MemberValue::Text("2".to_owned()));
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum MemberValue {
+    /// An integer or a float.
+    Number(Value),
+    /// `True` or `False`.
+    Bool(bool),
+    /// A `str`'s characters.
+    Text(String),
 }
 
 /// A number the compiler computed: the value of a `Final` constant.

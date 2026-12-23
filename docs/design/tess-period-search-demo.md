@@ -145,10 +145,10 @@ All in `--release` builds, on one 4-core machine, the programs taking turns:
 | 4.2.14.4 | The program, its AstroPy twin, the download script, the runner and the test | 4.2.14.3, 4.2.9.2, 4.2.5.1, 4.2.5.2, 3.22.4, 4.6.2 |
 | 4.2.14.5 | The whole sector, after 1.0.0 | 4.2.14.7 |
 | 4.2.14.6 | The study of planted planets behind the accuracy claims | 4.2.14.4 |
-| 4.2.14.7 | The 1.0.0 slice of 1,000 stars | 4.2.14.4, 4.2.14.9, 4.2.14.10 |
+| 4.2.14.7 | The 1.0.0 slice of 1,000 stars | 4.2.14.4, 4.2.14.9, 4.2.14.11 |
 | 4.2.14.8 | BLS on the GPU, a stretch for 1.0.0 | 4.2.14.4, 4.5.2 |
 | 4.2.14.9 | Faster BLS with the same answers | 4.2.14.3, 4.2.9.2 |
-| 4.2.14.10 | Faster Lomb-Scargle, and BLS faster again, with the same answers | 4.2.14.9 |
+| 4.2.14.11 | Faster Lomb-Scargle, and BLS faster again, with the same answers | 4.2.14.9 |
 
 ## The headline figure
 

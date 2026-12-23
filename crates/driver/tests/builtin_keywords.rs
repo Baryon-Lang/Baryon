@@ -54,8 +54,8 @@ error: `Array(...)` has no parameter `nonsense`
     );
 }
 
-/// `min` and `max` compare their positions alone, so `default=` is an error rather than one more
-/// value; `list` and `str` take no keyword.
+/// `min` and `max` of several values compare those alone, so `default=`, which is for one
+/// sequence (roadmap 1.7.57), is an error rather than one more value; `list` and `str` take no keyword.
 #[test]
 fn a_keyword_is_not_one_more_value() {
     let program = r#"
@@ -65,19 +65,19 @@ def main():
 "#;
     assert_eq!(
         check(program),
-        r#"error: `min(...)` has no parameter `default`
- --> main.byn:2:21
+        r#"error: `min` with `key=` or `default=` takes one sequence
+ --> main.byn:2:11
   |
 2 |     print(min(1, 2, default=0), max(1, 2, default=9))
-  |                     ^^^^^^^ not a parameter
-  = note: pass its arguments by position
+  |           ^^^^^^^^^^^^^^^^^^^^ wrong number of arguments
+  = note: `default=` is for a list that may be empty; leave it out here
 
-error: `max(...)` has no parameter `default`
- --> main.byn:2:43
+error: `max` with `key=` or `default=` takes one sequence
+ --> main.byn:2:33
   |
 2 |     print(min(1, 2, default=0), max(1, 2, default=9))
-  |                                           ^^^^^^^ not a parameter
-  = note: pass its arguments by position
+  |                                 ^^^^^^^^^^^^^^^^^^^^ wrong number of arguments
+  = note: `default=` is for a list that may be empty; leave it out here
 
 error: `list(...)` has no parameter `key`
  --> main.byn:3:21
@@ -417,5 +417,105 @@ error: `int` has no function `from_bytes`
 7 |     f = int.from_bytes(3)
   |         ^^^^^^^^^^^^^^^^^ not defined
   = note: call a method on a value: `value.method()`"
+    );
+}
+
+/// What `min` and `max` refuse with `key=` and `default=` (roadmap 1.7.57): another keyword, a
+/// sequence they do not take, a key that is no function, a default of another type, and an
+/// element that owns memory, which would be copied unasked.
+#[test]
+fn min_and_max_say_what_their_keywords_take() {
+    let program = r#"
+class Named(Struct):
+    name: str
+    size: f64
+
+
+def size(n: Named) -> f64:
+    return n.size
+
+
+def main():
+    named = [Named("a", 1.0)]
+    print(max(named, key=size).name)
+    print(max([1, 2], reverse=True), min(3, default=0), max(1, 2, key=abs))
+    print(min([1.5], default="none"), max([1j, 2j]), max(named))
+    print(min(["a"], key=named), max([1j, 2j], key=abs), min({"a": 1}, default=None))
+    print(min(["a"], default=0) + "b")
+    print(max([1, 2], default=0.5))
+"#;
+    assert_eq!(
+        check(program),
+        r#"error: `max` of a `list[Named]` would copy an element that owns memory
+  --> main.byn:12:15
+   |
+12 |     print(max(named, key=size).name)
+   |               ^^^^^ not copied unasked
+   = note: sort the list where it is, `values.sort(key=f, reverse=True)`, and use its first element
+
+error: `max(...)` has no parameter `reverse`
+  --> main.byn:13:23
+   |
+13 |     print(max([1, 2], reverse=True), min(3, default=0), max(1, 2, key=abs))
+   |                       ^^^^^^^ not a parameter
+   = note: its parameters are `key`, `default`
+
+error: `min` with `default=` takes a list, found `i64`
+  --> main.byn:13:42
+   |
+13 |     print(max([1, 2], reverse=True), min(3, default=0), max(1, 2, key=abs))
+   |                                          ^ not a list
+
+error: `max` with `key=` or `default=` takes one sequence
+  --> main.byn:13:57
+   |
+13 |     print(max([1, 2], reverse=True), min(3, default=0), max(1, 2, key=abs))
+   |                                                         ^^^^^^^^^^^^^^^^^^ wrong number of arguments
+   = note: put the values in a list, `max([a, b], key=f)`
+
+error: `default=` of `min` is a `f64` or `None` here, found `str`
+  --> main.byn:14:30
+   |
+14 |     print(min([1.5], default="none"), max([1j, 2j]), max(named))
+   |                              ^^^^^^ type `str`
+
+error: `max` is not defined on complex numbers
+  --> main.byn:14:43
+   |
+14 |     print(min([1.5], default="none"), max([1j, 2j]), max(named))
+   |                                           ^^^^^^^^ complex numbers
+   = note: complex numbers have no order; compare their moduli with `abs(z)`
+
+error: `max` of a `list[Named]` is not built yet
+  --> main.byn:14:58
+   |
+14 |     print(min([1.5], default="none"), max([1j, 2j]), max(named))
+   |                                                          ^^^^^ not built yet
+   = note: a list of numbers, `bool`s, `str`s or tuples of those has an order; give `key=` for any other
+
+error: `named` cannot be the `key=` of `min`
+  --> main.byn:15:26
+   |
+15 |     print(min(["a"], key=named), max([1j, 2j], key=abs), min({"a": 1}, default=None))
+   |                          ^^^^^ not a function that can be a key
+   = note: `key=` takes a function you define, `len`, `abs`, `str.lower` or `str.upper`; write `def` for any other
+
+error: `min` with `default=` takes a list, found `dict[str, i64]`
+  --> main.byn:15:62
+   |
+15 |     print(min(["a"], key=named), max([1j, 2j], key=abs), min({"a": 1}, default=None))
+   |                                                              ^^^^^^^^ not a list
+
+error: `default=` of `min` is a `str` or `None` here, found `i64`
+  --> main.byn:16:30
+   |
+16 |     print(min(["a"], default=0) + "b")
+   |                              ^ type `i64`
+
+error: `default=` of `max` is a `i64` or `None` here, found `f64`
+  --> main.byn:17:31
+   |
+17 |     print(max([1, 2], default=0.5))
+   |                               ^^^ type `f64`"#
     );
 }

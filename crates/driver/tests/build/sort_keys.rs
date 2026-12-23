@@ -1,0 +1,192 @@
+//! `sorted(xs, key=f)` and `xs.sort(key=f)` built and run (roadmap 1.7.56). Each line of the
+//! programs prints what `CPython` prints for the same program, read as Python. The ownership
+//! sweep sorts elements of every kind under Valgrind.
+
+use super::examples::prints;
+
+/// Keys that are a number, a `bool`, a `str` and a tuple, and the built-ins that can be a key.
+const KEYS: &str = r#"
+def last(word: str) -> str:
+    return word[-1].copy()
+
+
+def even(n: int) -> bool:
+    return n % 2 == 0
+
+
+def narrow(n: int) -> f32:
+    return f32(-n)
+
+
+def nested(n: int) -> tuple[bool, tuple[int, str]]:
+    return (n % 2 == 0, (n % 3, f"{n}"))
+
+
+def scaled(n: int, by: int = -1) -> int:
+    return n * by
+
+
+def by(words: list[str], key: Callable[[str], str]) -> list[str]:
+    return sorted(words, key=key)
+
+
+def main():
+    words = ["pear", "Fig", "apple", "kiwi", "Date"]
+    print(sorted(words, key=len), sorted(words, reverse=True, key=len))
+    print(sorted(words, key=str.lower), sorted(words, key=str.upper, reverse=True))
+    print(by(words, last), sorted(words[1:] + ["x"], key=last))
+    counts = [5, 1, 4, 2, 8, 7]
+    print(sorted(counts, key=even), sorted(counts, key=even, reverse=True))
+    print(sorted(counts, key=narrow), sorted(counts, key=nested), sorted(counts, key=scaled))
+    print(sorted([3, -1, 2, -5, 1], key=abs), sorted([1.5, -0.5], key=abs))
+    print(sorted([3 + 4j, 1 + 0j, -2j], key=abs))
+    print(words, counts)
+    empty: list[str] = []
+    empty.sort(key=len)
+    print(empty, sorted(empty, key=len))
+"#;
+
+#[test]
+fn a_list_is_sorted_by_what_a_function_gives() {
+    prints(
+        "sort-keys",
+        KEYS,
+        "\
+['Fig', 'pear', 'kiwi', 'Date', 'apple'] ['apple', 'pear', 'kiwi', 'Date', 'Fig']
+['apple', 'Date', 'Fig', 'kiwi', 'pear'] ['pear', 'kiwi', 'Fig', 'Date', 'apple']
+['apple', 'Date', 'Fig', 'kiwi', 'pear'] ['apple', 'Date', 'Fig', 'kiwi', 'x']
+[5, 1, 7, 4, 2, 8] [4, 2, 8, 5, 1, 7]
+[8, 7, 5, 4, 2, 1] [1, 7, 5, 4, 2, 8] [8, 7, 5, 4, 2, 1]
+[-1, 1, 2, 3, -5] [-0.5, 1.5]
+[(1+0j), (-0-2j), (3+4j)]
+['pear', 'Fig', 'apple', 'kiwi', 'Date'] [5, 1, 4, 2, 8, 7]
+[] []
+",
+    )
+    .unwrap();
+}
+
+/// Structs that own text sorted where they are, a NaN last either way, and a key function that
+/// fails, whose error passes on and which leaves the list as it was.
+const STRUCTS: &str = r#"
+from math import nan
+
+
+class Star(Struct):
+    name: str
+    magnitude: float
+
+
+class Unnamed(Exception):
+    at: float
+
+
+def magnitude(star: Star) -> float:
+    return star.magnitude
+
+
+def name(star: Star) -> Raises[str, Unnamed]:
+    if star.name == "":
+        raise Unnamed(star.magnitude)
+    return star.name.copy()
+
+
+def named(stars: InOut[list[Star]]) -> Raises[None, Unnamed]:
+    stars.sort(key=name)
+
+
+def main():
+    stars = [Star("Vega", 0.03), Star("Nova", nan), Star("Sirius", -1.46), Star("Altair", 0.76)]
+    stars.sort(key=magnitude)
+    print([star.name.copy() for star in stars])
+    stars.sort(key=magnitude, reverse=True)
+    print([star.name.copy() for star in stars])
+    try:
+        named(stars)
+        print([star.name.copy() for star in stars])
+        stars.append(Star("", 9.5))
+        named(stars)
+    except Unnamed as error:
+        print(error.at, [star.name.copy() for star in stars])
+"#;
+
+#[test]
+fn structs_are_sorted_in_place_by_a_key_that_may_fail() {
+    prints(
+        "sort-keys-structs",
+        STRUCTS,
+        "\
+['Sirius', 'Vega', 'Altair', 'Nova']
+['Altair', 'Vega', 'Sirius', 'Nova']
+['Altair', 'Nova', 'Sirius', 'Vega']
+9.5 ['Altair', 'Nova', 'Sirius', 'Vega', '']
+",
+    )
+    .unwrap();
+}
+
+/// Lists long enough for every way the library sorts, merges and buckets, checked against the
+/// two rules of a stable sort: the keys rise, and equal keys keep their order.
+const LONG: &str = r#"
+def few(n: int) -> int:
+    return n * 7919 % 101
+
+
+def wide(n: int) -> int:
+    return n * 7919 % 101 * 1000000007
+
+
+def real(n: int) -> float:
+    return (n * 7919 % 4999) / 7.0
+
+
+def text(n: int) -> str:
+    return f"{n * 7919 % 211}"
+
+
+def rises[K](values: list[int], keys: list[K], after: Callable[[K, K], bool]) -> bool:
+    for at in range(1, len(values)):
+        if after(keys[at - 1], keys[at]):
+            return False
+        if not after(keys[at], keys[at - 1]) and values[at - 1] > values[at]:
+            return False
+    return True
+
+
+def more(a: int, b: int) -> bool:
+    return a > b
+
+
+def more_real(a: float, b: float) -> bool:
+    return a > b
+
+
+def more_text(a: str, b: str) -> bool:
+    return a > b
+
+
+def main():
+    for count in [2, 9, 33, 1000, 9000]:
+        numbers = [n for n in range(count)]
+        one = sorted(numbers, key=few)
+        two = sorted(numbers, key=wide)
+        three = sorted(numbers, key=real)
+        four = sorted(numbers, key=text)
+        print(
+            rises(one, [few(n) for n in one], more),
+            one == two,
+            rises(three, [real(n) for n in three], more_real),
+            rises(four, [text(n) for n in four], more_text),
+            sum(one) == sum(numbers) and sum(four) == sum(numbers),
+        )
+"#;
+
+#[test]
+fn long_lists_are_sorted_stably() {
+    prints(
+        "sort-keys-long",
+        LONG,
+        &"True True True True True\n".repeat(5),
+    )
+    .unwrap();
+}

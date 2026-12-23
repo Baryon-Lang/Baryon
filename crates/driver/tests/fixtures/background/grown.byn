@@ -1,0 +1,171 @@
+"""`Background2D`, `LocalBackground`, `ApertureStats` and `detect_threshold` with a clipper that
+has `grow`, against the 80 cases Photutils 3.1.1 recorded in `grown.txt` (see
+`record_grown.py`). The meshes, counts and thresholds must have Photutils' bits, except that the
+biweight scale may stray by the relative bound in `tolerance.txt`. Photutils takes the statistics
+of an aperture so clipped from NumPy and not from its own code, which sum in another order, so
+those of a ring and a circle must agree to 1e-13 of themselves. Prints `done`, or each value
+that differs."""
+
+from math import isnan
+
+from astrobaryon.stats import SigmaClip
+from photutils.aperture import ApertureStats, CircularAperture
+from photutils.background import (
+    Background2D, BackgroundEstimator, BiweightLocationBackground, BiweightScaleBackgroundRMS,
+    LocalBackground, MADStdBackgroundRMS, MeanBackground, MedianBackground, MMMBackground,
+    ModeEstimatorBackground, RMSEstimator, SExtractorBackground, StdBackgroundRMS,
+)
+from photutils.segmentation import detect_threshold
+
+ROUNDING: Final = 1e-13  # how far a sum in another order may stray, relative to its value
+
+
+def _key(header: list[str], key: str) -> str:
+    """The value of `key=value` in the header."""
+    for field in header:
+        parts = field.split("=")
+        if len(parts) == 2 and parts[0] == key:
+            return parts[1].copy()
+    return ""
+
+
+def _centre(text: str) -> Raises[f64 | None, ValueError]:
+    """A biweight centre: None for `none`."""
+    if text == "none":
+        return None
+    return float(text)
+
+
+def _clip(text: str) -> Raises[SigmaClip, ValueError]:
+    """The clipper the header names."""
+    parts = text.split(",")
+    return SigmaClip(
+        sigma=float(parts[0]), maxiters=int(parts[3]), cenfunc=parts[4], stdfunc=parts[5],
+        grow=float(parts[6]),
+    )
+
+
+def _level(name: str, clip: Owned[SigmaClip]) -> Raises[BackgroundEstimator, ValueError]:
+    """The background estimator the header names."""
+    parts = name.split(",")
+    if parts[0] == "mean":
+        return MeanBackground(clip)
+    if parts[0] == "median":
+        return MedianBackground(clip)
+    if parts[0] == "mode":
+        return ModeEstimatorBackground(clip, float(parts[1]), float(parts[2]))
+    if parts[0] == "mmm":
+        return MMMBackground(clip)
+    if parts[0] == "sextractor":
+        return SExtractorBackground(clip)
+    return BiweightLocationBackground(clip, float(parts[1]), _centre(parts[2]))
+
+
+def _noise(name: str, clip: Owned[SigmaClip]) -> Raises[RMSEstimator, ValueError]:
+    """The noise estimator the header names."""
+    parts = name.split(",")
+    if parts[0] == "std":
+        return StdBackgroundRMS(clip)
+    if parts[0] == "mad_std":
+        return MADStdBackgroundRMS(clip)
+    return BiweightScaleBackgroundRMS(clip, float(parts[1]), _centre(parts[2]))
+
+
+def _floats(line: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats of one line."""
+    fields = line.split(" ")
+    values: Array[f64, 1] = Array.zeros(len(fields))
+    for i in range(len(fields)):
+        values[i] = float(fields[i])
+    return values
+
+
+def _flat(image: Array[f64, 2]) -> Array[f64, 1]:
+    """The elements of `image` in C order."""
+    values: Array[f64, 1] = Array.zeros(image.shape[0] * image.shape[1])
+    for i in range(image.shape[0]):
+        for j in range(image.shape[1]):
+            values[i * image.shape[1] + j] = image[i, j]
+    return values
+
+
+def _compare(what: str, got: Array[f64, 1], want: Array[f64, 1], bound: f64) -> int:
+    """How many of `got` stray from `want` by more than `bound`, printing each."""
+    if len(got) != len(want):
+        print(f"{what}: {len(got)} values, want {len(want)}")
+        return 1
+    wrong = 0
+    for i in range(len(want)):
+        same = got[i] == want[i] or (isnan(got[i]) and isnan(want[i]))
+        if not same and not (abs(got[i] - want[i]) <= bound * abs(want[i])):
+            print(f"{what} {i}: {got[i]}, want {want[i]}")
+            wrong += 1
+    return wrong
+
+
+def _case(block: list[str], tolerance: f64) -> Raises[int, ValueError]:
+    """How many values of one recorded case, its nine lines `block`, the port misses."""
+    header = block[0].split(" ")
+    case = header[0] + " " + header[1]
+    shape = _key(header, "shape").split("x")
+    fields = _floats(block[1])
+    image: Array[f64, 2] = Array.zeros((int(shape[0]), int(shape[1])))
+    for k in range(len(fields)):
+        image[k // image.shape[1], k % image.shape[1]] = fields[k]
+    clip = _key(header, "clip")
+    size = _key(header, "box").split("x")
+    noise = _key(header, "rms")
+    bkg = Background2D(
+        image, (int(size[0]), int(size[1])), filter_size=int(_key(header, "filter")),
+        exclude_percentile=100.0, sigma_clip=_clip(clip),
+        bkg_estimator=_level(_key(header, "estimator"), _clip(clip)),
+        bkg_rms_estimator=_noise(noise, _clip(clip)),
+    )
+    bound = tolerance if noise.startswith("biweight_scale") else 0.0
+    wrong = _compare(f"{case} background", _flat(bkg.background_mesh), _floats(block[2]), 0.0)
+    wrong += _compare(f"{case} rms", _flat(bkg.background_rms_mesh), _floats(block[3]), bound)
+    counts = _flat(bkg.n_pixels_mesh.astype(f64))
+    wrong += _compare(f"{case} count", counts, _floats(block[4]), 0.0)
+    xs: list[f64] = []
+    ys: list[f64] = []
+    places: list[tuple[f64, f64]] = []
+    for place in block[5].split(" "):
+        pair = place.split(",")
+        xs.append(float(pair[0]))
+        ys.append(float(pair[1]))
+        places.append((float(pair[0]), float(pair[1])))
+    radii = _key(header, "radii").split(",")
+    inner = float(radii[0])
+    ring = _key(header, "ring")
+    if ring.startswith("std") or ring.startswith("mad_std") or ring.startswith("biweight_scale"):
+        sky = LocalBackground(inner, float(radii[1]), _noise(ring, _clip(clip)))(image, xs, ys)
+        wrong += _compare(f"{case} ring", sky, _floats(block[6]), ROUNDING)
+    else:
+        sky = LocalBackground(inner, float(radii[1]), _level(ring, _clip(clip)))(image, xs, ys)
+        wrong += _compare(f"{case} ring", sky, _floats(block[6]), ROUNDING)
+    stats = ApertureStats(image, CircularAperture(places, inner), sigma_clip=_clip(clip))
+    found: Array[f64, 1] = Array.zeros(5 * len(places))
+    for k in range(len(places)):
+        found[5 * k] = stats.sum[k]
+        found[5 * k + 1] = stats.mean[k]
+        found[5 * k + 2] = stats.median[k]
+        found[5 * k + 3] = stats.std[k]
+        found[5 * k + 4] = stats.center_aper_area[k]
+    wrong += _compare(f"{case} circle", found, _floats(block[7]), ROUNDING)
+    threshold = detect_threshold(image, 2.0, sigma_clip=_clip(clip))
+    return wrong + _compare(
+        f"{case} threshold", Array([threshold[0, 0]]), _floats(block[8]), 0.0,
+    )
+
+
+def main() -> Raises[None, ValueError | OSError]:
+    tolerance = float(open("tolerance.txt").read().strip())
+    lines = open("grown.txt").read().strip().split("\n")
+    wrong = 0
+    for start in range(0, len(lines), 9):
+        block: list[str] = []
+        for k in range(9):
+            block.append(lines[start + k].copy())
+        wrong += _case(block, tolerance)
+    if wrong == 0:
+        print("done")

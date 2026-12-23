@@ -18,9 +18,9 @@ The variable turns off NumPy's AVX-512 `exp` and `power`, whose last bits can di
 library's, so the fits are what AstroPy gives on any other processor. The data come from a fixed
 seed, so the file comes out the same each time.
 
-`LevMarLSQFitter`'s fits match to the last bit on Linux, counts and `param_cov` included: the
-covariance takes LAPACK's `dtrti2` and NumPy's `invR @ invR.T` with fused multiply-adds in the
-order OpenBLAS uses for so few parameters. `TRFLSQFitter`'s match to 1e-12 with a model's
-derivatives; with derivatives by differences, parameters match to 1.1e-7 and `param_cov` to
-4.4e-7, since `least_squares`'s singular value decompositions are not LAPACK's and differences
-magnify that; the test's bounds and why are in `tolerances()` of the test.
+`LevMarLSQFitter`'s fits match to the last bit, counts and `param_cov` included: the covariance
+takes LAPACK's `dtrti2` and NumPy's `invR @ invR.T` with fused multiply-adds in the order OpenBLAS
+uses for so few parameters. `TRFLSQFitter`'s match to 1e-12 with a model's derivatives; with
+derivatives by differences, parameters match to 1.1e-7 and `param_cov` to 4.4e-7, since
+`least_squares`'s singular value decompositions are not LAPACK's and differences magnify that; the
+test's bounds and why are in `tolerances()` of the test.
