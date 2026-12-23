@@ -196,8 +196,8 @@ def _check_size(size: f64) -> Raises[None, ValueError]:
 def _set_down(
     curve: Curve, scale: f64, pen: tuple[f64, f64], turn: tuple[f64, f64]
 ) -> Curve:
-    """`curve`, in a font's units with y upwards, on a picture with the pen at `pen` and the baseline
-    in the direction `turn`, of length 1."""
+    """`curve`, in a font's units with y upwards, on a picture with the pen at `pen` and the
+    baseline in the direction `turn`, of length 1."""
     nodes: list[Node] = []
     for node in curve.nodes:
         nodes.append(Node(
