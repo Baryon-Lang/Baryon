@@ -258,6 +258,86 @@ as AstroPy's are; keywords match in any case.
 `insert`, `remove`, `rename_keyword`, `count`, `index`, `keys`, the commentary cards,
 `tostring` and `totextfile`, with long strings on `CONTINUE` cards and HIERARCH keywords.
 
+### Opening a file
+
+`fits.open` lists the HDUs of a file, the headers and data units it is made of, for reading, as in
+AstroPy (roadmap 4.2.19.2):
+
+```python
+import fits
+
+
+class Star(Struct):
+    ra: float
+    flux: float
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError]:
+    stars = DataFrame([Star(10.5, 3.0), Star(11.25, 4.5)])
+    fits.writeto("stars.fits", stars, overwrite=True)
+    with fits.open("stars.fits") as hdul:
+        print(len(hdul), hdul[0].name, hdul[1].is_image)
+        rows: int = hdul[1].header["NAXIS2"]
+        table: DataFrame[Star] = hdul[1].data
+        print(rows, table.flux.max())
+```
+
+It prints:
+
+```text
+2 PRIMARY False
+2 4.5
+```
+
+- **Each use of `hdu.data` reads the file again**, so name it once, before a loop:
+
+  ```python
+  # Slow: reads the whole image 1,000 times. `baryon check` warns.
+  for row in range(1000):
+      total += hdul[1].data[row, 0]
+
+  # Fast: reads it once.
+  image: Array[f32, 2] = hdul[1].data
+  for row in range(1000):
+      total += image[row, 0]
+  ```
+
+  AstroPy reads the data once and keeps it in the HDU.
+- **The type comes from the line `hdu.data` is on**, as `fits.getdata`'s does:
+  `image: Array[f32, 2] = hdul[1].data` or `stars: DataFrame[Star] = hdul["CAT"].data`, and an
+  `Array[f64, 2]` where nothing says. It converts pixels and raises errors as `fits.getdata` does;
+  an HDU with no data raises `OSError`, where AstroPy gives None.
+- **`hdu.data` cannot be changed**: `hdul[1].data[0, 0] = 5.0`, `hdul[1].data *= 2.0` and a call
+  that takes `hdul[1].data` as `InOut` are errors. Name the array, change it and write it with
+  `fits.writeto`.
+
+| Code | Gives | Does |
+| --- | --- | --- |
+| `fits.open(name)` | `fits.HDUList` | reads every header of the file and no data. `fits.fitsopen` is the same function |
+| `hdul[i]`, `hdul["SCI"]`, `hdul["SCI", 2]` | the `fits.HDU` in the list | finds it by number, -1 being the last; by name, in any case, the first when several have it; or by name and version, `EXTVER`. `"PRIMARY"` is also the first HDU. No such name raises `KeyError` with AstroPy's message; no such number stops the program |
+| `len(hdul)`, `for hdu in hdul`, `"SCI" in hdul`, `("SCI", 2) in hdul` | | as in AstroPy |
+| `hdul.index_of(key)` | `int` | the number of the HDU of a name, or of a name and a version |
+| `hdul.info()` | `None` | prints what [`fits.info`](#changing-and-listing-a-file) prints, from the headers as they now are |
+| `hdul.filename()` | `str` | the name `fits.open` was given |
+| `hdul.close()` | `None` | nothing: no file stays open, and the list can still be read after it or after its `with` block |
+| `hdu.header` | `fits.Header` | the HDU's cards. Setting one, `hdul[0].header["OBSERVER"] = "me"`, changes the list and not the file; [`fits.setval`](#changing-and-listing-a-file) changes the file |
+| `hdu.name` | `str` | the card `EXTNAME`; without one, `PRIMARY` for the first HDU, `COMPRESSED_IMAGE` for a compressed image, and `""` |
+| `hdu.ver` | `int` | the card `EXTVER`, or 1 |
+| `hdu.is_image` | `bool` | whether it is an image, compressed or not. A primary HDU counts, though it may be empty |
+
+- **One type, `fits.HDU`**, serves every kind of HDU, where AstroPy has `PrimaryHDU`, `ImageHDU`,
+  `BinTableHDU` and others. Ask `hdu.is_image`, not `isinstance`. Only `fits.open` makes one.
+- **A compressed image's `header`** holds the cards of the table that stores it, as
+  `fits.getheader`'s does. AstroPy shows an image's.
+- **`hdu = hdul[1]` needs a copy**, `hdu = hdul[1].copy()`, since the list keeps its HDUs, and the
+  error says so. The copy holds the header and the HDU's place in the file, and reads no data.
+  `hdul[1].header` and `hdul[1].data` need no copy.
+- **The `hdu` of a `for` loop is borrowed**, as any element is, so it can be read and not changed:
+  change a header as `hdul[k].header["OBSERVER"] = "me"`.
+- **A file changed after `fits.open`** gives its new data and keeps its old headers in the list.
+- **Not built yet:** `mode="update"`, `memmap=`, `hdul.writeto`, `append` and `insert`, HDUs made in
+  the program with `fits.PrimaryHDU(data)`, `hdu.columns` and `hdu.section`.
+
 ### Changing and listing a file
 
 Four functions work on a file in one call, with AstroPy's names (roadmap 4.2.5.8):
@@ -312,10 +392,10 @@ No.    Name      Ver    Type      Cards   Dimensions   Format
 
 ### Not built yet
 
-`fits.open` and its list of HDUs, ASCII tables, `HCOMPRESS_1` tiles (roadmap 4.2.5.4),
-compressed images of more than three dimensions, memory maps, a `(data, header)` pair from
-`getdata(header=True)` and the header methods [FITS headers](fits-headers.md#not-built-yet)
-lists are roadmap 4.2.5's or come later. Each is an error that names it, never silently
+Changing or writing the list of HDUs `fits.open` gives, ASCII tables, `HCOMPRESS_1` tiles
+(roadmap 4.2.5.4), compressed images of more than three dimensions, memory maps, a
+`(data, header)` pair from `getdata(header=True)` and the header methods [FITS
+headers](fits-headers.md#not-built-yet) lists are roadmap 4.2.5's or come later. Each is an error that names it, never silently
 ignored: `getdata` of a table into an array raises `OSError` naming the table, not its bytes as
 pixels.
 

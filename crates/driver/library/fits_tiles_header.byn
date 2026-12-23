@@ -214,6 +214,12 @@ def first_image(path: str) -> Raises[int, OSError]:
     return 1 if whole(found[0], "NAXIS", 0, path) == 0 else 0
 
 
+def image_hdu(path: str) -> Raises[tuple[list[str], int, int], OSError]:
+    """The cards of the HDU that `first_image` gives, where its data starts and its bytes. No
+    cards for a file that is not FITS."""
+    return hdu_at(path, first_image(path))
+
+
 def hdu_at(path: str, ext: int) -> Raises[tuple[list[str], int, int], OSError]:
     """The cards of the HDU `ext` of the FITS file `path`, where its data starts and its
     bytes. An `ext` below 0 counts from the last HDU, -1, as AstroPy's does. A file that is not

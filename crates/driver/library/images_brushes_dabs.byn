@@ -1,0 +1,126 @@
+"""Internal file of the image library (roadmap 4.8.16.1): the marks of a brush, and how they add up
+to a stroke. A program cannot import this file.
+
+Sources: the tips are the unit circles of three norms. The soft edge is `smoothstep` of the
+RenderMan Interface Specification 3.2, section 15. The distance to an edge is the first-order one of
+Taubin (1991), "Estimation of planar curves, surfaces, and nonplanar space curves". Marks join as
+fuzzy sets do in Zadeh (1965), "Fuzzy Sets": the largest counts. That a mark may go only a part of
+the way there, by its flow, is our own.
+"""
+
+from math import ceil, cos, floor, hypot, sin
+
+# The least half width that is drawn as it is. A thinner tip is drawn this wide and lighter.
+_THINNEST: Final = 0.5
+
+
+class Tip(Enum):
+    """The shape of a brush."""
+
+    ROUND = 0
+    SQUARE = 1
+    DIAMOND = 2
+
+
+class Dab(Struct, Copy):
+    """One mark of a brush."""
+
+    x: f64  # the middle, in pixels from the picture's upper left corner
+    y: f64
+    radius: f64  # half the width before turning, in pixels
+    aspect: f64  # the height over the width, above 0 and at most 1
+    angle: f64  # how far the tip is turned, clockwise, in radians
+    hardness: f64  # the share of the radius that is full, 0 to 1
+    opacity: f64  # what the stroke comes to at most here, 0 to 1
+    flow: f64  # how much of the way there one mark goes, 0 to 1
+    picture: f64 = -1.0  # of a stamp, from 0, the first, to 1; below 0 they take turns
+
+
+def stroked(shape: tuple[int, int], tip: Tip, dabs: list[Dab], hard: bool) -> Array[f32, 2]:
+    """How strongly each pixel of a picture of `shape`, rows first, is painted by `dabs`, one after
+    another, from 0 to 1. With `hard`, a pixel is inside a dab or outside, as under a pencil.
+
+    Each dab aims at its opacity times how much of the pixel it covers, and moves a pixel that is
+    below that by the share `flow` of the way. So the edge of a stroke is as soft as the brush,
+    however close its dabs are. The rows are worked out side by side, each through all dabs."""
+    mask = Array.zeros((shape[0], shape[1]), f32)
+    for row in prange(shape[0]):
+        for dab in dabs:
+            across, down = _reach(dab)
+            if abs(float(row) + 0.5 - dab.y) > down:
+                continue
+            first = max(0, int(floor(max(dab.x - across, 0.0))))
+            last = min(shape[1], int(ceil(max(min(dab.x + across, float(shape[1])), 0.0))))
+            for column in range(first, last):
+                right, below = float(column) + 0.5 - dab.x, float(row) + 0.5 - dab.y
+                covered = 0.0
+                if hard:
+                    covered = 1.0 if _holds(tip, dab, right, below) else 0.0
+                else:
+                    covered = cover(tip, dab, right, below)
+                now, aim = f64(mask[row, column]), dab.opacity * covered
+                if aim > now:
+                    mask[row, column] = f32(now + dab.flow * (aim - now))
+    return mask
+
+
+def cover(tip: Tip, dab: Dab, right: f64, below: f64) -> f64:
+    """How much `dab` covers of the pixel whose middle is `right` and `below` of its own, 0 to 1."""
+    wide = max(dab.radius, _THINNEST)
+    high = max(dab.radius * dab.aspect, _THINNEST)
+    # A line of such marks is as light as it is thin.
+    thin = dab.radius * dab.aspect / high
+    out, slope = _measure(tip, dab, right, below, wide, high)
+    if out == 0.0:
+        return thin
+    # Down from 1 to 0 between the hard middle and the edge, or over one pixel if that is wider.
+    band = (1.0 - dab.hardness) / slope
+    level = 0.0
+    if band >= 1.0:
+        level = (1.0 - out) / (1.0 - dab.hardness)
+    else:
+        level = 0.5 + (0.5 * (1.0 + dab.hardness) - out) / slope
+    level = max(0.0, min(1.0, level))
+    # A slope of one pixel is straight, so that a sharp edge covers what it should.
+    round = max(0.0, min(1.0, band - 1.0))
+    return thin * (level + round * (level * level * (3.0 - 2.0 * level) - level))
+
+
+def _holds(tip: Tip, dab: Dab, right: f64, below: f64) -> bool:
+    """Whether the middle of a pixel lies in `dab`, or the middle of `dab` in the pixel, so that a
+    thin pencil leaves no gaps."""
+    if right > -0.5 and right <= 0.5 and below > -0.5 and below <= 0.5:
+        return True
+    wide = max(dab.radius, _THINNEST)
+    high = max(dab.radius * dab.aspect, _THINNEST)
+    out, _ = _measure(tip, dab, right, below, wide, high)
+    return out <= 1.0
+
+
+def _measure(
+    tip: Tip, dab: Dab, right: f64, below: f64, wide: f64, high: f64
+) -> tuple[f64, f64]:
+    """How far out a place is, 0 in the middle and 1 on the edge of a tip with the half sides `wide`
+    and `high`, and by how much that grows in a pixel."""
+    along = (right * cos(dab.angle) + below * sin(dab.angle)) / wide
+    over = (below * cos(dab.angle) - right * sin(dab.angle)) / high
+    if tip == Tip.SQUARE:
+        if abs(along) > abs(over):
+            return (abs(along), 1.0 / wide)
+        return (abs(over), 1.0 / high)
+    if tip == Tip.DIAMOND:
+        return (abs(along) + abs(over), hypot(1.0 / wide, 1.0 / high))
+    out = hypot(along, over)
+    if out == 0.0:
+        return (0.0, 1.0 / wide)
+    return (out, hypot(along / wide, over / high) / out)
+
+
+def _reach(dab: Dab) -> tuple[f64, f64]:
+    """How far from its middle `dab` can paint, across and down: half the box around the turned tip,
+    and the pixel that an edge takes."""
+    wide = max(dab.radius, _THINNEST)
+    high = max(dab.radius * dab.aspect, _THINNEST)
+    across = wide * abs(cos(dab.angle)) + high * abs(sin(dab.angle))
+    down = wide * abs(sin(dab.angle)) + high * abs(cos(dab.angle))
+    return (across + 1.0, down + 1.0)

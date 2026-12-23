@@ -1,0 +1,59 @@
+"""The offset of a sky offset frame (roadmap 4.2.18.3): the frame whose axes are another frame's
+turned so that a chosen position, its origin, is at longitude and latitude 0, AstroPy's
+`SkyOffsetFrame`. Longitude grows toward the frame's own longitude and latitude toward its pole,
+so near the origin they are offsets on the sky, in true angles.
+
+A `SkyCoord` in an offset frame keeps everything of the frame its origin is in, the *base* frame,
+and an `Offset` with the turn between the two. Its frame number is `OFFSET_FRAME`, so code that
+knows nothing of offsets refuses it instead of reading its angles as the base frame's.
+
+    turn = offset_turn(10.0, 20.0, 0.0)   # degrees: the origin, and no rotation about it
+    there = turned(position, [offset_step(turn)], False)
+    back = turned(there, [offset_step(tr(turn))], False)
+
+Internal to the standard library: `coordinates_sky_offset` holds the class programs use.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon_frames import DEG_TO_RAD, matmul, rotation_matrix_radians
+from coordinates_frame_paths import ROTATE, FrameStep
+from erfa import Mat3, Vec3
+
+ORIGIN: Final = 64  # `origin` and `rotation`, set on a coordinate that has been in an offset frame
+
+
+class Offset(Struct, Copy):
+    """What an offset frame adds to the frame its origin is in."""
+
+    base: int  # the frame its origin is in, numbered as `coordinates_frames` numbers them
+    turn: Mat3  # the rotation from the base frame's axes to the offset frame's
+
+
+def offset_turn(lon: f64, lat: f64, rotation: f64) -> Mat3:
+    """The rotation from a frame's axes to those of the offset frame with its origin at `lon`
+    and `lat` and turned by `rotation`, all in degrees: AstroPy's `reference_to_skyoffset`, by
+    the longitude about z, the latitude back about y and the rotation back about x."""
+    tilt = matmul(
+        rotation_matrix_radians(-rotation * DEG_TO_RAD, 0),
+        rotation_matrix_radians(-lat * DEG_TO_RAD, 1),
+    )
+    return matmul(tilt, rotation_matrix_radians(lon * DEG_TO_RAD, 2))
+
+
+def offset_step(turn: Mat3) -> FrameStep:
+    """The step of a path that turns a position by `turn`."""
+    return FrameStep(ROTATE, turn, Vec3.zeros())
+
+
+def same_offset(a: Offset | None, b: Offset | None) -> bool:
+    """Whether two coordinates are offset alike: both in no offset frame, or both in offset
+    frames of one kind of frame with one turn."""
+    if a is None or b is None:
+        return a is None and b is None
+    for i in range(3):
+        for j in range(3):
+            if a.turn[i, j] != b.turn[i, j]:
+                return False
+    return a.base == b.base
