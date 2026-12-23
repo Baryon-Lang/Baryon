@@ -197,6 +197,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   π ([#2377](https://github.com/Baryon-Lang/Baryon/issues/2377), found by Neon, roadmap 1.9.1439).
 - `baryon check` refuses `str(value)` of a type parameter's value and says to write `f"{value}"`,
   which builds; only the build stopped (roadmap 1.7.32).
+- A FITS header that holds a character past ASCII, such as `é` in a comment, reads with a `?` for each
+  of its bytes, as in AstroPy. A table's header stopped the program with an index out of range, and
+  `fits.getheader` kept the character and then could not read the card's value (issue #2464,
+  roadmap 1.9.2190).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
