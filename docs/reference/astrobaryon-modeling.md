@@ -290,7 +290,9 @@ It prints what AstroPy 8.0.3 prints for the same fit:
   and panic for an unknown name, for a [tie function](astrobaryon-fitting.md#tied-parameters),
   which cannot raise. `submodel(1)` gives a copy of a leaf, holding the compound's values, as a
   `Submodel`, the union of every model, to take apart with `match`, and `n_submodels` counts
-  the leaves.
+  the leaves. End such a `match` with `case _:`, as any `match` on this page's unions: a later
+  1.x release may add models to them, and a `match` that lists every member would stop
+  compiling.
 - Values join the leaves' values point by point, as NumPy does, so they are AstroPy's to the
   last bit. `fit_derivatives` follows AstroPy's sum, difference, product and quotient rules
   from the leaves' derivatives, and is None, so that a fitter estimates by differences, when a

@@ -68,6 +68,32 @@ fn further_fitters_match_astropy() -> io::Result<()> {
     )
 }
 
+/// A fitter that drops outliers takes one weight for every point, as `TRFLSQFitter` does: the fit is
+/// that of the weight written out for each point.
+#[test]
+fn one_weight_serves_every_point_left() -> io::Result<()> {
+    let program = r"from astrobaryon.modeling.fitting import (
+    FittingWithOutlierRemoval, NonFiniteValueError, TRFLSQFitter,
+)
+from astrobaryon.modeling.models import Linear1D
+from astrobaryon.stats import SigmaClip
+from linalg import LinAlgError
+
+
+def main() -> Raises[None, ValueError | LinAlgError | NonFiniteValueError]:
+    x = Array.arange(20.0)
+    y = 2.0 * x + 1.0
+    y[4] = 90.0
+    one = Array([2.0])
+    every = Array.zeros(20) + 2.0
+    robust = FittingWithOutlierRemoval(TRFLSQFitter(), SigmaClip(sigma=3.0))
+    fitted, clipped = robust(Linear1D(), x, y, weights=one)
+    wanted, _ = robust(Linear1D(), x, y, weights=every)
+    print(clipped.sum(), fitted.slope.value == wanted.slope.value, round(fitted.slope.value, 6))
+";
+    prints("one-weight-for-every-point", program, "1 True 2.0\n")
+}
+
 /// The models' names, bounds and inverses, the ways to build a `Ring2D`, compounds of them,
 /// one with an input held, and a Hermite series fitted by `LinearLSQFitter`.
 const FORMS: &str = r#"from astrobaryon.modeling import fix_inputs

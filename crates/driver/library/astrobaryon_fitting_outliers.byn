@@ -366,9 +366,12 @@ def _left(values: Array[f64, 1], kept: _Kept) -> Array[f64, 1]:
 
 
 def _weights_left(weights: Array[f64, 1] | None, kept: _Kept) -> Array[f64, 1] | None:
-    """The weights of the points left, or None without weights."""
+    """The weights of the points left, or None without weights. A single weight serves every point,
+    as the fitters take it."""
     if weights is None:
         return None
+    if len(weights) == 1:
+        return weights.copy()
     return _left(weights, kept)
 
 
