@@ -1,0 +1,282 @@
+"""The centroids of `photutils.centroids` that fit Gaussians (roadmap 4.7.7): Photutils 3.1.1's
+`centroid_1dg` and `centroid_2dg`, from `centroids/gaussian.py`, and the moments they start from,
+from `centroids/_utils.py`.
+
+`centroid_1dg` sums the image along each axis and fits a `Gaussian1D` to each of the two lines;
+`centroid_2dg` fits one turned `Gaussian2D` to the pixels themselves. Both start from the data's
+moments and fit with `TRFLSQFitter` and its defaults, as Photutils does. The sums are NumPy's in
+NumPy's order, so a fit starts from Photutils' values; the fitter's singular value
+decompositions are Baryon's own rather than LAPACK's, so the centroids agree with Photutils' to
+about 1e-10 pixels rather than bit for bit.
+
+A fit that stops before it converges and an unmasked value of the image that is not finite each
+give Photutils' warning, and the centroid all the same.
+
+Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import atan2, isfinite, sqrt
+
+from astrobaryon.modeling.fitting import NonFiniteValueError, TRFLSQFitter
+from astrobaryon.modeling.models import Gaussian1D, Gaussian2D
+from linalg import LinAlgError, eigvalsh
+from photutils_centroids import warn_nonfinite
+
+# The least error a weight divides by, Photutils' `error.clip(min=1.0e-30)`.
+_LEAST_ERROR: Final = 1.0e-30
+
+# The pixels a `Gaussian2D`'s six parameters need.
+_LEAST_PIXELS: Final = 6
+
+
+class _Inputs(Struct):
+    """An image ready to fit, as Photutils' `_validate_gaussian_inputs` gives it."""
+
+    data: Array[f64, 2]  # the image, 0 where masked
+    error: Array[f64, 2] | None  # the errors, 0 where masked
+    masked: Array[bool, 2]  # the pixels left out: masked, or not finite in the image or errors
+
+
+def centroid_1dg(
+    data: Array[f64, 2], error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
+) -> Raises[Array[f64, 1], ValueError]:
+    """The centroid of an image as the means of two `Gaussian1D`s, one fitted to the sums of its
+    columns and one to the sums of its rows: `(x, y)` in pixels from the first pixel's centre, as
+    Photutils' `centroid_1dg`. The image should hold one source with its background subtracted.
+
+    With `error`, the 1-sigma error of each pixel, each sum is weighted by the inverse of its own
+    error. Pixels that `mask` marks, or whose value or error is not finite, add 0 to their sums,
+    and a line of them alone counts for nothing. A line masked in part near the source's peak
+    therefore pulls the centroid; `centroid_2dg` leaves single pixels out of its fit instead.
+
+    ```
+    from photutils.centroids import centroid_1dg
+
+    xy = centroid_1dg(image)
+    ```
+
+    Raises `ValueError` for errors or a mask of another shape than the image, where the sums
+    along an axis are all equal or add to 0, and where a fit meets a value that is not finite.
+    """
+    inputs = _checked(data, error, mask)
+    x = _line_mean(inputs, True)
+    y = _line_mean(inputs, False)
+    return Array([x, y])
+
+
+def centroid_2dg(
+    data: Array[f64, 2], error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
+) -> Raises[Array[f64, 1], ValueError]:
+    """The centroid of an image as the centre of a turned `Gaussian2D` fitted to its pixels:
+    `(x, y)` in pixels from the first pixel's centre, as Photutils' `centroid_2dg`. The image
+    should hold one source with its background subtracted.
+
+    With `error`, the 1-sigma error of each pixel, each pixel is weighted by its inverse; an
+    error that is not positive counts as 1e-30, so give positive ones. Pixels that `mask` marks,
+    or whose value or error is not finite, are left out of the fit.
+
+    ```
+    from photutils.centroids import centroid_2dg
+
+    xy = centroid_2dg(image, error=noise)
+    ```
+
+    Raises `ValueError` for errors or a mask of another shape than the image, fewer than 6
+    pixels to fit, pixels that are all equal, and a fit that meets a value that is not finite.
+    """
+    inputs = _checked(data, error, mask)
+    rows = data.shape[0]
+    columns = data.shape[1]
+    least, greatest, count = _range(inputs)
+    if count < _LEAST_PIXELS:
+        raise ValueError("Input data must have at least 6 unmasked values to fit a 2D Gaussian.")
+    if greatest - least == 0.0:
+        raise ValueError("Input data must have nonconstant values to fit a 2D Gaussian.")
+    x: Array[f64, 2] = Array.zeros((rows, columns))
+    y: Array[f64, 2] = Array.zeros((rows, columns))
+    shifted: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            x[i, j] = f64(j)
+            y[i, j] = f64(i)
+            if not inputs.masked[i, j]:
+                shifted[i, j] = inputs.data[i, j] - least
+    weights = _pixel_weights(inputs.error, inputs.masked)
+    start = _moments_2d(shifted, x, y)
+    fitter = TRFLSQFitter()
+    try:
+        fitted = fitter(start, x, y, inputs.data, weights=weights)
+        return Array([fitted.x_mean.value, fitted.y_mean.value])
+    except NonFiniteValueError as problem:
+        raise ValueError(problem.message)
+
+
+def _checked(
+    data: Array[f64, 2], error: Array[f64, 2] | None, mask: Array[bool, 2] | None,
+) -> Raises[_Inputs, ValueError]:
+    """The image, errors and mask as Photutils' `_validate_gaussian_inputs` prepares them: a
+    pixel is masked where `mask` is True or its value or error is not finite, and its value and
+    error are then 0. Raises Photutils' `ValueError` for shapes that differ."""
+    rows = data.shape[0]
+    columns = data.shape[1]
+    masked: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+    values: Array[f64, 2] = Array.zeros((rows, columns))
+    if mask is not None:
+        if mask.shape[0] != rows or mask.shape[1] != columns:
+            raise ValueError("data and mask must have the same shape")
+        masked = mask.copy()
+    nonfinite = False
+    for i in range(rows):
+        for j in range(columns):
+            nonfinite = nonfinite or (not masked[i, j] and not isfinite(data[i, j]))
+    if nonfinite:
+        warn_nonfinite()
+    if error is not None:
+        if error.shape[0] != rows or error.shape[1] != columns:
+            raise ValueError("data and error must have the same shape")
+        errors: Array[f64, 2] = Array.zeros((rows, columns))
+        for i in range(rows):
+            for j in range(columns):
+                hidden = masked[i, j] or not isfinite(data[i, j]) or not isfinite(error[i, j])
+                masked[i, j] = hidden
+                if not hidden:
+                    values[i, j] = data[i, j]
+                    errors[i, j] = error[i, j]
+        return _Inputs(values, errors, masked)
+    for i in range(rows):
+        for j in range(columns):
+            hidden = masked[i, j] or not isfinite(data[i, j])
+            masked[i, j] = hidden
+            if not hidden:
+                values[i, j] = data[i, j]
+    return _Inputs(values, None, masked)
+
+
+def _range(inputs: _Inputs) -> tuple[f64, f64, int]:
+    """The least and greatest values that are not masked, 0 where there are none, and how many
+    there are."""
+    least = 0.0
+    greatest = 0.0
+    count = 0
+    for i in range(inputs.data.shape[0]):
+        for j in range(inputs.data.shape[1]):
+            if not inputs.masked[i, j]:
+                value = inputs.data[i, j]
+                if count == 0 or value < least:
+                    least = value
+                if count == 0 or value > greatest:
+                    greatest = value
+                count += 1
+    return (least, greatest, count)
+
+
+def _pixel_weights(error: Array[f64, 2] | None, masked: Array[bool, 2]) -> Array[f64, 2]:
+    """The weight of each pixel: 0 where masked, else 1 or the inverse of its error."""
+    rows = masked.shape[0]
+    columns = masked.shape[1]
+    weights: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            if not masked[i, j]:
+                weights[i, j] = 1.0
+                if error is not None:
+                    weights[i, j] = 1.0 / max(error[i, j], _LEAST_ERROR)
+    return weights
+
+
+def _sums(values: Array[f64, 2], along_x: bool) -> Array[f64, 1]:
+    """The sum of each column with `along_x`, else of each row, in the order NumPy's `sum` adds
+    them: down the columns a row at a time, and along a row pairwise."""
+    rows = values.shape[0]
+    columns = values.shape[1]
+    if not along_x:
+        out: Array[f64, 1] = Array.zeros(rows)
+        for i in range(rows):
+            out[i] = values[i, :].sum()
+        return out
+    out: Array[f64, 1] = Array.zeros(columns)
+    for i in range(rows):
+        for j in range(columns):
+            out[j] += values[i, j]
+    return out
+
+
+def _line_weights(
+    error: Array[f64, 2] | None, masked: Array[bool, 2], along_x: bool, size: int,
+) -> Array[f64, 1]:
+    """The weight of each of the `size` sums `_sums` gives: 1, or the inverse of its error, the
+    root of the sum of its pixels' squared errors; 0 where every pixel is masked."""
+    weights: Array[f64, 1] = Array.zeros(size) + 1.0
+    if error is not None:
+        squares = _sums(error * error, along_x)
+        for k in range(size):
+            weights[k] = 1.0 / max(sqrt(squares[k]), _LEAST_ERROR)
+    across = masked.shape[0] if along_x else masked.shape[1]
+    for k in range(size):
+        everywhere = True
+        for m in range(across):
+            everywhere = everywhere and (masked[m, k] if along_x else masked[k, m])
+        if everywhere:
+            weights[k] = 0.0
+    return weights
+
+
+def _line_mean(inputs: _Inputs, along_x: bool) -> Raises[f64, ValueError]:
+    """The mean of the `Gaussian1D` fitted to the sums of the columns with `along_x`, else of the
+    rows. Raises Photutils' `ValueError` where the sums are all equal or add to 0."""
+    line = _sums(inputs.data, along_x)
+    size = line.shape[0]
+    total = line.sum() if size > 0 else 0.0
+    if total == 0.0 or line.max() - line.min() == 0.0:
+        raise ValueError(
+            "Input data must have a nonzero sum and nonconstant values to fit 1D Gaussians."
+        )
+    x: Array[f64, 1] = Array.zeros(size)
+    for k in range(size):
+        x[k] = f64(k)
+    mean = (x * line).sum() / total
+    spread: Array[f64, 1] = Array.zeros(size)
+    for k in range(size):
+        spread[k] = line[k] * ((x[k] - mean) * (x[k] - mean))
+    start = Gaussian1D(line.max() - line.min(), mean, sqrt(abs(spread.sum() / total)))
+    weights = _line_weights(inputs.error, inputs.masked, along_x, size)
+    fitter = TRFLSQFitter()
+    try:
+        fitted = fitter(start, x, line, weights=weights)
+        return fitted.mean.value
+    except NonFiniteValueError as problem:
+        raise ValueError(problem.message)
+
+
+def _moments_2d(
+    values: Array[f64, 2], x: Array[f64, 2], y: Array[f64, 2],
+) -> Raises[Gaussian2D, ValueError]:
+    """The `Gaussian2D` with the moments of `values`, none negative, on the grid `x`, `y`, as
+    Photutils' `_gaussian2d_moments`: its height the greatest value, its centre their centre of
+    mass, its widths the roots of the eigenvalues of their covariance, and its angle that of the
+    longer axis, 0 where the two are too near alike to tell."""
+    total = values.sum()
+    x_mean = (x * values).sum() / total
+    y_mean = (y * values).sum() / total
+    dx = x - x_mean
+    dy = y - y_mean
+    mu_20 = (dx * dx * values).sum() / total
+    mu_02 = (dy * dy * values).sum() / total
+    mu_11 = (dx * dy * values).sum() / total
+    covariance: Array[f64, 2] = Array.zeros((2, 2))
+    covariance[0, 0] = mu_02
+    covariance[0, 1] = mu_11
+    covariance[1, 0] = mu_11
+    covariance[1, 1] = mu_20
+    try:
+        widths = eigvalsh(covariance)
+    except LinAlgError as problem:
+        raise ValueError(problem.message)
+    anisotropy = sqrt((mu_20 - mu_02) * (mu_20 - mu_02) + (2.0 * mu_11) * (2.0 * mu_11))
+    theta = 0.0
+    if anisotropy >= 1.0e-6 * (mu_20 + mu_02):
+        theta = 0.5 * atan2(2.0 * mu_11, mu_20 - mu_02)
+    return Gaussian2D(
+        values.max(), x_mean, y_mean, sqrt(max(widths[1], 0.0)), sqrt(max(widths[0], 0.0)), theta,
+    )

@@ -1,0 +1,155 @@
+"""Tables of model parameters for simulated images (roadmap 4.7.2): Photutils'
+`make_model_params`, `make_random_models_table` and `params_table_to_models`. A table is a
+`dict` with a column of numbers under each parameter's name.
+
+The numbers are drawn from Baryon's `Philox`, not NumPy's PCG64, so a seed gives other numbers
+than in Photutils: the same distribution, not the same draws.
+
+Internal to the standard library: `photutils.datasets` re-exports the public names. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
+is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+import warnings
+
+from random import Philox
+
+from astrobaryon.utils.exceptions import AstropyUserWarning
+from astrobaryon_models_fittable import Fittable2DModel
+from photutils_depth import separated
+from photutils_noise import generator
+
+OVERSAMPLE: Final = 10  # the places drawn for each one asked, to choose those far enough apart
+
+
+def make_model_params(
+    shape: tuple[int, int], n_sources: int, ranges: dict[str, tuple[f64, f64]] = {}, *,
+    x_name: str = "x_0", y_name: str = "y_0", min_separation: f64 = 1.0,
+    border_size: tuple[int, int] = (0, 0), seed: int | None = 0,
+) -> Raises[dict[str, Array[f64, 1]], ValueError]:
+    """The parameters of `n_sources` sources placed at random in an image of `shape`, `(rows,
+    columns)`, as Photutils' `make_model_params`: places under `x_name` and `y_name`, at least
+    `min_separation` pixels apart and `border_size` pixels, `(rows, columns)`, from the edges, and
+    a column for each name of `ranges`, drawn evenly between its two limits.
+
+    ```
+    from photutils.datasets import make_model_params
+
+
+    def main() -> Raises[None, ValueError]:
+        params = make_model_params((100, 200), 5, {"flux": (100.0, 500.0)}, min_separation=10.0)
+        for name, values in params.items():
+            print(name, len(values), values.min() >= 0.0)
+    ```
+
+    Fewer sources come back when no more fit, with an `AstropyUserWarning`: `len(params["x_0"])`
+    says how many. The same `seed` gives the same sources; `None` gives others on each call. Raises
+    `ValueError` with Photutils' messages for a side of `shape` under 1, a negative `border_size`
+    or `n_sources`, a border that leaves no room, or a range named as a place is."""
+    if shape[0] < 1 or shape[1] < 1:
+        raise ValueError("shape must be > 0")
+    if border_size[0] < 0 or border_size[1] < 0:
+        raise ValueError("border_size must be >= 0")
+    if n_sources < 0:
+        raise ValueError("n_sources must be >= 0")
+    if 2 * border_size[1] >= shape[1] or 2 * border_size[0] >= shape[0]:
+        raise ValueError("border_size is too large for the given shape")
+    _check_seed(seed)
+    draws = generator(seed)
+    x_limits = (f64(border_size[1]), f64(shape[1] - border_size[1]))
+    y_limits = (f64(border_size[0]), f64(shape[0] - border_size[0]))
+    x, y = _places(draws, n_sources, x_limits, y_limits, min_separation)
+    count = len(x)
+    params: dict[str, Array[f64, 1]] = {}
+    params[x_name.copy()] = x
+    params[y_name.copy()] = y
+    for name, limits in ranges.items():
+        if name == "id" or name == x_name or name == y_name:
+            raise ValueError(
+                f"{name} cannot be used as a keyword argument because it is the name of the ID or "
+                + "a position column"
+            )
+        params[name.copy()] = _uniform(draws, limits, count)
+    return params
+
+
+def make_random_models_table(
+    n_sources: int, param_ranges: dict[str, tuple[f64, f64]], seed: int | None = None
+) -> Raises[dict[str, Array[f64, 1]], ValueError]:
+    """`n_sources` values for each name of `param_ranges`, drawn evenly between its two limits, as
+    Photutils' `make_random_models_table`. The places, if named, may fall on each other:
+    `make_model_params` keeps them apart. The same `seed` gives the same values; without one each
+    call differs. Raises `ValueError` with Photutils' message for a negative `n_sources`."""
+    if n_sources < 0:
+        raise ValueError("n_sources must be >= 0")
+    _check_seed(seed)
+    draws = generator(seed)
+    params: dict[str, Array[f64, 1]] = {}
+    for name, limits in param_ranges.items():
+        params[name.copy()] = _uniform(draws, limits, n_sources)
+    return params
+
+
+def params_table_to_models[M: Fittable2DModel](
+    params: dict[str, Array[f64, 1]], model: M
+) -> Raises[list[M], ValueError]:
+    """A copy of `model` for each source of `params`, with the source's values of the parameters
+    it names, as Photutils' `params_table_to_models`; other columns are not read. Raises
+    `ValueError` with Photutils' message when `params` names no parameter of the model, and for
+    columns of different lengths."""
+    parameters = model.fit_parameters()
+    named = [p for p in range(len(parameters)) if parameters[p].name in params]
+    if len(named) == 0:
+        raise ValueError("No matching model parameter names found in params_table")
+    count = len(params[parameters[named[0]].name])
+    values: Array[f64, 2] = Array.zeros((count, len(parameters)))
+    for p in range(len(parameters)):
+        values[:, p] = parameters[p].value
+    for p in named:
+        found = len(params[parameters[p].name])
+        if found != count:
+            raise ValueError(
+                f"params has {found} values of '{parameters[p].name}' for {count} sources"
+            )
+        for k in range(count):
+            values[k, p] = params[parameters[p].name][k]
+    return [model.with_parameters(values[k, :].copy()) for k in range(count)]
+
+
+def _uniform(draws: InOut[Philox], limits: tuple[f64, f64], count: int) -> Array[f64, 1]:
+    """`count` numbers drawn evenly from the first of `limits` up to the second."""
+    out: Array[f64, 1] = Array.zeros(count)
+    for k in range(count):
+        out[k] = limits[0] + (limits[1] - limits[0]) * draws.uniform()
+    return out
+
+
+def _places(
+    draws: InOut[Philox], count: int, x_limits: tuple[f64, f64], y_limits: tuple[f64, f64],
+    apart: f64,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """`count` places or, where fewer fit, as many as do, more than `apart` pixels from each
+    other: of ten times as many drawn, each is kept unless one kept before it is too near. Warns
+    as Photutils does when they are fewer."""
+    drawn = count * OVERSAMPLE if apart > 0.0 else count
+    x = _uniform(draws, x_limits, drawn)
+    y = _uniform(draws, y_limits, drawn)
+    if not apart > 0.0 or drawn == 0:
+        return (x, y)
+    points: Array[f64, 2] = Array.zeros((drawn, 2))
+    points[:, 0] = x
+    points[:, 1] = y
+    kept = separated(points, apart)
+    found = min(count, kept.shape[0])
+    if found < count:
+        warnings.warn(
+            f"Unable to produce {count} coordinates within the given shape and minimum separation. "
+            + f"Only {found} coordinates were generated.", AstropyUserWarning,
+        )
+    return (kept[:found, 0].copy(), kept[:found, 1].copy())
+
+
+def _check_seed(seed: int | None) -> Raises[None, ValueError]:
+    """Raises `ValueError` with NumPy's message for a negative seed."""
+    if seed is not None and seed < 0:
+        raise ValueError("expected non-negative integer")

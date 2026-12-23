@@ -89,9 +89,9 @@ impl<'db> Body<'db> {
                 self.process_call(node, module, &member, &arguments)
             }
             Some(Definition::Standard {
-                module: module @ ("fits" | "netCDF4" | "h5by" | "subprocess"),
+                module,
                 member: Some(member),
-            }) => {
+            }) if super::module_calls::TYPED_MODULES.contains(module) => {
                 let (module, member) = (*module, member.clone());
                 self.module_call(node, (module, &member), &arguments, expected)
             }
@@ -123,26 +123,8 @@ impl<'db> Body<'db> {
         if !self.typed.calls.contains_key(&Key(node)) {
             self.record_builtin(node, function, &arguments, ty);
         }
+        self.deprecated_call(node, function);
         ty
-    }
-
-    /// The call `node` of `module.member(arguments)`, where `module` is one of the standard
-    /// modules whose calls the checker types itself: `fits` (decision 0044), `netCDF4`
-    /// (decision 0047), `h5by` (decision 0052) or `subprocess` (decision 0036). `expected` is
-    /// the type the context needs, which types `fits.getdata`.
-    fn module_call(
-        &mut self,
-        node: NodeId,
-        (module, member): (&str, &str),
-        arguments: &Arguments,
-        expected: Option<Type<'db>>,
-    ) -> Type<'db> {
-        match module {
-            "fits" => self.fits_call(node, member, arguments, expected),
-            "netCDF4" => self.netcdf_call(node, member, arguments),
-            "h5by" => self.h5by_call(node, member, arguments),
-            _ => self.subprocess_call(node, member, arguments),
-        }
     }
 
     /// The arguments of a call, split into positional and keyword.
@@ -194,13 +176,14 @@ impl<'db> Body<'db> {
     }
 
     /// Types every argument with no expectation, for a call this slice cannot check, and gives
-    /// the call an unknown type.
+    /// the call an unknown type. A class is passed over: the call, `bytest.raises(ValueError)`,
+    /// may be one that takes classes, and it has its own error.
     pub(super) fn untyped(&mut self, arguments: &Arguments) -> Type<'db> {
-        for &argument in &arguments.positional {
-            self.expression(argument, None);
-        }
-        for &(_, value) in &arguments.keywords {
-            self.expression(value, None);
+        let keywords = arguments.keywords.iter().map(|&(_, value)| value);
+        for argument in arguments.positional.iter().copied().chain(keywords) {
+            if !self.names_class(argument) {
+                self.expression(argument, None);
+            }
         }
         self.lowerer.unknown()
     }
@@ -277,7 +260,7 @@ impl<'db> Body<'db> {
                         name: field.name,
                         ty: field.ty,
                         mode: Mode::Owned,
-                        default: false,
+                        default: field.default,
                     })
                     .collect();
                 let constructor = Signature {

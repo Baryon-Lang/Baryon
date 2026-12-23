@@ -384,9 +384,7 @@ fn grouped<K: Hash + Eq>(
 /// Every block `terminator` can go to, to change.
 fn targets<'a>(terminator: &'a mut Terminator<'_>) -> Vec<&'a mut BlockId> {
     match &mut terminator.kind {
-        TerminatorKind::Goto(target)
-        | TerminatorKind::Assert { target, .. }
-        | TerminatorKind::ParallelFor { target, .. } => vec![target],
+        TerminatorKind::Goto(target) | TerminatorKind::Assert { target, .. } => vec![target],
         TerminatorKind::Branch {
             then, otherwise, ..
         } => vec![then, otherwise],
@@ -396,7 +394,13 @@ fn targets<'a>(terminator: &'a mut Terminator<'_>) -> Vec<&'a mut BlockId> {
             let cases = cases.iter_mut().map(|(_, target)| target);
             cases.chain([otherwise]).collect()
         }
-        TerminatorKind::Call { target, error, .. } => {
+        // A loop that runs on a device fails as a call does (decision 0099).
+        TerminatorKind::Call { target, error, .. }
+        | TerminatorKind::ParallelFor {
+            target,
+            device: error,
+            ..
+        } => {
             let error = error.as_mut().map(|edge| &mut edge.target);
             [target].into_iter().chain(error).collect()
         }

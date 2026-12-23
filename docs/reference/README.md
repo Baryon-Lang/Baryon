@@ -31,6 +31,7 @@ chapter, which features `baryon build` compiles into a working program and which
 | [Types](types.md) | Numbers, number mixing, `bool`, strings, type aliases, type inference, scope, constants |
 | [Tuples, lists, dictionaries and optional values](collection-types.md) | `tuple`, `list`, `dict` and `T \| None`, a value that may be missing |
 | [Structs, enums and unions](structs.md) | Structs, `__init__`, field layout, enums, unions of structs and `match` |
+| [Field defaults](field-defaults.md) | A struct field left out when the struct is built: how its default is written, checked and computed |
 | [Properties](properties.md) | A struct's read-only computed attributes, `@property`, read without parentheses |
 | [Operators on structs](operators.md) | `+`, `==`, `+=` and the rest on a struct through `__add__`, `__eq__`, `__iadd__`: how an operator finds its method, reflected and in-place forms, several operand types |
 | [Units of measure](units.md) | Quantities, `5.0 * u.km` and `Quantity[u.km / u.s]`: what units allow, where a unit is converted for you, `to`, `value` and `unit`, defining units |
@@ -40,7 +41,9 @@ chapter, which features `baryon build` compiles into a working program and which
 | [Values and references](values-and-references.md) | Moves, copies, borrows, and the exclusivity check, written as a decision procedure |
 | [Copy types](copy-types.md) | Which types copy instead of moving, generic `Copy` structs included, and why structs move by default |
 | [Errors and panics](errors.md) | `Raises`, `raise`, `try`/`except`, and failures that stop the program |
+| [Warnings](warnings.md) | The `warnings` module: `warn`, categories, filters and `catch_warnings`, with Python's names and lines, and the categories `erfa`, AstroBaryon and Photutils-Baryon warn with, `astrobaryon.utils.exceptions` among them |
 | [Parallel and vector loops](parallel-loops.md) | `prange`, reductions, the disjoint-write rule, adding into shared arrays with `accumulate=`, and `simd` |
+| [Arrays and loops on a GPU](gpu.md) | The `gpu` module: `DeviceArray`, copies between the host and a graphics card, `prange` loops that run there, `DeviceError`, and what is exact |
 | [Tests](tests.md) | `@test` functions and how `baryon test` runs and reports them |
 
 ### Arrays
@@ -69,7 +72,10 @@ chapter, which features `baryon build` compiles into a working program and which
 | [Angles and places on Earth](angles-and-locations.md) | `Angle`, `Longitude`, `Latitude` and `EarthLocation` of the `astrobaryon.coordinates` module: angles from text, numbers and quantities, written as AstroPy writes them, wrapping, geodetic and geocentric places on three ellipsoids, and the built-in observatory list with each site's source |
 | [Positions on the sky](sky-coordinates.md) | `SkyCoord` and the frames `ICRS`, `FK5`, `Galactic` and `BarycentricMeanEcliptic` of the `astrobaryon.coordinates` module: positions from quantities, angles or sexagesimal text, with a distance, proper motion and radial velocity, transformed between frames and into `AltAz` at a place and time with refraction and airmass, separations, position angles and space motion, AstroPy's to the last bit |
 | [More sky frames](sky-frames.md) | `FK4` and `FK4NoETerms` with their E-terms and time of observation, `Supergalactic`, `BarycentricTrueEcliptic`, `HCRS`, the heliocentric and geocentric ecliptics, `PrecessedGeocentric` and `Galactocentric` for `SkyCoord`, the path AstroPy takes between frames and the attributes it gives each, AstroPy's to the last bit |
+| [The Sun, the Moon and the planets](sky-bodies.md) | `get_body` and `get_sun`, where a body is seen from the Earth's centre or a place on it, and `get_body_barycentric` and `get_body_barycentric_posvel`, where it is and how fast it moves |
 | [Many positions on the sky](sky-coordinate-arrays.md) | `SkyCoord` holding an array of positions, `SkyCoord[Array[f64, 1]]`: made from arrays by the same keywords as one position, read as `Longitude` and `Latitude` arrays, and transformed into every frame one position takes, in parallel, each element with one position's bits |
+| [Faster transforms at many times](sky-interpolation.md) | `erfa_astrom=ErfaAstromInterpolator(300 * u.s)` on `SkyCoord.transform_to`: what it saves when every row has its own time, how far it moves stars, the Moon and satellites, and the paths it refuses |
+| [Matching catalogs](sky-matching.md) | `match_to_catalog_sky` and `search_around_sky` of `SkyCoord` arrays and AstroPy's functions of those names: each position's nearest catalog position, or every pair within an angle, on a k-d tree searched in parallel, AstroPy's to the last bit |
 | [FITS headers](fits-headers.md) | `fits.Header`: `fits.Header()`, `append`, `insert`, `remove`, `rename_keyword`, `count`, `index`, `keys`, commentary cards, `tostring` and `totextfile`; long strings on `CONTINUE` cards, HIERARCH keywords, cards that bend the standard, the errors and the differences from AstroPy |
 | [FITS compressed images and checksums](fits-compressed.md) | Tile-compressed images read by `fits.getdata` and written by `fits.CompImageHDU` (`RICE_1`, `GZIP_1`, `GZIP_2`, `PLIO_1`, `NOCOMPRESS`, quantized floats), and the `CHECKSUM` and `DATASUM` cards, as AstroPy writes and checks them |
 | [FITS binary tables](fits-tables.md) | `fits.getdata(path, ext)` into a `DataFrame`: which type codes each field reads, `TSCAL` and `TZERO`, missing values, the errors, the cost, and the differences from AstroPy |
@@ -92,6 +98,7 @@ chapter, which features `baryon build` compiles into a working program and which
 | [Interpolation](interpolation.md) | The `interpolate` module: SciPy's `CubicSpline` with its four `bc_type` names, `PchipInterpolator`, `Akima1DInterpolator` and `PPoly`, with their derivatives, antiderivatives and integrals, with SciPy's bits |
 | [FITPACK splines](fitpack-splines.md) | `splrep`, `splev`, `UnivariateSpline`, `InterpolatedUnivariateSpline` and `LSQUnivariateSpline`: FITPACK's smoothing splines with SciPy's bits, their methods, the errors and the differences from SciPy |
 | [Grid interpolation](grid-interpolation.md) | `RegularGridInterpolator` and `interpn`: data on a 2-D grid interpolated linearly or by the nearest point, with SciPy's bits, the errors and the differences from SciPy |
+| [Scattered interpolation](scattered-interpolation.md) | `RBFInterpolator`: a smooth surface through points that lie anywhere, its kernels, smoothing and cost, and the differences from SciPy |
 | [Image filters and measurements](ndimage.md) | The `ndimage` module: SciPy's Gaussian, box, rank and generic filters, correlation, dilation, labelling and measuring patches, and spline interpolation, zooms and affine transforms of images, with SciPy's bits, the boundary modes and what differs from SciPy |
 | [Nearest neighbours](spatial.md) | The `spatial` module: SciPy's `KDTree` with `query`, `query_ball_point` and `query_pairs`, with SciPy's bits and what differs from SciPy |
 | [Times and intervals](astrobaryon-time.md) | AstroBaryon's `Time` and `TimeDelta`: ISO, ISOT, JD and MJD in, UTC, TAI, TT, TDB, TCG and TCB out, arithmetic and comparisons across leap seconds, AstroPy's bits, and what differs from AstroPy |
@@ -113,20 +120,24 @@ chapter, which features `baryon build` compiles into a working program and which
 | [World coordinate systems](astrobaryon-wcs.md) | `astrobaryon.wcs`: celestial `WCS` from FITS header cards or filled in by hand, nine projections, pixel to world and back on numbers and arrays, pixel scales and areas, and what differs from AstroPy |
 | [Image stretches and normalizations](astrobaryon-visualization.md) | `astrobaryon.visualization`: AstroPy's stretches, intervals (zscale included), `ImageNormalize`, `simple_norm` and `imshow_norm` drawn with `byplot`, and what differs from AstroPy |
 | [Image cutouts and containers](astrobaryon-nddata.md) | `astrobaryon.nddata`: AstroPy's `Cutout2D`, `extract_array` and `overlap_slices`, `NDData` and `CCDData`, arithmetic with uncertainties, and what differs from AstroPy |
+| [Plots with sky axes](astrobaryon-sky-axes.md) | `astrobaryon.visualization.wcsaxes`: `WCSAxes`, a plot of an image with right ascension and declination along its edges, their grid, and catalog positions on it, and what differs from AstroPy |
 | [Fundamental astronomy](erfa.md) | `erfa`: ERFA's time scales, calendars, Earth rotation, precession, nutation and astrometry, with `pyerfa`'s names and bits, `ErfaError`, and its limits |
 | [More of ERFA](erfa-further-routines.md) | The `erfa` routines the AstroBaryon prototype does not call: gnomonic projections, horizon coordinates and the parallactic angle, Galactic, FK4, FK5 and Hipparcos frames, long-term precession over ±200,000 years, the IAU 1976 and 1980 precession, nutation and sidereal time, the IAU 2000 and 2006 matrices and the abridged nutation 2000B, the CIO locator, sidereal time and celestial-to-terrestrial matrices of IAU 2000 and 2006, star places in one call, light deflection by several bodies, ecliptic coordinates, sexagesimal angles, rounded calendar dates, approximate planet positions, and the remaining vector and pv-vector helpers, with ERFA's names |
 | [Photutils' aperture photometry](photutils-aperture.md) | `photutils.aperture` of Photutils-Baryon: circular, elliptical and rectangular apertures and annuli, their masks and bounding boxes, and `aperture_photometry` with errors and masks, Photutils' pixel conventions, and what differs from Photutils |
 | [Photutils' aperture statistics](photutils-aperture-stats.md) | `ApertureStats` of Photutils-Baryon: the sum, value statistics, centroid, moments and shape of the pixels in each aperture, sigma clipped and with a local background, its quality flags, and what is not built yet |
 | [Photutils' sky apertures](photutils-sky-apertures.md) | Sky apertures of Photutils-Baryon: the seven shapes placed at `SkyCoord` positions and sized in angles, `to_pixel` and `to_sky` through a `WCS`, and what differs from Photutils |
 | [Photutils' background estimation](photutils-background.md) | `photutils.background` of Photutils-Baryon: `Background2D` and its background and RMS estimators, how a background map is made, its cost, and what differs from Photutils |
-| [Photutils' example images and noise](photutils-datasets.md) | `photutils.datasets` of Photutils-Baryon: the 4- and 100-Gaussian images Photutils' documentation uses, normal and Poisson noise, and what differs from Photutils |
+| [Photutils' example images and noise](photutils-datasets.md) | `photutils.datasets` of Photutils-Baryon: the 4- and 100-Gaussian images Photutils' documentation uses, normal and Poisson noise, images simulated from tables of model parameters, and what differs from Photutils |
 | [Photutils' isophotes](photutils-isophote.md) | `photutils.isophote`: `Ellipse.fit_image`, `Isophote`, `IsophoteList` and `build_ellipse_model`, with `EllipseGeometry`, `EllipseSample` and the harmonic fits they are built from, Photutils' results and errors, and what differs from Photutils |
 | [Photutils' source catalog](photutils-catalog.md) | `SourceCatalog` of Photutils-Baryon: each source's centroids, shape, fluxes, Kron and flux radii, local background and quality flags, how they are measured, their cost, and what differs from Photutils |
 | [Photutils' morphology and utilities](photutils-utils.md) | `photutils.morphology` and `photutils.utils`: `gini`, `data_properties`, `calc_total_error`, `circular_footprint`, `CutoutImage`, `ShepardIDWInterpolator`, `ImageDepth` and `make_random_cmap`, with Photutils' results and errors, and what differs from Photutils |
 | [Photutils' radial profiles and curves of growth](photutils-profiles.md) | `photutils.profiles`: `RadialProfile`, `CurveOfGrowth`, `EllipticalCurveOfGrowth` and `EnsquaredCurveOfGrowth`, with normalization and reading a curve at a size or a size at an enclosed flux, Photutils' results and errors, and what differs from Photutils |
+| [Photutils' PSF models](photutils-psf.md) | `photutils.psf`: the Gaussian, Moffat and Airy models of a star, at a point or over a pixel, `ImagePSF`, `GriddedPSFModel` and the readers of Hubble's and Webb's models, with Photutils' results and errors, and what differs from Photutils |
+| [Photutils' PSF photometry](photutils-psf-photometry.md) | `photutils.psf`: `PSFPhotometry` and `IterativePSFPhotometry`, which measure stars by fitting a model to each, with `SourceGrouper` for stars that overlap, `fit_2dgaussian` and `fit_fwhm`, beside the same program in Python, and what differs from Photutils |
+| [Photutils' effective PSFs](photutils-epsf.md) | `photutils.psf`: `extract_stars`, `EPSFBuilder` and `make_epsf_from_psf`, which make a model of a star's image from the stars themselves, beside the same program in Python, how close it comes to Photutils, and what differs |
 | [Photutils' PSF matching](photutils-psf-matching.md) | `photutils.psf_matching`: `make_kernel` and `make_wiener_kernel` with the five windows that taper them, and `resize_psf`, with Photutils' results and errors, and what differs from Photutils |
 | [Photutils' segmentation](photutils-segmentation.md) | `photutils.segmentation`: `detect_threshold`, `detect_sources`, `deblend_sources`, `SourceFinder`, `make_2dgaussian_kernel` and `SegmentationImage`, with Photutils' results and errors, and what differs from Photutils |
-| [Photutils' centroids](photutils-centroids.md) | `photutils.centroids`: `centroid_com`, `centroid_quadratic`, `CentroidQuadratic` and `centroid_sources`, with Photutils' results and errors, and what differs from Photutils |
+| [Photutils' centroids](photutils-centroids.md) | `photutils.centroids`: `centroid_com`, `centroid_quadratic`, `centroid_1dg`, `centroid_2dg`, `centroid_symmetry` and `centroid_sources`, which to use, with Photutils' results and errors, and what differs from Photutils |
 | [Photutils' peak and star finding](photutils-detection.md) | `photutils.detection` of Photutils-Baryon: `find_peaks` and the `DAOStarFinder`, `IRAFStarFinder` and `StarFinder` star finders, how they find and measure, their cost, and what differs from Photutils |
 | [Photutils-Baryon coverage](photutils-coverage.md) | Every public name of Photutils 3.1.1 and what Baryon has for it: mapped, not yet built with its roadmap row, or not provided and why |
 | [Root finding and curve fitting](optimize.md) | The `optimize` module: SciPy's root finders, `root_scalar`, `minimize_scalar`, `minimize` by Nelder-Mead and L-BFGS-B, `curve_fit` and `least_squares` by TRF and Levenberg-Marquardt |
@@ -137,6 +148,7 @@ chapter, which features `baryon build` compiles into a working program and which
 | Chapter | What it defines |
 | --- | --- |
 | [Files and processes](files-and-processes.md) | Command-line arguments, the exit status and environment variables: `sys` and `os` |
+| [Command-line tools](command-line-tools.md) | `argparse.parse_args` and options structs: a struct naming `Fields` read from the command line, with Python's help and errors, and the class functions `fields()`, `from_texts()` and `docstring()` |
 | [The `subprocess` module](subprocess.md) | `subprocess.run`: running another program, its input, what it prints and its exit status |
 | [Clocks: `time`](time.md) | `time.perf_counter`, `time.monotonic` and `time.time`, for timing a program's phases |
 | [Data files](data-files.md) | Text tables, NumPy's `.npy` files, FITS, NetCDF and HDF5, each with its Python library's names: `Array.loadtxt`, `Array.save`, `fits.getdata`, `netCDF4.Dataset` and `h5by.File` |
@@ -144,9 +156,12 @@ chapter, which features `baryon build` compiles into a working program and which
 | [Plotting](plotting.md) | The `byplot` and `ticker` modules: line, scatter, bar, histogram, image and contour plots with matplotlib's names and look, saved as SVG, PNG or PDF |
 | [Patches](plot-patches.md) | `byplot`'s shapes in data coordinates: `Circle`, `Ellipse`, `Rectangle` and `Polygon` with `add_patch`, and how they differ from matplotlib's |
 | [Plot files: SVG, PNG and PDF](plot-files.md) | What `savefig` writes for each kind of file: sizes, fonts, how text and images are stored, and how large a file gets |
+| [The files under `byplot`](plotting-internals.md) | For those working on the library: the internal files that draw a plot, and what each function does |
 | [Compression](compression.md) | `zlib`, `gzip`, `compression.zstd`, `bz2` and `lzma`, with Python's names, on byte arrays |
 | [`lzma`](lzma.md) | xz and `.lzma` files: `lzma.decompress`, `lzma.compress` and `lzma.open` |
 | [Base64](base64.md) | The `base64` module: `b64encode` and `b64decode` with `altchars` and `validate`, the URL-safe and standard pairs, base32, base32hex, base16, Ascii85, base85 and Z85, on byte arrays, with Python's bytes and messages |
+| [Digests](hashlib.md) | The `hashlib` module: `sha1`, `sha256` and `sha512`, with `update`, `digest`, `hexdigest` and `copy`, on byte arrays, with Python's digests |
+| [XML](xml.md) | The `xml.etree.ElementTree` module: `fromstring`, `parse`, `iterparse` and `tostring`, elements with their attributes, text and children, namespaces, and the limits that protect a program from crafted files |
 
 ### Astronomy
 
@@ -154,6 +169,7 @@ chapter, which features `baryon build` compiles into a working program and which
 | --- | --- |
 | [Earth orientation data: `astrobaryon.utils.iers`](earth-orientation.md) | UT1-UTC and polar motion from the IERS `finals2000A` table the release carries or a newer file, as AstroPy's `IERS_A` gives them, and the error for a time past the table's end |
 | [AstroBaryon's settings file](astrobaryon-settings.md) | Where the settings file is, its sections and keys for the Earth orientation table and the star catalogs, and how settings in code take precedence |
+| [JPL ephemeris files](jpl-ephemeris.md) | JPL's SPK files in AstroBaryon: the settings file's `solar_system_ephemeris` for every frame, `get_body`'s `ephemeris=`, AstroPy's bits, the limits, the cost, and where to get a file |
 
 ### Python, the tool and the compiler
 

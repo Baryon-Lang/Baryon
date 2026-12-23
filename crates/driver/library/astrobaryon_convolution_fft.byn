@@ -13,8 +13,11 @@ Internal to the standard library: `astrobaryon.convolution` re-exports `convolve
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+import warnings
+
 from math import ceil, floor, isfinite, isinf, isnan, log, nan, pow
 
+from astrobaryon.utils.exceptions import AstropyUserWarning
 from fft import fftn, ifftn
 
 MAX_NORMALIZATION: Final = 100.0  # `AstroPy`'s bound: a kernel summing below 1/100 is refused
@@ -48,15 +51,27 @@ def fft_settings(
     `psf_pad` by boundary: both on for `"fill"` and None, both off for `"wrap"`, where the
     data repeat as the transform repeats them. Raises `ValueError` with `AstroPy`'s messages
     for an unknown NaN treatment, padding asked for with `"wrap"`, and `"extend"`, which has
-    no transform form, and for an unknown boundary, which `AstroPy` takes as no padding."""
+    no transform form, and for an unknown boundary, which `AstroPy` takes as no padding.
+    Gives `AstroPy`'s warning for None, and for `"fill"` without `psf_pad`."""
     if nan_treatment != "interpolate" and nan_treatment != "fill":
         raise ValueError("nan_treatment must be one of 'interpolate','fill'")
     fill = fill_value
     psf = False
     fast = False
+    if boundary is None:
+        warnings.warn(
+            "The convolve_fft version of boundary=None is equivalent to the convolve "
+            + "boundary='fill'.  There is no FFT equivalent to convolve's "
+            + "zero-if-kernel-leaves-boundary", AstropyUserWarning,
+        )
     if boundary is None or boundary == "fill":
         psf = psf_pad is None or psf_pad
         fast = fft_pad is None or fft_pad
+        if boundary is not None and not psf:
+            warnings.warn(
+                "psf_pad was set to False, which overrides the boundary='fill' setting.",
+                AstropyUserWarning,
+            )
     elif boundary == "wrap":
         if psf_pad is not None and psf_pad:
             raise ValueError("With boundary='wrap', psf_pad cannot be enabled.")

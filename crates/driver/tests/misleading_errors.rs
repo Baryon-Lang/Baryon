@@ -68,10 +68,41 @@ def changed(holder: Holder) -> None:
 }
 
 /// A `match` on two instantiations of a generic struct that misses one advises `case _:`
-/// alone: `case Pair[str]():` is not a pattern, and a pattern through an alias of one
-/// instantiation is not built on a union yet.
+/// alone: `case Pair[str]():` is not a pattern, and only an alias names one instantiation.
 #[test]
 fn a_missed_instantiation_of_a_generic_struct_advises_a_wildcard() {
+    let program = r"
+class Pair[T](Struct):
+    a: T
+    b: T
+
+
+PI = Pair[i64]
+
+
+def f(q: Pair[i64] | Pair[str]) -> i64:
+    match q:
+        case PI(a=x):
+            return 1
+    return 0
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: this `match` does not handle `Pair[str]()`
+  --> main.byn:10:11
+   |
+10 |     match q:
+   |           ^ not every value is handled
+   = note: add `case _:` for every value not matched yet; a `case` with an `if` guard may not \
+match, so it does not count"
+    );
+}
+
+/// A generic struct's plain name on a union of two of its instantiations is refused, since its
+/// captures would have a type for each, and the advice names one with an alias (roadmap 1.7.30).
+#[test]
+fn a_plain_name_on_two_instantiations_advises_an_alias() {
     let program = r"
 class Pair[T](Struct):
     a: T
@@ -82,18 +113,19 @@ def f(q: Pair[i64] | Pair[str]) -> i64:
     match q:
         case Pair(a=x):
             return 1
-    return 0
+        case _:
+            return 0
 ";
     assert_eq!(
         check_one(program),
         "\
-error: this `match` does not handle `Pair[str]()`
- --> main.byn:7:11
+error: `Pair` names both `Pair[i64]` and `Pair[str]` in this union
+ --> main.byn:8:14
   |
-7 |     match q:
-  |           ^ not every value is handled
-  = note: add `case _:` for every value not matched yet; a `case` with an `if` guard may not \
-match, so it does not count"
+8 |         case Pair(a=x):
+  |              ^^^^^^^^^ which one is not said
+  = note: name one with an alias at the top of the file, `Name = Pair[i64]`, and match \
+`case Name(...):`"
     );
 }
 
@@ -151,47 +183,6 @@ def count(n: i64, x: f64, cat: Cat) -> i64:
     );
 }
 
-/// A class pattern through an alias of one instantiation of a generic struct, on a union of
-/// instantiations, names the documented limit, class patterns on generic structs, where it
-/// named only "this pattern on a union".
-#[test]
-fn an_alias_pattern_on_a_union_of_instantiations_names_the_limit() {
-    let program = r"
-class Pair[T](Struct):
-    a: T
-    b: T
-
-
-PS = Pair[str]
-
-
-def f(q: Pair[i64] | Pair[str]) -> i64:
-    match q:
-        case PS(a=x):
-            return 1
-        case _:
-            return 0
-";
-    let mut session = Session::new();
-    session
-        .add_file("main.byn", program.strip_prefix('\n').unwrap_or(program))
-        .unwrap();
-    assert!(session.check().is_empty());
-    let Some(Err(errors)) = session.mir("f") else {
-        panic!("`f` lowered");
-    };
-    let rendered: Vec<String> = errors
-        .iter()
-        .map(|error| diagnostics::render(error, &session).to_string())
-        .collect();
-    assert!(
-        rendered[0]
-            .starts_with("error: lowering does not handle class patterns on generic structs"),
-        "{}",
-        rendered.join("\n\n")
-    );
-}
-
 /// `case PS() as w:` through an alias that writes its type arguments gives `w` that member's
 /// type, `Pair[str]`, not the first member named `Pair`: `w.a + 1` is the error a `str` plus a
 /// number is, where `check` accepted it before.
@@ -216,6 +207,45 @@ def f(q: Pair[i64] | Pair[str]) -> i64:
     let rendered = check_one(program);
     assert!(rendered.contains("main.byn:12:20"), "{rendered}");
     assert_eq!(errors(&rendered).len(), 1, "{rendered}");
+}
+
+/// A class's name without a call, `Gate` for `Gate()`, is an error where it is written, whatever
+/// type is expected there; the check took it for any type and the build then stopped (issue #2217).
+#[test]
+fn a_class_not_called_is_no_value() {
+    let program = r"class Gate(Struct):
+    width: int = 3
+
+
+class Color(Enum):
+    RED = 1
+
+
+def area(width: int) -> int:
+    return width * 2
+
+
+def main():
+    print(area(Gate))
+    paint = Color
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: the class `Gate` cannot be used as a value yet
+  --> main.byn:14:16
+   |
+14 |     print(area(Gate))
+   |                ^^^^ a class, not called
+   = note: call it to build a value: `Gate(...)`
+
+error: the class `Color` cannot be used as a value yet
+  --> main.byn:15:13
+   |
+15 |     paint = Color
+   |             ^^^^^ a class, not called
+   = note: name one of its members: `Color.NAME`"
+    );
 }
 
 /// A generic class given type arguments but not called, `mk = Box[f64]`, is an error that says

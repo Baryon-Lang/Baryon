@@ -252,11 +252,11 @@ at the corner of a 5 degree field.
 | `ImageDepth(..., seed=1)` | The same | Other random apertures, from Baryon's `Philox` generator: the depth differs by the scatter of a random sample |
 | `ImageDepth(..., sigma_clip=None)` | `ImageDepth(radius, None, ...)` | The clipper is the second argument |
 | `ImageDepth(..., progress_bar=True)` | No progress bar | Baryon prints nothing it was not asked to |
-| Photutils' warnings (too few apertures fit, a flux limit of 0) | None | Baryon has no run-time warnings ([decision 0065](../decisions/0065-integrate-api.md)); read `n_apertures_used` |
-| `compute_pixel_area_map(wcs, shape, step=s)` with `s` too large | The same, cut to `min(shape) // 8` | No warning ([decision 0065](../decisions/0065-integrate-api.md)) |
+| Photutils' warnings (too few apertures fit, a flux limit of 0) | The same | `n_apertures_used` says how many fit |
+| `compute_pixel_area_map(wcs, shape, step=s)` with `s` too large | The same, cut to `min(shape) // 8`, with the same warning | None |
 | `compute_pixel_area_map(wcs, shape, interpolate=1)` | A `bool` only | Photutils raises `TypeError`; Baryon's types catch it when the program is built |
 | `compute_pixel_areas(wcs, x, y)` | One number or a 1-D or 2-D array | No other shapes; within 1e-8 of Photutils' areas |
-| `make_random_cmap(n, seed)` | The colour table | An array of `n` RGBA rows, since Baryon's plots take colormaps by name; other colours for a seed, as `ImageDepth` |
+| `make_random_cmap(n, seed)` | The colour table | An array of `n` RGBA rows, which `byplot`'s `imshow` takes as `cmap`; other colours for a seed, as `ImageDepth` |
 
 ## Validation
 
@@ -269,12 +269,13 @@ wholly off the image; and 40 interpolations of up to 30 points with weights, pow
 regularization and confusion distances. Every value has Photutils' bits. Photutils' error
 messages are checked too, and the page's example runs and prints what the page shows.
 
-`crates/driver/tests/build/photutils_depth.rs` checks `ImageDepth` and `make_random_cmap`
-against 56 cases that `tests/fixtures/depth/record.py` recorded by running Photutils 3.1.1 with
-Baryon's random draws in place of NumPy's: 20 colour tables and 36 depths of noisy images with
-and without masked sources, with padding, overlapping and separated apertures, and the default
-clipper, none or another. Every value has Photutils' bits on Linux; elsewhere the C library's
-`log10` can round a magnitude's last bit differently, so there the test allows 1e-14 of the value.
+`crates/driver/tests/build/photutils_depth.rs` checks `ImageDepth` and `make_random_cmap` against
+56 cases that `tests/fixtures/depth/record.py` recorded by running Photutils 3.1.1 with Baryon's
+random draws in place of NumPy's: 20 colour tables and 36 depths of noisy images with and without
+masked sources, with padding, overlapping and separated apertures, and the default clipper, none or
+another. Every value has the bits of Photutils on Baryon's [correctly rounded
+functions](array-functions.md#correct-rounding); an ordinary Photutils can round a magnitude's last
+bit differently, and on macOS the test still allows 1e-14 of the value (roadmap 3.31.3).
 
 `crates/driver/tests/build/sky_apertures.rs` checks `compute_pixel_areas` and
 `compute_pixel_area_map` against 20 systems that `tests/fixtures/sky_apertures/areas.py` recorded

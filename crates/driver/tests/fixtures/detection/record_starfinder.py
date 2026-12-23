@@ -19,6 +19,9 @@ It writes `starfinder.txt`, six lines a case:
 The images are stars on a noisy sky, as for `record_finders.py`; the kernels are Gaussians of
 random shapes and sizes, some flat, some with negative wings. Every float is written with
 `repr`, so it reads back to the same bits.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import pathlib

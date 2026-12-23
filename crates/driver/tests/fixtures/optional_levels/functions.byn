@@ -1,0 +1,107 @@
+class Wall(Struct):
+    width: i64
+
+
+class Side(Struct):
+    name: str
+
+
+class Box[T](Struct):
+    value: T | None
+    tag: int
+
+    def there(self) -> bool:
+        return self.value is not None
+
+    def swap(self: InOut[Self], new: Owned[T | None]):
+        self.value = new
+
+
+def some[T](x: Owned[T], keep: bool) -> T | None:
+    if keep:
+        return x
+    return None
+
+
+def first[T: Copy](xs: list[T]) -> T | None:
+    if len(xs) == 0:
+        return None
+    return xs[0]
+
+
+def or_else[T: Copy](x: T | None, other: T) -> T:
+    if x is not None:
+        return x
+    return other
+
+
+def lookup[T: Copy](d: dict[str, T], key: str) -> T | None:
+    return d.get(key)
+
+
+def through[T: Copy](xs: list[T]) -> tuple[T | None, bool]:
+    found = first(xs)
+    pair = (found, found is None)
+    return pair
+
+
+def boxed[T: Copy](xs: list[T]) -> list[Box[T]]:
+    out: list[Box[T]] = []
+    for x in xs:
+        out.append(Box(x, len(out)))
+    out.append(Box[T](None, -1))
+    return out
+
+
+def unbox[T: Copy](boxes: list[Box[T]], other: T) -> list[T]:
+    out: list[T] = []
+    for box in boxes:
+        value = box.value
+        if value is None:
+            out.append(other)
+        else:
+            out.append(value)
+    return out
+
+
+def last[T](xs: Owned[list[T]]) -> T | None:
+    kept: T | None = None
+    while len(xs) > 0:
+        x = xs.pop()
+        if kept is None:
+            kept = x
+    return kept
+
+
+def main():
+    n: i64 | None = None
+    three: i64 | None = 3
+    print(some(n, True) is None, some(three, True), some(three, False))
+    values: list[i64 | None] = [None, 4]
+    print(first(values) is None, first(values[1:]))
+    print(or_else(three, 4), or_else(n, 5))
+    d: dict[str, i64 | None] = {"a": None, "b": 2}
+    print(lookup(d, "a"), lookup(d, "b"), lookup(d, "c"))
+    print(through(values), through(values[1:]))
+    boxes = boxed(values)
+    print(boxes[0].there(), boxes[1].there(), boxes[2].there(), boxes[1].value)
+    print(unbox(boxes, 9), unbox(boxes, None))
+    boxes[1].swap(None)
+    boxes[0].swap(8)
+    print(boxes[0].value, boxes[1].value)
+    texts: list[str | None] = ["x", None, "yes", None]
+    print(last(texts) is None)
+    more: list[str | None] = ["x", "long enough to own memory"]
+    print(last(more))
+    hit: Wall | Side | None = None
+    side: Wall | Side | None = Side("s")
+    print(some(hit, True) is None, some(side, True) is None)
+    hits: list[Wall | Side | None] = [Wall(2), None, Side("left")]
+    end = last(hits)
+    match end:
+        case Side():
+            print("side")
+        case Wall(width):
+            print(width)
+        case None:
+            print("none")

@@ -1,0 +1,84 @@
+"""Many positions moved by their space motion, their airmass, and light travel times,
+as `generate.py` asks AstroPy for them; written by `generate.py`."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import AltAz, EarthLocation, SkyCoord
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERSRangeError
+
+
+def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
+    ra = Array([0.0, 47.3, 94.6, 141.89999999999998, 189.2, 236.5, 283.79999999999995, 331.09999999999997, 18.399999999999977, 65.69999999999999, 113.0, 160.29999999999995, 207.5999999999999, 254.89999999999998, 302.19999999999993, 349.5, 36.799999999999955, 84.09999999999991, 131.39999999999998, 178.69999999999993, 226.0, 273.29999999999995, 320.5999999999999, 7.899999999999864])
+    dec = Array([-80.0, -73.1, -66.2, -59.3, -52.4, -45.5, -38.599999999999994, -31.699999999999996, -24.799999999999997, -17.9, -11.0, -4.099999999999994, 2.8000000000000114, 9.700000000000003, 16.60000000000001, 23.5, 30.400000000000006, 37.30000000000001, 44.2, 51.099999999999994, 58.0, 64.9, 71.80000000000001, 78.70000000000002])
+    pmra = Array([-40.0, -36.3, -32.6, -28.9, -25.2, -21.5, -17.799999999999997, -14.099999999999998, -10.399999999999999, -6.699999999999996, -3.0, 0.7000000000000028, 4.400000000000006, 8.100000000000001, 11.800000000000004, 15.5, 19.200000000000003, 22.900000000000006, 26.60000000000001, 30.299999999999997, 34.0, 37.7, 41.400000000000006, 45.10000000000001])
+    pmdec = Array([25.0, 22.9, 20.8, 18.7, 16.6, 14.5, 12.399999999999999, 10.299999999999999, 8.2, 6.099999999999998, 4.0, 1.8999999999999986, -0.20000000000000284, -2.3000000000000007, -4.400000000000002, -6.5, -8.600000000000001, -10.700000000000003, -12.800000000000004, -14.899999999999999, -17.0, -19.1, -21.200000000000003, -23.300000000000004])
+    plx = Array([0.2, 0.65, 1.1, 1.55, 2.0, 2.45, 2.9000000000000004, 3.35, 3.8000000000000003, 4.25, 4.7, 5.15, 5.6000000000000005, 6.050000000000001, 6.5, 6.95, 7.4, 7.8500000000000005, 8.299999999999999, 8.75, 9.2, 9.65, 10.1, 10.549999999999999])
+    rv = Array([-30.0, -27.5, -25.0, -22.5, -20.0, -17.5, -15.0, -12.5, -10.0, -7.5, -5.0, -2.5, 0.0, 2.5, 5.0, 7.5, 10.0, 12.5, 15.0, 17.5, 20.0, 22.5, 25.0, 27.5])
+    epochs = Time(Array([2457389.0, 2457754.25, 2458119.5, 2457389.0, 2457754.25, 2458119.5, 2457389.0, 2457754.25, 2458119.5, 2457389.0, 2457754.25, 2458119.5, 2457389.0, 2457754.25, 2458119.5, 2457389.0, 2457754.25, 2458119.5, 2457389.0, 2457754.25, 2458119.5, 2457389.0, 2457754.25, 2458119.5]), format="jd", scale="tt")
+    distance = 1.0 / (plx / 999.9999999999999)
+    stars = SkyCoord(ra=ra * u.deg, dec=dec * u.deg, distance=distance * u.pc,
+                     pm_ra_cosdec=pmra * (u.mas / u.yr), pm_dec=pmdec * (u.mas / u.yr),
+                     radial_velocity=rv * (u.km / u.s), obstime=epochs.copy())
+    moved = stars.apply_space_motion(Time(2451545.0, format="jd", scale="tt"))
+    moved_ra = moved.ra.deg
+    moved_dec = moved.dec.deg
+    moved_distance = moved.distance.value
+    for i in range(24):
+        print(f"moved {moved_ra[i]} {moved_dec[i]} {moved_distance[i]} pc")
+    plain = SkyCoord(ra=ra * u.deg, dec=dec * u.deg, pm_ra_cosdec=pmra * (u.mas / u.yr),
+                     pm_dec=pmdec * (u.mas / u.yr), obstime=epochs.copy())
+    plain_moved = plain.apply_space_motion(Time(2451545.0, format="jd", scale="tt"))
+    plain_ra = plain_moved.ra.deg
+    plain_dec = plain_moved.dec.deg
+    for i in range(24):
+        print(f"direction {plain_ra[i]} {plain_dec[i]}")
+    later = Time(2551545.0, format="jd", scale="tt")
+    again = moved.apply_space_motion(later)
+    plain_again = plain_moved.apply_space_motion(later)
+    differ = 0
+    for i in range(24):
+        star = SkyCoord(ra=ra[i] * u.deg, dec=dec[i] * u.deg, distance=distance[i] * u.pc,
+                        pm_ra_cosdec=pmra[i] * (u.mas / u.yr), pm_dec=pmdec[i] * (u.mas / u.yr),
+                        radial_velocity=rv[i] * (u.km / u.s), obstime=epochs.at(i))
+        star = star.apply_space_motion(Time(2451545.0, format="jd", scale="tt"))
+        star = star.apply_space_motion(later)
+        way = SkyCoord(ra=ra[i] * u.deg, dec=dec[i] * u.deg,
+                       pm_ra_cosdec=pmra[i] * (u.mas / u.yr), pm_dec=pmdec[i] * (u.mas / u.yr),
+                       obstime=epochs.at(i))
+        way = way.apply_space_motion(Time(2451545.0, format="jd", scale="tt"))
+        way = way.apply_space_motion(later)
+        if again.ra.deg[i] != star.ra.deg or again.distance.value[i] != star.distance.value:
+            differ += 1
+        if plain_again.ra.deg[i] != way.ra.deg or plain_again.dec.deg[i] != way.dec.deg:
+            differ += 1
+    print(f"moved twice: {differ} of {2 * 24} differ from one position's")
+    site = EarthLocation.from_geodetic(-70.4045 * u.deg, -24.6272 * u.deg, 2635.0 * u.m)
+    place = EarthLocation.from_geodetic(-70.4045 * u.deg, -24.6272 * u.deg, 2635.0 * u.m)
+    when = Time(60000.25, format="mjd", scale="utc")
+    field = SkyCoord(ra=ra * u.deg, dec=dec * u.deg)
+    secz = field.transform_to(AltAz(obstime=when, location=place)).secz
+    for i in range(24):
+        print(f"secz {secz[i]}")
+    star = SkyCoord(ra=ra[3] * u.deg, dec=dec[3] * u.deg)
+    one = when.light_travel_time(star, location=site)
+    print(f"one {one.jd1} {one.jd2} {one.sec} {(when.tdb + one).jd}")
+    many = when.light_travel_time(field, location=site)
+    many_bjd = (when.tdb + many).jd
+    for i in range(24):
+        print(f"many {many.jd1[i]} {many.jd2[i]} {many_bjd[i]}")
+    times = Time(Array([60000.0, 60000.0, 60000.0, 60000.0, 60000.0, 60000.0, 60000.001388888886, 60000.001388888886, 60000.001388888886, 60000.001388888886, 60000.001388888886, 60000.001388888886, 60000.00277777778, 60000.00277777778, 60000.00277777778, 60000.00277777778, 60000.00277777778, 60000.00277777778, 60000.004166666666, 60000.004166666666, 60000.004166666666, 60000.004166666666, 60000.004166666666, 60000.004166666666]), format="mjd", scale="utc")
+    rows = times.light_travel_time(field, location=site)
+    seconds = rows.sec
+    bjd = (times.tdb + rows).jd
+    for i in range(24):
+        print(f"rows {rows.jd1[i]} {rows.jd2[i]} {seconds[i]} {bjd[i]}")
+    try:
+        when.light_travel_time(star)
+        print("no error")
+    except ValueError as error:
+        print(f"ValueError {error.message}")
+    try:
+        when.light_travel_time(star, kind="sideways", location=site)
+        print("no error")
+    except ValueError as error:
+        print(f"ValueError {error.message}")

@@ -70,6 +70,103 @@ It prints, as Photutils does:
 (197.89272355, -1.36699821)
 ```
 
+## Simulated images
+
+`make_model_image` draws a [model](astrobaryon-modeling.md) once for each row of a table of its
+parameters, with known truth to test a measurement against. A table is a `dict` that holds an
+`Array[f64, 1]` under each parameter's name; a parameter without a column keeps the model's value.
+
+```python
+from astrobaryon.modeling.models import Gaussian2D
+from photutils.datasets import make_model_image, make_noise_image, params_table_to_models
+
+
+def main() -> Raises[None, ValueError]:
+    # Three galaxies, each a long Gaussian of its own size and turn.
+    galaxies = {
+        "x_mean": Array([20.0, 45.5, 61.2]), "y_mean": Array([12.0, 30.4, 8.7]),
+        "amplitude": Array([90.0, 40.0, 60.0]), "x_stddev": Array([2.0, 4.0, 3.0]),
+        "theta": Array([0.0, 0.8, 1.9]),
+    }
+    model = Gaussian2D(y_stddev=1.5)
+    image = make_model_image(
+        (40, 80), model, galaxies, model_shape=(31, 31), x_name="x_mean", y_name="y_mean",
+        discretize_method="oversample",
+    )
+    print(f"{image.sum():.2f} counts, brightest {image.max():.3f}")
+    for galaxy in params_table_to_models(galaxies, model):
+        print(f"{galaxy.x_stddev.value:.1f} by {galaxy.y_stddev.value:.1f} pixels")
+    seen = image + make_noise_image((40, 80), mean=10.0, stddev=2.0, seed=1)
+    print(seen.shape)
+```
+
+It prints, as Photutils does:
+
+```text
+4897.52 counts, brightest 87.473
+2.0 by 1.5 pixels
+4.0 by 1.5 pixels
+3.0 by 1.5 pixels
+(40, 80)
+```
+
+The same program with Photutils:
+
+```python
+import numpy as np
+from astropy.modeling.models import Gaussian2D
+from astropy.table import QTable
+from photutils.datasets import make_model_image, make_noise_image, params_table_to_models
+
+# Three galaxies, each a long Gaussian of its own size and turn.
+galaxies = QTable({
+    "x_mean": [20.0, 45.5, 61.2], "y_mean": [12.0, 30.4, 8.7],
+    "amplitude": [90.0, 40.0, 60.0], "x_stddev": [2.0, 4.0, 3.0],
+    "theta": [0.0, 0.8, 1.9],
+})
+model = Gaussian2D(y_stddev=1.5)
+image = make_model_image(
+    (40, 80), model, galaxies, model_shape=(31, 31), x_name="x_mean", y_name="y_mean",
+    discretize_method="oversample",
+)
+print(f"{image.sum():.2f} counts, brightest {image.max():.3f}")
+for galaxy in params_table_to_models(galaxies, model):
+    print(f"{galaxy.x_stddev.value:.1f} by {galaxy.y_stddev.value:.1f} pixels")
+seen = image + make_noise_image((40, 80), mean=10.0, stddev=2.0, seed=1)
+print(seen.shape)
+```
+
+| Function | Gives |
+| --- | --- |
+| `make_model_image(shape, model, params, model_shape=...)` | The image. Each source is drawn on a box of `model_shape`, `(rows, columns)`, cut at the image's edges, so choose one that holds its light. `x_name` and `y_name` name the model's place, `"x_0"` and `"y_0"` unless given; `params_map={"amplitude": "peak"}` reads a parameter from a column of another name; a column `local_bkg` is a level added over each box |
+| `make_model_params(shape, n_sources, ranges)` | A table of sources at random places, at least `min_separation` pixels apart, 1 unless given, and `border_size` from the edges, with a column for each name in `ranges`, such as `{"flux": (100.0, 500.0)}`, drawn evenly between its limits |
+| `make_random_models_table(n_sources, param_ranges)` | A table of values drawn evenly between the limits of each name, places included |
+| `params_table_to_models(params, model)` | A list with a copy of the model for each source |
+
+`discretize_method` says what a pixel is: the model at its centre (`"center"`), the mean at its
+four corners (`"interp"`), or the mean over `discretize_oversample` points along each side, 10
+unless given (`"oversample"`). A source only a few pixels wide needs `"oversample"`; a `...PRF`
+model is already the mean over a pixel, so leave it at `"center"`. A source with a value that is
+NaN or infinite is left out. The cost is one evaluation of the model for each point of each box, on
+every core.
+
+For stars, `photutils.psf` has it in one step, which takes the box from the model:
+
+```python
+from photutils.psf import CircularGaussianPRF, make_psf_model_image
+
+
+def main() -> Raises[None, ValueError]:
+    model = CircularGaussianPRF(fwhm=2.7)
+    image, truth = make_psf_model_image(
+        (500, 500), model, 200, {"flux": (500.0, 5000.0)}, min_separation=12.0
+    )
+    print(image.shape, len(truth["x_0"]), len(truth["flux"]))
+```
+
+When no more sources fit, the table has fewer than asked, with an `AstropyUserWarning`. The same
+`seed`, 0 unless given, gives the same sources; `seed=None` gives others on each call.
+
 ## For Photutils users
 
 | Photutils | Photutils-Baryon | Differences |
@@ -81,7 +178,12 @@ It prints, as Photutils does:
 | `make_noise_image(..., distribution="poisson", mean=5.0)` | The same | Counts come back as `f64`, where Photutils gives integers |
 | `apply_poisson_noise(data, seed=1)` | The same | Other draws; `data` is an `Array[f64, 2]` |
 | `make_wcs(shape, galactic=False)` | The same | None |
-| `make_model_image`, `make_model_params`, `make_random_models_table`, `params_table_to_models` | Not yet built | They wait for the 2-D models of row 4.2.7.1 |
+| `QTable({"x_0": x, "flux": flux})` for the functions below | `{"x_0": x, "flux": flux}` | A `dict` of arrays, without units; tables made at random have no `id` column |
+| `make_model_image(shape, model, table)` | `make_model_image(shape, model, params, model_shape=(25, 25))` | `model_shape` is always given, and is one box for all sources; no `bbox_factor` or `"integrate"` |
+| `make_model_params(shape, n, flux=(100, 500))` | `make_model_params(shape, n, {"flux": (100.0, 500.0)})` | The ranges in a `dict`; other draws of the same distribution |
+| `make_random_models_table(n, ranges)` | The same | Other draws of the same distribution |
+| `params_table_to_models(table, model)` | `params_table_to_models(params, model)` | A `name` column is not read |
+| `make_psf_model_image(shape, model, n, flux=(100, 500))` of `photutils.psf` | `make_psf_model_image(shape, model, n, {"flux": (100.0, 500.0)})` | As for `make_model_params` |
 | `load_spitzer_image`, `load_star_image` and the other loaders, `get_path` | Not provided | They download files whose licences do not allow copying; use the generated images |
 | `make_gwcs` | Not provided | GWCS is a different standard from FITS WCS |
 
@@ -121,18 +223,25 @@ Both print a 300 by 500 image, a peak of 111.399 and a flux of 76315.909 above t
 
 `crates/driver/tests/build/photutils.rs` checks the noiseless images against Photutils 3.1.1:
 the sum of every row and every column of both images and every 97th pixel, 2,854 values that
-`tests/fixtures/photutils/record.py` recorded. Each agrees to within 1e-14 of the recorded value
-or of 1, whichever is larger; 80% agree to the last bit. The rest differ because NumPy's `exp`
-rounds the last bit differently from the C library's for some arguments, which no choice of
-order fixes; the largest difference is 1.4e-15.
+`tests/fixtures/photutils/record.py` recorded with Photutils running on Baryon's
+[correctly rounded functions](array-functions.md#correct-rounding). Every pixel and every row's sum
+agrees to the last bit. Each column's sum agrees to within 1e-14 of the recorded value or of 1,
+whichever is larger, as NumPy adds a column's values in another order. An ordinary Photutils' `exp`
+can round a pixel's last bit differently.
 
 The noise is checked for its distribution: the mean and standard deviation of 200,000 normal
 draws, the mean and variance of 200,000 Poisson counts at seven means from 0 to 400 across both
 of NumPy's methods, that the same seed repeats and another does not, and Photutils' four error
 messages.
 
+`tests/build/photutils_model_images.rs` checks six images that
+`tests/fixtures/model_images/record.py` recorded with Photutils 3.1.1, of four models, each way of
+making a pixel, sources off the edges and with missing values, and columns under other names:
+every pixel agrees to 1e-14 of the largest. The random tables are checked for their limits,
+separations and seeds, and the messages of the errors are Photutils'.
+
 ## Not built yet
 
-- The model-image functions, as the table says.
+- `make_model_image` with a box for each source, or integrating the model over each pixel.
 - Noise that is Photutils' own number for number, which needs NumPy's PCG64 generator and its
   normal and Poisson samplers ported.

@@ -1,0 +1,10 @@
+"""The `astrobaryon.visualization.wcsaxes` module: plots whose axes are marked in the sky's
+coordinates, with AstroPy's names (roadmap 4.2.10.3).
+
+`WCSAxes(wcs)` is a byplot plot over the pixels of an image that writes right ascension and
+declination, or whatever two coordinates `wcs` has, along its edges, and draws their grid. Its
+`coords` hold one `CoordinateHelper` for each, which sets its ticks, labels and grid.
+"""
+
+from astrobaryon_axes_wcsaxes import CoordinateHelper as CoordinateHelper
+from astrobaryon_axes_wcsaxes import WCSAxes as WCSAxes

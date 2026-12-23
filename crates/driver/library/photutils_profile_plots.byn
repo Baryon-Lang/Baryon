@@ -1,0 +1,40 @@
+"""How Photutils-Baryon draws a radial profile or a curve of growth and its errors on `byplot`
+axes (roadmap 4.7.14), from Photutils 3.1.1's `profiles/core.py`. Internal to
+`photutils.profiles`.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+import warnings
+
+from astrobaryon.utils.exceptions import AstropyUserWarning
+from byplot import Axes
+
+
+def draw_profile(
+    ax: InOut[Axes], sizes: Array[f64, 1], profile: Array[f64, 1], names: tuple[str, str],
+    color: str, linewidth: f64, linestyle: str, marker: str, label: str,
+) -> None:
+    """Draws `profile` against `sizes` on `ax` in the style given, which is `Axes.plot`'s, and
+    names the axes `names`, x first."""
+    ax.plot(
+        sizes, profile, color=color, linewidth=linewidth, linestyle=linestyle, marker=marker,
+        label=label,
+    )
+    ax.set_xlabel(names[0])
+    ax.set_ylabel(names[1])
+
+
+def draw_errors(
+    ax: InOut[Axes], sizes: Array[f64, 1], profile: Array[f64, 1], errors: Array[f64, 1],
+    color: str, alpha: f64, label: str,
+) -> None:
+    """Fills the band one error either side of `profile`, or draws nothing and gives
+    Photutils' warning when `errors` is empty."""
+    if errors.shape[0] == 0:
+        warnings.warn("Errors were not input", AstropyUserWarning)
+        return
+    ax.fill_between(
+        sizes, profile - errors, profile + errors, color=color, alpha=alpha, label=label,
+    )

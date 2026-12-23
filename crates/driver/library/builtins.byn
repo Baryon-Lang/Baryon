@@ -77,3 +77,80 @@ class StopIteration(Exception):
     ends the `for` loop over it (decision 0053). It has no fields: there is nothing more to say
     about it.
     """
+
+
+class UserWarning(Warning):
+    """The category `warnings.warn` gives a warning when the call names none (decision 0082)."""
+
+
+class DeprecationWarning(Warning):
+    """A feature that will go away, for the program's own code to hear about. Shown when the
+    warning is blamed on the program's `main` module and ignored elsewhere, as Python shows it
+    in `__main__`. A library marks its own deprecated functions with `@deprecated` instead,
+    which the compiler reports (decision 0082).
+    """
+
+
+class PendingDeprecationWarning(Warning):
+    """A feature that will be deprecated later. Ignored unless a filter shows it, as in Python."""
+
+
+class FutureWarning(Warning):
+    """A behaviour that will change, for the users of a program to hear about (decision 0082)."""
+
+
+class RuntimeWarning(Warning):
+    """Doubtful behaviour found while the program runs, such as a result that lost accuracy
+    (decision 0082)."""
+
+
+class ResourceWarning(Warning):
+    """A resource, such as a file, used carelessly. Ignored unless a filter shows it, as in
+    Python."""
+
+
+class ImportWarning(Warning):
+    """A doubtful import. Ignored unless a filter shows it, as in Python."""
+
+
+class Field(Struct):
+    """One field of a struct that names `Fields`, as its `fields()` lists it (decision 0096):
+    what a reader such as `argparse` needs to know of the field without knowing the struct."""
+
+    name: str
+    """The field's name, `radius`."""
+    type: str
+    """The field's type as written, `f64` or `list[str]`."""
+    doc: str
+    """The docstring written after the field, or `""` when it has none."""
+    default: str | None
+    """The field's default as written, `3.0`, or `None` when it has none."""
+
+
+class Fields(Protocol):
+    """A struct a library can read field by field (decision 0096): `class Options(Struct,
+    Fields)`. The compiler writes the three class functions for the struct; a program writes
+    none of them. A field's type must be one `from_texts` converts: `str`, `bool`, an integer
+    or float type, or `T | None` or `list[T]` of one."""
+
+    def fields() -> list[Field]:
+        """The struct's fields, in declaration order."""
+        ...
+
+    def from_texts(values: dict[str, list[str]]) -> Raises[Self, ValueError]:
+        """The struct built from texts by field name: a field whose name is missing takes its
+        default; text that does not convert, or a missing field with no default, raises
+        `ValueError` naming the field first."""
+        ...
+
+    def docstring() -> str:
+        """The struct's docstring, or `""` when it has none."""
+        ...
+
+
+class type[T](Struct):
+    """The class `T` passed as a value, `argparse.parse_args(Options)`, as Python's `type[T]`
+    annotates it (decision 0096). It holds nothing and costs nothing at run time: a function
+    that takes `options: type[S]` learns `S` from it, and calls the class functions of `S`'s
+    bound, `S.fields()`. In version 0 only the standard library declares such a parameter; a
+    program passes a class to one by its name."""

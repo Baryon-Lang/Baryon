@@ -13,7 +13,7 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 from math import isfinite, log10
 
 from ndimage_filters import convolve
-from photutils_daofind import brightest
+from photutils_daofind import brightest, warn_none
 from photutils_irafstats import Moments, moments_of
 from photutils_starkernel import Positions, cutout, footprint_peaks, pairwise
 
@@ -144,7 +144,8 @@ class StarFinder(Struct):
         self, data: Array[f64, 2], mask: Array[bool, 2] | None = None,
     ) -> Raises[DataFrame[Star] | None, RuntimeError | ValueError]:
         """The stars of `data`, `mask` True where pixels are left out of the peak search, as
-        a frame with Photutils' columns, or `None` when none is found or passes the filters.
+        a frame with Photutils' columns, or `None`, with a `NoDetectionsWarning`, when none is
+        found or passes the filters.
         Cost: one convolution of the image with the kernel, then the moments of a cutout the
         kernel's size for each candidate."""
         prepared = _prepared(self.kernel)
@@ -157,6 +158,7 @@ class StarFinder(Struct):
             self.thresholds, self.min_separation, mask, self.exclude_border,
         )
         if positions is None:
+            warn_none(0)
             return None
         return self._catalog(data, positions)
 
@@ -166,6 +168,18 @@ class StarFinder(Struct):
         """The stars of `data`, as `find_stars`."""
         return self.find_stars(data, mask)
 
+    def find_centroids(
+        self, data: Array[f64, 2], mask: Array[bool, 2] | None = None,
+    ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]] | None, RuntimeError | ValueError]:
+        """The columns `x_centroid` and `y_centroid` of `find_stars`, which every star finder
+        gives in the same form, for code that takes any of them, such as `PSFPhotometry`."""
+        stars = self.find_stars(data, mask)
+        if stars is None:
+            return None
+        x = Array([stars.x_centroid[i] for i in range(len(stars))])
+        y = Array([stars.y_centroid[i] for i in range(len(stars))])
+        return (x, y)
+
     def _catalog(self, data: Array[f64, 2], positions: Positions) -> DataFrame[Star] | None:
         """The measured, filtered catalog, as Photutils' `apply_all_filters` leaves it."""
         rows = self.kernel.shape[0]
@@ -173,15 +187,20 @@ class StarFinder(Struct):
         kept: list[_Measured] = []
         kept_x: list[int] = []
         kept_y: list[int] = []
+        found = 0
         for i in range(len(positions.x)):
             x = positions.x[i]
             y = positions.y[i]
             measured = _measured(cutout(data, x, y, rows, columns))
-            if _passes(measured, x, y, rows, columns, self.peak_max):
+            if not _measurable(measured, x, y, rows, columns):
+                continue
+            found += 1
+            if _passes(measured, self.peak_max):
                 kept.append(measured)
                 kept_x.append(x)
                 kept_y.append(y)
         if len(kept) == 0:
+            warn_none(found)
             return None
         fluxes: list[f64] = []
         for measured in kept:
@@ -205,21 +224,18 @@ def _y_centroid(measured: _Measured, y: int, rows: int) -> f64:
     return measured.shape.y_offset + f64(y) - f64(rows // 2)
 
 
-def _passes(
-    measured: _Measured, x: int, y: int, rows: int, columns: int, peak_max: f64 | None,
-) -> bool:
-    """Whether a star passes Photutils' filters: every measure finite and its largest pixel
-    not above `peak_max`."""
+def _measurable(measured: _Measured, x: int, y: int, rows: int, columns: int) -> bool:
+    """Whether every measure of a candidate is finite, Photutils' first filter."""
     finite = isfinite(_x_centroid(measured, x, columns))
     finite = finite and isfinite(_y_centroid(measured, y, rows))
     finite = finite and isfinite(measured.shape.fwhm) and isfinite(measured.shape.roundness)
     finite = finite and isfinite(measured.shape.orientation)
-    finite = finite and isfinite(measured.max_value) and isfinite(measured.flux)
-    if not finite:
-        return False
-    if peak_max is not None and measured.max_value > peak_max:
-        return False
-    return True
+    return finite and isfinite(measured.max_value) and isfinite(measured.flux)
+
+
+def _passes(measured: _Measured, peak_max: f64 | None) -> bool:
+    """Whether a star's largest pixel is not above `peak_max`, Photutils' other filter."""
+    return peak_max is None or not measured.max_value > peak_max
 
 
 def _star(index: int, measured: _Measured, x: int, y: int, rows: int, columns: int) -> Star:

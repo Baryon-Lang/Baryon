@@ -3,9 +3,11 @@
 //! of mass are `NumPy`'s pairwise sums in `NumPy`'s order, so they are Photutils' to the last
 //! bit on every platform; the quadratic centroids solve their least-squares fits with Baryon's
 //! own decomposition where `NumPy` uses LAPACK, so they agree to 1e-13 pixels; the centres of
-//! symmetry are Photutils' to the last bit where the C library is glibc's.
+//! symmetry are Photutils' to the last bit where the C library is glibc's; and the Gaussian
+//! centroids, whose fits go through Baryon's own decomposition too, agree to 1e-12 pixels there.
 
 use super::examples::prints;
+use super::library_warnings::prints_and_warns;
 use super::{baryon_build, package, stderr};
 use std::fs;
 use std::io;
@@ -47,12 +49,39 @@ fn centroids_match_photutils() -> io::Result<()> {
     Ok(())
 }
 
+/// `centroid_1dg` and `centroid_2dg`, alone and through `centroid_sources`, give Photutils'
+/// centroids and errors in 180 recorded cases, within 1e-12 pixels on Linux. Elsewhere the
+/// Gaussian goes through another C library's `exp`, whose last bits the fits carry: 1e-9 pixels
+/// is the fitters' own bound there, 1e-10 of a parameter, at the images' sizes.
+#[test]
+fn gaussian_centroids_match_photutils() -> io::Result<()> {
+    let program = include_str!("../fixtures/centroids/gaussian.byn");
+    let directory = package("photutils-gaussian-centroids", &[("main.byn", program)])?;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/centroids");
+    fs::copy(
+        fixtures.join("gaussian.txt"),
+        directory.join("gaussian.txt"),
+    )?;
+    let bound = if cfg!(target_os = "linux") {
+        "1e-12"
+    } else {
+        "1e-9"
+    };
+    fs::write(directory.join("tolerance.txt"), bound)?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "done\n");
+    Ok(())
+}
+
 /// Bad arguments raise Photutils' errors with its messages, and the cases where Photutils
 /// warns give its values: a box cut to the image, a peak on the edge, an image that sums to 0,
 /// a flat image.
 #[test]
 fn bad_centroids_raise_photutils_errors() -> io::Result<()> {
-    prints(
+    prints_and_warns(
         "photutils-centroid-errors",
         include_str!("../fixtures/centroids/errors.byn"),
         "data and mask must have the same shape\n\
@@ -80,17 +109,39 @@ fn bad_centroids_raise_photutils_errors() -> io::Result<()> {
          one half\n\
          data and mask must have the same shape\n\
          [nan nan]\n\
-         [6.29917512 3.60015041]\n",
+         [6.29917512 3.60015041]\n\
+         data and mask must have the same shape\n\
+         data and error must have the same shape\n\
+         error and data must have the same shape\n\
+         Initial guess is outside of provided bounds\n\
+         [6.3 3.6]\n",
+        "AstropyUserWarning: Input data contains nonfinite values (e.g., NaN or inf) \
+         that were automatically masked.\n\
+         AstropyUserWarning: 'fit_boxsize' was clamped to the upper bound and reduced to \
+         (1, 3) to keep odd values for both axes\n\
+         AstropyUserWarning: 'fit_boxsize' was clamped to the upper bound (9, 11)\n\
+         AstropyUserWarning: maximum value is at the edge of the data and its position \
+         was returned. No quadratic fit was performed\n",
     )
 }
 
-/// The centroids page's example, read from the page itself, prints what the page shows.
+/// The centroids page's examples, read from the page itself, print what the page shows.
 #[test]
-fn the_reference_s_centroids_example_runs() -> io::Result<()> {
+fn the_reference_s_centroids_examples_run() -> io::Result<()> {
     let page = include_str!("../../../../docs/reference/photutils-centroids.md");
-    let block = page.split("```python\n").nth(1).unwrap_or_default();
-    let program = &block[..block.find("```").unwrap_or_default()];
-    let shown = page.split("```text\n").nth(1).unwrap_or_default();
-    let shown = &shown[..shown.find("```").unwrap_or_default()];
-    prints("photutils-centroids-page", program, shown)
+    let programs = page.split("```python\n").skip(1);
+    let shown = page.split("```text\n").skip(1);
+    let mut examples = 0;
+    for (program, shown) in programs.zip(shown) {
+        let program = &program[..program.find("```").unwrap_or_default()];
+        let shown = &shown[..shown.find("```").unwrap_or_default()];
+        prints(
+            &format!("photutils-centroids-page-{examples}"),
+            program,
+            shown,
+        )?;
+        examples += 1;
+    }
+    assert_eq!(examples, 2);
+    Ok(())
 }

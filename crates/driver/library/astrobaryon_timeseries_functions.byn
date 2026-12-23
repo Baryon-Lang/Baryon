@@ -233,6 +233,8 @@ def _counted(
         raise ValueError("cannot convert float infinity to integer")
     if bins > f64(_MOST_BINS):
         raise ValueError(_too_many(bins))
+    if bins <= -1.0:
+        raise ValueError("negative dimensions are not allowed")
     return ceil(bins)
 
 

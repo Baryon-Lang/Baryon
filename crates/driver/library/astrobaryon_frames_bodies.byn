@@ -9,7 +9,9 @@ light left it (found by iterating on the light travel time), then light deflecti
 aberration for the observer. A nearby body has a distance, so a change of frame first moves the
 origin to the observer, unlike a star's.
 
-Positions are in astronomical units, the observer's in metres, as in AstroPy.
+Positions are in astronomical units, the observer's in metres, as in AstroPy. With a JPL file
+(roadmap 4.2.4.7) a body's place comes from the file in km, and stays in km, with AstroPy's
+factors between km, au, metres and seconds, as AstroPy keeps the unit the file gives.
 
 The public `get_body` and `get_sun`, in `coordinates_bodies`, and `SkyCoord`'s transforms wrap
 this file.
@@ -18,6 +20,8 @@ AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause l
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+from astrobaryon_ephemeris import OutOfRangeError, body_posvel
+from astrobaryon_ephemeris_earth import Ephemeris, os_message
 from astrobaryon_frames import wrap_longitude, matmul
 from astrobaryon_frames_dated import HALF_PI, Instant, Site, minus, plus, scaled
 from astrobaryon_frames_dated import unit_vector
@@ -25,7 +29,7 @@ from astrobaryon_time_deltas import from_delta_jd, shift
 from astrobaryon_time_scales import convert
 from erfa import Astrom, ErfaError, PV, Vec3, ab, anp, apcs, atioq, c2i06a, c2s, c2tcio
 from erfa import epv00, era00, ir, ld, moon98, p2s, pm, pn, pom00, pxp, rxp, s2c, s2p, sp00, tr
-from erfa import fairhead, plan94, trxp
+from erfa import fairhead, plan94, pvmpv, pvppv, trxp
 
 OMEGA_EARTH: Final = 7.292115146706979e-05  # the Earth's rotation rate, rad/s, AstroPy's value
 METRE_TO_AU: Final = 6.684587122268445e-12  # AstroPy's metre to au factor
@@ -33,6 +37,28 @@ AU_TO_KM: Final = 149597870.7  # AstroPy's au to km factor
 LIGHT_TIME_TO_DAYS: Final = 1731456.8368055555  # AstroPy's factor from au s/m to days
 AU_S_PER_M_TO_S: Final = 149597870700.0  # AstroPy's factor from au s/m to seconds
 SPEED_OF_LIGHT: Final = 299792458.0  # m/s
+METRE_TO_KM: Final = 0.001  # AstroPy's metre to km factor
+KM_TO_AU: Final = 6.684587122268446e-09  # AstroPy's km to au factor
+KM_LIGHT_TIME_TO_DAYS: Final = 0.011574074074074073  # AstroPy's factor from km s/m to days
+KM_S_PER_M_TO_S: Final = 1000.0  # AstroPy's factor from km s/m to seconds
+
+
+class Lengths(Struct, Copy):
+    """AstroPy's factors for the unit a body's place is in: au from the built-in ephemeris,
+    km from a JPL file."""
+
+    from_metres: f64  # metres to the unit
+    to_au: f64  # the unit to au
+    from_au: f64  # au to the unit
+    light_time_to_days: f64  # the unit s/m to days
+    light_time_to_seconds: f64  # the unit s/m to seconds
+
+
+def lengths(ephemeris: Ephemeris | None) -> Lengths:
+    """The factors for a body's place from `ephemeris`: au for `None`, km for a JPL file."""
+    if ephemeris is None:
+        return Lengths(METRE_TO_AU, 1.0, 1.0, LIGHT_TIME_TO_DAYS, AU_S_PER_M_TO_S)
+    return Lengths(METRE_TO_KM, KM_TO_AU, AU_TO_KM, KM_LIGHT_TIME_TO_DAYS, KM_S_PER_M_TO_S)
 
 
 def _row(pv: PV, row: int) -> Vec3:
@@ -69,56 +95,86 @@ def planet_number(body: str) -> int:
     return 0
 
 
-def body_barycentric(body: str, tdb1: f64, tdb2: f64) -> Raises[Vec3, ErfaError]:
-    """The barycentric position in au of `"sun"`, `"moon"`, `"earth"` or a planet at
-    the TDB date `tdb1 + tdb2`, from ERFA's `epv00`, `moon98` and `plan94`, as AstroPy's
-    built-in ephemeris: a planet's heliocentric place is added to the Sun's."""
+def body_barycentric(body: str, tdb1: f64, tdb2: f64) -> Raises[PV, ErfaError]:
+    """The barycentric position in au and velocity in au a day of `"sun"`, `"moon"`,
+    `"earth"` or a planet at the TDB date `tdb1 + tdb2`, from ERFA's `epv00`, `moon98` and
+    `plan94`, as AstroPy's built-in ephemeris: a planet's heliocentric place is added to the
+    Sun's."""
     heliocentric, barycentric = epv00(tdb1, tdb2)
-    earth = _row(barycentric, 0)
     if body == "earth":
-        return earth
+        return barycentric
     if body == "moon":
-        return plus(_row(moon98(tdb1, tdb2), 0), earth)
-    sun = minus(earth, _row(heliocentric, 0))
+        return pvppv(moon98(tdb1, tdb2), barycentric)
+    sun = pvmpv(barycentric, heliocentric)
     if body == "sun":
         return sun
-    return plus(_row(plan94(tdb1, tdb2, planet_number(body)), 0), sun)
+    return pvppv(plan94(tdb1, tdb2, planet_number(body)), sun)
+
+
+def body_place_velocity(
+    body: str, tdb1: f64, tdb2: f64, ephemeris: Ephemeris | None,
+) -> Raises[PV, ErfaError | ValueError]:
+    """The barycentric position and velocity of `body` at the TDB date `tdb1 + tdb2`: in au
+    and au a day from the built-in ephemeris when `ephemeris` is `None`, else in km and km a
+    day from the JPL file, as AstroPy's `get_body_barycentric_posvel`. Raises `ValueError` for
+    a body or a time the file does not have, with `jplephem`'s or AstroPy's message, or a file
+    that cannot be read."""
+    if ephemeris is None:
+        return body_barycentric(body, tdb1, tdb2)
+    try:
+        return body_posvel(ephemeris.kernel, body, tdb1, tdb2)
+    except KeyError as error:
+        raise ValueError(error.message)
+    except OutOfRangeError as error:
+        raise ValueError(error.message)
+    except OSError as error:
+        raise ValueError(os_message(error))
+
+
+def body_place(
+    body: str, tdb1: f64, tdb2: f64, ephemeris: Ephemeris | None,
+) -> Raises[Vec3, ErfaError | ValueError]:
+    """The position of `body_place_velocity`, in au or km, with the same errors."""
+    return _row(body_place_velocity(body, tdb1, tdb2, ephemeris), 0)
 
 
 def apparent_position(
-    body: str, utc1: f64, utc2: f64, dut1: f64, observer: Vec3,
-) -> Raises[Vec3, ErfaError]:
-    """The barycentric position in au of `body` when the light seen at the UTC time `utc1 +
-    utc2` by an observer at GCRS position `observer` (metres) left it, as AstroPy's
+    body: str, utc1: f64, utc2: f64, dut1: f64, observer: Vec3, ephemeris: Ephemeris | None,
+) -> Raises[Vec3, ErfaError | ValueError]:
+    """The barycentric position of `body` when the light seen at the UTC time `utc1 + utc2`
+    by an observer at GCRS position `observer` (metres) left it, as AstroPy's
     `_get_apparent_body_position`: the light travel time is iterated until it changes by no
-    more than 10 nanoseconds."""
+    more than 10 nanoseconds. In au, or in km from a JPL `ephemeris`."""
+    factors = lengths(ephemeris)
     table = fairhead()
     tdb1, tdb2 = convert(table, utc1, utc2, "utc", "tdb", dut1, 0.0, 0.0, 0.0)
-    earth = plus(body_barycentric("earth", tdb1, tdb2), scaled(METRE_TO_AU, observer))
+    earth = plus(
+        body_place("earth", tdb1, tdb2, ephemeris), scaled(factors.from_metres, observer),
+    )
     emitted1 = tdb1
     emitted2 = tdb2
     light_time = 0.0
     change = 20.0
     while change > 1.0e-8 or change < -1.0e-8:
-        distance = pm(minus(body_barycentric(body, emitted1, emitted2), earth))
+        distance = pm(minus(body_place(body, emitted1, emitted2, ephemeris), earth))
         new_light_time = distance / SPEED_OF_LIGHT
-        change = (light_time - new_light_time) * AU_S_PER_M_TO_S
+        change = (light_time - new_light_time) * factors.light_time_to_seconds
         light_time = new_light_time
-        d1, d2 = from_delta_jd(light_time * LIGHT_TIME_TO_DAYS, 0.0)
+        d1, d2 = from_delta_jd(light_time * factors.light_time_to_days, 0.0)
         utc_emitted1, utc_emitted2 = shift(
             table, utc1, utc2, "utc", d1, d2, -1.0, dut1, 0.0, 0.0, 0.0
         )
         emitted1, emitted2 = convert(
             table, utc_emitted1, utc_emitted2, "utc", "tdb", dut1, 0.0, 0.0, 0.0,
         )
-    return body_barycentric(body, emitted1, emitted2)
+    return body_place(body, emitted1, emitted2, ephemeris)
 
 
 def gcrs_astrom_at(when: Instant, observer: PV) -> Astrom:
     """The observation parameters for ICRS to GCRS for an observer at GCRS position and
-    velocity `observer` (metres, metres a second), as AstroPy's `erfa_astrom.apcs`."""
-    heliocentric, barycentric = epv00(when.tdb1, when.tdb2)
-    return apcs(when.tt1, when.tt2, observer, barycentric, _row(heliocentric, 0))
+    velocity `observer` (metres, metres a second), as AstroPy's `erfa_astrom.apcs`, with the
+    Earth's place `when` carries."""
+    return apcs(when.tt1, when.tt2, observer, when.eb, when.eh)
 
 
 def atciqz_near(lon: f64, lat: f64, distance: f64, astrom: Astrom) -> tuple[f64, f64]:
@@ -166,17 +222,26 @@ def get_body(
     `"moon"`, seen from `place` at the UTC time `utc1 + utc2` (the same time as `when`, with
     UT1 − UTC `dut1`), as AstroPy's `get_body(body, time, location, ephemeris="builtin")`."""
     observer = observer_posvel(when, place)
-    return body_seen(body, utc1, utc2, dut1, observer, gcrs_astrom_at(when, observer))
+    seen: tuple[f64, f64, f64] | None = None
+    try:
+        seen = body_seen(body, utc1, utc2, dut1, observer, gcrs_astrom_at(when, observer), None)
+    except ValueError as error:
+        assert False, error.message
+    assert seen is not None
+    return seen
 
 
 def body_seen(
     body: str, utc1: f64, utc2: f64, dut1: f64, observer: PV, astrom: Astrom,
-) -> Raises[tuple[f64, f64, f64], ErfaError]:
+    ephemeris: Ephemeris | None,
+) -> Raises[tuple[f64, f64, f64], ErfaError | ValueError]:
     """`get_body` for an observer at GCRS position and velocity `observer` (metres, metres a
-    second) whose GCRS observation parameters `astrom` the caller has already made."""
-    position = apparent_position(body, utc1, utc2, dut1, _row(observer, 0))
-    theta, phi, distance = p2s(minus(position, astrom.eb))
-    lon, lat = atciqz_near(wrap_longitude(theta), phi, distance, astrom)
+    second) whose GCRS observation parameters `astrom` the caller has already made, the body
+    from `ephemeris`: the distance in au, or in km from a JPL file."""
+    factors = lengths(ephemeris)
+    position = apparent_position(body, utc1, utc2, dut1, _row(observer, 0), ephemeris)
+    theta, phi, distance = p2s(minus(position, scaled(factors.from_au, astrom.eb)))
+    lon, lat = atciqz_near(wrap_longitude(theta), phi, distance * factors.to_au, astrom)
     return (wrap_longitude(lon), lat, distance)
 
 

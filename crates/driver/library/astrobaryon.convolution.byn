@@ -3,9 +3,8 @@ names (roadmap 4.2.9.1 and 4.2.9.4).
 
 `convolve(data, kernel)` smooths a line or an image with a kernel, `Gaussian2DKernel(2.0)` or
 any odd-sized array, and interpolates over NaN pixels as it goes. Every value is `AstroPy`
-8.0's to the last bit, and every kernel weight too where the C library's `exp`, `sin` and `cos`
-are glibc's, as NumPy's are on a processor without AVX-512; elsewhere they can differ in the
-last bit.
+8.0's to the last bit, and every kernel weight too when `AstroPy` runs on correctly rounded `exp`,
+`sin` and `cos`, as Baryon does; with others they can differ in the last bit.
 
 `convolve_fft(data, kernel)` does the same by fast Fourier transforms, whose cost does not grow
 with the kernel's size, and agrees with `AstroPy`'s to the rounding of the transforms.
