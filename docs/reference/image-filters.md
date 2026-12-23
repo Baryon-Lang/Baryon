@@ -10,6 +10,7 @@ is still to come is in [roadmap](../../ROADMAP.md) 4.8.
 | [Colour adjustments](image-colors.md) | 31 functions, from `levels` and `curves` to `decompose`, which have a page of their own |
 | [Blurs and area filters](image-blurs.md) | 14 functions, from `gaussian_blur` to `focus_blur` and `pixelize`, on a page of their own |
 | [Detail, edges and noise](image-detail.md) | 20 functions, from `unsharp_mask` and `noise_reduction` to `edge` and `distance_map`, on a page of their own |
+| [Tone mapping and dithering](image-range.md) | 5 functions, `tone_map`, `stress`, `retinex`, `color_to_grey` and `dither`, on a page of their own |
 | [`with_layer(image, layer, mode=Blend.NORMAL, opacity=1.0, selection=None)`](#laying-one-picture-on-another) | The picture with another on top |
 
 Each is a function that takes the picture first and gives a new one of the same mode. The old one
