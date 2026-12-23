@@ -8,9 +8,9 @@ cases here, with the pass mark that page sets for its kind of operation.
 
 GIMP is GPL. It is run here as a finished program, which copies none of it, and the scripts below
 were written for Baryon from GIMP's public API reference. Nobody who works on the image library
-reads its source, nor the plug-ins and scripts inside its packages. A filter whose steps the author
-knows from memory of that source, and from nowhere else, is left out until a published method or a
-new design replaces them: Shadows-Highlights and Red Eye Removal so far.
+reads its source, nor the plug-ins and scripts inside its packages. [`sources.md`](sources.md) says,
+filter by filter, where the steps and the numbers come from, and which two filters are left out
+because they came from memory of that source.
 
 | File | What it is |
 | --- | --- |
@@ -31,6 +31,7 @@ new design replaces them: Shadows-Highlights and Red Eye Removal so far.
 | `maps.npy` | `soft.png` after each case of `maps.py`, in linear light |
 | `curves.npy` | 256 greys after each curve of `tones.py` |
 | `marks.byn`, `tones.byn`, `hues.byn`, `spread.byn`, `blend.byn`, `blur.byn`, `smooth.byn`, `lens.byn`, `edges.byn`, `local.byn`, `maps.byn` | The program that compares |
+| [`sources.md`](sources.md) | Where each filter comes from: a publication, or what was read off GIMP's output |
 | `prepare_gimp.sh` | Unpacks GIMP 3.2.2 from Ubuntu's archive into a folder of its own |
 | `record.py`, `inside_gimp.py`, `tones.py`, `hues.py`, `spread.py`, `blend.py`, `blur.py`, `edges.py`, `local.py`, `maps.py` | The scripts that write the files above, all but the first run by GIMP |
 

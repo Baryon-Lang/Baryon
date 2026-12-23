@@ -10,9 +10,10 @@ itself.
 
 Sources: Porter and Duff, "Compositing digital images" (SIGGRAPH 1984), for the compositing; W3C,
 "Compositing and Blending Level 1", for the blend modes it names, all but Soft Light, where GIMP
-gives another curve. No standard covers the rest, nor which light a mode works in, so those
-formulas were fitted to what GIMP 3.2.2 gives for two layers of many colours. The layers in
-`crates/driver/tests/fixtures/gimp` check every mode. GIMP's source was not read.
+gives another curve. No standard covers the rest, nor which light a mode works in, so those formulas
+were fitted to what GIMP 3.2.2 gives for two layers of many colours. The layers in
+`crates/driver/tests/fixtures/gimp` check every mode. `sources.md` there says for each function
+where it comes from. GIMP's source was not read.
 """
 
 from images_colors import encoded, hsl_to_rgb, hsv_to_rgb, linear, rgb_to_hsl, rgb_to_hsv
