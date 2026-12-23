@@ -313,6 +313,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `f32` to `u8`, `u16` and `i32` takes 0.15 to 0.25 times as long, `f64` to them 0.35 to 0.55 times,
   and three `f32`s to three arrays of `u8` each time round 0.2 times. A value that does not fit stops
   the program with the same message at the same line ([Conversions](docs/reference/types.md#conversions), roadmap 2.14).
+- Faster: a loop over the pixels of an image, an array whose last dimension holds two to four
+  channels, that names each channel, `out[y, x, 0]` and so on, in a release build: brightening a
+  `u8` image takes 0.65 times as long, turning one to gray 0.65 times and writing `f32` colors as
+  `u8` half as long (roadmap 2.16).
 
 ### Fixed
 
