@@ -220,6 +220,7 @@ const PRELUDE: &str = include_str!("../fixtures/ownership/prelude.byn");
 /// The sites, one file per theme.
 const SITES: &[&str] = &[
     include_str!("../fixtures/ownership/values.byn"),
+    include_str!("../fixtures/ownership/conditional_parts.byn"),
     include_str!("../fixtures/ownership/loops.byn"),
     include_str!("../fixtures/ownership/containers.byn"),
     include_str!("../fixtures/ownership/calls.byn"),

@@ -1,0 +1,210 @@
+"""What is in an ECSV table, for a program or a person that does not know its columns (roadmap
+4.2.6.8, decision 0100): `TableInfo`, which `Table.info(path)` of `astrobaryon.table` gives.
+
+It reads the header and walks the rows once, to count them and the empty cells. No value is
+converted, so a file whose values are damaged still says what its columns are. A program cannot
+import this file.
+"""
+
+from astrobaryon_table_ecsv_file import EcsvFile, ecsv_open, ecsv_row
+from astrobaryon_units_text import unit_source
+from yaml_nodes import MAPPING, SCALAR, YamlNode
+
+# Names that a field cannot have: Python's words, and the names a struct of columns uses.
+_TAKEN: Final = """ False None True and as assert async await break case class continue def del elif
+ else except finally for from global if import in is lambda match nonlocal not or pass raise return
+ try type while with yield bool int float str u Quantity Struct self f32 f64 i8 i16 i32 i64 u8 u16
+ u32 u64 """
+
+
+class TableInfo(Struct):
+    """What `Table.info(path)` finds in a file. `print(info)` lists the columns, and
+    `info.struct("Star")` writes the struct that reads them. Each list has one item for each
+    column, in the file's order."""
+
+    text: str
+    """What `print(info)` writes: the file's name and size, then a line for each column."""
+    path: str
+    """The path the information was read from."""
+    rows: int
+    """How many rows the table has."""
+    names: list[str]
+    """The columns' names, which need not be Baryon names, such as `B-V`."""
+    types: list[str]
+    """Each column's type as the file names it, `float64`, or the object it is a part of, `Time`."""
+    units: list[str]
+    """Each column's unit as the file writes it, `km / s`; empty for a column without one."""
+    descriptions: list[str]
+    """What the file says about each column; empty where it says nothing."""
+    missing: list[int]
+    """How many empty cells each column has."""
+    meta: dict[str, str]
+    """The file's notes by name, each as text: `"8.0"` for a number, `[1, 2]` for a list."""
+    fields: list[str]
+    """Each column's field in Baryon, `Quantity[u.mas]`; empty for one `Table.read` cannot read."""
+
+    def struct(self, name: str) -> str:
+        """The class `name` whose fields read every column of the file, to paste into a program,
+        with the `Table.read` call that uses it. A column that is not a field's name gets one, and
+        is tied to it by `columns=`. A column `Table.read` does not read yet is a comment."""
+        lines = [f"class {name}(Struct):"]
+        renamed: list[str] = []
+        used: list[str] = []
+        for at in range(len(self.names)):
+            if self.fields[at] == "":
+                kind = self.types[at].copy()
+                lines.append(f"    # {_quoted(self.names[at])}: {kind}, which `Table` does not read yet")
+                continue
+            field = _field_name(self.names[at], used)
+            if field != self.names[at]:
+                renamed.append(f"\"{field}\": {_quoted(self.names[at])}")
+            lines.append(f"    {field}: {self.fields[at]}")
+            used.append(field)
+        if len(used) == 0:
+            lines.append("    pass")
+        lines.append("")
+        lines.append("")
+        call = f"table: DataFrame[{name}] = Table.read({_quoted(self.path)}"
+        if len(renamed) > 0:
+            call = call + ", columns={" + ", ".join(renamed) + "}"
+        lines.append(call + ")")
+        return "\n".join(lines)
+
+
+def _quoted(text: str) -> str:
+    """`text` as a string literal of a program."""
+    escaped = text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
+    return "\"" + escaped.replace("\r", "\\r").replace("\t", "\\t") + "\""
+
+
+def _field_name(name: str, used: list[str]) -> str:
+    """A name for the field that reads the column `name`: the name itself where it can be one, with
+    an underscore for each run of other characters between letters, and unlike those in `used`."""
+    field = ""
+    gap = False
+    for one in name:
+        letter = ("a" <= one <= "z") or ("A" <= one <= "Z") or ("0" <= one <= "9") or one == "_"
+        if letter:
+            field = field + ("_" if gap and field != "" else "") + one
+        gap = not letter
+    if field == "" or "0" <= field[0] <= "9" or field.startswith("_"):
+        field = "column_" + field.strip("_")
+    if f" {field} " in _TAKEN.replace("\n", ""):
+        field = field + "_"
+    wanted = field.copy()
+    count = 1
+    while field in used:
+        count += 1
+        field = f"{wanted}_{count}"
+    return field
+
+
+def _field_type(file: EcsvFile, at: int, missing: int) -> str:
+    """The type of the field that reads column `at`, which has `missing` empty cells; empty when
+    `Table.read` reads no such column."""
+    if file.whole[at] != "":
+        return ""
+    datatype = file.types[at].copy()
+    kind = ""
+    if datatype == "float64" or datatype == "float32":
+        kind = "f" + datatype[5:]
+    elif datatype in ["int8", "int16", "int32", "int64"]:
+        kind = "i" + datatype[3:]
+    elif datatype in ["uint8", "uint16", "uint32", "uint64"]:
+        kind = "u" + datatype[4:]
+    elif datatype == "bool":
+        kind = "bool"
+    elif datatype == "string":
+        kind = "str"
+    else:
+        return ""
+    if file.marked[at] and file.units[at] != "":
+        if kind == "bool" or kind == "str":
+            return ""
+        try:
+            unit = unit_source(file.units[at])
+        except ValueError:
+            return ""
+        # A whole number with a unit is read as a float: a quantity holds floats.
+        return f"Quantity[f32, {unit}]" if kind == "f32" else f"Quantity[{unit}]"
+    return f"{kind} | None" if missing > 0 else kind
+
+
+def _note(node: YamlNode) -> str:
+    """The note `node` as text: a scalar's own text, and lists and mappings as Python writes
+    them, without quotes."""
+    if node.kind == SCALAR:
+        return node.text.copy()
+    parts: list[str] = []
+    if node.kind == MAPPING:
+        for at in range(0, len(node.items), 2):
+            parts.append(_note(node.items[at]) + ": " + _note(node.items[at + 1]))
+        return "{" + ", ".join(parts) + "}"
+    for item in node.items:
+        parts.append(_note(item))
+    return "[" + ", ".join(parts) + "]"
+
+
+def _padded(headings: list[str], columns: list[list[str]]) -> list[str]:
+    """The lines of a table of `columns` under `headings`, each padded to its longest text, two
+    spaces apart. A column whose cells are all empty is left out."""
+    lines: list[str] = []
+    for at in range(len(columns)):
+        width = 0
+        for cell in columns[at]:
+            width = max(width, len(cell))
+        if width == 0:
+            continue
+        width = max(width, len(headings[at]))
+        for row in range(len(columns[at]) + 1):
+            if row == len(lines):
+                lines.append("")
+            gap = "  " if lines[row] != "" else ""
+            cell = headings[at].copy() if row == 0 else columns[at][row - 1].copy()
+            padding = "".join([" " for _ in range(width - len(cell))])
+            lines[row] = lines[row] + gap + cell + padding
+    return [line.rstrip() for line in lines]
+
+
+def table_info(path: str, format: str) -> Raises[TableInfo, OSError | ValueError]:
+    """What is in the ECSV file `path`. `format` is as for `Table.read`. Raises `OSError` when the
+    file cannot be read, and `ValueError`, naming it, when it is not ECSV or a row has another
+    number of fields than the table has columns."""
+    file = ecsv_open(path, format)
+    width = len(file.names)
+    missing = [0 for _ in range(width)]
+    rows = 0
+    bounds: list[int] = []
+    while ecsv_row(path, file, bounds):
+        rows += 1
+        for at in range(width):
+            if bounds[2 * at] == bounds[2 * at + 1]:
+                missing[at] += 1
+    meta: dict[str, str] = {}
+    for note in file.notes:
+        for at in range(0, len(note.items), 2):
+            if note.items[at].text != "__serialized_columns__":
+                meta[note.items[at].text.copy()] = _note(note.items[at + 1])
+    types: list[str] = []
+    fields: list[str] = []
+    gaps: list[str] = []
+    for at in range(width):
+        part = file.whole[at].split(", a ")
+        types.append(part[-1].copy() if len(part) > 1 else file.types[at].copy())
+        fields.append(_field_type(file, at, missing[at]))
+        gaps.append(f"{missing[at]}" if missing[at] > 0 else "")
+    listed = _padded(
+        ["name", "type", "unit", "missing", "description"],
+        [
+            [name.replace("\n", "\\n") for name in file.names],
+            types.copy(),
+            file.units.copy(),
+            gaps,
+            [description.replace("\n", " ") for description in file.descriptions],
+        ],
+    )
+    text = f"{path}: {rows} rows, {width} columns\n" + "\n".join(listed)
+    return TableInfo(
+        text, path.copy(), rows, file.names.copy(), types, file.units.copy(),
+        file.descriptions.copy(), missing, meta, fields,
+    )

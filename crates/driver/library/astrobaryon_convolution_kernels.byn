@@ -12,8 +12,11 @@ Internal to the standard library: `astrobaryon.convolution` re-exports the publi
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+import warnings
+
 from math import pi, sqrt
 
+from astrobaryon.utils.exceptions import AstropyUserWarning
 from astrobaryon_convolution_arithmetic import kernel_sum
 from astrobaryon_convolution_models import (
     BOX, DISK, GAUSSIAN_1D, GAUSSIAN_2D, Model, odd_size, sample_image, sample_line,
@@ -68,9 +71,9 @@ class Kernel1D(Struct):
         return abs(1.0 - self.array.sum())
 
     def normalize(self: InOut[Self], mode: str = "integral") -> Raises[None, ValueError]:
-        """Divides the weights by their sum (`"integral"`) or their largest (`"peak"`), unless
-        that is 0, where `AstroPy` warns and leaves them. Raises `ValueError` for another
-        mode, with `AstroPy`'s message."""
+        """Divides the weights by their sum (`"integral"`) or their largest (`"peak"`). Where
+        that is 0 they stay as they are, with an `AstropyUserWarning`. Raises `ValueError` for
+        another mode, with `AstroPy`'s message."""
         self.array = normalized(self.array, mode)
 
     def __add__(self, other: Kernel1D) -> Raises[Kernel1D, ValueError]:
@@ -182,8 +185,16 @@ def normalized(weights: Array[f64, 1], mode: str) -> Raises[Array[f64, 1], Value
         return weights.copy()
     scale = _scale(weights.sum(), weights.max(), mode)
     if scale == 0.0:
+        _warn_zero()
         return weights.copy()
     return weights / scale
+
+
+def _warn_zero() -> None:
+    """`AstroPy`'s warning of weights that nothing scales to 1."""
+    warnings.warn(
+        "The kernel cannot be normalized because it sums to zero.", AstropyUserWarning,
+    )
 
 
 def normalized(weights: Array[f64, 2], mode: str) -> Raises[Array[f64, 2], ValueError]:
@@ -192,6 +203,7 @@ def normalized(weights: Array[f64, 2], mode: str) -> Raises[Array[f64, 2], Value
         return weights.copy()
     scale = _scale(weights.sum(), weights.max(), mode)
     if scale == 0.0:
+        _warn_zero()
         return weights.copy()
     return weights / scale
 

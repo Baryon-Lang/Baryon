@@ -88,9 +88,11 @@ The image filters, morphology, labelling, measurements and spline interpolation 
 1.18.1's `scipy/ndimage`, its C code under `src/` and the checks of its Python wrappers, and the
 k-d tree of its `scipy/spatial`, the C++ code under `ckdtree/src/` and the wrappers
 `_ckdtree.pyx` and `_kdtree.py`, ported to Baryon step for step for the `ndimage` and `spatial`
-modules (roadmap 3.22.1 and 3.22.2). The k-d tree is copyright Anne M. Archibald 2008, with
+modules (roadmap 3.22.1 and 3.22.2); and the smooth surface over triangles of its
+`scipy/interpolate/_interpnd.pyx`, by Pauli Virtanen, for `photutils.psf` (roadmap 4.7.12). The k-d
+tree is copyright Anne M. Archibald 2008, with
 contributions by Patrick Varilly, Sturla Molden and Jake Vanderplas, released under SciPy's
-license. Both are part of SciPy, under the BSD 3-clause license whose text is given under
+license. All are part of SciPy, under the BSD 3-clause license whose text is given under
 [SciPy's FITPACK in C](#scipys-fitpack-in-c) above.
 
 | File | Holds |
@@ -109,6 +111,7 @@ license. Both are part of SciPy, under the BSD 3-clause license whose text is gi
 | [`crates/driver/library/spatial_search.byn`](crates/driver/library/spatial_search.byn) | The k-nearest query and its heap, from `ckdtree/src/query.cxx`, and the distances of `distance.h` and `distance_base.h` |
 | [`crates/driver/library/spatial_ranges.byn`](crates/driver/library/spatial_ranges.byn) | The rectangle distance tracker of `ckdtree/src/rectangle.h` and the traversals of `query_ball_point.cxx` and `query_pairs.cxx` |
 | [`crates/driver/library/spatial_kdtree.byn`](crates/driver/library/spatial_kdtree.byn) | `KDTree` and `cKDTree` with the argument checks of `_kdtree.py` and `_ckdtree.pyx` |
+| [`crates/driver/library/photutils_missing.byn`](crates/driver/library/photutils_missing.byn) | `_estimate_gradients_2d_global` and `_clough_tocher_2d_single`, from `interpolate/_interpnd.pyx` |
 | [`crates/driver/tests/fixtures/ndimage/`](crates/driver/tests/fixtures/ndimage/) and [`crates/driver/tests/fixtures/spatial/`](crates/driver/tests/fixtures/spatial/) | Results recorded from SciPy 1.18.1, and the programs that check against them |
 
 ## SciPy's signal
@@ -465,7 +468,8 @@ Credits: Mattia Verga
 ## DejaVu Sans
 
 The outlines, advances, kerning and character codes of DejaVu Sans, the font matplotlib draws
-text in, for 135 characters: printable ASCII, the Greek letters, `×`, `−`, `°`, `±`, `µ` and `·`.
+text in, for 138 characters: printable ASCII, the Greek letters, `×`, `−`, `°`, `±`, `µ`, `·`,
+`ʰ`, `ᵐ` and `ˢ`.
 `byplot` draws text in PNG files and embeds the font in PDF files from them (decision
 [0046](docs/decisions/0046-plotting.md)).
 
@@ -837,6 +841,46 @@ DAMAGE.
 | [`crates/driver/library/astrobaryon_viz_normalize.byn`](crates/driver/library/astrobaryon_viz_normalize.byn) | `ImageNormalize`, `SimpleNorm`, `simple_norm`, `imshow_norm` and `imshow_simple_norm` of `astropy/visualization/mpl_normalize.py` |
 | [`crates/driver/tests/fixtures/visualization/`](crates/driver/tests/fixtures/visualization/) | The script that records AstroPy's stretches, intervals and normalizations, and the programs that check them, with its values |
 
+## PyYAML
+
+The YAML header of an ECSV table (roadmap 4.2.6.1) is read and written by the rules of PyYAML 6.0.5,
+which AstroPy uses for it, ported to Baryon: how `yaml/scanner.py` finds the ends of a scalar, what
+`yaml/resolver.py` takes a scalar without quotes for, and how `yaml/emitter.py` chooses quotes and
+breaks lines.
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/yaml_nodes.byn`](crates/driver/library/yaml_nodes.byn) | The types of scalars without quotes |
+| [`crates/driver/library/yaml_scanner.byn`](crates/driver/library/yaml_scanner.byn) | Scalars, tags, anchors and aliases read |
+| [`crates/driver/library/yaml_reader.byn`](crates/driver/library/yaml_reader.byn) | Mappings and sequences read |
+| [`crates/driver/library/yaml_writer.byn`](crates/driver/library/yaml_writer.byn) | A document written |
+| [`crates/driver/tests/fixtures/ecsv_headers/`](crates/driver/tests/fixtures/ecsv_headers/) | The script that records what PyYAML writes and reads, and its values |
+
+PyYAML is under the MIT license:
+
+```text
+Copyright (c) 2017-2021 Ingy döt Net
+Copyright (c) 2006-2016 Kirill Simonov
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Photutils
 
 Photutils-Baryon (roadmap 4.7) ports Photutils 3.1.1, keeping its names. `photutils.datasets`
@@ -908,6 +952,16 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_growth.byn`](crates/driver/library/photutils_growth.byn) | `CurveOfGrowth`, `EllipticalCurveOfGrowth` and `EnsquaredCurveOfGrowth`, from `profiles/curve_of_growth.py` |
 | [`crates/driver/library/photutils_idw.byn`](crates/driver/library/photutils_idw.byn) | The inverse-distance filling of left-out boxes, from `utils/interpolation.py`'s `ShepardIDWInterpolator` |
 | [`crates/driver/library/photutils_iraffind.byn`](crates/driver/library/photutils_iraffind.byn) | `IRAFStarFinder` and its catalog's filters, from `detection/irafstarfinder.py` |
+| [`crates/driver/library/photutils_epsf_builder.byn`](crates/driver/library/photutils_epsf_builder.byn) | `EPSFBuilder`, from `psf/epsf_builder.py` |
+| [`crates/driver/library/photutils_epsf_center.byn`](crates/driver/library/photutils_epsf_center.byn) | The centring of the model, from `psf/epsf_builder.py` |
+| [`crates/driver/library/photutils_epsf_checks.byn`](crates/driver/library/photutils_epsf_checks.byn) | The argument and star checks of `EPSFBuilder`, from `psf/epsf_builder.py` |
+| [`crates/driver/library/photutils_epsf_extract.byn`](crates/driver/library/photutils_epsf_extract.byn) | `extract_stars`, from `psf/epsf_stars.py` |
+| [`crates/driver/library/photutils_epsf_filters.byn`](crates/driver/library/photutils_epsf_filters.byn) | The smoothing kernels, the alias filter, the wing smoothing and the scaling, from `psf/epsf_builder.py` |
+| [`crates/driver/library/photutils_epsf_fit.byn`](crates/driver/library/photutils_epsf_fit.byn) | The median residual and the fits of the stars, from `psf/epsf_builder.py` |
+| [`crates/driver/library/photutils_epsf_from_psf.byn`](crates/driver/library/photutils_epsf_from_psf.byn) | `make_epsf_from_psf`, from `psf/model_helpers.py` |
+| [`crates/driver/library/photutils_epsf_linked.byn`](crates/driver/library/photutils_epsf_linked.byn) | The shared places and fluxes of `LinkedEPSFStar`, from `psf/epsf_stars.py` |
+| [`crates/driver/library/photutils_epsf_results.byn`](crates/driver/library/photutils_epsf_results.byn) | `EPSFBuildResults` and its checks, from `psf/epsf_builder.py` |
+| [`crates/driver/library/photutils_epsf_stars.byn`](crates/driver/library/photutils_epsf_stars.byn) | `EPSFStar` and `EPSFStars`, from `psf/epsf_stars.py` |
 | [`crates/driver/library/photutils_irafstats.byn`](crates/driver/library/photutils_irafstats.byn) | The `starfind` sky and moments of `_IRAFStarFinderCatalog`, from `detection/irafstarfinder.py` and `core.py` |
 | [`crates/driver/library/photutils_isoellipse.byn`](crates/driver/library/photutils_isoellipse.byn) | `Ellipse`, `fit_image` and `fit_isophote`, from `isophote/ellipse.py` |
 | [`crates/driver/library/photutils_isoellsample.byn`](crates/driver/library/photutils_isoellsample.byn) | `EllipseSample`, from `isophote/sample.py` |
@@ -924,6 +978,7 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_markers.byn`](crates/driver/library/photutils_markers.byn) | `_markers_core`, the deblending markers, from `segmentation/_deblend_markers.pyx` |
 | [`crates/driver/library/photutils_masks.byn`](crates/driver/library/photutils_masks.byn) | `BoundingBox` and `ApertureMask`, from `aperture/bounding_box.py` and `aperture/mask.py` |
 | [`crates/driver/library/photutils_matching.byn`](crates/driver/library/photutils_matching.byn) | `make_kernel`, `make_wiener_kernel`, `create_matching_kernel` and `_build_penalty_array`, from `psf_matching/fourier.py`, and `resize_psf` and its helpers, from `psf_matching/utils.py` |
+| [`crates/driver/library/photutils_missing.byn`](crates/driver/library/photutils_missing.byn) | `_interpolate_missing_data`, from `psf/utils.py`, over the surface of SciPy, listed under [SciPy's ndimage and spatial](#scipys-ndimage-and-spatial) |
 | [`crates/driver/library/photutils_model_image.byn`](crates/driver/library/photutils_model_image.byn) | `make_model_image`, from `datasets/images.py` |
 | [`crates/driver/library/photutils_model_params.byn`](crates/driver/library/photutils_model_params.byn) | `make_model_params`, `make_random_models_table` and `params_table_to_models`, from `datasets/model_params.py` |
 | [`crates/driver/library/photutils_morph.byn`](crates/driver/library/photutils_morph.byn) | `gini` and `data_properties`, from `morphology/non_parametric.py` and `morphology/core.py` |
@@ -985,6 +1040,7 @@ were written by Photutils itself.
 | [`crates/driver/tests/fixtures/depth/`](crates/driver/tests/fixtures/depth/) | The depths and colour tables recorded from Photutils with Baryon's random draws, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/detection/`](crates/driver/tests/fixtures/detection/) | The tables of `find_peaks` and the three star finders recorded from Photutils, and the programs that check against them |
 | [`crates/driver/tests/fixtures/photutils/`](crates/driver/tests/fixtures/photutils/) | Photutils' public names and values recorded from Photutils, and the programs that check against them |
+| [`crates/driver/tests/fixtures/epsf/`](crates/driver/tests/fixtures/epsf/) | The effective PSFs recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/isophote/`](crates/driver/tests/fixtures/isophote/) | The samples, harmonic fits, image fits, models and centres recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/model_images/`](crates/driver/tests/fixtures/model_images/) | The simulated images recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/profiles/`](crates/driver/tests/fixtures/profiles/) | The radial profiles and curves of growth recorded from Photutils, and the programs that check against them and its messages |

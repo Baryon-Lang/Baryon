@@ -1,0 +1,40 @@
+Input data cannot be empty
+Weights shape (3, 3) must match data shape (11, 11)
+All cutout_center coordinates must be finite
+flux must be a finite value
+Star cutout is completely masked. No valid data available
+EPSFBuilder initialization: Invalid oversampling parameter - oversampling must be > 0
+shape must be > 0
+smoothing_kernel must be 'auto', 'quartic', 'quadratic', a 2D array, or None
+alias_passband must be 'auto', a number between 0 and 1 (exclusive), or None
+alias_passband must be 'auto', a number between 0 and 1 (exclusive), or None
+recentering_boxsize must have an odd value for both axes
+recentering_boxsize must be >= 3
+recentering_maxiters must be a strictly-positive integer
+center_accuracy must be positive, got 0.0. Typical values are 1e-3 to 1e-4.
+converged_fraction must be in the range (0, 1], got 1.5
+fit_shape must be 'auto', an integer, a tuple of integers, or None
+fit_shape must have an odd value for both axes
+fit_shape must be >= 3
+fitter_maxiters must be a positive integer
+maxiters must be a positive number
+refinement_iters must be a nonnegative integer
+unknown recentering_func 'centroid_1dg'
+ePSF building: EPSFStars object must contain at least one star
+ePSF building: Found 2 invalid stars out of 3 total:
+Star 0: too small ((2, 5))
+Star 1: no finite data values
+Requested ePSF shape [21 45] is incompatible with star dimensions and oversampling.
+
+  Oversampling factors: [4 4]
+  Minimum required ePSF shape: (45, 45)
+Solution: Use shape >= (45, 45) or reduce oversampling factors.
+The input epsf oversampling (2, 2) does not match the builder oversampling (4, 4)
+Cannot normalize ePSF: the data sum
+size must have an odd value for both axes
+size must be >= 3
+When inputting multiple catalogs, the number of catalogs must match the number of input images.
+The x and y dimensions of data must both be at least 4
+All elements of data must be finite
+oversampling must be > 0
+linked must name each star at most once, by its place

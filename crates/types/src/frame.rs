@@ -17,7 +17,7 @@ impl<'db> Type<'db> {
     /// # Example
     ///
     /// ```
-    /// use types::{Column, Float, Primitive, Type, TypeKind};
+    /// use types::{BaseUnit, Column, Float, Primitive, Type, TypeKind, Unit};
     ///
     /// # #[salsa::db]
     /// # #[derive(Clone, Default)]
@@ -98,12 +98,14 @@ impl<'db> Column<'db> {
     /// elements, the text array, `Array[str, 1]`, when its elements are `str`, or the array
     /// with missing values, `Array[T | None, 1]`, when they are `T | None`. The last two are
     /// kinds of type of their own ([`TypeKind::TextArray`], [`TypeKind::OptionalArray`]), so
-    /// every reader of a column asks here instead of building the array type itself.
+    /// every reader of a column asks here instead of building the array type itself. A column
+    /// of quantities, `Quantity[u.pc]`, is an array with the unit, `Quantity[Array[f64, 1],
+    /// u.pc]` (decision 0100).
     ///
     /// # Example
     ///
     /// ```
-    /// use types::{Column, Float, Primitive, Type, TypeKind};
+    /// use types::{BaseUnit, Column, Float, Primitive, Type, TypeKind, Unit};
     ///
     /// # #[salsa::db]
     /// # #[derive(Clone, Default)]
@@ -123,6 +125,13 @@ impl<'db> Column<'db> {
     /// let optional = Type::new(&database, TypeKind::Optional(f64));
     /// let bid = Column { name: "bid".to_owned(), element: optional };
     /// assert_eq!(bid.array(&database), Type::new(&database, TypeKind::OptionalArray(f64)));
+    ///
+    /// let with_unit = |value| {
+    ///     let unit = Unit::base(BaseUnit::Metre);
+    ///     Type::new(&database, TypeKind::Quantity { value, unit })
+    /// };
+    /// let height = Column { name: "height".to_owned(), element: with_unit(f64) };
+    /// assert_eq!(height.array(&database), with_unit(numbers));
     /// ```
     #[must_use]
     pub fn array(&self, db: &'db dyn salsa::Database) -> Type<'db> {
@@ -130,6 +139,16 @@ impl<'db> Column<'db> {
         let kind = match element.kind(db) {
             TypeKind::Str => TypeKind::TextArray,
             TypeKind::Optional(element) => TypeKind::OptionalArray(*element),
+            TypeKind::Quantity { value, unit } => TypeKind::Quantity {
+                value: Type::new(
+                    db,
+                    TypeKind::Array {
+                        element: *value,
+                        rank: 1,
+                    },
+                ),
+                unit: unit.clone(),
+            },
             _ => TypeKind::Array { element, rank: 1 },
         };
         Type::new(db, kind)

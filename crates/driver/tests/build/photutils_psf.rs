@@ -94,9 +94,9 @@ fn bad_psf_images_raise_their_errors() -> io::Result<()> {
     )
 }
 
-/// The plots of star groups, of a grid of images and of a file of `NIRCam`'s eight detectors hold
-/// the titles, tick labels, names and colors Photutils' hold; the drawing of images and lines
-/// itself is tested with `byplot`.
+/// The plots of star groups, of a grid of images, of a file of `NIRCam`'s eight detectors and of an
+/// ePSF's passes hold the titles, tick labels, names and colors Photutils' hold; the drawing of
+/// images and lines itself is tested with `byplot`.
 #[test]
 fn psf_plots_say_what_photutils_says() -> io::Result<()> {
     prints_beside(
@@ -108,16 +108,17 @@ fn psf_plots_say_what_photutils_says() -> io::Result<()> {
 }
 
 /// `PSFPhotometry`, `IterativePSFPhotometry`, `fit_2dgaussian` and `fit_fwhm` give every column of
-/// Photutils' tables, its flags, and its model and residual images in 33 recorded cases, to 1e-9:
+/// Photutils' tables, its flags, and its model and residual images in 35 recorded cases, to 1e-9:
 /// stars alone and in groups, with masks, errors, bounds, a sky and a free width, off the edge and
-/// from a finder.
+/// from a finder. A star that no pixel measures has NaN errors and the flag of no covariance, where
+/// Photutils gives numbers of no meaning; its neighbours and stars far below the noise keep theirs.
 #[test]
 fn psf_photometry_matches_photutils() -> io::Result<()> {
     prints_beside(
         "photutils-psf-photometry",
         include_str!("../fixtures/psf_photometry/photometry.byn"),
         "psf_photometry",
-        "33 of 33\n",
+        "35 of 35\n",
     )
 }
 

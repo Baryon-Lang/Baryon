@@ -19,6 +19,12 @@ calls `"builtin"`, or from the JPL file the settings file names, or the file `ep
 (roadmap 4.2.4.7). A body's distance is held in au from the built-in ephemeris and in km from a
 JPL file, as AstroPy holds it, so a transform keeps AstroPy's bits.
 
+`get_body_barycentric` and `get_body_barycentric_posvel` give where a body is, not where it is
+seen: its position, and its velocity, from the solar system's barycentre along ICRS axes, always
+in au and au a day (roadmap 4.2.4.10). AstroPy answers in km when the numbers come from a JPL
+file; a Baryon quantity's unit is fixed when the program is compiled, so here `.to(u.km)` asks
+for km (the chief designer, 2026-12-23).
+
 AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
@@ -27,8 +33,10 @@ from astrobaryon import units as u
 from astrobaryon.time import Time
 from astrobaryon.utils.iers import IERS_A, IERSRangeError, earth_orientation_table
 from astrobaryon_frames import wrap_longitude
+from astrobaryon_ephemeris import KM_TO_AU
 from astrobaryon_ephemeris_earth import configured_ephemeris, named_ephemeris
-from astrobaryon_frames_bodies import body_seen, observer_posvel, planet_number
+from astrobaryon_frames_bodies import body_place_velocity, body_seen, observer_posvel
+from astrobaryon_frames_bodies import planet_number
 from astrobaryon_frames_dated import Instant, Site, site_at
 from coordinates_dated import DatedFrame, gcrs_frame, instant_of, seen_from
 from coordinates_dated_paths import OBSGEO, OBSTIME, Attributes, Held, held
@@ -165,3 +173,54 @@ def get_sun(time: Time[f64]) -> Raises[SkyCoord[f64], ValueError]:
     return _gcrs_coordinate(
         wrap_longitude(lon), lat, length, LENGTH_AU, frame, OBSTIME, PV.zeros(),
     )
+
+
+def _barycentric(
+    body: str, time: Time[f64], ephemeris: str | None,
+) -> Raises[PV, ValueError]:
+    """`body`'s barycentric position in au and velocity in au a day at `time`, from the
+    ephemeris `ephemeris` names."""
+    source = named_ephemeris(ephemeris)
+    tdb = time.tdb
+    if source is not None:
+        try:
+            found = body_place_velocity(body.lower(), tdb.jd1, tdb.jd2, source)
+        except ErfaError as error:
+            raise ValueError(error.message)
+        return found * KM_TO_AU
+    name = _body_name(body)
+    try:
+        return body_place_velocity(name, tdb.jd1, tdb.jd2, None)
+    except ErfaError as error:
+        raise ValueError(error.message)
+
+
+def get_body_barycentric(
+    body: str, time: Time[f64], ephemeris: str | None = None,
+) -> Raises[Quantity[Array[f64, 1], u.au], ValueError]:
+    """Where `body` is at `time`, AstroPy's `get_body_barycentric(body, time, ephemeris)`: its
+    x, y and z from the solar system's barycentre along ICRS axes, an array of three in au,
+    with no light travel time and no observer. `p[0]` is AstroPy's `p.x`.
+
+    `body` and `ephemeris` are as `get_body` takes them. From a JPL file AstroPy answers in km;
+    here the answer is in au from either source, AstroPy's `.to(u.au)` to the bit.
+
+    Raises `ValueError` for any other body, a time the file does not cover, or a file that
+    cannot be read.
+    """
+    found = _barycentric(body, time, ephemeris)
+    return Array([found[0, 0], found[0, 1], found[0, 2]]) * u.au
+
+
+def get_body_barycentric_posvel(
+    body: str, time: Time[f64], ephemeris: str | None = None,
+) -> Raises[
+    tuple[Quantity[Array[f64, 1], u.au], Quantity[Array[f64, 1], u.au / u.day]], ValueError,
+]:
+    """`get_body_barycentric`'s position in au, and the velocity along the same axes in au a
+    day, AstroPy's `get_body_barycentric_posvel(body, time, ephemeris)`. A velocity is in
+    TDB days, as AstroPy's is. Raises as `get_body_barycentric` does."""
+    found = _barycentric(body, time, ephemeris)
+    position = Array([found[0, 0], found[0, 1], found[0, 2]])
+    velocity = Array([found[1, 0], found[1, 1], found[1, 2]])
+    return (position * u.au, velocity * (u.au / u.day))

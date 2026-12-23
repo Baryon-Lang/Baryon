@@ -84,7 +84,7 @@ Python's `zip()` message for a `seplimit` array of the wrong length.
 
 | AstroPy | AstroBaryon | Difference |
 | --- | --- | --- |
-| `idx, d2d, d3d = c.match_to_catalog_sky(catalog)` | The same | `d3d` is in parsecs, and NaN where either side has no distance: AstroPy gives there the straight line between unit vectors, a dimensionless number, `2 * sin(d2d / 2)`, which a `Quantity` whose unit is fixed when the program is compiled cannot hold beside parsecs |
+| `idx, d2d, d3d = c.match_to_catalog_sky(catalog)` | The same | `d3d` is in parsecs, and NaN in each row where either side has no distance; the other rows keep theirs: AstroPy gives there the straight line between unit vectors, a dimensionless number, `2 * sin(d2d / 2)`, which a `Quantity` whose unit is fixed when the program is compiled cannot hold beside parsecs |
 | `catalog.search_around_sky(c, 1 * u.arcsec)` | The same | `d3d` as above; with a limit per position, each position's pairs come in rising order of the catalog index, where AstroPy gives them in the order SciPy's search meets them |
 | `match_coordinates_sky(c, catalog)`, `search_around_sky(c, catalog, limit)` | The same | As the methods |
 | `storekdtree=` | Not taken | The tree is built for each call |
@@ -97,10 +97,11 @@ program written by its fixture's
 to a catalog of 500 in one frame, from the galactic frame, into FK5 at J1975 with and without
 distances, into `GCRS` with distances and into `AltAz`, a catalog matched to itself, a catalog in
 each of FK4, Supergalactic, the barycentric and geocentric true ecliptics, HCRS and
-Galactocentric, one position matched to its first and third neighbours, searches with one limit
-and a limit each, with and without distances and across frames, and every error. All 5,651 lines
-it prints are AstroPy 8.0.3's to the bit, but for the `d3d` of positions without distances and the
-order of pairs within one position for a limit each, as the table above says.
+Galactocentric, one position matched to its first and third neighbours, searches with one limit and
+a limit each, with and without distances, with distances missing from some rows, and across frames,
+and every error. All 5,859 lines it prints are AstroPy 8.0.3's to the bit, but for the `d3d` of
+positions without distances and the order of pairs within one position for a limit each, as the
+table above says.
 
 ## Cost
 
