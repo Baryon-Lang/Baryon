@@ -175,6 +175,25 @@ def fits_table_open(
     hdu = fits_first_table(path)
     cards, start = fits_table_cards(path, hdu)
     header = fits_columns(path, cards)
+    positions, factors = fits_columns_checked(
+        path, header, names, datatypes, quantities, units, scales, bases
+    )
+    return (fits_table_plan(path, hdu, names), factors)
+
+
+def fits_columns_checked(
+    path: str,
+    header: InOut[TableColumns],
+    names: list[str],
+    datatypes: list[str],
+    quantities: list[bool],
+    units: list[str],
+    scales: list[float],
+    bases: list[str],
+) -> Raises[tuple[list[int], list[float]], ValueError]:
+    """`checked_columns` for `header`, the columns of a FITS table, whose units a frame may lose in
+    ways that an ECSV file's cannot be: a unit that is not one, or one on a column of texts. Raises
+    `ValueError` for those too."""
     for at in range(len(header.names)):
         if header.names[at] not in names:
             continue
@@ -194,10 +213,7 @@ def fits_table_open(
         if why != "":
             message = f"{path}: the column '{names[index]}' has the unit '{header.units[at]}', {why}"
             raise ValueError(message + "; `fits.getdata` reads the column without its unit")
-    positions, factors = checked_columns(
-        path, header, names, datatypes, quantities, units, scales, bases
-    )
-    return (fits_table_plan(path, hdu, names), factors)
+    return checked_columns(path, header, names, datatypes, quantities, units, scales, bases)
 
 
 def fits_table_units(

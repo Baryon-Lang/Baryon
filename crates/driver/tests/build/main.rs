@@ -177,6 +177,7 @@ mod least_squares_edges;
 mod library_stops;
 mod library_warnings;
 mod library_wrong_results;
+mod light_curves;
 mod linalg;
 mod list_choosers;
 mod list_literals;

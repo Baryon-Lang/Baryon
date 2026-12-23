@@ -342,7 +342,6 @@ are until a column is asked for; Baryon builds every column the struct names.
 - Columns of `SkyCoord` (roadmap 4.2.6.5), VOTable files (4.2.6.6), and columns of times in FITS
   files (4.2.6.11). Each is an error that says so.
 - Choosing a table of a FITS file that has several, AstroPy's `hdu=`; `Table.read` reads the first.
-- `TimeSeries.read`, a light curve as a frame with a `time: Time` column (roadmap 4.2.6.10).
 - Grouping and joining by a time, reducing a column of times, and times that may be missing.
 - Columns with several values in a row, and complex columns.
 - `Table.meta` and the columns' descriptions: a frame does not keep them. `Table.read` skips the

@@ -48,6 +48,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "astrobaryon_frames_bodies",
     "astrobaryon_frames_dated",
     "astrobaryon_frames_many",
+    "astrobaryon_light_curves",
     "astrobaryon_ls_class",
     "astrobaryon_ls_direct",
     "astrobaryon_ls_fast",

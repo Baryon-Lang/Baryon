@@ -124,7 +124,7 @@ first part says what each status means and how the list is checked.
 | `BoxLeastSquares` | Mapped | [`BoxLeastSquares`](astrobaryon-bls.md) |
 | `BoxLeastSquaresResults` | Mapped | [`BoxLeastSquaresResults`](astrobaryon-bls.md) |
 | `LombScargleMultiband` | Not yet built | Roadmap 4.2.9 |
-| `TimeSeries` | Not yet built | Roadmap 4.2.15 |
+| `TimeSeries` | Mapped | A `DataFrame` with a column of times, and [`TimeSeries.read`](astrobaryon-timeseries.md#timeseriesread) |
 | `aggregate_downsample` | Mapped | [`aggregate_downsample`](astrobaryon-timeseries.md) |
 | `autocheck_required_columns` | Not yet built | Roadmap 4.2.15 |
 | `available_methods` | Not provided | An internal function of the periodograms: `LombScargle(method=...)` and `BoxLeastSquares` choose them ([Lomb-Scargle](astrobaryon-lombscargle.md), [BLS](astrobaryon-bls.md)) |
@@ -132,7 +132,7 @@ first part says what each status means and how the list is checked.
 | `bls_slow` | Not provided | An internal function of the periodograms: `LombScargle(method=...)` and `BoxLeastSquares` choose them ([Lomb-Scargle](astrobaryon-lombscargle.md), [BLS](astrobaryon-bls.md)) |
 | `construct_regularization` | Not yet built | Roadmap 4.2.9 |
 | `design_matrix` | Not provided | An internal function of the periodograms: `LombScargle(method=...)` and `BoxLeastSquares` choose them ([Lomb-Scargle](astrobaryon-lombscargle.md), [BLS](astrobaryon-bls.md)) |
-| `kepler_fits_reader` | Not yet built | Roadmap 4.2.15 |
+| `kepler_fits_reader` | Mapped | [`TimeSeries.read`](astrobaryon-timeseries.md#timeseriesread), which AstroPy says to call instead |
 | `lombscargle` | Not provided | An internal function of the periodograms: `LombScargle(method=...)` and `BoxLeastSquares` choose them ([Lomb-Scargle](astrobaryon-lombscargle.md), [BLS](astrobaryon-bls.md)) |
 | `lombscargle_mbfast` | Not yet built | Roadmap 4.2.9 |
 | `lombscargle_mbflex` | Not yet built | Roadmap 4.2.9 |
