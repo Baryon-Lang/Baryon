@@ -132,8 +132,8 @@ Changes merged since 0.4.2. They become the notes of the next release.
   ([Black bodies](docs/reference/astrobaryon-modeling.md#black-bodies), roadmap 4.2.7.4).
 - A list literal of constants that its function only reads is read in place, with no allocation and
   no copy, so a table of coefficients inside a function costs nothing to make. ERFA's routines use
-  it: `erfa.nut00a` takes 42 µs where it took 59, `epv00` 31 where it took 34 and `dtdb` 7.4 where
-  it took 9.6, with the same bits (row 2.10).
+  it: `erfa.nut00a` takes 33 µs where it took 59, `epv00` 23 where it took 34 and `dtdb` 3.9 where
+  it took 9.6, with the new functions and loops of rows 1.13.25 and 1.13.26 (row 2.10).
 - Faster builds of functions with many loops: a 71-line program of array reductions builds in 1.3
   seconds instead of 6.5. The pass that moves bounds checks out of loops asks which blocks come
   before others only where it needs to know (roadmap 2.11).
@@ -328,6 +328,12 @@ Changes merged since 0.4.2. They become the notes of the next release.
 - `special.ivp` and `special.jvp` with `n` of 2 or more at an order such as 1e-10 and a small `x`
   give their value, where they were infinite, NaN or the value at order 0
   ([#2104](https://github.com/Baryon-Lang/Baryon/issues/2104)).
+- A comprehension in a parameter's default builds, `xs: list[int] = [i for i in range(3)]`, where the
+  build stopped ([#2215](https://github.com/Baryon-Lang/Baryon/issues/2215)). A class's name where
+  a value belongs, `gate = Gate` for `gate = Gate()`, is an error of the check, not of the build
+  alone ([#2217](https://github.com/Baryon-Lang/Baryon/issues/2217)). `special.zeta(s, q)` with `q`
+  below 0 and an `s` that is not whole gives its NaN at once, not after `s` steps
+  ([#2226](https://github.com/Baryon-Lang/Baryon/issues/2226)). Found by Claude.
 - `linalg.eig` and `eigvals` keep an entry near 1e-298 beside one near 1e298. The eigenvalues of
   `[[2, 1e-298], [1e298, 1]]` are 2.618 and 0.382, where they were 2 and 1, as NumPy still gives
   ([#2107](https://github.com/Baryon-Lang/Baryon/issues/2107)).
@@ -342,6 +348,11 @@ Changes merged since 0.4.2. They become the notes of the next release.
   [#2027](https://github.com/Baryon-Lang/Baryon/issues/2027),
   [#2028](https://github.com/Baryon-Lang/Baryon/issues/2028),
   [#2039](https://github.com/Baryon-Lang/Baryon/issues/2039)).
+- A position at latitude 90 or -90 keeps its longitude on a map that draws the pole as a line, such
+  as an all-sky `CAR` or `CEA`. `WCS.world_to_pixel_values` gave every such position the pixel of
+  longitude 0 ([#2236](https://github.com/Baryon-Lang/Baryon/issues/2236), found by Claude).
+  `Const2D(-0.0)` called with arrays gives `-0.0`
+  ([#2238](https://github.com/Baryon-Lang/Baryon/issues/2238), found by Claude).
 - `baryon check` takes one pass over calls nested in an argument beside `[]` or `None`, where each
   level doubled the time ([#1960](https://github.com/Baryon-Lang/Baryon/issues/1960)).
 - A `SkyCoord` whose `pm_ra_cosdec` is NaN and whose `pm_dec` is a number has a proper motion, as
@@ -362,12 +373,18 @@ Changes merged since 0.4.2. They become the notes of the next release.
   in under 0.4%. A program compared digit for digit with an earlier version's output, or with
   Python's, can differ there ([Correct rounding](docs/reference/array-functions.md#correct-rounding),
   [study](docs/design/correctly-rounded-maths-study.md), roadmap 1.13.25).
-- Slower in some loops, for those same bits. On x86-64 with fused multiply-add, taking a time
-  series from UTC to TDB and folding it takes 1.21 times as long on one core and 1.13 times on four,
-  a loop that does little but `exp` 1.31 to 1.42 times, and moving stars between sky frames 1.10 to
-  1.18 times. A survey catalog's pipeline takes the same time, and the larger ERFA routines 0.82 to
-  1.04 times. On a processor without fused multiply-add, made before about 2013, the time series
-  takes 1.71 times as long (roadmap 1.13.25).
+- Faster: a loop that takes `exp`, `sin` or `cos` of `f64`s and calls only mathematical functions
+  runs eight iterations at once in a release build, with the same bits and with sums still added in
+  order. On x86-64 with fused multiply-add a loop that does little but `exp` takes 0.4 times as
+  long as in 0.4.2, and one of sines about half. Taking a time series from UTC to TDB and folding it
+  takes 0.76 times as long on one core and 0.79 times on four
+  ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.26).
+- Faster: a loop that stores a function's result in an array, `out[i] = sin(x[i])`, makes its index
+  checks once before it starts, as other loops do (roadmap 1.13.26).
+- Slower where those functions are called one at a time, for the same bits on every platform: moving
+  stars between sky frames takes 1.10 to 1.18 times as long. A survey catalog's pipeline takes the
+  same time, and the larger ERFA routines 0.82 to 1.04 times. On a processor without fused
+  multiply-add, made before about 2013, the time series takes 1.71 times as long (roadmap 1.13.25).
 
 ## 0.4.2: 480 fixes, and more of AstroBaryon and Photutils-Baryon
 

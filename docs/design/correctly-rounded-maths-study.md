@@ -153,6 +153,21 @@ sum of 787 sines a row at times that rise smoothly. Without FMA the ERFA routine
 times as long and the time series 1.71. LLVM also stops vectorising the arithmetic around a call of
 `exp`, since it does not know the new function: such a loop took 1.31 to 1.42 times as long.
 
+Row 1.13.26 wins both back. The compiler calls functions of eight numbers in loops of `exp`, `sin`
+and `cos`, whose results have the same bits: the prototype gave no different result in 3.7 billion
+comparisons with the functions of one number. On one core of a 2.3 GHz Xeon with FMA, in
+nanoseconds a value:
+
+| | glibc | Row 1.13.25 | With row 1.13.26 |
+| --- | ---: | ---: | ---: |
+| A Gaussian, `exp` in light arithmetic | 3.97 | 5.22 | 1.64 |
+| `exp` in heavy arithmetic | 3.98 | 5.84 | 2.16 |
+| A sum of `exp`, added in order | 3.97 | 4.69 | 1.53 |
+| `sin` | 4.82 | 7.38 | 2.43 |
+
+The time series pipeline, 200,000 rows on one core, takes 1.55 s with glibc, 1.77 with row 1.13.25
+and 1.18 with both; 500,000 rows on four cores take 1.11, 1.25 and 0.87.
+
 ## What it buys and what it costs
 
 | | Today | Correctly rounded |
