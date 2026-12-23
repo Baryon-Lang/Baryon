@@ -23,6 +23,36 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Changed
 
+- A compound model holds models a program writes itself: `CompoundModel1D(MyModel(...))` puts one
+  in, `CompoundModel2D` one of two inputs, and the operators join it to AstroBaryon's models on
+  either side, with AstroPy's parameter names, values, derivatives and fits. A `BlackBody` joins a
+  compound the same way
+  ([Models of your own](docs/reference/astrobaryon-modeling.md#models-of-your-own-in-a-compound),
+  roadmap 4.2.7.6).
+- `match` takes a generic struct apart, alone or as a member of a union, where the build stopped
+  before; an alias, `PS = Pair[str]`, picks one of two instantiations in a union. A method called
+  on a union with a generic member builds in every order of the members' names
+  ([Unions](docs/reference/structs.md#unions-of-structs), roadmap 4.2.7.6).
+- Tied parameters in `LevMarLSQFitter` and `TRFLSQFitter`: flag a parameter
+  `tied = True` and pass the function that sets the tied values as `tied=`, as AstroPy's
+  `tied`; the function runs on every call of the model and its derivatives, and
+  `CompoundModel1D.value` and `set_value` read and set parameters by name inside it. 48 recorded
+  AstroPy fits match, `LevMarLSQFitter`'s to the last bit
+  ([Tied parameters](docs/reference/astrobaryon-fitting.md#tied-parameters), roadmap 4.2.7.2).
+- `astrobaryon.modeling.models` builds compound models, as AstroPy does: `+`, `-`, `*`, `/` and
+  `**` join models of one input into a `CompoundModel1D` and models of two into a
+  `CompoundModel2D`, `|` calls one model on another's values, and
+  `astrobaryon.modeling.fix_inputs` holds one input of a two-input model. A compound grows in a
+  loop, names its parameters as AstroPy does (`amplitude_1`), reads and sets them by name, gives
+  AstroPy 8.0.3's values and derivatives to the last bit, and is fitted by the fitters, stars that
+  touch included. With it come `Shift`, `Scale` and `Multiply`
+  ([Compound models](docs/reference/astrobaryon-modeling.md#compound-models), roadmap 4.2.7.5).
+- `astrobaryon.modeling.models` holds AstroPy's `BlackBody`, the Planck function of a
+  temperature in kelvins, per unit frequency or, given a `scale` in `erg / (cm2 AA s sr)`, per
+  unit wavelength, called on frequencies, wavelengths or photon energies, with
+  `bolometric_flux`, `lambda_max` and `nu_max`, and fitted by the fitters. Values are AstroPy
+  8.0.3's to the last bit for the units it converts as AstroPy does
+  ([Black bodies](docs/reference/astrobaryon-modeling.md#black-bodies), roadmap 4.2.7.4).
 - A list literal of constants that its function only reads is read in place, with no allocation and
   no copy, so a table of coefficients inside a function costs nothing to make. ERFA's routines use
   it: `erfa.nut00a` takes 42 µs where it took 59, `epv00` 31 where it took 34 and `dtdb` 7.4 where
@@ -132,6 +162,10 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: checking a `match` on a union of structs no longer takes time that multiplies with every
+  optional field inside them: one on four structs of eight parameters each took 24 seconds, and
+  one on AstroBaryon's 29 models nearly five minutes (issue #2113, found by Claude, roadmap
+  1.9.2114).
 - Fixed: `linalg.eig` gives accurate eigenvectors again for a matrix with subnormal entries beside
   entries near 1; one could be 33% off (roadmap 1.9.2116; #2124; found by Claude).
 - Fixed: two parts of one value, each indexed by an array or sliced from a list, go into one call

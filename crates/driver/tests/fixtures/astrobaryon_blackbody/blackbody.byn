@@ -1,0 +1,152 @@
+"""`BlackBody` against the cases AstroPy 8.0.3 recorded in `blackbody.txt` (see `record.py`).
+Each case builds its black body with `BlackBody`, calls it on the points as an array and at
+the first point alone, in the case's unit, and reads its `bolometric_flux`, `lambda_max` and
+`nu_max`; every value must equal AstroPy's to within the bound in `tolerance.txt`, relative to
+the larger of the value and the case's largest value. Its first line bounds the cases Baryon
+converts as AstroPy does: 0, the last bit, where the C library is glibc, as AstroPy's was. Its
+second bounds the cases whose unit Baryon converts to Å or Hz first. Prints `done`, or each
+value that differs."""
+
+from astrobaryon import units as u
+from astrobaryon.modeling.models import BlackBody, BlackBodyLambda, BlackBodyNu
+
+
+class Case(Struct):
+    """One recorded case: its number, unit, points, values and properties, and the bound."""
+
+    number: int  # the case's place in the file, from 0
+    unit: str  # the points' unit, or `-` for plain numbers
+    x: Array[f64, 1]  # the points
+    values: Array[f64, 1]  # AstroPy's values there
+    properties: Array[f64, 1]  # AstroPy's bolometric flux, peak wavelength and peak frequency
+    bound: f64  # how far a value may stray, relative to the case's scale
+    scale: f64  # the largest of the values' sizes, and 1e-300
+
+
+def _floats(text: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats a line of the file holds."""
+    fields = text.split(" ")
+    out: Array[f64, 1] = Array.zeros(len(fields))
+    for k in range(len(fields)):
+        out[k] = float(fields[k])
+    return out
+
+
+def _compare(case: Case, what: str, got: Array[f64, 1], want: Array[f64, 1], scale: f64) -> int:
+    """How many of `got` miss `want`, printing each."""
+    if got.shape[0] != want.shape[0]:
+        print(f"case {case.number} {what}: {got.shape[0]} values, want {want.shape[0]}")
+        return 1
+    wrong = 0
+    for k in range(got.shape[0]):
+        same = got[k] == want[k] or (got[k] != got[k] and want[k] != want[k])
+        near = abs(got[k] - want[k]) <= case.bound * max(abs(want[k]), scale)
+        if not same and not near:
+            print(f"case {case.number} {what} {k}: {got[k]}, want {want[k]}")
+            wrong += 1
+    return wrong
+
+
+def _first(case: Case, got: f64) -> int:
+    """How many of the value at the first point alone misses AstroPy's, printing it."""
+    return _compare(case, "first point", Array([got]), Array([case.values[0]]), case.scale)
+
+
+def _properties(case: Case, flux: f64, wavelength: f64, frequency: f64) -> int:
+    """How many of the three properties miss AstroPy's, each bounded by its own size."""
+    got = Array([flux, wavelength, frequency])
+    return _compare(case, "properties", got, case.properties, 1e-300)
+
+
+def _per_frequency(case: Case, model: BlackBodyNu) -> int:
+    """How many values a black body per unit frequency misses in `case`."""
+    got: Array[f64, 1] = Array.zeros(0)
+    first = 0.0
+    if case.unit == "-":
+        got = model(case.x).value
+        first = model(case.x[0]).value
+    elif case.unit == "Hz":
+        got = model(case.x * u.Hz).value
+        first = model(case.x[0] * u.Hz).value
+    elif case.unit == "GHz":
+        got = model(case.x * u.GHz).value
+        first = model(case.x[0] * u.GHz).value
+    elif case.unit == "AA":
+        got = model(case.x * u.AA).value
+        first = model(case.x[0] * u.AA).value
+    elif case.unit == "nm":
+        got = model(case.x * u.nm).value
+        first = model(case.x[0] * u.nm).value
+    elif case.unit == "um":
+        got = model(case.x * u.um).value
+        first = model(case.x[0] * u.um).value
+    else:
+        got = model(case.x * u.eV).value
+        first = model(case.x[0] * u.eV).value
+    wrong = _compare(case, "values", got, case.values, case.scale) + _first(case, first)
+    flux = model.bolometric_flux.value
+    return wrong + _properties(case, flux, model.lambda_max.value, model.nu_max.value)
+
+
+def _per_wavelength(case: Case, model: BlackBodyLambda) -> int:
+    """How many values a black body per unit wavelength misses in `case`."""
+    got: Array[f64, 1] = Array.zeros(0)
+    first = 0.0
+    if case.unit == "-":
+        got = model(case.x).value
+        first = model(case.x[0]).value
+    elif case.unit == "AA":
+        got = model(case.x * u.AA).value
+        first = model(case.x[0] * u.AA).value
+    elif case.unit == "nm":
+        got = model(case.x * u.nm).value
+        first = model(case.x[0] * u.nm).value
+    elif case.unit == "um":
+        got = model(case.x * u.um).value
+        first = model(case.x[0] * u.um).value
+    elif case.unit == "m":
+        got = model(case.x * u.m).value
+        first = model(case.x[0] * u.m).value
+    elif case.unit == "Hz":
+        got = model(case.x * u.Hz).value
+        first = model(case.x[0] * u.Hz).value
+    elif case.unit == "GHz":
+        got = model(case.x * u.GHz).value
+        first = model(case.x[0] * u.GHz).value
+    else:
+        got = model(case.x * u.eV).value
+        first = model(case.x[0] * u.eV).value
+    wrong = _compare(case, "values", got, case.values, case.scale) + _first(case, first)
+    flux = model.bolometric_flux.value
+    return wrong + _properties(case, flux, model.lambda_max.value, model.nu_max.value)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    lines = open("blackbody.txt").read().split("\n")
+    bounds = open("tolerance.txt").read().split("\n")
+    exact = float(bounds[0])
+    converted = float(bounds[1])
+    slam = u.erg / (u.cm ** 2 * u.AA * u.s * u.sr)
+    wrong = 0
+    number = 0
+    while 4 * number + 3 < len(lines):
+        head = lines[4 * number].split(" ")
+        values = _floats(lines[4 * number + 2])
+        scale = 1e-300
+        for k in range(values.shape[0]):
+            scale = max(scale, abs(values[k]))
+        bound = exact if head[4] == "exact" else converted
+        case = Case(
+            number, head[3].copy(), _floats(lines[4 * number + 1]), values,
+            _floats(lines[4 * number + 3]), bound, scale,
+        )
+        temperature = float(head[1]) * u.K
+        if head[0] == "nu":
+            wrong += _per_frequency(case, BlackBody(temperature, float(head[2])))
+        else:
+            wrong += _per_wavelength(case, BlackBody(temperature, float(head[2]) * slam))
+        number += 1
+    if number != 201:
+        print(f"{number} cases, want 201")
+    elif wrong == 0:
+        print("done")
