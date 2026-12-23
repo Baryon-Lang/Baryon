@@ -1,0 +1,150 @@
+"""Tone mapping and dithering of `images.filters` as a program calls them (roadmap 4.8.6): what each
+makes of a small picture, that all depths agree, that alpha stays and grey stays grey, and that
+wrong settings raise."""
+
+from math import inf, nan
+
+from images import Image
+from images.filters import (
+    Dots,
+    Grey,
+    color_to_grey,
+    desaturate,
+    dither,
+    retinex,
+    stress,
+    tone_map,
+)
+
+
+def main() -> Raises[None, ValueError]:
+    alike()
+    judged()
+    refused()
+
+
+def changed(case: int, image: Image) -> Raises[Image, ValueError]:
+    """`image` after the filter numbered `case`."""
+    if case == 0:
+        return tone_map(image, brightness=1.0)
+    if case == 1:
+        return stress(image, seed=2)
+    if case == 2:
+        return color_to_grey(image)
+    if case == 3:
+        return retinex(image, [3.0, 9.0])
+    if case == 4:
+        return dither(image)
+    if case == 5:
+        return dither(image, (2, 3, 4), Dots.BAYER)
+    if case == 6:
+        return dither(image, (2, 3, 4), Dots.BLUE_NOISE)
+    return dither(image, (2, 3, 4), Dots.RANDOM, seed=5)
+
+
+def slope() -> Raises[Image, ValueError]:
+    """A picture 32 by 32 with a different slope in each colour, half clear."""
+    pixels: Array[u8, 3] = Array.zeros((32, 32, 4), u8)
+    for row in range(32):
+        for column in range(32):
+            pixels[row, column, 0] = u8(20 + 6 * column)
+            pixels[row, column, 1] = u8(30 + 5 * row)
+            pixels[row, column, 2] = u8(200 - 3 * row - 2 * column)
+            pixels[row, column, 3] = 255 if column < 16 else 128
+    return Image.fromarray(pixels)
+
+
+def alike() -> Raises[None, ValueError]:
+    """Prints one pixel after each filter, and whether 16-bit and float pictures agree within what
+    8 bits can tell, whether alpha stays, and whether a grey picture stays grey."""
+    names = [
+        "tone_map", "stress", "color_to_grey", "retinex", "dither", "bayer", "blue noise", "random"
+    ]
+    photo = slope()
+    for case in range(8):
+        small = changed(case, photo).to_array(u8)
+        words = changed(case, photo.convert("RGBA;16")).convert("RGBA").to_array(u8)
+        floats = changed(case, photo.convert("RGBA;F")).convert("RGBA").to_array(u8)
+        far, kept = 0, True
+        for row in range(32):
+            for column in range(32):
+                for channel in range(3):
+                    here = int(small[row, column, channel])
+                    far = max(far, abs(here - int(words[row, column, channel])))
+                    far = max(far, abs(here - int(floats[row, column, channel])))
+                kept = kept and small[row, column, 3] == (255 if column < 16 else 128)
+        grey = changed(case, photo.convert("L"))
+        print(names[case], small[9, 20, :], far, kept, grey.mode, grey.to_array(u8)[9, 20, 0])
+
+
+def judged() -> Raises[None, ValueError]:
+    """Prints what each filter is for."""
+    # Light up to 50 times white comes between black and white, and keeps its order.
+    bright = Array.zeros((1, 6, 3), f32)
+    for column, light in enumerate([0.01, 0.1, 0.5, 1.0, 3.0, 6.0]):
+        bright[0, column, :] = f32(light)
+    print("tone_map", tone_map(Image.fromarray(bright)).to_array(f32)[0, :, 0])
+
+    # Red berries as light as their leaves are one grey for `desaturate` and two here.
+    berries: Array[u8, 3] = Array.zeros((40, 40, 3), u8)
+    berries[:, :, 1] = 124
+    for row in range(16, 24):
+        for column in range(16, 24):
+            berries[row, column, 0] = 220
+            berries[row, column, 1] = 30
+    plant = Image.fromarray(berries)
+    plain, apart = desaturate(plant, Grey.LUMINANCE).to_array(u8), color_to_grey(plant).to_array(u8)
+    print("desaturate", plain[20, 20, 0], plain[2, 2, 0])
+    print("color_to_grey", apart[20, 20, 0], apart[2, 2, 0])
+
+    # The mean light of a dithered grey is that of the grey.
+    flat = Array.zeros((64, 64), f32)
+    flat[:, :] = f32(0.5)
+    wanted = 0.21404114
+    for dots in [Dots.FLOYD_STEINBERG, Dots.BAYER, Dots.BLUE_NOISE, Dots.RANDOM]:
+        seen = dither(Image.fromarray(flat), (2, 2, 2), dots).to_array(f32)
+        print("dither", seen.min(), seen.max(), f"{abs(f64(seen.mean()) - wanted):.3f}")
+
+    # NaN counts as black, and leaves the pixels around it alone.
+    flat[:, :] = f32(1.0)
+    flat[30, 30] = f32(nan)
+    for dots in [Dots.FLOYD_STEINBERG, Dots.BLUE_NOISE]:
+        seen = dither(Image.fromarray(flat), (2, 2, 2), dots).to_array(f32)
+        print("nan", seen[30, 30, 0], seen.sum())
+    far = stress(plant, radius=100000.0).to_array(f32)
+    print("a long radius", (far - stress(plant).to_array(f32)).max())
+
+
+def refused() -> None:
+    """Prints the error of each wrong setting."""
+    photo: Array[u8, 2] = Array.zeros((4, 4), u8)
+    image = Image.fromarray(photo)
+    for case in range(12):
+        try:
+            if case == 0:
+                tone_map(image, brightness=9.0)
+            elif case == 1:
+                tone_map(image, contrast=0.0)
+            elif case == 2:
+                tone_map(image, chromatic=1.5)
+            elif case == 3:
+                tone_map(image, local=nan)
+            elif case == 4:
+                stress(image, radius=-1.0)
+            elif case == 5:
+                color_to_grey(image, samples=0)
+            elif case == 6:
+                stress(image, rounds=1001)
+            elif case == 7:
+                retinex(image, [0.0])
+            elif case == 8:
+                retinex(image, cut=0.5)
+            elif case == 9:
+                dither(image, (2, 1, 2))
+            elif case == 10:
+                stress(image, radius=0.3)
+            else:
+                color_to_grey(image, radius=0.99)
+            print(case, "is no error")
+        except ValueError as error:
+            print(case, error)

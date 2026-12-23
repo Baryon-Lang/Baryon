@@ -2,6 +2,7 @@
 
 The list [`../../build/images.rs`](../../build/images.rs) checks `images` against (roadmap 4.6.3.3,
 4.6.4.4, 4.6.5.1, 4.6.5.2, 4.6.5.4, 4.6.13.3 and 4.8.19.7).
+4.6.5.1, 4.6.5.2 and 4.6.5.4).
 
 | File | What it is |
 | --- | --- |
@@ -16,6 +17,7 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `classic.byn` | The program that opens the files of [`../classic`](../classic/README.md), and saves and opens every mode in each older format |
 | `classic_printed.txt` | What it prints: for each format the modes it takes, `=` when mode and samples come back the same |
 | `sizes.txt` | What Pillow makes of 565 resizes, crops, pastes and turns of small pictures of noise: a CRC-32 for 8 bits, the samples for 16-bit and float |
+| `sizes.txt` | What Pillow makes of 619 resizes, crops, pastes and turns of small pictures of noise: a CRC-32 for 8 bits, the samples for 16-bit and float |
 | `sizes.byn` | The program that does the same and compares |
 | `shapes.txt` | 617 lines, rectangles and ellipses, and the CRC-32 of a small picture on which Pillow drew each |
 | `colors.txt` | 158 colours written as text, and the samples Pillow gives each in 4 modes |
@@ -28,6 +30,8 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `filters.byn` | The program that checks `images.filters` and `images.layers` as a program calls them; the maths behind them is checked in [`../gimp`](../gimp/README.md) |
 | `adjust.byn` | The program that checks the colour adjustments of `images.filters` one pixel at a time: what each gives, that all depths agree, and each error |
 | `balance.byn` | The same for the colour adjustments that look at the whole picture |
+| `range_maths.byn` | The program that prints what `images_range.byn`, `images_stress.byn` and `images_dither.byn` make of a picture of random light, for comparison with NumPy |
+| `range.byn` | The program that checks tone mapping, `stress`, `color_to_grey`, `retinex` and `dither` of `images.filters`: all depths, alpha, grey, what each is for, and every error |
 | `areas.byn` | The program that checks the blurs and area filters of `images.filters`: what each makes of a bright speck, that a flat picture stays flat, that all depths agree, and each error |
 | `detail.byn` | The program that checks the filters of `images.filters` for edges, detail and noise: what each makes of a bright speck, that all depths agree, what the measuring ones give, and each error |
 | `gauss.byn` | The program that compares the fast `gaussian_blur` with slower ways to the same numbers, and the filters that use tables with the formulas |
@@ -56,12 +60,53 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `matting.byn` | The program that compares `images_matting.byn` with `matting_shares.npy` |
 | `matting_in.npy`, `matting_shares.npy` | A soft disc before another pattern, and what is known of its shares, the true ones and those that SciPy finds |
 | `matting.py` | The script that writes those two with NumPy and SciPy |
+| `font_rules.byn` | The program that lays texts out by the rules in `baryon-test.ttf`, and again with every byte damaged in turn |
+| `font_along.byn` | The program that sets text along straight, bent and closed paths with `baryon-test.ttf` |
+| `font_folders.byn` | The program that looks for font files by name in folders of its own |
+| `font_lines.byn` | The program that breaks text into lines and aligns them, with `baryon-test.ttf` |
+| `font_breaks.byn` | The program that finds where the lines of `font_breaks.txt` may break |
+| `font_breaks.txt` | The 200 longest of Unicode's own examples in the scripts that are drawn |
+| `font_breaks.py` | The script that writes those examples, and the library's table of characters, from Unicode's files |
+| `font_postscript.byn` | The program that reads the next two, whole and with every byte damaged in turn |
+| `baryon-postscript.otf`, `baryon-divided.otf` | Fonts of seven glyphs, our own, with PostScript outlines that use every command that draws; the second is divided as large Chinese fonts are |
+| `font_postscript.py` | The script that draws those two with fontTools |
+| `font_file.byn` | The program that reads `baryon-test.ttf`, whole and with every byte damaged in turn |
+| `baryon-test.ttf` | A font of ten glyphs, our own, in each way a TrueType file has of storing an outline, with rules for pairs, ligatures and marks |
+| `brushes.byn` | The program that checks the marks of a brush against formulas, and where a stroke has them |
+| `painting.byn` | The program that paints and erases with `images.brushes`, and every error |
+| `stamps.byn` | The program that paints with brushes made of pictures, and every error |
+| `fills.byn` | The program that checks gradients, patterns and fills against numbers worked out by hand |
+| `resources.byn` | The program that reads palettes, gradients, patterns and brushes written byte by byte, whole and damaged |
+| `boxes.byn` | The program that checks that painting and retouching change only what a mark can reach, over an edge and beside the picture too, with the sums of the same calls on the whole picture |
+| `retouch.byn` | The program that checks where `clone` copies from and to, also in perspective |
+| `heal.byn` | The program that checks `heal` against exact solutions of its equation |
+| `smudge.byn` | The program that drags colours with `Brush.smudge` and lightens with `dodge`, against numbers worked out by hand |
+| `symmetry.byn` | The program that checks where mirrored, turned and tiled copies of a path lie |
+| `render_noise.byn` | The program that checks noise and cells: their values, tiles and errors |
+| `render_more.byn` | The program that checks a flame's symmetry and last map, and `coupled_maps`, against numbers from NumPy |
+| `render_flames.byn` | The program that checks `images.flames`: each variation, a fern, and every error |
+| `figures.byn` | The program that checks the curves and mazes of `images.figures`, and every error |
+| `render_patterns.byn` | The program that checks patterns, the Mandelbrot and Julia sets, and `color_by_brightness` |
+| `font_default.byn` | The program that checks the built-in font, and the characters that it lacks |
+| `fonts.byn` | The program that checks `images.fonts` as a program calls it, and every error |
+| `font.py` | The script that draws that font with fontTools |
+| `outlines.byn` | The program that compares the outlines `images_paths_fit.byn` finds with `outlines.npy`, and the curves it fits with the shapes they came from |
+| `outlines_in.npy`, `outlines.npy` | A soft random mask, and how long each line at one half of it is |
+| `outlines.py` | The script that writes those two with NumPy, SciPy and scikit-image |
+| `paths.byn` | The program that compares the `images_paths_*.byn` files with `paths_masks.npy`, and with shapes whose area is easy to work out |
+| `paths_in.npy`, `paths_masks.npy` | Random curves with a pen for each, and how much of each pixel they fill or stroke |
+| `paths.py` | The script that writes those two with NumPy and Shapely |
+| `paths_public.byn` | The program that checks `images.paths` as a program calls it, and every error |
 | `selections.byn` | The program that checks `images.selections` and `with_layer` as a program calls them, and every error |
+| `svg.byn` | The program that compares what `Path.from_svg` reads with `svg.npy`, writes it again, and tries texts that are no paths |
+| `svg.txt`, `svg.npy` | Random paths as SVG text, and how long each is and the box around it |
+| `svg.py` | The script that writes those two with NumPy and svgpathtools |
+| `vectors.byn` | The program that checks `images.vectors` as a program calls it, and every error |
 
 ## Regenerating
 
-With Pillow 13.0.0, `pypng` 0.20220715.0, NumPy, SciPy and scikit-image installed,
-run this from this directory:
+With Pillow 13.0.0, `pypng` 0.20220715.0, NumPy, SciPy, scikit-image, Shapely,
+svgpathtools and fontTools installed, run this from this directory:
 
 ```sh
 python3 record.py
@@ -73,6 +118,11 @@ python3 noise.py
 python3 select.py
 python3 scissors.py
 python3 matting.py
+python3 outlines.py
+python3 paths.py
+python3 svg.py
+python3 font.py
+python3 font_postscript.py
 python3 transfer.py
 python3 focus.py
 ```

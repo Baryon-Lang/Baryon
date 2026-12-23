@@ -54,8 +54,8 @@ impl<'db> Body<'db> {
                     &message,
                     "not built yet",
                     Some(
-                        "decision 0044 builds `getdata`, `getheader`, `writeto` and `Header`; \
-                         `fits.open` is roadmap 4.2.5's",
+                        "`fits.open`, `getdata`, `getheader`, `getval`, `setval` and `writeto` read \
+                         and write files; the rest is roadmap 4.2.5's",
                     ),
                 )
             }
@@ -75,6 +75,17 @@ impl<'db> Body<'db> {
             return self.lowerer.unknown();
         };
         self.fits_path_and_ext(&given);
+        self.fits_data(node, &given, expected)
+    }
+
+    /// The image or the table that the HDU `given`, a path, an HDU number and `checksum` already
+    /// typed, holds, read at `node` as the type `expected` the context needs.
+    pub(super) fn fits_data(
+        &mut self,
+        node: NodeId,
+        given: &[Option<NodeId>],
+        expected: Option<Type<'db>>,
+    ) -> Type<'db> {
         if let Some(frame) =
             expected.filter(|ty| matches!(ty.kind(self.db), TypeKind::DataFrame { .. }))
         {
@@ -102,7 +113,7 @@ impl<'db> Body<'db> {
                 Type::new(self.db, TypeKind::Array { element, rank: 2 })
             }
         };
-        self.record_fits(node, "fits.getdata", given);
+        self.record_fits(node, "fits.getdata", given.to_vec());
         self.raises_library_error(node, array, "OSError")
     }
 

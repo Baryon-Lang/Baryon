@@ -1,0 +1,134 @@
+"""`images_fonts_file.byn` and `images_fonts_truetype.byn` (roadmap 4.8.15.1) on the font that
+`font.py` draws, whole and with every byte damaged in turn. The files are copied beside this one.
+"""
+
+from images_fonts_file import FontFile, read_font
+from images_fonts_truetype import truetype_curves
+from images_paths_curves import bounds_of
+
+
+def main() -> Raises[None, OSError]:
+    data = Array.fromfile("baryon-test.ttf", u8)
+    font = read_font(data.copy(), 0)
+    print(f"{font.glyphs} glyphs, {font.units:.0f} units to the em")
+    print(f"{font.ascent:.0f} up, {font.descent:.0f} down, {font.gap:.0f} between lines")
+    for glyph in range(font.glyphs):
+        text = f"{glyph}: {font.advance(glyph):.0f} wide"
+        curves = truetype_curves(font, glyph)
+        if len(curves) > 0:
+            text += ", curves"
+            for curve in curves:
+                left, low, right, high = bounds_of(curve)
+                text += f" ({left:g}, {low:g}, {right:g}, {high:g})"
+        print(text)
+    for node in truetype_curves(font, 4)[1].nodes:
+        x, y = node.after
+        print(f"({node.point[0]:.1f}, {node.point[1]:.1f}) towards ({x:.1f}, {y:.1f})")
+
+    print("characters")
+    print("all:", glyphs_of(font))
+    # The third part of `cmap` is the one for all characters. Under another name it is passed over.
+    cmap = font.table("cmap")
+    short = data.copy()
+    short[cmap + 23] = 99
+    print("the first 65,536:", glyphs_of(read_font(short.copy(), 0)))
+    for name, part in [
+        ("a run", [0, 6, 0, 16, 0, 0, 0, 0x41, 0, 3, 0, 2, 0, 0, 0, 3]),
+        (
+            "a long run",
+            [0, 10, 0, 0, 0, 0, 0, 26, 0, 0, 0, 0, 0, 1, 0xF6, 0, 0, 0, 0, 2, 0, 9, 0, 99],
+        ),
+        ("symbols", [0, 6, 0, 16, 0, 0, 0xF0, 0x41, 0, 3, 0, 2, 0, 0, 0, 3]),
+        ("bytes", [k % 10 if k >= 6 else 0 for k in range(262)]),
+    ]:
+        changed = with_part(data, cmap, part)
+        print(f"{name}:", glyphs_of(read_font(changed.copy(), 0)))
+        # Now that part alone is known, as one for symbols.
+        changed[cmap + 7] = 9
+        changed[cmap + 15] = 9
+        changed[cmap + 23] = 0
+        print(f"{name}, in a font of symbols:", glyphs_of(read_font(changed.copy(), 0)))
+
+    print("a collection:", glyphs_of(read_font(collected(data), 1)))
+    for index, bytes in [(1, data.copy()), (2, collected(data)), (0, data[:300].copy())]:
+        try:
+            print(read_font(bytes.copy(), index).glyphs)
+        except OSError as error:
+            print(error.strerror)
+    try:
+        print(read_font(Array.zeros(64, u8), 0).glyphs)
+    except OSError as error:
+        print(error.strerror)
+
+    print("damaged")
+    read, refused = 0, 0
+    for at in range(data.size):
+        for value in [0, 255, int(data[at]) ^ 1, int(data[at]) ^ 128]:
+            damaged = data.copy()
+            damaged[at] = u8(value)
+            if can_read(damaged):
+                read += 1
+            else:
+                refused += 1
+    print(f"one byte: {read} still read, {refused} refused")
+    cut = 0
+    for size in range(data.size):
+        if not can_read(data[:size].copy()):
+            cut += 1
+    print(f"cut short: {cut} of {data.size} refused")
+
+
+def glyphs_of(font: FontFile) -> Raises[list[int], OSError]:
+    """The glyphs of some characters, the last four not in the font."""
+    return [
+        font.glyph_of(code)
+        for code in [
+            0x20, 0x41, 0x56, 0x69, 0xC5, 0x30A, 0xE000, 0xE001, 0xE002, 0xE003, 0xE004, 0xE005,
+            0x1F600, 0x1F601, 0x42, 0xE006, 0x10FFFF, 0,
+        ]
+    ]
+
+
+def with_part(data: Array[u8, 1], cmap: int, part: list[int]) -> Array[u8, 1]:
+    """The font `data` with `part` at its end, as the part of `cmap` for all characters."""
+    longer: Array[u8, 1] = Array.zeros(data.size + len(part), u8)
+    longer[:data.size] = data
+    for k in range(len(part)):
+        longer[data.size + k] = u8(part[k])
+    put(longer, cmap + 24, data.size - cmap)
+    return longer
+
+
+def collected(data: Array[u8, 1]) -> Array[u8, 1]:
+    """A collection that holds the font `data` twice, in the same place."""
+    found: Array[u8, 1] = Array.zeros(20 + data.size, u8)
+    found[20:] = data
+    put(found, 0, 0x74746366)
+    put(found, 8, 2)
+    put(found, 12, 20)
+    put(found, 16, 20)
+    for k in range(int(data[5])):
+        at = 20 + 12 + 16 * k + 8
+        old = (int(found[at + 2]) << 8) | int(found[at + 3])
+        put(found, at, old + 20)
+    return found
+
+
+def put(data: InOut[Array[u8, 1]], at: int, value: int) -> None:
+    """Writes `value` as four bytes at `at`."""
+    for k in range(4):
+        data[at + k] = u8((value >> (24 - 8 * k)) & 255)
+
+
+def can_read(data: Array[u8, 1]) -> bool:
+    """Whether `data` is a font whose every glyph can be drawn. What matters is that asking ends."""
+    try:
+        font = read_font(data.copy(), 0)
+        for glyph in range(min(font.glyphs, 10)):
+            wide = font.advance(glyph)
+            curves = truetype_curves(font, glyph)
+            if wide < 0.0 or len(curves) > 65535:
+                return False
+        return len(glyphs_of(font)) == 18
+    except OSError:
+        return False

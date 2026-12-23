@@ -1,0 +1,253 @@
+"""Internal file of `images.transforms` (roadmap 4.9.9.2): finds how far one frame is shifted from
+another by what they show, without stars. A program cannot import this file.
+
+A shift changes only the phases of a frame's Fourier transform. The transform of the phases'
+difference alone has a sharp peak at the shift (Kuglin and Hines, "The Phase Correlation Image
+Alignment Method", 1975). Phase alone counts the noise of fine detail as much as the picture, so
+the peak finds the shift to about a pixel, and the plain correlation of the two frames, smoothed,
+then gives its parts of a pixel, by climbing to its top (Guizar-Sicairos, Thurman and Fienup,
+"Efficient subpixel image registration algorithms", 2008).
+
+The transform takes a frame to go on from one edge at the other, and the step there would outweigh
+the picture, so a window fades the edges (Harris, "On the use of windows for harmonic analysis",
+1978). A window that stays while the picture moves pulls the shift towards 0. So both steps are
+repeated on the part of the sky both frames show, until nothing changes.
+"""
+
+from fft import fftfreq, irfft2, rfft2, rfftfreq
+from math import cos, erfc, exp, floor, inf, isfinite, pi, sin, sqrt
+
+FINDING: Final = 3.0  # pixels: how much the phases are smoothed to find the shift
+LEAST: Final = 16  # pixels: the least side of the part both frames show
+FARTHEST: Final = 1.0e9  # pixels: a shift no frame is large enough for
+WIDER: Final = 1.944  # how much wider the window makes the spread of a peak that is chance
+
+
+class Found(Struct):
+    """How far the second frame is shifted, in pixels, and how likely chance gives such a peak."""
+
+    x: f64
+    y: f64
+    chance: f64  # how many peaks as high frames with nothing in common would give; `inf`: none
+
+
+def frame_shift(old: Array[f64, 2], new: Array[f64, 2], smoothing: f64) -> Found:
+    """How far what `new` shows is from where `old` shows it. The two have one shape. The part of a
+    pixel is found on the frames smoothed by a Gaussian of `smoothing` pixels."""
+    right = 0
+    down = 0
+    chance = inf
+    for _ in range(6):
+        if not _shared(old, right, down):
+            return Found(0.0, 0.0, inf)
+        across, along, chance = _peak(_part(old, -right, -down), _part(new, right, down))
+        right += across
+        down += along
+        if across == 0 and along == 0:
+            break
+    x = f64(right)
+    y = f64(down)
+    for _ in range(4):
+        if not (abs(x) < FARTHEST and abs(y) < FARTHEST):
+            # The frames' numbers are too large for the sums, which have no top to climb to.
+            return Found(0.0, 0.0, inf)
+        right = int(floor(x + 0.5))
+        down = int(floor(y + 0.5))
+        if not _shared(old, right, down):
+            return Found(0.0, 0.0, inf)
+        ours = _part(old, -right, -down)
+        theirs = _part(new, right, down)
+        x, y = _climbed(ours, theirs, x - f64(right), y - f64(down), smoothing)
+        x += f64(right)
+        y += f64(down)
+        if abs(x - f64(right)) <= 0.6 and abs(y - f64(down)) <= 0.6:
+            return Found(x, y, chance)
+    return Found(x, y, inf)
+
+
+def _shared(frame: Array[f64, 2], right: int, down: int) -> bool:
+    """Whether two frames of the shape of `frame` share enough after this shift."""
+    return frame.shape[1] - abs(right) >= LEAST and frame.shape[0] - abs(down) >= LEAST
+
+
+def _part(frame: Array[f64, 2], right: int, down: int) -> Array[f64, 2]:
+    """The part of `frame` that another one, from which it is shifted this far, shows too. It is cut
+    to sides whose transform is fast, alike for both frames."""
+    height = _fast_length(frame.shape[0] - abs(down))
+    width = _fast_length(frame.shape[1] - abs(right))
+    top = max(down, 0) + (frame.shape[0] - abs(down) - height) // 2
+    left = max(right, 0) + (frame.shape[1] - abs(right) - width) // 2
+    return frame[top:top + height, left:left + width].copy()
+
+
+def _fast_length(length: int) -> int:
+    """The longest side up to `length` that has no prime factor but 2, 3 and 5."""
+    best = 1
+    fives = 1
+    while fives <= length:
+        threes = fives
+        while threes <= length:
+            twos = threes
+            while 2 * twos <= length:
+                twos *= 2
+            best = max(best, twos)
+            threes *= 3
+        fives *= 5
+    return best
+
+
+def _level(frame: Array[f64, 2]) -> Array[f64, 2]:
+    """`frame` less its mean, and 0 where a pixel is not finite."""
+    height, width = frame.shape
+    total = 0.0
+    count = 0
+    for row in range(height):
+        for column in range(width):
+            if isfinite(frame[row, column]):
+                total += frame[row, column]
+                count += 1
+    mean = total / f64(max(count, 1))
+    out: Array[f64, 2] = Array.zeros((height, width))
+    for row in prange(height):
+        for column in range(width):
+            if isfinite(frame[row, column]):
+                out[row, column] = frame[row, column] - mean
+    return out
+
+
+def _spectrum(frame: Array[f64, 2]) -> Array[complex128, 2]:
+    """The transform of `frame` less its mean, faded to 0 at its edges by Hann's window."""
+    faded = _level(frame)
+    height, width = frame.shape
+    across = _hann(width)
+    down = _hann(height)
+    for row in prange(height):
+        for column in range(width):
+            faded[row, column] *= down[row] * across[column]
+    return rfft2(faded)
+
+
+def _hann(length: int) -> Array[f64, 1]:
+    """Hann's window: one wave of a cosine, from 0 at each edge to 1 in the middle."""
+    out: Array[f64, 1] = Array.zeros(length)
+    for i in range(length):
+        out[i] = 0.5 - 0.5 * cos(2.0 * pi * (f64(i) + 0.5) / f64(length))
+    return out
+
+
+def _smoothing(frequencies: Array[f64, 1], width: f64) -> Array[f64, 1]:
+    """What a Gaussian of `width` pixels leaves of each frequency."""
+    out: Array[f64, 1] = Array.zeros(len(frequencies))
+    for i in range(len(frequencies)):
+        out[i] = exp(-2.0 * (pi * width * frequencies[i]) ** 2)
+    return out
+
+
+def _peak(old: Array[f64, 2], new: Array[f64, 2]) -> tuple[int, int, f64]:
+    """The shift, in whole pixels, where the phases of the two agree best, and how many peaks as
+    high chance would give.
+
+    The phases of frames with nothing in common are as good as random, so what the peak stands
+    out by is a normal deviate. The window ties each frequency to its neighbours, which makes the
+    spread wider, and the smoothing leaves one place to try for each 4π `FINDING`² pixels."""
+    height, width = old.shape
+    ours = _spectrum(old)
+    theirs = _spectrum(new)
+    down = _smoothing(fftfreq(height), FINDING)
+    across = _smoothing(rfftfreq(width), FINDING)
+    kept = ours.shape[1]
+    for row in prange(height):
+        for column in range(kept):
+            product = theirs[row, column] * ours[row, column].conjugate()
+            size = abs(product)
+            share = down[row] * across[column] / size if size > 0.0 else 0.0
+            ours[row, column] = product * complex(share, 0.0)
+    found = irfft2(ours, (height, width))
+    best = -inf
+    y = 0
+    x = 0
+    squares = 0.0
+    for row in range(height):
+        for column in range(width):
+            value = found[row, column]
+            squares += value * value
+            if value > best:
+                best = value
+                y = row
+                x = column
+    if squares == 0.0:
+        return (0, 0, inf)
+    pixels = f64(height) * f64(width)
+    high = best / sqrt(squares / pixels) / WIDER
+    chance = pixels / (4.0 * pi * FINDING * FINDING) * 0.5 * erfc(high / sqrt(2.0))
+    return (x - width if 2 * x >= width else x, y - height if 2 * y >= height else y, chance)
+
+
+def _climbed(
+    old: Array[f64, 2], new: Array[f64, 2], x: f64, y: f64, smoothing: f64
+) -> tuple[f64, f64]:
+    """The shift from `old` to `new`, near (`x`, `y`), at the top of their smoothed correlation. Each
+    round moves `new` back by the shift so far, puts the window on again and takes one of Newton's
+    steps up."""
+    height, width = old.shape
+    ours = _spectrum(old)
+    whole = rfft2(_level(new))
+    down = fftfreq(height)
+    across = rfftfreq(width)
+    keep_down = _smoothing(down, smoothing)
+    keep_across = _smoothing(across, smoothing)
+    for _ in range(12):
+        theirs = _spectrum(_moved_back(whole, x, y, height, width))
+        slope_x = 0.0
+        slope_y = 0.0
+        bend_x = 0.0
+        bend_y = 0.0
+        bend_both = 0.0
+        most_x = 0.0
+        most_y = 0.0
+        for row in range(height):
+            v = 2.0 * pi * down[row]
+            for column in range(theirs.shape[1]):
+                u = 2.0 * pi * across[column]
+                product = theirs[row, column] * ours[row, column].conjugate()
+                # The half of the spectrum that is not kept is this one's mirror image.
+                share = keep_down[row] * keep_across[column] * (1.0 if column == 0 else 2.0)
+                agree = product.real * share
+                slope_x -= u * product.imag * share
+                slope_y -= v * product.imag * share
+                bend_x += u * u * agree
+                bend_y += v * v * agree
+                bend_both += u * v * agree
+                most_x += u * u * abs(product) * share
+                most_y += v * v * abs(product) * share
+        if most_x == 0.0 or most_y == 0.0:
+            break
+        level = bend_x * bend_y - bend_both * bend_both
+        if bend_x > 0.0 and level > 0.0:
+            right = (bend_y * slope_x - bend_both * slope_y) / level
+            low = (bend_x * slope_y - bend_both * slope_x) / level
+        else:
+            # Not yet near the top: a step that cannot overshoot.
+            right = 0.5 * slope_x / most_x
+            low = 0.5 * slope_y / most_y
+        x += min(max(right, -1.0), 1.0)
+        y += min(max(low, -1.0), 1.0)
+        # Each step is about a hundredth of the one before.
+        if abs(right) < 0.005 and abs(low) < 0.005:
+            break
+    return (x, y)
+
+
+def _moved_back(
+    whole: Array[complex128, 2], x: f64, y: f64, height: int, width: int
+) -> Array[f64, 2]:
+    """The frame whose transform is `whole`, shifted by (-`x`, -`y`)."""
+    down = fftfreq(height)
+    across = rfftfreq(width)
+    kept = whole.shape[1]
+    turned: Array[complex128, 2] = Array.zeros((height, kept), complex128)
+    for row in prange(height):
+        for column in range(kept):
+            angle = 2.0 * pi * (down[row] * y + across[column] * x)
+            turned[row, column] = whole[row, column] * complex(cos(angle), sin(angle))
+    return irfft2(turned, (height, width))
