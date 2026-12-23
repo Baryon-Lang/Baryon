@@ -347,6 +347,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - A time series of a million rows, from `Time` to BJD_TDB, `AltAz` and airmass, takes 0.82 s on one
   core instead of 1.09, with the same digits: building a `Time` of many numbers is three times as
   fast, `light_travel_time` a quarter faster and `AltAz` a fifth (roadmap 4.2.17.1).
+- A time series of a million rows, from `Time` to BJD_TDB, `AltAz` and airmass, takes 0.65 s on one
+  core instead of 1.09, with the same digits: building a `Time` of many numbers is three times as
+  fast, `light_travel_time` a quarter faster and `AltAz` about twice as fast (roadmap 4.2.17.1 and
+  4.2.17.2).
+- A `SkyCoord` of a million directions goes into `AltAz` at one time in 0.12 s on one core, where it
+  took 0.28 s, and in 0.05 s on 4, with the same digits (roadmap 4.2.17.2).
 
 ### Changed
 
