@@ -262,12 +262,22 @@ def _longest(
     return (best, distance)
 
 
-def deflate(data: Array[u8, 1], level: int, window: int, writer: InOut[_Writer]):
+def deflate(
+    data: Array[u8, 1],
+    level: int,
+    window: int,
+    writer: InOut[_Writer],
+    filtered: bool = False,
+):
     """Compresses `data` as one raw DEFLATE stream (RFC 1951) at `level`, 0 to 9 with zlib's
     meanings: 0 stores, 1 to 3 take the first good match, 4 to 9 look one byte ahead for a
     better one (lazy matching), each level searching longer hash chains, as zlib's
     `configuration_table`. Matches reach at most 2 ** `window` - 262 bytes back, zlib's
-    `MAX_DIST`, so a decoder with a window of 2 ** `window` bytes reads the stream."""
+    `MAX_DIST`, so a decoder with a window of 2 ** `window` bytes reads the stream.
+
+    `filtered` is zlib's `Z_FILTERED`, for data that is mostly small random numbers, as the
+    filtered rows of a PNG image are: levels 4 to 9 then leave out matches shorter than 6
+    bytes, which cost such data more than its literals do."""
     n = len(data)
     if level == 0:
         _write_stored(writer, data, 0, n, True)
@@ -316,6 +326,8 @@ def deflate(data: Array[u8, 1], level: int, window: int, writer: InOut[_Writer])
                 length = found[0]
                 distance = found[1]
                 if level > 3 and length == 3 and distance > 4096:
+                    length = 2
+                if level > 3 and filtered and length <= 5:
                     length = 2
         if level <= 3:
             if length >= 3:

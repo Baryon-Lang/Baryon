@@ -311,6 +311,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "png_read",
     "png_rows",
     "png_samples",
+    "png_write",
     "raster",
     "spatial",
     "spatial_kdtree",

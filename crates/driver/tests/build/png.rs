@@ -1,10 +1,10 @@
-//! The image library's PNG decoder (roadmap 4.6.3.1), built and run. A program cannot import
-//! the decoder's files, so each test puts copies of them in its own package, beside the program.
+//! The image library's PNG decoder and encoder (roadmap 4.6.3.1 and 4.6.3.2), built and run. A
+//! program cannot import their files, so each test puts copies of them in its own package, beside the program.
 //!
 //! The PNG files and what a second decoder reads from them are in `tests/fixtures/png`; its
 //! `README.md` says how they were made.
 
-use super::{Scratch, baryon_build, package, program_command, stderr};
+use super::{baryon_build, package, program_command, stderr};
 use std::fs;
 use std::io;
 
@@ -18,6 +18,27 @@ const DECODER: [(&str, &str); 3] = [
     (
         "png_samples.byn",
         include_str!("../../library/png_samples.byn"),
+    ),
+];
+
+/// The program that writes every image again and reads it back.
+const ENCODE: &str = include_str!("../fixtures/png/encode.byn");
+
+/// The library's files that encode a PNG file beyond the decoder's, by name: the encoder, and the
+/// internal files of `zlib` it uses.
+const ENCODER: [(&str, &str); 4] = [
+    ("png_write.byn", include_str!("../../library/png_write.byn")),
+    (
+        "zlib_codes.byn",
+        include_str!("../../library/zlib_codes.byn"),
+    ),
+    (
+        "zlib_deflate.byn",
+        include_str!("../../library/zlib_deflate.byn"),
+    ),
+    (
+        "zlib_inflate.byn",
+        include_str!("../../library/zlib_inflate.byn"),
     ),
 ];
 
@@ -55,22 +76,26 @@ fine-damaged-text: 4 5 3 4190469787
 fine-trailing-bytes: 4 5 3 4190469787
 ";
 
-/// Writes the package `name` of the program and the decoder, with the lists it reads beside it.
+/// Builds the package `name` of the `files`, runs it with both lists beside it, and expects it
+/// to print `expected`.
 ///
 /// # Errors
 ///
-/// Fails when a file cannot be written.
-fn decoder_package(name: &str) -> io::Result<Scratch> {
-    let mut files = vec![("main.byn", DECODE)];
-    files.extend(DECODER);
-    let directory = package(name, &files)?;
+/// Fails when the package cannot be written or the program cannot be run.
+fn check(name: &str, files: &[(&str, &str)], expected: &str) -> io::Result<()> {
+    let directory = package(name, files)?;
     for (file, text) in [
         ("images.txt", include_str!("../fixtures/png/images.txt")),
         ("damaged.txt", include_str!("../fixtures/png/damaged.txt")),
     ] {
         fs::write(directory.join(file), text)?;
     }
-    Ok(directory)
+    let (output, program) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = program_command(&program).current_dir(&directory).output()?;
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), expected);
+    Ok(())
 }
 
 /// Every picture is the second decoder's, over every colour type, depth, filter and interlacing,
@@ -78,11 +103,17 @@ fn decoder_package(name: &str) -> io::Result<Scratch> {
 /// checks that no sum passes an integer's range.
 #[test]
 fn pictures_match_a_second_decoder_and_damage_is_named() -> io::Result<()> {
-    let directory = decoder_package("png-decode")?;
-    let (output, program) = baryon_build(&directory)?;
-    assert!(output.status.success(), "{}", stderr(&output));
-    let ran = program_command(&program).current_dir(&directory).output()?;
-    assert_eq!(stderr(&ran), "");
-    assert_eq!(String::from_utf8_lossy(&ran.stdout), EXPECTED);
-    Ok(())
+    let mut files = vec![("main.byn", DECODE)];
+    files.extend(DECODER);
+    check("png-decode", &files, EXPECTED)
+}
+
+/// Every image written again, at three compression levels, holds what it held: size, palette,
+/// transparent colours, other chunks and samples.
+#[test]
+fn written_images_read_back_the_same() -> io::Result<()> {
+    let mut files = vec![("main.byn", ENCODE)];
+    files.extend(DECODER);
+    files.extend(ENCODER);
+    check("png-encode", &files, "465 files hold the same image\n")
 }

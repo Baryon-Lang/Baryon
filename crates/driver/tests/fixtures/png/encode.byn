@@ -1,0 +1,82 @@
+"""Reads every PNG file of `images.txt`, writes what it holds as a new file, at each of three
+compression levels, and reads that back. The header, palette, transparent colours, other chunks
+and samples must all be the same.
+"""
+
+from png_read import Chunk, PngImage, read_png
+from png_samples import samples8, samples16
+from png_write import packed8, packed16, write_png
+
+
+def digit(code: u8) -> int:
+    """The value of a hexadecimal digit given as its byte."""
+    return int(code) - 48 if code < 58 else int(code) - 87
+
+
+def from_hex(text: str) -> Array[u8, 1]:
+    """The bytes `text` spells, two digits each."""
+    codes = text.encode()
+    data: Array[u8, 1] = Array.zeros(len(codes) // 2, u8)
+    for i in range(len(data)):
+        data[i] = u8(16 * digit(codes[2 * i]) + digit(codes[2 * i + 1]))
+    return data
+
+
+def same(a: Array[u8, 1], b: Array[u8, 1]) -> bool:
+    """Whether `a` and `b` hold the same bytes."""
+    if len(a) != len(b):
+        return False
+    for i in range(len(a)):
+        if a[i] != b[i]:
+            return False
+    return True
+
+
+def repacked(image: PngImage) -> PngImage:
+    """`image` with its samples taken out as an array and packed again."""
+    rows: Array[u8, 1] = Array.zeros(0, u8)
+    if image.depth == 16:
+        rows = packed16(samples16(image))
+    else:
+        rows = packed8(samples8(image), image.depth)
+    extras = [Chunk(extra.data.copy(), extra.kind) for extra in image.extras]
+    return PngImage(
+        rows,
+        image.palette.copy(),
+        image.transparency.copy(),
+        extras,
+        image.width,
+        image.height,
+        image.depth,
+        image.layout,
+    )
+
+
+def alike(a: PngImage, b: PngImage) -> bool:
+    """Whether two files hold the same image."""
+    if a.width != b.width or a.height != b.height or a.depth != b.depth or a.layout != b.layout:
+        return False
+    if len(a.extras) != len(b.extras):
+        return False
+    for i in range(len(a.extras)):
+        if a.extras[i].kind != b.extras[i].kind or not same(a.extras[i].data, b.extras[i].data):
+            return False
+    if not same(a.palette, b.palette) or not same(a.transparency, b.transparency):
+        return False
+    return same(a.rows, b.rows)
+
+
+def main() -> Raises[None, OSError]:
+    """Checks the list."""
+    count = 0
+    with open("images.txt") as file:
+        for line in file:
+            words = line.split()
+            image = repacked(read_png(from_hex(words[1])))
+            for level in [0, 1, 6]:
+                again = read_png(write_png(image, level))
+                if alike(image, again):
+                    count += 1
+                else:
+                    print(f"{words[0]} changed at level {level}")
+    print(f"{count} files hold the same image")
