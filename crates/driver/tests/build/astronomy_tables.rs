@@ -354,7 +354,7 @@ quote: bad.ecsv: a quote opened in row 1 is never closed
 delimiter: bad.ecsv: only a space or a comma may separate the fields of ECSV
 no file: No such file or directory absent.ecsv
 ending: stars.txt: the file's name does not say its format; end it in .ecsv, .fits or .vot, or give `format=`
-format: bad.ecsv: `Table` has no format 'ascii.cds' yet; it has 'ascii.ecsv', 'fits' and 'votable'
+format: bad.ecsv: `Table` has no format 'ascii.cds' yet; it has 'ascii.ecsv', 'fits', 'votable', 'ascii.ipac', 'ascii.fixed_width', 'ascii.fixed_width_two_line' and 'ascii.fixed_width_no_header'
 True File bad.ecsv already exists. If you mean to replace it then use the argument "overwrite=True".
 new.ecsv: two columns would be named 'd'
 new.txt: the file's name does not say its format; end it in .ecsv, .fits or .vot, or give `format=`
@@ -436,7 +436,7 @@ comments = [first, second]
     faint: Quantity[f32, u.mJy]
 
 
-table: DataFrame[Row] = Table.read("empty.ecsv", columns={"B_V": "B-V"})]
+table: DataFrame[Row] = Table.read("empty.ecsv", format="ascii.ecsv", columns={"B_V": "B-V"})]
 catalog.txt: the file's name does not say its format; end it in .ecsv, .fits or .vot, or give `format=`
 No such file or directory none.ecsv
 "#;

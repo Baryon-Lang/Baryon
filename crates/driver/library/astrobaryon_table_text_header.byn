@@ -1,0 +1,271 @@
+"""Where the columns of a table of text stand, from the lines above its rows (roadmap 4.2.6.15). A
+program cannot import this file.
+
+Four forms, each as AstroPy 8.0.3 reads it:
+
+- IPAC: up to four lines between bars give the names, the types, the units and the text that stands
+  for a missing value; lines that start with a backslash above them hold notes. The bars of the
+  first line say where the columns stand.
+- `fixed_width`: one line of names, whose bars say where the columns stand.
+- `fixed_width_two_line`: a line of names, then one of dashes under each column.
+- `fixed_width_no_header`: no names; the first row's bars say where the columns stand, and AstroPy
+  calls them `col1`, `col2` and so on.
+
+Places count characters, not bytes, as AstroPy counts them.
+"""
+
+from astrobaryon_table_columns import TableColumns
+from astrobaryon_units_votable import is_unit, votable_unit_read
+from yaml_nodes import MAPPING, SEQUENCE, YamlNode, collection, scalar
+
+IPAC: Final = 0
+"""An IPAC table."""
+BARS: Final = 1
+"""AstroPy's `fixed_width`."""
+DASHES: Final = 2
+"""AstroPy's `fixed_width_two_line`."""
+NO_HEADER: Final = 3
+"""AstroPy's `fixed_width_no_header`."""
+
+HASH: Final = 35
+"""`#`, which starts a comment in a fixed-width file."""
+SLASH: Final = 92
+"""A backslash, which starts a note in an IPAC table."""
+BAR: Final = 124
+"""`|`, which stands between the columns of a header."""
+
+_MARKS: Final = "`~!#$%^&*-_+=\\|\":'"  # what may underline the names, as in AstroPy
+
+
+class TextTable(Struct):
+    """A table of text whose header is read, and how far its rows are."""
+
+    form: int
+    """Which of the formats it is, `IPAC` to `NO_HEADER`."""
+    columns: TableColumns
+    """What the header says about the columns; a type is empty where it gives none."""
+    starts: list[int]
+    """The character of each line where each column starts."""
+    ends: list[int]
+    """The character after each column's last."""
+    nulls: list[Array[u8, 1]]
+    """The text that stands for a missing value in each column; empty for none but an empty
+    cell."""
+    data: Array[u8, 1]
+    """The file's bytes."""
+    at: int
+    """The byte where the next line starts."""
+    row: int
+    """How many rows have been read."""
+
+
+def text_form(format: str) -> int:
+    """Which form `format`, what the program wrote as `format=`, names, by AstroPy's names for them;
+    -1 for any other."""
+    if format == "ascii.ipac" or format == "ipac":
+        return IPAC
+    if format == "ascii.fixed_width":
+        return BARS
+    if format == "ascii.fixed_width_two_line":
+        return DASHES
+    return NO_HEADER if format == "ascii.fixed_width_no_header" else -1
+
+
+def _line(file: TextTable, start: int) -> Raises[tuple[str, int], ValueError]:
+    """The line that starts at the byte `start`, without the spaces at its end, and where the next
+    one starts."""
+    end = start
+    while end < len(file.data) and int(file.data[end]) != 10 and int(file.data[end]) != 13:
+        end += 1
+    return (file.data[start:end].decode().rstrip(), end + 1)
+
+
+def _add_column(file: InOut[TextTable], name: str, start: int, end: int) -> None:
+    """Adds the column `name`, which stands from the character `start` to before `end`, with no
+    type or unit yet."""
+    file.columns.names.append(name.copy())
+    file.columns.types.append("")
+    file.columns.units.append("")
+    file.columns.marked.append(False)
+    file.columns.whole.append("")
+    file.columns.times.append("")
+    file.columns.descriptions.append("")
+    file.nulls.append(Array.zeros(0, u8))
+    file.starts.append(start)
+    file.ends.append(end)
+
+
+def _is_word(text: str) -> bool:
+    """Whether `text` is letters, digits and underscores, and not empty."""
+    for one in text:
+        letter = ("a" <= one.lower() <= "z") or ("0" <= one <= "9") or one == "_"
+        if not letter and len(one.encode()) == 1:
+            return False
+    return text != ""
+
+
+def _unquoted(text: str) -> tuple[str, bool]:
+    """The value `text` of a note without its quotes, and whether it is a number."""
+    try:
+        float(text)
+        return (text.copy(), True)
+    except ValueError:
+        pass
+    for quote in ["'", "\""]:
+        if len(text) > 1 and text.startswith(quote) and text.endswith(quote):
+            return (text[1:-1].copy(), False)
+    return (text.copy(), False)
+
+
+def _add_note(notes: InOut[YamlNode], comments: InOut[list[YamlNode]], line: str) -> None:
+    """Adds what `line`, which starts with a backslash, says to `notes`, by name, or to `comments`.
+    A text whose name was given before goes on that one, as the format has it."""
+    cut = line.find("=")
+    name = line[1:cut].rstrip() if cut > 0 else ""
+    if not _is_word(name) or line[cut + 1 :].strip() == "":
+        text = line[1:].strip()
+        if line.startswith("\\ ") and text != "":
+            comments.append(scalar(text))
+        return
+    value, number = _unquoted(line[cut + 1 :].strip())
+    at = notes.find(name)
+    if at < 0:
+        notes.items.append(scalar(name))
+        notes.items.append(scalar(value))
+        return
+    _, before = _unquoted(notes.items[at].text)
+    joined = value.copy() if number or before else notes.items[at].text + value
+    notes.items[at] = scalar(joined)
+
+
+def _ipac_type(path: str, name: str, written: str) -> Raises[str, ValueError]:
+    """The type, in ECSV's names, that an IPAC header writes as `written`, which may be cut short as
+    far as one letter, `d` for `double`. Empty for none."""
+    if written == "":
+        return ""
+    kinds = [
+        ("integer", "int64"), ("long", "int64"), ("double", "float64"), ("float", "float64"),
+        ("real", "float64"), ("char", "string"), ("date", "string"),
+    ]
+    for kind, meant in kinds:
+        if kind.startswith(written.lower()):
+            return meant.copy()
+    raise ValueError(f"{path}: the column '{name}' has the type '{written}', which IPAC has not")
+
+
+def _ipac_header(path: str, file: InOut[TextTable]) -> Raises[None, ValueError]:
+    """Reads the notes and the header of an IPAC table."""
+    notes = YamlNode("", "", [], MAPPING, False)
+    comments: list[YamlNode] = []
+    lines: list[list[str]] = []
+    while file.at < len(file.data):
+        line, after = _line(file, file.at)
+        if line.startswith("\\"):
+            _add_note(notes, comments, line)
+        elif line.startswith("|"):
+            if len(line) < 2 or not line.endswith("|"):
+                raise ValueError(f"{path}: a line of the header does not end in a bar: {line}")
+            lines.append([part.copy() for part in line[1:-1].split("|")])
+        elif line != "":
+            break
+        file.at = after
+    if len(lines) == 0:
+        raise ValueError(f"{path}: this is not an IPAC table: it has no names between bars")
+    if len(lines) > 4:
+        raise ValueError(f"{path}: the header has {len(lines)} lines between bars, and IPAC has 4")
+    if len(comments) > 0:
+        notes.items.append(scalar("comments"))
+        notes.items.append(collection(SEQUENCE, "", comments))
+    file.columns.notes.append(notes)
+    start = 1
+    for part in lines[0]:
+        _add_column(file, part.strip(" -"), start, start + len(part))
+        start += len(part) + 1
+    for index in range(1, len(lines)):
+        if len(lines[index]) != len(lines[0]):
+            message = f"{path}: line {index + 1} of the header has {len(lines[index])} parts"
+            raise ValueError(message + f", and the table has {len(lines[0])} columns")
+    for at in range(len(lines[0])):
+        if len(lines) > 1:
+            name = file.columns.names[at].copy()
+            file.columns.types[at] = _ipac_type(path, name, lines[1][at].strip(" -"))
+        if len(lines) > 2:
+            # Archives write a unit there is none of as dashes too.
+            written = lines[2][at].strip()
+            unit = "" if written.strip("-") == "" else votable_unit_read(written)
+            file.columns.units[at] = unit.copy()
+            # The unit of a text can be the way it is written, which a text keeps by itself.
+            text = file.columns.types[at] == "string"
+            file.columns.marked[at] = unit != "" and (not text or is_unit(unit))
+        if len(lines) > 3:
+            file.nulls[at] = lines[3][at].strip().encode()
+
+
+def _next_line(file: InOut[TextTable]) -> Raises[str, ValueError]:
+    """The next line of a fixed-width file that is neither blank nor a comment; empty when none is
+    left. `file.at` stays where it is."""
+    while file.at < len(file.data):
+        line, after = _line(file, file.at)
+        if line != "" and not line.lstrip().startswith("#"):
+            return line
+        file.at = after
+    return ""
+
+
+def _pieces(line: str, mark: str) -> tuple[list[str], list[int]]:
+    """What stands between the characters `mark` of `line`, and where each piece starts. Nothing
+    between two of them is not a piece."""
+    pieces: list[str] = []
+    starts: list[int] = []
+    at = 0
+    for piece in line.split(mark):
+        if piece != "":
+            pieces.append(piece.copy())
+            starts.append(at)
+        at += len(piece) + 1
+    return (pieces, starts)
+
+
+def _fixed_header(path: str, file: InOut[TextTable]) -> Raises[None, ValueError]:
+    """Reads the header of a fixed-width file."""
+    line = _next_line(file)
+    if line == "":
+        message = f"{path}: the file is empty, and a table's first line says where its columns"
+        raise ValueError(message + " are")
+    if file.form == DASHES:
+        _, file.at = _line(file, file.at)
+        dashes = _next_line(file)
+        mark = dashes.strip()[:1].copy() if dashes != "" else " "
+        if _MARKS.find(mark) < 0 or dashes.replace(mark, "").strip() != "":
+            message = f"{path}: the line under the names must hold one character alone, as"
+            raise ValueError(message + " in `---- ---`, which says where the columns are")
+        pieces, starts = _pieces(dashes, " ")
+        for index in range(len(pieces)):
+            start = starts[index]
+            end = start + len(pieces[index])
+            # The line of names may be shorter than the dashes.
+            name = line[min(start, len(line)) : min(end, len(line))].strip()
+            _add_column(file, name, start, end)
+    else:
+        pieces, starts = _pieces(line, "|")
+        for index in range(len(pieces)):
+            name = pieces[index].strip() if file.form == BARS else f"col{index + 1}"
+            _add_column(file, name, starts[index], starts[index] + len(pieces[index]))
+    if file.form != NO_HEADER:
+        _, file.at = _line(file, file.at)
+
+
+def text_header(
+    path: str, data: Owned[Array[u8, 1]], form: int
+) -> Raises[TextTable, ValueError]:
+    """The table of the form `form` whose bytes are `data`, read up to its first row. Raises
+    `ValueError`, naming `path`, for a header that is not the form's."""
+    header = TableColumns([], [], [], [], [], [], [], [], [])
+    file = TextTable(form, header, [], [], [], data, 0, 0)
+    if form == IPAC:
+        _ipac_header(path, file)
+    else:
+        _fixed_header(path, file)
+    if len(file.starts) == 0:
+        raise ValueError(f"{path}: the table's first line has no column between its bars")
+    return file

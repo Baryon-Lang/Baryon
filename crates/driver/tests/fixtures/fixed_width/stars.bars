@@ -1,0 +1,4 @@
+|       name |           ra |    flux |  pm |                    n | small |  word |  good |  note | count |   x |
+|       Vega | 279.23473479 | 3.6e-09 | 1.5 |                    1 |     1 |     0 |  True |     a |       | 1.0 |
+| it's a "b" |        1e-20 |     1.0 | nan | -9223372036854775808 |  -128 | 65535 | False |       |     2 |     |
+|   Wolf 359 |         -0.0 |   1e+22 | inf |  9223372036854775807 |   127 |     1 |  True | naïve |     3 | 2.5 |
