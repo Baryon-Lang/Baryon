@@ -156,7 +156,7 @@ fn sizes_turns_crops_and_pastes_are_pillows() -> io::Result<()> {
         include_str!("../fixtures/images/sizes.byn"),
         &[("sizes.txt", include_str!("../fixtures/images/sizes.txt"))],
     )?;
-    assert_eq!(found, "473 as Pillow\n");
+    assert_eq!(found, "565 as Pillow\n");
     Ok(())
 }
 

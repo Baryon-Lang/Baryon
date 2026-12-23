@@ -15,7 +15,7 @@ formulas of Desaturate; Catmull and Rom, "A class of local interpolating splines
 Geometric Design, 1974) for curves; the sRGB profile of the International Color Consortium for the
 weights of luminance. What the manual leaves open was settled by measuring what GIMP 3.2.2 gives for
 a chart of colours, which `crates/driver/tests/fixtures/gimp` holds. `sources.md` there says for
-each function where it comes from. GIMP's source was not read.
+each function where it comes from.
 """
 
 from math import floor

@@ -9,7 +9,7 @@ part inside.
 Sources: GIMP 3.2's manual, <https://docs.gimp.org/3.2/en/>, for what each filter does. What it
 leaves open was settled by measuring what GIMP 3.2.2 gives for small pictures, which
 `crates/driver/tests/fixtures/gimp` holds. `sources.md` there says for each function where it comes
-from. GIMP's source was not read.
+from.
 """
 
 from math import asin, ceil, cos, floor, hypot, radians, sin, sqrt

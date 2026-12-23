@@ -12,7 +12,7 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `turns.txt` | 19 small JPEG and TIFF files with a note that says how the camera was held, a damaged one among them, and what Pillow makes of each |
 | `pages.txt` | A TIFF file of two pages that Pillow wrote |
 | `files.byn` | The program that opens these, saves every mode as TIFF and two as JPEG, and tries the size limit and each error |
-| `sizes.txt` | What Pillow makes of 473 resizes, crops, pastes and turns of small pictures of noise: a CRC-32 for 8 bits, the samples for 16-bit and float |
+| `sizes.txt` | What Pillow makes of 565 resizes, crops, pastes and turns of small pictures of noise: a CRC-32 for 8 bits, the samples for 16-bit and float |
 | `sizes.byn` | The program that does the same and compares |
 | `shapes.txt` | 617 lines, rectangles and ellipses, and the CRC-32 of a small picture on which Pillow drew each |
 | `colors.txt` | 158 colours written as text, and the samples Pillow gives each in 4 modes |
