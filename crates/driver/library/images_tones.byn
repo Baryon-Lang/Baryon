@@ -14,7 +14,8 @@ Sources: GIMP 3.2's manual, <https://docs.gimp.org/3.2/en/>, for what each adjus
 formulas of Desaturate; Catmull and Rom, "A class of local interpolating splines" (Computer Aided
 Geometric Design, 1974) for curves; the sRGB profile of the International Color Consortium for the
 weights of luminance. What the manual leaves open was settled by measuring what GIMP 3.2.2 gives for
-a chart of colours, which `crates/driver/tests/fixtures/gimp` holds. GIMP's source was not read.
+a chart of colours, which `crates/driver/tests/fixtures/gimp` holds. `sources.md` there says for
+each function where it comes from. GIMP's source was not read.
 """
 
 from math import floor, pi, tan
