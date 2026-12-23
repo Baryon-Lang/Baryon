@@ -202,13 +202,18 @@ impl<'db> Body<'db> {
     /// The ranks at which `argument` fits `parameter`, as `display_ranks` gives them, or 2 for a
     /// quantity in another unit of the parameter's kind, which fits after one in exactly its unit
     /// and is converted as a plain call converts it (decision 0078 point 4, roadmap 1.9.452 for
-    /// methods and 4.2.18.2 for library functions).
+    /// methods and 4.2.18.2 for library functions), and so for each quantity of a tuple written out
+    /// in the call.
     pub(super) fn converting_ranks(
         &self,
         parameter: Type<'db>,
         argument: &Given<'db>,
     ) -> Option<Vec<u8>> {
-        let converts = || self.converts_to(parameter, argument.ty).then(|| vec![2]);
+        let converts = || {
+            let fits = self.converts_to(parameter, argument.ty)
+                || self.tuple_converts(parameter, argument);
+            fits.then(|| vec![2; argument.leaves()])
+        };
         self.display_ranks(parameter, argument).or_else(converts)
     }
 
@@ -223,6 +228,22 @@ impl<'db> Body<'db> {
         match (self.quantity_parts(parameter), self.quantity_parts(found)) {
             (Some((value, target)), Some((found_value, unit))) => {
                 value == found_value && unit != target && unit.conversion_factor(&target).is_ok()
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether `argument` is a tuple written out in the call that a place of the tuple type
+    /// `parameter` takes by converting some of its quantities ([`Self::converts_to`]). A tuple
+    /// held in a variable keeps its units, since its items have no place of their own in the call.
+    fn tuple_converts(&self, parameter: Type<'db>, argument: &Given<'db>) -> bool {
+        match (parameter.kind(self.db), argument.ty.kind(self.db)) {
+            (TypeKind::Tuple(places), TypeKind::Tuple(items)) if argument.tuple => {
+                places.len() == items.len()
+                    && places
+                        .iter()
+                        .zip(items)
+                        .all(|(place, item)| place == item || self.converts_to(*place, *item))
             }
             _ => false,
         }
