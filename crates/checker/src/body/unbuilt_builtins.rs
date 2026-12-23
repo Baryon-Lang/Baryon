@@ -49,7 +49,6 @@ impl<'db> Body<'db> {
             ("list" | "min" | "max", _) if is_file(self, ty) => {
                 "read its lines into a list first: `lines = f.readlines()`"
             }
-            ("list", TypeKind::List(_)) => "copy it: `xs.copy()`",
             ("list", _) => "loop over it and append each item",
             ("tuple", _) => {
                 "a tuple's length is part of its type, so write its items, `(a, b)`, or keep a list"

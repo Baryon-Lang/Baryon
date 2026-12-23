@@ -404,21 +404,21 @@ def show[T: Number](values: list[T]):
     );
 }
 
-/// `sorted` of a list of tuples checks, as Python takes it, but is not lowered yet (roadmap
-/// 1.13.13).
+/// `sorted` of a list of tuples of copy types sorts the elements' positions by a list of each
+/// item, the last item first, then copies the elements in that order once (roadmap 1.7.65).
 #[test]
-fn sorted_not_lowered_yet_is_an_error() {
+fn sorted_tuples_are_ordered_by_each_item() {
     let program = r"
 def show(pairs: list[tuple[i64, i64]]):
     print(sorted(pairs))
 ";
-    assert_eq!(
-        lower(program, "show"),
-        r"error: lowering does not handle `sorted` of a list of these elements yet
- --> main.byn:3:11
-  |
-3 |     print(sorted(pairs))
-  |           ^^^^^^^^^^^^^ not lowered yet
-  = note: the compiler lowers more of the language as roadmap item 1.9.3 continues"
-    );
+    let body = lower(program, "show");
+    for part in [
+        "_13 = call sort_start(_6)",
+        "_14 = call order_integers(_8, _13, _4)",
+        "_15 = call order_integers(_7, _14, _4)",
+        "_20 = call list.append(inout _3, owned copy _1[_19])",
+    ] {
+        assert!(body.contains(part), "{part} in {body}");
+    }
 }

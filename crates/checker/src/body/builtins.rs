@@ -32,21 +32,17 @@ impl<'db> Body<'db> {
             .copied()
             .chain(arguments.keywords.iter().map(|&(_, value)| value))
             .collect();
-        let key = self.key_keyword(name, arguments);
         self.generator_start(name, arguments);
-        let types: Vec<Type<'db>> = all
-            .iter()
-            .map(|&argument| match key {
-                Some(key) if key == argument => self.sort_key(key),
-                _ => self.expression(argument, None),
-            })
-            .collect();
+        let mut types = self.builtin_arguments(name, arguments, &all);
         self.lend_to_builtin(name, &all);
         if let Some(ty) = self.struct_absolute(node, name, (&all, &types)) {
             return ty;
         }
         if self.needs_present(name, arguments, &types) {
             return self.lowerer.unknown();
+        }
+        if let Some(list) = self.list_made(name, arguments, &mut types) {
+            return list;
         }
         if let Some(unbuilt) = self.array_builtin_unbuilt(name, &all, &types) {
             return unbuilt;
