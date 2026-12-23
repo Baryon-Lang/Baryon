@@ -1,0 +1,51 @@
+"""Astronomy tables in files, after AstroPy's `astropy.table` (roadmap 4.2.6, decision 0100).
+
+A table in Baryon is a `DataFrame`: its struct names the columns and gives their units, so a wrong
+unit or a misspelled column is found when compiling. `Table` reads a file into one and writes one:
+
+```python
+from astrobaryon import units as u
+from astrobaryon.table import Table
+
+
+class Star(Struct):
+    name: str
+    parallax: Quantity[u.mas]
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    stars: DataFrame[Star] = Table.read("stars.ecsv")
+    near = stars[stars.parallax > 10.0 * u.mas]
+    Table.write(near, "near.ecsv", overwrite=True)
+```
+
+- `Table.read(path, format=, columns=)` gives the frame its context names. The file's unit is
+  converted to the field's.
+- `Table.write(frame, path, format=, overwrite=, columns=)` writes a frame, units included.
+- `Table.info(path)` says what is in a file whose columns are not known. `print(info)` lists them,
+  `info.meta` holds the file's notes, and `info.struct("Star")` writes the struct above.
+
+`format=` is `"ascii.ecsv"` or `"fits"`, or left out for a path that ends in `.ecsv` or `.fits`.
+`columns=` ties a field to a column whose name is not a Baryon name, `columns={"b_v": "B-V"}`; the
+column's name may be any text, one the program's user typed included.
+
+The compiler knows `read` and `write`, since what they give depends on the struct, so this class
+holds no code for them. See the reference, `docs/reference/astrobaryon-table.md`.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon_table_info import TableInfo as TableInfo
+from astrobaryon_table_info import table_info
+
+
+class Table(Struct):
+    """The name `Table.read`, `Table.write` and `Table.info` are called on. A table itself is a
+    `DataFrame`."""
+
+    def info(path: str, format: str = "") -> Raises[TableInfo, OSError | ValueError]:
+        """What is in the file `path`: its columns with their types, units and descriptions, how many
+        rows and empty cells it has, and its notes. `format` is as for `Table.read`. Raises `OSError`
+        when the file cannot be read, and `ValueError`, naming it, when it is not a table."""
+        return table_info(path, format)

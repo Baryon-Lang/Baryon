@@ -1,7 +1,7 @@
 # `lzma`
 
-[What builds today](status.md#compression) says which parts of this page the compiler builds
-into programs yet. The other formats, and the byte arrays every one of them takes, are in
+[What works and what is coming](status.md#compression) says which parts of this page the compiler
+builds into programs yet. The other formats, and the byte arrays every one of them takes, are in
 [Compression](compression.md).
 
 xz files compress tighter than bzip2 and decompress faster; source archives, Linux packages and

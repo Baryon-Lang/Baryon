@@ -5,14 +5,28 @@
 //! Read: `\\`, `\'`, `\"`, `\n`, `\t`, `\r`, `\a`, `\b`, `\f`, `\v`, octal `\ooo`, `\xhh`,
 //! `\uXXXX`, `\UXXXXXXXX`, and a backslash before a line end, which joins the lines. As in
 //! Python, a backslash before any other character stays as written: `"\d"` is `\d`. A raw
-//! string, `r"..."`, keeps every backslash. Not read yet: `\N{name}`, which needs the Unicode
-//! name table, bytes `b"..."`, and literals written in several parts, `"a" "b"`. Each gives
-//! `None`, which lowering reports as not lowered.
+//! string, `r"..."`, keeps every backslash. A literal in several parts, `"a" "b"`, is their texts
+//! joined. Not read yet: `\N{name}`, which needs the Unicode name table, and bytes `b"..."`.
+//! Each gives `None`, which lowering reports as not lowered.
 
-/// The text of the string literal `written`, as the source spells it: an optional `r` or `u`
-/// prefix, one or three quotes, the body, the same quotes. `None` for what this slice does not
-/// read (see the module documentation).
+/// The text of the string literal `written`, as the source spells it: one part or more, each
+/// an optional `r` or `u` prefix, one or three quotes, the body, the same quotes. `None` for
+/// what is not read yet (see the module documentation).
 pub(crate) fn string(written: &str) -> Option<String> {
+    let (mut text, mut rest) = part(written)?;
+    loop {
+        rest = between_parts(rest);
+        if rest.is_empty() {
+            return Some(text);
+        }
+        let (more, after) = part(rest)?;
+        text.push_str(&more);
+        rest = after;
+    }
+}
+
+/// The text of the first part of the literal `written`, and what follows that part.
+fn part(written: &str) -> Option<(String, &str)> {
     let (raw, rest) = match written.chars().next()? {
         'r' | 'R' => (true, &written[1..]),
         'u' | 'U' => (false, &written[1..]),
@@ -23,29 +37,45 @@ pub(crate) fn string(written: &str) -> Option<String> {
         .next()
         .filter(|&quote| quote == '"' || quote == '\'')?;
     let triple: String = [quote; 3].iter().collect();
-    let delimiter = if rest.len() >= 6 && rest.starts_with(&triple) {
+    let delimiter = if rest.starts_with(&triple) {
         triple.as_str()
     } else {
         &rest[..1]
     };
-    let body = rest.strip_prefix(delimiter)?.strip_suffix(delimiter)?;
-    decode(body, raw, Some(delimiter), false)
+    decode(&rest[delimiter.len()..], raw, Some(delimiter), false)
+}
+
+/// `rest` without what may stand between two parts of a literal: spaces, line ends, a
+/// backslash before one, and comments.
+fn between_parts(mut rest: &str) -> &str {
+    loop {
+        rest = rest.trim_start_matches(|next: char| next.is_whitespace() || next == '\\');
+        if !rest.starts_with('#') {
+            return rest;
+        }
+        rest = rest.find('\n').map_or("", |end| &rest[end..]);
+    }
 }
 
 /// The text of a piece of literal text in an f-string: its escapes read unless the f-string is
 /// `raw`, and `{{` and `}}` read as one brace. `None` for `\N{name}`.
 pub(crate) fn formatted(written: &str, raw: bool) -> Option<String> {
-    decode(written, raw, None, true)
+    decode(written, raw, None, true).map(|(text, _)| text)
 }
 
-/// Reads `body`. A `delimiter` that appears unescaped inside means the literal has several
-/// parts, `"a" "b"`, and gives `None`. With `braces`, `{{` and `}}` are one brace each.
-fn decode(body: &str, raw: bool, delimiter: Option<&str>, braces: bool) -> Option<String> {
+/// Reads `body` up to an unescaped `delimiter`, or to its end when there is none, and gives the
+/// text with what follows the delimiter. With `braces`, `{{` and `}}` are one brace each.
+fn decode<'a>(
+    body: &'a str,
+    raw: bool,
+    delimiter: Option<&str>,
+    braces: bool,
+) -> Option<(String, &'a str)> {
     let mut text = String::with_capacity(body.len());
     let mut rest = body;
     while let Some(next) = rest.chars().next() {
-        if delimiter.is_some_and(|delimiter| rest.starts_with(delimiter)) {
-            return None;
+        if let Some(after) = delimiter.and_then(|delimiter| rest.strip_prefix(delimiter)) {
+            return Some((text, after));
         }
         if braces && (rest.starts_with("{{") || rest.starts_with("}}")) {
             text.push(next);
@@ -108,5 +138,6 @@ fn decode(body: &str, raw: bool, delimiter: Option<&str>, braces: bool) -> Optio
             }
         }
     }
-    Some(text)
+    // A literal ends at its delimiter; an f-string's text has none.
+    delimiter.is_none().then_some((text, rest))
 }

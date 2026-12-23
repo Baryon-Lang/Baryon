@@ -2,7 +2,8 @@
 
 The methods of [arrays](arrays.md): sums, extremes, means and variances, whole or along an
 axis, sorting positions, distinct elements, and the matrix product.
-[What builds today](status.md#arrays) says which parts the compiler builds into programs yet.
+[What works and what is coming](status.md#arrays) says which parts the compiler builds into programs
+yet.
 ## Methods
 
 Version 0 defines these. The standard library (roadmap 1.14) adds the rest of NumPy's familiar

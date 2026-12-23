@@ -16,9 +16,9 @@ The rest of AstroPy's `astropy.stats` (roadmap 4.2.9.3), with AstroPy's names:
 
 Angles are plain radians. Results computed by plain arithmetic are AstroPy 8.0.3's to the bit; the
 circular statistics, which call `sin`, `cos` and `atan2`, are too when AstroPy runs on Baryon's
-[correctly rounded functions](array-functions.md#correct-rounding), checked within 1e-14 on macOS
-(roadmap 3.31.3); those that call a special function of SciPy can differ in their last bits (see
-[What differs from AstroPy](#what-differs-from-astropy)).
+[correctly rounded functions](array-functions.md#correct-rounding); those that call a special
+function of SciPy can differ in their last bits (see [What differs from
+AstroPy](#what-differs-from-astropy)).
 
 ```python
 from astrobaryon.stats import (

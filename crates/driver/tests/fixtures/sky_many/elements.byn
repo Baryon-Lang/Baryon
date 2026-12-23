@@ -1,7 +1,7 @@
-"""Checks `at` and `each` of `SkyCoord` arrays: 60 positions with distances, motions and times,
-made in ICRS, FK5 and Galactic, and seen in `AltAz` at one time and at a time each, must come out
-one by one with the values their array holds, and go back to ICRS with the bits the array goes
-back with. Prints `done`, or how many values differ."""
+"""Checks `at`, `each`, `len`, indices and choices of `SkyCoord` arrays: 60 positions with
+distances, motions and times, made in ICRS, FK5 and Galactic, and seen in `AltAz` at one time and
+at a time each, must come out one by one with the values their array holds, and go back to ICRS
+with the bits the array goes back with. Prints `done`, or how many values differ."""
 
 from astrobaryon import units as u
 from astrobaryon.coordinates import AltAz, EarthLocation, SkyCoord
@@ -40,6 +40,53 @@ def wrong_in(many: SkyCoord[Array[f64, 1]], dates: Array[f64, 1]) -> int:
     return wrong
 
 
+def wrong_choice(
+    chosen: SkyCoord[Array[f64, 1]], many: SkyCoord[Array[f64, 1]], places: list[int],
+) -> int:
+    """How many of the positions `chosen` differ from those of `many` at `places`, held and gone
+    back to ICRS, or in their distance, motion and time."""
+    if len(chosen) != len(places) or chosen.frame_name != many.frame_name:
+        return 1
+    back = chosen.icrs
+    listed = many.each()
+    wrong = 0
+    k = 0
+    for one in chosen:
+        other = listed[places[k]]
+        home = other.icrs
+        a = one.position
+        b = other.position
+        if a.lon != b.lon or a.lat != b.lat or a.unit_code != b.unit_code:
+            wrong += 1
+        if back.ra.degree[k] != home.ra.degree or back[k].dec.degree != home.dec.degree:
+            wrong += 1
+        if not same(one.distance.value, other.distance.value):
+            wrong += 1
+        if not same(chosen.pm_lat[k], many.pm_lat[places[k]]):
+            wrong += 1
+        if not same(chosen.radial_velocity_km_s[k], many.radial_velocity_km_s[places[k]]):
+            wrong += 1
+        seen = one.obstime
+        then = other.obstime
+        if seen is None or then is None:
+            wrong += 1
+        elif seen.jd1 != then.jd1 or seen.jd2 != then.jd2:
+            wrong += 1
+        k += 1
+    return wrong
+
+
+def wrong_choices(many: SkyCoord[Array[f64, 1]], lat: Array[f64, 1]) -> int:
+    """`wrong_choice` of a mask, a range, a backwards range, positions and no positions."""
+    n = len(many)
+    wrong = wrong_choice(many[lat > 10.0], many, [i for i in range(n) if lat[i] > 10.0])
+    wrong += wrong_choice(many[2:9], many, [i for i in range(2, 9)])
+    wrong += wrong_choice(many[::-11], many, [i for i in range(n - 1, -1, -11)])
+    wrong += wrong_choice(many[Array([7, 7, 0])], many, [7, 7, 0])
+    wrong += wrong_choice(many[lat > 100.0], many, [])
+    return wrong
+
+
 def main() -> Raises[None, ValueError | IERSRangeError]:
     """Checks each array."""
     table = IERS_A.open()
@@ -75,6 +122,8 @@ def main() -> Raises[None, ValueError | IERSRangeError]:
             wrong += 1
     wrong += wrong_in(stars, dates) + wrong_in(old, dates) + wrong_in(plane, dates)
     wrong += wrong_in(once, Array.zeros(n) + dates[3]) + wrong_in(each, dates)
+    wrong += wrong_choices(stars, lat) + wrong_choices(old, lat) + wrong_choices(plane, lat)
+    wrong += wrong_choices(once, lat) + wrong_choices(each, lat)
     if wrong == 0:
         print("done")
     else:

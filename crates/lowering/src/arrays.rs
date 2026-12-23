@@ -25,6 +25,9 @@ impl<'db> Builder<'db> {
     /// tuple with a constant names the item. A subscript with a slice or a `None` names a view
     /// (the `slices` module).
     pub(crate) fn subscript(&mut self, node: NodeId) -> Option<Place> {
+        if self.is_class_element(node) {
+            return self.class_element(node);
+        }
         let (value, index) = (
             self.tree.child(node, Role::Value)?,
             self.tree.child(node, Role::Index)?,
@@ -42,7 +45,7 @@ impl<'db> Builder<'db> {
         };
         if indices
             .iter()
-            .any(|&index| matches!(self.tree.kind(index), SyntaxKind::Slice | SyntaxKind::None))
+            .any(|&index| self.tree.kind(index) == SyntaxKind::None || self.takes_range(index))
         {
             // `v.unchecked[0:2]` views `v`: viewed as written, `.unchecked` was read as a
             // field (roadmap 1.9.1015).
@@ -293,9 +296,10 @@ impl<'db> Builder<'db> {
         }
         let ty = self.ty(node);
         let child = |role| self.tree.child(node, role);
-        // An operator on a struct is a call of its method (decision 0081): a leaf.
+        // An operator on a struct, or a comparison of one, is a call of its method (decision
+        // 0081): a leaf.
         let kind = match self.tree.kind(node) {
-            _ if self.is_operator_call(node) => SyntaxKind::Call,
+            _ if self.is_operator_call(node) || self.is_struct_comparison(node) => SyntaxKind::Call,
             kind => kind,
         };
         match kind {

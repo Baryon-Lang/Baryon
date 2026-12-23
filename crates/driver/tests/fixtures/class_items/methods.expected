@@ -1,0 +1,12 @@
+1.0 3.0 z 3
+[5.0, 3.0, 4.5]
+pick 0
+loud 10.0
+loud 7.0
+pick 1
+[15.0, 7.0, 4.5] 2
+y True True True False
+<y>
+missing KeyError(message='nope')
+['x', 'y', 'z'] 1 X
+[15.0, 7.0, 30.0] ['x', 'y', 'z', 'w=long enough text to be on the heap'] w=long enough text to be on the heap

@@ -301,3 +301,35 @@ def optional_list():
     xs[0] = NEW2
     xs[1] = None
     print(len(xs))
+
+
+# site: reverse_list
+# A list turned round in place, whose elements each move once, of a local and of a parameter.
+def reverse_list_of(xs: InOut[list[ITEM]]) -> None:
+    xs.reverse()
+
+
+def reverse_list():
+    xs = [NEW1, NEW2, NEW3]
+    xs.reverse()
+    show(xs[0])
+    reverse_list_of(xs)
+    show(xs[0])
+    [NEW1, NEW2].reverse()
+
+
+# site: count_in_list
+# The elements of a list compared with a temporary and with one of its own.
+def count_in_list():
+    xs = [NEW1, NEW2, NEW1]
+    print(xs.count(make(1)), xs.count(xs[1]), [NEW3].count(make(3)))
+
+
+# site: sort_list
+# A list sorted in place, both ways.
+def sort_list():
+    xs = [NEW3, NEW1, NEW2]
+    xs.sort()
+    show(xs[0])
+    xs.sort(reverse=True)
+    show(xs[0])

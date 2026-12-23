@@ -120,28 +120,17 @@ def program():
     header = f'''\
 """Checks `q.to(unit, equivalencies=e)` and `q.to_value(...)` (roadmap 4.2.3.4, decision
 0094) against AstroPy {astropy.__version__}: {checks} values, single and in arrays, through every
-public equivalency of `astrobaryon.units`, to the bit where the maths library is glibc's, and
+public equivalency of `astrobaryon.units`, to the bit, and
 AstroPy's message for {refusals} pairs of units no pair joins. Written by `record_public.py`; do
 not edit it by hand. Prints `done`, or each conversion that differs."""
 
 from astrobaryon import units as u
-from math import fabs, isnan
-
-SAME_LIBM: Final = 1
-"""1 where the system's maths library is glibc's, as where the values were recorded; the test
-sets it to 0 on other systems."""
-
-SLACK: Final = 1e-14
-"""How far a value may sit from AstroPy's under another maths library: this share of its size,
-the bound the chief designer approved for the platform's last-bit differences (2026-12-13)."""
+from math import isnan
 
 
 def same(got: f64, want: f64, what: str) -> int:
-    """0 when `got` is `want` to the bit, NaN matching NaN, or within `SLACK` under another
-    maths library; else prints both and gives 1."""
+    """0 when `got` is `want` to the bit, NaN matching NaN; else prints both and gives 1."""
     if got == want or (isnan(got) and isnan(want)):
-        return 0
-    if SAME_LIBM == 0 and fabs(got - want) <= SLACK * fabs(want):
         return 0
     print(what, got, want)
     return 1

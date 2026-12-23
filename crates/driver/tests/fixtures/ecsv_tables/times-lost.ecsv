@@ -1,0 +1,61 @@
+# %ECSV 1.0
+# ---
+# datatype:
+# - {name: missing, datatype: string}
+# - {name: placed, datatype: string}
+# - {name: plotted, datatype: float64}
+# - {name: rotated, datatype: string}
+# - {name: rotated._delta_ut1_utc, datatype: float64}
+# - {name: day, datatype: float64}
+# meta: !!omap
+# - __serialized_columns__:
+#     missing:
+#       __class__: astropy.time.core.Time
+#       format: iso
+#       in_subfmt: '*'
+#       out_subfmt: '*'
+#       precision: 3
+#       scale: tdb
+#       value: !astropy.table.SerializedColumn
+#         __class__: astropy.utils.masked.core.MaskedNDArray
+#         data: !astropy.table.SerializedColumn {name: missing}
+#     placed:
+#       __class__: astropy.time.core.Time
+#       format: iso
+#       in_subfmt: '*'
+#       location: !astropy.coordinates.earth.EarthLocation
+#         ellipsoid: WGS84
+#         x: !astropy.units.Quantity
+#           unit: &id001 !astropy.units.Unit {unit: m}
+#           value: -5466432.445373469
+#         y: !astropy.units.Quantity
+#           unit: *id001
+#           value: -2491196.7894518813
+#         z: !astropy.units.Quantity
+#           unit: *id001
+#           value: 2148300.946230301
+#       out_subfmt: '*'
+#       precision: 3
+#       scale: tdb
+#       value: !astropy.table.SerializedColumn {name: placed}
+#     plotted:
+#       __class__: astropy.time.core.Time
+#       format: plot_date
+#       in_subfmt: '*'
+#       out_subfmt: '*'
+#       precision: 3
+#       scale: utc
+#       value: !astropy.table.SerializedColumn {name: plotted}
+#     rotated:
+#       __class__: astropy.time.core.Time
+#       _delta_ut1_utc: !astropy.table.SerializedColumn {name: rotated._delta_ut1_utc}
+#       format: iso
+#       in_subfmt: '*'
+#       out_subfmt: '*'
+#       precision: 3
+#       scale: ut1
+#       value: !astropy.table.SerializedColumn {name: rotated}
+# schema: astropy-2.0
+missing placed plotted rotated rotated._delta_ut1_utc day
+"2024-01-01 00:00:00.000" "2024-01-01 00:00:00.000" 19723.0 "2024-01-01 00:00:00.000" 0.1 60310.0
+"" "2025-01-02 00:00:00.000" 20090.0 "2025-01-02 00:00:00.000" 0.2 60677.0

@@ -1,7 +1,7 @@
 # Types
 
-[What builds today](status.md#types) says which parts of this chapter the compiler builds into
-programs yet.
+[What works and what is coming](status.md#types) says which parts of this chapter the compiler
+builds into programs yet.
 
 Every value has a type the compiler knows before the program runs. Function signatures say their
 types; inside a function body, the compiler works them out.
@@ -212,10 +212,10 @@ on a rule the reader has to remember.
 ## Strings
 
 `str` is immutable UTF-8 text. Version 0 supports string literals, f-strings, `+` to concatenate,
-`==` and `!=`, `in`, `len`, which counts characters as Python does, and `print`. `<`, `<=`, `>` and
-`>=` order strings as Python does, character by character by code point, with a string before any
-longer string it starts: `"Z" < "a"`, `"ab" < "abc"`. Comparing, `in` and `len` each read the
-string, so they take time in proportion to its length.
+`*` to repeat, as in `"-" * 40`, `==` and `!=`, `in`, `len`, which counts characters as Python does,
+and `print`. `<`, `<=`, `>` and `>=` order strings as Python does, character by character by code
+point, with a string before any longer string it starts: `"Z" < "a"`, `"ab" < "abc"`. Comparing,
+`in` and `len` each read the string, so they take time in proportion to its length.
 
 ```python
 def is_noble(element: str) -> bool:
@@ -332,10 +332,21 @@ def report(step: i64, name: str, energy: f64) -> str:
 - **Checked when compiling:** each specification is checked against its value's type, so
   `{name:+}` on a `str` is a compile error rather than a run-time one.
 - **Not built yet:** a specification on a value other than a number, `bool` or `str`, such as
-  `{xs:>10}`; the `z` flag; the `n` and `c` type letters; `!r`, `!a` and `{value=}`, which the
-  compiler reports where they are written; `\N{name}` escapes; and a specification built from
-  other values, such as `{x:{width}}`. `!s` is allowed, since it is what an interpolation does
-  anyway.
+  `{xs:>10}`; the `z` flag; the `n` and `c` type letters; `!a`; `\N{name}` escapes; and a
+  specification built from other values, such as `{x:{width}}`.
+
+Two forms help when a program is being debugged, both as in Python:
+
+- **`{name!r}`** writes a value as Python's `repr` does, which for text adds the quotes and shows a
+  line end as `\n`: `f"no column {name!r}"` is `no column 'flux'`.
+- **`{x=}`** writes the source of the value before it: `f"{count + 1=}"` is `count + 1=4`. Spaces
+  around the `=` are kept. The value is written as `!r` writes it, or by its specification when it
+  has one: `f"{x = :.2f}"` is `x = 2.50`.
+
+`!r`, and `{x=}` with no specification, take text, numbers, `bool`, `None`, and tuples, lists,
+dicts and optionals of those. Python's `repr` of an array or a struct from the library is not what
+`print` shows, so they are compile errors for any other type; `{x=!s}` writes such a value as
+`print` does.
 
 A `str` is a pointer and a length. A literal points at the program's own copy of its text and is
 never copied ([decision 0022](../decisions/0022-str-values.md)); an f-string, `+` and `s.copy()`

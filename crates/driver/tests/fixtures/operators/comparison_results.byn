@@ -1,0 +1,71 @@
+"""Comparison methods that give something other than a `bool` (roadmap 3.34.5): an array of
+`bool`s that chooses elements, a new struct, a text and a list, one of which raises."""
+
+
+class Grid(Struct):
+    """Numbers with a name, compared element by element."""
+
+    cells: list[f64]
+    name: str
+
+    def __lt__(self, other: f64) -> Array[bool, 1]:
+        """One `bool` for each cell."""
+        return Array([cell < other for cell in self.cells])
+
+    def __gt__(self, other: f64) -> Array[bool, 1]:
+        """One `bool` for each cell; `2.0 < grid` calls it too."""
+        return Array([cell > other for cell in self.cells])
+
+    def __eq__(self, other: Grid) -> Grid:
+        """A grid of ones and zeros, named after both."""
+        cells = [1.0 if a == b else 0.0 for a, b in zip(self.cells, other.cells)]
+        return Grid(cells, f"{self.name}=={other.name}")
+
+    def __ne__(self, other: Grid) -> str:
+        """A text, which takes the place of `not (a == b)`."""
+        return f"{self.name}!={other.name}"
+
+    def __getitem__(self, mask: Array[bool, 1]) -> list[f64]:
+        """The cells where `mask` is true."""
+        return [self.cells[row] for row in range(len(mask)) if mask[row]]
+
+    def __le__(self, other: Grid) -> Raises[list[str], ValueError]:
+        """A list of texts, or an error."""
+        if len(self.cells) != len(other.cells):
+            raise ValueError("lengths")
+        return [f"{a}<={b}" for a, b in zip(self.cells, other.cells)]
+
+
+def show(mask: Array[bool, 1]):
+    """Prints a mask given as an argument, and how many it chooses."""
+    print(mask, mask.sum())
+
+
+def main():
+    """Compares grids in every place a value can stand."""
+    a = Grid([1.0, 2.0, 3.0], "a")
+    b = Grid([1.0, 5.0, 3.0], "b")
+    print(a < 2.0, 2.0 < a, (a < 2.5) & (a > 1.5))
+    show(a > 1.0)
+    same = a == b
+    print(same.cells, same.name, (a == b).name)
+    print(a != b)
+    names = [(a == b).name for _ in range(2)]
+    names[0] = a != b
+    print(names)
+    mask = a < 1.5
+    mask = a > 1.5
+    print(mask)
+    if (a != b) == "a!=b":
+        print("text")
+    try:
+        print(a <= b)
+        print(a <= Grid([1.0], "c"))
+    except ValueError as error:
+        print(error.message)
+    pair = (a != b, a == b)
+    print(pair[0], pair[1].name)
+    print(~(a < 2.5), a[a > 1.0], Array([1.0, 2.0, 3.0])[a > 1.0], (a > 1.0).sum())
+    for hit in a > 1.0:
+        print(hit)
+    print([f"{x}" for x in (a < 2.0)], ((a < 2.0) | (a > 2.0)).any())

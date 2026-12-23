@@ -189,22 +189,22 @@ fn failures_raise_scipys_errors() {
 const BAD_INPUT: [(&str, &str); 4] = [
     (
         "brentq(line, 0.5, 2.0, xtol=0.0)",
-        "panic: assertion failed: xtol > 0.0, f\"xtol too small ({xtol:g} <= 0)\"\n  \
+        "panic: assertion failed: xtol too small (0 <= 0)\n  \
          --> <std>/optimize_zeros.byn:49:5\n",
     ),
     (
         "brenth(line, 0.5, 2.0, xtol=-1e-3)",
-        "panic: assertion failed: xtol > 0.0, f\"xtol too small ({xtol:g} <= 0)\"\n  \
+        "panic: assertion failed: xtol too small (-0.001 <= 0)\n  \
          --> <std>/optimize_zeros.byn:49:5\n",
     ),
     (
         "ridder(line, 0.5, 2.0, rtol=1e-16)",
-        "panic: assertion failed: rtol >= 8.881784197001252e-16, f\"rtol too small ({rtol:g} < \
-         8.88178e-16)\"\n  --> <std>/optimize_zeros.byn:50:5\n",
+        "panic: assertion failed: rtol too small (1e-16 < \
+         8.88178e-16)\n  --> <std>/optimize_zeros.byn:50:5\n",
     ),
     (
         "bisect(line, 0.5, 2.0, maxiter=-1)",
-        "panic: assertion failed: maxiter >= 0, \"maxiter must be >= 0\"\n  \
+        "panic: assertion failed: maxiter must be >= 0\n  \
          --> <std>/optimize_zeros.byn:51:5\n",
     ),
 ];
