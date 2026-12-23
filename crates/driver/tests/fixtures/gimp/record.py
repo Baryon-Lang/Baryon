@@ -1,0 +1,86 @@
+"""Writes the reference files of `crates/driver/tests/build/gimp_images.rs`: makes small pictures,
+has GIMP work on them, and keeps what it gives. Run it here as root, with NumPy installed:
+
+    sh prepare_gimp.sh /opt/gimp
+    python3 record.py /opt/gimp
+"""
+
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import zlib
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CHANNELS = {"cmyk": 4}
+FILES = ["rgb8", "rgb16", "rgba8", "rgba16", "grey8", "grey16", "indexed"]
+
+
+def png(name, samples):
+    """Writes 16-bit `samples`, height by width by 3 or 4, as a PNG file."""
+
+    def chunk(kind, data):
+        check = zlib.crc32(kind + data)
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", check)
+
+    height, width, channels = samples.shape
+    header = struct.pack(">IIBBBBB", width, height, 16, 2 if channels == 3 else 6, 0, 0, 0)
+    rows = b"".join(b"\0" + row.astype(">u2").tobytes() for row in samples)
+    with open(name, "wb") as out:
+        out.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header))
+        out.write(chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+def chart():
+    """A chart of 20 by 20 colours: greys, the corners and edges of the colour cube, dark colours
+    and colours at random."""
+    steps = [0, 32768, 65535]
+    colors = [(v, v, v) for v in np.linspace(0, 65535, 33).astype(int)]
+    colors += [(a, b, c) for a in steps for b in steps for c in steps]
+    source = np.random.default_rng(4826)
+    colors += list(source.integers(0, 4000, (60, 3)))
+    colors += list(source.integers(0, 65536, (400 - len(colors), 3)))
+    return np.array(colors, dtype=np.uint16).reshape(20, 20, 3)
+
+
+def scene():
+    """A picture 23 wide and 17 high with a slope in each channel, and alpha that fades across."""
+    y, x = np.mgrid[0:17, 0:23]
+    planes = [x * 65535 // 22, y * 65535 // 16, (x * y * 977) % 65536, (22 - x) * 65535 // 22]
+    return np.stack(planes, 2).astype(np.uint16)
+
+
+def main():
+    """Runs GIMP and keeps the results."""
+    root = os.path.join(sys.argv[1], "root")
+    work = os.path.join(root, "work")
+    png(os.path.join(HERE, "chart.png"), chart())
+    shutil.copy(os.path.join(HERE, "chart.png"), work)
+    png(os.path.join(work, "color.png"), scene()[:, :, :3])
+    png(os.path.join(work, "clear.png"), scene())
+    shutil.copy(os.path.join(HERE, "inside_gimp.py"), work)
+    run = "exec(open('/work/inside_gimp.py').read())"
+    environment = {
+        "HOME": "/root",
+        "LANG": "C.UTF-8",
+        "PATH": "/usr/bin:/usr/sbin",
+        "LD_LIBRARY_PATH": "/usr/lib/x86_64-linux-gnu",
+    }
+    command = ["chroot", root, "/usr/bin/gimp-console", "-i", "-d", "-f"]
+    command += ["--batch-interpreter=python-fu-eval", "-b", run, "--quit"]
+    subprocess.run(command, env=environment, check=True, timeout=300)
+    with open(os.path.join(work, "version")) as version:
+        assert version.read() == "3.2.2"
+    for name in ["light", "lab", "lch", "hsv", "hsl", "cmyk"]:
+        data = np.fromfile(os.path.join(work, name + ".raw"), "<f4")
+        np.save(os.path.join(HERE, name + ".npy"), data.reshape(20, 20, CHANNELS.get(name, 3)))
+    for name in FILES:
+        shutil.copy(os.path.join(work, name + ".png"), HERE)
+        data = np.fromfile(os.path.join(work, name + ".raw"), "<u2" if "16" in name else "u1")
+        np.save(os.path.join(HERE, name + ".npy"), data.reshape(17, 23, 4))
+
+
+main()

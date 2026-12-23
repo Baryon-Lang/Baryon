@@ -1,0 +1,126 @@
+"""Compares what Baryon's image library gives with what GIMP 3.2.2 gave, by the pass marks of
+docs/design/image-editing-roadmap.md. Prints one line for each case; one that misses its mark says
+by how much.
+"""
+
+from images import Image
+from images_colors import (
+    ciede2000,
+    d50,
+    d65_to_d50,
+    lab_to_lch,
+    lch_to_lab,
+    linear,
+    rgb_to_cmyk,
+    rgb_to_hsl,
+    rgb_to_hsv,
+    rgb_to_xyz,
+    xyz_to_lab,
+)
+
+POINTWISE: Final = 1e-5  # the mark of an operation on one pixel, on a scale of 1
+COLORS: Final = 0.01  # that of a conversion to another colour space, in CIEDE2000
+
+
+def judged(name: str, worst: f64, mark: f64) -> None:
+    """Prints whether `worst`, the largest difference of a case, is within its `mark`."""
+    if worst <= mark:
+        print(f"{name}: within {mark}")
+    else:
+        print(f"{name}: {worst}, past {mark}")
+
+
+def light(chart: Array[f64, 3], row: int, column: int) -> tuple[f64, f64, f64]:
+    """A pixel of the chart in linear light."""
+    return (
+        linear(chart[row, column, 0]),
+        linear(chart[row, column, 1]),
+        linear(chart[row, column, 2]),
+    )
+
+
+def lab_of(chart: Array[f64, 3], row: int, column: int) -> tuple[f64, f64, f64]:
+    """A pixel of the chart in Lab under D50, the white GIMP uses."""
+    red, green, blue = light(chart, row, column)
+    x, y, z = rgb_to_xyz(red, green, blue)
+    x, y, z = d65_to_d50(x, y, z)
+    return xyz_to_lab(x, y, z, d50())
+
+
+def turn(first: f64, second: f64) -> f64:
+    """The distance between two hues, each a part of a full turn."""
+    apart = abs(first - second) % 1.0
+    return min(apart, 1.0 - apart)
+
+
+def colors() -> Raises[None, OSError | ValueError]:
+    """The conversions of the chart."""
+    chart = Image.open("chart.png").to_array(u16).astype(f64) / 65535.0
+    lights: Array[f32, 3] = Array.load("light.npy")
+    labs: Array[f32, 3] = Array.load("lab.npy")
+    lchs: Array[f32, 3] = Array.load("lch.npy")
+    hsvs: Array[f32, 3] = Array.load("hsv.npy")
+    hsls: Array[f32, 3] = Array.load("hsl.npy")
+    inks: Array[f32, 3] = Array.load("cmyk.npy")
+    worst = Array.zeros(6, f64)
+    for row in range(chart.shape[0]):
+        for column in range(chart.shape[1]):
+            red, green, blue = light(chart, row, column)
+            for channel, value in enumerate([red, green, blue]):
+                worst[0] = max(worst[0], abs(value - f64(lights[row, column, channel])))
+
+            lab = lab_of(chart, row, column)
+            wanted = (
+                f64(labs[row, column, 0]), f64(labs[row, column, 1]), f64(labs[row, column, 2])
+            )
+            worst[1] = max(worst[1], ciede2000(lab, wanted))
+            wanted = lch_to_lab(
+                f64(lchs[row, column, 0]), f64(lchs[row, column, 1]), f64(lchs[row, column, 2])
+            )
+            lightness, chroma, hue = lab_to_lch(lab[0], lab[1], lab[2])
+            worst[2] = max(worst[2], ciede2000(lch_to_lab(lightness, chroma, hue), wanted))
+
+            r, g, b = chart[row, column, 0], chart[row, column, 1], chart[row, column, 2]
+            hue, saturation, value = rgb_to_hsv(r, g, b)
+            worst[3] = max(worst[3], turn(hue / 360.0, f64(hsvs[row, column, 0])))
+            worst[3] = max(worst[3], abs(saturation - f64(hsvs[row, column, 1])))
+            worst[3] = max(worst[3], abs(value - f64(hsvs[row, column, 2])))
+            hue, saturation, value = rgb_to_hsl(r, g, b)
+            worst[4] = max(worst[4], turn(hue / 360.0, f64(hsls[row, column, 0])))
+            worst[4] = max(worst[4], abs(saturation - f64(hsls[row, column, 1])))
+            worst[4] = max(worst[4], abs(value - f64(hsls[row, column, 2])))
+
+            # GIMP works out its inks from linear light. It gives black all four, and we one.
+            if max(red, max(green, blue)) == 0.0:
+                for channel in range(4):
+                    assert inks[row, column, channel] == f32(1), "GIMP's black has every ink"
+                continue
+            cyan, magenta, yellow, black = rgb_to_cmyk(red, green, blue)
+            for channel, value in enumerate([cyan, magenta, yellow, black]):
+                worst[5] = max(worst[5], abs(value - f64(inks[row, column, channel])))
+    judged("linear light", worst[0], POINTWISE)
+    judged("Lab", worst[1], COLORS)
+    judged("LCh", worst[2], COLORS)
+    judged("HSV", worst[3], POINTWISE)
+    judged("HSL", worst[4], POINTWISE)
+    judged("CMYK", worst[5], POINTWISE)
+
+
+def files() -> Raises[None, OSError | ValueError]:
+    """The PNG files GIMP wrote, against the samples it reads back from them."""
+    for name in ["rgb8", "rgba8", "grey8", "indexed"]:
+        wanted: Array[u8, 3] = Array.load(name + ".npy")
+        image = Image.open(name + ".png")
+        same = (image.convert("RGBA").to_array(u8) == wanted).all()
+        print(f"{name}.png: {image.mode}, {'equal' if same else 'different'}")
+    for name in ["rgb16", "rgba16", "grey16"]:
+        deep: Array[u16, 3] = Array.load(name + ".npy")
+        image = Image.open(name + ".png")
+        same = (image.convert("RGBA;16").to_array(u16) == deep).all()
+        print(f"{name}.png: {image.mode}, {'equal' if same else 'different'}")
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Runs every case."""
+    colors()
+    files()
