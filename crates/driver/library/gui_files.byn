@@ -1,0 +1,138 @@
+"""The `gui_files` library file: the dialogs that ask for a file to open or a name to save under
+(roadmap 4.6.10). A program names them through `gui`.
+
+Each is a loop of its own in the program's window, so a call gives its answer the way tkinter's
+`filedialog.askopenfilename()` does.
+"""
+
+import os
+from pathlib import Path
+from gui_controls import Ui
+from window import EventKind
+
+
+def open_file(
+    ui: InOut[Ui], title: str = "Open a file", folder: str = "", endings: list[str] = []
+) -> Raises[str | None, ValueError]:
+    """Asks the person for a file, starting in `folder`, by default the one the program runs in.
+    Gives its path, or `None` when they press Cancel or Escape, or close the window. `endings`, such
+    as `[".png", ".jpg"]`, leaves other files out, in capitals or not.
+    """
+    return _choose(ui, title, "Open", folder, "", endings)
+
+
+def save_file(
+    ui: InOut[Ui], title: str = "Save as", name: str = "", folder: str = ""
+) -> Raises[str | None, ValueError]:
+    """Asks the person where to save, with `name` filled in and starting in `folder`, by default the
+    one the program runs in. Gives the path, or `None` when they press Cancel or Escape, or close the
+    window. A name that exists has to be confirmed. Nothing is written."""
+    return _choose(ui, title, "Save", folder, name, [])
+
+
+def _choose(
+    ui: InOut[Ui], title: str, action: str, folder: str, name: str, endings: list[str]
+) -> Raises[str | None, ValueError]:
+    """The dialog both are: a folder's files, a name to edit, and buttons for `action` and Cancel."""
+    ui.skip_turn()
+    here = Path(folder if folder != "" else _start())
+    said = ""  # what went wrong last, or a question
+    asked = ""  # the path the person was asked about replacing
+    typed = name.copy()
+    rows, folders = _entries(here, endings)
+    chosen = -1
+    result: str | None = None
+    while ui.frame():
+        scale = ui.view.scale
+        leave = False
+        entered: Path | None = None
+        for event in ui.events:
+            leave = leave or event.kind == EventKind.KEY_PRESS and event.key == "escape"
+        ui.text(title)
+        if ui.button("Up"):
+            entered = here.parent
+        ui.beside()
+        ui.text(str(here))
+        room = float(ui.view.height) - 188.0 * scale
+        picked = ui.list_box(
+            "Files", rows, chosen, float(ui.view.width) - 16.0 * scale, max(room, 60.0 * scale)
+        )
+        if picked != chosen and picked >= 0:
+            chosen = picked
+            if picked < folders:
+                entered = here / _without_slash(rows[picked])
+            else:
+                typed = rows[picked].copy()
+        typed = ui.text_field("Name", typed)
+        ui.beside()
+        if ui.button(action) and typed != "":
+            path = here / typed
+            if path.is_dir():
+                entered = path.copy()
+                typed = ""
+            elif action == "Open" and not path.is_file():
+                said = f"There is no file {typed} here."
+            elif action == "Save" and path.exists() and asked != str(path):
+                asked = str(path)
+                said = f"{typed} exists. Press Save again to replace it."
+            else:
+                result = str(path)
+                leave = True
+        ui.beside()
+        leave = ui.button("Cancel") or leave
+        ui.text(said)
+        if leave:
+            break
+        if entered is not None:
+            here = entered.copy()
+            rows, folders = _entries(here, endings)
+            chosen = -1
+            said = ""
+            ui.again()
+    ui.skip_turn()
+    return result
+
+
+def _start() -> str:
+    """The folder the program runs in, or the file system's root when the system cannot say."""
+    try:
+        return os.getcwd()
+    except OSError:
+        return "/"
+
+
+def _entries(folder: Path, endings: list[str]) -> tuple[list[str], int]:
+    """What `folder` holds, its folders first, each with a slash, then the files with one of
+    `endings`, both in order of name; and how many are folders. Hidden ones are left out, and a
+    folder that cannot be read is empty."""
+    folders: list[str] = []
+    files: list[str] = []
+    try:
+        for name in os.listdir(folder):
+            if name.startswith("."):
+                continue
+            if (folder / name).is_dir():
+                folders.append(f"{name}/")
+            elif _ends(name, endings):
+                files.append(name.copy())
+    except OSError:
+        return [], 0
+    count = len(folders)
+    rows = sorted(folders)
+    for name in sorted(files):
+        rows.append(name.copy())
+    return rows, count
+
+
+def _ends(name: str, endings: list[str]) -> bool:
+    """Whether `name` ends in one of `endings`, or there are none."""
+    small = name.lower()
+    for ending in endings:
+        if small.endswith(ending.lower()):
+            return True
+    return len(endings) == 0
+
+
+def _without_slash(row: str) -> str:
+    """The folder's name in a row of the list."""
+    return row.removesuffix("/")
