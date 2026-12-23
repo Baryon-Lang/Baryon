@@ -1,0 +1,271 @@
+"""`SimplexLSQFitter` and `FittingWithOutlierRemoval` against the fits AstroPy 8.0.3 recorded in
+`fits.txt` (see `record.py`). Each fit is made again from the same start and data. The fitted
+parameters, and a simplex fit's least sum of squares, must equal AstroPy's to within the bound of
+its fitter in `tolerance.txt`, relative to the larger of the value and 1: its first line is for
+`LevMarLSQFitter` and the simplex, 0, every bit; its second for `TRFLSQFitter`; its third for
+`LinearLSQFitter`. The counts and the mask of clipped points must be the same. Prints `done`, or
+each difference."""
+
+from astrobaryon.modeling.fitting import (
+    FittingWithOutlierRemoval, LevMarLSQFitter, LinearLSQFitter, NonFiniteValueError,
+    NonlinearFitter, SimplexLSQFitter, TRFLSQFitter,
+)
+from astrobaryon.modeling.models import (
+    Disk2D, Fittable1DModel, Fittable2DModel, Gaussian1D, Gaussian2D, Hermite1D, Linear1DModel,
+    Parameter, Polynomial1D, Polynomial2D, Sine1D, Trapezoid1D,
+)
+from astrobaryon.stats import SigmaClip
+from linalg import LinAlgError
+
+
+class Fit(Struct):
+    """One recorded fit."""
+
+    number: int  # its place in the file, from 0
+    head: list[str]  # the fitter, the model, the form, the shape and the settings
+    start: Array[f64, 1]  # the parameters at the start
+    fixed: list[str]  # which are fixed, "0" or "1" each
+    x: Array[f64, 1]  # the first input
+    y: Array[f64, 1]  # the second input, or the data of a one-input model
+    z: Array[f64, 1]  # the data of a two-input model, or empty
+    weights: Array[f64, 1] | None  # the weights
+    want: Array[f64, 1]  # AstroPy's fitted parameters
+    last: list[str]  # AstroPy's counts, and the mask
+    bound: f64  # how far a parameter may stray
+
+
+def _floats(text: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats a line of the file holds, none for `None`."""
+    if text == "None":
+        return Array.zeros(0)
+    fields = text.split(" ")
+    out: Array[f64, 1] = Array.zeros(len(fields))
+    for k in range(len(fields)):
+        out[k] = float(fields[k])
+    return out
+
+
+def _grid(fit: Fit, line: Array[f64, 1]) -> Raises[Array[f64, 2], ValueError]:
+    """`line` as the grid the fit names."""
+    rows = int(fit.head[3])
+    columns = int(fit.head[4])
+    out: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            out[i, j] = line[i * columns + j]
+    return out
+
+
+def _weights_grid(fit: Fit) -> Raises[Array[f64, 2] | None, ValueError]:
+    """The weights as a grid, or None."""
+    match fit.weights:
+        case None:
+            return None
+        case weights:
+            return _grid(fit, weights)
+
+
+def _near(fit: Fit, got: f64, want: f64) -> bool:
+    """Whether `got` is `want` within the fit's bound."""
+    return abs(got - want) <= fit.bound * max(abs(want), 1.0)
+
+
+def _values(parameters: list[Parameter]) -> Array[f64, 1]:
+    """The values of a model's parameters."""
+    out: Array[f64, 1] = Array.zeros(len(parameters))
+    for k in range(len(parameters)):
+        out[k] = parameters[k].value
+    return out
+
+
+def _parameters(fit: Fit, got: Array[f64, 1]) -> int:
+    """How many of the fitted parameters miss AstroPy's, printing each."""
+    wrong = 0
+    for k in range(len(fit.want)):
+        if not _near(fit, got[k], fit.want[k]):
+            print(f"fit {fit.number} {fit.head[0]} parameter {k}: {got[k]}, want {fit.want[k]}")
+            wrong += 1
+    return wrong
+
+
+def _clipped(fit: Fit, count: int, mask: list[bool]) -> int:
+    """How many of the clipping count and the mask miss AstroPy's."""
+    wrong = 0
+    if f"{count}" != fit.last[0]:
+        print(f"fit {fit.number}: clipped {count} times, want {fit.last[0]}")
+        wrong += 1
+    for k in range(len(mask)):
+        if mask[k] != (fit.last[k + 1] == "1"):
+            print(f"fit {fit.number}: point {k} clipped is {mask[k]}")
+            wrong += 1
+    return wrong
+
+
+def _listed(mask: Array[bool, 1]) -> list[bool]:
+    """The mask of a line."""
+    out: list[bool] = []
+    for k in range(len(mask)):
+        out.append(mask[k])
+    return out
+
+
+def _listed_image(mask: Array[bool, 2]) -> list[bool]:
+    """The mask of an image, row after row."""
+    out: list[bool] = []
+    for i in range(mask.shape[0]):
+        for j in range(mask.shape[1]):
+            out.append(mask[i, j])
+    return out
+
+
+def _info(fit: Fit, fitter: SimplexLSQFitter) -> Raises[int, ValueError]:
+    """How many facts of a simplex fit miss AstroPy's."""
+    info = fitter.fit_info
+    if info is None:
+        print(f"fit {fit.number}: no fit_info")
+        return 1
+    counts = f"{info.numiter} {info.num_function_calls} {info.exit_mode}"
+    want = " ".join(fit.last[1:])
+    if counts != want or not _near(fit, info.final_func_val, float(fit.last[0])):
+        print(f"fit {fit.number}: {info.final_func_val} {counts}, want {fit.last[0]} {want}")
+        return 1
+    return 0
+
+
+def _fitter(name: str) -> NonlinearFitter:
+    """The fitter `name`."""
+    if name == "LevMar":
+        return LevMarLSQFitter()
+    if name == "TRF":
+        return TRFLSQFitter()
+    return SimplexLSQFitter()
+
+
+def _line[M: Fittable1DModel](
+    fit: Fit, model: M
+) -> Raises[int, NonFiniteValueError | ValueError]:
+    """How much of a fit of a one-input model misses AstroPy's."""
+    if fit.head[0] == "simplex":
+        fitter = SimplexLSQFitter()
+        fitted = fitter(model, fit.x, fit.y, fit.weights, maxiter=int(fit.head[5]))
+        return _parameters(fit, _values(fitted.fit_parameters())) + _info(fit, fitter)
+    clip = SigmaClip(sigma=float(fit.head[5]))
+    robust = FittingWithOutlierRemoval(_fitter(fit.head[0]), clip, niter=int(fit.head[6]))
+    fitted, mask = robust(model, fit.x, fit.y, weights=fit.weights)
+    info = robust.fit_info
+    count = -1 if info is None else info.niter
+    return _parameters(fit, _values(fitted.fit_parameters())) + _clipped(fit, count, _listed(mask))
+
+
+def _plane[M: Fittable2DModel](
+    fit: Fit, model: M
+) -> Raises[int, NonFiniteValueError | ValueError]:
+    """How much of a fit of a two-input model misses AstroPy's."""
+    if fit.head[0] == "simplex":
+        fitter = SimplexLSQFitter()
+        most = int(fit.head[5])
+        if fit.head[2] == "grid":
+            fitted = fitter(
+                model, _grid(fit, fit.x), _grid(fit, fit.y), _grid(fit, fit.z),
+                _weights_grid(fit), maxiter=most,
+            )
+        else:
+            fitted = fitter(model, fit.x, fit.y, fit.z, fit.weights, maxiter=most)
+        return _parameters(fit, _values(fitted.fit_parameters())) + _info(fit, fitter)
+    clip = SigmaClip(sigma=float(fit.head[5]))
+    robust = FittingWithOutlierRemoval(_fitter(fit.head[0]), clip, niter=int(fit.head[6]))
+    if fit.head[2] == "grid":
+        fitted, image = robust(
+            model, _grid(fit, fit.x), _grid(fit, fit.y), _grid(fit, fit.z), _weights_grid(fit),
+        )
+        mask = _listed_image(image)
+    else:
+        fitted, line = robust(model, fit.x, fit.y, fit.z, fit.weights)
+        mask = _listed(line)
+    info = robust.fit_info
+    count = -1 if info is None else info.niter
+    return _parameters(fit, _values(fitted.fit_parameters())) + _clipped(fit, count, mask)
+
+
+def _linear[M: Linear1DModel](fit: Fit, model: M) -> Raises[int, ValueError | LinAlgError]:
+    """How much of a linear fit of a one-input model misses AstroPy's."""
+    clip = SigmaClip(sigma=float(fit.head[5]))
+    robust = FittingWithOutlierRemoval(LinearLSQFitter(), clip, int(fit.head[6]))
+    fitted, mask = robust(model, fit.x, fit.y, fit.weights)
+    info = robust.fit_info
+    count = -1 if info is None else info.niter
+    return _parameters(fit, _values(fitted.fit_parameters())) + _clipped(fit, count, _listed(mask))
+
+
+def _linear_plane(fit: Fit) -> Raises[int, ValueError | LinAlgError]:
+    """How much of a linear fit of a two-input model misses AstroPy's."""
+    clip = SigmaClip(sigma=float(fit.head[5]))
+    robust = FittingWithOutlierRemoval(LinearLSQFitter(), clip, int(fit.head[6]))
+    if fit.head[2] == "grid":
+        fitted, image = robust(
+            Polynomial2D(1), _grid(fit, fit.x), _grid(fit, fit.y), _grid(fit, fit.z),
+            _weights_grid(fit),
+        )
+        mask = _listed_image(image)
+    else:
+        fitted, line = robust(Polynomial2D(1), fit.x, fit.y, fit.z, fit.weights)
+        mask = _listed(line)
+    info = robust.fit_info
+    count = -1 if info is None else info.niter
+    return _parameters(fit, fitted.parameters) + _clipped(fit, count, mask)
+
+
+def _checked(fit: Fit) -> Raises[int, NonFiniteValueError | ValueError | LinAlgError]:
+    """How much of one fit misses AstroPy's."""
+    p = fit.start.copy()
+    held = fit.fixed[1] == "1"
+    kind = fit.head[1].copy()
+    if kind == "Gaussian1D":
+        peak = Gaussian1D(p[0], p[1], p[2])
+        peak.mean.fixed = held
+        return _line(fit, peak)
+    if kind == "Trapezoid1D":
+        flat = Trapezoid1D(p[0], p[1], p[2], p[3])
+        flat.x_0.fixed = held
+        return _line(fit, flat)
+    if kind == "Sine1D":
+        wave = Sine1D(p[0], p[1], p[2])
+        wave.frequency.fixed = held
+        return _line(fit, wave)
+    if kind == "Gaussian2D":
+        star = Gaussian2D(p[0], p[1], p[2], p[3], p[4], p[5])
+        star.x_mean.fixed = held
+        return _plane(fit, star)
+    if kind == "Disk2D":
+        disk = Disk2D(p[0], p[1], p[2], p[3])
+        disk.x_0.fixed = held
+        return _plane(fit, disk)
+    if kind == "Polynomial1D":
+        return _linear(fit, Polynomial1D(2))
+    if kind == "Hermite1D":
+        return _linear(fit, Hermite1D(3))
+    return _linear_plane(fit)
+
+
+def main() -> Raises[None, OSError | ValueError | NonFiniteValueError | LinAlgError]:
+    """Checks every fit in `fits.txt`."""
+    with open("tolerance.txt") as file:
+        bounds = file.read().strip().split("\n")
+    with open("fits.txt") as file:
+        lines = file.read().strip().split("\n")
+    wrong = 0
+    for number in range(len(lines) // 9):
+        at = 9 * number
+        head = lines[at].split(" ")
+        weights: Array[f64, 1] | None = None
+        if lines[at + 6] != "None":
+            weights = _floats(lines[at + 6])
+        row = 1 if head[0] == "TRF" else (2 if head[0] == "Linear" else 0)
+        fit = Fit(
+            number, head, _floats(lines[at + 1]), lines[at + 2].split(" "),
+            _floats(lines[at + 3]), _floats(lines[at + 4]), _floats(lines[at + 5]), weights,
+            _floats(lines[at + 7]), lines[at + 8].split(" "), float(bounds[row]),
+        )
+        wrong += _checked(fit)
+    if wrong == 0:
+        print("done")

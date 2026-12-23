@@ -2,11 +2,13 @@
 //!
 //! The angle is reduced to `k * pi / 128 + y` (the `reduction` module). The sine and cosine of
 //! `k * pi / 128` come from a table and those of the small `y` from short polynomials, and the
-//! angle sum formulas put them together.
+//! angle sum formulas put them together: first in few operations (the `rest` module), and for the
+//! few angles that leaves undecided in pairs of floats throughout, as LLVM libc does.
 
 use super::arithmetic::{Arithmetic, Portable, power_of_two};
 use super::pair::Pair;
 use super::reduction::{LARGE, Reduced, reduce, reduce_large, reduce_wide};
+use super::rest::Rest;
 use super::settled;
 use super::sine_tables::{SINES, WIDE_SINES};
 use super::wide::{Wide, biased_exponent};
@@ -24,7 +26,18 @@ pub(super) fn sin(arithmetic: impl Arithmetic, x: f64) -> f64 {
     if exponent >= LARGE {
         return large_sine(x);
     }
-    reduced_sine(arithmetic, x, reduce(arithmetic, x))
+    let Reduced { steps, remainder } = reduce(arithmetic, x);
+    let rest = Rest::new(arithmetic, remainder);
+    let sine = rest.sine_past(arithmetic, SINES[steps], SINES[(steps + 64) & 255]);
+    settled(sine, rest.error).unwrap_or_else(|| close_sine(x))
+}
+
+/// The sine of `x`, from `2**-4` to `2**16` in size, for the few angles the first step leaves
+/// undecided.
+#[cold]
+#[inline(never)]
+fn close_sine(x: f64) -> f64 {
+    reduced_sine(Portable, x, reduce(Portable, x))
 }
 
 /// The sine of `x`, at least `2**16` in size, infinite or NaN.
@@ -59,7 +72,19 @@ pub(super) fn cos(arithmetic: impl Arithmetic, x: f64) -> f64 {
     if exponent >= LARGE {
         return large_cosine(x);
     }
-    reduced_cosine(arithmetic, x, reduce(arithmetic, x))
+    let Reduced { steps, remainder } = reduce(arithmetic, x);
+    let rest = Rest::new(arithmetic, remainder);
+    let quarter = SINES[(steps + 64) & 255];
+    let cosine = rest.sine_past(arithmetic, quarter, SINES[steps].negated());
+    settled(cosine, rest.error).unwrap_or_else(|| close_cosine(x))
+}
+
+/// The cosine of `x`, from `2**-4` to `2**16` in size, for the few angles the first step leaves
+/// undecided.
+#[cold]
+#[inline(never)]
+fn close_cosine(x: f64) -> f64 {
+    reduced_cosine(Portable, x, reduce(Portable, x))
 }
 
 /// The cosine of `x`, at least `2**16` in size, infinite or NaN.
@@ -84,7 +109,8 @@ fn reduced_cosine(arithmetic: impl Arithmetic, x: f64, reduced: Reduced<Pair>) -
     settled(first.plus(second), error).unwrap_or_else(|| accurate_cosine(x))
 }
 
-/// The sine and the cosine of `x`, which share the range reduction and the polynomials.
+/// The sine and the cosine of `x`, which share the range reduction, the polynomials and the table's
+/// entries.
 #[inline(always)]
 pub(super) fn sine_and_cosine(arithmetic: impl Arithmetic, x: f64) -> (f64, f64) {
     let exponent = biased_exponent(x);
@@ -98,15 +124,13 @@ pub(super) fn sine_and_cosine(arithmetic: impl Arithmetic, x: f64) -> (f64, f64)
         return (large_sine(x), large_cosine(x));
     }
     let Reduced { steps, remainder } = reduce(arithmetic, x);
-    let (sine, cosine, error) = small_angle(arithmetic, remainder);
-    let at = |quarter: usize| SINES[(steps + quarter) & 255];
-    let first = cosine.times(arithmetic, at(0));
-    let total = first.plus(sine.times(arithmetic, at(64)));
-    let first_cosine = cosine.times(arithmetic, at(64));
-    let total_cosine = first_cosine.plus(sine.times(arithmetic, at(128)));
+    let rest = Rest::new(arithmetic, remainder);
+    let (sine, cosine) = (SINES[steps], SINES[(steps + 64) & 255]);
+    let total = rest.sine_past(arithmetic, sine, cosine);
+    let total_cosine = rest.sine_past(arithmetic, cosine, sine.negated());
     (
-        settled(total, error).unwrap_or_else(|| accurate_sine(x)),
-        settled(total_cosine, error).unwrap_or_else(|| accurate_cosine(x)),
+        settled(total, rest.error).unwrap_or_else(|| close_sine(x)),
+        settled(total_cosine, rest.error).unwrap_or_else(|| close_cosine(x)),
     )
 }
 
@@ -188,13 +212,13 @@ fn small_angle(arithmetic: impl Arithmetic, angle: Pair) -> (Pair, Pair, f64) {
     (sine, cosine, error)
 }
 
-/// The sine of `x`, for the few angles the fast step leaves undecided.
+/// The sine of `x`, for the few angles the steps before it leave undecided.
 #[cold]
 fn accurate_sine(x: f64) -> f64 {
     wide_sine_and_cosine(x).0.to_float()
 }
 
-/// The cosine of `x`, for the few angles the fast step leaves undecided.
+/// The cosine of `x`, for the few angles the steps before it leave undecided.
 #[cold]
 fn accurate_cosine(x: f64) -> f64 {
     wide_sine_and_cosine(x).1.to_float()

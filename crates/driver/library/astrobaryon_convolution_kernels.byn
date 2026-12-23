@@ -24,10 +24,10 @@ from astrobaryon_convolution_models import (
 
 
 class KernelArithmeticError(Exception):
-    """A kernel operation `AstroPy` does not support, as its `KernelArithmeticError`. Baryon
-    refuses those at compile time, a kernel times a kernel or a one-dimensional kernel plus a
-    two-dimensional one; the class is here so that a program written for `AstroPy` can name it
-    in an `except`."""
+    """A kernel operation `AstroPy` does not support, as its `KernelArithmeticError`.
+    `kernel_arithmetics` raises it. The operators `+`, `-` and `*` never do: Baryon refuses a
+    kernel times a kernel, or a one-dimensional kernel plus a two-dimensional one, when it
+    compiles the program."""
 
     message: str
 
@@ -176,6 +176,72 @@ class Kernel2D(Struct):
     def __rmul__(self, value: f64) -> Kernel2D:
         """`value * kernel`: the same as `kernel * value`."""
         return self * value
+
+
+def kernel_arithmetics(
+    kernel: Kernel1D, value: Kernel1D, operation: str,
+) -> Raises[Kernel1D, ValueError | KernelArithmeticError]:
+    """Two kernels added (`operation` is `"add"`) or subtracted (`"sub"`) with their centres on
+    each other, as `AstroPy`'s `kernel_arithmetics`: the same as `kernel + value` and
+    `kernel - value`.
+
+    ```
+    from astrobaryon.convolution import Kernel1D, kernel_arithmetics
+
+    wide = Kernel1D(array=Array([1.0, 2.0, 1.0]))
+    print(kernel_arithmetics(wide, Kernel1D(array=Array([4.0])), "sub").array)
+    print(kernel_arithmetics(wide, 0.5, "mul").array)
+    ```
+
+    Raises `KernelArithmeticError` with `AstroPy`'s message for `"mul"`, which would convolve
+    them, and for any other operation, and `ValueError` as `+` does for two kernels that do not
+    fit."""
+    if operation == "add":
+        return kernel + value
+    if operation == "sub":
+        return kernel - value
+    raise _not_supported(operation)
+
+
+def kernel_arithmetics(
+    kernel: Kernel1D, value: f64, operation: str,
+) -> Raises[Kernel1D, KernelArithmeticError]:
+    """A one-dimensional kernel times a number, with `operation` `"mul"`: the same as
+    `kernel * value`. Raises `KernelArithmeticError` for any other operation."""
+    if operation != "mul":
+        raise KernelArithmeticError("Kernel operation not supported.")
+    return kernel * value
+
+
+def kernel_arithmetics(
+    kernel: Kernel2D, value: Kernel2D, operation: str,
+) -> Raises[Kernel2D, ValueError | KernelArithmeticError]:
+    """Two two-dimensional kernels added or subtracted with their centres on each other."""
+    if operation == "add":
+        return kernel + value
+    if operation == "sub":
+        return kernel - value
+    raise _not_supported(operation)
+
+
+def kernel_arithmetics(
+    kernel: Kernel2D, value: f64, operation: str,
+) -> Raises[Kernel2D, KernelArithmeticError]:
+    """A two-dimensional kernel times a number, with `operation` `"mul"`: the same as
+    `kernel * value`. Raises `KernelArithmeticError` for any other operation."""
+    if operation != "mul":
+        raise KernelArithmeticError("Kernel operation not supported.")
+    return kernel * value
+
+
+def _not_supported(operation: str) -> KernelArithmeticError:
+    """`AstroPy`'s error for an `operation` two kernels do not have."""
+    if operation == "mul":
+        return KernelArithmeticError(
+            "Kernel operation not supported. Maybe you want to use convolve(kernel1, kernel2) "
+            + "instead."
+        )
+    return KernelArithmeticError("Kernel operation not supported.")
 
 
 def normalized(weights: Array[f64, 1], mode: str) -> Raises[Array[f64, 1], ValueError]:

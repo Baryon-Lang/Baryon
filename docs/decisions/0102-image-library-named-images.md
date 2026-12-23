@@ -85,3 +85,18 @@ the picture itself, is a method; GIMP's operations are functions. So:
 7. **A move is a `Transform` value and one function, `resample`**, in `images.transforms`. Places
    there count from the middle of the first pixel, where `image.rotate` counts from its corner, as
    Pillow does: half a pixel apart.
+
+## Amendment 3: opening and saving files
+
+Accepted on 2026-12-23:
+
+1. **`Image.open` turns a photograph upright** as its orientation note says. `upright=False` gives it
+   as stored, which is what Pillow gives.
+2. **A picture of more than 178,956,970 pixels is refused**, Pillow's number, in every format.
+   `max_pixels` says otherwise for one call, and there is no global setting.
+3. **`image.save("photo.jpg", quality=75)`** has Pillow's name and default. Alpha, 16 bits and
+   floats are an error for JPEG, because dropping them silently loses data.
+
+Two details follow from these. A page of a TIFF file is an argument, `page=1`, like the others,
+where Pillow keeps a place in an open file. TIFF is written with deflate, which every reader today
+knows and which loses nothing.

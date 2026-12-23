@@ -1,0 +1,188 @@
+"""Internal file of the image library (roadmap 4.6.13.2): encodes one strip of a TIFF file, the
+opposite of `tiff_codes`. A program cannot import this file.
+
+`differences` applies the predictor, which makes a picture's bytes small numbers that compress well,
+and `packed` compresses them with PackBits, LZW or deflate.
+"""
+
+from tiff_codes import DEFLATE, DIFFERENCES, FLOAT_DIFFERENCES, LZW, PACKBITS
+from zlib import adler32
+from zlib_codes import Writer
+from zlib_deflate import deflate
+
+
+def most_room(compression: int, size: int, row_size: int) -> int:
+    """The most bytes that `packed` can make of a strip of `size` bytes in rows of `row_size`."""
+    if compression == PACKBITS:
+        return size + size // 128 + 2 * (size // row_size) + 2
+    if compression == LZW:
+        return size + size // 2 + size // 1000 + 16  # 12 bits a byte, and a clear code now and then
+    if compression == DEFLATE:
+        return size + size // 1024 + 64
+    return size
+
+
+def packed(data: Array[u8, 1], compression: int, level: int, row_size: int) -> Array[u8, 1]:
+    """The strip `data`, in rows of `row_size` bytes, in `compression`, one that `tiff_codes` names.
+    `level`, 0 to 9, is `zlib`'s and counts for deflate only."""
+    if compression == PACKBITS:
+        return _packbits(data, row_size)
+    if compression == LZW:
+        return _lzw(data)
+    if compression == DEFLATE:
+        return _deflated(data, level)
+    return data.copy()
+
+
+def _deflated(data: Array[u8, 1], level: int) -> Array[u8, 1]:
+    """`data` as a zlib stream (RFC 1950) with a window of 32 KiB."""
+    writer = Writer(Array.zeros(most_room(DEFLATE, len(data), 1), u8), 0, 0, 0)
+    for byte in [0x78, 0x9C]:
+        writer.data[writer.length] = u8(byte)
+        writer.length += 1
+    deflate(data, level, 15, writer)
+    check = adler32(data)
+    out = Array.zeros(writer.length + 4, u8)
+    out[: writer.length] = writer.data[: writer.length]
+    for i in range(4):
+        out[writer.length + i] = u8((check >> (24 - 8 * i)) & 255)
+    return out
+
+
+def _packbits(data: Array[u8, 1], row_size: int) -> Array[u8, 1]:
+    """`data` in PackBits (TIFF 6.0, section 9), each row on its own, as the specification asks. A
+    run of three equal bytes or more is repeated, and other bytes are copied, up to 128 at once."""
+    out: Array[u8, 1] = Array.zeros(most_room(PACKBITS, len(data), row_size), u8)
+    length = 0
+    for start in range(0, len(data), row_size):
+        end = start + row_size
+        at = start
+        while at < end:
+            run = _run(data, at, end)
+            if run >= 3:
+                out[length] = u8(257 - run)
+                out[length + 1] = data[at]
+                length += 2
+                at += run
+                continue
+            last = at + 1
+            while last < end and last - at < 128 and _run(data, last, end) < 3:
+                last += 1
+            out[length] = u8(last - at - 1)
+            out[length + 1 : length + 1 + last - at] = data[at:last]
+            length += 1 + last - at
+            at = last
+    return out[:length].copy()
+
+
+def _run(data: Array[u8, 1], at: int, end: int) -> int:
+    """How many bytes from `at` on, and before `end`, are equal, up to 128."""
+    size = 1
+    while size < 128 and at + size < end and data[at + size] == data[at]:
+        size += 1
+    return size
+
+
+def _lzw(data: Array[u8, 1]) -> Array[u8, 1]:
+    """`data` in LZW (TIFF 6.0, section 13).
+
+    The table maps a string's code and one byte more to the code of the longer string. It is a hash
+    table of 8192 places, twice what it ever holds, and each key carries the number of the table it
+    belongs to, so that a clear code needs no clearing."""
+    writer = _Codes(Array.zeros(most_room(LZW, len(data), 1), u8), 0, 0, 0, 9)
+    keys = Array.zeros(8192, int)
+    codes: Array[i32, 1] = Array.zeros(8192, i32)
+    table = 1
+    next = 258
+    _put_code(writer, 256)
+    string = -1  # the code of the string so far
+    for i in range(len(data)):
+        byte = int(data[i])
+        if string < 0:
+            string = byte
+            continue
+        key = (table << 20) | (string << 8) | byte
+        place = ((string << 5) ^ (string >> 7) ^ (byte * 37)) & 8191
+        while keys[place] >> 20 == table and keys[place] != key:
+            place = (place + 1) & 8191
+        if keys[place] == key:
+            string = int(codes[place])
+            continue
+        _put_code(writer, string)
+        keys[place] = key
+        codes[place] = i32(next)
+        next += 1
+        string = byte
+        if next == 4094:
+            _put_code(writer, 256)
+            writer.width = 9
+            table += 1
+            next = 258
+        elif next == 1 << writer.width:
+            writer.width += 1
+    if string >= 0:
+        _put_code(writer, string)
+        # The reader adds a string here too, which can make the last code longer.
+        if next + 1 == 1 << writer.width and writer.width < 12:
+            writer.width += 1
+    _put_code(writer, 257)
+    if writer.count > 0:
+        writer.data[writer.length] = u8((writer.buffer << (8 - writer.count)) & 255)
+        writer.length += 1
+    return writer.data[: writer.length].copy()
+
+
+class _Codes(Struct):
+    """The bytes written so far, and the bits that wait for a whole byte."""
+
+    data: Array[u8, 1]
+    length: int
+    buffer: int
+    count: int  # how many bits of `buffer`, the lowest ones, wait
+    width: int  # the bits of a code
+
+
+def _put_code(writer: InOut[_Codes], code: int):
+    """Writes `code`, highest bit first."""
+    writer.buffer = ((writer.buffer << writer.width) | code) & 0xFFFFFF
+    writer.count += writer.width
+    while writer.count >= 8:
+        writer.count -= 8
+        writer.data[writer.length] = u8((writer.buffer >> writer.count) & 255)
+        writer.length += 1
+
+
+def differences(
+    data: Array[u8, 1], predictor: int, size: int, row_size: int, step: int
+) -> Array[u8, 1]:
+    """`data`, rows of `row_size` bytes, with `predictor` applied, which `tiff_codes.ordered`
+    undoes. Each sample has `size` bytes, lowest first, and `step` says how many samples lie between
+    one and the next of its colour."""
+    if predictor == DIFFERENCES and size == 2:
+        words = Array.frombuffer(data, u16)
+        across = row_size // 2
+        apart: Array[u16, 1] = words.copy()
+        for start in range(0, len(words), across):
+            for i in range(start + step, start + across):
+                apart[i] = u16((int(words[i]) - int(words[i - step])) & 0xFFFF)
+        return apart.tobytes()
+    if predictor == DIFFERENCES:
+        return _less_neighbours(data, row_size, step)
+    if predictor != FLOAT_DIFFERENCES:
+        return data.copy()
+    split: Array[u8, 1] = Array.zeros(len(data), u8)
+    across = row_size // size
+    for start in range(0, len(data), row_size):
+        for part in range(size):
+            for i in range(across):
+                split[start + part * across + i] = data[start + i * size + size - 1 - part]
+    return _less_neighbours(split, row_size, step)
+
+
+def _less_neighbours(data: Array[u8, 1], row_size: int, step: int) -> Array[u8, 1]:
+    """`data` with each byte, but the first `step` of a row, less the one `step` before it."""
+    out = data.copy()
+    for start in range(0, len(data), row_size):
+        for i in range(start + step, start + row_size):
+            out[i] = u8((int(data[i]) - int(data[i - step])) & 0xFF)
+    return out

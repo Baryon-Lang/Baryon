@@ -72,6 +72,9 @@ NumPy and SciPy instead.
 
 ## Blend modes and compositing (`images_blend`)
 
+How whole stacks of layers go together is in [`../gimp_layers`](../gimp_layers/README.md), and
+what GIMP's own files hold in [`../gimp_xcf`](../gimp_xcf/README.md).
+
 | Function | Source |
 | --- | --- |
 | `laid_over` | Published: Porter and Duff (1984) |
@@ -80,6 +83,10 @@ NumPy and SciPy instead.
 | Addition, Subtract, Divide, Linear Burn, Linear, Vivid and Pin Light, Hard Mix, Grain Extract and Merge | Published: the usual definitions, which the manual gives for several |
 | Luma, Luminance, HSV, HSL and LCh modes | Published: what the name says, in a standard colour space. Read off: what a grey does |
 | In which light each works | Tried: both, for every mode |
+| `laid_over_older` | Published: [the page on compositing](https://developer.gimp.org/core/algorithm/compositing/) of GIMP's developer site, which has every formula and what the alphas do. Tried: sRGB numbers, and that opacity and mask multiply the smaller alpha. Read off: the next three rows |
+| Its Overlay and Soft Light | The page prints the layer in one square where the picture belongs. GIMP's output fits the picture, which gives Pegtop's curve |
+| Its middle in Hard Light, Grain Extract and Merge | 128 of 255, where the page has a half. The upper part of Hard Light starts from the picture as it is at that middle, so white ends at 254 of 255 on black |
+| Its Saturation on a grey | The grey turns red: its hue is taken as 0 |
 
 ## Blurs (`images_blur`, `images_areas`, `images_smooth`, `images_lens`, `images_motion`)
 
