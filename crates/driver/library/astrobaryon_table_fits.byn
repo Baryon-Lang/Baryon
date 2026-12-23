@@ -13,6 +13,7 @@ that is part of such a thing is refused, not read without it, and
 which `<std>/astrobaryon_table_fits_times.byn` reads.
 """
 
+from astrobaryon_table_cds_readme import check_readme
 from astrobaryon_table_columns import TableColumns, checked_columns, take_notes
 from astrobaryon_table_fits_positions import BEGIN, END
 from astrobaryon_table_fits_times import fits_time_kind, fits_time_values
@@ -38,11 +39,15 @@ from yaml_reader import read_yaml
 from math import isnan
 
 
-def table_is_fits(path: str, format: str) -> Raises[bool, OSError | ValueError]:
+def table_is_fits(
+    path: str, format: str, readme: str
+) -> Raises[bool, OSError | ValueError]:
     """Whether `Table` reads and writes the file `path` as FITS: `format`, what the program wrote as
     `format=`, is `fits`, or is empty and the path ends as AstroPy's FITS files do.
 
-    Raises `ValueError` for a compressed file."""
+    Raises `ValueError` for a compressed file, and for a `readme`, what the program wrote as
+    `readme=`, when the format is one that has none."""
+    check_readme(path, format, readme)
     name = path.lower()
     fits = format == "fits"
     for ending in [".fits", ".fit", ".fts"]:

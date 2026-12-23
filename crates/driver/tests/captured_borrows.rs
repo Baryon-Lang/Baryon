@@ -65,14 +65,14 @@ error: `n` borrows part of `cat`, so it cannot be moved
    |
 18 |                 found.append(n)
    |                              ^ moved here
-   = note: a capture borrows from a borrowed subject (decision 0032); work on a copy: `n.copy()`
+   = note: a capture borrows from its subject (decision 0032); work on a copy: `n.copy()`
 
 error: `n` borrows part of `pet`, so it cannot be moved
   --> main.byn:27:33
    |
 27 |                     return keep(n)
    |                                 ^ moved here
-   = note: a capture borrows from a borrowed subject (decision 0032); work on a copy: `n.copy()`"
+   = note: a capture borrows from its subject (decision 0032); work on a copy: `n.copy()`"
     );
 }
 
@@ -148,7 +148,8 @@ def both(h: Holder, m: V | Cat) -> None:
 /// A capture of a variable a `prange` body shares and only reads borrows it, since the body
 /// receives the variable as a read-only parameter, so moving the capture is refused (roadmap
 /// 1.9.1153, Neon's issue #1572). Before, the move passed the check and the build stopped
-/// with a compiler bug. A variable the body assigns is its own, and its capture may move.
+/// with a compiler bug. The capture of a
+/// variable the body assigns borrows it too (roadmap 1.7.63).
 #[test]
 fn a_capture_of_a_variable_a_prange_body_shares_cannot_be_moved() {
     let program = r"
@@ -190,7 +191,75 @@ error: `ww` borrows part of `u`, so it cannot be moved
    |
 19 |                 out[i] = eat(ww)
    |                              ^^ moved here
-   = note: a capture borrows from a borrowed subject (decision 0032); work on a copy: \
-`ww.copy()`"
+   = note: a capture borrows from its subject (decision 0032); work on a copy: `ww.copy()`
+
+error: `vv` borrows part of `v`, so it cannot be moved
+  --> main.byn:26:30
+   |
+26 |                 out[i] = eat(vv)
+   |                              ^^ moved here
+   = note: a capture borrows from its subject (decision 0032); work on a copy: `vv.copy()`"
+    );
+}
+
+/// A case whose capture borrows from a local variable cannot change or move that variable, as a
+/// loop cannot change the list it goes over (roadmap 1.7.63).
+#[test]
+fn a_subject_cannot_change_while_a_capture_borrows_from_it() {
+    let program = r"
+def eat(text: Owned[str]) -> None:
+    pass
+
+
+def main():
+    line = 'go'.upper()
+    match line:
+        case other:
+            line = 'stop'
+            print(other)
+    words = [line.copy()]
+    match words[0]:
+        case word:
+            words.append(word.copy())
+    match line:
+        case other:
+            eat(line)
+    print(words)
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: `line` cannot be changed while `other` borrows part of `line`
+ --> main.byn:9:13
+  |
+9 |             line = 'stop'
+  |             ^^^^ changed here
+ ::: main.byn:7:11
+  |
+7 |     match line:
+  |           ---- `other` borrows from this subject until its `case` ends
+  = note: do this after the `match`; keep a copy to use after it: `kept = other.copy()`
+
+error: `words` cannot be changed while `word` borrows part of `words[0]`
+  --> main.byn:14:13
+   |
+14 |             words.append(word.copy())
+   |             ^^^^^ changed here
+  ::: main.byn:12:11
+   |
+12 |     match words[0]:
+   |           -------- `word` borrows from this subject until its `case` ends
+   = note: do this after the `match`; keep a copy to use after it: `kept = word.copy()`
+
+error: `line` cannot be moved while `other` borrows part of `line`
+  --> main.byn:17:17
+   |
+17 |             eat(line)
+   |                 ^^^^ moved here
+  ::: main.byn:15:11
+   |
+15 |     match line:
+   |           ---- `other` borrows from this subject until its `case` ends
+   = note: do this after the `match`; keep a copy to use after it: `kept = other.copy()`"
     );
 }

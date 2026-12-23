@@ -19,6 +19,7 @@ SUBPACKAGES = [
     "coordinates",
     "cosmology",
     "io/fits",
+    "modeling",
     "nddata",
     "stats",
     "time",

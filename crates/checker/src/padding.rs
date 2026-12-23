@@ -169,7 +169,7 @@ pub(crate) fn declared<'db>(
                     .collect(),
             )
         }
-        Declaration::Enum { variants } => Declared::Enum {
+        Declaration::Enum { variants, .. } => Declared::Enum {
             variants: u64::try_from(variants.len()).unwrap_or(u64::MAX),
         },
         // A class type always names a struct or an enum; anything else has no layout, which an
