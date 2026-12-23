@@ -44,6 +44,7 @@ mod astrobaryon_settings;
 mod astrobaryon_sky_axes;
 mod astrobaryon_statistics;
 mod astrobaryon_stats;
+mod astrobaryon_stats_rest;
 mod astrobaryon_tied;
 mod astrobaryon_time;
 mod astrobaryon_timeseries;
