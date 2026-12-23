@@ -77,6 +77,11 @@ pub(crate) enum Failure<'text> {
         /// The key, as Python's `repr` writes it.
         key: &'text str,
     },
+    /// `xs.remove(value)` or `xs.index(value)` of a value that is not in the `list`.
+    MissingItem {
+        /// The value, as Python's `repr` writes it.
+        value: &'text str,
+    },
     /// Integer `**` with a negative exponent, whose result would be a fraction.
     NegativeExponent {
         /// The exponent.
@@ -166,6 +171,7 @@ impl fmt::Display for Failure<'_> {
                 "attempt to assign sequence of size {found} to extended slice of size {expected}"
             ),
             Self::MissingKey { key } => write!(formatter, "key {key} is not in the dict"),
+            Self::MissingItem { value } => write!(formatter, "{value} is not in the list"),
             Self::NegativeExponent { exponent } => {
                 write!(formatter, "negative exponent {exponent} in integer `**`")
             }
@@ -300,6 +306,10 @@ mod tests {
                     found: 3,
                 },
                 "attempt to assign sequence of size 3 to extended slice of size 2",
+            ),
+            (
+                Failure::MissingItem { value: "'Xe'" },
+                "'Xe' is not in the list",
             ),
             (
                 Failure::NegativeExponent { exponent: -2 },
