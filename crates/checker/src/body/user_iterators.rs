@@ -52,7 +52,8 @@ impl<'db> Body<'db> {
     /// The element type of a loop over `iterator`, of type `ty`, a value of the program's own
     /// class with `__next__` or `__iter__`, inside the `for` statement `statement`, or `None`
     /// in a comprehension (`statement` is `None` there), which is reported. Returns `None`,
-    /// reporting nothing, when the class defines neither method.
+    /// reporting nothing, when the class defines neither method nor a length and an index (the
+    /// `class_loops` module).
     pub(super) fn user_iteration(
         &mut self,
         iterator: NodeId,
@@ -62,7 +63,7 @@ impl<'db> Body<'db> {
         let next = self.dunder_method(ty, "__next__");
         let iter = self.dunder_method(ty, "__iter__");
         if next.is_none() && iter.is_none() {
-            return None;
+            return self.class_iteration((iterator, ty), statement);
         }
         let Some(statement) = statement else {
             return Some(self.lowerer.error(

@@ -116,6 +116,10 @@ impl<'db> Function<'_, '_, 'db> {
             }
             Check::NonZeroDivisor => Failure::Message("integer division by zero".to_owned()),
             Check::NonNegativeShift => Failure::Message("negative shift count".to_owned()),
+            Check::NonNegativeLength => {
+                let call = self.constants.source(self.span);
+                Failure::Message(format!("the length `{call}` gives is negative"))
+            }
             Check::NonZeroStep { slice: true } => {
                 Failure::Message("slice step cannot be zero".to_owned())
             }

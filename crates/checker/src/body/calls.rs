@@ -477,7 +477,12 @@ impl<'db> Body<'db> {
 
     /// Checks one argument against its parameter, and returns the argument's type. For an
     /// `@elementwise` function, `each`, an array's element is checked instead.
-    fn argument(&mut self, argument: NodeId, parameter: &Parameter<'db>, each: bool) -> Type<'db> {
+    pub(super) fn argument(
+        &mut self,
+        argument: NodeId,
+        parameter: &Parameter<'db>,
+        each: bool,
+    ) -> Type<'db> {
         let found = self.expression(argument, Some(parameter.ty));
         let element = if each { self.element_of(found) } else { found };
         let converted = !each && self.unit_expected(argument, parameter.ty, found);

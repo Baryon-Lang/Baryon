@@ -472,7 +472,10 @@ impl<'db> Body<'db> {
         if self.tree.kind(node) == SyntaxKind::Conditional {
             self.kept.insert(node);
         }
-        if self.environ_changed(node) || self.loop_variable_changed(node) {
+        if self.environ_changed(node)
+            || self.class_item_changed(node)
+            || self.loop_variable_changed(node)
+        {
             return true;
         }
         // A `simd` loop inside a `prange` loop: the write counts for both.

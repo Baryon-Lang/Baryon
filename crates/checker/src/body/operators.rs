@@ -370,7 +370,9 @@ impl<'db> Body<'db> {
             {
                 return contains;
             }
-            if self.struct_comparison((node, comparator), operator, sides.0, sides.1) {
+            if self.class_contains((node, comparator), operator, sides.0, sides.1)
+                || self.struct_comparison((node, comparator), operator, sides.0, sides.1)
+            {
                 (left, left_node) = (Some(right_type), right_node);
                 continue;
             }

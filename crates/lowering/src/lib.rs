@@ -301,6 +301,8 @@ mod calls;
 mod changed_arguments;
 mod chosen_rows;
 mod chosen_stores;
+mod class_items;
+mod class_loops;
 mod collections;
 mod complex;
 mod comprehensions;

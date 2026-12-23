@@ -220,6 +220,9 @@ impl<'db> Body<'db> {
             return;
         }
         let base = self.expression(receiver, None);
+        if self.class_delete(target, (receiver, base), index) {
+            return;
+        }
         let &TypeKind::Dict { key, .. } = base.kind(self.db) else {
             self.expression(index, None);
             if !matches!(base.kind(self.db), TypeKind::Unknown) {

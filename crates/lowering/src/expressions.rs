@@ -35,6 +35,7 @@ impl<'db> Builder<'db> {
         match kind {
             _ if self.is_struct_operator(node) => self.struct_operator(place, node),
             _ if self.is_library_access(node) => self.call(place, node),
+            SyntaxKind::Call if self.is_class_length(node) => self.class_length(place, node),
             _ if self.is_literal(node) => {
                 let operand = self.operand(node);
                 self.assign(place, Rvalue::Use(operand), node);

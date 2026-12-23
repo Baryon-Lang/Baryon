@@ -67,6 +67,10 @@ pub enum Check<'db> {
         /// The length this array has.
         found: Operand<'db>,
     },
+    /// The length a struct's `__len__` gives `len(x)` is zero or more, as Python requires: a
+    /// negative one raises `ValueError` there (decision 0101). The panic message quotes the
+    /// call from the source.
+    NonNegativeLength,
     /// A program's `assert` statement holds.
     Assertion,
     /// An array reduced by `a.min()` or `a.max()`, or a list reduced by `min(values)` or
@@ -118,6 +122,7 @@ impl<'db> Check<'db> {
             | Self::NoPowerOverflow
             | Self::NonZeroDivisor
             | Self::NonNegativeShift
+            | Self::NonNegativeLength
             | Self::NonZeroStep { .. }
             | Self::Assertion
             | Self::NotEmpty { .. } => Vec::new(),
@@ -162,6 +167,7 @@ impl<'db> Check<'db> {
             | Self::NoPowerOverflow
             | Self::NonZeroDivisor
             | Self::NonNegativeShift
+            | Self::NonNegativeLength
             | Self::NonZeroStep { .. }
             | Self::Assertion
             | Self::NotEmpty { .. } => Vec::new(),

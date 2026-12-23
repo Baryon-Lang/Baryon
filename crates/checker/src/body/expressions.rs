@@ -325,6 +325,11 @@ impl<'db> Body<'db> {
         if let Some(ty) = self.frame_or_state_item(node, base) {
             return ty;
         }
+        if let Some(value) = self.tree.child(node, Role::Value)
+            && let Some(ty) = self.class_item(node, value, base)
+        {
+            return ty;
+        }
         let Some(index) = self.tree.child(node, Role::Index) else {
             return self.lowerer.unknown();
         };

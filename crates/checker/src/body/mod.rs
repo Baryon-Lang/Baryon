@@ -39,6 +39,8 @@ mod builtins;
 mod calls;
 mod captures;
 mod class_functions;
+mod class_items;
+mod class_loops;
 mod class_patterns;
 mod class_values;
 mod clock;

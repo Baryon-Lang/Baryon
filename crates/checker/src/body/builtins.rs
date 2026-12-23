@@ -87,7 +87,10 @@ impl<'db> Body<'db> {
                 self.print_target(node, arguments, keywords)
             }
             ("input", _) => self.input(node, arguments, &types),
-            ("len", [value]) => self.length_of(all[0], *value, int),
+            ("len", [value]) => match self.class_length(node, all[0], *value) {
+                Some(length) => length,
+                None => self.length_of(all[0], *value, int),
+            },
             ("round", [value])
                 if self.is_number(*value)
                     || matches!(
