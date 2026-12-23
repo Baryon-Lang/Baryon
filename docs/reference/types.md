@@ -187,8 +187,8 @@ source drives through it, and the power it draws.
 | `z + w`, `z - w`, `z * w`, `z / w`, `-z` | A complex number, computed as Python computes it, so the bits match |
 | `z ** w` | A complex number: repeated multiplication for a whole exponent of at most 100 in size, polar form otherwise, as in Python |
 | `z == w`, `z != w` | A `bool`: both parts equal, or either part different |
-| `z.real`, `z.imag` | The part, a float of the parts' width: `f64` for a `complex128` |
-| `z.conjugate()` | The same number with its imaginary part negated |
+| `z.real`, `z.imag` | The part, a float of the parts' width: `f64` for a `complex128`; of [an array](array-functions.md#parts-of-a-complex-array), an array of the parts |
+| `z.conjugate()` | The same number with its imaginary part negated; of an array, each number's |
 | `abs(z)` | The modulus, `math.hypot(z.real, z.imag)`, a float; of [an array](array-functions.md#on-arrays), the modulus of each element |
 | `complex(re, im)`, `complex64(re, im)` | A complex number of that type from two real numbers, each converted to the parts' type; Python's keywords work too, `complex(real=re, imag=im)` in either order, the parts computed in the order written (roadmap 1.9.1156) |
 | `complex(x)` | `x` as a complex number with imaginary part `0.0`, as for any [conversion](#conversions) |

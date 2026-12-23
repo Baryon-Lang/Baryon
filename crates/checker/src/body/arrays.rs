@@ -14,6 +14,7 @@
 //! - `a.T` and `a.reshape(shape)`, views of the array, are in `views`.
 //! - `x in a`, whether any element equals `x`, is in `contains`.
 
+mod complex_arrays;
 mod contains;
 mod from_list;
 mod joining;
@@ -307,6 +308,9 @@ impl<'db> Body<'db> {
         {
             return Some(found);
         }
+        if let Some(found) = self.complex_array_method(node, base, name, arguments) {
+            return Some(found);
+        }
         if matches!(name, "mean" | "var" | "std" | "any" | "all") {
             return Some(self.summary(node, (base, element), name, arguments));
         }
@@ -405,6 +409,9 @@ impl<'db> Body<'db> {
             self.db,
             TypeKind::Primitive(Primitive::Integer(Integer::I64)),
         );
+        if let Some(part) = self.complex_array_part(node, base, name) {
+            return Some(part);
+        }
         Some(match name {
             "shape" => Type::new(self.db, TypeKind::Tuple(vec![int; rank])),
             "size" => int,

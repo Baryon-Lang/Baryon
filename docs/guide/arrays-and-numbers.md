@@ -240,7 +240,7 @@ peak at 5.0 cycles
 - **`linalg.solve` can raise `LinAlgError`** for a singular matrix, as NumPy's does, so `main`
   declares it.
 - **`rfft`** gives complex numbers, `complex128`; `abs` of one is its magnitude, and
-  `abs(spectrum)` the magnitude of each.
+  `abs(spectrum)` the magnitude of each. `spectrum.real` and `spectrum.imag` are their parts.
 - `linalg` also has `lu_factor`, `lu_solve`, `det`, `inv`, `cholesky`, `qr`, `eigh`, `eig`, `svd`
   and more; `fft` has `fft`, `ifft`, `irfft` and their two-dimensional forms; `stats` has
   `quantile`, `average`, `histogram`, `cov` and `corrcoef`.

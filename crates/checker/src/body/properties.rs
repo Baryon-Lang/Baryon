@@ -71,7 +71,7 @@ impl<'db> Body<'db> {
     }
 
     /// Whether `node` is `value.name` where the name is a property of the struct `value` is, or
-    /// is a `Card`'s `value`.
+    /// is a `Card`'s `value`, or `real` or `imag` of an array of complex numbers.
     pub(super) fn is_property_read(&self, node: NodeId) -> bool {
         if self.tree.kind(node) != SyntaxKind::Attribute {
             return false;
@@ -90,6 +90,9 @@ impl<'db> Body<'db> {
         if wanted == "name" && matches!(ty.kind(self.db), TypeKind::Enum(_)) {
             return true;
         }
+        if self.is_complex_array_part(ty, wanted) {
+            return true;
+        }
         let TypeKind::Struct(nominal) = ty.kind(self.db) else {
             return false;
         };
@@ -106,7 +109,7 @@ impl<'db> Body<'db> {
     /// The type of `value`: the one the checker recorded, or, before it has typed the value,
     /// the type of the variable it names, so an assignment can be checked before its target
     /// is.
-    fn type_before(&self, value: NodeId) -> Option<Type<'db>> {
+    pub(super) fn type_before(&self, value: NodeId) -> Option<Type<'db>> {
         let recorded = self.typed.expressions.get(&Key(value)).copied();
         recorded.or_else(|| match self.lowerer.definition(value) {
             Some(&Definition::Local(binding)) => self.locals.get(&binding).copied(),
@@ -119,13 +122,15 @@ impl<'db> Body<'db> {
     pub(super) fn property_changed(&mut self, node: NodeId) -> bool {
         let property = self.is_property_read(node);
         if property {
-            // An enum has no other property, and a struct's type is a struct.
+            // An enum or an array has no other property, and a struct's type is a struct.
             let of_enum = self
                 .tree
                 .child(node, Role::Value)
                 .and_then(|value| self.type_before(value))
                 .is_some_and(|ty| matches!(ty.kind(self.db), TypeKind::Enum(_)));
-            let hint = if of_enum {
+            let hint = if self.is_complex_array_part_read(node) {
+                "each read gives a new array; build a complex one: `z = x + 1j * z.imag`"
+            } else if of_enum {
                 "assign another member to the variable; a member's name is written in its class"
             } else {
                 "assign the fields it is computed from; a property has no setter"

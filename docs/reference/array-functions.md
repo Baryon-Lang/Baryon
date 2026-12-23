@@ -227,6 +227,39 @@ then gives NumPy's result (roadmap 1.14.17).
 are `abs(rfft(samples))`, and its power is `abs(spectrum) ** 2`
 ([example](linear-algebra.md#fft)). Four million take 45 ms on one core, where NumPy takes 14 ms.
 
+### Parts of a complex array
+
+An array of complex numbers has NumPy's attributes `real` and `imag`, arrays of floats of its shape,
+and its methods `conjugate()`, or `conj()` for short, `sum()` and `mean()`:
+
+```python
+from fft import fft
+
+
+def main():
+    z = Array([3.0 + 4.0j, -2.0j, 1.0 + 0.5j])
+    print(z.real, z.imag)            # [ 3. -0.  1.] [ 4.  -2.   0.5]
+    print(z.conjugate())             # [ 3.-4.j  -0.+2.j   1.-0.5j]
+    print((z * z.conjugate()).real)  # [25.    4.    1.25]
+    print(z.sum(), z.mean())         # (4+2.5j) (1.3333333333333333+0.8333333333333333j)
+    flow = Array([1.0, 0.0, -1.0, 0.0])
+    print(fft(flow.astype(complex128)).real)  # [0. 2. 0. 2.]
+```
+
+- **`z.real` and `z.imag` are new arrays**, `f64`s for `complex128` and `f32`s for `complex64`. In
+  NumPy each is a view, so `z.real[0] = 1.0` changes `z`; here `z.real = x`, `z.real[0] = 1.0`,
+  `z.real.fill(0.0)` and passing `z.real` as `InOut` are compile errors, as the change would be
+  lost. Change the numbers themselves: `z[i] = complex(x, z[i].imag)`, or `z = x + 1j * z.imag`.
+- **Each is part of the expression it is in**, as `abs` is: `z.real ** 2 + z.imag ** 2` runs as one
+  loop that writes only the result.
+- **`z.sum()` has the bits of `numpy.sum`**, by the rule of
+  [the order `sum` adds in](array-methods.md#the-order-sum-adds-in), with blocks of 64 numbers and 4
+  running totals, as NumPy counts a complex number as two floats. `z.mean()` is that sum times
+  `1 / n`, as NumPy computes it, and NaN in both parts for an empty array. Four million
+  `complex128`s sum in 13 ms on one core, where NumPy takes 8 ms.
+- **For now** `sum` and `mean` take an `Array` of rank 1 or 2, with no arguments. Along an axis, take
+  each part: `z.real.sum(axis=0)`. A real array has no `real` or `imag`.
+
 `fma` does not take arrays yet, nor do `floor`, `ceil` and `trunc` of integers other than `int`: each
 is a compile error that says so.
 

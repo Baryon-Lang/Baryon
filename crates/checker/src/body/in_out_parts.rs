@@ -30,6 +30,9 @@ impl<'db> Body<'db> {
     /// Reports `argument` when it names a part an `InOut` call may not change, and returns
     /// whether it did.
     fn unchangeable_part(&mut self, argument: NodeId) -> bool {
+        if self.complex_array_part_changed(argument) {
+            return true;
+        }
         let kind = self.tree.kind(argument);
         let Some(base) = self
             .tree

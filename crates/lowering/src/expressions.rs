@@ -34,6 +34,7 @@ impl<'db> Builder<'db> {
         }
         match kind {
             _ if self.is_struct_operator(node) => self.struct_operator(place, node),
+            SyntaxKind::Attribute if self.is_element_call(node) => self.elementwise(place, node),
             _ if self.is_library_access(node) => self.call(place, node),
             SyntaxKind::Call if self.is_class_length(node) => self.class_length(place, node),
             _ if self.is_literal(node) => {

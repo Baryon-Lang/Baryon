@@ -112,7 +112,9 @@ impl<'db> Body<'db> {
             return self.dict_method(node, (value, base), (key, held), &callee, arguments);
         }
         if let Some(result) = self.container_method(node, base, &callee, arguments) {
-            if self.container_method_changes(base, &callee) {
+            if self.container_method_changes(base, &callee)
+                && !self.complex_array_part_changed(value)
+            {
                 self.change(value);
             }
             return result;
