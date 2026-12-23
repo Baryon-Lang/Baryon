@@ -1,0 +1,274 @@
+"""The cells of a CSV file found on every core, in Baryon for `<std>/frame_csv.byn` (roadmap
+3.14.4.5, decision 0045), and where a column's reader finds them again. A program cannot import
+this file.
+
+- `csv_parts` cuts a file's rows into parts and finds the cells of each part on its own core.
+- `csv_one_part` gives cells found one row after another the same form, with one part.
+- `csv_rows` and `csv_cell` read that form: how many rows there are, and where one cell is.
+- `csv_scan` looks over the whole file for what `csv_parts` must know before it cuts.
+
+**The form.** `bounds` is an array with a row for each part. Its first number is the first data
+row the part holds and its second how many it holds. The rest is shared equally among the wanted
+columns, and a column's share holds, for each of the part's rows in turn, where the cell starts in
+the file's bytes and where it ends. A column's reader so passes over its own cells only.
+
+**Why the cuts are safe.** A cut may fall inside a quoted field that holds a line end, so where a
+part's first row starts is a guess, from the quotes counted before it. Part 0 starts where the
+header ends, which is no guess. If the rows read from a true start end exactly where the next part
+starts, that start is true as well, and so on through the file. `csv_parts` checks every part, and
+gives up when one does not fit; the caller then reads the rows one after another. The result is
+the same, whatever the number of cores.
+"""
+
+from frame_csv_records import csv_skip_blank
+
+# The most parts a file is cut into: a few for each core, so that a slow part delays nothing.
+_PARTS: Final = 64
+
+# The fewest bytes a part is given. Below it, starting threads costs more than they save.
+_PART_BYTES: Final = 65536
+
+
+class CsvScan(Struct):
+    """What `csv_scan` finds in a file's bytes."""
+
+    ends: Array[i64, 1]
+    """How many bytes in each part are `"\\n"` or `"\\r"`; its length is the number of parts."""
+    quotes: Array[i64, 1]
+    """How many bytes in each part are a double quote."""
+    ascii: bool
+    """Whether every byte is ASCII, so that the file is UTF-8 with no further check."""
+
+
+def csv_scan(data: Array[u8, 1]) -> CsvScan:
+    """Counts the line ends and the quotes of each part of `data`, every part at once, and says
+    whether all of it is ASCII. Part `p` of `n` is the bytes from `len(data) * p // n` on.
+
+    Cost: one pass over the bytes, sixteen or more at a time."""
+    parts = max(1, min(_PARTS, len(data) // _PART_BYTES))
+    ends: Array[i64, 1] = Array.fill((parts,), 0)
+    quotes: Array[i64, 1] = Array.fill((parts,), 0)
+    wide = 0
+    for part in prange(parts):
+        line_ends = 0
+        marks = 0
+        bits = u8(0)
+        start = len(data) * part // parts
+        stop = len(data) * (part + 1) // parts
+        while start < stop:
+            # A run short enough that no count passes 255: `u8` counts let one instruction
+            # look at sixteen bytes.
+            end = min(start + 255, stop)
+            few_ends = u8(0)
+            few_marks = u8(0)
+            for at in range(start, end):
+                byte = data[at]
+                few_ends += u8(byte == u8(10)) | u8(byte == u8(13))
+                few_marks += u8(byte == u8(34))
+                bits = bits | byte
+            line_ends += int(few_ends)
+            marks += int(few_marks)
+            start = end
+        ends[part] = line_ends
+        quotes[part] = marks
+        if bits > u8(127):
+            wide += 1
+    return CsvScan(ends, quotes, wide == 0)
+
+
+def csv_rows(bounds: Array[i64, 2]) -> int:
+    """How many data rows `bounds` holds."""
+    last = bounds.shape[0] - 1
+    return bounds[last, 0] + bounds[last, 1]
+
+
+def csv_cell(
+    bounds: Array[i64, 2], rows: int, columns: int, row: int, column: int
+) -> tuple[int, int]:
+    """Where the cell of the 0-based data row `row`, of the `rows` there are, starts and ends in
+    the file's bytes, for column `column` of the `columns` that `bounds` holds.
+
+    Rows of one file are much alike in length, so the part is guessed from the row and is seldom
+    more than one away. The guess is made in floats because a loop over the rows divides once,
+    where whole numbers would divide for every row."""
+    part = min(int(float(row) * (float(bounds.shape[0]) / float(rows))), bounds.shape[0] - 1)
+    while bounds[part, 0] > row:
+        part -= 1
+    while bounds[part, 0] + bounds[part, 1] <= row:
+        part += 1
+    room = (bounds.shape[1] - 2) // (2 * columns)
+    at = 2 + 2 * (column * room + row - bounds[part, 0])
+    return bounds[part, at], bounds[part, at + 1]
+
+
+def csv_one_part(cells: list[int], columns: int) -> Array[i64, 2]:
+    """The bounds of cells found one row after another, as one part. `cells` holds, for each row
+    and each of the `columns` columns in turn, where the cell starts and where it ends."""
+    bounds: Array[i64, 2] = Array.fill((1, 2 + len(cells)), 0)
+    if columns == 0:
+        return bounds
+    rows = len(cells) // (2 * columns)
+    bounds[0, 1] = rows
+    for column in range(columns):
+        for row in range(rows):
+            at = 2 + 2 * (column * rows + row)
+            bounds[0, at] = cells[2 * (row * columns + column)]
+            bounds[0, at + 1] = cells[2 * (row * columns + column) + 1]
+    return bounds
+
+
+def csv_spelled(data: Array[u8, 1], start: int, end: int, spellings: list[Array[u8, 1]]) -> bool:
+    """Whether the bytes of `data` from `start` to `end` are one of `spellings`."""
+    for spelling in spellings:
+        if end - start != len(spelling):
+            continue
+        same = True
+        for at in range(len(spelling)):
+            if data[start + at] != spelling[at]:
+                same = False
+                break
+        if same:
+            return True
+    return False
+
+
+def _start(data: Array[u8, 1], cut: int, inside: bool, split: u8) -> int:
+    """Where the first row after byte `cut` starts, taking the cut to be in a quoted field when
+    `inside`: after the first line end that is in none, and after the blank lines there."""
+    count = len(data)
+    quoted = inside
+    at = cut
+    while at < count:
+        byte = data[at]
+        at += 1
+        if byte == u8(34):
+            quoted = not quoted
+        elif not quoted and (byte == u8(10) or byte == u8(13)):
+            if byte == u8(13) and at < count and data[at] == u8(10):
+                at += 1
+            return csv_skip_blank(data, at, split)
+    return count
+
+
+def _record(
+    data: Array[u8, 1], start: int, split: u8, fields: InOut[Array[i64, 1]]
+) -> tuple[int, int]:
+    """Where the row after the one that starts at byte `start` starts, and how many fields the
+    row has. The bounds of its fields go to `fields`, as far as it has room.
+
+    It splits a row as `csv_record` does, but only reads the bytes. So a field whose quotes
+    cannot be left out by moving its two ends, one with a doubled quote or with text after its
+    closing quote, gives -1, and so does a quote that is never closed."""
+    count = len(data)
+    at = start
+    seen = 0
+    while True:
+        begin = at
+        end = -1
+        if at < count and data[at] == u8(34):
+            begin += 1
+            at += 1
+            while at < count and data[at] != u8(34):
+                at += 1
+            if at >= count:
+                return -1, seen
+            end = at
+            at += 1
+        while at < count:
+            byte = data[at]
+            if byte == split or byte == u8(10) or byte == u8(13):
+                break
+            at += 1
+        if end < 0:
+            end = at
+        elif end + 1 != at:
+            return -1, seen
+        if 2 * seen + 1 < len(fields):
+            fields[2 * seen] = begin
+            fields[2 * seen + 1] = end
+        seen += 1
+        if at >= count:
+            return at, seen
+        byte = data[at]
+        at += 1
+        if byte == split:
+            continue
+        if byte == u8(13) and at < count and data[at] == u8(10):
+            at += 1
+        return at, seen
+
+
+def csv_parts(
+    data: Array[u8, 1],
+    scan: CsvScan,
+    first: int,
+    split: u8,
+    width: int,
+    positions: list[int],
+    spellings: list[Array[u8, 1]],
+) -> Array[i64, 2] | None:
+    """The bounds of the cells of the fields `positions` in every row of `data` from byte `first`
+    on, which starts a row or is the end. The rows have at most `width` fields, separated by
+    `split`, and a cell that is one of `spellings` is given as an empty one. `scan` is what
+    `csv_scan` found in the same bytes.
+
+    `None` when the rows must be read one after another instead: the file is small, a quoted
+    field holds a doubled quote, a cut fell badly, or there is an error to report, which that
+    reading then finds in its place."""
+    parts = len(scan.ends)
+    columns = len(positions)
+    if parts < 2 or columns == 0:
+        return None
+    count = len(data)
+    most = 0
+    total = 0
+    before = 0
+    starts: list[int] = []
+    for part in range(parts):
+        most = max(most, scan.ends[part])
+        total += scan.ends[part]
+        start = first
+        if part > 0:
+            guess = _start(data, count * part // parts, before % 2 == 1, split)
+            start = max(starts[part - 1], guess)
+        starts.append(start)
+        before += scan.quotes[part]
+    starts.append(count)
+    # A part's rows are at most its line ends and one more. A file whose lines are crowded into
+    # a few parts would take much more memory than its cells need.
+    room = most + 1
+    if room * parts > 4 * (total + parts):
+        return None
+    bounds: Array[i64, 2] = Array.zeros((parts, 2 + 2 * columns * room), dtype=i64)
+    some = len(spellings) > 0
+    failed = 0
+    for part in prange(parts):
+        fields: Array[i64, 1] = Array.fill((2 * width,), 0)
+        at = starts[part]
+        row = 0
+        while at < starts[part + 1]:
+            at, seen = _record(data, at, split, fields)
+            if at < 0 or seen > width or row >= room:
+                at = -1
+                break
+            for column in range(columns):
+                position = positions[column]
+                if position < seen:
+                    start = fields[2 * position]
+                    end = fields[2 * position + 1]
+                    if some and csv_spelled(data, start, end, spellings):
+                        end = start
+                    bounds[part, 2 + 2 * (column * room + row)] = start
+                    bounds[part, 3 + 2 * (column * room + row)] = end
+            row += 1
+            at = csv_skip_blank(data, at, split)
+        bounds[part, 1] = row
+        if at != starts[part + 1]:
+            failed += 1
+    if failed > 0:
+        return None
+    rows = 0
+    for part in range(parts):
+        bounds[part, 0] = rows
+        rows += bounds[part, 1]
+    return bounds

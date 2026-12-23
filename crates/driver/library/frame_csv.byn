@@ -26,12 +26,15 @@ names more cells to read as empty ones.
 
 Cost: the whole file is held in memory while its columns are built, with 16 bytes for each
 cell of a wanted column. A whole number of digits alone and a float written as a plain
-decimal of up to about sixteen digits are read where they lie; any other cell of a number
-is copied once to be read (roadmap 3.14.4.3 and 3.14.4.4).
+decimal of up to eighteen digits are read where they lie; any other cell of a number
+is copied once to be read (roadmap 3.14.4.3 and 3.14.4.4). A file of 128 KiB or more is read on
+every core, but for the bytes of a column of `str` (roadmap 3.14.4.5): `<std>/frame_csv_parts.byn`
+finds the cells, and the readers here turn each column's cells into numbers.
 """
 
+from frame_csv_parts import csv_cell, csv_one_part, csv_parts, csv_rows, csv_scan, csv_spelled
 from frame_csv_records import csv_record, csv_skip_blank, csv_skip_lines, csv_unclosed
-from math import nan
+from math import fma, nan
 
 
 def _position(data: Array[u8, 1], header: list[int], name: str) -> int:
@@ -52,21 +55,6 @@ def _position(data: Array[u8, 1], header: list[int], name: str) -> int:
     return -1
 
 
-def _spelled(data: Array[u8, 1], start: int, end: int, spellings: list[Array[u8, 1]]) -> bool:
-    """Whether the bytes of `data` from `start` to `end` are one of `spellings`."""
-    for spelling in spellings:
-        if end - start != len(spelling):
-            continue
-        same = True
-        for at in range(len(spelling)):
-            if data[start + at] != spelling[at]:
-                same = False
-                break
-        if same:
-            return True
-    return False
-
-
 def csv_spelling(text: str) -> list[str]:
     """`na_values="NA"`, one text, as the list `csv_cells` takes."""
     return [text.copy()]
@@ -74,7 +62,7 @@ def csv_spelling(text: str) -> list[str]:
 
 def csv_cells(
     path: str, names: list[str], sep: str, missing: list[str], skip: int, limit: int
-) -> Raises[tuple[Array[u8, 1], list[int]], OSError | ValueError]:
+) -> Raises[tuple[Array[u8, 1], Array[i64, 2]], OSError | ValueError]:
     """Reads the CSV file `path`, whose fields `sep` separates, and finds the cells of the
     columns `names`. `sep` is one character of one byte that is not a double quote, which
     the compiler has checked: `","` unless the program wrote `sep=`.
@@ -85,9 +73,13 @@ def csv_cells(
     Each cell of a wanted column is compared with each text, and nothing is when `missing`
     is empty.
 
-    Gives the file's bytes, with quoted fields rewritten in place as `csv_record` does, and the
-    bounds of each cell: for each data row, for each of `names` in turn, where the cell
-    starts and where it ends. A cell its row is too short to hold is empty.
+    Gives the file's bytes, in which quoted fields may have been rewritten in place as
+    `csv_record` does, and the bounds of each cell of `names` in each data row, in the form
+    `<std>/frame_csv_parts.byn` describes. A cell its row is too short to hold is empty.
+
+    The rows are found on every core by `csv_parts`. Where it cannot, and with `nrows=`, whose
+    rows must be counted in order, they are found one after another here, which is also where
+    every error is raised, so that it is the first one of the file.
 
     `skip` is what the program wrote as `skiprows=`, and 0 without it: so many lines are
     passed over before the header, as `csv_skip_lines` counts them, and none when it is
@@ -103,10 +95,11 @@ def csv_cells(
         raise ValueError(f"{path}: nrows is {limit}, and it cannot be less than 0")
     data = Array.fromfile(path, u8)
     split = sep.encode()[0]
-    # The columns of text are built from these bytes, so they must be UTF-8 as a whole.
-    checked = data.decode()
+    # The columns of text are built from these bytes, so they must be UTF-8 as a whole, which
+    # bytes that are all ASCII are.
+    scan = csv_scan(data)
     first = 0
-    if checked.startswith("﻿"):
+    if not scan.ascii and data.decode().startswith("﻿"):
         first = 3
     at = csv_skip_blank(data, csv_skip_lines(data, first, skip, split), split)
     if at >= len(data):
@@ -125,12 +118,16 @@ def csv_cells(
         if position < 0:
             raise ValueError(f"{path}: the header has no column '{name}'")
         positions.append(position)
+    spellings = [text.encode() for text in missing]
+    at = csv_skip_blank(data, at, split)
+    if limit == 9223372036854775807:
+        found = csv_parts(data, scan, at, split, width, positions, spellings)
+        if found is not None:
+            return (data, found)
     bounds: list[int] = []
     fields: list[int] = []
-    spellings = [text.encode() for text in missing]
     some = len(spellings) > 0
     row = 0
-    at = csv_skip_blank(data, at, split)
     while at < len(data) and row < limit:
         while len(fields) > 0:
             fields.pop()
@@ -146,7 +143,7 @@ def csv_cells(
             if position < seen:
                 start = fields[2 * position]
                 end = fields[2 * position + 1]
-                if some and _spelled(data, start, end, spellings):
+                if some and csv_spelled(data, start, end, spellings):
                     end = start
                 bounds.append(start)
                 bounds.append(end)
@@ -154,20 +151,7 @@ def csv_cells(
                 bounds.append(0)
                 bounds.append(0)
         at = csv_skip_blank(data, at, split)
-    return (data, bounds)
-
-
-def csv_bad(name: str, row: int, text: str, kind: str) -> str:
-    """The message for a cell of the column `name` in the 0-based data row `row` whose text
-    is not a `kind`."""
-    return f"column '{name}', row {row + 1}: could not read '{text}' as {kind}"
-
-
-def csv_empty(name: str, row: int) -> str:
-    """The message for an empty cell of the column `name`, whose type has no `None`, in the
-    0-based data row `row`."""
-    where = f"column '{name}', row {row + 1}"
-    return where + ": the cell is empty, and the column's type has no None"
+    return (data, csv_one_part(bounds, len(names)))
 
 
 def _tens() -> Array[f64, 1]:
@@ -180,43 +164,108 @@ def _tens() -> Array[f64, 1]:
 
 def _decimal(data: Array[u8, 1], start: int, end: int, tens: Array[f64, 1]) -> f64:
     """The float the bytes of `data` from `start` to `end` write when they are a plain
-    decimal, an optional `-`, then digits with at most one point among them, whose digits
-    make a whole number of at most 2 to the 53, and NaN otherwise. `tens` is `_tens()`.
+    decimal, an optional `-`, then at most eighteen digits with at most one point among them,
+    or `0.` and eighteen digits, and NaN otherwise. `tens` is `_tens()`.
 
-    Such a cell is read here with no copy: its digits as a whole number, which an `f64`
-    holds exactly, divided by a power of ten, which it also holds exactly, so the one
-    rounding of the division gives the float nearest the text, the same `float` gives.
-    `csv_floats_as` reads any other cell the slow way, through `float`: an exponent,
-    spaces, `inf`, `nan`, more digits than fit. No cell read here is NaN, so NaN can mean
-    "not read". 48 is the byte `0`, 46 the point and 45 the minus sign."""
+    Such a cell is read here with no copy, as its digits divided by a power of ten that an
+    `f64` holds exactly. Digits of at most 2 to the 53 are held exactly too, so the one
+    rounding of the division gives the float nearest the text, the same `float` gives. For
+    more digits `_quotient` rounds once as well, or gives NaN.
+
+    `_float_cell` reads any other cell the slow way, through `float`: an exponent, spaces,
+    `inf`, `nan`, more digits than fit. No cell read here is NaN, so NaN can mean "not read".
+    48 is the byte `0`, 46 the point and 45 the minus sign."""
     at = start
     if at < end and data[at] == u8(45):
         at += 1
     if end == at:
         return nan
-    digits = 0
-    places = -1
-    for spot in range(at, end):
-        digit = int(data[spot]) - 48
-        if digit == -2 and places < 0:
-            places = 0
-        elif digit < 0 or digit > 9 or digits > 9007199254740992:
-            return nan
-        else:
-            digits = digits * 10 + digit
-            if places >= 0:
-                places += 1
-    if digits > 9007199254740992 or places > 22 or end - at == 1 + places:
+    # At most eighteen digits, or nineteen of which the first is 0, always fit in an `i64`.
+    if end - at > 19 and (end - at > 20 or data[at] != u8(48)):
         return nan
-    value = float(digits)
-    if places > 0:
-        value = value / tens[places]
+    digits = 0
+    point = min(end, at + 18)
+    for spot in range(at, point):
+        digit = int(data[spot]) - 48
+        if digit < 0 or digit > 9:
+            point = spot
+            break
+        digits = digits * 10 + digit
+    if point < end and data[point] != u8(46):
+        return nan
+    for spot in range(point + 1, end):
+        digit = int(data[spot]) - 48
+        if digit < 0 or digit > 9:
+            return nan
+        digits = digits * 10 + digit
+    places = max(end - point - 1, 0)
+    if end - at == 1 and point == at:
+        return nan
+    if digits > 9007199254740992:
+        value = _quotient(digits, tens[places])
+    elif places > 0:
+        value = float(digits) / tens[places]
+    else:
+        value = float(digits)
     return -value if at > start else value
+
+
+def _quotient(digits: int, ten: f64) -> f64:
+    """`digits`, above 2 to the 53 and below 10 to the 18, divided by the power of ten `ten` and
+    rounded once, to the nearest float; NaN when that cannot be told here.
+
+    `float(digits)` rounds, and so does dividing it, so the quotient `near` may be one float
+    off. What is left over is small and is known almost exactly: `fma` gives the division's
+    remainder with no error, and the digits lost in `float(digits)` are a difference of whole
+    numbers. Their sum over `ten`, `rest`, has three roundings, a relative error below 2 to
+    the -51. The true quotient is therefore between `near` plus `rest` made smaller and larger
+    by 4 parts in 2 to the 52, and when both of those round to one float, it rounds to it too.
+    They differ only for a quotient at the midpoint of two floats or within a few parts in 10
+    to the 15 of it, so nearly never."""
+    value = float(digits)
+    near = value / ten
+    rest = (fma(-near, ten, value) + float(digits - int(value))) / ten
+    low = near + rest * 0.9999999999999991
+    high = near + rest * 1.0000000000000009
+    return low if low == high else nan
+
+
+def _text(data: Array[u8, 1], start: int, end: int) -> Raises[str, ValueError]:
+    """The cell of `data` from `start` to `end` as text, without the spaces around it."""
+    return data[start:end].decode().strip()
+
+
+def csv_refused(
+    data: Array[u8, 1], start: int, end: int, name: str, row: int, kind: str
+) -> Raises[str, ValueError]:
+    """The message for the cell from `start` to `end`, in the column `name` and the 0-based data
+    row `row`, that could not be read as a `kind`: it is empty, in a column whose type has no
+    `None`, or its text is not one."""
+    where = f"column '{name}', row {row + 1}"
+    if start == end:
+        return where + ": the cell is empty, and the column's type has no None"
+    return where + f": could not read '{_text(data, start, end)}' as {kind}"
+
+
+def _float_cell(
+    data: Array[u8, 1], start: int, end: int, optional: bool, tens: Array[f64, 1]
+) -> Raises[f64, ValueError]:
+    """The cell from `start` to `end` as `csv_floats_as` reads one. A `ValueError`, whose
+    message nobody sees, when it is not a number."""
+    if start == end:
+        return 0.0 if optional else nan
+    plain = _decimal(data, start, end, tens)
+    if plain == plain:
+        return plain
+    text = _text(data, start, end)
+    if "_" in text:
+        raise ValueError("a number with `_`")
+    return float(text)
 
 
 def csv_floats_as(
     data: Array[u8, 1],
-    bounds: list[int],
+    bounds: Array[i64, 2],
     column: int,
     columns: int,
     optional: bool,
@@ -227,34 +276,35 @@ def csv_floats_as(
     a column of the type named `kind`, `f64` or `f32`, which the error names. An empty cell
     is 0.0 when `optional`, to stand under a `None`, and NaN otherwise, as pandas reads it
     into a column of floats. A cell that is not a number is a `ValueError`. `inf`, `-inf`
-    and `nan` are numbers, as in pandas."""
-    rows = len(bounds) // (2 * columns)
+    and `nan` are numbers, as in pandas.
+
+    The rows of a file cut into parts are read on every core. When a cell there is not a
+    number, the rows are read again in order, to raise the error of the first one. The other
+    readers below do the same."""
+    rows = csv_rows(bounds)
     result = Array.fill((rows,), 0.0)
     tens = _tens()
+    if bounds.shape[0] > 1:
+        failed = 0
+        for row in prange(rows):
+            start, end = csv_cell(bounds, rows, columns, row, column)
+            try:
+                result[row] = _float_cell(data, start, end, optional, tens)
+            except ValueError:
+                failed += 1
+        if failed == 0:
+            return result
     for row in range(rows):
-        at = 2 * (row * columns + column)
-        if bounds[at] == bounds[at + 1]:
-            if not optional:
-                result[row] = nan
-            continue
-        plain = _decimal(data, bounds[at], bounds[at + 1], tens)
-        if plain == plain:
-            result[row] = plain
-            continue
-        # `float` skips the spaces around a number itself, so the cell is stripped only to
-        # be named in an error.
-        text = data[bounds[at] : bounds[at + 1]].decode()
-        if "_" in text:
-            raise ValueError(csv_bad(name, row, text.strip(), kind))
+        start, end = csv_cell(bounds, rows, columns, row, column)
         try:
-            result[row] = float(text)
+            result[row] = _float_cell(data, start, end, optional, tens)
         except ValueError:
-            raise ValueError(csv_bad(name, row, text.strip(), kind))
+            raise ValueError(csv_refused(data, start, end, name, row, kind))
     return result
 
 
 def csv_floats(
-    data: Array[u8, 1], bounds: list[int], column: int, columns: int, optional: bool, name: str
+    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int, optional: bool, name: str
 ) -> Raises[Array[f64, 1], OSError | ValueError]:
     """`csv_floats_as` for a column of `f64`."""
     return csv_floats_as(data, bounds, column, columns, optional, name, "f64")
@@ -278,9 +328,30 @@ def _digits(data: Array[u8, 1], start: int, end: int) -> int:
     return value
 
 
+def _whole_cell(
+    data: Array[u8, 1], start: int, end: int, optional: bool, limits: tuple[int, int]
+) -> Raises[int, ValueError]:
+    """The cell from `start` to `end` as `csv_whole` reads one. A `ValueError`, whose message
+    nobody sees, when it is not a whole number from `limits[0]` to `limits[1]`."""
+    if start == end:
+        if not optional:
+            raise ValueError("empty")
+        return 0
+    plain = _digits(data, start, end)
+    if plain >= 0 and plain <= limits[1]:
+        return plain
+    text = _text(data, start, end)
+    if "_" in text:
+        raise ValueError("a number with `_`")
+    value = int(text)
+    if value < limits[0] or value > limits[1]:
+        raise ValueError("outside the type's range")
+    return value
+
+
 def csv_whole(
     data: Array[u8, 1],
-    bounds: list[int],
+    bounds: Array[i64, 2],
     column: int,
     columns: int,
     optional: bool,
@@ -294,99 +365,118 @@ def csv_whole(
     where pandas keeps its low bits. An empty cell is 0 when `optional` and a `ValueError`
     otherwise. A cell of digits alone is read by `_digits`, with no copy, and is never below
     `limits[0]`, which is 0 or less; a cell it gives -1 for, or a number above `limits[1]`,
-    goes through `int`, which also writes the error."""
-    rows = len(bounds) // (2 * columns)
+    goes through `int`."""
+    rows = csv_rows(bounds)
     result = Array.fill((rows,), 0)
+    if bounds.shape[0] > 1:
+        failed = 0
+        for row in prange(rows):
+            start, end = csv_cell(bounds, rows, columns, row, column)
+            try:
+                result[row] = _whole_cell(data, start, end, optional, limits)
+            except ValueError:
+                failed += 1
+        if failed == 0:
+            return result
     for row in range(rows):
-        at = 2 * (row * columns + column)
-        if bounds[at] == bounds[at + 1]:
-            if not optional:
-                raise ValueError(csv_empty(name, row))
-            continue
-        plain = _digits(data, bounds[at], bounds[at + 1])
-        if plain >= 0 and plain <= limits[1]:
-            result[row] = plain
-            continue
-        text = data[bounds[at] : bounds[at + 1]].decode().strip()
-        if "_" in text:
-            raise ValueError(csv_bad(name, row, text, kind))
+        start, end = csv_cell(bounds, rows, columns, row, column)
         try:
-            result[row] = int(text)
+            result[row] = _whole_cell(data, start, end, optional, limits)
         except ValueError:
-            raise ValueError(csv_bad(name, row, text, kind))
-        if result[row] < limits[0] or result[row] > limits[1]:
-            raise ValueError(csv_bad(name, row, text, kind))
+            raise ValueError(csv_refused(data, start, end, name, row, kind))
     return result
 
 
 def csv_integers(
-    data: Array[u8, 1], bounds: list[int], column: int, columns: int, optional: bool, name: str
+    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int, optional: bool, name: str
 ) -> Raises[Array[i64, 1], OSError | ValueError]:
     """`csv_whole` for a column of `i64`."""
     limits = (-9223372036854775807 - 1, 9223372036854775807)
     return csv_whole(data, bounds, column, columns, optional, name, "i64", limits)
 
 
+def _bool_cell(
+    data: Array[u8, 1], start: int, end: int, optional: bool
+) -> Raises[bool, ValueError]:
+    """The cell from `start` to `end` as `csv_bools` reads one. A `ValueError`, whose message
+    nobody sees, when it is not a `bool`."""
+    if start == end:
+        if not optional:
+            raise ValueError("empty")
+        return False
+    text = _text(data, start, end)
+    if text in ["True", "true", "TRUE"]:
+        return True
+    if text not in ["False", "false", "FALSE"]:
+        raise ValueError("not a bool")
+    return False
+
+
 def csv_bools(
-    data: Array[u8, 1], bounds: list[int], column: int, columns: int, optional: bool, name: str
+    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int, optional: bool, name: str
 ) -> Raises[Array[bool, 1], OSError | ValueError]:
     """`csv_floats` for a column of `bool`: each cell is `True` or `False`, in that case, all
     lower case or all upper case, the spellings pandas reads."""
-    rows = len(bounds) // (2 * columns)
+    rows = csv_rows(bounds)
     result = Array.fill((rows,), False)
+    if bounds.shape[0] > 1:
+        failed = 0
+        for row in prange(rows):
+            start, end = csv_cell(bounds, rows, columns, row, column)
+            try:
+                result[row] = _bool_cell(data, start, end, optional)
+            except ValueError:
+                failed += 1
+        if failed == 0:
+            return result
     for row in range(rows):
-        at = 2 * (row * columns + column)
-        if bounds[at] == bounds[at + 1]:
-            if not optional:
-                raise ValueError(csv_empty(name, row))
-            continue
-        text = data[bounds[at] : bounds[at + 1]].decode().strip()
-        if text in ["True", "true", "TRUE"]:
-            result[row] = True
-        elif text not in ["False", "false", "FALSE"]:
-            raise ValueError(csv_bad(name, row, text, "bool"))
+        start, end = csv_cell(bounds, rows, columns, row, column)
+        try:
+            result[row] = _bool_cell(data, start, end, optional)
+        except ValueError:
+            raise ValueError(csv_refused(data, start, end, name, row, "bool"))
     return result
 
 
-def csv_text_offsets(bounds: list[int], column: int, columns: int) -> Array[i64, 1]:
+def csv_text_offsets(bounds: Array[i64, 2], column: int, columns: int) -> Array[i64, 1]:
     """The offsets of column `column` as a text array: where each cell starts in the bytes
     `csv_text_bytes` gives, and last where they end."""
-    rows = len(bounds) // (2 * columns)
+    rows = csv_rows(bounds)
     offsets = Array.fill((rows + 1,), 0)
     for row in range(rows):
-        at = 2 * (row * columns + column)
-        offsets[row + 1] = offsets[row] + bounds[at + 1] - bounds[at]
+        start, end = csv_cell(bounds, rows, columns, row, column)
+        offsets[row + 1] = offsets[row] + end - start
     return offsets
 
 
 def csv_text_bytes(
-    data: Array[u8, 1], bounds: list[int], column: int, columns: int
+    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int
 ) -> Array[u8, 1]:
     """The bytes of column `column` as a text array: its cells end to end, an empty cell
     adding nothing."""
-    rows = len(bounds) // (2 * columns)
+    rows = csv_rows(bounds)
     total = 0
     for row in range(rows):
-        at = 2 * (row * columns + column)
-        total += bounds[at + 1] - bounds[at]
+        start, end = csv_cell(bounds, rows, columns, row, column)
+        total += end - start
     result = Array.fill((total,), u8(0))
     write = 0
     for row in range(rows):
-        at = 2 * (row * columns + column)
-        for read in range(bounds[at], bounds[at + 1]):
+        start, end = csv_cell(bounds, rows, columns, row, column)
+        for read in range(start, end):
             result[write] = data[read]
             write += 1
     return result
 
 
-def csv_validity(bounds: list[int], column: int, columns: int) -> Array[u8, 1]:
+def csv_validity(bounds: Array[i64, 2], column: int, columns: int) -> Array[u8, 1]:
     """The validity bitmap of column `column`: a bit for each row, lowest bit first, 1 where
     the cell holds something and 0 where it is empty, which is `None`."""
-    rows = len(bounds) // (2 * columns)
+    rows = csv_rows(bounds)
     bits = Array.fill(((rows + 7) // 8,), u8(0))
     for row in range(rows):
-        at = 2 * (row * columns + column)
-        if bounds[at] != bounds[at + 1]:
+        start, end = csv_cell(bounds, rows, columns, row, column)
+        if start != end:
             bits[row // 8] = bits[row // 8] | (u8(1) << u8(row % 8))
     return bits
 

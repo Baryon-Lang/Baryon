@@ -464,6 +464,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
   and give an alpha, and `Image.save_all` writes animated GIFs. A program's own `images.byn` must be
   renamed. The module is a preview, whose names and forms may still change (roadmap 4.6.3, 4.6.4,
   4.6.5, 4.6.13, 4.8.2.3, 4.8.12.3, 4.8.19).
+- Faster: `DataFrame.read_csv` reads a file of 128 KiB or more on every core, with the same values
+  and the same errors. Ten million rows, 424 MB, take 0.65 s on 4 cores where they took 2.37 s, and
+  pandas 3.1 takes 0.20 s. Floats of seventeen digits are read several times as fast. A file under
+  128 KiB takes up to 8% longer: 13 microseconds for 3 kB, where it took 12
+  ([Cost](docs/reference/csv-files.md#cost), roadmap 3.14.4.5).
+- Faster: `Array.fromfile` reads a file of more than 4 MiB on every core, 0.05 s for 424 MB where it
+  took 0.15 s (roadmap 3.14.4.5).
 
 ### Changed
 
