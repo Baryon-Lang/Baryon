@@ -152,6 +152,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `rectangle` and `ellipse` give Pillow's pixels, and `Image.save_all` writes animated GIFs. A
   program's own `images.byn` must be renamed. The module is a preview, whose names and forms may
   still change (roadmap 4.6.3, 4.6.5).
+- **Image filters, layers and selections.** Three more modules, previews too, do the work of GIMP's
+  menus: [`images.filters`](docs/reference/image-filters.md) has 31 colour adjustments, 14 blurs and
+  area filters and 20 filters for detail, edges and noise; `images.layers` lays pictures on each
+  other through 33 blend modes; and [`images.selections`](docs/reference/image-selections.md)
+  limits both to a part of a picture (roadmap 4.8.5, 4.8.7, 4.8.8, 4.8.10, 4.8.12, 4.8.13).
 
 ### Changed
 
