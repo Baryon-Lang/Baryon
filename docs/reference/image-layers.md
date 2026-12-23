@@ -10,8 +10,8 @@ files, GIMP's own format. To lay one picture on another once and be done, use
 | [`Layer(image, mode=Blend.NORMAL, opacity=1.0, *, at=(0, 0), mask=None, name="", visible=True, composite=None)`](#a-layer) | One layer |
 | [`Layer.group(layers, mode=Blend.NORMAL, opacity=1.0, *, mask=None, name="", visible=True, composite=None, pass_through=False)`](#a-group) | Several layers treated as one |
 | [`merge_layers(layers, size)`](#putting-layers-together) | The picture they make |
-| [`open_layers(path)`](#opening-an-xcf-file) | The layers, size and mode of an XCF file, and what was not read |
-| [`save_layers(path, layers, size)`](#saving-an-xcf-file) | An XCF file |
+| [`open_layers(path)`](#opening-an-xcf-file) | The layers, saved channels, size and mode of an XCF file, and what was not read |
+| [`save_layers(path, layers, size, *, channels=None)`](#saving-an-xcf-file) | An XCF file |
 
 A stack of layers is an ordinary list, the lowest layer first. `append`, `pop`, slices and
 loops work on it as on any list.
@@ -115,11 +115,12 @@ a palette. It gives a `LayeredImage`:
 | Field | Meaning |
 | --- | --- |
 | `layers` | The layers, the lowest first |
+| `channels` | A `dict` of the saved channels: each name with its [`Selection`](image-selections.md), as large as the picture |
 | `size` | The width and the height |
 | `mode` | The mode of an image that holds the picture without loss, such as `"LA"` for a grey one. `merge_layers` gives colours in any case; `convert(opened.mode)` changes that |
 | `left_out` | What else the file holds, in words, such as `the guides`. Saving the layers again loses it |
 
-Paths, saved channels, guides, metadata, colour profiles and the letters of a text layer are left
+Paths, guides, metadata, colour profiles and the letters of a text layer are left
 out; the text's pixels are kept. Something whose absence would make the picture look wrong is an
 error instead: layer effects, a floating selection, and the modes Dissolve, Behind, Erase, Merge
 and Split. The message names the layer, so that you can merge it in GIMP.
@@ -131,11 +132,22 @@ holds. The file has colours when a layer has and is grey otherwise, in the depth
 layer. GIMP shows saved files as `merge_layers` puts them together, apart from the case of a
 [group](#a-group) named above. A file already at `path` is replaced.
 
+`channels` keeps selections in the file under a name, where GIMP lists them under Channels and can
+select by them again:
+
+```python
+save_layers("moon.xcf", layers, size, channels={"Moon": moon, "Craters": craters})
+moon = open_layers("moon.xcf").channels.pop("Moon")
+```
+
+Their numbers are rounded to the depth of the file, 1 part in 255 for 8 bits. The colour that GIMP
+shows a channel in is not kept: a saved one is black and hidden.
+
 ## Errors
 
 | What went wrong | Error |
 | --- | --- |
-| An opacity outside 0 to 1, a mask of another size than its layer, a size that is not positive | `ValueError` |
+| An opacity outside 0 to 1, a mask of another size than its layer, a channel of another size than the picture, a size that is not positive | `ValueError` |
 | A side longer than 524288 pixels, in `save_layers` | `ValueError` |
 | A file that cannot be read or written | `OSError` |
 | A file that is not XCF, is damaged, or holds something that cannot be left out | `OSError`, which says what |

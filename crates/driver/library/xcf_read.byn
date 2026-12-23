@@ -73,12 +73,19 @@ class XcfLayer(Struct):
     effects: int  # how many layer effects it has
 
 
+class XcfChannel(Struct):
+    """A saved channel, as large as the picture."""
+
+    name: str
+    pixels: Pixels
+
+
 class Xcf(Struct):
     """What an XCF file holds."""
 
     data: Array[u8, 1]  # the whole file, for the properties
     layers: list[XcfLayer]  # the topmost first, and a group before what it holds
-    channels: list[str]  # the names of the saved channels
+    channels: list[XcfChannel]  # the topmost first
     properties: list[Property]
     palette: Array[u8, 1]  # red, green and blue of each entry
     paths: int  # how many paths are kept outside the properties
@@ -193,9 +200,9 @@ def read_xcf(data: Owned[Array[u8, 1]]) -> Raises[Xcf, OSError]:
     layers: list[XcfLayer] = []
     for place in places:
         layers.append(_layer(data, place, version, base, file))
-    channels: list[str] = []
+    channels: list[XcfChannel] = []
     for place in channel_places:
-        channels.append(text(data, place + 8)[0].copy())
+        channels.append(_channel(data, place, version, width, height, file))
     return Xcf(data, layers, channels, properties, palette, paths, width, height, base, precision)
 
 
@@ -355,6 +362,18 @@ def _layer(
         made.mask = _pixels(data, inside, width, height, 1, file)
     _set_place(data, made)
     return made
+
+
+def _channel(
+    data: Array[u8, 1], place: int, version: int, width: int, height: int, file: InOut[_File]
+) -> Raises[XcfChannel, OSError]:
+    """The saved channel at `place` of a picture `width` by `height`."""
+    name, at = text(data, place + 8)
+    if word(data, place) != width or word(data, place + 4) != height:
+        raise bad_xcf(f"the channel \"{name}\" is not as large as the picture")
+    at = _properties(data, at, version)[1]
+    pixels = _pixels(data, _place(data, at, file.pointer), width, height, 1, file)
+    return XcfChannel(name, pixels)
 
 
 def _set_place(data: Array[u8, 1], made: InOut[XcfLayer]) -> Raises[None, OSError]:

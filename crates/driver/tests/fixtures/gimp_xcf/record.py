@@ -39,19 +39,23 @@ def draw(work):
         slope.tofile(f"{work}/mask-{wide}x{high}.raw")
 
 
-def gimp(root, action, names):
-    """Runs `inside_gimp.py`, to save files or to look at them."""
+def run(root, script):
+    """Runs the Python `script` inside GIMP."""
     environment = {
         "HOME": "/root",
         "LANG": "C.UTF-8",
         "PATH": "/usr/bin:/usr/sbin",
         "LD_LIBRARY_PATH": "/usr/lib/x86_64-linux-gnu",
     }
-    script = f"ACTION={action!r}; NAMES={names!r}; "
-    script += "exec(open('/work/xcf/inside_gimp.py').read())"
     command = ["chroot", root, "/usr/bin/gimp-console", "-i", "-d"]
     command += ["--batch-interpreter=python-fu-eval", "-b", script, "--quit"]
     subprocess.run(command, env=environment, check=True, timeout=300)
+
+
+def gimp(root, action, names):
+    """Runs `inside_gimp.py`, to save files or to look at them."""
+    script = f"ACTION={action!r}; NAMES={names!r}; "
+    run(root, script + "exec(open('/work/xcf/inside_gimp.py').read())")
 
 
 def repacked(data, kind):

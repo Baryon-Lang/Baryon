@@ -116,3 +116,41 @@ fn written_files_are_those_gimp_opened() -> io::Result<()> {
     }
     Ok(())
 }
+
+/// What `channels.byn` prints.
+const CHANNELS: &str = "\
+rgb-u8 RGBA 1
+  Ellipse True
+  Slope True
+written-rgb-u8 RGBA 0
+  Ellipse True
+  Slope True
+rgb-float RGBA;F 1
+  Ellipse True
+  Slope True
+written-rgb-float RGBA;F 0
+  Ellipse True
+  Slope True
+gray-u16 LA;F 1
+  Ellipse True
+  Slope True
+written-gray-u16 LA;F 0
+  Ellipse True
+  Slope True
+the channel \"Small\" is 5 by 5 and the picture 9 by 7
+";
+
+/// The saved channels of GIMP's files are what GIMP selects by them, in every kind of sample, and the
+/// files written with them are, byte for byte, those by whose channels GIMP selected the same.
+#[test]
+fn saved_channels_are_what_gimp_selects() -> io::Result<()> {
+    let main = include_str!("../fixtures/gimp_xcf/channels.byn");
+    let directory = run("gimp-xcf-channels", main, CHANNELS)?;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/gimp_xcf");
+    for kind in ["rgb-u8", "rgb-float", "gray-u16"] {
+        let name = format!("written-channels-{kind}.xcf");
+        let same = fs::read(directory.join(&name))? == fs::read(fixtures.join(&name))?;
+        assert!(same, "{name}");
+    }
+    Ok(())
+}

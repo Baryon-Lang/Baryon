@@ -1,0 +1,30 @@
+"""Opens the files with saved channels, compares each channel with what GIMP selects by it, and saves
+them again as `written-channels-*.xcf`, which `record_channels.py` has GIMP open."""
+
+from images import Image
+from images.layers import Layer, open_layers, save_layers
+from images.selections import Selection
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    seen: Array[f32, 4] = Array.load("channels.npy")
+    names = ["rgb-u8", "rgb-float", "gray-u16"]
+    for i in range(3):
+        for start in ["", "written-"]:
+            picture = open_layers(f"{start}channels-{names[i]}.xcf")
+            print(start + names[i], picture.mode, len(picture.left_out))
+            k = 0
+            for name in picture.channels:
+                away = abs(picture.channels[name].to_array() - seen[i, k, :, :]).max()
+                print(" ", name, away < 1e-7)
+                k += 1
+            if start == "":
+                path = f"written-channels-{names[i]}.xcf"
+                save_layers(path, picture.layers, picture.size, channels=picture.channels)
+    ground: Array[u8, 2] = Array.zeros((7, 9), u8)
+    layers = [Layer(Image.fromarray(ground))]
+    small = {"Small": Selection.rectangle((5, 5), (1, 1, 3, 3))}
+    try:
+        save_layers("wrong.xcf", layers, (9, 7), channels=small)
+    except ValueError as error:
+        print(error.message)

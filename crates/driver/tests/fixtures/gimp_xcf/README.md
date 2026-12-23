@@ -17,6 +17,9 @@ image library (roadmap 4.8.18.1 and 4.8.18.2). GIMP is run as a finished program
 | `dissolve.xcf`, `erase.xcf`, `blend-space.xcf`, `composite-space.xcf`, `effect.xcf`, `floating.xcf` | Files that are refused, because a stack of layers cannot make their picture |
 | `main.byn`, `printed.txt` | The program that opens them all, and what it prints |
 | `write.byn`, `written-*.xcf` | The program that writes five of the stacks as new files (roadmap 4.8.18.3), and those files, for which GIMP shows the same picture within 1e-6 |
+| `channels-*.xcf`, `channels.npy` | 70 by 66 pixels with two saved channels, a slope and an ellipse, in three kinds of sample; and how much GIMP selects by each |
+| `channels.byn`, `written-channels-*.xcf` | The program that opens those and saves them again (roadmap 4.8.18.4), and the files it writes, by whose channels GIMP selects the same |
+| `record_channels.py`, `inside_gimp_channels.py` | The scripts that write and check them, the second run by GIMP |
 | `tell.byn` | Prints a stack, for both programs |
 | `record.py`, `inside_gimp.py` | The scripts that write the files, the second run by GIMP |
 | `record_older.py`, `inside_gimp_2_8.scm` | The same for GIMP 2.8, which `../gimp/prepare_gimp.sh` unpacks too |
@@ -42,4 +45,4 @@ The specification leaves these open:
 | Where a layer in a group lies | Its offsets count from the picture's corner, as those of the group do |
 | How large a group and its mask are | As large as its layers together, hidden ones too; an empty group is 1 by 1 |
 | The space of each mode when it is left to GIMP | The table `modes` in `images_xcf` |
-| What a mask holds in a file of linear or sRGB samples | Shares that count as they are, in both |
+| What a mask or a saved channel holds in a file of linear or sRGB samples | Shares that count as they are, in both |

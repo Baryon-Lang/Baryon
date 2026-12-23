@@ -7,6 +7,7 @@ writes them. `images_xcf` reads the same stack back, and `images_layered` says w
 """
 
 from images import Image
+from images.selections import Selection
 from images_blend import Blend, Composite, usual_composite
 from images_layered import Layer, check, composite_of, shares_of
 from images_modes import mode_name
@@ -26,6 +27,7 @@ from xcf_read import (
     VISIBLE,
 )
 
+COLOR: Final = 16  # the property that holds the colour a channel shows in
 SHORTEST: Final = 3  # how many equal bytes make a run worth its two bytes
 
 
@@ -48,17 +50,19 @@ class Extent(Struct):
 
 
 def written(
-    layers: list[Layer], width: int, height: int
+    layers: list[Layer], width: int, height: int, channels: dict[str, Selection] | None = None
 ) -> Raises[Array[u8, 1], ValueError]:
-    """The bytes of an XCF file with `layers`, the lowest first, in a picture `width` by `height`.
-    It has colours if a layer has, and the depth of the deepest layer, to which a mask is rounded.
+    """The bytes of an XCF file with `layers`, the lowest first, in a picture `width` by `height`,
+    and the saved `channels` by their names. It has colours if a layer has, and the depth of the deepest layer, to which a mask and
+    a channel are rounded.
 
     # Errors
 
-    `ValueError` as for `layered`, or when a side is longer than XCF files are read."""
+    `ValueError` as for `layered`, when a channel is not as large as the picture, or when a side is longer than XCF files are read."""
     if width < 1 or height < 1:
         raise ValueError("a picture is at least 1 by 1")
     check(layers, width, height)
+    count = _check_channels(channels, width, height)
     out = Out(Array.zeros(65536, u8), 0, 8, 1)
     _find_kind(layers, out)
     start = "gimp xcf v013".encode()
@@ -74,10 +78,50 @@ def written(
     _put(out, 1, 1)
     _put(out, 0, 8)
     at = out.length
-    # The places of the layers, then a 0; there are no saved channels, which is another 0.
-    _put(out, 0, 8 * (_count(layers) + 2))
-    _write_all(out, layers, [], at, width, height)
+    # The places of the layers, then a 0, and those of the channels, then another.
+    _put(out, 0, 8 * (_count(layers) + count + 2))
+    at = _write_all(out, layers, [], at, width, height) + 8
+    if channels is not None:
+        for name in channels:
+            _point_here(out, at)
+            at += 8
+            _write_channel(out, name, channels[name])
     return out.data[0:out.length].copy()
+
+
+def _check_channels(
+    channels: dict[str, Selection] | None, width: int, height: int
+) -> Raises[int, ValueError]:
+    """How many channels there are, each as large as the picture."""
+    if channels is None:
+        return 0
+    for name in channels:
+        wide, high = channels[name].size
+        if wide != width or high != height:
+            raise ValueError(
+                f"the channel \"{name}\" is {wide} by {high} and the picture {width} by {height}"
+            )
+    return len(channels)
+
+
+def _write_channel(
+    out: InOut[Out], name: str, channel: Selection
+) -> Raises[None, ValueError]:
+    """Writes a saved channel. It is hidden, as GIMP saves one, because it tints the picture where it
+    shows, half black as a new one is."""
+    _put(out, channel.size[0], 4)
+    _put(out, channel.size[1], 4)
+    _put_text(out, name)
+    for kind, value in [(OPACITY, 128), (VISIBLE, 0)]:
+        _put_property(out, kind, 4)
+        _put(out, value, 4)
+    _put_property(out, COLOR, 3)
+    _put(out, 0, 3)
+    _put_property(out, 0, 0)
+    pointer = out.length
+    _put(out, 0, 8)
+    _point_here(out, pointer)
+    _put_image(out, Image.fromarray(channel.to_array()), 1)
 
 
 def _side(length: int) -> Raises[int, ValueError]:

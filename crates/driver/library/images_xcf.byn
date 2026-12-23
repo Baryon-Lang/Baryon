@@ -52,6 +52,7 @@ class GimpPicture(Struct):
     """A picture that GIMP saved, as a stack of layers."""
 
     layers: list[Layer]  # the lowest first
+    channels: dict[str, Selection]  # the saved channels by name, the topmost first
     left_out: list[str]  # what the file also holds and the layers do not
     width: int
     height: int
@@ -87,7 +88,14 @@ def gimp_picture(data: Owned[Array[u8, 1]]) -> Raises[GimpPicture, OSError]:
     mode = "LA" if file.base == GREY else "RGBA"
     if depth > 8:
         mode += ";16" if depth == 16 else ";F"
-    return GimpPicture(waiting.pop(), left_out, file.width, file.height, mode)
+    channels: dict[str, Selection] = {}
+    for channel in file.channels:
+        # GIMP gives each its own name. A file from elsewhere may not.
+        name = channel.name.copy()
+        while name in channels:
+            name += "'"
+        channels[name] = _selection(_shares(file, channel.pixels))
+    return GimpPicture(waiting.pop(), channels, left_out, file.width, file.height, mode)
 
 
 def _check_order(layers: list[XcfLayer]) -> Raises[None, OSError]:
@@ -399,8 +407,6 @@ def _left_out(file: Xcf) -> Raises[list[str], OSError]:
                     found.append(what.copy())
     if file.paths > 0:
         found.append("the paths")
-    for name in file.channels:
-        found.append(f"the channel \"{name}\"")
     for layer in file.layers:
         for what in _left_out_of(file.data, layer):
             found.append(f"{what} of layer \"{layer.name}\"")
