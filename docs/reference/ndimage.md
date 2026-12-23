@@ -163,8 +163,8 @@ takes one or two more comparisons per pixel each time `size` doubles, and one do
 for each value up to 32 and then no more than along a row. A small image, a single line and an image
 with a NaN keep a ring of candidates, whose cost does not grow with `size` either. `correlate`,
 `convolve`, their `1d` forms and the Gaussian and edge filters built on them, the rank filters, the
-maximum and minimum filters of a box, `zoom`, `shift`, `rotate`, `affine_transform` and
-`distance_transform_edt` share the rows of all but a small image among every core. A rank filter of an
+maximum and minimum filters of a box, `zoom`, `shift`, `rotate`, `affine_transform` the
+first round of a dilation or erosion of a mask and `distance_transform_edt` share the rows of all but a small image among every core. A rank filter of an
 image looks at the whole window for each pixel, a few times over; one of a line keeps the window
 sorted, so its cost grows far more slowly with `size`. Repeating a dilation or erosion whose structure
 holds its centre looks only at the pixels that changed in the round before, and `distance_transform_edt`
