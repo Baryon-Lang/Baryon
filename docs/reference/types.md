@@ -361,22 +361,29 @@ def report(step: i64, name: str, energy: f64) -> str:
   `f"{xs}"` of a list is `[1, 2, 3]` and `f"{p}"` of a struct is `Point(x=1.5, y=2.0)`.
 - **Checked when compiling:** each specification is checked against its value's type, so
   `{name:+}` on a `str` is a compile error rather than a run-time one.
+- **Made from other values:** `f"{x:{width}.{digits}f}"` takes the width and the digits from
+  variables, and `f"{name:{fill}^{width}}"` any part of the specification. When the values are
+  whole numbers, the compiler checks the specification as it does one written out, and a width or
+  precision from a variable costs no more time than one written out. A specification whose text
+  only the running program knows panics when it does not fit the value, with the message the
+  compiler gives; Python raises `ValueError`.
+- **`{x=}`** writes the expression as you typed it, `=`, and the value as `repr` writes it, which
+  is quick for looking at a variable: `f"{name=} {2 * n = }"` is `name='argon' 2 * n = 14`. With a
+  specification, `{energy=:.2f}`, the value is written as that says.
+- **`!r`** writes the value as Python's `repr` does, so a `str` has its quotes, and **`!s`** as
+  `print` does. A specification after either is one for text: `f"{xs!r:>12}"`.
+- **What `repr` writes** is what `print` writes inside a list. So an array is `[1. 2.]` where Python
+  writes `array([1., 2.])`, an enum member is `Color.RED` where Python writes `<Color.RED: 1>`, and
+  a quantity is `3.0 km`.
 - **Not built yet:** a specification on a value other than a number, `bool` or `str`, such as
-  `{xs:>10}`; the `z` flag; the `n` and `c` type letters; `!a`; `\N{name}` escapes; and a
-  specification built from other values, such as `{x:{width}}`.
+  `{xs:>10}`, for which you write `{xs!s:>10}`; the `z` flag; the `n` and `c` type letters; `!a`;
+  and `\N{name}` escapes.
 
-Two forms help when a program is being debugged, both as in Python:
-
-- **`{name!r}`** writes a value as Python's `repr` does, which for text adds the quotes and shows a
-  line end as `\n`: `f"no column {name!r}"` is `no column 'flux'`.
-- **`{x=}`** writes the source of the value before it: `f"{count + 1=}"` is `count + 1=4`. Spaces
-  around the `=` are kept. The value is written as `!r` writes it, or by its specification when it
-  has one: `f"{x = :.2f}"` is `x = 2.50`.
-
-`!r`, and `{x=}` with no specification, take text, numbers, `bool`, `None`, and tuples, lists,
-dicts and optionals of those. Python's `repr` of an array or a struct from the library is not what
-`print` shows, so they are compile errors for any other type; `{x=!s}` writes such a value as
-`print` does.
+```python
+def table(names: list[str], masses: list[f64], width: i64):
+    for name, mass in zip(names, masses):
+        print(f"{name:<{width}}{mass:{width}.2f}")
+```
 
 A `str` is a pointer and a length. A literal points at the program's own copy of its text and is
 never copied ([decision 0022](../decisions/0022-str-values.md)); an f-string, `+` and `s.copy()`
