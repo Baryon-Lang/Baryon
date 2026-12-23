@@ -120,7 +120,7 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
             ssa: ssa::Ssa::default(),
             in_place: Vec::new(),
             block: BlockId::new(0),
-            lanes: Lanes::new(body),
+            lanes: Lanes::new(types, body),
             late: LateChecks::default(),
         }
     }
@@ -140,7 +140,7 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
         let mut demoted = std::collections::BTreeSet::new();
         loop {
             let mark = constants.mark();
-            let moved = tested_sums::moved(types.db, body, &demoted);
+            let moved = tested_sums::moved(types, body, &demoted);
             let (body, late) = LateChecks::new(types, moved.as_ref().unwrap_or(body));
             let mut function = Function::new(types, symbol, &mut *constants, &body, errors);
             function.late = late;
