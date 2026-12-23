@@ -288,7 +288,8 @@ impl<'db> Builder<'db> {
         self.frame_call(function, types, vec![from, rows], array, node)
     }
 
-    /// Calls the function `name` of `<std>/frames.byn`, `<std>/frame_csv.byn`,
+    /// Calls the function `name` of `<std>/frames.byn`, `<std>/frame_choice.byn`,
+    /// `<std>/frame_csv.byn`,
     /// `<std>/frame_csv_types.byn`, `<std>/frame_csv_write.byn`, `<std>/frame_joins.byn`,
     /// `<std>/frame_lookup.byn`, `<std>/frame_missing.byn`, `<std>/frame_outer.byn`,
     /// `<std>/frame_masks.byn`, `<std>/frame_order.byn`, `<std>/frame_distinct.byn` or
@@ -374,7 +375,7 @@ impl<'db> Builder<'db> {
     /// `<std>/astrobaryon_table_ecsv_write.byn`, `<std>/astrobaryon_table_ecsv_times.byn`,
     /// `<std>/astrobaryon_table_ecsv_positions.byn`,
     /// `<std>/astrobaryon_table_fits.byn`, `<std>/astrobaryon_table_fits_times.byn`,
-    /// `<std>/astrobaryon_table_fits_positions.byn`,
+    /// `<std>/astrobaryon_table_fits_positions.byn`, `<std>/frame_choice.byn`,
     /// `<std>/frame_csv.byn`, `<std>/frame_csv_types.byn`,
     /// `<std>/frame_csv_write.byn`, `<std>/frame_joins.byn`, `<std>/frame_lookup.byn`,
     /// `<std>/frame_missing.byn`, `<std>/frame_outer.byn`, `<std>/frame_masks.byn`,
@@ -399,6 +400,7 @@ impl<'db> Builder<'db> {
             "astrobaryon_table_fits_times",
             "astrobaryon_table_fits_positions",
             "astrobaryon_light_curves",
+            "frame_choice",
             "frame_csv",
             "frame_csv_types",
             "frame_csv_write",
