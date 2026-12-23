@@ -256,7 +256,7 @@ at the corner of a 5 degree field.
 | `compute_pixel_area_map(wcs, shape, step=s)` with `s` too large | The same, cut to `min(shape) // 8` | No warning ([decision 0065](../decisions/0065-integrate-api.md)) |
 | `compute_pixel_area_map(wcs, shape, interpolate=1)` | A `bool` only | Photutils raises `TypeError`; Baryon's types catch it when the program is built |
 | `compute_pixel_areas(wcs, x, y)` | One number or a 1-D or 2-D array | No other shapes; within 1e-8 of Photutils' areas |
-| `make_random_cmap(n, seed)` | The colour table | An array of `n` RGBA rows, since Baryon's plots take colormaps by name; other colours for a seed, as `ImageDepth` |
+| `make_random_cmap(n, seed)` | The colour table | An array of `n` RGBA rows, which `byplot`'s `imshow` takes as `cmap`; other colours for a seed, as `ImageDepth` |
 
 ## Validation
 

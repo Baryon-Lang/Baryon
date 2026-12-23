@@ -26,8 +26,8 @@ from math import cos, fabs, fmod, sin
 
 from erfa_calendar import cal2jd_status, dat_status, jd2cal_status
 from erfa_common import D2PI, DAYSEC, DD2R, DJ00, DJM, DJM0, DJM77, ELB, ELG, TDB0, TTMTAI
-from erfa_common import ErfaError, failure
-from erfa_fairhead import fairhead
+from erfa_common import ErfaError, failure, notice
+from erfa_fairhead import fairhead_number
 
 _TT_MINUS_TAI: Final = 32.184 / 86400.0  # TT − TAI, in days
 _T77_DAYS: Final = 2400000.5 + 43144.0  # 1977 January 1, as a Julian date's whole part
@@ -167,7 +167,7 @@ def utctai_status(utc1: f64, utc2: f64) -> tuple[int, f64, f64]:
 def utctai(utc1: f64, utc2: f64) -> Raises[tuple[f64, f64], ErfaError]:
     """TAI from UTC, as `eraUtctai`, with ERFA's convention for a leap-second day (see the
     module's documentation). Before 1960, where UTC did not exist, TAI − UTC is taken as 0,
-    and `pyerfa` warns "dubious year"; so it does after 2028.
+    with an `ErfaWarning`, "dubious year"; a date after 2028 warns too.
 
     # Errors
 
@@ -182,6 +182,8 @@ def utctai(utc1: f64, utc2: f64) -> Raises[tuple[f64, f64], ErfaError]:
     status, tai1, tai2 = utctai_status(utc1, utc2)
     if status < 0:
         raise failure("utctai", "unacceptable date")
+    if status > 0:
+        notice("utctai", "dubious year (Note 3)")
     return (tai1, tai2)
 
 
@@ -206,7 +208,7 @@ def taiutc_status(tai1: f64, tai2: f64) -> tuple[int, f64, f64]:
 
 def taiutc(tai1: f64, tai2: f64) -> Raises[tuple[f64, f64], ErfaError]:
     """UTC from TAI, as `eraTaiutc`: the inverse of `utctai`, found by three rounds of
-    correcting a guess with `utctai`.
+    correcting a guess with `utctai`. It warns of a "dubious" year as `utctai` does.
 
     # Errors
 
@@ -215,6 +217,8 @@ def taiutc(tai1: f64, tai2: f64) -> Raises[tuple[f64, f64], ErfaError]:
     status, utc1, utc2 = taiutc_status(tai1, tai2)
     if status < 0:
         raise failure("taiutc", "unacceptable date")
+    if status > 0:
+        notice("taiutc", "dubious year (Note 4)")
     return (utc1, utc2)
 
 
@@ -238,7 +242,7 @@ def utcut1_status(utc1: f64, utc2: f64, dut1: f64) -> tuple[int, f64, f64]:
 
 def utcut1(utc1: f64, utc2: f64, dut1: f64) -> Raises[tuple[f64, f64], ErfaError]:
     """UT1 from UTC, as `eraUtcut1`, given `dut1` = UT1 − UTC in seconds, which the IERS
-    publishes and roadmap 4.2.2.1 reads.
+    publishes and roadmap 4.2.2.1 reads. It warns of a "dubious" year as `utctai` does.
 
     # Errors
 
@@ -247,6 +251,8 @@ def utcut1(utc1: f64, utc2: f64, dut1: f64) -> Raises[tuple[f64, f64], ErfaError
     status, ut11, ut12 = utcut1_status(utc1, utc2, dut1)
     if status < 0:
         raise failure("utcut1", "unacceptable date")
+    if status > 0:
+        notice("utcut1", "dubious year (Note 3)")
     return (ut11, ut12)
 
 
@@ -294,7 +300,7 @@ def ut1utc_status(ut11: f64, ut12: f64, dut1: f64) -> tuple[int, f64, f64]:
 def ut1utc(ut11: f64, ut12: f64, dut1: f64) -> Raises[tuple[f64, f64], ErfaError]:
     """UTC from UT1, as `eraUt1utc`, given `dut1` = UT1 − UTC in seconds: the inverse of
     `utcut1`, with UT1 − UTC ramped across a leap-second day to match ERFA's convention for
-    the Julian date of such a day.
+    the Julian date of such a day. It warns of a "dubious" year as `utctai` does.
 
     # Errors
 
@@ -303,6 +309,8 @@ def ut1utc(ut11: f64, ut12: f64, dut1: f64) -> Raises[tuple[f64, f64], ErfaError
     status, utc1, utc2 = ut1utc_status(ut11, ut12, dut1)
     if status < 0:
         raise failure("ut1utc", "unacceptable date")
+    if status > 0:
+        notice("ut1utc", "dubious year (Note 5)")
     return (utc1, utc2)
 
 
@@ -315,8 +323,7 @@ def dtdb(date1: f64, date2: f64, ut: f64, elong: f64, u: f64, v: f64) -> f64:
     get the geocentric value, as AstroPy does by default.
 
     Accurate to a few nanoseconds from 1600 to 2200, against a numerical integration of the
-    solar system. Cost: 797 sines and cosines, and reading the 2361 numbers of the table,
-    about 40 µs in all; `dtdb_with` skips the reading.
+    solar system. Cost: 797 sines and cosines, about 10 µs; the table is read in place.
 
     ```python
     from erfa import dtdb
@@ -324,16 +331,34 @@ def dtdb(date1: f64, date2: f64, ut: f64, elong: f64, u: f64, v: f64) -> f64:
     print(dtdb(2448939.5, 0.123, 0.76543, 5.0123, 5525.242, 3190.0))  # −0.001280368…
     ```
     """
-    return dtdb_with(fairhead(), date1, date2, ut, elong, u, v)
+    t = ((date1 - DJ00) + date2) / DJM
+    w0 = _series(t, 473, 0)
+    w1 = _series(t, 678, 474)
+    w2 = _series(t, 763, 679)
+    w3 = _series(t, 783, 764)
+    w4 = _series(t, 786, 784)
+    wf = t * (t * (t * (t * w4 + w3) + w2) + w1) + w0
+    return _with_series(wf, t, ut, elong, u, v)
 
 
 def dtdb_with(
     table: Array[f64, 1], date1: f64, date2: f64, ut: f64, elong: f64, u: f64, v: f64,
 ) -> f64:
-    """`dtdb` with Fairhead and Bretagnon's table already read, as `fairhead()` gives it: the
-    same bits, without reading 2361 numbers on each call. A caller that converts many dates,
-    such as AstroBaryon's `Time`, reads the table once and passes it here."""
+    """`dtdb` with Fairhead and Bretagnon's table passed in, as `fairhead()` gives it: the same
+    bits at the same cost, for a caller that holds the table, such as AstroBaryon's `Time`."""
     t = ((date1 - DJ00) + date2) / DJM
+    w0 = _series_of(table, t, 473, 0)
+    w1 = _series_of(table, t, 678, 474)
+    w2 = _series_of(table, t, 763, 679)
+    w3 = _series_of(table, t, 783, 764)
+    w4 = _series_of(table, t, 786, 784)
+    wf = t * (t * (t * (t * w4 + w3) + w2) + w1) + w0
+    return _with_series(wf, t, ut, elong, u, v)
+
+
+def _with_series(wf: f64, t: f64, ut: f64, elong: f64, u: f64, v: f64) -> f64:
+    """`dtdb` from `wf`, the sum of Fairhead and Bretagnon's series at `t` Julian millennia
+    since J2000.0: plus Moyer's topocentric terms and the corrections to JPL's masses."""
     tsol = fmod(ut, 1.0) * D2PI + elong
     w = t / 3600.0
     elsun = fmod(280.46645683 + 1296027711.03429 * w, 360.0) * DD2R
@@ -353,12 +378,6 @@ def dtdb_with(
         - 1.31840e-10 * v * cos(elsun)
         + 3.17679e-10 * u * sin(tsol)
     )
-    w0 = _series(table, t, 473, 0)
-    w1 = _series(table, t, 678, 474)
-    w2 = _series(table, t, 763, 679)
-    w3 = _series(table, t, 783, 764)
-    w4 = _series(table, t, 786, 784)
-    wf = t * (t * (t * (t * w4 + w3) + w2) + w1) + w0
     wj = (
         0.00065e-6 * sin(6069.776754 * t + 4.021194)
         + 0.00033e-6 * sin(213.299095 * t + 5.543132)
@@ -369,9 +388,21 @@ def dtdb_with(
     return wt + wf + wj
 
 
-def _series(table: Array[f64, 1], t: f64, first: int, last: int) -> f64:
+def _series(t: f64, first: int, last: int) -> f64:
     """The sum of the table's terms `first` down to `last`, each amplitude × sin(frequency × t
     + phase), from the smallest term up, in ERFA's order."""
+    total = 0.0
+    j = first
+    while j >= last:
+        total += fairhead_number(3 * j) * sin(
+            fairhead_number(3 * j + 1) * t + fairhead_number(3 * j + 2)
+        )
+        j -= 1
+    return total
+
+
+def _series_of(table: Array[f64, 1], t: f64, first: int, last: int) -> f64:
+    """`_series` from `table`, a copy of the same table."""
     total = 0.0
     j = first
     while j >= last:

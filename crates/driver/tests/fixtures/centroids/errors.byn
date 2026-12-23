@@ -4,7 +4,8 @@ calls."""
 
 from math import exp, nan
 
-from photutils.centroids import CentroidQuadratic, centroid_com, centroid_quadratic
+from photutils.centroids import CentroidQuadratic, centroid_1dg, centroid_2dg, centroid_com
+from photutils.centroids import centroid_quadratic
 from photutils.centroids import centroid_sources, centroid_symmetry
 
 
@@ -99,3 +100,26 @@ def main() -> Raises[None, ValueError | RuntimeError]:
         print(error.message)
     print(centroid_symmetry(Array.zeros((6, 6)) + 1.0))
     print(centroid_symmetry(image, radius=2.0))
+    errors: Array[f64, 2] = Array.zeros((2, 2)) + 1.0
+    try:
+        centroid_1dg(image, mask=small)
+    except ValueError as error:
+        print(error.message)
+    try:
+        centroid_2dg(image, error=errors)
+    except ValueError as error:
+        print(error.message)
+    try:
+        centroid_sources(
+            image, Array([6.0]), Array([4.0]), box_size=5, error=errors,
+            centroid_func=centroid_2dg,
+        )
+    except ValueError as error:
+        print(error.message)
+    pixel: Array[f64, 2] = Array.zeros((9, 11))
+    pixel[4, 6] = 1.0
+    try:
+        centroid_2dg(pixel)
+    except ValueError as error:
+        print(error.message)
+    print(centroid_2dg(image, error=image * 0.0 - 1.0))

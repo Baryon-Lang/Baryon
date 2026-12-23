@@ -12,6 +12,8 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import isfinite
 
+from byplot import Axes
+from photutils.aperture import CircularAperture, EllipticalAperture, RectangularAperture
 from photutils_photometry import Shape, circle_shape, ellipse_shape, rectangle_shape
 from photutils_profile import (
     Measured,
@@ -22,6 +24,7 @@ from photutils_profile import (
     positive_sizes,
     sizes_at,
 )
+from photutils_profile_plots import draw_errors, draw_profile
 from photutils_shapes import positive_size
 
 
@@ -87,6 +90,17 @@ class CurveOfGrowth(Struct):
         return self.radii.copy()
 
     @property
+    def apertures(self) -> list[CircularAperture]:
+        """The circles."""
+        found: list[CircularAperture] = []
+        try:
+            for k in range(self.radii.shape[0]):
+                found.append(CircularAperture(self.xycen, self.radii[k]))
+        except ValueError:
+            return found  # never: `__init__` checked the centre and every size
+        return found
+
+    @property
     def profile(self) -> Array[f64, 1]:
         """The flux inside each circle, over `normalization_value`."""
         return self._measured.fluxes / self.normalization_value
@@ -119,6 +133,25 @@ class CurveOfGrowth(Struct):
         never reaches it. Raises `ValueError` with Photutils' message when fewer than two of
         the curve's values are finite."""
         return sizes_at(self.radii, self.profile, ee)
+
+    def plot(
+        self, ax: InOut[Axes], *, color: str = "", linewidth: f64 = 1.5, linestyle: str = "-",
+        marker: str = "", label: str = "",
+    ) -> None:
+        """Draws the profile on `ax` and names the axes, as Photutils' `plot`. The style is
+        `Axes.plot`'s."""
+        names = ("Radius (pixels)", "Curve of Growth")
+        draw_profile(
+            ax, self.radius, self.profile, names, color, linewidth, linestyle, marker, label,
+        )
+
+    def plot_error(
+        self, ax: InOut[Axes], *, color: str = "#808080", alpha: f64 = 0.3, label: str = "",
+    ) -> None:
+        """Fills the band one `profile_error` either side of the profile on `ax`, in a clear
+        gray unless told otherwise, as Photutils' `plot_error`. Draws nothing without an error
+        image, where Photutils warns."""
+        draw_errors(ax, self.radius, self.profile, self.profile_error, color, alpha, label)
 
 
 class EllipticalCurveOfGrowth(Struct):
@@ -188,6 +221,19 @@ class EllipticalCurveOfGrowth(Struct):
         return self.radii.copy()
 
     @property
+    def apertures(self) -> list[EllipticalAperture]:
+        """The ellipses."""
+        found: list[EllipticalAperture] = []
+        try:
+            for k in range(self.radii.shape[0]):
+                found.append(EllipticalAperture(
+                    self.xycen, self.radii[k], self.radii[k] * self.axis_ratio, theta=self.theta,
+                ))
+        except ValueError:
+            return found  # never: `__init__` checked the centre and every size
+        return found
+
+    @property
     def profile(self) -> Array[f64, 1]:
         """The flux inside each ellipse, over `normalization_value`."""
         return self._measured.fluxes / self.normalization_value
@@ -214,6 +260,22 @@ class EllipticalCurveOfGrowth(Struct):
     def calc_radius_at_ee(self, ee: Array[f64, 1]) -> Raises[Array[f64, 1], ValueError]:
         """As `CurveOfGrowth.calc_radius_at_ee`, giving semimajor axes."""
         return sizes_at(self.radii, self.profile, ee)
+
+    def plot(
+        self, ax: InOut[Axes], *, color: str = "", linewidth: f64 = 1.5, linestyle: str = "-",
+        marker: str = "", label: str = "",
+    ) -> None:
+        """As `CurveOfGrowth.plot`."""
+        names = ("Semimajor Axis (pixels)", "Elliptical Curve of Growth")
+        draw_profile(
+            ax, self.radius, self.profile, names, color, linewidth, linestyle, marker, label,
+        )
+
+    def plot_error(
+        self, ax: InOut[Axes], *, color: str = "#808080", alpha: f64 = 0.3, label: str = "",
+    ) -> None:
+        """As `CurveOfGrowth.plot_error`."""
+        draw_errors(ax, self.radius, self.profile, self.profile_error, color, alpha, label)
 
 
 class EnsquaredCurveOfGrowth(Struct):
@@ -283,6 +345,19 @@ class EnsquaredCurveOfGrowth(Struct):
         return self.half_sizes.copy()
 
     @property
+    def apertures(self) -> list[RectangularAperture]:
+        """The squares."""
+        found: list[RectangularAperture] = []
+        try:
+            for k in range(self.half_sizes.shape[0]):
+                found.append(RectangularAperture(
+                    self.xycen, 2.0 * self.half_sizes[k], 2.0 * self.half_sizes[k],
+                ))
+        except ValueError:
+            return found  # never: `__init__` checked the centre and every size
+        return found
+
+    @property
     def profile(self) -> Array[f64, 1]:
         """The flux inside each square, over `normalization_value`."""
         return self._measured.fluxes / self.normalization_value
@@ -311,6 +386,22 @@ class EnsquaredCurveOfGrowth(Struct):
     def calc_half_size_at_ee(self, ee: Array[f64, 1]) -> Raises[Array[f64, 1], ValueError]:
         """As `CurveOfGrowth.calc_radius_at_ee`, giving half sides."""
         return sizes_at(self.half_sizes, self.profile, ee)
+
+    def plot(
+        self, ax: InOut[Axes], *, color: str = "", linewidth: f64 = 1.5, linestyle: str = "-",
+        marker: str = "", label: str = "",
+    ) -> None:
+        """As `CurveOfGrowth.plot`."""
+        names = ("Half-Size (pixels)", "Ensquared Curve of Growth")
+        draw_profile(
+            ax, self.radius, self.profile, names, color, linewidth, linestyle, marker, label,
+        )
+
+    def plot_error(
+        self, ax: InOut[Axes], *, color: str = "#808080", alpha: f64 = 0.3, label: str = "",
+    ) -> None:
+        """As `CurveOfGrowth.plot_error`."""
+        draw_errors(ax, self.radius, self.profile, self.profile_error, color, alpha, label)
 
 
 def _copied(image: Array[f64, 2] | None) -> Array[f64, 2] | None:

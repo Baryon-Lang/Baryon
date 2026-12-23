@@ -3,14 +3,15 @@
 `baryon` is the one tool for a Baryon program: it checks, builds, runs, tests and documents a
 package, and serves an editor. This chapter lists every command, what it needs, what it prints and
 the exit status it ends with. It is a prototype (roadmap 1.11): arguments are positional, and the
-options are `--release`, `--blas`, `--timings`, `-k` for `test` and `--run` for `watch`.
+options are `--release`, `--blas`, `--timings`, `-W` for `build`, `run` and `test`, `-k` for `test`
+and `--run` for `watch`.
 
 | Command | What it does |
 | --- | --- |
 | [`baryon check <directory>`](#baryon-check) | Reports every error and warning in the package |
-| [`baryon build [--release] [--blas] [--timings] <directory> <output>`](#baryon-build) | Compiles the package into the executable `output` |
-| [`baryon run [--release] [--blas] [--timings] <directory>`](#baryon-run) | Builds the package and runs it |
-| [`baryon test [--release] [--blas] [--timings] [-k <text>] <directory>`](#baryon-test) | Builds and runs every `@test` function, or those whose name contains `text` |
+| [`baryon build [--release] [--blas] [--timings] [-W error] <directory> <output>`](#baryon-build) | Compiles the package into the executable `output` |
+| [`baryon run [--release] [--blas] [--timings] [-W <filter>] <directory>`](#baryon-run) | Builds the package and runs it |
+| [`baryon test [--release] [--blas] [--timings] [-W <filter>] [-k <text>] <directory>`](#baryon-test) | Builds and runs every `@test` function, or those whose name contains `text` |
 | [`baryon watch [--release] [--blas] [--run] <directory> <output>`](#baryon-watch) | Builds the package, then rebuilds it each time a file is saved |
 | [`baryon doc <directory> <output>`](#baryon-doc) | Writes the package's documentation as Markdown |
 | [`baryon lsp`](#baryon-lsp) | Runs the language server an editor talks to |
@@ -84,7 +85,7 @@ standard output and exit with 0. Called with no arguments or wrong ones, `baryon
 line to standard error and exits with 2:
 
 ```text
-baryon: usage: baryon check <directory> | baryon build [--release] [--blas] [--timings] <directory> <output> | baryon run [--release] [--blas] [--timings] <directory> | baryon test [--release] [--blas] [--timings] [-k <text>] <directory> | baryon watch [--release] [--blas] [--run] <directory> <output> | baryon doc <directory> <output> | baryon lsp
+baryon: usage: baryon check <directory> | baryon build [--release] [--blas] [--timings] [-W error] <directory> <output> | baryon run [--release] [--blas] [--timings] [-W <filter>] <directory> | baryon test [--release] [--blas] [--timings] [-W <filter>] [-k <text>] <directory> | baryon watch [--release] [--blas] [--run] <directory> <output> | baryon doc <directory> <output> | baryon lsp
 ```
 
 ## `baryon check`
@@ -119,13 +120,16 @@ that checks may still use a feature `build` cannot compile yet; see
 ## `baryon build`
 
 ```text
-baryon build [--release] [--blas] [--timings] <directory> <output>
+baryon build [--release] [--blas] [--timings] [-W error] <directory> <output>
 ```
 
 Checks the package as `check` does, compiles it, and writes the executable `output`, linked with
 the runtime. On success it prints `built <output> from <n> file(s)` to standard error and exits
 with 0. A package with errors, or that uses a feature the compiler cannot build yet, gets its
-errors printed and exits with 1, with nothing written. Warnings are shown only by `check` today.
+errors printed and exits with 1, with nothing written. Warnings are shown only by `check` today,
+unless `-W error` is given: then any warning, such as a call of a
+[`@deprecated`](warnings.md#deprecations) function, is printed and stops the build with 1, as an
+error does.
 
 A debug build is compiled fast and not optimized (`clang -O0`); a release build is optimized
 (`clang -O2`, with loops that sum floats vectorized while still adding in order, so results match
@@ -229,7 +233,7 @@ Running the executable runs `main`. It exits with:
 ## `baryon run`
 
 ```text
-baryon run [--release] [--blas] [--timings] <directory>
+baryon run [--release] [--blas] [--timings] [-W <filter>] <directory>
 ```
 
 Builds the package as `build` does, into a scratch directory, runs it with the terminal's standard
@@ -243,10 +247,25 @@ $ baryon run hello
 hello, world
 ```
 
+### Warnings filters
+
+`-W <filter>`, on `run` and `test` and given as often as needed, adds a
+[warnings filter](warnings.md#filters) for the program's run, in the syntax of Python's `-W`:
+`action:message:category:module:line`, with fields left off matching everything. The filters
+reach the program as its `BARYON_WARNINGS` environment variable, after any it already holds,
+so the last one given wins, as in Python:
+
+```text
+baryon run -W error::RuntimeWarning simulation
+```
+
+turns every `RuntimeWarning` into a panic. A filter holds no comma, which separates filters in
+`BARYON_WARNINGS`.
+
 ## `baryon test`
 
 ```text
-baryon test [--release] [--blas] [--timings] [-k <text>] <directory>
+baryon test [--release] [--blas] [--timings] [-W <filter>] [-k <text>] <directory>
 ```
 
 Builds every top-level function decorated `@test` into one test program and runs each test in its

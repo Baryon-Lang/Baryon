@@ -88,16 +88,44 @@ word for word:
 ERFA function "dtf2d" yielded 1 of "bad hour"
 ```
 
-Where ERFA returns a positive status, a warning, the routine returns its result and reports
-nothing; `pyerfa` returns the same result and issues an `ErfaWarning`. The chief designer chose
-this behavior. These are the warnings, by routine:
+Where ERFA returns a positive status, the routine returns its result and issues an
+`ErfaWarning` with `pyerfa`'s message, through the [`warnings`](warnings.md) module, so a program
+can hide it, record it or turn it into a panic as in Python:
 
-| Routine | Warning `pyerfa` gives |
+```python
+import warnings
+from erfa import ErfaError, ErfaWarning, dat
+
+
+def main() -> Raises[None, ErfaError]:
+    print(dat(2040, 1, 1, 0.0))  # 37.0, with a warning on standard error
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", ErfaWarning)
+        print(dat(2040, 1, 1, 0.0))  # 37.0, and nothing else
+```
+
+```text
+ErfaWarning: ERFA function "dat" yielded 1 of "dubious year (Note 1)"
+```
+
+These are the warnings, by routine:
+
+| Routine | Warning |
 | --- | --- |
 | `cal2jd` | `bad day (JD computed)` |
-| `dat`, `d2dtf`, `utctai`, `taiutc`, `utcut1`, `ut1utc`, `apco13` | `dubious year`: the date is before 1960 or past the leap-second table's end, so the UTC offset is a guess |
-| `dtf2d` | `dubious year`, or `time is after end of day`: a 60th second on a day with no leap second |
+| `dat`, `d2dtf`, `utctai`, `taiutc`, `utcut1`, `ut1utc`, and the routines that take a UTC date, `apco13`, `apio13`, `atco13`, `atio13`, `atoc13` and `atoi13` | `dubious year`: the date is before 1960 or after 2028, past what the leap-second table covers, so the UTC offset is a guess |
+| `dtf2d` | `dubious year`, or `time is after end of day`: a 60th second on a day with no leap second; `both of next two` when it is both |
+| `epv00` | `warning: date outsidethe range 1900-2100 AD`, as `pyerfa` spells it: the series is less accurate there |
 | `starpm`, `starpv`, `pmsafe` | `distance overridden`, `excessive velocity` or `solution didn't converge`, or more than one |
+| `plan94` | `year outside 1000-3000`, or that Kepler's equation did not converge |
+| `jdcalf` | `ndp not 0-9 (interpreted as 0)` |
+| `af2a`, `tf2a`, `tf2d` | the first part out of range, such as `iamin outside range 0-59` |
+| `tpxes`, `tpxev` | `star too far from axis`, `antistar on tangent plane` or `antistar too far from axis` |
+
+**A loop warns once.** `pyerfa` warns once for an array, with the number of values that warned.
+A `prange` loop that calls a routine does the same: the runtime adds the warnings up and shows
+one when the loop ends, such as `yielded 512 of "dubious year (Note 1)"`. A plain `for` loop
+issues one warning a call, of which Python's default action shows the first.
 
 ## The routines
 
@@ -112,7 +140,7 @@ helpers, in [More of ERFA](erfa-further-routines.md).
 | --- | --- |
 | Vectors and matrices | `anp`, `anpm`, `c2s`, `cp`, `cr`, `d2tf`, `ir`, `pdp`, `pm`, `pmp`, `pn`, `ppp`, `ppsp`, `pv2s`, `pvmpv`, `pvppv`, `pvu`, `pxp`, `rx`, `rxp`, `rxpv`, `rxr`, `ry`, `rz`, `s2c`, `s2pv`, `sepp`, `seps`, `sxp`, `tr`, `trxp`, `trxpv`, `zp` |
 | Calendars | `cal2jd`, `jd2cal`, `epb`, `epb2jd`, `epj`, `epj2jd`, `dat`, `d2dtf`, `dtf2d` |
-| Time scales | `fairhead` and `dtdb_with` (Baryon's own: `dtdb` with its table read once), `taitt`, `tttai`, `taiut1`, `ut1tai`, `ttut1`, `ut1tt`, `tttdb`, `tdbtt`, `tttcg`, `tcgtt`, `tdbtcb`, `tcbtdb`, `utctai`, `taiutc`, `utcut1`, `ut1utc`, `dtdb` |
+| Time scales | `fairhead` and `dtdb_with` (Baryon's own: `dtdb`'s table as an array, and `dtdb` on one), `taitt`, `tttai`, `taiut1`, `ut1tai`, `ttut1`, `ut1tt`, `tttdb`, `tdbtt`, `tttcg`, `tcgtt`, `tdbtcb`, `tcbtdb`, `utctai`, `taiutc`, `utcut1`, `ut1utc`, `dtdb` |
 | Fundamental arguments | `fad03`, `fae03`, `faf03`, `faju03`, `fal03`, `falp03`, `fama03`, `fame03`, `faom03`, `fapa03`, `fasa03`, `faur03`, `fave03` |
 | Precession and nutation | `nut00a`, `nut06a`, `obl06`, `obl80`, `pfw06`, `fw2m`, `pmat06`, `bp06`, `pnm06a`, `ecm06` |
 | Earth rotation | `era00`, `gmst06`, `gst06`, `gst06a`, `bpn2xy`, `eors`, `s06`, `c2ixys`, `c2i06a`, `sp00`, `pom00`, `c2tcio` |
@@ -141,15 +169,15 @@ smaller than 1) on macOS until a run there has confirmed that it can go (roadmap
   table, whose last leap second is 2017-01-01. ERFA's `eraSetLeapSeconds` and `pyerfa`'s
   `leap_seconds` are not ported, since they change a table every caller shares; the Earth
   orientation data of roadmap 4.2.2.1 brings a newer table.
-- **No warnings.** A positive status is not reported, as the section above says.
-- **The routines with large tables copy them on each call.** `nut00a` (and the routines that
-  call it, such as `pnm06a`, `apco13` and `apci13`), `epv00`, `moon98`, `s06`, `xy06` and
-  `dtdb` hold their coefficient tables as list displays of ERFA's C literals, which the
-  compiler keeps as constant data, the same bits as ERFA's. Each call copies its table, a
-  microsecond or two for the nutation series' 17 000 numbers: `nut00a` takes about 44 µs and
-  `epv00` 23 µs, against `pyerfa`'s 27 and 26 µs on one array element (roadmap 3.31.4). For
-  many calls to `dtdb`, read its table once with `fairhead()` and call `dtdb_with(table,
-  ...)`, which skips the copy.
+- **The coefficient tables are read in place.** `epv00`, `moon98`, `s06`, `xy06` and `dtdb` hold
+  their coefficient tables as list displays of ERFA's C literals, which the compiler keeps as
+  constant data, the same bits as ERFA's, and no call copies them (roadmap 2.10): on one core of a
+  2.3 GHz Xeon, in a release build, `epv00` takes 31 µs and `dtdb` 7.4 µs, where they took 34 and
+  9.6. `nut00a` (and the routines that call it, such as `pnm06a`, `apco13` and `apci13`) still
+  copies its two tables once a call, a microsecond or two for 17 000 whole numbers kept in 8 and
+  32 bits, and takes about as long as `pyerfa`'s for each element of an array (roadmap 4.2.4.13).
+  `fairhead()` still gives `dtdb`'s table as an array and `dtdb_with(table, ...)` still takes one,
+  for programs that use them; `dtdb` now costs the same.
 
 ## For AstroPy users
 

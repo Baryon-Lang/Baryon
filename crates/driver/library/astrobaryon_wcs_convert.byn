@@ -11,7 +11,7 @@ from coordinates_sky import SkyCoord
 
 from astrobaryon_wcs_prm import setup
 from astrobaryon_wcs_sky import axis_order, celestial_frame, check_mode, framed_degrees
-from astrobaryon_wcs_sky import sky_position
+from astrobaryon_wcs_sky import framed_many, sky_position
 from astrobaryon_wcs_solve import NoConvergence
 from astrobaryon_wcs_wcs import WCS
 
@@ -97,3 +97,17 @@ def skycoord_to_pixel(
     """The pixel of the one position `coords`, as `skycoord_to_pixel` gives a list's."""
     x, y = skycoord_to_pixel([coords], wcs, origin, mode)
     return (x[0], y[0])
+
+
+def skycoord_to_pixel(
+    coords: SkyCoord[Array[f64, 1]], wcs: WCS, origin: int = 0, mode: str = "all",
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError | NoConvergence]:
+    """The pixels of the positions one `SkyCoord` holds, as `skycoord_to_pixel` gives a
+    list's."""
+    check_mode(mode)
+    ready = setup(wcs.wcs)
+    first, second = framed_many(celestial_frame(wcs.wcs), ready, coords)
+    x, y = _pixels(first, second, wcs, origin, mode)
+    if ready.lng == 1:
+        return (y, x)
+    return (x, y)

@@ -1,0 +1,266 @@
+"""Photutils-Baryon's readers of gridded star images (roadmap 4.7.11): `stdpsf_reader` for
+STScI's library of Hubble and Webb images by Jay Anderson, and `webbpsf_reader` for the grids
+STPSF, once WebbPSF, makes.
+
+Internal to the standard library: `photutils.psf` re-exports the public names. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
+is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+import fits
+
+from photutils_psf_gridded import GriddedPSFModel
+
+
+class Library(Struct):
+    """The images of one file and the detector positions they were made for."""
+
+    images: Array[f64, 3]  # the images, by `y` and then `x` of their place
+    x: list[int]  # the columns of the places
+    y: list[int]  # the rows of the places
+    meta: dict[str, str]  # what the file's name says; set for the whole file only
+
+    def places(self) -> Array[f64, 2]:
+        """Each image's place `(x, y)`, one row each."""
+        found: Array[f64, 2] = Array.zeros((len(self.x) * len(self.y), 2))
+        for i in range(len(self.y)):
+            for j in range(len(self.x)):
+                found[i * len(self.x) + j, 0] = f64(self.x[j])
+                found[i * len(self.x) + j, 1] = f64(self.y[i])
+        return found
+
+
+class _Mosaic(Struct):
+    """How a file lays the detectors of one instrument side by side."""
+
+    across: int  # the detectors along `x`
+    up: int  # the detectors along `y`
+    size: int  # a detector's pixels along one side
+    places: list[int]  # each detector's place, by `y` and then `x`, from detector 1 on
+    names: list[str]  # each detector's name
+
+
+def stdpsf_reader(
+    filename: str, detector_id: int | None = None
+) -> Raises[GriddedPSFModel, OSError | ValueError]:
+    """The gridded model in a file of STScI's `STDPSF` library, as Photutils' `stdpsf_reader`:
+    images oversampled 4 times. A file of several detectors needs `detector_id`: 1 or 2 for
+    ACS/WFC and WFC3/UVIS, where 1 is chip 2, 1 to 4 for WFPC2, and 1 to 8 for NIRCam's short
+    wavelengths, A1 to A4 and B1 to B4. `meta` holds the file's name and the detector and filter
+    the name gives.
+
+    # Errors
+
+    Raises `OSError` when the file cannot be read, and `ValueError` with Photutils' messages
+    when it is not such a file or `detector_id` is missing or out of range."""
+    header = _header(filename)
+    library = _library(filename, header)
+    count = library.images.shape[0]
+    if count == 90 or count == 56:
+        library = _chip(library, detector_id)
+    elif count == 36:
+        library = _detector(library, _wfpc2(), detector_id, "WFPC2")
+    elif count == 200:
+        library = _detector(library, _nircam(), detector_id, "NRCSW")
+    meta = _name_parts(filename, detector_id)
+    return GriddedPSFModel(library.images, library.places(), oversampling=4, meta=meta)
+
+
+def library_of(filename: str) -> Raises[Library, OSError | ValueError]:
+    """Every image of an `STDPSF` file and what its name says, for `STDPSFGrid`."""
+    library = _library(filename, _header(filename))
+    library.meta = _name_parts(filename, None)
+    return library
+
+
+def webbpsf_reader(filename: str) -> Raises[GriddedPSFModel, OSError | ValueError]:
+    """The gridded model in a FITS file STPSF or WebbPSF wrote, as Photutils' `webbpsf_reader`.
+    `meta` holds the header's `INSTRUME`, `DETECTOR` and `FILTER` in lower-case keys, where
+    Photutils copies every card.
+
+    # Errors
+
+    Raises `OSError` when the file cannot be read, and `ValueError` with Photutils' messages
+    when its header has no `DET_YX0` or no `OVERSAMP`."""
+    header = _header(filename)
+    if "DET_YX0" not in header:
+        raise ValueError('Invalid WebbPSF FITS file. Missing "DET_YX{}" header keys')
+    if "OVERSAMP" not in header:
+        raise ValueError('Invalid WebbPSF FITS file. Missing "OVERSAMP" header key')
+    images = _images(filename, header)
+    count = images.shape[0]
+    places: Array[f64, 2] = Array.zeros((count, 2))
+    for k in range(count):
+        # The card holds the place as text, `(y, x)`.
+        text = _text(header, f"DET_YX{k}")
+        parts = text.replace("(", "").replace(")", "").split(",")
+        if len(parts) != 2:
+            raise ValueError("The length of grid_xypos must match the number of input ePSFs")
+        places[k, 0] = float(parts[1])
+        places[k, 1] = float(parts[0])
+    meta: dict[str, str] = {}
+    for key in ["INSTRUME", "DETECTOR", "FILTER"]:
+        if key in header:
+            meta[key.lower()] = _text(header, key)
+    oversampling = _whole(header, "OVERSAMP")
+    return GriddedPSFModel(images, places, oversampling=oversampling, meta=meta)
+
+
+def _header(filename: str) -> Raises[fits.Header, OSError]:
+    """The file's first header."""
+    return fits.getheader(filename)
+
+
+def _whole(header: fits.Header, key: str) -> Raises[int, ValueError]:
+    """The whole number of card `key`."""
+    try:
+        value: int = header[key]
+        return value
+    except KeyError:
+        raise ValueError(f"The header's {key} is missing or not a whole number")
+
+
+def _text(header: fits.Header, key: str) -> Raises[str, ValueError]:
+    """The text of card `key`."""
+    try:
+        value: str = header[key]
+        return value
+    except KeyError:
+        raise ValueError(f"The header's {key} is missing or not text")
+
+
+def _images(filename: str, header: fits.Header) -> Raises[Array[f64, 3], OSError | ValueError]:
+    """The file's images: a cube, or one image as a cube of one."""
+    if _whole(header, "NAXIS") == 2:
+        image: Array[f64, 2] = fits.getdata(filename)
+        one: Array[f64, 3] = Array.zeros((1, image.shape[0], image.shape[1]))
+        one[0, :, :] = image
+        return one
+    cube: Array[f64, 3] = fits.getdata(filename)
+    return cube
+
+
+def _library(
+    filename: str, header: fits.Header
+) -> Raises[Library, OSError | ValueError]:
+    """The images of an `STDPSF` file and their places, from cards `IPSFX01`, `JPSFY01` and so
+    on, or for NIRCam from cards of five numbers each. The cards count pixels from 1."""
+    for key in ["NAXIS3", "NXPSFS", "NYPSFS"]:
+        if key not in header:
+            raise ValueError("Invalid STDPSF FITS file")
+    x: list[int] = []
+    y: list[int] = []
+    if "IPSFX01" in header:
+        for i in range(1, _whole(header, "NXPSFS") + 1):
+            x.append(_whole(header, f"IPSFX{i:02d}") - 1)
+        for i in range(1, _whole(header, "NYPSFS") + 1):
+            y.append(_whole(header, f"JPSFY{i:02d}") - 1)
+    elif "IPSFXA5" in header:
+        for key in ["IPSFXA5", "IPSFXB5", "IPSFXC5", "IPSFXD5"]:
+            for word in _text(header, key).split():
+                x.append(int(word) - 1)
+        for key in ["JPSFYA5", "JPSFYB5"]:
+            for word in _text(header, key).split():
+                y.append(int(word) - 1)
+    else:
+        raise ValueError("Unknown STDPSF FITS file")
+    return Library(_images(filename, header), x, y, {})
+
+
+def _chip(library: Library, detector_id: int | None) -> Raises[Library, ValueError]:
+    """The half of the images made for one of the two chips of ACS/WFC or WFC3/UVIS."""
+    if detector_id is None:
+        raise ValueError("detector_id must be specified for ACS/WFC and WFC3/UVIS ePSFs")
+    if detector_id != 1 and detector_id != 2:
+        raise ValueError("detector_id must be 1 or 2")
+    half = len(library.y) // 2
+    first = (detector_id - 1) * half
+    y = [library.y[first + i] - (detector_id - 1) * 2048 for i in range(half)]
+    count = library.images.shape[0] // 2
+    start = (detector_id - 1) * count
+    images = library.images[start:start + count, :, :].copy()
+    return Library(images, library.x.copy(), y, {})
+
+
+def _detector(
+    library: Library, mosaic: _Mosaic, detector_id: int | None, instrument: str
+) -> Raises[Library, ValueError]:
+    """The images made for one detector of a mosaic, with their places on that detector."""
+    if detector_id is None:
+        raise ValueError(f"detector_id must be specified for {instrument} ePSFs")
+    count = len(mosaic.places)
+    if detector_id < 1 or detector_id > count:
+        raise ValueError(f"detector_id must be between 1 and {count}, inclusive")
+    place = mosaic.places[detector_id - 1]
+    column = place % mosaic.across
+    row = place // mosaic.across
+    across = len(library.x) // mosaic.across
+    up = len(library.y) // mosaic.up
+    shape = library.images.shape
+    images: Array[f64, 3] = Array.zeros((across * up, shape[1], shape[2]))
+    for i in range(up):
+        for j in range(across):
+            source = (row * up + i) * len(library.x) + column * across + j
+            images[i * across + j, :, :] = library.images[source, :, :]
+    x = [library.x[column * across + j] - column * mosaic.size for j in range(across)]
+    y = [library.y[row * up + i] - row * mosaic.size for i in range(up)]
+    return Library(images, x, y, {})
+
+
+def _wfpc2() -> _Mosaic:
+    """WFPC2's four detectors, the planetary camera at the top right."""
+    return _Mosaic(2, 2, 800, [3, 2, 0, 1], ["PC", "WF2", "WF3", "WF4"])
+
+
+def _nircam() -> _Mosaic:
+    """NIRCam's eight short-wavelength detectors."""
+    names = ["A1", "A2", "A3", "A4", "B1", "B2", "B3", "B4"]
+    return _Mosaic(4, 2, 2048, [0, 4, 1, 5, 7, 3, 6, 2], names)
+
+
+def _name_parts(
+    filename: str, detector_id: int | None
+) -> Raises[dict[str, str], ValueError]:
+    """What a library file's name says, `STDPSF_<detector>_<filter>.fits`: the instrument, the
+    detector and the filter, or nothing for another name."""
+    base = filename.split("/")[-1].split(".")[0].copy()
+    parts = base.split("_")
+    meta: dict[str, str] = {}
+    if len(parts) != 3 and len(parts) != 4:
+        return meta
+    meta["STDPSF"] = filename.copy()
+    meta["detector"] = parts[1].copy()
+    meta["filter"] = parts[2].copy()
+    known = _known_detectors()
+    if parts[1] not in known:
+        if detector_id is None:
+            return meta
+        raise ValueError(f"Unknown detector {parts[1]}")
+    detector = known[parts[1]][1].copy()
+    meta["instrument"] = known[parts[1]][0].copy()
+    meta["detector"] = detector.copy()
+    if detector_id is not None:
+        if detector == "WFPC2":
+            camera = _wfpc2()
+            meta["detector"] = camera.names[detector_id - 1].copy()
+        elif detector == "NRCSW":
+            channel = _nircam()
+            meta["detector"] = channel.names[detector_id - 1].copy()
+        elif detector == "WFC" or detector == "UVIS":
+            meta["detector"] = f"{detector}{2 if detector_id == 1 else 1}"
+    return meta
+
+
+def _known_detectors() -> dict[str, tuple[str, str]]:
+    """The instrument and detector behind each name the library's files use."""
+    return {
+        "WFPC2": ("HST/WFPC2", "WFPC2"), "ACSHRC": ("HST/ACS", "HRC"),
+        "ACSWFC": ("HST/ACS", "WFC"), "WFC3UV": ("HST/WFC3", "UVIS"),
+        "WFC3IR": ("HST/WFC3", "IR"), "NRCSW": ("JWST/NIRCam", "NRCSW"),
+        "NRCA1": ("JWST/NIRCam", "A1"), "NRCA2": ("JWST/NIRCam", "A2"),
+        "NRCA3": ("JWST/NIRCam", "A3"), "NRCA4": ("JWST/NIRCam", "A4"),
+        "NRCB1": ("JWST/NIRCam", "B1"), "NRCB2": ("JWST/NIRCam", "B2"),
+        "NRCB3": ("JWST/NIRCam", "B3"), "NRCB4": ("JWST/NIRCam", "B4"),
+        "NRCAL": ("JWST/NIRCam", "A5"), "NRCBL": ("JWST/NIRCam", "B5"),
+        "NIRISS": ("JWST/NIRISS", "NIRISS"), "MIRI": ("JWST/MIRI", "MIRIM"),
+    }

@@ -218,10 +218,14 @@ impl<'db> Substitution<'_, 'db> {
                 key: self.apply(db, *key),
                 value: self.apply(db, *value),
             },
-            TypeKind::Optional(value) => TypeKind::Optional(self.apply(db, *value)),
+            TypeKind::Optional(value) => return types::optional(db, self.apply(db, *value)),
             // Rebuilt through `types::union`, since two members may become one type.
             TypeKind::Union(members) => return types::union(db, all(members)),
             TypeKind::Array { element, rank } => TypeKind::Array {
+                element: self.apply(db, *element),
+                rank: *rank,
+            },
+            TypeKind::DeviceArray { element, rank } => TypeKind::DeviceArray {
                 element: self.apply(db, *element),
                 rank: *rank,
             },

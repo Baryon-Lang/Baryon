@@ -2,6 +2,7 @@
 //! statements and terminator, and a block of its own for each check that can fail.
 
 use crate::Unsupported;
+use crate::constant_lists;
 use crate::constants::Constants;
 use crate::debug::UNWIND_TABLE;
 use crate::literal::wrap;
@@ -73,6 +74,8 @@ pub(crate) struct Function<'f, 'a, 'db> {
     pub(crate) slots: String,
     /// Which locals are registers instead of stack slots, and their values (roadmap 2.7).
     ssa: ssa::Ssa,
+    /// Which locals are lists [read in place](constant_lists) from constant data, by local.
+    in_place: Vec<bool>,
     /// The block being written, whose arrays of unit stride `Body::unit_strides` lists.
     block: BlockId,
 }
@@ -108,6 +111,7 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
             outlined: Vec::new(),
             slots: String::new(),
             ssa: ssa::Ssa::default(),
+            in_place: Vec::new(),
             block: BlockId::new(0),
         }
     }
@@ -173,6 +177,7 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
         let body = self.body;
         name.clone_into(&mut self.name);
         self.scope = self.constants.subprogram(name, body.span);
+        self.in_place = constant_lists::read_in_place(self.types.db, body);
         let (mut signature, entry) = self.prologue(name)?;
         self.ssa.enter();
         if internal {
@@ -249,12 +254,21 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
                 let Repr::Value(llvm) = self.types.repr(ty)? else {
                     return Ok(());
                 };
+                if let mir::Rvalue::Aggregate(_, elements) = rvalue
+                    && self.in_place[place.local.index()]
+                {
+                    let value = self.list_in_place(ty, elements)?;
+                    self.line(&format!("store {llvm} {value}, ptr {address}"));
+                    return Ok(());
+                }
                 if let Some(value) = self.rvalue(rvalue, ty)? {
                     self.line(&format!("store {llvm} {value}, ptr {address}"));
                     self.zero_padding(&address, ty)?;
                 }
                 Ok(())
             }
+            // A list read in place owns nothing: its elements are constant data.
+            StatementKind::Drop(place) if self.in_place[place.local.index()] => Ok(()),
             StatementKind::Drop(place) => self.drop_place(place),
             StatementKind::Accumulate {
                 place,
@@ -341,6 +355,18 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
                 reductions,
                 accumulations,
                 target,
+                device: Some(edge),
+            } if accumulations.is_empty() => {
+                self.device_loop(*body, count, arguments, reductions, (*target, edge))?;
+            }
+            TerminatorKind::ParallelFor {
+                body,
+                count,
+                arguments,
+                reductions,
+                accumulations,
+                target,
+                device: _,
             } => self.parallel_for(*body, count, arguments, reductions, accumulations, *target)?,
         }
         Ok(())

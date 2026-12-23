@@ -20,8 +20,9 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 
 from astrobaryon.time import Time
 from astrobaryon_frames import DEG_TO_RAD, J2000_TT1, J2000_TT2, matmul, rotation_matrix_radians
-from coordinates_dated import DatedFrame, gcrs_frame
+from coordinates_dated import DatedFrame, gcrs_frame_in
 from coordinates_frames import GALACTOCENTRIC_FRAME
+from coordinates_lengths import LENGTH_KPC
 from erfa import Vec3, rxp
 from math import asin, isnan
 
@@ -30,9 +31,7 @@ CENTRE_DEC: Final = -28.936175  # its ICRS declination, degrees
 CENTRE_DISTANCE: Final = 8.122  # the Sun's distance from the centre, kpc, GRAVITY 2018
 SUN_HEIGHT: Final = 20.8  # the Sun's height above the Galactic plane, pc, Bennett 2019
 ROLL0: Final = 58.5986320306  # the roll, degrees, that puts z on the Galactic pole, `_ROLL0`
-KPC_TO_PC: Final = 1000.0  # AstroPy's factor from kpc to pc, `u.kpc.to(u.pc)`
 PC_PER_KPC: Final = 0.001  # AstroPy's factor making pc over kpc a plain number
-KPC_TO_AU: Final = 206264806.24709633  # AstroPy's factor from kpc to au, `u.kpc.to(u.au)`
 
 GIVEN_COORD: Final = 1  # `galcen_coord` was given
 GIVEN_DISTANCE: Final = 2  # `galcen_distance` was given
@@ -97,21 +96,23 @@ def centre_frame(centre: Centre) -> DatedFrame:
     ICRS axes to the frame's, `H R`, and in `offset` the Sun's place from the centre on the
     tilted x axis, `H` applied to (`galcen_distance`, 0, 0), in kpc. AstroPy subtracts the
     offset going in and adds it, turned back, coming out. The frame has no time; it holds the
-    GCRS at J2000 TT only to fill the fields a `DatedFrame` has."""
+    GCRS at J2000 TT only to fill the fields a `DatedFrame` has, from the built-in ephemeris, so
+    no file is read for it."""
     to_centre = rotation_matrix_radians(-centre.dec * DEG_TO_RAD, 1)
     around = rotation_matrix_radians(centre.ra * DEG_TO_RAD, 2)
     rolled = rotation_matrix_radians((ROLL0 - centre.roll) * DEG_TO_RAD, 0)
     r = matmul(matmul(rolled, to_centre), around)
     tilt = rotation_matrix_radians(-asin((centre.z_sun / centre.distance) * PC_PER_KPC), 1)
     d = centre.distance
-    j2000: Time[f64] | None = None
+    made: DatedFrame | None = None
     try:
-        j2000 = Time(J2000_TT1, J2000_TT2, format="jd", scale="tt")
+        made = gcrs_frame_in(Time(J2000_TT1, J2000_TT2, format="jd", scale="tt"), None)
     except ValueError as error:
         assert False, error.message
-    assert j2000 is not None
-    frame = gcrs_frame(j2000)
+    assert made is not None
+    frame = made
     frame.code = GALACTOCENTRIC_FRAME
     frame.turn = matmul(tilt, r)
     frame.offset = rxp(tilt, Vec3(d * 1.0, d * 0.0, d * 0.0))
+    frame.offset_unit = LENGTH_KPC
     return frame

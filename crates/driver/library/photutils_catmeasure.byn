@@ -26,11 +26,12 @@ class Inputs(Struct):
     """The images a catalog measures, checked, and how the segmentation image labels them."""
 
     data: Array[f64, 2]  # the image, background already subtracted
-    convolved: Array[f64, 2]  # the image the centroids and shapes come from, `data` if none
+    convolved: Array[f64, 2] | None  # the image the centroids and shapes come from, if not `data`
     error: Array[f64, 2] | None  # each pixel's 1-sigma error
     background: Array[f64, 2] | None  # the background that was subtracted, per pixel
     segm: Array[int, 2]  # the label of every pixel, 0 for none
-    plane: Array[int, 2]  # the mask plane: bit 1 masked, bit 2 NaN or infinite data
+    plane: Array[u8, 2]  # the mask plane: bit 1 masked, bit 2 NaN or infinite data
+    masked: Array[bool, 2]  # where the plane has either bit
     labels: Array[int, 1]  # the source labels, increasing
     boxes: Array[int, 2]  # each source's box `(iymin, iymax, ixmin, ixmax)`, maxima one past
     areas: Array[int, 1]  # each source's pixel count in the segmentation image
@@ -90,13 +91,11 @@ def checked_inputs(
         boxes[k, 1] = slices[k].row_stop
         boxes[k, 2] = slices[k].column_start
         boxes[k, 3] = slices[k].column_stop
-    convolved = data.copy()
-    if convolved_data is not None:
-        convolved = convolved_data.copy()
+    plane, masked = plane_of(data, mask)
     return Inputs(
-        data=data.copy(), convolved=convolved, error=_copied(error),
+        data=data.copy(), convolved=_copied(convolved_data), error=_copied(error),
         background=_copied(background), segm=segmentation_image.data,
-        plane=plane_of(data, mask), labels=labels, boxes=boxes,
+        masked=masked, plane=plane, labels=labels, boxes=boxes,
         areas=segmentation_image.areas,
     )
 
@@ -138,27 +137,20 @@ def measure(inputs: Inputs, local_bkg_width: int) -> Measured:
     labels = inputs.labels.copy()
     boxes = inputs.boxes.copy()
     values = gather(inputs.data, inputs.plane, inputs.segm, labels, boxes)
-    raw = moments(inputs.convolved, inputs.plane, inputs.segm, labels, boxes, None, None)
+    raw = _moments(inputs, None, None)
     count = labels.shape[0]
     xcen: Array[f64, 1] = Array.zeros(count)
     ycen: Array[f64, 1] = Array.zeros(count)
     for k in range(count):
         ycen[k] = raw[k, 1, 0] / raw[k, 0, 0]
         xcen[k] = raw[k, 0, 1] / raw[k, 0, 0]
-    central = moments(inputs.convolved, inputs.plane, inputs.segm, labels, boxes, xcen, ycen)
+    central = _moments(inputs, xcen, ycen)
     extremes: Array[f64, 2] = Array.zeros((count, 2))
     low = segment_extremes(values, False)
     high = segment_extremes(values, True)
     for k in range(count):
         extremes[k, 0] = low[k]
         extremes[k, 1] = high[k]
-    flux_err: Array[f64, 1] = Array.zeros(count) + nan
-    error = _copied(inputs.error)
-    if error is not None:
-        errors = gather(error, inputs.plane, inputs.segm, labels, boxes)
-        squares = segment_sums(errors, True)
-        for k in range(count):
-            flux_err[k] = sqrt(squares[k])
     local = local_backgrounds(inputs.data, inputs.plane, inputs.segm, boxes, local_bkg_width)
     for k in range(count):
         if values.counts[k] == 0:
@@ -169,7 +161,7 @@ def measure(inputs: Inputs, local_bkg_width: int) -> Measured:
         centroid_cov=_centroid_cov(inputs, raw, xcen, ycen),
         extremes=extremes,
         extreme_index=extreme_indices(inputs.data, inputs.plane, inputs.segm, labels, boxes),
-        flux=segment_sums(values, False), flux_err=flux_err,
+        flux=segment_sums(values, False), flux_err=_flux_errors(inputs),
         background_sum=_background_sums(inputs, False),
         background_mean=_background_sums(inputs, True),
         background_centroid=background_centroid(inputs, xcen, ycen),
@@ -177,6 +169,33 @@ def measure(inputs: Inputs, local_bkg_width: int) -> Measured:
         perimeter=perimeters(inputs.plane, inputs.segm, labels, boxes),
         gini=segment_gini(values), local=local,
     )
+
+
+def _flux_errors(inputs: Inputs) -> Array[f64, 1]:
+    """The root sum of squares of each source's errors, NaN without an error image."""
+    out: Array[f64, 1] = Array.zeros(inputs.labels.shape[0]) + nan
+    match inputs.error:
+        case None:
+            pass
+        case error:
+            errors = gather(error, inputs.plane, inputs.segm, inputs.labels, inputs.boxes)
+            out = sqrt(segment_sums(errors, True))
+    return out
+
+
+def _moments(
+    inputs: Inputs, xcen: Array[f64, 1] | None, ycen: Array[f64, 1] | None,
+) -> Array[f64, 3]:
+    """The moments of the convolved image, or of the data without one."""
+    match inputs.convolved:
+        case None:
+            return moments(
+                inputs.data, inputs.plane, inputs.segm, inputs.labels, inputs.boxes, xcen, ycen,
+            )
+        case convolved:
+            return moments(
+                convolved, inputs.plane, inputs.segm, inputs.labels, inputs.boxes, xcen, ycen,
+            )
 
 
 def _centroid_cov(
@@ -187,13 +206,12 @@ def _centroid_cov(
     and NaN for a flux that is not positive or without errors."""
     count = inputs.labels.shape[0]
     cov: Array[f64, 3] = Array.zeros((count, 2, 2)) + nan
-    error = _copied(inputs.error)
-    if error is None:
-        return cov
-    sums = moment_errors(
-        error, inputs.convolved, inputs.plane, inputs.segm, inputs.labels, inputs.boxes, xcen,
-        ycen,
-    )
+    sums: Array[f64, 2] = Array.zeros((0, 4))
+    match inputs.error:
+        case None:
+            return cov
+        case error:
+            sums = _moment_errors(inputs, error, xcen, ycen)
     for k in range(count):
         total = raw[k, 0, 0]
         if not isfinite(total) or total <= 0.0:
@@ -210,6 +228,23 @@ def _centroid_cov(
         cov[k, 1, 0] = xy
         cov[k, 1, 1] = yy
     return cov
+
+
+def _moment_errors(
+    inputs: Inputs, error: Array[f64, 2], xcen: Array[f64, 1], ycen: Array[f64, 1],
+) -> Array[f64, 2]:
+    """The error sums over the convolved image's pixels, or the data's without one."""
+    match inputs.convolved:
+        case None:
+            return moment_errors(
+                error, inputs.data, inputs.plane, inputs.segm, inputs.labels, inputs.boxes, xcen,
+                ycen,
+            )
+        case convolved:
+            return moment_errors(
+                error, convolved, inputs.plane, inputs.segm, inputs.labels, inputs.boxes, xcen,
+                ycen,
+            )
 
 
 def floored(xx: f64, xy: f64, yy: f64, minimum: f64) -> tuple[f64, f64, f64]:
@@ -232,15 +267,15 @@ def _background_sums(inputs: Inputs, mean: bool) -> Array[f64, 1]:
     NaN without a background."""
     count = inputs.labels.shape[0]
     out: Array[f64, 1] = Array.zeros(count) + nan
-    background = _copied(inputs.background)
-    if background is None:
-        return out
-    values = gather(background, inputs.plane, inputs.segm, inputs.labels, inputs.boxes)
-    sums = segment_sums(values, False)
-    for k in range(count):
-        out[k] = sums[k]
-        if mean:
-            out[k] = sums[k] / float(values.offsets[k + 1] - values.offsets[k])
+    match inputs.background:
+        case None:
+            pass
+        case background:
+            values = gather(background, inputs.plane, inputs.segm, inputs.labels, inputs.boxes)
+            out = segment_sums(values, False)
+            if mean:
+                for k in range(count):
+                    out[k] = out[k] / float(values.offsets[k + 1] - values.offsets[k])
     return out
 
 
@@ -250,21 +285,25 @@ def background_centroid(
     """The background at each centroid, by bilinear interpolation with the nearest edge value
     past the image, as SciPy's `map_coordinates(order=1, mode="nearest")`; NaN without a
     background or a centroid."""
-    count = inputs.labels.shape[0]
-    out: Array[f64, 1] = Array.zeros(count) + nan
-    background = _copied(inputs.background)
-    if background is None:
-        return out
-    for k in range(count):
-        x = xcen[k] + float(inputs.boxes[k, 2])
-        y = ycen[k] + float(inputs.boxes[k, 0])
-        if not (isfinite(x) and isfinite(y)):
-            continue
-        point: Array[f64, 2] = Array.zeros((2, 1))
-        point[0, 0] = y
-        point[1, 0] = x
-        try:
-            out[k] = map_coordinates(background, point, 1, "nearest")[0]
-        except RuntimeError:
+    out: Array[f64, 1] = Array.zeros(inputs.labels.shape[0]) + nan
+    match inputs.background:
+        case None:
             pass
+        case background:
+            for k in range(inputs.labels.shape[0]):
+                x = xcen[k] + float(inputs.boxes[k, 2])
+                y = ycen[k] + float(inputs.boxes[k, 0])
+                if isfinite(x) and isfinite(y):
+                    out[k] = _interpolated(background, x, y)
     return out
+
+
+def _interpolated(image: Array[f64, 2], x: f64, y: f64) -> f64:
+    """`image` at (`x`, `y`), bilinear; NaN where SciPy's routine fails."""
+    point: Array[f64, 2] = Array.zeros((2, 1))
+    point[0, 0] = y
+    point[1, 0] = x
+    try:
+        return map_coordinates(image, point, 1, "nearest")[0]
+    except RuntimeError:
+        return nan

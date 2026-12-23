@@ -13,6 +13,7 @@
 //! the tests of the steps put them into their package; the public `SkyCoord[Array[f64, 1]]` is
 //! checked through `astrobaryon.coordinates` like any program.
 
+use super::erfa::INTERNAL;
 use super::sky_coord::close;
 use super::{baryon_build, package, stderr};
 use std::io;
@@ -27,7 +28,10 @@ macro_rules! library {
 }
 
 /// The array forms, the scalar transforms and everything they import from the library.
-const LIBRARY: [(&str, &str); 27] = library!(
+const LIBRARY: [(&str, &str); 32] = library!(
+    "astrobaryon_config.byn",
+    "astrobaryon_ephemeris.byn",
+    "astrobaryon_ephemeris_earth.byn",
     "astrobaryon_frames.byn",
     "astrobaryon_frames_bodies.byn",
     "astrobaryon_frames_dated.byn",
@@ -52,9 +56,11 @@ const LIBRARY: [(&str, &str); 27] = library!(
     "coordinates_frames.byn",
     "coordinates_frames_more.byn",
     "coordinates_galactocentric.byn",
+    "coordinates_lengths.byn",
     "coordinates_sites.byn",
     "coordinates_sky_many.byn",
     "coordinates_sky_parts.byn",
+    "coordinates_sky_paths.byn",
 );
 
 /// Builds `program` as the package `name` with [`LIBRARY`], runs it and checks it printed `done`.
@@ -69,6 +75,7 @@ const LIBRARY: [(&str, &str); 27] = library!(
 fn passes(name: &str, program: &str) -> io::Result<()> {
     let mut files = vec![("main.byn", program)];
     files.extend_from_slice(&LIBRARY);
+    files.extend_from_slice(&INTERNAL);
     let directory = package(name, &files)?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
@@ -95,6 +102,16 @@ fn sky_coordinate_arrays_match_single_positions_to_the_bit() -> io::Result<()> {
     passes(
         "sky_coordinates_many",
         include_str!("../fixtures/sky_many/coordinates.byn"),
+    )
+}
+
+/// `at` and `each` take one position out of an array with its distance, motion, time and frame,
+/// in frames of one time and of many, and it goes back to ICRS with the bits the array does.
+#[test]
+fn elements_of_sky_coordinate_arrays_match_the_arrays() -> io::Result<()> {
+    passes(
+        "sky_elements",
+        include_str!("../fixtures/sky_many/elements.byn"),
     )
 }
 
@@ -134,6 +151,7 @@ fn interpolated_frames_match_astropy_s_interpolator() -> io::Result<()> {
         include_str!("../fixtures/sky_interpolated/main.byn"),
     )];
     files.extend_from_slice(&LIBRARY);
+    files.extend_from_slice(&INTERNAL);
     let directory = package("sky_interpolated", &files)?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));

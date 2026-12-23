@@ -290,7 +290,7 @@ impl<'db> Lowerer<'db> {
                 "Number" | "Float" | "VectorSpace" | "Copy" => {
                     "a trait bounds a type parameter: `def f[T: Number](x: T)`"
                 }
-                "Struct" | "Enum" | "Exception" | "Protocol" => {
+                "Struct" | "Enum" | "Exception" | "Warning" | "Protocol" => {
                     "it is a base of a class, not a type"
                 }
                 "Embed" => {

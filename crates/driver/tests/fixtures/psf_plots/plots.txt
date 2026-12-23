@@ -1,0 +1,10 @@
+groups
+10; 20; 30; 40; 50; 10; 15; 20; 25; 30; 35; #440154: 1; #21918c: 2; #fde725: 3; 
+grid
+0; 512; 1024; 0; 1024; ePSF location in detector X pixels; ePSF location in detector Y pixels; NIRISS NIS F380M ePSFs; 10−4; 10−3; 10−2; 10−1; ePSF flux per pixel; 
+deltas
+0; 512; 1024; 0; 1024; ePSF location in detector X pixels; ePSF location in detector Y pixels; NIRISS NIS F380M (ePSFs − &lt;ePSF&gt;); −0.15; −0.10; −0.05; 0.00; 0.05; 0.10; 0.15; Difference relative to average ePSF peak; 
+(10, 20) (200, 5, 5) (4, 4)
+chips
+0; 511; 1023; 1535; 2047; 0; 511; 1023; 1535; 2047; 0; 511; 1023; 1535; 2047; 0; 511; 1023; 1535; 2047; 0; 511; 1023; 1535; 2047; 0; 511; 1023; 1535; 2047; ePSF location in detector X pixels; ePSF location in detector Y pixels; JWST/NIRCam NRCSW F150W ePSFs; #ffa500: A1; A3; B4; B2; A2; A4; B3; B1; #000000: 10−4; 10−3; 10−2; 10−1; 100; Scale relative to ePSF peak pixel; 
+deltas cannot be computed because all ePSFs in the grid are blank (all pixels are zero)

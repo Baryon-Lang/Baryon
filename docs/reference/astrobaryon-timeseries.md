@@ -76,7 +76,7 @@ flux = lc.PDCSAP_FLUX[curve.timed]
 | AstroPy | Baryon | Why |
 | --- | --- | --- |
 | `ts = TimeSeries(time=t, data={"flux": f})`, `ts.fold(...)` | `fold(t, ...)` | The container waits for card 221; the functions take the times and each column |
-| `ts.fold(...).time`, a `TimeDelta` | A `Quantity` in seconds, `TimeDelta(x, format="sec").sec` of AstroPy's | A Baryon `TimeDelta` holds one interval |
+| `ts.fold(...).time`, a `TimeDelta` | A `Quantity` in seconds, `TimeDelta(x, format="sec").sec` of AstroPy's | A program cannot yet make a `TimeDelta` of many intervals itself |
 | `period`, `epoch_phase` and `wrap_phase` in any unit of time | In days; convert another unit with `.to(u.day)` | An overloaded function takes a quantity in the unit it names; a period in hours can differ from AstroPy's in the last bit |
 | `normalize_phase=True` with dimensionless `epoch_phase` and `wrap_phase` | The same, as plain numbers; `normalize_phase=False` with plain numbers raises `ValueError` | The phase form and the time form are two overloads |
 | `aggregate_downsample(ts, aggregate_func=np.nanmedian)` | `aggregate_downsample(t, flux, aggregate_func="nanmedian")` | A function chosen by name works without passing a `Callable`; the twelve reductions are named, `"sum"` for `np.add` |
@@ -106,5 +106,6 @@ each bin's total at its first value and adds the rest pairwise, and so does Bary
 ## Cost
 
 `fold` takes one time difference per time. `aggregate_downsample` takes one difference per time
-and per bin edge, a binary search per kept row, and one pass over each bin's values; it reads a
-column once. `light_curve_times` reads the two headers and the `TIME` column only.
+and per bin edge, a binary search per kept row and two per gap between bins, and one pass over
+each bin's values; it reads a column once. Times out of order cost a pass over every time per gap
+instead. `light_curve_times` reads the two headers and the `TIME` column only.

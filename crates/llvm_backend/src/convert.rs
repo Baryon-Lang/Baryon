@@ -182,7 +182,7 @@ impl<'db> Function<'_, '_, 'db> {
     }
 
     /// The failure of a conversion to `to` that cannot keep its value.
-    fn lost_value(&self, to: Type<'db>) -> Failure {
+    pub(crate) fn lost_value(&self, to: Type<'db>) -> Failure {
         Failure::Message(format!(
             "the value does not fit in `{}`",
             to.display(self.types.db)

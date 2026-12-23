@@ -1,0 +1,248 @@
+"""Where the fits of Photutils-Baryon's `PSFPhotometry` start (roadmap 4.7.11): the stars a
+program gives or a finder finds, their first fluxes and local backgrounds, and their groups,
+as Photutils' `PSFDataProcessor` prepares them.
+
+Internal to the standard library: `photutils.psf` re-exports the public names. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
+is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isfinite
+
+from photutils_daofind import DAOStarFinder
+from photutils_iraffind import IRAFStarFinder
+from photutils_local import LocalBackground
+from photutils_psf_groupers import SourceGrouper
+from photutils_psf_profile import PSFModel
+from photutils_results import AperturePhotometry
+from photutils_shapes import CircularAperture
+from photutils_starfinder import StarFinder
+
+# What finds the stars of an image, any of `photutils.detection`'s three star finders.
+Finder = DAOStarFinder | IRAFStarFinder | StarFinder
+
+
+class PSFInitParams(Struct):
+    """Where `PSFPhotometry` starts, one entry per star, in place of the table Photutils takes
+    as `init_params`: the places, and where a program has them the fluxes, the stars' numbers,
+    their groups and local backgrounds, and first values of the model's other free parameters by
+    name. What is left out is measured, or taken from the model.
+
+    ```
+    from photutils.psf import PSFInitParams
+
+    x = Array([12.1, 30.4])
+    y = Array([8.0, 21.7])
+    start = PSFInitParams(x, y, flux=Array([500.0, 800.0]), extra={"fwhm": Array([2.5, 2.5])})
+    print(len(start.x))
+    ```
+    """
+
+    x: Array[f64, 1]  # each star's `x`, pixels
+    y: Array[f64, 1]  # each star's `y`, pixels
+    flux: Array[f64, 1] | None  # each star's flux, or None to measure it
+    id: Array[int, 1] | None  # each star's number, or None for 1, 2, 3, ...
+    group_id: Array[int, 1] | None  # each star's group, or None to group them
+    local_bkg: Array[f64, 1] | None  # the sky under each star, or None to measure it
+    extra_names: list[str]  # the other free parameters with first values of their own
+    extra_values: Array[f64, 2]  # those values, a row per star and a column per name
+
+    def __init__(
+        self, x: Array[f64, 1], y: Array[f64, 1], *, flux: Array[f64, 1] | None = None,
+        id: Array[int, 1] | None = None, group_id: Array[int, 1] | None = None,
+        local_bkg: Array[f64, 1] | None = None, extra: dict[str, Array[f64, 1]] = {},
+    ) -> Raises[None, ValueError]:
+        """The stars at `(x[k], y[k])`. Raises `ValueError` for arrays of other lengths, no star,
+        a number given twice, or a group that is not above 0."""
+        n = len(x)
+        if n == 0:
+            raise ValueError("init_params must contain at least one row")
+        same = len(y) == n and _fits(flux, n) and _fits(local_bkg, n)
+        same = same and (id is None or len(id) == n)
+        same = same and (group_id is None or len(group_id) == n)
+        for values in extra.values():
+            same = same and len(values) == n
+        if not same:
+            raise ValueError("the init_params arrays must have one value for each star")
+        if id is not None and id.nunique() != n:
+            raise ValueError("init_params id column must contain unique values")
+        if group_id is not None and group_id.min() <= 0:
+            raise ValueError("group_id must contain only positive (> 0) integers")
+        self.x = x.copy()
+        self.y = y.copy()
+        self.flux = _copied(flux)
+        self.id = _numbers(id)
+        self.group_id = _numbers(group_id)
+        self.local_bkg = _copied(local_bkg)
+        self.extra_names = [name.copy() for name in extra]
+        self.extra_values = Array.zeros((n, len(extra)))
+        column = 0
+        for values in extra.values():
+            _put(self.extra_values, column, values)
+            column += 1
+
+    def __init__(self, other: PSFInitParams):
+        """A copy of `other`."""
+        self.x = other.x.copy()
+        self.y = other.y.copy()
+        self.flux = _copied(other.flux)
+        self.id = _numbers(other.id)
+        self.group_id = _numbers(other.group_id)
+        self.local_bkg = _copied(other.local_bkg)
+        self.extra_names = other.extra_names.copy()
+        self.extra_values = other.extra_values.copy()
+
+    def copied(self) -> PSFInitParams:
+        """A copy."""
+        return PSFInitParams(self)
+
+
+class Starts(Struct):
+    """Everything known of the stars before the fits."""
+
+    id: Array[int, 1]  # each star's number
+    group_id: Array[int, 1]  # each star's group
+    local_bkg: Array[f64, 1]  # the sky under each star
+    values: Array[f64, 2]  # the model's parameters, a row per star
+
+
+class Measures(Struct, Copy):
+    """How the first fluxes and the sky are measured."""
+
+    radius: f64 | None  # the circle fluxes are measured in
+    places: tuple[int, int, int]  # where `x_0`, `y_0` and `flux` are among the parameters
+
+
+def parameter_places[M: PSFModel](model: M) -> Raises[tuple[int, int, int], ValueError]:
+    """Where `x_0`, `y_0` and `flux` are among the parameters of `model`; `ValueError` with
+    Photutils' messages when one is missing or no parameter is free."""
+    x = -1
+    y = -1
+    flux = -1
+    free = 0
+    parameters = model.fit_parameters()
+    for p in range(len(parameters)):
+        if parameters[p].tied:
+            raise ValueError(
+                f"The PSF model's parameter '{parameters[p].name}' is tied, and PSF photometry "
+                + "does not take tied parameters yet."
+            )
+        if parameters[p].name == "x_0":
+            x = p
+        elif parameters[p].name == "y_0":
+            y = p
+        elif parameters[p].name == "flux":
+            flux = p
+        if not parameters[p].fixed:
+            free += 1
+    if x < 0 or y < 0 or flux < 0:
+        raise ValueError("Invalid PSF model - could not find PSF parameter names")
+    if free == 0:
+        raise ValueError(
+            "psf_model has no free parameters to fit. At least one model parameter must not be "
+            + "fixed."
+        )
+    return (x, y, flux)
+
+
+def found_by(
+    finder: Finder | None, data: Array[f64, 2], mask: Array[bool, 2] | None
+) -> Raises[PSFInitParams | None, RuntimeError | ValueError]:
+    """The places of the stars `finder` finds in `data`, or None when it finds none."""
+    if finder is None:
+        raise ValueError("finder must be defined if init_params is not input")
+    centroids = finder.find_centroids(data, mask)
+    if centroids is None:
+        return None
+    return PSFInitParams(centroids[0], centroids[1])
+
+
+def start_of[M: PSFModel](
+    model: M, given: PSFInitParams, data: Array[f64, 2], mask: Array[bool, 2] | None,
+    measures: Measures, sky: LocalBackground | None, grouper: SourceGrouper | None,
+) -> Raises[Starts, ValueError]:
+    """The first values of every star of `given`: the sky from `sky` where it is not given, 0
+    without `sky`; the fluxes from circles of `measures.radius`, less that sky; the groups from
+    `grouper`, or each star alone; and the rest from `given` or the model."""
+    n = len(given.x)
+    local: Array[f64, 1] = Array.zeros(n)
+    match given.local_bkg:
+        case None:
+            if sky is not None:
+                local = sky(data, given.x, given.y, mask)
+        case levels:
+            local = levels.copy()
+    parameters = model.fit_parameters()
+    values: Array[f64, 2] = Array.zeros((n, len(parameters)))
+    for p in range(len(parameters)):
+        values[:, p] = parameters[p].value
+        for c in range(len(given.extra_names)):
+            if given.extra_names[c] == parameters[p].name and not parameters[p].fixed:
+                values[:, p] = given.extra_values[:, c]
+    values[:, measures.places[0]] = given.x
+    values[:, measures.places[1]] = given.y
+    match given.flux:
+        case None:
+            fluxes = _circle_fluxes(given, data, mask, measures.radius, local)
+            values[:, measures.places[2]] = fluxes
+        case known:
+            values[:, measures.places[2]] = known
+    ids = Array([k + 1 for k in range(n)])
+    match given.id:
+        case None:
+            pass
+        case numbers:
+            ids = numbers.copy()
+    groups = ids.copy()
+    match given.group_id:
+        case None:
+            if grouper is not None:
+                groups = grouper(given.x, given.y)
+        case chosen:
+            groups = chosen.copy()
+    return Starts(ids, groups, local, values)
+
+
+def _circle_fluxes(
+    given: PSFInitParams, data: Array[f64, 2], mask: Array[bool, 2] | None, radius: f64 | None,
+    local: Array[f64, 1],
+) -> Raises[Array[f64, 1], ValueError]:
+    """The sum of the pixels in a circle around each star, less the sky where it is finite."""
+    if radius is None:
+        raise ValueError("aperture_radius must be defined if a flux column is not in init_params")
+    n = len(given.x)
+    centres: Array[f64, 2] = Array.zeros((n, 2))
+    centres[:, 0] = given.x
+    centres[:, 1] = given.y
+    measured = AperturePhotometry(data, CircularAperture(centres, radius), mask=mask)
+    fluxes = measured.flux
+    areas = measured.area
+    for k in range(n):
+        level = local[k] * areas[k]
+        if isfinite(level):
+            fluxes[k] -= level
+    return fluxes
+
+
+def _fits(values: Array[f64, 1] | None, n: int) -> bool:
+    """Whether `values` are absent or `n` long."""
+    return values is None or len(values) == n
+
+
+def _copied(values: Array[f64, 1] | None) -> Array[f64, 1] | None:
+    """A copy of `values`, or None."""
+    if values is None:
+        return None
+    return values.copy()
+
+
+def _numbers(values: Array[int, 1] | None) -> Array[int, 1] | None:
+    """A copy of whole numbers, or None."""
+    if values is None:
+        return None
+    return values.copy()
+
+
+def _put(table: InOut[Array[f64, 2]], column: int, values: Array[f64, 1]) -> None:
+    """Writes `values` to one column of `table`."""
+    table[:, column] = values

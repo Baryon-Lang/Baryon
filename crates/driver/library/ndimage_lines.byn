@@ -19,6 +19,9 @@ REFLECT: Final = 2  # dcba|abcd|dcba: mirrored about the edge, the end value rep
 MIRROR: Final = 3  # dcb|abcd|cba: mirrored about the end value, which is not repeated
 CONSTANT: Final = 4  # kkkk|abcd|kkkk: the value `cval`
 OUTSIDE: Final = -1  # a mapped index meaning "outside the image": read `cval` there
+# The additions or comparisons below which a filter stays on one core: they take less time than
+# waking the others does.
+SHARED_STEPS: Final = 100_000
 
 
 def mode_code(mode: str) -> Raises[int, RuntimeError]:

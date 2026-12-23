@@ -64,7 +64,12 @@ impl<'db> Body<'db> {
             // The check that a function is shown says more about one.
             ("str", _) if relations::holds_function(self.db, ty) => return None,
             ("str", TypeKind::Str) => return None,
-            ("str", _) if !parameter && !self.is_path(ty) && !self.is_text_array(ty) => {
+            ("str", _)
+                if !parameter
+                    && !self.is_path(ty)
+                    && !self.is_text_array(ty)
+                    && !self.is_device_array(ty) =>
+            {
                 "write it as text: `f\"{x}\"`"
             }
             ("bool", kind)

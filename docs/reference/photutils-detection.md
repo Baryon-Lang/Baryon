@@ -70,8 +70,9 @@ image, a mask or threshold image not of `data`'s shape, a negative `border_width
 
 ### Cost
 
-One maximum filter of the image: about three comparisons per pixel along each axis for a box
-of any size, and one per footprint pixel per pixel for a footprint. A `min_separation` of 4 or
+One [maximum filter](ndimage.md#cost) of the image, on every core for a box: two comparisons per
+pixel each time the box's width doubles and one for each of its rows, and for a footprint one per
+footprint pixel per pixel. A `min_separation` of 4 or
 more takes two box filters and checks the circle only at the few pixels they leave unsettled,
 as Photutils does; below 4 it filters with the circle itself. Thinning compares each peak only
 with the peaks of its own value, since no two peaks of different values can be that close.
@@ -85,7 +86,9 @@ convolved image is the height of the best-fitting Gaussian there above a flat sk
 of the convolved image above `threshold` are the candidates, searched within `min_separation`
 pixels, 2.5 times `fwhm` by default (0 searches the kernel's own footprint). Each candidate is
 measured in a cutout the kernel's size about its peak, and kept if its measures pass the
-filters. Calling the finder, `finder(image)`, is `finder.find_stars(image)`.
+filters. Calling the finder, `finder(image)`, is `finder.find_stars(image)`. Baryon adds
+`finder.find_centroids(image)`, the centroids alone, which has one form for the three finders;
+[`PSFPhotometry`](photutils-psf-photometry.md) finds its stars with it.
 
 ```python
 from photutils.datasets import make_100gaussians_image
@@ -234,7 +237,8 @@ A star is dropped when a measure is not finite or its largest pixel is above `pe
 
 One convolution of the image with the kernel, about one multiply-add per kernel pixel per
 image pixel, one peak search, then a few sums over a cutout the kernel's size for each
-candidate. A kernel of `fwhm` 3 is 7 by 7 pixels.
+candidate. A kernel of `fwhm` 3 is 7 by 7 pixels. The convolution and the peak search run on
+every core.
 
 ## For Photutils users
 
@@ -247,7 +251,7 @@ candidate. A kernel of `fwhm` 3 is 7 by 7 pixels.
 | `n_peaks=np.inf` | `n_peaks=None`, the default | All peaks |
 | `border_width=(ny, nx)` | Not taken | One number for both axes |
 | Equal peak values cut by `n_peaks` | Largest first, equal values in reverse row order | Photutils orders equal values as NumPy's default sort leaves them, which can differ; the values, and which pixels have them, are the same |
-| `centroid_func=centroid_com`, `error=` | Not yet built | Comes with the centroids of row 4.7.7 |
+| `centroid_func=centroid_com`, `error=` | Not yet built | Give [`centroid_sources`](photutils-centroids.md) the `x_peak` and `y_peak` columns, with the same `centroid_func` and `error` |
 | `wcs=`, the `skycoord_peak` column | Not yet built | A frame's column cannot hold a `SkyCoord` until the tables of roadmap 4.2.6; `w.pixel_to_world(x, y)` of the `x_peak` and `y_peak` columns gives the same positions |
 | `Quantity` data and threshold | Not taken | Plain numbers, in `data`'s units |
 | `NoDetectionsWarning` | None | Baryon has no warnings yet; `None` is returned as in Photutils |

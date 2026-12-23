@@ -153,6 +153,7 @@ impl Uses {
                 reductions,
                 accumulations,
                 target,
+                device,
                 ..
             } => {
                 self.operand(count);
@@ -164,6 +165,10 @@ impl Uses {
                     self.value(accumulation);
                 }
                 self.blocks.push(*target);
+                if let Some(edge) = device {
+                    self.locals.push(edge.error);
+                    self.blocks.push(edge.target);
+                }
             }
         }
     }

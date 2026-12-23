@@ -1,0 +1,12 @@
+True 3 None
+True 4
+3 5
+None 2 None
+(None, True) (4, False)
+False True False 4
+[9, 4, 9] [None, 4, None]
+8 None
+False
+long enough to own memory
+True False
+side

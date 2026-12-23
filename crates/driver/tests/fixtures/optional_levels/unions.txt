@@ -1,0 +1,10 @@
+cat spare 0
+cat tom, long enough to live on the heap 1
+dog rex, long enough to live on the heap 2 1
+cat b Cat(name='b') 1
+none
+[None, Cat(name='tom, long enough to live on the heap'), Dog(name='rex, long enough to live on the heap', age=2)]
+cat new Cat(name='new')
+Box(v=Dog(name='boxed', age=3), xs=[None, Cat(name='in')]) False
+Box(v=None, xs=[None, Cat(name='in')]) none
+False cat tom, long enough to live on the heap
