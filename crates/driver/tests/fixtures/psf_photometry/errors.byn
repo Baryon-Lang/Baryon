@@ -56,6 +56,15 @@ def cannot_repeat(passes: int = 3, mode: str = "new", box: tuple[int, int] | Non
         print(error.message)
 
 
+def cannot_find() -> Raises[None, RuntimeError | NonFiniteValueError]:
+    """Prints why an `IterativePSFPhotometry` without a finder needs one when it is called."""
+    try:
+        photometry = IterativePSFPhotometry(model(), (5, 5), aperture_radius=3.0)
+        photometry(Array.zeros((20, 20)) + 1.0)
+    except ValueError as error:
+        print(error.message)
+
+
 def cannot_fit(
     radius: f64 | None, start: PSFInitParams | None, *, mask: Array[bool, 2] | None = None,
     error: Array[f64, 2] | None = None, fixed: bool = False,
@@ -91,6 +100,7 @@ def main() -> Raises[None, RuntimeError | ValueError | NonFiniteValueError]:
     cannot_repeat(box=(4, 5))
     place = PSFInitParams(Array([10.0]), Array([9.0]))
     cannot_fit(3.0, None)
+    cannot_find()
     cannot_fit(None, place)
     cannot_fit(3.0, place, fixed=True)
     cannot_tie()
