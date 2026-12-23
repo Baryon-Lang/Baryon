@@ -311,6 +311,7 @@ mod creation;
 mod defaults;
 mod device;
 mod dicts;
+mod enums;
 mod errors;
 mod escapes;
 mod evaluation_order;

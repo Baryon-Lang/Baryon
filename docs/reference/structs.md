@@ -345,6 +345,16 @@ member of its own enum: `Boundary.PERIODIC == 1` is a compile error, where Pytho
 (roadmap 1.9.424). A value that is one of several
 kinds, each with its own data, is a [union of structs](#unions-of-structs) instead.
 
+A member's `name` is a `str`, the name it has in its class: `boundary.name` is `"REFLECTING"`
+where `boundary` is `Boundary.REFLECTING`. It is computed on every read, so it cannot be assigned.
+`print(boundary)` writes the class too, `Boundary.REFLECTING`. A member's `value`, the `2` written
+after it, is not built yet (roadmap 1.7.52).
+
+`Enum` is built in, so a program needs no import for it. The line a Python program has,
+`from enum import Enum`, is accepted and changes nothing. The base of the class must be written
+`Enum`: after `import enum`, or `from enum import Enum as Base`, a class with the base `enum.Enum`
+or `Base` is a compile error that says so.
+
 A `match` must handle every value of its subject. Over an enum, that means a `case` for each
 member or a final `case _:`; the compiler names a member that is missing, so adding a member to an
 enum points at every `match` that needs a new case. The same holds for `bool` (`True` and `False`),

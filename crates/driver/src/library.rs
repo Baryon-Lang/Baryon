@@ -111,6 +111,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "cosmology_realizations",
     "cosmology_solve",
     "dejavu_sans",
+    "enum",
     "erfa",
     "erfa_arguments",
     "erfa_astrometry",

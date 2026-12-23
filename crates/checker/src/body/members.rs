@@ -107,7 +107,7 @@ impl<'db> Body<'db> {
         }
         let TypeKind::Struct(nominal) = base.kind(self.db) else {
             if self.has_no_members(base) {
-                return self.no_member(node, base, name, false);
+                return self.fieldless_attribute(node, base, name);
             }
             if matches!(base.kind(self.db), TypeKind::Union(_)) {
                 return self.union_attribute(node, base, name);
@@ -211,11 +211,11 @@ impl<'db> Body<'db> {
         )
     }
 
-    /// Whether a value of type `ty` has no fields or methods at all in version 0, so any name
-    /// after a dot is an error: a `str` (other than `copy`, which the caller handles), a real
-    /// number, `bool`, an enum value, a tuple or `None`. A complex number's `real`, `imag` and
-    /// `conjugate()` are checked before this (the `complex` module). `Array`, `Fixed`, `list`, structs and the
-    /// standard library's types have their own.
+    /// Whether a value of type `ty` has no fields or methods in version 0, so any name after a
+    /// dot but an enum member's `name` is an error: a `str` (other than `copy`, which the caller
+    /// handles), a real number, `bool`, an enum value, a tuple or `None`. A complex number's
+    /// `real`, `imag` and `conjugate()` are checked before this (the `complex` module). `Array`,
+    /// `Fixed`, `list`, structs and the standard library's types have their own.
     pub(super) fn has_no_members(&self, ty: Type<'db>) -> bool {
         matches!(
             ty.kind(self.db),
@@ -227,6 +227,15 @@ impl<'db> Body<'db> {
                 | TypeKind::Unit(_)
                 | TypeKind::Quantity { .. }
         )
+    }
+
+    /// `base.name` on a value whose type has no fields: the `str` an enum member's `name` gives
+    /// (roadmap 1.7.52), and an error for anything else.
+    fn fieldless_attribute(&mut self, node: NodeId, base: Type<'db>, name: &str) -> Type<'db> {
+        if name == "name" && matches!(base.kind(self.db), TypeKind::Enum(_)) {
+            return Type::new(self.db, TypeKind::Str);
+        }
+        self.no_member(node, base, name, false)
     }
 
     /// Reports `base.name`, or the call `base.name(...)` when `call`, on a value whose type
@@ -248,7 +257,11 @@ impl<'db> Body<'db> {
                  other members are reached through `.value`"
             }
             TypeKind::Unit(_) => "a unit multiplies, divides and takes a power; it has no members",
-            _ => "version 0 defines no methods or attributes on numbers, `bool`, enums or tuples",
+            TypeKind::Enum(_) => {
+                "an enum member has `name`, its name in the class; `value` is not built yet \
+                 (roadmap 1.7.52)"
+            }
+            _ => "version 0 defines no methods or attributes on numbers, `bool` or tuples",
         };
         self.lowerer
             .error(node, &message, "not defined on this type", Some(advice))
