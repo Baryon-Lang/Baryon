@@ -149,6 +149,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   declares it ([Time](docs/reference/astrobaryon-time.md), roadmap 4.2.2.4).
 - **`SkyPolygonAperture.vertices` is a property,** as in Photutils: write `sky.vertices`, not
   `sky.vertices()` ([Sky apertures](docs/reference/photutils-sky-apertures.md), roadmap 4.2.2.4).
+- **`t.ut1` raises `IERSRangeError`** for a date past the Earth orientation table, where it stopped
+  the program. A function that reads it catches the error or declares it, with `OSError` and
+  `ValueError` for a table that cannot be read. `iers_degraded_accuracy = ignore` in the settings
+  file accepts the table's last value instead ([UT1](docs/reference/astrobaryon-time.md#ut1),
+  roadmap 4.2.2.5).
 
 ### Fixed
 
