@@ -83,6 +83,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `biweight_midcovariance` and `biweight_midcorrelation`, `fold_intervals`, `cdf_from_intervals`,
   `histogram_intervals` and `interval_overlap_length`, and `RipleysKEstimator`
   ([reference](docs/reference/astrobaryon-stats-models.md)).
+- A list unpacks into names, `y, x = position` and `for y, x in positions`, and one of another
+  length stops the program with both counts
+  ([Lists](docs/reference/collection-types.md#lists), roadmap 1.9.428).
 
 ### Changed
 
