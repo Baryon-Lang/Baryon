@@ -11,6 +11,7 @@
 //! | Two arrays of the same length | `baryon_rt_panic_length_mismatch` | The dimension and both lengths |
 //! | A non-negative exponent of integer `**` | `baryon_rt_panic_exponent` | The exponent |
 //! | A key in a `dict` | `baryon_rt_panic_key` | The key, as Python's `repr` writes it |
+//! | A value in a `list` | `baryon_rt_panic_item` | The value, as Python's `repr` writes it |
 //! | Everything else | `baryon_rt_panic` | A message the backend writes as a constant |
 //!
 //! Each call passes a pointer to a `Location` constant, the runtime's `#[repr(C)]` structure
@@ -81,6 +82,14 @@ pub(crate) enum Failure {
         expected: String,
         /// The number of elements assigned, an `i64` operand.
         found: String,
+    },
+    /// A value that is not in a `list`: the value as Python's `repr` writes it, a `str`'s byte
+    /// pointer and byte count.
+    Item {
+        /// The text's bytes, a `ptr` operand.
+        bytes: String,
+        /// The number of bytes, an `i64` operand.
+        length: String,
     },
     /// A key that is not in a `dict`: the key as Python's `repr` writes it, a `str`'s byte
     /// pointer and byte count.
@@ -170,6 +179,11 @@ impl<'db> Function<'_, '_, 'db> {
                 let (text, _) = self.value(key)?;
                 let (bytes, length) = self.text_parts(&text);
                 Failure::Key { bytes, length }
+            }
+            Check::ItemPresent { value } => {
+                let (text, _) = self.value(value)?;
+                let (bytes, length) = self.text_parts(&text);
+                Failure::Item { bytes, length }
             }
             Check::NotEmpty { list } => {
                 let call = self.constants.source(self.span);
@@ -295,6 +309,11 @@ pub(crate) fn call(
             format!("call void @baryon_rt_panic_key(ptr {bytes}, i64 {length}, ptr {location})"),
             "baryon_rt_panic_key",
             "declare void @baryon_rt_panic_key(ptr, i64, ptr) cold noreturn nounwind",
+        ),
+        Failure::Item { bytes, length } => (
+            format!("call void @baryon_rt_panic_item(ptr {bytes}, i64 {length}, ptr {location})"),
+            "baryon_rt_panic_item",
+            "declare void @baryon_rt_panic_item(ptr, i64, ptr) cold noreturn nounwind",
         ),
         Failure::Exponent { exponent } => (
             format!("call void @baryon_rt_panic_exponent(i64 {exponent}, ptr {location})"),
