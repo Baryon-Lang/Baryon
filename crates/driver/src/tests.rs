@@ -32,8 +32,8 @@ fn an_edit_reparses_only_the_edited_file() {
     let first = session.add_file("first.byn", "X: Final = 1\n").unwrap();
     session.add_file("second.byn", "Y: Final = 2\n").unwrap();
     assert!(session.check().is_empty());
-    // The two files, and the standard library's files, which every package has.
-    assert_eq!(parses(&log), 2 + library::files().count());
+    // The two files, and the standard library's `builtins`, where `Final` is looked for.
+    assert_eq!(parses(&log), 3);
 
     session.set_text(first, "X: Final = 3\n").unwrap();
     assert!(session.check().is_empty());
@@ -41,6 +41,31 @@ fn an_edit_reparses_only_the_edited_file() {
 
     assert!(session.check().is_empty());
     assert_eq!(parses(&log), 0);
+}
+
+/// A program that uses a small part of the standard library reads that part and no more
+/// (roadmap 2.12): before, every build parsed, resolved and checked all of it.
+#[test]
+fn a_build_reads_only_the_library_files_it_reaches() {
+    let (mut session, log) = logged();
+    let program = "from math import sqrt\n\n\ndef main():\n    print(sqrt(2.0))\n";
+    session.add_file("main.byn", program).unwrap();
+    session.compile(None, Profile::Debug).unwrap();
+    let read = parses(&log);
+    assert!(read < 20, "read {read} files");
+}
+
+/// The standard library has no problem in any file, which is what lets a build skip checking it
+/// (decision 0038).
+#[test]
+fn the_standard_library_checks_clean() {
+    let session = Session::new();
+    let problems: Vec<String> = session
+        .check_library()
+        .iter()
+        .map(|problem| diagnostics::render(problem, &session).to_string())
+        .collect();
+    assert!(problems.is_empty(), "{}", problems.join("\n\n"));
 }
 
 /// A program compiles to the same text every time, drop flags included (roadmap 1.9.2105): they

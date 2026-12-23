@@ -168,9 +168,10 @@ def _slow(text: str, separator: str, fraction: f64, has_fraction: bool) -> Field
 def calendar_date(fields: Fields, scale: str) -> Raises[tuple[f64, f64], ErfaError]:
     """`erfa`'s date of `fields` in `scale`, split by `day_frac`; raises `ErfaError` for fields
     `erfa` refuses, such as a 13th month."""
+    # `erfa` asks of a scale only whether it is UTC, whose days may hold a leap second.
     d1, d2 = dtf2d(
-        scale.upper(), fields.year, fields.month, fields.day, fields.hour, fields.minute,
-        fields.second,
+        "UTC" if scale == "utc" else "TAI",
+        fields.year, fields.month, fields.day, fields.hour, fields.minute, fields.second,
     )
     return day_frac(d1, d2)
 
