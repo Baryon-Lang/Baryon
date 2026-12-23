@@ -20,6 +20,8 @@ notes then say what to change.
 
 A 1.x release may add modules to the standard library. If your program already has a file of that
 name, `import` goes on finding your file.
+A union that a library defines, such as [`Model1D`](astrobaryon-modeling.md), may gain members in a
+1.x release, so end a `match` on one with `case _:`. A union of your own never changes by itself.
 
 Two parts are previews and may change in any release: the image library, and the
 [`gpu` module](gpu.md) with the loops that run on a graphics card. Each preview says so at the top

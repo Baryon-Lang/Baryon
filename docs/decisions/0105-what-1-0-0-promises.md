@@ -21,6 +21,9 @@ The chief designer decided on 2026-12-23:
 3. **Previews are outside the promise.** The image library and the `gpu` module, with the `prange`
    loops that run on a graphics card, may change in any release. The first paragraphs of a
    preview's reference page say that it is one.
+4. **A union that a library defines, such as `Model1D`, may gain members in a 1.x release.** So a
+   `match` on one should end with `case _:`, which handles a member added later. Without it, a
+   program that names every member stops building when one is added.
 5. **A program's own file wins over a standard module added after 1.0.0.** Today an import of a
    standard module's name is an error in a program that has a file of that name, so a release that
    added a module `window` would stop every program with a `window.byn` of its own. For a module
