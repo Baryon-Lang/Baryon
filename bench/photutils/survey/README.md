@@ -10,7 +10,7 @@ difference in an early step, such as one pixel more in one source, would reach e
 
 ## Run it
 
-You need Linux, a built `baryon` and Python 3 with Photutils 3.1.1.
+You need Linux, a built `baryon`, a C compiler and Python 3 with Photutils 3.1.1.
 
 ```sh
 cargo build --release --package driver --package runtime
@@ -68,12 +68,15 @@ psf              2.324    0.059    0.095     39.5     24.5
 total            4.121    0.954    1.921      4.3      2.1
 ```
 
-**The results are the same.** At 2048 pixels a side every pixel sum, centroid, flux, error and fit
-agrees to 7.8 × 10⁻¹⁶ of its value, and every area and flag is equal. At 4096 pixels a side, four of
+**The results are the same.** At 2048 pixels a side every pixel sum, centroid, flux, error, area and
+flag has Photutils' bits, and the PSF fits agree to 7.8 × 10⁻¹⁶ of a value. For this comparison
+Python runs on Baryon's correctly rounded `sin`, `exp` and `**`
+([how](../../../crates/driver/tests/fixtures/rounded/README.md)); on the C library's, a last bit
+differs here and there. At 4096 pixels a side, four of
 the grouped PSF fits, two pairs of blended stars, stop up to 5 × 10⁻⁷ of a value apart. Baryon's
 are the better fits: their sums of squared residuals are lower, by 4 × 10⁻⁹ of 78 and 1.1 × 10⁻⁷ of
 401. Photutils estimates the derivatives that Baryon works out, and stops a little early. The rest
-agree to 2 × 10⁻¹⁵.
+has Photutils' bits there too.
 
 **Baryon is faster at every step on four cores.** The whole field is four times as fast on four
 cores and twice on one, mostly through the PSF fits, which Photutils runs in Python.

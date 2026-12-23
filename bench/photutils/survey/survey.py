@@ -9,7 +9,6 @@ as `photutils_<name>.npy`, outside the time.
 
 import pathlib
 import sys
-import time
 import warnings
 
 import numpy as np
@@ -24,23 +23,8 @@ from photutils.segmentation import (SourceCatalog, deblend_sources, detect_sourc
                                     make_2dgaussian_kernel)
 from photutils.utils import calc_total_error
 
-
-class Steps:
-    """Times each step, and saves its results when `kept`."""
-
-    def __init__(self, folder, kept):
-        self.folder = folder
-        self.kept = kept
-        self.last = time.perf_counter()
-
-    def done(self, name, **results):
-        """Prints how long the step `name` took, then saves its results outside the time."""
-        print(name, f"{time.perf_counter() - self.last:.6f}")
-        if self.kept:
-            for key, values in results.items():
-                rows = np.atleast_2d(np.asarray(values, dtype=float))
-                np.save(self.folder / f"photutils_{key}.npy", rows)
-        self.last = time.perf_counter()
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+from side_by_side import Steps  # noqa: E402
 
 
 def main():
