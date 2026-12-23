@@ -2,8 +2,36 @@
 //! it follows papers, a manual or rules of our own and is not compared with GIMP. What is compared is
 //! in `gimp_images.rs`.
 
-use super::images::printed_beside;
+use super::{baryon_build, package, program_command, stderr};
+use std::fs;
 use std::io;
+use std::path::Path;
+
+/// Builds and runs `text` beside copies of `files`, which are internal files of the library that a
+/// program cannot import, and of the fixtures `inputs`, and gives what it prints.
+///
+/// # Errors
+///
+/// Fails when the package cannot be written or the program cannot be run.
+pub(crate) fn printed_beside(
+    name: &str,
+    text: &str,
+    files: &[(&str, &str)],
+    inputs: &[&str],
+) -> io::Result<String> {
+    let mut sources = vec![("main.byn", text)];
+    sources.extend(files);
+    let directory = package(name, &sources)?;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/images");
+    for file in inputs {
+        fs::copy(fixtures.join(file), directory.join(file))?;
+    }
+    let (output, program) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = program_command(&program).current_dir(&directory).output()?;
+    assert_eq!(stderr(&ran), "");
+    Ok(String::from_utf8_lossy(&ran.stdout).into_owned())
+}
 
 /// Zoom and Circular Motion Blur give nearly what `motion.py` adds up from thousands of samples,
 /// and no blur changes a picture of one colour or takes notice of an alpha of 1.

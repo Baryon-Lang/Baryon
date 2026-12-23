@@ -1,7 +1,8 @@
 //! `images.selections` and the files behind it (roadmap 4.8.13): each operation against what `SciPy`
 //! and scikit-image give, and a program that uses them.
 
-use super::images::{page_holds, printed, printed_beside};
+use super::images::{page_holds, printed};
+use super::images_maths::printed_beside;
 use std::io;
 
 /// Selections by shape and by colour, and what changes them, equal what `select.py` worked out with
