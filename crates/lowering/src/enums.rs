@@ -46,7 +46,7 @@ impl<'db> Builder<'db> {
     ) {
         let text_type = Type::new(self.db, TypeKind::Str);
         let item = Item::new(self.db, self.package, nominal.file, nominal.name);
-        let Declaration::Enum { variants } = &self.db.declaration(item).declaration else {
+        let Declaration::Enum { variants, .. } = &self.db.declaration(item).declaration else {
             return;
         };
         let blocks: Vec<BlockId> = variants.iter().map(|_| self.new_block()).collect();
