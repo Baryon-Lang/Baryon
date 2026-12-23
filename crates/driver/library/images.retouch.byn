@@ -13,12 +13,13 @@ def main() -> Raises[None, OSError | ValueError]:
     clone(photo, spot, source=(180.0, 90.0), target=(120.0, 80.0)).save("clean.png")
 ```
 
-The maths, and where it comes from, is in the file `images_retouch_move`.
+The maths, and where it comes from, is in the files `images_retouch_move` and `images_retouch_heal`.
 """
 
 from images import Image
 from images.layers import with_layer
 from images.selections import Selection
+from images_retouch_heal import healed
 from images_retouch_move import along_plane, moved, straight
 
 
@@ -51,12 +52,55 @@ def clone(
     `ValueError` when `selection` has another size than `image`, a place is not finite, or `plane`
     has not 4 corners that go around once, or has a place beyond its horizon.
     """
+    copy = _copy(image, picture, source, target, plane)
+    return with_layer(image, Image.fromarray(copy), selection=selection)
+
+
+def heal(
+    image: Image,
+    selection: Selection,
+    source: tuple[f64, f64],
+    target: tuple[f64, f64],
+    picture: Image | None = None,
+    plane: list[tuple[f64, f64]] = [],
+) -> Raises[Image, ValueError]:
+    """As `clone`, but the copy takes on the light and the colour of the place it is laid on: it
+    keeps its own grain and meets the picture all along its rim without a seam. For blemishes on
+    skin, dust on a scan, or a star too many.
+
+    Lay the selection so that its rim lies on sound ground: what is on the rim spreads inward.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        photo = Image.open("moon.png")
+        spot = Brush(20.0, hardness=0.5).stroke(photo.size, [Touch(120.0, 80.0)])
+        heal(photo, spot, source=(180.0, 90.0), target=(120.0, 80.0)).save("clean.png")
+    ```
+
+    # Errors
+
+    As for `clone`.
+    """
+    width, height = selection.size
+    if width != image.width or height != image.height:
+        raise ValueError("images and selection do not match")
+    copy = _copy(image, picture, source, target, plane)
+    fitted = healed(_samples(image), copy, selection.to_array())
+    return with_layer(image, Image.fromarray(fitted), selection=selection)
+
+
+def _copy(
+    image: Image,
+    picture: Image | None,
+    source: tuple[f64, f64],
+    target: tuple[f64, f64],
+    plane: list[tuple[f64, f64]],
+) -> Raises[Array[f32, 3], ValueError]:
+    """`picture`, or `image` without one, moved so that `source` lies on `target`."""
     move = straight(source, target) if len(plane) == 0 else along_plane(source, target, plane)
     if picture is not None:
-        copy = moved(_samples(picture), (image.height, image.width), move)
-        return with_layer(image, Image.fromarray(copy), selection=selection)
-    copy = moved(_samples(image), (image.height, image.width), move)
-    return with_layer(image, Image.fromarray(copy), selection=selection)
+        return moved(_samples(picture), (image.height, image.width), move)
+    return moved(_samples(image), (image.height, image.width), move)
 
 
 def _samples(image: Image) -> Raises[Array[f32, 3], ValueError]:

@@ -1,13 +1,14 @@
 # Image retouching
 
 `images.retouch` repairs a picture from [`images`](images.md) with its own parts, as GIMP's Clone
-tool does. Each tool works in a [selection](image-selections.md), which is most often the stroke of
+and Heal tools do. Each tool works in a [selection](image-selections.md), which is most often the stroke of
 a [brush](image-brushes.md). It is a first draft; [roadmap](../../ROADMAP.md) 4.8.17 lists what
 follows.
 
 | Name | What it does |
 | --- | --- |
 | [`clone(image, selection, source, target, picture=None, plane=[])`](#clone) | The picture with a part of it copied elsewhere |
+| [`heal(image, selection, source, target, picture=None, plane=[])`](#heal) | The same, but the copy takes on the light and colour of its new place |
 
 Places are `(x, y)` in pixels from the top left corner, so the middle of the first pixel is at
 `(0.5, 0.5)`.
@@ -78,6 +79,43 @@ near 40 pixels high
 far 24 pixels high
 ```
 
+## Heal
+
+A copy from elsewhere is often a little lighter or darker, and its rim shows. `heal` keeps the grain
+of the copy and leads its colours to what is around the selection, so there is no seam. It takes
+the same arguments as `clone`. Here a scratch runs over a surface that gets lighter to the right:
+
+```python
+from images import Image
+from images.brushes import Brush
+from images.paths import Path
+from images.retouch import clone, heal
+
+
+def main() -> Raises[None, ValueError]:
+    samples: Array[u8, 2] = Array.zeros((40, 120), u8)
+    for column in range(120):
+        samples[:, column] = u8(60 + column)
+    samples[:, 80] = 255
+    skin = Image.fromarray(samples)
+    scratch = Brush(7.0).stroke(skin.size, Path.from_svg("M 80.5 -5 V 45"))
+    for name, whole in [
+        ("cloned", clone(skin, scratch, (40.5, 20.5), (80.5, 20.5))),
+        ("healed", heal(skin, scratch, (40.5, 20.5), (80.5, 20.5))),
+    ]:
+        print(name, whole.to_array(u8)[20, 75:87, 0])
+```
+
+```text
+cloned [135 136  97  98  99 100 101 102 103 144 145 146]
+healed [135 136 137 138 139 140 141 142 143 144 145 146]
+```
+
+What lies just outside the selection spreads inward. So lay the rim on sound ground, all around the
+blemish: a stroke that ends in the middle of a dark spot pulls the dark in.
+
+Healing changes colours, not alpha, and works on the sRGB numbers as they are.
+
 ## Errors
 
 | What went wrong | Error |
@@ -90,8 +128,9 @@ far 24 pixels high
 ## Cost
 
 On 4 cores and 24 million pixels `clone` takes 3 seconds, along a plane or not, since it moves and
-mixes the whole picture whatever the size of the selection.
+mixes the whole picture whatever the size of the selection. `heal` adds to that 1.4 seconds for a
+disc 1,000 pixels wide; the time grows with the area of the box around the selection.
 
 ## Not built yet
 
-Healing, smudging, and dodging and burning (roadmap 4.8.17).
+Smudging, and dodging and burning (roadmap 4.8.17).

@@ -202,14 +202,16 @@ Read alike: 40 palettes and 58 patterns by a reader in Python, and 36 gradients 
 formulas the page does not give and the author remembers, and Photoshop's brushes (ABR), which
 Adobe's published format does not describe.
 
-## Retouching (`images.retouch`, `images_retouch_move`)
+## Retouching (`images.retouch`, `images_retouch_move`, `images_retouch_heal`)
 
 | Function | Source |
 | --- | --- |
 | `clone` | Our own: the picture moved, and `with_layer` in the selection |
 | `along_plane` | Published: Heckbert (1989), "Fundamentals of texture mapping and image warping", section 2.2. Within 0.00001 of 1 of OpenCV's `getPerspectiveTransform` and `remap` |
+| `healed` | Published: Pérez, Gangnet and Blake (2003), "Poisson image editing", equations 2 to 7, solved as in Tatebe (1993), "The multigrid preconditioned conjugate gradient method". Within 0.000004 of 1 of SciPy's direct solver on 13,984 pixels |
 
-Left out, because the author remembers GIMP's own: its modes for keeping strokes aligned.
+Left out, because the author remembers GIMP's own: its modes for keeping strokes aligned, and the
+scheme and constant of its solver for healing.
 
 ## Fonts (`images_fonts_file`, `images_fonts_truetype`, `images_fonts_lines`,
 `images_fonts_tables`, `images_fonts_context`, `images_fonts_shape`, `images_fonts_postscript`,

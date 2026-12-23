@@ -271,6 +271,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_paths_strokes",
     "images_paths_svg",
     "images_resample",
+    "images_retouch_heal",
     "images_retouch_move",
     "images_scissors",
     "images_select",

@@ -17,6 +17,20 @@ fn parts_are_copied_where_they_belong() -> io::Result<()> {
     Ok(())
 }
 
+/// A healed copy meets its surroundings: what is added to it is the mean of its neighbours at every
+/// pixel, and a copy that is only darker leaves no trace.
+#[test]
+fn a_healed_copy_leaves_no_seam() -> io::Result<()> {
+    let found = printed_beside(
+        "images-heal",
+        include_str!("../fixtures/images/heal.byn"),
+        &[],
+        &[],
+    )?;
+    assert_eq!(found, HEALED);
+    Ok(())
+}
+
 /// What `retouch.byn` prints.
 const CLONED: &str = "\
 clone
@@ -36,5 +50,20 @@ the corners of a plane go around it once, each a real corner
 a place must be finite
 a place lies beyond the horizon of the plane
 a place must be finite
+images and selection do not match
+";
+
+/// What `heal.byn` prints.
+const HEALED: &str = "\
+away from the mean of the neighbours, at most
+True True
+a darker copy of the same
+True
+True
+without a rim, and with nothing to do
+True
+True
+True
+RGB
 images and selection do not match
 ";
