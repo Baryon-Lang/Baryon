@@ -40,6 +40,7 @@ mod astrobaryon_lombscargle;
 mod astrobaryon_modeling;
 mod astrobaryon_modeling_edges;
 mod astrobaryon_nddata;
+mod astrobaryon_nddata_tools;
 mod astrobaryon_refused_values;
 mod astrobaryon_settings;
 mod astrobaryon_sky_axes;
