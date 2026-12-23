@@ -361,5 +361,6 @@ pub(crate) fn substitute_signature<'db>(
             })
             .collect(),
         returns: map(signature.returns),
+        borrows: signature.borrows,
     }
 }

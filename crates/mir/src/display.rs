@@ -417,6 +417,7 @@ impl Writer<'_> {
             Check::NoPowerOverflow => "no overflow: power".to_owned(),
             Check::NonZeroDivisor => "non-zero divisor".to_owned(),
             Check::NonNegativeShift => "non-negative shift count".to_owned(),
+            Check::NonNegativeLength => "non-negative length".to_owned(),
             Check::NonZeroStep { slice: false } => "non-zero step".to_owned(),
             Check::NonZeroStep { slice: true } => "non-zero slice step".to_owned(),
             Check::NonNegativeExponent { exponent } => {

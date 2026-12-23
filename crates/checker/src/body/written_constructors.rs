@@ -130,6 +130,7 @@ impl<'db> Body<'db> {
                 })
                 .collect(),
             returns: built,
+            borrows: false,
         };
         Some(self.check_call(
             node,
