@@ -208,6 +208,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `SegmentationImage.get_label_mapping` says which sources of one detection became which of another,
   and `get_overlap_slices` of `BoundingBox` and `ApertureMask` where they lie on an image
   ([reference](docs/reference/photutils-segmentation.md#segmentationimage), roadmap 4.7.46).
+- **`solve_ivp` solves stiff equations**: `method="Radau"` and `method="BDF"` are SciPy's implicit
+  methods and take SciPy's steps, with `jac=` for a Jacobian of your own
+  ([Stiff equations](docs/reference/differential-equations.md#stiff-equations-radau-and-bdf),
+  roadmap 3.19.11).
 
 ### Changed
 
