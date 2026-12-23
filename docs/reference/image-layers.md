@@ -136,8 +136,26 @@ layer. GIMP shows saved files as `merge_layers` puts them together, apart from t
 select by them again:
 
 ```python
-save_layers("moon.xcf", layers, size, channels={"Moon": moon, "Craters": craters})
-moon = open_layers("moon.xcf").channels.pop("Moon")
+from images import Image
+from images.layers import Layer, open_layers, save_layers
+from images.selections import Selection
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    ground: Array[u8, 2] = Array.zeros((30, 40), u8)
+    layers = [Layer(Image.fromarray(ground), name="Sky")]
+    channels = {"Moon": Selection.ellipse((40, 30), (5, 5, 25, 25))}
+    save_layers("moon.xcf", layers, (40, 30), channels=channels)
+    opened = open_layers("moon.xcf")
+    for name in opened.channels:
+        print(name, opened.channels[name].to_array()[15, 0:8])
+```
+
+It prints:
+
+```text
+Moon [0.        0.        0.        0.        0.        0.9843137 1.
+ 1.       ]
 ```
 
 Their numbers are rounded to the depth of the file, 1 part in 255 for 8 bits. The colour that GIMP

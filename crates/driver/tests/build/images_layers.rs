@@ -44,12 +44,12 @@ No such file or directory
 [0 0 0 0]
 ";
 
-/// The program of the page on layers prints what the page says.
+/// Each program of the page on layers prints what the page says.
 #[test]
 fn the_page_on_layers_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-layers",
         include_str!("../../../../docs/reference/image-layers.md"),
-        1,
+        2,
     )
 }
