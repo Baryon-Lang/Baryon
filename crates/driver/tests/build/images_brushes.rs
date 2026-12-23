@@ -1,4 +1,4 @@
-//! The files behind `images.brushes` (roadmap 4.8.16): the marks of a brush and its strokes.
+//! `images.brushes`, the files behind it, and `images.fills` (roadmap 4.8.16).
 
 use super::images::printed_beside;
 use std::io;
@@ -37,6 +37,20 @@ fn brushes_paint_and_erase_every_kind_of_picture() -> io::Result<()> {
         &[],
     )?;
     assert_eq!(found, PAINTING);
+    Ok(())
+}
+
+/// Gradients have the colours that Chromium and `NumPy` give them, patterns repeat from their offset,
+/// and a fill keeps to its selection.
+#[test]
+fn fills_have_the_right_colours() -> io::Result<()> {
+    let found = printed_beside(
+        "images-fills",
+        include_str!("../fixtures/images/fills.byn"),
+        &[],
+        &[],
+    )?;
+    assert_eq!(found, FILLS);
     Ok(())
 }
 
@@ -193,4 +207,50 @@ ValueError(message='the stroke has more than a million marks')
 ValueError(message='a picture has at least one pixel, not 0 by 4')
 ValueError(message='a path must be finite')
 ValueError(message=\"unknown color specifier: 'no colour'\")
+";
+
+/// What `fills.byn` prints.
+const FILLS: &str = "\
+gradients
+linear [  0   0   0  15 174 255 255 255]
+linear [188 237 153  15 174 251 167   5]
+linear [188  25 181  15 174   5 167 251]
+radial [255 246 154 154 246 255 255 255]
+radial [162 246 154 154 246 162  30 205]
+radial [173 246 154 154 246 173  30 205]
+square [255 237 153 153 216 255 255 255]
+square [188 237 153 153 216 230 167   5]
+square [ 95 237 153 153 216  35 167 251]
+conic [155 159 171 215 228 232 233 234]
+conic [155 159 171 215 228 232 233 234]
+conic [155 159 171 215 228 232 233 234]
+spiral [ 25 167 238 194  26 196  62 226]
+spiral [ 25 167 238 194  26 196  62 226]
+spiral [ 25 167 238 194  26 196  62 226]
+[[255   0   0 191]
+ [255   0   0  64]
+ [  0 255   0  64]
+ [  0 255   0 191]]
+[[0.        0.5019608 0.5019608 1.       ]
+ [0.        0.5019608 0.5019608 1.       ]]
+patterns
+[[1 2 3 1 2 3 1]
+ [4 5 6 4 5 6 4]
+ [1 2 3 1 2 3 1]]
+[[5 6 4 5 6 4 5]
+ [2 3 1 2 3 1 2]
+ [5 6 4 5 6 4 5]] I;16
+[[  0   0   0   0   0   0   0]
+ [  0 255 255 188   0   0   0]
+ [  0   0   0   0   0   0   0]]
+what is refused
+ValueError(message='a gradient needs a stop')
+ValueError(message='a stop is from 0 to 1, not 1.5')
+ValueError(message='a stop is from 0 to 1, not nan')
+ValueError(message='stops go from the start to the end')
+ValueError(message=\"unknown color specifier: 'no colour'\")
+ValueError(message='a gradient ends elsewhere than it starts')
+ValueError(message='a gradient must be finite')
+ValueError(message='a picture has at least one pixel, not 0 by 5')
+ValueError(message='images do not match')
 ";

@@ -176,6 +176,18 @@ Distort is left out. Its steps are in a script that GIMP ships, which nobody rea
 Left out, because the author remembers GIMP's own: its formula for a soft edge, its two ways in which marks add up,
 its default spacing, its scale for the speed of the hand, and spikes.
 
+## Fills (`images.fills`)
+
+| Function | Source |
+| --- | --- |
+| `Gradient`, linear and radial, and `Spread` | Published: SVG 2, section 14.2. Equal to Chromium's SVG gradients within 1 of 255 |
+| `Gradient`, conic | Published: CSS Images Module Level 4, section 3.3. Equal to Chromium's within 1 of 255 |
+| `Gradient`, square and spiral | Our own geometry: the larger of two distances, and Archimedes' spiral. Equal to the same formulas in NumPy |
+| Colours between two stops | Published: CSS Images Module Level 3, section 3.4.2, alpha multiplied in. Within 2 of 255 of Chromium where clear |
+| `tiled`, `fill` | Our own: a picture repeated, and `with_layer` |
+
+Left out: gradients that follow an outline, whose rule in GIMP the author remembers, and dithering.
+
 ## Fonts (`images_fonts_file`, `images_fonts_truetype`, `images_fonts_lines`,
 `images_fonts_tables`, `images_fonts_context`, `images_fonts_shape`, `images_fonts_postscript`,
 `images_fonts_along`, `images_fonts_breaks`, `images_fonts_breakclasses`, `images_fonts_fill`, `images_fonts_folders`)

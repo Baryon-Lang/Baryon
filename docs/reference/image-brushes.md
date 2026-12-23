@@ -109,7 +109,8 @@ L LA
 ## A stroke as a selection
 
 `stroke` gives a [`Selection`](image-selections.md) for a picture of `size`, width first. Use it to
-let a filter work only along a stroke, or to lay a second picture on:
+let a filter work only along a stroke, to paint with [a pattern](image-fills.md#patterns), or to lay
+a second picture on:
 
 ```python
 from images import Image
@@ -203,5 +204,5 @@ that all marks cover together, so a wide brush with a small `spacing` is the slo
 
 ## Not built yet
 
-Brushes from files (GBR, GIH and ABR), patterns, bucket and gradient fills, the airbrush and ink
-(roadmap 4.8.16); the MyPaint engine, clone, heal and smudge (4.8.17).
+Brushes from files (GBR, GIH and ABR), the airbrush and ink (roadmap 4.8.16); the MyPaint engine,
+clone, heal and smudge (4.8.17).
