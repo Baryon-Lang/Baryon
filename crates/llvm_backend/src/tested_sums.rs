@@ -19,6 +19,7 @@
 //! the same form by itself.
 
 use crate::eight_lanes::{Lanes, Loop};
+use crate::ty::Types;
 use mir::{
     BinaryOperator, Body, Constant, Local, LocalKind, Operand, Place, Rvalue, Statement,
     StatementKind,
@@ -32,14 +33,14 @@ use types::{Float, Mode, Primitive, TypeKind};
 ///
 /// Cost: a look at each call, and for a loop with a tested call a look at each of its blocks.
 pub(crate) fn moved<'db>(
-    database: &'db dyn database::Db,
+    types: Types<'_, 'db>,
     body: &Body<'db>,
     in_memory: &BTreeSet<usize>,
 ) -> Option<Body<'db>> {
-    let lanes = Lanes::new(body);
+    let lanes = Lanes::new(types, body);
     let mut changed: Option<Body<'db>> = None;
     for held in lanes.loops.iter().filter(|held| held.shares_tested()) {
-        for (block, index, sum) in additions(database, body, held) {
+        for (block, index, sum) in additions(types.db, body, held) {
             let kind = &body.locals[sum.index()].kind;
             let lent = matches!(
                 kind,

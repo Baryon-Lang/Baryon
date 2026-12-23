@@ -1,7 +1,8 @@
 //! Finds the loops whose conversions may report a lost value after the loop, as
 //! [`late_checks`](crate::late_checks) describes (roadmap 2.14).
 
-use crate::eight_lanes::{loop_blocks, mathematics, successors};
+use crate::eight_lanes::mathematics;
+use crate::flow::{loop_blocks, successors};
 use crate::ty::{Number, Types};
 use mir::{
     Argument, BinaryOperator, BlockId, Body, ConstantValue, Local, Operand, Place, Projection,
