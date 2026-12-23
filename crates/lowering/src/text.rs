@@ -48,22 +48,36 @@ impl<'db> Builder<'db> {
                     let Some(spec) = self.format_spec(item) else {
                         return;
                     };
-                    // A unit is its name, and a quantity is followed by its unit (0078).
-                    let unit = self.unit_text(value);
-                    if let Some((name, true)) = unit {
-                        pieces.push(Piece::Text(name));
-                        continue;
-                    }
-                    // A `Path` is formatted as its text, as Python's `str(path)`.
-                    let ty = self.ty(value);
-                    let place = self.borrow(value);
-                    pieces.push(Piece::Value(self.shown_place(value, place, ty), spec));
-                    pieces.extend(unit.map(|(suffix, _)| Piece::Text(suffix)));
+                    self.value_pieces(value, spec, &mut pieces);
                 }
                 _ => return self.unsupported(item, "this part of an f-string"),
             }
         }
         self.assign(place, Rvalue::Format(pieces), node);
+    }
+
+    /// `str(value)` into `place`: a new `str` with the text `print` and `f"{value}"` write
+    /// (roadmap 1.7.68).
+    ///
+    /// Cost: one new string; `value` is only read.
+    pub(crate) fn text_of_value(&mut self, place: Place, value: NodeId, node: NodeId) {
+        let mut pieces = Vec::new();
+        self.value_pieces(value, FormatSpec::default(), &mut pieces);
+        self.assign(place, Rvalue::Format(pieces), node);
+    }
+
+    /// Adds to `pieces` the text of `value` as `spec` formats it. A unit is its name, a quantity
+    /// is followed by its unit (decision 0078), and a `Path` is its text, as in Python.
+    fn value_pieces(&mut self, value: NodeId, spec: FormatSpec, pieces: &mut Vec<Piece>) {
+        let unit = self.unit_text(value);
+        if let Some((name, true)) = unit {
+            pieces.push(Piece::Text(name));
+            return;
+        }
+        let ty = self.ty(value);
+        let place = self.borrow(value);
+        pieces.push(Piece::Value(self.shown_place(value, place, ty), spec));
+        pieces.extend(unit.map(|(suffix, _)| Piece::Text(suffix)));
     }
 
     /// Writes a new `str` holding the text of each of `values` in order into `place`: one value
