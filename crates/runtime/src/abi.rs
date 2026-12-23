@@ -95,7 +95,7 @@ pub use pairwise::{
     baryon_rt_pairwise_leaves,
 };
 pub use panics::{
-    baryon_rt_panic, baryon_rt_panic_exponent, baryon_rt_panic_index,
+    baryon_rt_panic, baryon_rt_panic_exponent, baryon_rt_panic_index, baryon_rt_panic_item,
     baryon_rt_panic_length_mismatch, baryon_rt_panic_reshape, baryon_rt_panic_slice,
     baryon_rt_panic_stepped_slice, baryon_rt_panic_unpack,
 };
