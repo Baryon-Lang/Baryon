@@ -17,7 +17,9 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
 from astrobaryon.units import s as _second
-from astrobaryon.utils.iers import IERS_A, IERSRangeError
+from astrobaryon.utils.iers import (
+    IERS_A, IERSRangeError, earth_orientation_table as _default_table,
+)
 from astrobaryon_time_arithmetic import day_frac as _day_frac, day_frac_over as _day_frac_over
 from astrobaryon_time_choices import read_number as _read_number, read_text as _read_text
 from astrobaryon_time_counts import (
@@ -259,11 +261,15 @@ class Time[V](Struct, Copy):
         return self._in(4)
 
     @property
-    def ut1(self: Time[f64]) -> Time[f64]:
+    def ut1(self: Time[f64]) -> Raises[Time[f64], OSError | ValueError | IERSRangeError]:
         """The same instant in Universal Time, UT1, from the default Earth orientation table,
-        read at each use (card 168). Past the table's end it panics with AstroPy's message;
-        `to_scale` raises instead."""
-        return self._in(5)
+        `earth_orientation_table()`, read at each use (card 168). Raises `IERSRangeError` for a
+        date past the table's end, unless the settings accept reduced accuracy (card 264),
+        `ValueError` for a date ERFA refuses, and what reading the table raises. A time already
+        in UT1 is itself and reads no table."""
+        if self.scale_code == 5:
+            return self
+        return self.to_scale("ut1", _default_table())
 
     @property
     def utc(self: Time[f64]) -> Time[f64]:
@@ -608,9 +614,14 @@ class Time[V](Struct, Copy):
         return self._in(4)
 
     @property
-    def ut1(self: Time[Array[f64, 1]]) -> Time[Array[f64, 1]]:
-        """The same instants in UT1, from the default Earth orientation table, read once."""
-        return self._in(5)
+    def ut1(
+        self: Time[Array[f64, 1]],
+    ) -> Raises[Time[Array[f64, 1]], OSError | ValueError | IERSRangeError]:
+        """The same instants in UT1, from the default Earth orientation table, read once. Raises
+        what one time's `ut1` raises, for the first date refused."""
+        if self.scale_code == 5:
+            return self.copy()
+        return self.to_scale("ut1", _default_table())
 
     @property
     def utc(self: Time[Array[f64, 1]]) -> Time[Array[f64, 1]]:
