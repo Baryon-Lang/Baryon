@@ -1,9 +1,10 @@
 """Opens the XCF files that `record.py` had GIMP save, mixes their layers and compares the pictures
 with what GIMP shows. Then it prints what each file holds, and what becomes of damaged ones."""
 
-from images_layered import Layer, layered
+from images_layered import layered
 from images_light import light_of
 from images_xcf import GimpPicture, gimp_picture
+from tell import tell
 
 SMALL: Final = 26  # how many pictures of 9 by 7 pixels `small.npy` holds
 
@@ -21,22 +22,6 @@ def farthest(picture: GimpPicture, theirs: Array[f32, 3]) -> Raises[f64, ValueEr
                 mine = f64(ours[row, column, channel]) * here
                 most = max(most, abs(mine - f64(theirs[row, column, channel]) * there))
     return most
-
-
-def tell(layers: list[Layer], indent: str):
-    """Prints each layer, the topmost first."""
-    for i in range(len(layers) - 1, -1, -1):
-        tell_one(layers[i], indent)
-
-
-def tell_one(layer: Layer, indent: str):
-    """Prints a layer, and those in it."""
-    size = "group" if layer.is_group else f"{layer.image.width}x{layer.image.height}"
-    mask = " masked" if len(layer.shares) > 0 else ""
-    shown = "" if layer.shown else " hidden"
-    place = f"{layer.left},{layer.top} {layer.opacity:.2f}"
-    print(f"{indent}{layer.name}: {size} at {place}{mask}{shown}")
-    tell(layer.layers, indent + "  ")
 
 
 def large() -> Raises[None, OSError | ValueError]:

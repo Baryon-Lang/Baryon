@@ -1,15 +1,15 @@
 //! XCF files that GIMP 3.2.2 saved (roadmap 4.8.18.1): a built program opens those of
 //! `tests/fixtures/gimp_xcf`, mixes their layers and compares the pictures with what GIMP shows.
-//! It also opens damaged ones. The library's files are copied beside the program because a program
+//! It also opens damaged ones, and another program writes such files (roadmap 4.8.18.3). The library's files are copied beside the program because a program
 //! cannot import its internal ones.
 
-use super::{baryon_build, package, program_command, stderr};
+use super::{Scratch, baryon_build, package, program_command, stderr};
 use std::fs;
 use std::io;
 use std::path::Path;
 
 /// The files of the library that the program needs beside `images`.
-const PARTS: [&str; 10] = [
+const PARTS: [&str; 11] = [
     "images_blend",
     "images_colors",
     "images_hues",
@@ -20,17 +20,22 @@ const PARTS: [&str; 10] = [
     "images_tones",
     "images_xcf",
     "xcf_read",
+    "xcf_write",
 ];
 
-/// Every layer, mask, group, mode, kind of sample and kind of tile gives the picture GIMP shows; what
-/// is left out is named, and what cannot be read is refused.
-#[test]
-fn files_from_gimp_give_the_picture_gimp_shows() -> io::Result<()> {
+/// Builds the program `main`, runs it beside the files of the fixtures, checks that it prints
+/// `expected`, and gives the folder it ran in.
+///
+/// # Errors
+///
+/// Fails when a file cannot be read or written, or the program cannot be run.
+fn run(name: &str, main: &str, expected: &str) -> io::Result<Scratch> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut files = vec![(
-        "main.byn".to_owned(),
-        include_str!("../fixtures/gimp_xcf/main.byn").to_owned(),
-    )];
+    let tell = include_str!("../fixtures/gimp_xcf/tell.byn");
+    let mut files = vec![
+        ("main.byn".to_owned(), main.to_owned()),
+        ("tell.byn".to_owned(), tell.to_owned()),
+    ];
     for part in PARTS {
         let name = format!("{part}.byn");
         let text = fs::read_to_string(root.join("library").join(&name))?;
@@ -42,21 +47,69 @@ fn files_from_gimp_give_the_picture_gimp_shows() -> io::Result<()> {
         .iter()
         .map(|(name, text)| (name.as_str(), text.as_str()))
         .collect();
-    let directory = package("gimp-xcf", &files)?;
+    let directory = package(name, &files)?;
     for entry in fs::read_dir(root.join("tests/fixtures/gimp_xcf"))? {
         let path = entry?.path();
-        if path
-            .extension()
-            .is_some_and(|kind| kind == "xcf" || kind == "npy")
-        {
-            fs::copy(&path, directory.join(path.file_name().unwrap_or_default()))?;
+        let file = path.file_name().unwrap_or_default().to_string_lossy();
+        if !file.starts_with("written") && (file.ends_with(".xcf") || file.ends_with(".npy")) {
+            fs::copy(&path, directory.join(&*file))?;
         }
     }
     let (output, program) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = program_command(&program).current_dir(&directory).output()?;
     assert_eq!(stderr(&ran), "");
-    let expected = include_str!("../fixtures/gimp_xcf/printed.txt");
     assert_eq!(String::from_utf8_lossy(&ran.stdout), expected);
+    Ok(directory)
+}
+
+/// Every layer, mask, group, mode, kind of sample and kind of tile gives the picture GIMP shows; what
+/// is left out is named, and what cannot be read is refused.
+#[test]
+fn files_from_gimp_give_the_picture_gimp_shows() -> io::Result<()> {
+    let main = include_str!("../fixtures/gimp_xcf/main.byn");
+    let expected = include_str!("../fixtures/gimp_xcf/printed.txt");
+    run("gimp-xcf", main, expected)?;
+    Ok(())
+}
+
+/// What the program that writes files prints: each stack read back, and what is refused.
+const WRITTEN: &str = "\
+layers: RGBA True, left out: 0
+  Clipped: 30x20 at 10,25 0.50
+  Mask turned off: 30x20 at 45,50 1.00
+  Hidden: 30x20 at 0,0 1.00 hidden
+  Empty: group at 0,0 1.00
+  Outer: group at 0,0 1.00
+    Masked: 30x20 at 30,30 0.70 masked
+    Passes: group at 0,0 0.60
+      Deep: 30x20 at 38,10 1.00
+  Group: group at 0,0 0.80 masked
+    Überlay ✓: 30x20 at 20,40 1.00
+    Left of the edge: 30x20 at -5,3 1.00
+  Ground: 70x66 at 0,0 1.00
+rgb-u16-non-linear: RGBA;16 True, left out: 0
+gray-u8-non-linear: LA True, left out: 0
+gray-float-non-linear: LA;F True, left out: 0
+size: a picture is at least 1 by 1
+long: a side of 524289 pixels is too long for an XCF file
+nothing: 0
+";
+
+/// The files written are, byte for byte, those that GIMP opened and showed the same picture for.
+#[test]
+fn written_files_are_those_gimp_opened() -> io::Result<()> {
+    let main = include_str!("../fixtures/gimp_xcf/write.byn");
+    let directory = run("gimp-xcf-write", main, WRITTEN)?;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/gimp_xcf");
+    for name in [
+        "written-layers.xcf",
+        "written-rgb-u16-non-linear.xcf",
+        "written-gray-u8-non-linear.xcf",
+        "written-gray-float-non-linear.xcf",
+    ] {
+        let same = fs::read(directory.join(name))? == fs::read(fixtures.join(name))?;
+        assert!(same, "{name}");
+    }
     Ok(())
 }

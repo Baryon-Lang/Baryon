@@ -15,7 +15,10 @@ image library (roadmap 4.8.18.1). GIMP is run as a finished program and its sour
 | `small.npy` | What GIMP shows for those 26 files, as red, green, blue and alpha in linear light |
 | `old-mode.xcf`, `dissolve.xcf`, `erase.xcf`, `blend-space.xcf`, `composite-space.xcf`, `effect.xcf`, `floating.xcf` | Files that are refused, because a stack of layers cannot make their picture |
 | `main.byn`, `printed.txt` | The program that opens them all, and what it prints |
+| `write.byn`, `written-*.xcf` | The program that writes four of the stacks as new files (roadmap 4.8.18.3), and those files, for which GIMP shows the same picture to the bit |
+| `tell.byn` | Prints a stack, for both programs |
 | `record.py`, `inside_gimp.py` | The scripts that write the files, the second run by GIMP |
+| `check_written.py` | Has GIMP open the files of `write.byn` and compares |
 
 The pictures are within 2e-6 on a scale of 1, and within 3e-5 where a mode works in LCh. GIMP rounded
 what it shows of `extras.xcf` and `indexed.xcf` to 8 bits.

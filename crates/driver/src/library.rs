@@ -414,6 +414,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "transforms",
     "warnings",
     "xcf_read",
+    "xcf_write",
     "xml.etree.ElementTree",
     "xml_names",
     "xml_reader",

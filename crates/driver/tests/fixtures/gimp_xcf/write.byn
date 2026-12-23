@@ -1,0 +1,40 @@
+"""Writes stacks of layers as XCF files, `written-*.xcf`, and reads them back. The test compares the
+files with those that `check_written.py` had GIMP open."""
+
+from images_layered import layered
+from images_xcf import GimpPicture, gimp_picture
+from tell import tell
+from xcf_write import written
+
+
+def same(ours: GimpPicture, theirs: GimpPicture) -> Raises[bool, ValueError]:
+    """Whether two stacks make the same picture, to the bit."""
+    one = layered(ours.layers, ours.width, ours.height, "RGBA;F").to_array(f32)
+    other = layered(theirs.layers, theirs.width, theirs.height, "RGBA;F").to_array(f32)
+    for row in range(one.shape[0]):
+        for column in range(one.shape[1]):
+            for channel in range(4):
+                if one[row, column, channel] != other[row, column, channel]:
+                    return False
+    return True
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    for name in ["layers", "rgb-u16-non-linear", "gray-u8-non-linear", "gray-float-non-linear"]:
+        given = gimp_picture(Array.fromfile(name + ".xcf", u8))
+        data = written(given.layers, given.width, given.height)
+        data.tofile("written-" + name + ".xcf")
+        back = gimp_picture(data)
+        print(f"{name}: {back.mode} {same(given, back)}, left out: {len(back.left_out)}")
+        if name == "layers":
+            tell(back.layers, "  ")
+    bare = gimp_picture(Array.fromfile("rgb-u8-non-linear.xcf", u8))
+    try:
+        written(bare.layers, 0, 7)
+    except ValueError as error:
+        print("size:", error.message)
+    try:
+        written(bare.layers, 524289, 7)
+    except ValueError as error:
+        print("long:", error.message)
+    print("nothing:", len(gimp_picture(written([], 9, 7)).layers))

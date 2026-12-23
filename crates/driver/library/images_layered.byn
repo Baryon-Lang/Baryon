@@ -69,7 +69,7 @@ def layered(layers: list[Layer], width: int, height: int, mode: str) -> Raises[I
     is not positive or there is no such mode."""
     if width < 1 or height < 1:
         raise ValueError("a picture is at least 1 by 1")
-    _check(layers, width, height)
+    check(layers, width, height)
     picture = Array.zeros((height, width, 4), f32)
     _lay_all(picture, layers, True)
     return image_of(picture, mode)
@@ -80,7 +80,7 @@ def _nothing() -> Image:
     return Image.fromarray(Array.zeros((1, 1), u8))
 
 
-def _check(layers: list[Layer], width: int, height: int) -> Raises[None, ValueError]:
+def check(layers: list[Layer], width: int, height: int) -> Raises[None, ValueError]:
     """Raises what `layered` lists for the layers, those in groups too."""
     for layer in layers:
         if not (layer.opacity >= 0.0 and layer.opacity <= 1.0):
@@ -90,7 +90,7 @@ def _check(layers: list[Layer], width: int, height: int) -> Raises[None, ValueEr
         high = height if layer.is_group else layer.image.height
         if rows > 0 and (rows != high or columns != wide):
             raise ValueError(f"a mask is {columns} by {rows} and its layer {wide} by {high}")
-        _check(layer.layers, width, height)
+        check(layer.layers, width, height)
 
 
 def _lay_all(picture: InOut[Array[f32, 3]], layers: list[Layer], is_clear: bool) -> None:

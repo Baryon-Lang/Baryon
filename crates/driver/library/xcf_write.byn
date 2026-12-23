@@ -1,0 +1,407 @@
+"""Internal file of the image library (roadmap 4.8.18.3): writes a stack of layers as an XCF file,
+the format GIMP saves its work in, from GIMP's published specification
+(https://developer.gimp.org/core/standards/xcf/). A program cannot import this file.
+
+The file is of version 13, which GIMP 2.10 and every later GIMP opens. Its tiles are runs, as GIMP
+writes them. `images_xcf` reads the same stack back, and `images_layered` says what a stack is.
+"""
+
+from images import Image
+from images_blend import Blend, Composite, usual_composite
+from images_layered import Layer, check
+from images_modes import mode_name
+from images_xcf import FIRST_MODE, PASSES, modes
+from xcf_read import (
+    APPLY_MASK,
+    COMPOSITE_MODE,
+    COMPRESSION,
+    FLOAT_OPACITY,
+    GROUP,
+    ITEM_PATH,
+    LONGEST,
+    MODE,
+    OFFSETS,
+    OPACITY,
+    SIDE,
+    VISIBLE,
+)
+
+SHORTEST: Final = 3  # how many equal bytes make a run worth its two bytes
+
+
+class Out(Struct):
+    """The file so far: the first `length` bytes of `data`, whose length doubles when it fills."""
+
+    data: Array[u8, 1]
+    length: int
+    depth: int  # bits a sample: 8, 16 or 32 for float
+    colors: int  # 1 for a grey picture, else 3
+
+
+class Extent(Struct):
+    """The part of a picture that something covers. It can reach past the edges."""
+
+    left: int
+    top: int
+    right: int
+    low: int
+
+
+def written(
+    layers: list[Layer], width: int, height: int
+) -> Raises[Array[u8, 1], ValueError]:
+    """The bytes of an XCF file with `layers`, the lowest first, in a picture `width` by `height`.
+    It has colours if a layer has, and the depth of the deepest layer, to which a mask is rounded.
+
+    # Errors
+
+    `ValueError` as for `layered`, or when a side is longer than XCF files are read."""
+    if width < 1 or height < 1:
+        raise ValueError("a picture is at least 1 by 1")
+    check(layers, width, height)
+    out = Out(Array.zeros(65536, u8), 0, 8, 1)
+    _find_kind(layers, out)
+    start = "gimp xcf v013".encode()
+    _put_bytes(out, start, len(start))
+    _put(out, 0, 1)
+    _put(out, _side(width), 4)
+    _put(out, _side(height), 4)
+    _put(out, 0 if out.colors == 3 else 1, 4)
+    # Samples of 8 and 16 bits and floats, as sRGB numbers.
+    _put(out, 150 if out.depth == 8 else 250 if out.depth == 16 else 650, 4)
+    _put(out, COMPRESSION, 4)
+    _put(out, 1, 4)
+    _put(out, 1, 1)
+    _put(out, 0, 8)
+    at = out.length
+    # The places of the layers, then a 0; there are no saved channels, which is another 0.
+    _put(out, 0, 8 * (_count(layers) + 2))
+    _write_all(out, layers, [], at, width, height)
+    return out.data[0:out.length].copy()
+
+
+def _side(length: int) -> Raises[int, ValueError]:
+    """`length`, when a side may be so long."""
+    if length > LONGEST:
+        raise ValueError(f"a side of {length} pixels is too long for an XCF file")
+    return length
+
+
+def _count(layers: list[Layer]) -> int:
+    """How many layers and groups there are, those in groups too."""
+    count = len(layers)
+    for layer in layers:
+        count += _count(layer.layers)
+    return count
+
+
+def _find_kind(layers: list[Layer], out: InOut[Out]) -> None:
+    """Raises the depth and the colours of `out` to what the layers have."""
+    for layer in layers:
+        if layer.is_group:
+            _find_kind(layer.layers, out)
+            continue
+        mode = layer.image.mode
+        out.depth = max(out.depth, 32 if mode.endswith(";F") else 16 if ";" in mode else 8)
+        if mode.startswith("RGB"):
+            out.colors = 3
+
+
+def _write_all(
+    out: InOut[Out], layers: list[Layer], path: list[int], start: int, width: int, height: int
+) -> Raises[int, ValueError]:
+    """Writes `layers` of the group at `path`, and those in them, the topmost first. Their places go
+    from `start` on. Gives where the next one goes."""
+    at = start
+    for i in range(len(layers)):
+        _point_here(out, at)
+        at += 8
+        here = path.copy()
+        here.append(i)
+        _write(out, layers[len(layers) - 1 - i], here, width, height)
+        at = _write_all(out, layers[len(layers) - 1 - i].layers, here, at, width, height)
+    return at
+
+
+def _write(
+    out: InOut[Out], layer: Layer, path: list[int], width: int, height: int
+) -> Raises[None, ValueError]:
+    """Writes one layer with its pixels and its mask. A group's pixels are left clear, because GIMP
+    works them out from its layers."""
+    extent = _extent(layer)
+    wide, high = extent.right - extent.left, extent.low - extent.top
+    if layer.is_group and wide == 0:
+        wide, high = 1, 1
+    _side(max(wide, high))
+    has_alpha = layer.is_group or layer.image.mode.startswith("RGBA")
+    has_alpha = has_alpha or layer.image.mode.startswith("LA")
+    _put(out, wide, 4)
+    _put(out, high, 4)
+    _put(out, (0 if out.colors == 3 else 2) + (1 if has_alpha else 0), 4)
+    _put_text(out, layer.name.copy() if layer.name != "" else "Layer")
+    has_mask = layer.shares.shape[0] > 0
+    _put_settings(out, layer, path, extent, has_mask)
+    pointers = out.length
+    _put(out, 0, 16)
+    _point_here(out, pointers)
+    channels = out.colors + (1 if has_alpha else 0)
+    if layer.is_group:
+        clear: Array[u8, 1] = Array.zeros(high * wide * channels * (out.depth // 8), u8)
+        _put_pixels(out, clear, wide, high, channels)
+    else:
+        _put_image(out, layer.image, channels)
+    if has_mask:
+        _point_here(out, pointers + 8)
+        _put(out, wide, 4)
+        _put(out, high, 4)
+        _put_text(out, layer.name + " mask")
+        _put(out, 0, 8)
+        pointer = out.length
+        _put(out, 0, 8)
+        _point_here(out, pointer)
+        _put_image(out, _mask(layer, extent, width, height), 1)
+
+
+def _extent(layer: Layer) -> Extent:
+    """The part that `layer` covers: its picture, or all that a group's layers cover, hidden ones
+    too, as GIMP has it."""
+    if not layer.is_group:
+        right, low = layer.left + layer.image.width, layer.top + layer.image.height
+        return Extent(layer.left, layer.top, right, low)
+    whole = Extent(0, 0, 0, 0)
+    for i in range(len(layer.layers)):
+        one = _extent(layer.layers[i])
+        if i == 0:
+            whole = one
+            continue
+        whole.left = min(whole.left, one.left)
+        whole.top = min(whole.top, one.top)
+        whole.right = max(whole.right, one.right)
+        whole.low = max(whole.low, one.low)
+    return whole
+
+
+def _put_settings(
+    out: InOut[Out], layer: Layer, path: list[int], extent: Extent, has_mask: bool
+) -> None:
+    """Writes the properties of a layer. The spaces it is mixed in are left to GIMP, which then
+    takes those that `images_blend` mixes in."""
+    if layer.is_group:
+        _put_property(out, GROUP, 0)
+    if len(path) > 1:
+        _put_property(out, ITEM_PATH, 4 * len(path))
+        for place in path:
+            _put(out, place, 4)
+    _put_property(out, OPACITY, 4)
+    _put(out, int(layer.opacity * 255.0 + 0.5), 4)
+    _put_property(out, FLOAT_OPACITY, 4)
+    _put_reversed(out, Array.fill((1,), f32(layer.opacity)).tobytes())
+    for kind, value in [
+        (VISIBLE, int(layer.shown)),
+        (APPLY_MASK, int(has_mask)),
+        (MODE, PASSES if layer.passes else _number_of(layer.mode)),
+        (COMPOSITE_MODE, _composite_of(layer)),
+    ]:
+        _put_property(out, kind, 4)
+        _put(out, value, 4)
+    _put_property(out, OFFSETS, 8)
+    _put(out, extent.left, 4)
+    _put(out, extent.top, 4)
+    _put_property(out, 0, 0)
+
+
+def _number_of(mode: Blend) -> int:
+    """The number of `mode` in the format."""
+    known = modes()
+    for i in range(len(known)):
+        if known[i][0] == mode:
+            return FIRST_MODE + i
+    return FIRST_MODE
+
+
+def _composite_of(layer: Layer) -> int:
+    """The number of the kind of compositing of `layer`, negative where GIMP would choose it."""
+    kinds = [Composite.UNION, Composite.BACKDROP, Composite.LAYER, Composite.INTERSECTION]
+    for i in range(4):
+        if kinds[i] == layer.composite:
+            return -(i + 1) if layer.composite == usual_composite(layer.mode) else i + 1
+    return 0
+
+
+def _mask(layer: Layer, extent: Extent, width: int, height: int) -> Image:
+    """The mask of `layer` as a grey picture. That of a group is cut to what the group covers, and
+    goes on past the edges of the picture as it is there."""
+    if not layer.is_group:
+        return Image.fromarray(layer.shares)
+    wide, high = max(extent.right - extent.left, 1), max(extent.low - extent.top, 1)
+    cut = Array.zeros((high, wide), f32)
+    for row in prange(high):
+        for column in range(wide):
+            y = min(max(row + extent.top, 0), height - 1)
+            x = min(max(column + extent.left, 0), width - 1)
+            cut[row, column] = layer.shares[y, x]
+    return Image.fromarray(cut)
+
+
+def _put_image(out: InOut[Out], image: Image, channels: int) -> Raises[None, ValueError]:
+    """Writes the samples of `image`, in the depth of the file and with this many channels."""
+    given = image.convert(mode_name(out.depth, channels))
+    if out.depth == 8:
+        _put_pixels(out, given.to_array(u8).tobytes(), image.width, image.height, channels)
+    elif out.depth == 16:
+        _put_pixels(out, given.to_array(u16).tobytes(), image.width, image.height, channels)
+    else:
+        _put_pixels(out, given.to_array(f32).tobytes(), image.width, image.height, channels)
+
+
+def _put_pixels(
+    out: InOut[Out], samples: Array[u8, 1], width: int, height: int, channels: int
+) -> None:
+    """Writes a hierarchy of one level with `samples`, row after row, the lowest byte of each first.
+    The file wants the highest byte of every pixel first, so the bytes are picked in that order."""
+    depth = out.depth // 8
+    pixel = channels * depth
+    across, down = (width + SIDE - 1) // SIDE, (height + SIDE - 1) // SIDE
+    _put(out, width, 4)
+    _put(out, height, 4)
+    _put(out, pixel, 4)
+    # The level, and a 0 for no more of them.
+    level = out.length + 16
+    _put(out, level, 8)
+    _put(out, 0, 8)
+    _put(out, width, 4)
+    _put(out, height, 4)
+    places = out.length
+    _put(out, 0, 8 * (across * down + 1))
+    # No packed tile is longer than this: two bytes more for each run that ends 130 plain ones.
+    room = SIDE * SIDE * pixel + SIDE * SIDE * pixel // 64 + 4 * pixel
+    bands: Array[u8, 2] = Array.zeros((down, across * room), u8)
+    lengths: Array[int, 2] = Array.zeros((down, across), int)
+    for band in prange(down):
+        high = min(SIDE, height - SIDE * band)
+        for column in range(across):
+            wide = min(SIDE, width - SIDE * column)
+            first = (SIDE * band * width + SIDE * column) * pixel
+            tile = _packed(samples, first, width * pixel, wide, high, pixel, depth)
+            lengths[band, column] = len(tile)
+            for i in range(len(tile)):
+                bands[band, column * room + i] = tile[i]
+    for band in range(down):
+        for column in range(across):
+            _point_here(out, places + 8 * (band * across + column))
+            start = column * room
+            size = lengths[band, column]
+            _reserve(out, size)
+            out.data[out.length:out.length + size] = bands[band, start:start + size]
+            out.length += size
+
+
+def _packed(
+    samples: Array[u8, 1], first: int, line: int, wide: int, high: int, pixel: int, depth: int
+) -> Array[u8, 1]:
+    """The tile of `wide` by `high` pixels whose first byte is at `first`, as runs. `line` bytes lie
+    between two rows."""
+    count = wide * high
+    made: Array[u8, 1] = Array.zeros(count * pixel + count * pixel // 64 + 4 * pixel, u8)
+    plane: Array[u8, 1] = Array.zeros(count, u8)
+    length = 0
+    for byte in range(pixel):
+        # Within a sample the highest byte comes first in the file and last in memory.
+        inside = byte - byte % depth + depth - 1 - byte % depth
+        for row in range(high):
+            for column in range(wide):
+                plane[row * wide + column] = samples[first + row * line + column * pixel + inside]
+        plain = 0  # where the bytes start that are not yet written
+        at = 0
+        while at < count:
+            stop = at + 1
+            while stop < count and plane[stop] == plane[at]:
+                stop += 1
+            if stop - at >= SHORTEST:
+                length = _put_plain(made, length, plane, plain, at)
+                if stop - at <= 127:
+                    made[length] = u8(stop - at - 1)
+                    length += 1
+                else:
+                    made[length] = u8(127)
+                    made[length + 1] = u8((stop - at) // 256)
+                    made[length + 2] = u8((stop - at) % 256)
+                    length += 3
+                made[length] = plane[at]
+                length += 1
+                plain = stop
+            at = stop
+        length = _put_plain(made, length, plane, plain, count)
+    return made[0:length].copy()
+
+
+def _put_plain(
+    made: InOut[Array[u8, 1]], length: int, plane: Array[u8, 1], start: int, stop: int
+) -> int:
+    """Adds the bytes of `plane` from `start` to `stop` as they are, after the first `length` of
+    `made`. Gives the new length."""
+    count = stop - start
+    if count == 0:
+        return length
+    at = length
+    if count <= 127:
+        made[at] = u8(256 - count)
+        at += 1
+    else:
+        made[at] = u8(128)
+        made[at + 1] = u8(count // 256)
+        made[at + 2] = u8(count % 256)
+        at += 3
+    for i in range(count):
+        made[at + i] = plane[start + i]
+    return at + count
+
+
+def _reserve(out: InOut[Out], size: int) -> None:
+    """Makes room for `size` more bytes."""
+    if out.length + size <= len(out.data):
+        return
+    larger: Array[u8, 1] = Array.zeros(max(2 * len(out.data), out.length + size), u8)
+    larger[0:out.length] = out.data[0:out.length]
+    out.data = larger
+
+
+def _put(out: InOut[Out], value: int, size: int) -> None:
+    """Adds `value` in `size` bytes, the highest first. Any size does for 0."""
+    _reserve(out, size)
+    for i in range(min(size, 8)):
+        out.data[out.length + size - 1 - i] = u8((value >> (8 * i)) & 255)
+    out.length += size
+
+
+def _point_here(out: InOut[Out], at: int) -> None:
+    """Fills the pointer at `at`, for which eight bytes were left, with where the next byte goes."""
+    for i in range(8):
+        out.data[at + 7 - i] = u8((out.length >> (8 * i)) & 255)
+
+
+def _put_bytes(out: InOut[Out], given: Array[u8, 1], size: int) -> None:
+    """Adds the first `size` bytes of `given`."""
+    _reserve(out, size)
+    out.data[out.length:out.length + size] = given[0:size]
+    out.length += size
+
+
+def _put_reversed(out: InOut[Out], given: Array[u8, 1]) -> None:
+    """Adds the bytes of one number, which memory holds the lowest first."""
+    for i in range(len(given)):
+        _put(out, int(given[len(given) - 1 - i]), 1)
+
+
+def _put_text(out: InOut[Out], given: str) -> None:
+    """Adds a text: its length with the 0 at its end, its bytes, and the 0."""
+    letters = given.encode()
+    _put(out, len(letters) + 1, 4)
+    _put_bytes(out, letters, len(letters))
+    _put(out, 0, 1)
+
+
+def _put_property(out: InOut[Out], kind: int, length: int) -> None:
+    """Starts a property whose value takes `length` bytes."""
+    _put(out, kind, 4)
+    _put(out, length, 4)
