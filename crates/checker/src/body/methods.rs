@@ -137,6 +137,9 @@ impl<'db> Body<'db> {
             TypeKind::Parameter { .. } if callee == "copy" => {
                 return self.parameter_copy(node, base, receiver, arguments);
             }
+            TypeKind::Enum(_) if callee == "name" => {
+                return self.property_called(node, &callee, arguments);
+            }
             _ if self.has_no_members(base) => {
                 return self.no_method(function, base, &callee, arguments);
             }
