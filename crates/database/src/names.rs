@@ -20,8 +20,9 @@ use syntax::NodeId;
 /// `elementwise` is the decorator decision 0073 gives the standard library, and `property` the
 /// one decision 0083 gives a struct's computed attributes. `Quantity`, a number with a unit of
 /// measure, and `def_unit`, which names a unit, are decision 0078's. `default_types` is the class
-/// decorator decision 0091 gives a generic class's default type arguments.
-pub const BUILTINS: [&str; 66] = [
+/// decorator decision 0091 gives a generic class's default type arguments. `Warning` is the base
+/// of a warning category, as `Exception` is of an error type (decision 0082).
+pub const BUILTINS: [&str; 67] = [
     "f64",
     "f32",
     "i64",
@@ -77,6 +78,7 @@ pub const BUILTINS: [&str; 66] = [
     "File",
     "input",
     "Exception",
+    "Warning",
     "Enum",
     "Number",
     "Float",
@@ -120,20 +122,26 @@ pub const BUILTINS: [&str; 66] = [
 /// 3.31's ERFA astronomy routines, named as `pyerfa`'s
 /// `erfa` is (decision 0039). `astrobaryon.utils.iers` is roadmap 4.2.2.1's Earth orientation
 /// data and `astrobaryon.coordinates` roadmap 4.2.4's celestial coordinates, its offline catalog
-/// lookup first (decision 0080). `astrobaryon.time` is roadmap 4.2.2.2's `Time` and `TimeDelta`,
+/// lookup first (decision 0080); `astrobaryon.coordinates.erfa_astrom` its interpolator for
+/// transforms at many times (roadmap 4.2.4.6). `astrobaryon.time` is roadmap 4.2.2.2's `Time`
+/// and `TimeDelta`,
 /// named as `AstroPy`'s `astropy.time` is, and `astrobaryon.units` and `astrobaryon.constants`
 /// roadmap 4.2.3.1's table of units and its physical and astronomical constants, named as
 /// `astropy.units` and `astropy.constants` are. `astrobaryon.stats` is roadmap 4.2.9.1's sigma
 /// clipping and robust statistics and `astrobaryon.convolution` its convolution with kernels,
 /// named as `astropy.stats` and `astropy.convolution` are, and `astrobaryon.modeling.models`
 /// and `astrobaryon.modeling.fitting` roadmap 4.2.7.1's models and the fitters that fit them to
-/// data, named as `astropy.modeling.models` and `astropy.modeling.fitting` are, and
+/// data, named as `astropy.modeling.models` and `astropy.modeling.fitting` are, with
+/// `astrobaryon.modeling` for what `astropy.modeling` itself holds, and
 /// `astrobaryon.wcs` and `astrobaryon.wcs.utils` roadmap 3.32.1's celestial world coordinate
 /// systems and their helpers, named as `astropy.wcs` and `astropy.wcs.utils` are, and
-/// `astrobaryon.visualization` roadmap 4.2.10.1's image stretches and normalizations, named as
+/// `astrobaryon.visualization` roadmap 4.2.10.1's image stretches and normalizations, with
+/// `astrobaryon.visualization.wcsaxes` roadmap 4.2.10.3's sky axes, named as
 /// `astropy.visualization` is, and `astrobaryon.nddata` roadmap 4.2.15.1's cutouts and image
 /// containers, named as `astropy.nddata` is, and `astrobaryon.timeseries` roadmap 4.2.9.2's
 /// Lomb-Scargle and box least squares periodograms, named as `astropy.timeseries` is.
+/// `gpu` is roadmap 4.5.2's device arrays, the visible copies between them and the host's, and
+/// the errors a GPU can fail with (decision 0093).
 /// `AstroBaryon`'s modules keep `AstroPy`'s paths under the `astrobaryon` package (decision 0039;
 /// the chief designer, 2026-12-09), so `astropy.utils.iers` becomes `astrobaryon.utils.iers`.
 /// Their files are `<std>/astrobaryon.utils.iers.byn` and `<std>/astrobaryon.coordinates.byn`,
@@ -146,8 +154,17 @@ pub const BUILTINS: [&str; 66] = [
 /// 4.7.7's centroids, `photutils.segmentation` roadmap 4.7.9's source segmentation, and
 /// `photutils.morphology`, `photutils.profiles`, `photutils.psf_matching` and `photutils.utils`
 /// roadmap 4.7.14's morphology, radial profiles and curves of growth, PSF matching kernels and
-/// utilities, and `photutils.isophote` roadmap 4.7.13's elliptical isophote fitting.
-pub const STANDARD_MODULES: [&str; 54] = [
+/// utilities, `photutils.psf` roadmap 4.7.11's point spread functions, and `photutils.isophote`
+/// roadmap 4.7.13's elliptical isophote fitting.
+/// `argparse` is roadmap 1.13.27's command-line parser, named as Python's `argparse` is, so a
+/// tool built on any of these modules reads its flags and prints its help as a Python tool does.
+/// `astrobaryon.utils.exceptions` is roadmap 1.7.26's warning category, `AstroPy`'s.
+/// `warnings` is roadmap 1.7.23's warnings, named as Python's `warnings` is (decision 0082), and
+/// `bytest` roadmap 1.7.25's test helpers, with `pytest`'s names and no "py" in its own (the
+/// chief designer, 2026-12-09).
+/// `hashlib` is roadmap 1.13.22's SHA-1, SHA-256 and SHA-512, with Python's names, and
+/// `xml.etree.ElementTree` roadmap 3.28.1's XML reader and writer.
+pub const STANDARD_MODULES: [&str; 65] = [
     "math",
     "random",
     "sys",
@@ -175,20 +192,26 @@ pub const STANDARD_MODULES: [&str; 54] = [
     "lzma",
     "time",
     "base64",
+    "hashlib",
+    "xml.etree.ElementTree",
     "erfa",
+    "astrobaryon.utils.exceptions",
     "astrobaryon.utils.iers",
     "astrobaryon.coordinates",
+    "astrobaryon.coordinates.erfa_astrom",
     "astrobaryon.cosmology",
     "astrobaryon.time",
     "astrobaryon.units",
     "astrobaryon.constants",
     "astrobaryon.stats",
     "astrobaryon.convolution",
+    "astrobaryon.modeling",
     "astrobaryon.modeling.models",
     "astrobaryon.modeling.fitting",
     "astrobaryon.wcs",
     "astrobaryon.wcs.utils",
     "astrobaryon.visualization",
+    "astrobaryon.visualization.wcsaxes",
     "astrobaryon.nddata",
     "astrobaryon.timeseries",
     "photutils.datasets",
@@ -199,9 +222,14 @@ pub const STANDARD_MODULES: [&str; 54] = [
     "photutils.segmentation",
     "photutils.morphology",
     "photutils.profiles",
+    "photutils.psf",
     "photutils.psf_matching",
     "photutils.utils",
     "photutils.isophote",
+    "argparse",
+    "warnings",
+    "bytest",
+    "gpu",
 ];
 
 /// What a name refers to.
