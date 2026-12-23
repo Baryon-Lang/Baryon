@@ -14,7 +14,7 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import asinh
 
-from astrobaryon_viz_steps import clipped, flat, largest, prepared, shaped, smallest
+from astrobaryon_viz_steps import clip_all, clipped, flat, largest, smallest
 from astrobaryon_viz_zscale import ZScaleInterval
 
 _FRACTION: Final = 0.1  # how much of the range the linear part of the curve is worth
@@ -58,15 +58,22 @@ class LuptonAsinhStretch(Struct):
         """The stretch of one value."""
         return asinh(x * self.soften) * self.slope
 
+    def _stretch(self, values: InOut[Array[f64, 1]], clip: bool) -> None:
+        """Replaces each of `values` by its stretch, clipped into 0 to 1 first when `clip`."""
+        clip_all(values, clip)
+        for k in range(len(values)):
+            values[k] = self._one(values[k])
+
     def __call__(self, values: Array[f64, 2], clip: bool = False) -> Array[f64, 2]:
         """The stretched image."""
-        return shaped(self(flat(values), clip), values)
+        out = values.copy()
+        self._stretch(out.reshape(out.shape[0] * out.shape[1]), clip)
+        return out
 
     def __call__(self, values: Array[f64, 1], clip: bool = False) -> Array[f64, 1]:
         """The stretched values."""
-        out = prepared(values, clip)
-        for k in range(len(out)):
-            out[k] = self._one(out[k])
+        out = values.copy()
+        self._stretch(out, clip)
         return out
 
     def __call__(self, value: f64, clip: bool = False) -> f64:
