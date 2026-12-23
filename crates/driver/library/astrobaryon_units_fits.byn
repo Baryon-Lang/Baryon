@@ -30,7 +30,7 @@ def _known(name: str) -> bool:
     return False
 
 
-def _size(name: str) -> Raises[tuple[float, list[str]], ValueError]:
+def unit_in_fits(name: str) -> Raises[tuple[float, list[str]], ValueError]:
     """The unit `name`, which FITS does not have, in units it has: a number, then each unit and its
     power by turns. No units and the number 0 when it cannot be written in them, as `electron`."""
     words = unit_entry(unit_fits_sizes(), name)
@@ -66,7 +66,7 @@ def fits_parts(text: str, votable: bool) -> Raises[UnitParts, ValueError]:
             parts.tops.append(top)
             parts.bottoms.append(bottom)
             continue
-        size, units = _size(name)
+        size, units = unit_in_fits(name)
         if size == 0.0 or (votable and name == "deg_C"):
             if not votable:
                 raise ValueError(f"FITS has no unit '{name}'")
