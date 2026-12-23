@@ -115,3 +115,74 @@ runs-wide-piece: BMP file: its image data runs past the picture
   [30 30 30 40]]]
 a BMP file needs at least one pixel
 ";
+
+/// The same for the text and byte formats of Netpbm and for PFM, with samples of 1 to 16 bits and
+/// floats. A text file cut in its last number, or after it, still gives a picture.
+///
+/// # Errors
+///
+/// Fails when the package cannot be written or the program cannot be run.
+#[test]
+fn pnm_files_hold_what_they_were_made_from() -> io::Result<()> {
+    check(
+        "classic-pnm",
+        &[
+            ("main.byn", include_str!("../fixtures/classic/pnm.byn")),
+            ("pnm_read.byn", include_str!("../../library/pnm_read.byn")),
+            ("pnm_write.byn", include_str!("../../library/pnm_write.byn")),
+        ],
+        &[
+            ("pnm.txt", include_str!("../fixtures/classic/pnm.txt")),
+            (
+                "pnm_damaged.txt",
+                include_str!("../fixtures/classic/pnm_damaged.txt"),
+            ),
+        ],
+        PNM,
+    )
+}
+
+/// What `pnm.byn` prints.
+const PNM: &str = "\
+83 pictures agree
+empty: PNM file: the first bytes are not a PNM file's
+not-pnm: PNM file: the first bytes are not a PNM file's
+no-space: PNM file: the first bytes are not a PNM file's
+only-start: PNM file: it ends inside the header
+cut-header: PNM file: it ends inside the header
+cut-comment: PNM file: it ends inside the header
+zero-width: PNM file: its width or height is 0
+zero-height: PNM file: its width or height is 0
+negative: PNM file: '-3' in its header is not a whole number of up to 9 digits
+words: PNM file: 'three' in its header is not a whole number of up to 9 digits
+ten-digits: PNM file: '1000000000' in its header is not a whole number of up to 9 digits
+long-word: PNM file: its header is damaged
+strange-byte: PNM file: its header is damaged
+past-limit: PNM file: it is 2000 by 2000, more than the limit of 1000000 pixels
+zero-most: PNM file: the largest sample is 1 to 65535, not 0
+large-most: PNM file: the largest sample is 1 to 65535, not 65536
+no-end: PNM file: its header is damaged
+cut-bytes: PNM file: its image data is cut short
+cut-words: PNM file: its image data is cut short
+cut-bits: PNM file: its image data is cut short
+cut-floats: PNM file: its image data is cut short
+cut-text: PNM file: its image data is cut short
+large-byte: PNM file: a sample is larger than its header says
+large-word: PNM file: a sample is larger than its header says
+large-text: PNM file: a sample is larger than its header says
+large-bit: PNM file: a sample is larger than its header says
+text-words: PNM file: its image data is not all numbers
+text-negative: PNM file: its image data is not all numbers
+scale-0: PNM file: the scale of its floats is 0
+scale-word: PNM file: the scale of its floats is not a number
+pam-no-width: PNM file: its width or height is 0
+pam-no-depth: PNM file: pictures of 0 channels are not supported
+pam-no-most: PNM file: the largest sample is 1 to 65535, not 0
+pam-deep: PNM file: pictures of 5 channels are not supported
+pam-strange-name: PNM file: 'COLOUR' in its header is not known
+pam-no-end: PNM file: it ends inside the header
+56 cut files and 11301 changed ones give a picture
+10 files written the same
+a PNM file needs at least one pixel
+a PFM file has no alpha
+";

@@ -328,6 +328,8 @@ const GENERAL: &[(&str, &str)] = library! {
     "png_rows",
     "png_samples",
     "png_write",
+    "pnm_read",
+    "pnm_write",
     "raster",
     "spatial",
     "spatial_kdtree",

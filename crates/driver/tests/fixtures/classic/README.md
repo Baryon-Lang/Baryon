@@ -8,6 +8,7 @@ The files [`../../build/classic.rs`](../../build/classic.rs) reads (roadmap 4.8.
 | `bmp_damaged.txt` | Files that are broken or use what is not supported, one or more for each rule the reader checks |
 | `bmp.byn` | The program that reads both lists, cuts and changes the small files at every byte, and writes some pictures again |
 | `record_bmp.py` | The script that writes both lists |
+| `pnm.txt`, `pnm_damaged.txt`, `pnm.byn`, `record_pnm.py` | The same for PBM, PGM, PPM, PAM and PFM, with 83 pictures |
 | `checks.byn` | What the programs for each format share |
 
 ## Where the expected samples come from
@@ -19,8 +20,11 @@ Pillow reads the same layout, it sees the same picture, but for these:
 - **BMP, channels of 5 or 6 bits:** Pillow rounds down when it spreads them over 0 to 255, and is up
   to 1 lower. Here they go to the nearest number.
 - **BMP, 5 bits a colour with 1 bit of alpha:** Pillow leaves the alpha out.
+- **PGM and PPM, a largest sample below 255:** Pillow rounds some samples to the other neighbour.
+- **PPM, more than 8 bits:** Pillow gives 8. Here 16 are kept.
+- Pillow does not read PAM and colour PFM.
 
-The files whose names start with `write-` have the layout that `bmp_write` chooses, so what it writes
+The files whose names start with `write-` have the layout that the writer chooses, so what it writes
 is compared byte for byte.
 
 ## Regenerating
@@ -29,4 +33,5 @@ With NumPy 2.5.3 and Pillow 13.0.0 installed, run a script from this directory:
 
 ```sh
 python3 record_bmp.py
+python3 record_pnm.py
 ```
