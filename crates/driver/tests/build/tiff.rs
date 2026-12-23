@@ -1,0 +1,132 @@
+//! The image library's TIFF reader (roadmap 4.6.13.1), built and run. A program cannot import its
+//! files, so the test puts copies of them beside the program.
+//!
+//! The TIFF files and what they were made from are in `tests/fixtures/tiff`; its `README.md` says how
+//! they were made.
+
+use super::{baryon_build, package, program_command, stderr};
+use std::fs;
+use std::io;
+
+/// What the program prints when every picture is what its file was made from.
+const EXPECTED: &str = "\
+191 pictures agree
+empty: TIFF file: the first bytes are not TIFF's
+not-tiff: TIFF file: the first bytes are not TIFF's
+header-only: TIFF file: a page starts outside the file
+no-pages: TIFF file: it has no pages
+cut-in-tags: TIFF file: it ends inside a page's tags
+circle: TIFF file: its pages go round in a circle
+big-header: TIFF file: its BigTIFF header is damaged
+big-far-page: TIFF file: a page starts outside the file
+no-width: TIFF file: a page's width or height is missing or 0
+zero-height: TIFF file: a page's width or height is missing or 0
+past-limit: TIFF file: it is 13378 by 13378, more than the limit of 178956970 pixels
+huge: TIFF file: it is 4294967295 by 4294967295, more than the limit of 178956970 pixels
+many-channels: TIFF file: its samples take more than the limit of 2863311520 bytes
+large-tile: TIFF file: its samples take more than the limit of 2863311520 bytes
+zero-tile: TIFF file: the size of its strips or tiles is damaged
+far-width: TIFF file: its tag 256 is longer than the file
+outside-tag: TIFF file: its tag 258 is outside the file
+text-width: TIFF file: its tag 256 is not a whole number
+mixed-sizes: TIFF file: channels of different sizes are not supported
+12-bits: TIFF file: whole numbers of 12 bits are not supported
+32-bits: TIFF file: whole numbers of 32 bits are not supported
+signed: TIFF file: whole numbers with a sign, here of 16 bits, are not supported
+complex: TIFF file: complex numbers are not supported
+doubles: TIFF file: floats of 64 bits are not supported
+no-meaning: TIFF file: it does not say what its samples stand for
+meaning-4: TIFF file: transparency masks are not supported
+meaning-5: TIFF file: ink colours (CMYK) are not supported
+meaning-6: TIFF file: YCbCr colours are not supported
+meaning-8: TIFF file: CIE Lab colours are not supported
+meaning-32803: TIFF file: a camera's raw samples (DNG) are not supported
+meaning-32844: TIFF file: colours of kind 32844 are not supported
+two-channel-rgb: TIFF file: an RGB page has fewer than 3 channels
+white-floats: TIFF file: float samples with 0 as white are not supported
+deep-palette: TIFF file: a colour map with more than 256 colours is not supported
+no-palette: TIFF file: its colour map is missing or damaged
+large-colour: TIFF file: its colour map is missing or damaged
+compression-2: TIFF file: fax compression (CCITT) is not supported
+compression-6: TIFF file: JPEG compression is not supported
+compression-7: TIFF file: JPEG compression is not supported
+compression-34712: TIFF file: JPEG 2000 compression is not supported
+compression-34925: TIFF file: LZMA compression is not supported
+compression-50000: TIFF file: Zstandard compression is not supported
+compression-50001: TIFF file: WebP compression is not supported
+compression-50002: TIFF file: JPEG XL compression is not supported
+compression-9: TIFF file: compression 9 is not supported
+predictor-4: TIFF file: predictor 4 is not supported
+float-predictor: TIFF file: a predictor for the other kind of number is not supported
+bit-predictor: TIFF file: differences between samples of 4 bits are not supported
+arrangement: TIFF file: its arrangement of channels is damaged
+no-strips: TIFF file: some of its strips or tiles are missing
+few-strips: TIFF file: some of its strips or tiles are missing
+lost-counts: TIFF file: the sizes of its strips or tiles are missing
+outside-strip: TIFF file: a strip or tile is outside the file
+long-strip: TIFF file: a strip or tile is outside the file
+short-strip: TIFF file: its image data is cut short
+uneven-tile: TIFF file: tiles that do not start at a whole byte are not supported
+short-deflate: TIFF file: its image data is cut short
+cut-deflate: TIFF file: its image data is damaged: Error -5 while decompressing data: incomplete or truncated stream
+bad-deflate: TIFF file: its image data is damaged: Error -3 while decompressing data: invalid block type
+short-packbits: TIFF file: its image data is cut short
+short-lzw: TIFF file: its image data is cut short
+old-lzw: TIFF file: its image data uses the LZW of before TIFF 5.0, which is not supported
+bad-lzw: TIFF file: its image data is damaged: a code that does not exist
+fine-orientation: 4 5 3 8 2968289262
+of 200 cuts 0 still give a picture, and 450 changes
+fine-trailing-bytes: 4 5 3 8 2968289262
+";
+
+/// The program and the library's files that read a TIFF file, by name, with the internal files of
+/// `zlib` they use.
+const FILES: [(&str, &str); 7] = [
+    ("main.byn", include_str!("../fixtures/tiff/decode.byn")),
+    ("tiff_read.byn", include_str!("../../library/tiff_read.byn")),
+    (
+        "tiff_codes.byn",
+        include_str!("../../library/tiff_codes.byn"),
+    ),
+    (
+        "tiff_samples.byn",
+        include_str!("../../library/tiff_samples.byn"),
+    ),
+    (
+        "images_limit.byn",
+        include_str!("../../library/images_limit.byn"),
+    ),
+    (
+        "zlib_streams.byn",
+        include_str!("../../library/zlib_streams.byn"),
+    ),
+    (
+        "zlib_inflate.byn",
+        include_str!("../../library/zlib_inflate.byn"),
+    ),
+];
+
+/// Every picture is what its file was made from, to the bit, over every layout, compression and
+/// number type that is supported; each other file gives an error that says what is wrong with it or
+/// what it uses; and a small file, cut at every byte and with each byte changed, gives a picture or
+/// an error. A debug build also checks that no sum passes an integer's range.
+///
+/// # Errors
+///
+/// Fails when the package cannot be written or the program cannot be run.
+#[test]
+fn pictures_come_back_to_the_bit_and_damage_is_named() -> io::Result<()> {
+    let directory = package("tiff-decode", &FILES)?;
+    for (file, text) in [
+        ("images.txt", include_str!("../fixtures/tiff/images.txt")),
+        ("damaged.txt", include_str!("../fixtures/tiff/damaged.txt")),
+    ] {
+        fs::write(directory.join(file), text)?;
+    }
+    let (output, program) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = program_command(&program).current_dir(&directory).output()?;
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), EXPECTED);
+    Ok(())
+}

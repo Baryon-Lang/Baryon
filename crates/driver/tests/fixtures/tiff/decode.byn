@@ -1,0 +1,87 @@
+"""Reads every TIFF file of `images.txt` and compares its picture with the one it was made from, then
+prints what each broken file of `damaged.txt` gives, and what is left of one small file cut at every
+byte and with every byte changed. Each line is a name and a file's bytes in hexadecimal; `record.py`
+writes both lists.
+"""
+
+from zlib import crc32
+
+from tiff_read import TiffPage, read_tiff, tiff_pages
+from tiff_samples import tiff_bytes, tiff_floats, tiff_words
+
+
+def digit(code: u8) -> int:
+    """The value of a hexadecimal digit given as its byte."""
+    return int(code) - 48 if code < 58 else int(code) - 87
+
+
+def from_hex(text: str) -> Array[u8, 1]:
+    """The bytes `text` spells, two digits each."""
+    codes = text.encode()
+    data: Array[u8, 1] = Array.zeros(len(codes) // 2, u8)
+    for i in range(len(data)):
+        data[i] = u8(16 * digit(codes[2 * i]) + digit(codes[2 * i + 1]))
+    return data
+
+
+def picture(page: TiffPage) -> str:
+    """The shape of the picture `page` holds, its bits a sample and the CRC-32 of its samples."""
+    if page.is_float:
+        floats = tiff_floats(page)
+        rows, columns, channels = floats.shape
+        return f"{rows} {columns} {channels} 32 {crc32(floats.tobytes())}"
+    if page.bits == 16:
+        words = tiff_words(page)
+        rows, columns, channels = words.shape
+        return f"{rows} {columns} {channels} 16 {crc32(words.tobytes())}"
+    flat = tiff_bytes(page)
+    rows, columns, channels = flat.shape
+    return f"{rows} {columns} {channels} 8 {crc32(flat.tobytes())}"
+
+
+def is_read(data: Array[u8, 1]) -> bool:
+    """Whether every page of `data` gives a picture, and not an error."""
+    try:
+        for start in tiff_pages(data):
+            if picture(read_tiff(data, start)) == "":
+                return False
+        return True
+    except OSError as error:
+        return False
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Checks both lists."""
+    same = 0
+    with open("images.txt") as file:
+        for line in file:
+            words = line.split()
+            data = from_hex(words[1])
+            found = picture(read_tiff(data, tiff_pages(data)[int(words[2])]))
+            wanted = f"{words[3]} {words[4]} {words[5]} {words[6]} {words[7]}"
+            if found == wanted:
+                same += 1
+            else:
+                print(f"{words[0]}: {found}, not {wanted}")
+    print(f"{same} pictures agree")
+    with open("damaged.txt") as file:
+        for line in file:
+            words = line.split()
+            data = from_hex("" if words[1] == "-" else words[1].copy())
+            try:
+                print(f"{words[0]}: {picture(read_tiff(data, tiff_pages(data)[0]))}")
+            except OSError as error:
+                print(f"{words[0]}: {error.strerror}")
+            if words[0] == "fine-orientation":
+                whole = 0
+                for size in range(len(data)):
+                    if is_read(data[:size].copy()):
+                        whole += 1
+                changed = 0
+                for at in range(len(data)):
+                    for value in [0, 1, 127, 255]:
+                        hurt = data.copy()
+                        hurt[at] = u8(value)
+                        if is_read(hurt):
+                            changed += 1
+                print(f"of {len(data)} cuts {whole} still give a picture, and {changed} changes")

@@ -1,0 +1,446 @@
+"""Internal file of the image library (roadmap 4.6.13.1): reads a TIFF file's structure, as the
+TIFF 6.0 specification (Adobe, 1992) and the BigTIFF layout for files past 4 GiB have it. A program
+cannot import this file.
+
+A file is a chain of pages. `tiff_pages` finds them, and `read_tiff` gives one as a `TiffPage`: what
+its tags say and its samples, still packed as the file packs them, but decompressed, out of their
+strips or tiles, and in this machine's byte order. `tiff_codes` decodes a strip or tile, and
+`tiff_samples` turns a page into an array.
+
+What is not supported is an error that names it, never a guess at the picture.
+"""
+
+from os import ErrorKind
+
+from images_limit import MOST_PIXELS, past_limit
+from tiff_codes import DIFFERENCES, FLOAT_DIFFERENCES, most_growth, ordered, problem_in, unpacked
+
+WHITE_IS_ZERO: Final = 0  # what the samples stand for: grey, with 0 as white
+BLACK_IS_ZERO: Final = 1  # grey, with 0 as black
+RGB: Final = 2
+INDEXED: Final = 3  # an index into the colour map
+
+NO_ALPHA: Final = 0
+MULTIPLIED: Final = 1  # each colour is already multiplied by the alpha
+PLAIN: Final = 2  # each colour is as it would be without alpha
+
+_MOST_BYTES: Final = 16  # a pixel, on average: four floats
+
+
+class TiffPage(Struct):
+    """One page of a file, before its samples are unpacked."""
+
+    rows: Array[u8, 2]  # each padded to a whole byte; with `is_apart`, a whole picture a channel
+    palette: Array[u16, 1]  # every red, then every green and every blue; empty without a palette
+    width: int
+    height: int
+    bits: int  # a sample: 1, 2, 4, 8 or 16, or 16 or 32 for floats
+    channels: int  # how many samples a pixel has, extra ones included
+    meaning: int  # `WHITE_IS_ZERO`, `BLACK_IS_ZERO`, `RGB` or `INDEXED`
+    alpha: int  # `NO_ALPHA`, `MULTIPLIED` or `PLAIN`
+    alpha_at: int  # which of the channels is alpha, or 0 without one
+    orientation: int  # 1 to 8, how the picture is to be turned, as in Exif; 1 is upright
+    is_float: bool
+    is_apart: bool  # whether each channel is stored as a picture of its own
+
+
+class _Layout(Struct):
+    """How the file's numbers are laid out."""
+
+    is_big: bool  # whether the highest byte comes first
+    is_wide: bool  # whether it is BigTIFF, with offsets of 8 bytes, not 4
+
+
+class _Units(Struct):
+    """How a page is cut into strips or tiles, all but the last strip alike."""
+
+    starts: Array[int, 1]  # where each is in the file, a channel at a time when they are apart
+    sizes: Array[int, 1]  # and how many bytes it takes there
+    width: int  # in pixels
+    height: int
+    across: int  # how many cover the page's width
+    down: int  # and its height
+    is_tiled: bool  # a tile is always whole; the last strip ends with the page
+
+
+def bad_tiff(problem: str) -> OSError:
+    """The error for a file that breaks the TIFF specification, or uses what is not supported, as
+    `problem` says."""
+    return OSError(ErrorKind.INVALID_DATA, i32(0), "TIFF file: " + problem, "")
+
+
+def is_tiff(data: Array[u8, 1]) -> bool:
+    """Whether `data` starts as a TIFF or BigTIFF file does."""
+    if len(data) < 8:
+        return False
+    little = data[0] == 73 and data[1] == 73 and (data[2] == 42 or data[2] == 43) and data[3] == 0
+    big = data[0] == 77 and data[1] == 77 and (data[3] == 42 or data[3] == 43) and data[2] == 0
+    return little or big
+
+
+def _number(data: Array[u8, 1], at: int, size: int, is_big: bool) -> int:
+    """The number in the `size` bytes of `data` from `at`, 1, 2, 4 or 8 of them. One of 2**62 or
+    more is given as 2**62, which is past the end of any file."""
+    value = 0
+    for i in range(size):
+        if value >= 1 << 54:
+            return 1 << 62
+        value = (value << 8) | int(data[at + i if is_big else at + size - 1 - i])
+    return min(value, 1 << 62)
+
+
+def _layout(data: Array[u8, 1]) -> Raises[tuple[_Layout, int], OSError]:
+    """How the file lays out its numbers, and where its first page is, from its header."""
+    if not is_tiff(data):
+        raise bad_tiff("the first bytes are not TIFF's")
+    is_big = data[0] == 77
+    is_wide = data[3 if is_big else 2] == 43
+    if not is_wide:
+        return (_Layout(is_big, is_wide), _number(data, 4, 4, is_big))
+    if len(data) < 16 or _number(data, 4, 4, is_big) != (8 << 16 if is_big else 8):
+        raise bad_tiff("its BigTIFF header is damaged")
+    return (_Layout(is_big, is_wide), _number(data, 8, 8, is_big))
+
+
+def _entries(data: Array[u8, 1], at: int, layout: _Layout) -> Raises[int, OSError]:
+    """How many tags the page at byte `at` has, all of them inside the file, with the offset of the
+    next page after them."""
+    head, each, offset = (8, 20, 8) if layout.is_wide else (2, 12, 4)
+    if at < 8 or at > len(data) - head:
+        raise bad_tiff("a page starts outside the file")
+    count = _number(data, at, head, layout.is_big)
+    if count > (len(data) - at - head - offset) // each:
+        raise bad_tiff("it ends inside a page's tags")
+    return count
+
+
+def tiff_pages(data: Array[u8, 1]) -> Raises[list[int], OSError]:
+    """Where each page of `data`, the bytes of a whole TIFF file, starts, in order. Give one to
+    `read_tiff`. Costs one step a page.
+
+    # Errors
+
+    `OSError` with the kind `INVALID_DATA` for a file that is not TIFF, or whose pages lie outside
+    it or go round in a circle.
+    """
+    layout, at = _layout(data)
+    pages: list[int] = []
+    head, each, offset = (8, 20, 8) if layout.is_wide else (2, 12, 4)
+    while at != 0:
+        if len(pages) > len(data) // (head + offset):
+            raise bad_tiff("its pages go round in a circle")
+        count = _entries(data, at, layout)
+        pages.append(at)
+        at = _number(data, at + head + each * count, offset, layout.is_big)
+    if len(pages) == 0:
+        raise bad_tiff("it has no pages")
+    return pages
+
+
+def _values(
+    data: Array[u8, 1], page: int, layout: _Layout, tag: int
+) -> Raises[Array[int, 1], OSError]:
+    """The whole numbers that the page at byte `page` gives for `tag`; none when it lacks it."""
+    head, each, offset = (8, 20, 8) if layout.is_wide else (2, 12, 4)
+    count = _entries(data, page, layout)
+    for i in range(count):
+        at = page + head + each * i
+        if _number(data, at, 2, layout.is_big) != tag:
+            continue
+        kind = _number(data, at + 2, 2, layout.is_big)
+        size = 0
+        if kind == 1:
+            size = 1
+        elif kind == 3:
+            size = 2
+        elif kind == 4 or kind == 13:
+            size = 4
+        elif kind == 16 or kind == 18:
+            size = 8
+        length = _number(data, at + 4, offset, layout.is_big)
+        place = at + 4 + offset
+        if size == 0 or length == 0:
+            raise bad_tiff(f"its tag {tag} is not a whole number")
+        if length > len(data) // size:
+            raise bad_tiff(f"its tag {tag} is longer than the file")
+        if length * size > offset:
+            place = _number(data, place, offset, layout.is_big)
+        if place > len(data) - length * size:
+            raise bad_tiff(f"its tag {tag} is outside the file")
+        return Array([_number(data, place + size * k, size, layout.is_big) for k in range(length)])
+    return Array.zeros(0, int)
+
+
+def _value(
+    data: Array[u8, 1], page: int, layout: _Layout, tag: int, default: int
+) -> Raises[int, OSError]:
+    """The first number that the page gives for `tag`, or `default`."""
+    found = _values(data, page, layout, tag)
+    return found[0] if len(found) > 0 else default
+
+
+def _shared(
+    data: Array[u8, 1], page: int, layout: _Layout, tag: int, default: int, what: str
+) -> Raises[int, OSError]:
+    """The number that the page gives for `tag` for each channel, or `default`. Channels that differ
+    are an error, which calls them `what`."""
+    found = _values(data, page, layout, tag)
+    for value in found:
+        if value != found[0]:
+            raise bad_tiff("channels of different " + what + " are not supported")
+    return found[0] if len(found) > 0 else default
+
+
+def read_tiff(
+    data: Array[u8, 1], page: int, most_pixels: int = MOST_PIXELS
+) -> Raises[TiffPage, OSError]:
+    """The page that starts at byte `page` of `data`, the bytes of a whole TIFF file. `tiff_pages`
+    says where the pages are.
+
+    Costs one pass over the page's samples, a strip or tile on each core at once, and holds them
+    twice at its peak.
+
+    # Errors
+
+    `OSError` with the kind `INVALID_DATA` for a page that is damaged, cut short, or stored in a way
+    that is not supported, which the message names. So is a page of more than `most_pixels`, or of
+    more than 16 bytes for each of them, before memory is reserved for it.
+    """
+    layout, _ = _layout(data)
+    width = _value(data, page, layout, 256, 0)
+    height = _value(data, page, layout, 257, 0)
+    if width == 0 or height == 0:
+        raise bad_tiff("a page's width or height is missing or 0")
+    if width > 0xFFFFFFFF or height > 0xFFFFFFFF:
+        raise bad_tiff("a page's width or height is past 4294967295")
+    too_large = past_limit(width, height, most_pixels)
+    if too_large != "":
+        raise bad_tiff(too_large)
+    channels = _value(data, page, layout, 277, 1)
+    if channels < 1 or channels > 65535:
+        raise bad_tiff("its number of channels is damaged")
+    bits = _shared(data, page, layout, 258, 1, "sizes")
+    is_float = _is_float(_shared(data, page, layout, 339, 1, "number types"), bits)
+    meaning = _value(data, page, layout, 262, -1)
+    _check_meaning(meaning, bits, channels, is_float)
+    alpha, alpha_at = _alpha(_values(data, page, layout, 338), channels, 3 if meaning == RGB else 1)
+    palette: Array[u16, 1] = Array.zeros(0, u16)
+    if meaning == INDEXED:
+        colours = _values(data, page, layout, 320)
+        if len(colours) != 3 << bits or colours.max() > 65535:
+            raise bad_tiff("its colour map is missing or damaged")
+        palette = colours.astype(u16)
+    apart = _value(data, page, layout, 284, 1)
+    if apart != 1 and apart != 2:
+        raise bad_tiff("its arrangement of channels is damaged")
+    orientation = _value(data, page, layout, 274, 1)
+    if orientation < 1 or orientation > 8:
+        orientation = 1
+    is_apart = apart == 2 and channels > 1
+    size = (width, height)
+    rows = _rows(data, page, layout, size, channels, bits, is_float, is_apart, most_pixels)
+    return TiffPage(
+        rows, palette, width, height, bits, channels, meaning, alpha, alpha_at, orientation,
+        is_float, is_apart,
+    )
+
+
+def _is_float(number_type: int, bits: int) -> Raises[bool, OSError]:
+    """Whether samples of `number_type`, the tag SampleFormat, are floats, once they are checked to
+    be of a type and a size, in `bits`, that is supported."""
+    if number_type == 3:
+        if bits != 16 and bits != 32:
+            raise bad_tiff(f"floats of {bits} bits are not supported")
+        return True
+    if number_type == 2:
+        raise bad_tiff(f"whole numbers with a sign, here of {bits} bits, are not supported")
+    if number_type != 1 and number_type != 4:
+        raise bad_tiff("complex numbers are not supported")
+    if bits != 1 and bits != 2 and bits != 4 and bits != 8 and bits != 16:
+        raise bad_tiff(f"whole numbers of {bits} bits are not supported")
+    return False
+
+
+def _check_meaning(
+    meaning: int, bits: int, channels: int, is_float: bool
+) -> Raises[None, OSError]:
+    """Raises unless samples that stand for `meaning`, the tag PhotometricInterpretation, are
+    supported in this size and number."""
+    if meaning < 0:
+        raise bad_tiff("it does not say what its samples stand for")
+    if meaning > INDEXED:
+        name = f"colours of kind {meaning}"
+        if meaning == 4:
+            name = "transparency masks"
+        elif meaning == 5:
+            name = "ink colours (CMYK)"
+        elif meaning == 6:
+            name = "YCbCr colours"
+        elif meaning == 8 or meaning == 9 or meaning == 10:
+            name = "CIE Lab colours"
+        elif meaning == 32803 or meaning == 34892:
+            name = "a camera's raw samples (DNG)"
+        raise bad_tiff(name + " are not supported")
+    if meaning == RGB and channels < 3:
+        raise bad_tiff("an RGB page has fewer than 3 channels")
+    if meaning == INDEXED and (bits > 8 or is_float):
+        raise bad_tiff("a colour map with more than 256 colours is not supported")
+    if meaning == WHITE_IS_ZERO and is_float:
+        raise bad_tiff("float samples with 0 as white are not supported")
+
+
+def _alpha(extras: Array[int, 1], channels: int, colours: int) -> tuple[int, int]:
+    """What kind of alpha the page has, and in which channel: the first that `extras`, the tag
+    ExtraSamples, marks as one. A fourth channel after RGB that the file does not explain is plain
+    alpha, as Pillow has it. Other extra channels have no meaning that TIFF defines."""
+    for i in range(min(len(extras), channels - colours)):
+        if extras[i] == MULTIPLIED or extras[i] == PLAIN:
+            return (extras[i], colours + i)
+    if len(extras) == 0 and colours == 3 and channels == 4:
+        return (PLAIN, 3)
+    return (NO_ALPHA, 0)
+
+
+def _units(
+    data: Array[u8, 1], page: int, layout: _Layout, size: tuple[int, int], pictures: int
+) -> Raises[_Units, OSError]:
+    """How the page, `size` its width and height, is cut into strips or tiles, for as many
+    `pictures` as it holds: one, or one a channel. Without byte counts, which old files may lack,
+    every size is -1."""
+    width, height = size
+    unit_width = _value(data, page, layout, 322, 0)
+    is_tiled = unit_width > 0
+    unit_height = _value(data, page, layout, 323 if is_tiled else 278, 0 if is_tiled else height)
+    if unit_height == 0 or unit_width > 1 << 32:
+        raise bad_tiff("the size of its strips or tiles is damaged")
+    if not is_tiled:
+        unit_width = width
+        unit_height = min(unit_height, height)
+    unit_height = min(unit_height, 1 << 32)
+    across = (width + unit_width - 1) // unit_width
+    down = (height + unit_height - 1) // unit_height
+    starts = _values(data, page, layout, 324 if is_tiled else 273)
+    sizes = _values(data, page, layout, 325 if is_tiled else 279)
+    if len(sizes) == 0:
+        sizes = Array.fill((len(starts),), -1)
+    count = across * down * pictures
+    if len(starts) < count or len(sizes) < count:
+        raise bad_tiff("some of its strips or tiles are missing")
+    return _Units(starts, sizes, unit_width, unit_height, across, down, is_tiled)
+
+
+def _compression(number: int) -> Raises[int, OSError]:
+    """`number`, the tag Compression, when `unpacked` knows it."""
+    if most_growth(number) > 0:
+        return number
+    name = f"compression {number}"
+    if number == 2 or number == 3 or number == 4:
+        name = "fax compression (CCITT)"
+    elif number == 6 or number == 7:
+        name = "JPEG compression"
+    elif number == 34925:
+        name = "LZMA compression"
+    elif number == 50000 or number == 34926:
+        name = "Zstandard compression"
+    elif number == 50001 or number == 34927:
+        name = "WebP compression"
+    elif number == 33003 or number == 33005 or number == 34712:
+        name = "JPEG 2000 compression"
+    elif number == 50002 or number == 52546:
+        name = "JPEG XL compression"
+    raise bad_tiff(name + " is not supported")
+
+
+def _rows(
+    data: Array[u8, 1],
+    page: int,
+    layout: _Layout,
+    size: tuple[int, int],
+    channels: int,
+    bits: int,
+    is_float: bool,
+    is_apart: bool,
+    most_pixels: int,
+) -> Raises[Array[u8, 2], OSError]:
+    """The page's samples out of their strips or tiles, as `TiffPage.rows` describes them."""
+    width, height = size
+    compression = _compression(_value(data, page, layout, 259, 1))
+    predictor = _value(data, page, layout, 317, 1)
+    if predictor < 1 or predictor > FLOAT_DIFFERENCES:
+        raise bad_tiff(f"predictor {predictor} is not supported")
+    if (predictor == FLOAT_DIFFERENCES) != (is_float and predictor != 1):
+        raise bad_tiff("a predictor for the other kind of number is not supported")
+    if predictor == DIFFERENCES and bits < 8:
+        raise bad_tiff(f"differences between samples of {bits} bits are not supported")
+    is_turned = _value(data, page, layout, 266, 1) == 2  # the first pixel in a byte's lowest bit
+    pictures = channels if is_apart else 1
+    units = _units(data, page, layout, size, pictures)
+    pixel = bits if is_apart else bits * channels
+    if pixel * units.width % 8 != 0 and units.across > 1:
+        raise bad_tiff("tiles that do not start at a whole byte are not supported")
+    row_size = (width * pixel + 7) // 8
+    unit_row = (units.width * pixel + 7) // 8
+    count = units.across * units.down * pictures
+    # Each factor is below 2**33, so the parts are compared one at a time.
+    most = most_pixels * _MOST_BYTES
+    if unit_row > most // units.height or unit_row * units.height > most // count:
+        raise bad_tiff(f"its samples take more than the limit of {most} bytes")
+    for i in range(count):
+        tall = units.height
+        if not units.is_tiled:
+            tall = min(tall, height - i % units.down * units.height)
+        needed = unit_row * tall
+        if units.sizes[i] < 0:
+            if compression != 1:
+                raise bad_tiff("the sizes of its strips or tiles are missing")
+            units.sizes[i] = needed
+        if units.starts[i] > len(data) or units.sizes[i] > len(data) - units.starts[i]:
+            raise bad_tiff("a strip or tile is outside the file")
+        if needed // most_growth(compression) > units.sizes[i]:
+            raise bad_tiff("its image data is cut short")
+    held: Array[u8, 2] = Array.zeros((count, unit_row * units.height), u8)
+    problems = Array.zeros(count, int)
+    step = 1 if is_apart else channels
+    for i in prange(count):
+        tall = units.height
+        if not units.is_tiled:
+            tall = min(tall, height - i % units.down * units.height)
+        packed = data[units.starts[i] : units.starts[i] + units.sizes[i]].copy()
+        if is_turned:
+            _turn_bits(packed)
+        found, problem = unpacked(packed, compression, unit_row * tall)
+        problems[i] = problem
+        if problem == 0:
+            unit = ordered(found, predictor, max(bits // 8, 1), unit_row, step, layout.is_big)
+            held[i, : unit_row * tall] = unit
+    for problem in problems:
+        if problem != 0:
+            raise bad_tiff(problem_in(problem))
+    return _in_rows(held, units, row_size, unit_row, height, pictures)
+
+
+def _in_rows(
+    held: Array[u8, 2], units: _Units, row_size: int, unit_row: int, height: int, pictures: int
+) -> Array[u8, 2]:
+    """The rows of each of the `pictures`, `row_size` bytes each, out of the strips or tiles `held`,
+    whose own rows have `unit_row` bytes."""
+    down = height * pictures
+    rows: Array[u8, 2] = Array.zeros((down, row_size), u8)
+    for row in prange(down):
+        picture, y = row // height, row % height
+        first = (picture * units.down + y // units.height) * units.across
+        start = y % units.height * unit_row
+        for i in range(units.across):
+            left = i * unit_row
+            wide = min(unit_row, row_size - left)
+            rows[row, left : left + wide] = held[first + i, start : start + wide]
+    return rows
+
+
+def _turn_bits(data: InOut[Array[u8, 1]]):
+    """Puts the bits of each byte of `data` in the opposite order."""
+    for i in range(len(data)):
+        value = int(data[i])
+        value = ((value & 0x0F) << 4) | (value >> 4)
+        value = ((value & 0x33) << 2) | ((value >> 2) & 0x33)
+        data[i] = u8(((value & 0x55) << 1) | ((value >> 1) & 0x55))
