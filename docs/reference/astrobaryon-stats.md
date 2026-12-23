@@ -28,8 +28,8 @@ finds the stars in the smoothed image.
 
 | Name | What it does |
 | --- | --- |
-| `sigma_clip(data, sigma=3.0, sigma_lower=None, sigma_upper=None, maxiters=5, cenfunc="median", stdfunc="std", axis=None)` | Returns `data` with every value further than `sigma_lower` standard deviations below the centre, or `sigma_upper` above it, replaced by NaN, finding the centre and spread again from the values left, up to `maxiters` times or until nothing changes. NaN and infinite values are clipped too, with an `AstropyUserWarning`. `data` is a line or an image; with `axis`, each line along that axis of an image is clipped on its own |
-| `SigmaClip(sigma=3.0, sigma_lower=None, sigma_upper=None, maxiters=5, cenfunc="median", stdfunc="std")` | The same settings kept in a struct: `clipper(data, axis=None)` clips, and `clipper.bounds(data, axis=None)` gives the final lower and upper bounds of a line, which AstroPy returns with `return_bounds=True` |
+| `sigma_clip(data, sigma=3.0, sigma_lower=None, sigma_upper=None, maxiters=5, cenfunc="median", stdfunc="std", axis=None, grow=None)` | Returns `data` with every value further than `sigma_lower` standard deviations below the centre, or `sigma_upper` above it, replaced by NaN, finding the centre and spread again from the values left, up to `maxiters` times or until nothing changes. NaN and infinite values are clipped too, with an `AstropyUserWarning`. `data` is a line or an image; with `axis`, each line along that axis of an image is clipped on its own. `grow` clips too every value within that many pixels of a clipped one, in each pass |
+| `SigmaClip(sigma=3.0, sigma_lower=None, sigma_upper=None, maxiters=5, cenfunc="median", stdfunc="std", grow=None)` | The same settings kept in a struct: `clipper(data, axis=None)` clips, and `clipper.bounds(data, axis=None)` gives the final lower and upper bounds of a line, which AstroPy returns with `return_bounds=True` |
 | `sigma_clipped_stats(data, mask=None, mask_value=None, sigma=3.0, ..., std_ddof=0)` | The mean, median and standard deviation of `data` after clipping, as a tuple, leaving out first the elements `mask` marks True and those close to `mask_value` (NumPy's `isclose`) |
 | `median_absolute_deviation(data, ignore_nan=False)` | The median of the absolute deviations from the median |
 | `mad_std(data, ignore_nan=False)` | `median_absolute_deviation(data) * 1.482602218505602`: the standard deviation it implies for normally distributed data |
@@ -57,6 +57,31 @@ after another. The bounds can then differ in the last bit, and so, rarely, can w
 bound keeps. `sigma_clip(data)` and `sigma_clip(data, axis=0)` of a line are AstroPy's
 respective results.
 
+### Clipping that grows
+
+A star's faint wings, or the pixels charge bled into, pass a clip that catches only the peak.
+`grow=2.0` clips every value within 2 pixels of a clipped one with it, on an image over a disc and
+on a line to both sides; with `axis`, only along that axis. A value dropped for being NaN does not
+grow. Growing takes place in every pass, so a clip with many passes and a wide `grow` can use up a
+small image: AstroPy does the same.
+
+```python
+from astrobaryon.stats import sigma_clip
+
+
+def main() -> Raises[None, ValueError]:
+    row = Array([10.0, 10.2, 9.9, 12.0, 90.0, 12.5, 10.1, 9.8, 10.0, 10.3])
+    print(sigma_clip(row, sigma=2.0, maxiters=1))
+    print(sigma_clip(row, sigma=2.0, maxiters=1, grow=1.0))
+```
+
+It prints what AstroPy does:
+
+```text
+[10.  10.2  9.9 12.   nan 12.5 10.1  9.8 10.  10.3]
+[10.  10.2  9.9  nan  nan  nan 10.1  9.8 10.  10.3]
+```
+
 ## Cost
 
 Clipping with no axis copies the finite values twice, reads both copies in each pass, up to
@@ -76,7 +101,7 @@ Nothing is sorted.
 | `sigma_clip(data, return_bounds=True)` | `SigmaClip(...).bounds(data)` | Lines only |
 | `SigmaClip(...)(data)`, `sigclip.sigma`, `sigclip.maxiters` | The same | `maxiters` is None, not `inf`, when unlimited |
 | `cenfunc=np.nanmean`, `stdfunc=my_function` | Not yet | Only the names `"median"`, `"mean"`, `"std"` and `"mad_std"` |
-| `grow=` | Not yet | Needs binary dilation, roadmap 3.22 |
+| `sigma_clip(data, grow=1.5)`, `SigmaClip(grow=...)`, `sigma_clipped_stats(data, grow=...)` | The same | None, to the last bit; no growth is `None` or 0, not `False`; a negative or non-finite `grow` raises `ValueError` |
 | `sigma_clipped_stats(data, mask=m, mask_value=v, std_ddof=1)` | The same | NaN for all three when every value is masked, where AstroPy returns masked values; no `axis=` |
 | `SigmaClippedStats(data).mode()` and its other methods | Not yet | `sigma_clipped_stats` gives the mean, median and standard deviation |
 | `mad_std(data, ignore_nan=True)`, `median_absolute_deviation(data)` | The same | Of the whole array: `axis=` and `func=` are not taken |
@@ -125,7 +150,8 @@ and compares every value bit for bit. That is 120 cases of `sigma_clip`, `SigmaC
 `sigma_clipped_stats`, with and without an axis, masks and `mask_value`, with each centre and
 spread and random bounds and pass limits, and 80 of `median_absolute_deviation`, `mad_std` and
 the three biweight statistics, NaNs ignored or not, with a given `M` and the modified sample
-size. The test also checks the error messages.
+size. The test also checks the error messages. `record_grow.py` recorded 120 more cases with AstroPy
+8.0.3, of clipping that grows: lines and images, whole or along an axis, radii from 0 to 3 pixels.
 
 One caveat: `biweight_midvariance` raises to the fourth power, which Baryon rounds correctly and
 NumPy does not always, so its last bit can differ from AstroPy's. The recorder runs NumPy on

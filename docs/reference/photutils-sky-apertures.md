@@ -90,7 +90,7 @@ the other sky apertures.
 | `to_pixel(wcs, as_ellipse=True)`, `to_sky(wcs, as_ellipse=True)` on circles and rings | The same: a union of the circle's and the ellipse's type, read with `match` | `as_ellipse` is a keyword without a default; the angle of a nearly round image can differ, see Validation |
 | `SkyPolygonAperture(positions, offsets)` | The same, `offsets` an `Array` times an angle unit | Offsets held in arcseconds |
 | `sky_polygon.vertices` | `sky_polygon.vertices()`, a list of corners per position | A method, as it can raise; always one list per position |
-| `SkyPolygonAperture.from_vertices`, `from_regular_polygon` and the regular-polygon properties | Not yet built | Baryon has no class methods yet, as for `PolygonAperture` |
+| `SkyPolygonAperture.from_vertices`, `from_regular_polygon` and the regular-polygon properties | Not yet built | Row 4.7.29, as for `PolygonAperture` |
 
 ## Validation
 

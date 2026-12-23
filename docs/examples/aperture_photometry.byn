@@ -27,13 +27,12 @@ def main() -> Raises[None, ValueError]:
         (150.0, 150.0, 25.0, 3.0, 3.0),
         (210.0, 90.0, 60.0, 8.1, 4.7),
     ]
-    positions: Array[f64, 2] = Array.zeros((4, 2))
+    positions: list[tuple[f64, f64]] = []
     whole: Array[f64, 1] = Array.zeros(4)
     for k in range(4):
         amplitude, x, y, sigma_x, sigma_y = rows[k]
         whole[k] = 2.0 * pi * amplitude * sigma_x * sigma_y
-        positions[k, 0] = x
-        positions[k, 1] = y
+        positions.append((x, y))
     aperture = CircularAperture(positions, 20.0)
     table = aperture_photometry(image, aperture, error=error)
     print(f"aperture area {aperture.area:.3f} pixels")
@@ -41,8 +40,7 @@ def main() -> Raises[None, ValueError]:
     errors = table.aperture_sum_err
     if errors is not None:
         for k in range(4):
-            x = positions[k, 0]
-            y = positions[k, 1]
+            x, y = positions[k]
             print(
                 f"source {k + 1} at ({x:.0f}, {y:.0f}): {sums[k]:.3f} +- {errors[k]:.3f}, "
                 + f"whole {whole[k]:.3f}"

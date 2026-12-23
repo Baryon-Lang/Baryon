@@ -6,8 +6,7 @@ Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clau
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from coordinates_sky import SkyCoord
-from photutils_apshape import Shapes
+from photutils_apselect import positions_at, shapes_at
 from photutils_catalog_core import CatalogCore
 from photutils_catkron import Kron
 from photutils_catlocal import LocalBackgrounds
@@ -74,22 +73,13 @@ def _measured(measured: Measured, at: Array[int, 1]) -> Measured:
     return Measured(
         has_error=measured.has_error, has_background=measured.has_background,
         moments=measured.moments[at], central=measured.central[at],
-        shapes=_shapes(measured.shapes, at), centroid_cov=measured.centroid_cov[at],
+        shapes=shapes_at(measured.shapes, at), centroid_cov=measured.centroid_cov[at],
         extremes=measured.extremes[at], extreme_index=measured.extreme_index[at],
         flux=measured.flux[at], flux_err=measured.flux_err[at],
         background_sum=measured.background_sum[at], background_mean=measured.background_mean[at],
         background_centroid=measured.background_centroid[at], counts=measured.counts[at],
         perimeter=measured.perimeter[at], gini=measured.gini[at],
         local=LocalBackgrounds(measured.local.values[at], measured.local.pixels[at]),
-    )
-
-
-def _shapes(shapes: Shapes, at: Array[int, 1]) -> Shapes:
-    """The shapes of the sources at `at`."""
-    return Shapes(
-        covariance=shapes.covariance[at], eigvals=shapes.eigvals[at],
-        orientation=shapes.orientation[at], singular=shapes.singular[at],
-        undefined=shapes.undefined[at],
     )
 
 
@@ -118,15 +108,10 @@ def _sky(sky: CatalogSky | None, at: Array[int, 1]) -> CatalogSky | None:
 def _sky_part(sky: CatalogSky, at: Array[int, 1]) -> CatalogSky:
     """The sky properties `sky` of the sources at `at`."""
     return CatalogSky(
-        centroid=_positions(sky.centroid, at), centroid_win=_positions(sky.centroid_win, at),
-        centroid_quad=_positions(sky.centroid_quad, at), centroid_err=sky.centroid_err[at],
+        centroid=positions_at(sky.centroid, at), centroid_win=positions_at(sky.centroid_win, at),
+        centroid_quad=positions_at(sky.centroid_quad, at), centroid_err=sky.centroid_err[at],
         centroid_win_err=sky.centroid_win_err[at], centroid_quad_err=sky.centroid_quad_err[at],
-        bbox_ll=_positions(sky.bbox_ll, at), bbox_ul=_positions(sky.bbox_ul, at),
-        bbox_lr=_positions(sky.bbox_lr, at), bbox_ur=_positions(sky.bbox_ur, at),
+        bbox_ll=positions_at(sky.bbox_ll, at), bbox_ul=positions_at(sky.bbox_ul, at),
+        bbox_lr=positions_at(sky.bbox_lr, at), bbox_ur=positions_at(sky.bbox_ur, at),
         orientation=sky.orientation[at],
     )
-
-
-def _positions(positions: list[SkyCoord], at: Array[int, 1]) -> list[SkyCoord]:
-    """The positions at the places `at`."""
-    return [positions[k] for k in at]

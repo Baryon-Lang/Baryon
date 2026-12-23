@@ -1,19 +1,29 @@
 """The statistics Photutils 3.1.1's background estimators compute when called on their own
 (roadmap 4.7.3): `background/core.py`'s `_prepare_data` and NumPy's `nanmean`, `nanmedian` and
-`nanstd`, which `photutils/utils/_stats.py` calls when Bottleneck is not installed, step for
-step so that they round as NumPy does.
-
-NumPy's NaN-ignoring sums put a 0 where each NaN was and sum every element pairwise, as
-`numpy_sum` does, then divide by how many were not NaN.
+`nanstd`, which `photutils/utils/_stats.py` calls when Bottleneck is not installed, as
+`astrobaryon_stats_nan` rounds them. `along` measures an image line by line for an estimator
+given an `axis`.
 
 Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import isnan, nan, sqrt
+from math import isnan, nan
 
 from astrobaryon.stats import SigmaClip
-from photutils_polygon import numpy_sum
+from astrobaryon_stats_biweight import flat
+from astrobaryon_stats_nan import nan_mean, nan_std
+
+
+class LineEstimator(Protocol):
+    """An estimator of a background or its noise, as `along` calls it."""
+
+    def _line(self, values: Array[f64, 1], running: bool) -> f64: ...
+
+
+def default_clip() -> Raises[SigmaClip, ValueError]:
+    """Photutils' default clipper, `SIGMA_CLIP`: 3 sigma, at most 10 passes."""
+    return SigmaClip(sigma=3.0, maxiters=10)
 
 
 def prepared(data: Array[f64, 1], clip: SigmaClip | None) -> Raises[Array[f64, 1], ValueError]:
@@ -26,41 +36,55 @@ def prepared(data: Array[f64, 1], clip: SigmaClip | None) -> Raises[Array[f64, 1
             return clip(data, 0)
 
 
-def _zeroed(values: Array[f64, 1]) -> tuple[list[f64], int]:
-    """`values` with each NaN replaced by 0, and how many were not NaN, as `_replace_nan`."""
-    kept: list[f64] = []
-    count = 0
-    for value in values:
-        if isnan(value):
-            kept.append(0.0)
-        else:
-            kept.append(value)
-            count += 1
-    return (kept, count)
+def prepared(data: Array[f64, 2], clip: SigmaClip | None) -> Raises[Array[f64, 1], ValueError]:
+    """The image `data` row after row, as `_prepare_data` hands it on with no axis: clipped as one
+    line, or as an image by a clipper with `grow`, which clips pixels in the rows beside too."""
+    if clip is not None:
+        if clip.grow > 0.0:
+            return flat(clip(data))
+    return prepared(flat(data), clip)
+
+
+def along[E: LineEstimator](
+    estimator: E, clip: SigmaClip | None, data: Array[f64, 2], axis: int,
+) -> Raises[Array[f64, 1], ValueError]:
+    """`estimator`'s estimate of each line of `data` along `axis`, 0 for the columns and 1 for the
+    rows, after `clip` has clipped each line on its own. NumPy adds an image's rows together to
+    sum its columns, so a column's sum runs from one value to the next and is not pairwise.
+    Raises `ValueError` with NumPy's message for an axis an image lacks. The lines are shared
+    among the cores; the cost is a copy of `data` and the estimate of each line."""
+    if axis < -2 or axis > 1:
+        raise ValueError(f"axis {axis} is out of bounds for array of dimension 2")
+    values = data.copy()
+    if clip is not None:
+        values = clip(data, axis)
+    if axis == 1 or axis == -1:
+        rows: Array[f64, 1] = Array.zeros(values.shape[0])
+        for i in prange(len(rows)):
+            rows[i] = estimator._line(values[i, :].copy(), False)
+        return rows
+    columns: Array[f64, 1] = Array.zeros(values.shape[1])
+    running = len(columns) > 1
+    for j in prange(len(columns)):
+        columns[j] = estimator._line(values[:, j].copy(), running)
+    return columns
+
+
+def check_line_axis(axis: int | None) -> Raises[None, ValueError]:
+    """Raises `ValueError` with NumPy's message for an axis a line lacks: any but 0, -1 or None."""
+    if axis is not None and axis != 0 and axis != -1:
+        raise ValueError(f"axis {axis} is out of bounds for array of dimension 1")
 
 
 def nanmean(values: Array[f64, 1]) -> f64:
     """The mean of the values that are not NaN, as `numpy.nanmean`: NaN when all are."""
-    kept, count = _zeroed(values)
-    if count == 0:
-        return nan
-    return numpy_sum(kept) / float(count)
+    return nan_mean(values)
 
 
 def nanstd(values: Array[f64, 1]) -> f64:
     """The standard deviation of the values that are not NaN, divided by their count, as
     `numpy.nanstd`: NaN when all are."""
-    kept, count = _zeroed(values)
-    if count == 0:
-        return nan
-    mean = numpy_sum(kept) / float(count)
-    squares: list[f64] = []
-    for i in range(len(values)):
-        step = 0.0
-        if not isnan(values[i]):
-            step = kept[i] - mean
-        squares.append(step * step)
-    return sqrt(numpy_sum(squares) / float(count))
+    return nan_std(values)
 
 
 def nanmedian(values: Array[f64, 1]) -> f64:

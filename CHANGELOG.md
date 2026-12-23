@@ -47,6 +47,43 @@ Changes merged since 0.5.0. They become the notes of the next release.
   offset for each frame, and says how many frames each pixel used. Given paths of `.npy` or FITS
   files, compressed ones too, it reads some rows of each at a time, so 100 frames of 4096 by 4096
   stack in 450 MB. The numbers are ccdproc's and AstroPy's to the last bit (roadmap 4.9.10).
+### Changed
+
+- Several apertures in one call: `AperturePhotometry(image, [circle, ring])` measures a list of
+  apertures at the same positions, a row per position and a column per aperture. Every aperture
+  takes its positions as a list, `CircularAperture([(30.0, 40.0), (50.0, 60.0)], r=3)`, and
+  `to_table` gives the results as a `DataFrame`. Aperture photometry uses every core: 100,000
+  circles take 0.12 s on 4 cores, where they took 0.33 s
+  ([Several apertures at once](docs/reference/photutils-aperture.md#several-apertures-at-once),
+  roadmap 4.7.24).
+- `find_peaks` takes `centroid_func=` and `error=`, and gives a centroid beside each peak
+  ([A centroid beside each peak](docs/reference/photutils-detection.md#a-centroid-beside-each-peak),
+  roadmap 4.7.26).
+- `ApertureStats` leaves out or corrects neighbouring sources' light with `segmentation_image=`,
+  `labels=` and `mask_method=`, chooses apertures with `select_id` and `select_ids`, and gives
+  `to_table`, `bbox` and the cutouts `data_cutout`, `data_sum_cutout` and `error_sum_cutout` with
+  their masks. It runs on every core: 100,000 circles take 0.6 s on 4 cores, where Photutils takes
+  1.1 s ([Crowded fields](docs/reference/photutils-aperture-stats.md#crowded-fields), roadmap
+  4.7.25).
+- `SigmaClip`, `sigma_clip` and `sigma_clipped_stats` take `grow=`, which clips the neighbours of a
+  clipped value too ([Clipping that grows](docs/reference/astrobaryon-stats.md#clipping-that-grows)),
+  in every part of Photutils-Baryon that takes a clipper. The background and RMS estimators take
+  `axis=`; `Background2D` takes `filter_size=3` and draws its boxes with `plot_meshes`; and
+  `LocalBackground` takes lists of positions and runs on every core: 20,000 rings take 0.10 s on 4
+  cores, where Photutils takes 0.20 s with 4 threads
+  ([Background estimation](docs/reference/photutils-background.md), roadmap 4.7.27).
+- `make_model_image` draws each source on its own bounding box, on one of `bbox_factor` widths, or
+  on one from `model_shapes`
+  ([The box of each source](docs/reference/photutils-datasets.md#the-box-of-each-source)). It and the
+  kernels of `astrobaryon.convolution` take `"integrate"`, the model integrated over each pixel,
+  with AstroPy's bits for a smooth model: 1,000 stars in boxes of 25 by 25 take 2.8 s on 4 cores.
+  `Gaussian2D` and `Box2D` have `bounding_box` (roadmap 4.7.28).
+- `SourceCatalog` gives each source's own apertures, to draw or to measure another image in:
+  `kron_aperture`, `make_kron_apertures`, `make_circular_apertures`, `local_background_aperture`,
+  `plot_kron_apertures` and `plot_circular_apertures`. A Kron aperture is always an ellipse, where
+  Photutils gives a circle for a source below the smallest circular radius
+  ([The sources' apertures](docs/reference/photutils-catalog.md#the-sources-apertures), roadmap
+  4.7.20).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
