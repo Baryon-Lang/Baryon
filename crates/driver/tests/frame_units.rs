@@ -63,7 +63,7 @@ const FRAMES_REPORTED: &str = r#"error: a column of a `DataFrame` cannot hold `Q
    |
 19 | def changes(stars: InOut[DataFrame[Star]], kinds: DataFrame[Kind], gap: DataFrame[Gap]):
    |                                                                                   ^^^ the field `d` would be such a column
-   = note: a column holds numbers, `bool` or `str` today, any of which may be `None`, or floats with a unit, `Quantity[u.pc]`, or `Time`s, which may not
+   = note: a column holds numbers, `bool` or `str` today, any of which may be `None`, or floats with a unit, `Quantity[u.pc]`, `Time`s or `SkyCoord`s, which may not
 
 error: expected `Quantity[Array[f64, 1], pc]`, found `Array[f64, 1]`
   --> main.byn:20:15
@@ -239,7 +239,7 @@ error: `Table.read` does not take the column `z` of type `complex128` yet
    |
 21 |     g: DataFrame[Wave] = Table.read("a.ecsv")
    |                          ^^^^^^^^^^^^^^^^^^^^ not built yet
-   = note: a column holds floats, with a unit or without, whole numbers, `bool` or `str`, and one without a unit may hold `None`
+   = note: a column holds floats, with a unit or without, whole numbers, `bool` or `str`, any of which may hold `None` when it has no unit, or `Time`s; write positions as columns of numbers, `df.assign(ra=df.place.ra.degree)`
 
 error: expected `str`, found `i64`
   --> main.byn:22:37

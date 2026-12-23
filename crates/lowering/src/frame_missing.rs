@@ -287,7 +287,7 @@ impl<'db> Builder<'db> {
                 self.frame_call(&name, Vec::new(), vec![from, by.clone()], stored, node)?
             }
             TypeKind::Struct(_) => {
-                self.object_call(function, vec![from, by.clone()], stored, node)?
+                self.object_call((function, stored), vec![from, by.clone()], stored, node)?
             }
             &TypeKind::Optional(element) => {
                 let values = from.clone().project(Projection::Field(VALUES));

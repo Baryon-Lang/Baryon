@@ -105,6 +105,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "astrobaryon_table_ecsv_write",
     "astrobaryon_table_fits",
     "astrobaryon_table_info",
+    "astrobaryon_table_positions",
     "astrobaryon_table_times",
     "astrobaryon_time_arithmetic",
     "astrobaryon_time_choices",

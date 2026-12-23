@@ -64,7 +64,7 @@ const FRAMES_REPORTED: &str = r#"error: a column of a `DataFrame` cannot hold `T
    |
 20 | def changes(shots: InOut[DataFrame[Shot]], kinds: DataFrame[Kind], gap: DataFrame[Gap]):
    |                                                                                   ^^^ the field `when` would be such a column
-   = note: a column holds numbers, `bool` or `str` today, any of which may be `None`, or floats with a unit, `Quantity[u.pc]`, or `Time`s, which may not
+   = note: a column holds numbers, `bool` or `str` today, any of which may be `None`, or floats with a unit, `Quantity[u.pc]`, `Time`s or `SkyCoord`s, which may not
 
 error: expected `Time[Array[f64, 1]]`, found `Array[f64, 1]`
   --> main.byn:21:18
