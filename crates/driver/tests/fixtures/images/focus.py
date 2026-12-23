@@ -1,5 +1,5 @@
-"""Writes the reference files of `focus.byn` with NumPy and SciPy: a picture of light with alpha, how
-much each pixel is to be blurred, and the picture after Variable Blur and after Tileable Blur.
+"""Writes the reference files of `focus.byn` with NumPy and SciPy: a picture of light with alpha,
+how much each pixel is to be blurred, and the picture after Variable Blur and after Tileable Blur.
 Run it here: `python3 focus.py`.
 """
 
@@ -7,6 +7,7 @@ import numpy as np
 from scipy.ndimage import gaussian_filter1d
 
 RADIUS = 4.0
+MARGIN = 60
 
 
 def blurred(picture, down, across, mode):
@@ -33,19 +34,22 @@ np.save("focus_shares.npy", shares)
 
 solid = picture.astype(float)
 solid[:, :, :3] *= solid[:, :, 3:]
+# A wide margin, so that nothing the blurs carry over the edges is lost between them.
+around = np.pad(solid, ((MARGIN, MARGIN), (MARGIN, MARGIN), (0, 0)), mode="edge")
 sizes = [0, 0.5]
 while sizes[-1] < RADIUS:
     sizes.append(min(RADIUS, sizes[-1] * 2**0.5))
-steps = [solid]
+steps = [around]
 for low, high in zip(sizes, sizes[1:]):
     more = np.sqrt(high**2 - low**2)
     steps.append(blurred(steps[-1], more, more, "nearest"))
 wanted = (RADIUS * np.clip(shares.astype(float), 0, 1)) ** 2
 mixed = np.zeros_like(solid)
 for channel in range(4):
-    levels = np.array([step[:, :, channel] for step in steps])
+    levels = [step[MARGIN:-MARGIN, MARGIN:-MARGIN, channel] for step in steps]
+    levels = np.array(levels)
     for place in np.ndindex(shares.shape):
-        variances = np.square(sizes)
-        mixed[(*place, channel)] = np.interp(wanted[place], variances, levels[(slice(None), *place)])
+        known = levels[(slice(None), *place)]
+        mixed[(*place, channel)] = np.interp(wanted[place], np.square(sizes), known)
 np.save("focus_varied.npy", parted(mixed).astype(np.float32))
 np.save("focus_tiled.npy", parted(blurred(solid, 3.0, 1.5, "wrap")).astype(np.float32))

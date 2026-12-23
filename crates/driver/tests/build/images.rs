@@ -362,6 +362,7 @@ tiled: equal
 no share: equal
 no radius: equal
 not tiled: equal
+in cells: 0.2 of 255 steps from every pixel
 flat: equal
 flat tile: equal
 seam: 0.2041, middle 0.2041
