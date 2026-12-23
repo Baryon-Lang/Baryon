@@ -248,6 +248,11 @@ impl Pool {
     /// Starts one worker per core but one. Returns `None` on a single core, or when the system
     /// refuses every thread, since the caller then runs every chunk anyway.
     fn start() -> Option<Self> {
+        // The standard library asks the processor what it can do once and keeps the answer in
+        // atomic values, which Helgrind does not follow. A race-check build asks before there
+        // is a second thread, so that no worker writes them (issue #2281).
+        #[cfg(all(feature = "race-check", target_arch = "x86_64"))]
+        let _ = std::arch::is_x86_feature_detected!("fma");
         let cores = std::thread::available_parallelism().map_or(1, usize::from);
         let shared = Arc::new(Shared {
             board: Mutex::new(Board {

@@ -30,9 +30,14 @@
 
 use super::{Action, Filter, Message, STATE, State, Warning, finish, module_of};
 use crate::Location;
+// A race-check build uses POSIX thread locks, which Helgrind follows (`parallel/pthread.rs`).
+#[cfg(feature = "race-check")]
+use crate::parallel::pthread::Mutex;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex, PoisonError};
+#[cfg(not(feature = "race-check"))]
+use std::sync::Mutex;
+use std::sync::{Arc, PoisonError};
 
 /// A warning a chunk held back for the loop's thread.
 #[derive(Debug)]
@@ -88,13 +93,24 @@ impl Held {
 
 /// The warnings side of one `prange` loop: the filters its chunks start with, and the warnings
 /// they held, by chunk.
-#[derive(Debug)]
 pub(crate) struct LoopWarnings {
     /// The loop thread's filters when the loop began, or `None` when that thread has set none,
     /// so a chunk starts from the defaults as the loop thread would.
     filters: Option<Arc<Vec<Filter>>>,
     /// Each chunk that held a warning: its index and its warnings, in the order they finished.
     held: Mutex<Vec<(i64, Vec<Held>)>>,
+}
+
+/// Takes the lock once before the list is freed, in a race-check build only.
+///
+/// The last thread to let go of the loop frees the list, which the loop's thread emptied in
+/// [`replay`](LoopWarnings::replay). The count of the loop's `Arc` orders the two, and Helgrind
+/// does not follow it, so it would report the free as a race with the emptying (issue #2281).
+#[cfg(feature = "race-check")]
+impl Drop for LoopWarnings {
+    fn drop(&mut self) {
+        drop(self.held.lock().unwrap_or_else(PoisonError::into_inner));
+    }
 }
 
 /// The texts of warnings, shared with the entries that hold them.
