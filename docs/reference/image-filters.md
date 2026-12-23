@@ -7,7 +7,7 @@ through a blend mode. Both are a first draft; what is still to come is in
 
 | Name | What it does |
 | --- | --- |
-| [Colour adjustments](image-colors.md) | 32 functions, from `levels` and `curves` to `decompose`, which have a page of their own |
+| [Colour adjustments](image-colors.md) | 31 functions, from `levels` and `curves` to `decompose`, which have a page of their own |
 | [Blurs and area filters](image-blurs.md) | 14 functions, from `gaussian_blur` to `focus_blur` and `pixelize`, on a page of their own |
 | [Detail, edges and noise](image-detail.md) | 20 functions, from `unsharp_mask` and `noise_reduction` to `edge` and `distance_map`, on a page of their own |
 | [`with_layer(image, layer, mode=Blend.NORMAL, opacity=1.0, selection=None)`](#laying-one-picture-on-another) | The picture with another on top |

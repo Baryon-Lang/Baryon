@@ -83,7 +83,6 @@ fn whole_picture_filters_agree_at_every_depth() -> io::Result<()> {
 
 /// What `balance.byn` prints.
 const BALANCE: &str = "\
-nothing RGBA [ 60  70  90 128] [190 177 151 128]
 stretch_contrast RGBA [  0  52  98 128] [255 236 198 128]
 stretch_contrast apart RGBA [  0   0   0 128] [255 255 255 128]
 stretch_contrast of numbers RGBA [  0  20  59 128] [255 230 179 128]
@@ -91,14 +90,9 @@ stretch_contrast_hsv RGBA [  0   0   0 128] [255 203  98 128]
 color_enhance RGBA [  0  77 209 128] [223 170   0 128]
 white_balance RGBA [  0   0   0 128] [255 255 255 128]
 equalize RGBA [  1   1   1 128] [255 255 255 128]
-shadows RGBA [ 71  83 106 128] [196 183 156 128]
-highlights RGBA [ 58  68  87 128] [165 154 131 128]
 match_colors RGBA [ 74  86  35 128] [214  90  60 128]
 local_threshold RGBA [  0   0   0 128] [255 255 255 128]
 letters: 0 pixels wrong
-shadows is -3 to 3, not 4.0
-highlights is -1.5 to 1.5, not -2.0
-radius must be >= 0
 radius must be >= 0
 low must be <= high
 ";

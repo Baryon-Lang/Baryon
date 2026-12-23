@@ -15,8 +15,7 @@ shows that a formula is right, not where it came from. Each row therefore names 
   because the output gives the same rule and numbers by itself, as the row shows.
 
 A filter that fits none of these is left out. Antialias, Neon and the noise filters that work in hue
-are, and so is **Red Eye Removal**. Each waits for a published method. **Shadows-Highlights**, whose
-many steps cannot be read from the output, is done by one.
+are, and so are **Red Eye Removal** and **Shadows-Highlights**.
 
 "The greys" below are the 33 greys at the start of `chart.png`.
 
@@ -53,15 +52,13 @@ many steps cannot be read from the output, is done by one.
 Color Exchange and Alien Map are left out. The manual does not say what they work out, and the author
 remembers some of it.
 
-## By other methods than GIMP's (`images_relight`, `images_focus`)
+## By other methods than GIMP's (`images_transfer`, `images_focus`)
 
-These are not compared with GIMP. The author remembers steps of its Shadows-Highlights and of its
-blurs that vary, so other methods stand in for them. They are tested against SciPy instead.
+These are not compared with GIMP. The author remembers steps of its blurs that vary, so other
+methods stand in for them. They are tested against NumPy and SciPy instead.
 
 | Function | Source |
 | --- | --- |
-| `guided` | Published: He, Sun and Tang (2013). Past the edges the nearest number repeats, which is our choice |
-| `relit` | Published: the idea of changing a picture without its detail, Durand and Dorsey (2002). Our own: how much each brightness changes, and settings in stops |
 | `colors_given` | Published: Reinhard, Ashikhmin, Gooch and Shirley (2001). It does the work of Sample Colorize. Our own: the least light, 1/65535 |
 | `variably_blurred` | Published: the manual for what the mask does, and Williams (1983) for mixing the two nearest of several blurs and for keeping the wide ones in larger cells. Our own: a mix with the variance asked for, a margin of cells, when the cells are doubled, and blurs that grow by the square root of 2, chosen by measuring how far the mix is from a true Gaussian |
 | `focus_shares` | Published: the manual, and Perlin and Hoffert (1989) for the midpoint. Our own: how the distance is measured in each shape |

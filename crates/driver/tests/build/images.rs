@@ -268,36 +268,23 @@ fn blurs_that_vary_mix_the_nearest_two() -> io::Result<()> {
     Ok(())
 }
 
-/// Shadows-Highlights and the colours of one picture given to another: they give what `relight.py`
-/// worked out with `SciPy`, and a brighter flat area stays brighter at the largest settings.
+/// The colours of one picture given to another are what `transfer.py` worked out with `NumPy`.
 #[test]
-fn relighting_and_recolouring_follow_their_papers() -> io::Result<()> {
+fn colours_go_from_one_picture_to_another() -> io::Result<()> {
     let found = printed_beside(
-        "images-relight",
-        include_str!("../fixtures/images/relight.byn"),
+        "images-transfer",
+        include_str!("../fixtures/images/transfer.byn"),
+        &[(
+            "images_transfer.byn",
+            include_str!("../../library/images_transfer.byn"),
+        )],
         &[
-            (
-                "images_relight.byn",
-                include_str!("../../library/images_relight.byn"),
-            ),
-            (
-                "images_tones.byn",
-                include_str!("../../library/images_tones.byn"),
-            ),
-            (
-                "images_colors.byn",
-                include_str!("../../library/images_colors.byn"),
-            ),
-        ],
-        &[
-            "relight_in.npy",
-            "relight_sample.npy",
-            "relight_base.npy",
-            "relight_out.npy",
-            "relight_colors.npy",
+            "transfer_in.npy",
+            "transfer_sample.npy",
+            "transfer_colors.npy",
         ],
     )?;
-    assert_eq!(found, RELIGHT);
+    assert_eq!(found, TRANSFER);
     Ok(())
 }
 
@@ -374,18 +361,10 @@ vertical: ['0.00', '0.50', '1.00'], down 0.00, aslant 0.25
 turned: down 0.707, right 1.000
 ";
 
-/// What `relight.byn` prints.
-const RELIGHT: &str = "\
-relit: equal
-no change: equal
+/// What `transfer.byn` prints.
+const TRANSFER: &str = "\
 colours given: equal
 its own colours: equal
-guided: equal
-guided, wide: equal
-noise: 0.0100, then 0.0012
-edge: 0.580, then 0.495
-brighter stays brighter: True
-brighter stays brighter: True
 one colour: equal
 ";
 

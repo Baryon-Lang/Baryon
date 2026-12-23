@@ -2,14 +2,14 @@
 look at the whole picture, or around each pixel, before they change it. A program imports the
 functions from `images.filters`.
 
-The maths is in `images_spread`, `images_relight` and `images_local`, which name their sources.
+The maths is in `images_spread`, `images_transfer` and `images_local`, which name their sources.
 """
 
 from images import Image
 from images_checks import check_finite, check_radius
 from images_local import locally_thresholded
 from images_modes import depth_in
-from images_relight import colors_given, relit
+from images_transfer import colors_given
 from images_spread import enhanced, equalized, hsv_stretched, stretched, white_balanced
 from images_whole import closed, opened
 
@@ -85,36 +85,6 @@ def equalize(image: Image) -> Raises[Image, ValueError]:
     """
     steps = 256 if depth_in(image.mode) == 8 else 65536
     return closed(image, equalized(opened(image, False, 3), steps), False)
-
-
-def shadows_highlights(
-    image: Image, shadows: f64 = 0.0, highlights: f64 = 0.0, radius: int = 50
-) -> Raises[Image, ValueError]:
-    """The picture with its dark parts changed by `shadows` stops and its bright parts by
-    `highlights` stops: 1.0 doubles the light, and -1.0 halves it. To open dark parts, take a
-    `shadows` above 0; to bring back a pale sky, a `highlights` below 0.
-
-    Whether a place is dark or bright is judged without its fine detail, by the square that reaches
-    `radius` pixels to each side, so the detail stays as strong as it was and no halo appears at
-    edges. The time does not grow with the radius. This is not GIMP's method.
-
-    ```python
-    def main() -> Raises[None, OSError | ValueError]:
-        shadows_highlights(Image.open("window.png"), 1.2, -0.7).save("even.png")
-    ```
-
-    # Errors
-
-    `ValueError` when `shadows` is outside -3 to 3, `highlights` is outside -1.5 to 1.5, or `radius`
-    is below 0. Further out a dark place could become brighter than a bright one.
-    """
-    if not (abs(shadows) <= 3.0):
-        raise ValueError(f"shadows is -3 to 3, not {shadows}")
-    if not (abs(highlights) <= 1.5):
-        raise ValueError(f"highlights is -1.5 to 1.5, not {highlights}")
-    if radius < 0:
-        raise ValueError("radius must be >= 0")
-    return closed(image, relit(opened(image, True, 3), shadows, highlights, radius), True)
 
 
 def match_colors(image: Image, sample: Image) -> Raises[Image, ValueError]:

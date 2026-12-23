@@ -37,7 +37,6 @@ from images_filters_auto import color_enhance as color_enhance
 from images_filters_auto import equalize as equalize
 from images_filters_auto import local_threshold as local_threshold
 from images_filters_auto import match_colors as match_colors
-from images_filters_auto import shadows_highlights as shadows_highlights
 from images_filters_auto import stretch_contrast as stretch_contrast
 from images_filters_auto import stretch_contrast_hsv as stretch_contrast_hsv
 from images_filters_auto import white_balance as white_balance

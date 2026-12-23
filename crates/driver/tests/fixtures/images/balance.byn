@@ -10,7 +10,6 @@ from images.filters import (
     equalize,
     local_threshold,
     match_colors,
-    shadows_highlights,
     stretch_contrast,
     stretch_contrast_hsv,
     white_balance,
@@ -26,35 +25,29 @@ def main() -> Raises[None, ValueError]:
 def names() -> list[str]:
     """What each case of `changed` is called."""
     return [
-        "nothing", "stretch_contrast", "stretch_contrast apart", "stretch_contrast of numbers",
-        "stretch_contrast_hsv", "color_enhance", "white_balance", "equalize", "shadows",
-        "highlights", "match_colors", "local_threshold",
+        "stretch_contrast", "stretch_contrast apart", "stretch_contrast of numbers",
+        "stretch_contrast_hsv", "color_enhance", "white_balance", "equalize",
+        "match_colors", "local_threshold",
     ]
 
 
 def changed(case: int, image: Image) -> Raises[Image, ValueError]:
     """`image` after the filter numbered `case`."""
     if case == 0:
-        return shadows_highlights(image)
-    if case == 1:
         return stretch_contrast(image)
-    if case == 2:
+    if case == 1:
         return stretch_contrast(image, keep_colors=False)
-    if case == 3:
+    if case == 2:
         return stretch_contrast(image, perceptual=True)
-    if case == 4:
+    if case == 3:
         return stretch_contrast_hsv(image)
-    if case == 5:
+    if case == 4:
         return color_enhance(image)
-    if case == 6:
+    if case == 5:
         return white_balance(image)
-    if case == 7:
+    if case == 6:
         return equalize(image)
-    if case == 8:
-        return shadows_highlights(image, 1.0, 0.0, 3)
-    if case == 9:
-        return shadows_highlights(image, 0.0, -1.0, 3)
-    if case == 10:
+    if case == 7:
         return match_colors(image, warm())
     return local_threshold(image, 4.0, low=0.45)
 
@@ -122,15 +115,9 @@ def judged() -> Raises[None, ValueError]:
 def refused() -> Raises[None, ValueError]:
     """Each wrong setting raises an error that names it."""
     image = haze()
-    for case in range(5):
+    for case in range(2):
         try:
             if case == 0:
-                shadows_highlights(image, 4.0)
-            elif case == 1:
-                shadows_highlights(image, highlights=-2.0)
-            elif case == 2:
-                shadows_highlights(image, radius=-1)
-            elif case == 3:
                 local_threshold(image, -1.0)
             else:
                 local_threshold(image, low=0.6, high=0.5)

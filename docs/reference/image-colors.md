@@ -28,9 +28,8 @@ layers of the same module.
 | [`color_to_alpha(image, color="white", clear=0.0, opaque=1.0)`](#from-a-colour-to-transparency) | Makes a colour transparent |
 | [`stretch_contrast(image, keep_colors=True, perceptual=False)`, `stretch_contrast_hsv(image)`](#by-themselves) | Spreads brightness over the full range |
 | [`white_balance(image)`, `color_enhance(image)`, `equalize(image)`](#by-themselves) | Takes a tint away, strengthens colours, shows faint detail |
-| [`shadows_highlights(image, shadows=0.0, highlights=0.0, radius=50)`](#dark-and-bright-parts) | Opens dark parts and holds back bright ones |
-| [`match_colors(image, sample)`](#dark-and-bright-parts) | Gives it the mood of another picture |
-| [`local_threshold(image, radius=20.0, low=0.5, high=1.0)`](#dark-and-bright-parts) | Black and white, judged against what is around |
+| [`match_colors(image, sample)`](#other-colours-and-black-and-white) | Gives it the mood of another picture |
+| [`local_threshold(image, radius=20.0, low=0.5, high=1.0)`](#other-colours-and-black-and-white) | Black and white, judged against what is around |
 | [`decompose(image, model)`, `compose(parts, model)`](#colours-taken-apart) | Takes colours apart, and puts them together |
 
 Each takes the picture first and gives a new one of the same mode, as
@@ -165,12 +164,7 @@ odd pixel can mislead them.
 - `color_enhance` spreads the strength of the colours, and keeps hue and lightness.
 - `equalize` makes every brightness as common as any other. Faint detail shows, in no natural way.
 
-## Dark and bright parts
-
-`shadows_highlights` changes the dark parts of a picture by some stops and the bright parts by
-others. It judges a place without its fine detail, so a face against the light opens evenly, and its
-detail stays. `radius` is how large the parts are, in pixels. For a photograph of 24 million pixels
-50 to 200 suits. The colour of each pixel stays.
+## Other colours, and black and white
 
 `match_colors` gives a picture the average colours of another and the spread around them. Two
 photographs of like scenes in different light can so be made to belong together.
@@ -288,8 +282,9 @@ a scale of 1; `hue_chroma` and the parts of Lab and LCh within 0.01 of a CIEDE20
 - `levels` and `curves` change red, green and blue alike. For one channel, work on
   [the array](images.md#pixels-as-numbers), or use `channel_mixer` or `color_balance`.
 - A curve keeps its points where they are put. GIMP moves each by up to 0.002.
-- `shadows_highlights` and `match_colors` follow published papers and not GIMP, so their results
-  differ from its Shadows-Highlights and Sample Colorize. They are checked against NumPy and SciPy.
+- `match_colors` follows a published paper and not GIMP, so its results differ from those of Sample
+  Colorize. It is checked against NumPy.
+- Shadows-Highlights is not here yet.
 - `local_threshold` does not smooth the line between black and white.
 - `gradient_map` and `palette_map` take a list of colours and no gradient or palette by name.
 - Color Exchange and Alien Map are left out. GIMP's manual does not say what they work out.
@@ -311,7 +306,7 @@ Seconds for a photograph of 24 million 8-bit pixels on 4 cores:
 | `color_to_alpha` | 1.8 |
 | `decompose` and `compose` with `Model.LAB` | 2.7 and 2.3 |
 | `white_balance`, `equalize` | 1.3 |
-| `match_colors`, `shadows_highlights` | 2 |
+| `match_colors` | 2 |
 | `stretch_contrast`, `stretch_contrast_hsv`, `color_enhance` | 2.3 to 2.7 |
 | `local_threshold` | 3.9 |
 

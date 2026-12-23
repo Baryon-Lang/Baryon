@@ -1,0 +1,93 @@
+"""Internal file of the image library (roadmap 4.8.5.8): the colours of one picture given to another.
+A program cannot import this file.
+
+Pictures are rows by columns by channels of linear light, 0 to 1, with red, green and blue first.
+
+Source: Reinhard, Ashikhmin, Gooch and Shirley, "Color transfer between images" (IEEE Computer
+Graphics and Applications 21, 2001). This is the paper's method and not GIMP's, so its Sample
+Colorize gives other results.
+"""
+
+from math import exp, log, sqrt
+
+_DARKEST: Final = 1.0 / 65535.0  # the least light that `colors_given` tells from none
+
+
+def colors_given(picture: Array[f64, 3], sample: Array[f64, 3]) -> Array[f64, 3]:
+    """`picture` with the mood of the colours of `sample`: a noon scene can take those of a sunset.
+    In the space of Ruderman and others, whose lightness and two colour differences hardly depend
+    on each other in photographs, each channel gets the mean and the spread that it has in
+    `sample`. Alpha stays. It works best when the two show like things, because it knows nothing
+    of what is where.
+
+    A channel of `picture` with no spread, as in a picture of one colour, only gets the mean.
+    Light below 1/65535 counts as that much, because the space takes logarithms."""
+    rows, columns, channels = picture.shape
+    middle, spread = _means_and_spreads(picture)
+    wanted, wide = _means_and_spreads(sample)
+    scale = [wide[i] / spread[i] if spread[i] > 0.0 else 0.0 for i in range(3)]
+    result = picture.copy()
+    for row in prange(rows):
+        for column in range(columns):
+            now = _to_opponents(
+                picture[row, column, 0], picture[row, column, 1], picture[row, column, 2]
+            )
+            red, green, blue = _from_opponents(
+                wanted[0] + scale[0] * (now[0] - middle[0]),
+                wanted[1] + scale[1] * (now[1] - middle[1]),
+                wanted[2] + scale[2] * (now[2] - middle[2]),
+            )
+            result[row, column, 0] = red
+            result[row, column, 1] = green
+            result[row, column, 2] = blue
+    return result
+
+
+def _means_and_spreads(picture: Array[f64, 3]) -> tuple[list[f64], list[f64]]:
+    """The mean and the standard deviation of each of the three channels of `_to_opponents`."""
+    rows, columns = picture.shape[0], picture.shape[1]
+    sums, squares = Array.zeros((rows, 3), f64), Array.zeros((rows, 3), f64)
+    for row in prange(rows):
+        for column in range(columns):
+            some = _to_opponents(
+                picture[row, column, 0], picture[row, column, 1], picture[row, column, 2]
+            )
+            sums[row, 0] += some[0]
+            sums[row, 1] += some[1]
+            sums[row, 2] += some[2]
+            squares[row, 0] += some[0] * some[0]
+            squares[row, 1] += some[1] * some[1]
+            squares[row, 2] += some[2] * some[2]
+    count = float(rows * columns)
+    means = [sums[:, i].sum() / count for i in range(3)]
+    spreads = [
+        sqrt(max(0.0, squares[:, i].sum() / count - means[i] * means[i])) for i in range(3)
+    ]
+    return (means, spreads)
+
+
+def _to_opponents(red: f64, green: f64, blue: f64) -> tuple[f64, f64, f64]:
+    """Linear light in the space of Ruderman and others: lightness, yellow less blue, and red less
+    green, from the logarithms of what the three kinds of cones in the eye take up. The paper's
+    logarithms are to base 10. These are natural ones, which gives `colors_given` the same."""
+    long = log(max(_DARKEST, 0.3811 * red + 0.5783 * green + 0.0402 * blue))
+    medium = log(max(_DARKEST, 0.1967 * red + 0.7244 * green + 0.0782 * blue))
+    short = log(max(_DARKEST, 0.0241 * red + 0.1288 * green + 0.8444 * blue))
+    return (
+        (long + medium + short) / sqrt(3.0),
+        (long + medium - 2.0 * short) / sqrt(6.0),
+        (long - medium) / sqrt(2.0),
+    )
+
+
+def _from_opponents(lightness: f64, yellowness: f64, redness: f64) -> tuple[f64, f64, f64]:
+    """The inverse of `_to_opponents`. The matrix is the exact inverse of the one there; the paper
+    prints it with four digits."""
+    even = lightness / sqrt(3.0) + yellowness / sqrt(6.0)
+    long, medium = exp(even + redness / sqrt(2.0)), exp(even - redness / sqrt(2.0))
+    short = exp(lightness / sqrt(3.0) - 2.0 * yellowness / sqrt(6.0))
+    return (
+        4.468669863496255 * long - 3.5886759034721265 * medium + 0.11960436657860116 * short,
+        -1.2197166276177633 * long + 2.3830879129554568 * medium - 0.16263011175140057 * short,
+        0.0585084769385459 * long - 0.26107843902769374 * medium + 1.205665908525623 * short,
+    )
