@@ -60,6 +60,58 @@ fn trees_are_written_and_read_back() -> io::Result<()> {
     Ok(())
 }
 
+/// `findtext` with `.`, `*` and `//` finds what Python 3.13 finds in the same document, and a
+/// name that is not there still gives the default (roadmap 1.9.2124).
+#[test]
+fn paths_find_what_python_finds() -> io::Result<()> {
+    let program = r#"import xml.etree.ElementTree as ET
+
+
+def main() -> Raises[None, ValueError]:
+    root = ET.fromstring("<c>T<s><n>1</n></s><s><n>2</n><m a='x'><n>3</n></m></s></c>")
+    first = [".", "./s/n", ".//n", "*/n", "s//n", "././/n", "s/*", ".//*/n", "s/./n", "s/"]
+    third = ["s/m//n", "s//m/n", ".//m//n", "s/*/n"]
+    empty = ["s", "s/.", "./", ".//", "*", ".//m"]
+    missing = ["", "n", ".//z", "z//n", "s/z", "*/*/*/*", "{a/b}s/n"]
+    for paths in [first, third, empty, missing]:
+        for path in paths:
+            print(root.findtext(path, "-"), end=";")
+        print()
+    space = ET.fromstring("<a xmlns='http://x/y'><b><c>1</c></b></a>")
+    print(space.findtext(".//{http://x/y}c"), space.findtext(".//c") is None)
+    print(ET.fromstring("<?xml version='1.0' encoding='utf8'?><a>é</a>".encode()).text)
+"#;
+    let printed = output("xml-paths", program, &[])?;
+    let expected = "T;1;1;1;1;1;1;1;1;1;\n3;3;3;3;\n;;;;;;\n-;-;-;-;-;-;-;\n1 True\né\n";
+    assert_eq!(printed, expected);
+    Ok(())
+}
+
+/// A path of a form not built stops the program, where giving the default would hide the value
+/// that is in the document.
+#[test]
+fn a_path_not_built_stops_the_program() -> io::Result<()> {
+    build_runtime();
+    for (index, path) in ["s[2]/n", "s/..", "{*}s", "p:s", "//n", "s///n"]
+        .iter()
+        .enumerate()
+    {
+        let program = format!(
+            "import xml.etree.ElementTree as ET\n\n\ndef main():\n    \
+             print(ET.Element(\"a\").findtext(\"{path}\", \"-\"))\n"
+        );
+        let directory = package(&format!("xml-path-{index}"), &[("main.byn", &program)])?;
+        let ran = Command::new(BARYON)
+            .args(["run", "."])
+            .current_dir(directory.join("package"))
+            .output()?;
+        assert_eq!(ran.status.code(), Some(101), "{path}");
+        assert!(stderr(&ran).contains("path"), "{path}: {}", stderr(&ran));
+        assert!(ran.stdout.is_empty(), "{path}");
+    }
+    Ok(())
+}
+
 /// The reference page's first example prints what the page says.
 #[test]
 fn the_reference_example_runs() -> io::Result<()> {
