@@ -36,7 +36,7 @@ AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause l
 `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import copysign, floor, fmod
+from math import copysign, floor, fmod, isfinite, isnan
 
 Vec3 = Fixed[f64, (3,)]  # a position or a velocity, x, y and z, as ERFA's `Vec3`
 PV = Fixed[f64, (2, 3)]  # a position in row 0 and a velocity in row 1, as ERFA's `PV`
@@ -46,7 +46,9 @@ DAY_SECONDS: Final = 86400.0  # seconds in a day
 RECORD_BYTES: Final = 1024  # the length of a DAF record
 # AstroPy's factor from km to au, and from km a day to au a day: 1000 / 149597870700, rounded.
 KM_TO_AU: Final = 6.684587122268446e-09
-
+LARGEST_ADDRESS: Final = 2147483647.0  # the last address and count a DAF's 4-byte integers hold
+WHOLE_FROM: Final = 9007199254740992.0  # 2^53: every float this size or larger is a whole number
+LONGEST_SECONDS: Final = 1e15  # 32 million years, far past any ephemeris; DE441 covers 31,000
 
 
 class OutOfRangeError(Exception):
@@ -145,6 +147,12 @@ def _number(raw: Array[u8, 1], offset: int) -> f64:
     return Array.frombuffer(raw, f64, count=1, offset=offset)[0]
 
 
+def _count(value: f64) -> int:
+    """`value`, a count or record number, which a DAF writes as a float, as an integer; or -1,
+    which none is, for NaN and a number a DAF cannot hold (roadmap 1.9.1428)."""
+    return int(value) if value >= 0.0 and value <= LARGEST_ADDRESS else -1
+
+
 def _record(path: str, number: int) -> Raises[Array[u8, 1], OSError]:
     """Record `number` of the DAF at `path`, counted from 1, as its 1024 bytes."""
     return Array.fromfile(path, u8, count=RECORD_BYTES, offset=(number - 1) * RECORD_BYTES)
@@ -183,10 +191,11 @@ def _segment_data(
     trailer = Array.fromfile(path, f64, count=4, offset=(segment.end_i - 4) * 8)
     segment.init = trailer[0]
     segment.intlen = trailer[1]
-    segment.rsize = int(trailer[2])
-    segment.n = int(trailer[3])
+    segment.rsize = _count(trailer[2])
+    segment.n = _count(trailer[3])
     count = (segment.rsize - 2) // 3
-    if not (segment.intlen > 0.0) or count < 1 or segment.n < 1:
+    timed = isfinite(segment.init) and isfinite(segment.intlen) and segment.intlen > 0.0
+    if not timed or count < 1 or segment.n < 1:
         raise ValueError(f"{path}: segment {segment.source} has a broken trailer")
     if segment.n * segment.rsize != words - 4:
         raise ValueError(f"{path}: segment {segment.source} has a broken trailer")
@@ -226,8 +235,10 @@ def _kernel(path: str, load: bool) -> Raises[Kernel, OSError | ValueError]:
     while number != 0:
         summaries = _record(path, number)
         names = _record(path, number + 1)
-        count = int(_number(summaries, 16))
-        if count < 0 or count > 25:
+        count = _count(_number(summaries, 16))
+        if count < 0:
+            raise ValueError(f"{path}: summary record {number} has a broken count of segments")
+        if count > 25:
             raise ValueError(f"{path}: summary record {number} lists {count} segments")
         for i in range(count):
             at = 24 + 40 * i
@@ -238,10 +249,15 @@ def _kernel(path: str, load: bool) -> Raises[Kernel, OSError | ValueError]:
                 _integer(summaries, at + 32), _integer(summaries, at + 36),
                 0.0, 0.0, 0, 0, Array.zeros(0), path.copy(),
             )
+            furthest = max(abs(segment.start_second), abs(segment.end_second))
+            if isnan(segment.start_second + segment.end_second) or furthest > LONGEST_SECONDS:
+                raise ValueError(f"{path}: segment {segment.source} has a broken span of time")
             if segment.data_type == 2:
                 _segment_data(path, segment, load)
             kernel.segments.append(segment)
-        following = int(_number(summaries, 0))
+        following = _count(_number(summaries, 0))
+        if following < 0:
+            raise ValueError(f"{path}: summary record {number} points to no record")
         if following != 0 and following <= number:
             raise ValueError(f"{path}: summary record {number} points back to {following}")
         number = following
@@ -275,7 +291,9 @@ def _divmod(a: f64, b: f64) -> tuple[f64, f64]:
         mod = copysign(0.0, b)
     floordiv = copysign(0.0, a / b)
     if div != 0.0:
-        floordiv = float(floor(div))
+        # A larger number is whole already, and one past an `int`, infinite or NaN cannot be
+        # floored to one: such a time falls in no interval (roadmap 1.9.1428).
+        floordiv = float(floor(div)) if abs(div) < WHOLE_FROM else div
         if div - floordiv > 0.5:
             floordiv += 1.0
     return (floordiv, mod)
@@ -310,7 +328,7 @@ def _locate(segment: Segment, tdb1: f64, tdb2: f64) -> Raises[tuple[int, f64], O
     index2, offset2 = _divmod(tdb2 * DAY_SECONDS, segment.intlen)
     index3, offset = _divmod(offset1 + offset2, segment.intlen)
     whole = index1 + index2 + index3
-    if whole < 0.0 or whole > float(segment.n):
+    if not (whole >= 0.0 and whole <= float(segment.n)):  # NaN too, from a time of NaN or ∞
         raise _out_of_range(segment)
     index = int(whole)
     if index == segment.n:

@@ -3,7 +3,7 @@
 Status: Accepted (the chief designer, 2026-12-21, cards 228, 229 and 230); amended
 2026-12-23 (card 265): a library function may take a number type
 Date: 2026-12-21
-Roadmap: 1.7.41, 1.7.44, 1.13.27
+Roadmap: 1.7.41, 1.7.46, 1.13.27
 
 ## Context
 

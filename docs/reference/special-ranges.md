@@ -101,7 +101,7 @@ Roadmap 3.18.26.
 | `eval_hermite`, `eval_hermitenorm` | Degree to 400, any x | NaN past degree 1e9 |
 | `eval_laguerre` | Degree to 1,000, any x | NaN past degree 1e9 |
 | `lpmv` | Orders 0 to 200 at a degree up to 120 above the order; negative orders to −150 at a degree up to 80 above; x from −0.95 to 0.95, and the tests' cases up to ±1 | NaN past degree 1e9, for \|x\| above 1, for a degree that is not whole and for a negative order below −degree, as SciPy gives |
-| `sph_harm_y` | Degree to 500 | NaN past degree 1e9 |
+| `sph_harm_y` | Degree to 500 | From degree 500 to 8,000 to about 2e-11 of the value, 2e-10 at worst; NaN past degree 1e9 |
 | `roots_` functions | 150 nodes, 400 for `roots_hermite`, `roots_hermitenorm` and `roots_laguerre`; Gegenbauer and Jacobi weights at α to 171 | Not tested further |
 
 ## Incomplete functions and distributions
