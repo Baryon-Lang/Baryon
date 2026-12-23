@@ -1,0 +1,57 @@
+"""Compares `ndimage.label` with labels spread one pixel at a time, on random masks of every
+density, through every symmetric structure (roadmap 3.22.5)."""
+
+from ndimage import label
+from random import Philox
+
+
+def spread(features: Array[bool, 2], structure: Array[bool, 2]) -> tuple[Array[int, 2], int]:
+    """The definition: each pixel of a group passes the group's number to the neighbours it
+    touches, until none is left, starting from the first pixel without a number."""
+    labels: Array[int, 2] = Array.zeros((features.shape[0], features.shape[1]), dtype=int)
+    count = 0
+    for i in range(features.shape[0]):
+        for j in range(features.shape[1]):
+            if not features[i, j] or labels[i, j] != 0:
+                continue
+            count += 1
+            labels[i, j] = count
+            waiting = [(i, j)]
+            while len(waiting) > 0:
+                row, column = waiting.pop()
+                for r in range(max(row - 1, 0), min(row + 2, features.shape[0])):
+                    for c in range(max(column - 1, 0), min(column + 2, features.shape[1])):
+                        touches = structure[r - row + 1, c - column + 1]
+                        if touches and features[r, c] and labels[r, c] == 0:
+                            labels[r, c] = count
+                            waiting.append((r, c))
+    return labels, count
+
+
+def main() -> Raises[None, RuntimeError]:
+    draws = Philox(3225)
+    different = 0
+    groups = 0
+    for trial in range(640):
+        rows = int(draws.uniform() * 14.0)
+        columns = int(draws.uniform() * 14.0)
+        density = draws.uniform()
+        mask: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+        for i in range(rows):
+            for j in range(columns):
+                mask[i, j] = draws.uniform() < density
+        # The four bits of the trial are the four pairs of opposite neighbours.
+        structure: Array[bool, 2] = Array.zeros((3, 3)) == 0.0
+        for bit in range(4):
+            touches = (trial >> bit) & 1 == 0
+            structure[bit // 3, bit % 3] = touches
+            structure[2 - bit // 3, 2 - bit % 3] = touches
+        labels, count = label(mask, structure)
+        expected, expected_count = spread(mask, structure)
+        same = count == expected_count
+        for i in range(rows):
+            for j in range(columns):
+                same = same and labels[i, j] == expected[i, j]
+        different += 0 if same else 1
+        groups += count
+    print(f"{different} of 640 masks labelled otherwise, {groups} groups")
