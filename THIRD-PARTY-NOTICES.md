@@ -401,7 +401,10 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon_wcs_sky.byn`](crates/driver/library/astrobaryon_wcs_sky.byn) | `wcs_to_celestial_frame` of `astropy/wcs/utils.py` |
 | [`crates/driver/library/astrobaryon_wcs_convert.byn`](crates/driver/library/astrobaryon_wcs_convert.byn) | `pixel_to_skycoord` and `skycoord_to_pixel` of `astropy/wcs/utils.py` |
 | [`crates/driver/library/astrobaryon_wcs_scales.byn`](crates/driver/library/astrobaryon_wcs_scales.byn) | `proj_plane_pixel_scales` and `proj_plane_pixel_area` of `astropy/wcs/utils.py` |
-| [`crates/driver/library/astrobaryon_nddata_utils.byn`](crates/driver/library/astrobaryon_nddata_utils.byn) | `overlap_slices` and `extract_array` of `astropy/nddata/utils.py`, which Photutils' `CutoutImage` calls too |
+| [`crates/driver/library/astrobaryon_nddata_bitmask.byn`](crates/driver/library/astrobaryon_nddata_bitmask.byn) | `interpret_bit_flags` and `bitfield_to_boolean_mask` of `astropy/nddata/bitmask.py` |
+| [`crates/driver/library/astrobaryon_nddata_blocks.byn`](crates/driver/library/astrobaryon_nddata_blocks.byn) | `reshape_as_blocks`, `block_reduce` and `block_replicate` of `astropy/nddata/blocks.py` |
+| [`crates/driver/library/astrobaryon_nddata_ccd_files.byn`](crates/driver/library/astrobaryon_nddata_ccd_files.byn) | `fits_ccddata_reader` and `fits_ccddata_writer` of `astropy/nddata/ccddata.py` |
+| [`crates/driver/library/astrobaryon_nddata_utils.byn`](crates/driver/library/astrobaryon_nddata_utils.byn) | `overlap_slices`, `extract_array`, `add_array` and `subpixel_indices` of `astropy/nddata/utils.py`, which Photutils' `CutoutImage` calls too |
 | [`crates/driver/library/astrobaryon_nddata_cutout.byn`](crates/driver/library/astrobaryon_nddata_cutout.byn) | `Cutout2D` of `astropy/nddata/utils.py`: its rounding, modes, cut world coordinate system and error messages |
 | [`crates/driver/tests/fixtures/astrobaryon_modeling/`](crates/driver/tests/fixtures/astrobaryon_modeling/) | The script that records AstroPy's models, and the program that checks them, with its values |
 | [`crates/driver/tests/fixtures/wcs/`](crates/driver/tests/fixtures/wcs/) | The scripts that record AstroPy's answers for 180 systems, four headers, 60 SIP distortions and `SkyCoord` results, and the programs that check `astrobaryon.wcs` against them |
@@ -444,6 +447,9 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon_ls_trig.byn`](crates/driver/library/astrobaryon_ls_trig.byn) | `trig_sum`, `extirpolate` and the low-rank NUFFT of `lombscargle/implementations/utils.py` |
 | [`crates/driver/library/astrobaryon_ls_methods.byn`](crates/driver/library/astrobaryon_ls_methods.byn) | The method choice of `lombscargle/implementations/main.py`, `autofrequency`, and the bootstrap of `lombscargle/_statistics.py` |
 | [`crates/driver/library/astrobaryon_ls_stats.byn`](crates/driver/library/astrobaryon_ls_stats.byn) | The single-frequency, naive, Davies and Baluev statistics of `lombscargle/_statistics.py` |
+| [`crates/driver/library/astrobaryon_ls_multiband.byn`](crates/driver/library/astrobaryon_ls_multiband.byn) | `LombScargleMultiband` of `lombscargle_multiband/core.py`, and `mbfast_impl.py` |
+| [`crates/driver/library/astrobaryon_ls_multiband_fit.byn`](crates/driver/library/astrobaryon_ls_multiband_fit.byn) | `mbflex_impl.py` and `mle.py` of `lombscargle_multiband/implementations/` |
+| [`crates/driver/tests/fixtures/lombscargle_multiband/`](crates/driver/tests/fixtures/lombscargle_multiband/) | The script that records AstroPy's multiband periodograms, and the programs that check them, with their values |
 | [`crates/driver/tests/fixtures/astrobaryon_tied/`](crates/driver/tests/fixtures/astrobaryon_tied/) | The script that records AstroPy's fits with tied parameters, and the program that checks them, with its results |
 | [`crates/driver/tests/fixtures/astrobaryon_functional/`](crates/driver/tests/fixtures/astrobaryon_functional/) | The script that records AstroPy's functional models, and the program that checks them, with its values |
 | [`crates/driver/tests/fixtures/astrobaryon_linear/`](crates/driver/tests/fixtures/astrobaryon_linear/) | The script that records AstroPy's linear fits, and the program that checks them, with its results |
@@ -875,6 +881,9 @@ DAMAGE.
 | [`crates/driver/library/astrobaryon_viz_apply.byn`](crates/driver/library/astrobaryon_viz_apply.byn) | The clipping and `invalid` rules of `stretch.py`, `CompositeStretch`, and `CompositeTransform` of `transform.py` |
 | [`crates/driver/library/astrobaryon_viz_interval.byn`](crates/driver/library/astrobaryon_viz_interval.byn) | The intervals of `astropy/visualization/interval.py` but zscale |
 | [`crates/driver/library/astrobaryon_viz_zscale.byn`](crates/driver/library/astrobaryon_viz_zscale.byn) | `ZScaleInterval` of `interval.py`, from `stsci.numdisplay`'s `zscale.py` |
+| [`crates/driver/library/astrobaryon_viz_lupton.byn`](crates/driver/library/astrobaryon_viz_lupton.byn) | The Lupton stretches and the mappings of `astropy/visualization/lupton_rgb.py` |
+| [`crates/driver/library/astrobaryon_viz_rgb.byn`](crates/driver/library/astrobaryon_viz_rgb.byn) | `make_rgb` of `astropy/visualization/basic_rgb.py` and `make_lupton_rgb` of `lupton_rgb.py` |
+| [`crates/driver/library/astrobaryon_viz_hist.byn`](crates/driver/library/astrobaryon_viz_hist.byn) | `hist` of `astropy/visualization/hist.py` |
 | [`crates/driver/library/astrobaryon_viz_normalize.byn`](crates/driver/library/astrobaryon_viz_normalize.byn) | `ImageNormalize`, `SimpleNorm`, `simple_norm`, `imshow_norm` and `imshow_simple_norm` of `astropy/visualization/mpl_normalize.py` |
 | [`crates/driver/tests/fixtures/visualization/`](crates/driver/tests/fixtures/visualization/) | The script that records AstroPy's stretches, intervals and normalizations, and the programs that check them, with its values |
 

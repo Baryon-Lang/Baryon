@@ -347,7 +347,7 @@ impl<'db> Expander<'_, '_, 'db> {
     }
 
     /// A new `bool` local holding `left operator right`.
-    fn compare(
+    pub(super) fn compare(
         &mut self,
         operator: BinaryOperator,
         left: Operand<'db>,
