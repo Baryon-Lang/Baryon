@@ -1,9 +1,8 @@
 # Release notes
 
 What each release of Baryon holds, newest first. A release is a tag on `main`; nothing is
-published to a package registry yet. Releases are cut from what `main` holds every two weeks.
-0.5.0, the AstroBaryon prototype, ships when that prototype is usable; until then each release is
-a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12-08).
+published to a package registry yet. Releases are cut from what `main` holds every two weeks, and
+each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
