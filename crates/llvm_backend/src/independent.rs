@@ -198,18 +198,24 @@ fn is_independent(
             !written.written
                 || (!indices.replaces(written.local)
                     && accesses.iter().all(|other| {
-                        are_apart(written, other, Sum::is_apart)
-                            && (are_apart(written, other, Sum::differs)
+                        are_apart(&body.lent, written, other, Sum::is_apart)
+                            && (are_apart(&body.lent, written, other, Sum::differs)
                                 || !indices.follows(other.at, written.at))
                     }))
         })
 }
 
 /// Whether `first` and `second` are different elements: they are of different arrays, or `apart`
-/// says that their indices in some dimension are never the same.
-fn are_apart(first: &Access<'_>, second: &Access<'_>, apart: fn(&Sum, &Sum) -> bool) -> bool {
+/// says that their indices in some dimension are never the same. A `lent` local ([`Body::lent`])
+/// is a second handle on an array, which may be that of any other local.
+fn are_apart(
+    lent: &BTreeSet<Local>,
+    first: &Access<'_>,
+    second: &Access<'_>,
+    apart: fn(&Sum, &Sum) -> bool,
+) -> bool {
     if first.local != second.local {
-        return true;
+        return !lent.contains(&first.local) && !lent.contains(&second.local);
     }
     if first.path != second.path {
         return first
