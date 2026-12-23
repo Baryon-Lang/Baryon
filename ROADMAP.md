@@ -1923,7 +1923,7 @@ roadmap](docs/design/astrobaryon-roadmap.md); its rows stay here.
 | 4.8.19.2 | PBM, PGM, PPM, PAM and PFM reading and writing, internal to the library: as text and as bytes, up to 16 bits a sample, and floats | 0.5 | 4.8.19.1 | Done | Claude | [#2425](https://github.com/Baryon-Lang/Baryon/pull/2425) |
 | 4.8.19.3 | TGA reading and writing, internal to the library: colours, greys and palettes, plain and run-length encoded, with alpha as the file's footer explains it | 0.5 | 4.8.19.1 | Done | Claude | [#2429](https://github.com/Baryon-Lang/Baryon/pull/2429) |
 | 4.8.19.4 | QOI and Farbfeld reading and writing, internal to the library | 0.25 | 4.8.19.1 | Done | Claude | [#2430](https://github.com/Baryon-Lang/Baryon/pull/2430) |
-| 4.8.19.5 | ICO and CUR, XPM, XBM, SGI, PCX and Sun raster reading and writing, internal to the library | 1.5 | 4.8.19.1 | In progress | Claude | [#2436](https://github.com/Baryon-Lang/Baryon/pull/2436) |
+| 4.8.19.5 | ICO and CUR, XPM, XBM, SGI, PCX and Sun raster reading and writing, internal to the library | 1.5 | 4.8.19.1 | Done | Claude | [#2436](https://github.com/Baryon-Lang/Baryon/pull/2436) |
 | 4.8.19.6 | Radiance HDR reading and writing, and DDS with BC1 to BC7 reading, internal to the library | 2 | 4.8.19.1 | Planned | — | — |
 | 4.8.20 | OpenEXR read and written: half and float channels, scan lines and tiles, and its lossless compressions ([plan](docs/design/image-editing-roadmap.md)) | 5 | 4.8.2, 3.27 | Planned | — | — |
 | 4.8.21 | WebP, lossless and lossy (RFC 9649), and JPEG 2000 (ITU-T T.800), read and written ([plan](docs/design/image-editing-roadmap.md)) | 14 | 4.8.2 | Planned | — | — |

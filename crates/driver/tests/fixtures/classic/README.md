@@ -12,6 +12,8 @@ The files [`../../build/classic.rs`](../../build/classic.rs) reads (roadmap 4.8.
 | `tga.txt`, `tga_damaged.txt`, `tga.byn`, `record_tga.py` | The same for TGA, with 58 pictures |
 | `qoi.txt`, `qoi_damaged.txt`, `qoi.byn`, `record_qoi.py` | The same for QOI and farbfeld, with 76 pictures |
 | `raster.txt`, `raster_damaged.txt`, `raster.byn`, `record_raster.py` | The same for PCX, SGI and Sun raster, with 85 pictures |
+| `icons.txt`, `icons_damaged.txt`, `icons.byn`, `record_icons.py` | The same for ICO, CUR, XPM and XBM, with 35 pictures |
+| `bmp_printed.txt` and the other `_printed.txt` | What each program prints when all is well |
 | `checks.byn` | What the programs for each format share |
 
 ## Where the expected samples come from
@@ -40,6 +42,14 @@ Pillow reads the same layout, it sees the same picture, but for these:
 - **SGI, 16 bits a sample:** Pillow gives 8. Here 16 are kept.
 - Pillow does not read PCX without run lengths or with 3 or 4 bits in some layouts, a Sun raster of
   one bit with a palette, and SGI greys with alpha.
+- **XBM:** Pillow shows a bit of 1 white. X11 draws it in the foreground colour, which is black, and
+  so do web browsers and this reader.
+- **Icons of 32 bits whose alpha is 0 everywhere:** Pillow shows nothing. Windows, and this reader,
+  then use the rows of one bit.
+- **Icons of the same size, or cursors of several sizes:** Pillow may choose another one. Here the
+  largest counts, then the one with the most bits.
+- Pillow does not read XPM colours given by a name, by keys for several screens or by more than 6
+  digits, and XBM with numbers of 16 bits, in decimal or in capitals.
 
 The files whose names start with `write-` have the layout that the writer chooses, so what it writes
 is compared byte for byte.
@@ -54,4 +64,5 @@ python3 record_pnm.py
 python3 record_tga.py
 python3 record_qoi.py
 python3 record_raster.py
+python3 record_icons.py
 ```
