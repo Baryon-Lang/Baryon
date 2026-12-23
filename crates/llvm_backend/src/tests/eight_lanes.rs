@@ -223,6 +223,42 @@ fn a_loop_that_may_skip_its_exponential_shares_it_with_a_mask() {
     assert_eq!(older.lines().count(), text.lines().count());
 }
 
+/// A call behind a test whose argument no pass changes has no mark that would keep LLVM from
+/// making it once before the loop, and the loop asks for nothing; one that changes does not
+/// become such a call for being set in one place only.
+#[test]
+fn a_constant_exponential_behind_a_test_leaves_the_loop() {
+    let database = Database::default();
+    let constant = |set_before: bool| {
+        let mut body = sometimes(&database);
+        let ty = primitive(&database, Primitive::Float(Float::F64));
+        let angle = body.push_local(ty, LocalKind::Temporary, span());
+        let half = |value| Rvalue::Use(Operand::Constant(Constant::float(ty, value)));
+        if set_before {
+            body.blocks[0]
+                .statements
+                .push(super::assign(angle, half(0.25)));
+        }
+        body.blocks[2]
+            .statements
+            .push(super::assign(angle, half(0.5)));
+        let TerminatorKind::Call { arguments, .. } = &mut body.blocks[4].terminator.kind else {
+            unreachable!("the block calls the exponential");
+        };
+        *arguments = vec![Argument::Owned(Operand::Copy(angle.into()))];
+        body
+    };
+    let text = module(&database, &[("total", constant(false))]);
+    assert!(text.contains("call double @baryon_rt_exp_f64("), "{text}");
+    assert!(!text.contains("llvm.sideeffect"), "{text}");
+    assert!(!text.contains("!llvm.loop"), "{text}");
+    let text = module(&database, &[("total", constant(true))]);
+    assert!(
+        text.contains("call double @baryon_exp_f64_tested("),
+        "{text}"
+    );
+}
+
 /// The value the first call behind a test in `text` takes.
 fn argument(text: &str) -> String {
     let (_, rest) = text

@@ -20,11 +20,16 @@
 //! one at a time. So do they in a loop with both a sine and a cosine behind a test: one call gives
 //! both there, for less than two calls of eight when half the elements need them.
 //!
+//! A call behind a test whose argument the loop does not change, `cos(angle)`, is left to LLVM,
+//! which makes it once before the loop.
+//!
 //! LLVM still decides whether the loop may be vectorized, and leaves one that may not as it is.
 //! Asking for a width also tells LLVM that it may add floats in another order, so the driver
 //! passes the `-hints-allow-reordering=false` that takes that back: a sum adds in index order.
 
 use crate::function::Function;
+use crate::math::is_intrinsic;
+use crate::unchanging::Unchanging;
 use mir::{BlockId, Body, Builtin, Callee, MathFunction, TerminatorKind};
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
@@ -54,14 +59,17 @@ pub(crate) struct Loop {
     /// The blocks an iteration may pass by, when one of them calls a function with a form for
     /// eight numbers; empty when every iteration makes every such call.
     pub(crate) skipped: BTreeSet<usize>,
-    /// Whether a sine and a cosine are both among the calls an iteration may pass by.
-    both_tested: bool,
+    /// Whether the calls an iteration may pass by include one that stops eight iterations from
+    /// sharing the rest: a function with no form for eight numbers, or both a sine and a cosine.
+    mixed: bool,
+    /// The blocks that may be passed by and call a function of arguments no iteration changes.
+    unchanging: BTreeSet<usize>,
 }
 
 impl Loop {
     /// Whether eight iterations can share its calls of functions with a form for eight numbers.
     fn shares(&self) -> bool {
-        self.whole && (self.skipped.is_empty() || (self.vectorizable && !self.both_tested))
+        self.whole && (self.skipped.is_empty() || (self.vectorizable && !self.mixed))
     }
 
     /// Whether eight iterations can share calls some of them pass by.
@@ -79,6 +87,8 @@ pub(crate) enum Sharing {
     Always,
     /// Some iterations may pass it by.
     Tested,
+    /// It gives every iteration the same result, so LLVM makes it once, before the loop.
+    Once,
 }
 
 impl Lanes {
@@ -111,19 +121,26 @@ impl Lanes {
                         _ => true,
                     }
                 });
-                let skipped = skipped(body, &predecessors, &blocks, index, header.index());
-                let tested = |wanted: MathFunction| {
-                    skipped.iter().any(|&held| {
-                        mathematics(&body.blocks[held].terminator.kind) == Some(wanted)
-                    })
-                };
+                let (skipped, unchanging) =
+                    skipped(body, &predecessors, &blocks, index, header.index());
+                let tested: BTreeSet<&str> = skipped
+                    .difference(&unchanging)
+                    .filter_map(|&held| mathematics(&body.blocks[held].terminator.kind))
+                    .filter(|&function| !is_intrinsic(function))
+                    .map(MathFunction::name)
+                    .collect();
                 loops.push(Loop {
                     header,
                     last: index,
                     vectorizable,
                     whole: !leaves_early(body, &blocks, header.index()),
-                    both_tested: tested(MathFunction::Sin) && tested(MathFunction::Cos),
+                    mixed: tested.contains(MathFunction::Sin.name())
+                        && tested.contains(MathFunction::Cos.name())
+                        || !tested
+                            .iter()
+                            .all(|name| EIGHT.iter().any(|one| one.name() == *name)),
                     skipped,
+                    unchanging,
                     blocks,
                 });
             }
@@ -168,11 +185,24 @@ impl Lanes {
         header(first) == header(second)
     }
 
+    /// Whether the call in `block` is behind a test and gives every iteration of its loop the same
+    /// result.
+    pub(crate) fn once(&self, block: BlockId) -> bool {
+        self.innermost(block)
+            .is_some_and(|held| held.unchanging.contains(&block.index()))
+    }
+
     /// How eight iterations can share the call in `block`, and notes the loop when they can.
-    fn want(&mut self, block: BlockId) -> Sharing {
-        let Some(held) = self.innermost(block).filter(|held| held.shares()) else {
+    pub(crate) fn want(&mut self, block: BlockId) -> Sharing {
+        let Some(held) = self.innermost(block) else {
             return Sharing::No;
         };
+        if held.unchanging.contains(&block.index()) {
+            return Sharing::Once;
+        }
+        if !held.shares() {
+            return Sharing::No;
+        }
         let sharing = if held.skipped.contains(&block.index()) {
             Sharing::Tested
         } else {
@@ -297,12 +327,12 @@ fn mathematics(terminator: &TerminatorKind<'_>) -> Option<MathFunction> {
     }
 }
 
+/// The functions that have a form for eight numbers.
+const EIGHT: [MathFunction; 3] = [MathFunction::Exp, MathFunction::Sin, MathFunction::Cos];
+
 /// Whether `terminator` calls a function that has a form for eight numbers.
 fn has_eight(terminator: &TerminatorKind<'_>) -> bool {
-    matches!(
-        mathematics(terminator),
-        Some(MathFunction::Exp | MathFunction::Sin | MathFunction::Cos)
-    )
+    mathematics(terminator).is_some_and(|function| EIGHT.contains(&function))
 }
 
 /// Whether a block of the loop of `blocks` other than the one at `header` leaves the loop, other
@@ -319,17 +349,20 @@ fn leaves_early(body: &Body<'_>, blocks: &BTreeSet<usize>, header: usize) -> boo
 }
 
 /// The blocks of the loop of `blocks`, which the jump from block `last` back to `header` closes,
-/// that some way from `header` to `last` passes by; none when no call that [`has_eight`] is among
-/// them.
+/// that some way from `header` to `last` passes by, and those of them that call a mathematical
+/// function of arguments the loop does not change. The first set is empty when no other call that
+/// [`has_eight`] is in it.
 ///
-/// Cost: a walk over the loop's blocks for each such call, and for each block when one is.
+/// Cost: a walk over the loop's blocks for each mathematical call, and for each block when one of
+/// a function of eight is passed by.
 fn skipped(
     body: &Body<'_>,
     predecessors: &[Vec<usize>],
     blocks: &BTreeSet<usize>,
     last: usize,
     header: usize,
-) -> BTreeSet<usize> {
+) -> (BTreeSet<usize>, BTreeSet<usize>) {
+    let kind = |block: usize| &body.blocks[block].terminator.kind;
     let passed_by = |passed: usize| {
         let mut seen = BTreeSet::from([passed]);
         let mut waiting = vec![last];
@@ -343,16 +376,17 @@ fn skipped(
         }
         false
     };
-    let tested =
-        |&block: &usize| has_eight(&body.blocks[block].terminator.kind) && passed_by(block);
-    if !blocks.iter().any(tested) {
-        return BTreeSet::new();
-    }
-    blocks
+    let tested = blocks
         .iter()
         .copied()
-        .filter(|&block| passed_by(block))
-        .collect()
+        .filter(|&block| mathematics(kind(block)).is_some() && passed_by(block));
+    let (unchanging, changing): (BTreeSet<usize>, BTreeSet<usize>) =
+        tested.partition(|&block| Unchanging::new(body, blocks).terminator(kind(block)));
+    if !changing.iter().any(|&block| has_eight(kind(block))) {
+        return (BTreeSet::new(), unchanging);
+    }
+    let skipped = blocks.iter().copied().filter(|&block| passed_by(block));
+    (skipped.collect(), unchanging)
 }
 
 /// The blocks of the loop that the jump from block `from` back to block `header` closes: those
@@ -408,7 +442,7 @@ impl Function<'_, '_, '_> {
             return (None, String::new());
         }
         let sharing = self.lanes.want(self.block);
-        if sharing == Sharing::No {
+        if matches!(sharing, Sharing::No | Sharing::Once) {
             return (None, String::new());
         }
         let runtime = format!("baryon_rt_{name}_f64x8");

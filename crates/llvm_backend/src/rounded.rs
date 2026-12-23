@@ -65,7 +65,8 @@ impl<'db> Function<'_, '_, 'db> {
             (None, String::new())
         };
         // Costs nothing, and keeps a test before the call where it is (the module documentation).
-        if tested.is_none() {
+        // One call before the loop does for every iteration where its argument never changes.
+        if tested.is_none() && !self.lanes.once(self.block) {
             self.declare("llvm.sideeffect", "declare void @llvm.sideeffect()");
             self.line("call void @llvm.sideeffect()");
         }
