@@ -207,7 +207,7 @@ def main() -> Raises[None, OSError | ValueError]:
     double = Transform.resizing((160, 120), (320, 240))
     larger = resample(card, slant.then(double), (320, 240), Kernel.LANCZOS, Clamp.BOTH)
     larger.save("slanted.png")
-    print(larger.size, larger.mode, larger.to_array(u8)[120, 160, 0], larger.to_array(u8)[0, 0, 3])
+    print(larger.size, larger.mode, larger.to_array(u8)[120, 160, 0], larger.to_array(u8)[239, 0, 3])
 ```
 
 It prints:
