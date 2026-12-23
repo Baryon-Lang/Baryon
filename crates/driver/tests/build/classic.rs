@@ -235,3 +235,27 @@ fn icon_files_hold_what_they_were_made_from() -> io::Result<()> {
         include_str!("../fixtures/classic/icons_printed.txt"),
     )
 }
+
+/// The same for Radiance HDR files.
+///
+/// # Errors
+///
+/// Fails when the package cannot be written or the program cannot be run.
+#[test]
+fn hdr_files_hold_what_they_were_made_from() -> io::Result<()> {
+    check(
+        "classic-hdr",
+        &[
+            ("main.byn", include_str!("../fixtures/classic/hdr.byn")),
+            ("hdr_files.byn", include_str!("../../library/hdr_files.byn")),
+        ],
+        &[
+            ("hdr.txt", include_str!("../fixtures/classic/hdr.txt")),
+            (
+                "hdr_damaged.txt",
+                include_str!("../fixtures/classic/hdr_damaged.txt"),
+            ),
+        ],
+        include_str!("../fixtures/classic/hdr_printed.txt"),
+    )
+}

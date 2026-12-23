@@ -1,0 +1,82 @@
+"""Reads the files of `hdr.txt` and `hdr_damaged.txt`, Radiance HDR, which `record_hdr.py` writes,
+and writes some of the pictures again (roadmap 4.8.19.6).
+"""
+
+from checks import check_damaged, check_hurt, check_pictures, from_hex
+from hdr_files import read_hdr, write_hdr
+from math import inf, nan
+from zlib import crc32
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    check_pictures("hdr.txt", told)
+    check_damaged("hdr_damaged.txt", told)
+    check_hurt("hdr.txt", told)
+    written()
+    print(f"exposure {read_hdr(with_exposures()).exposure}")
+    numbers()
+    long_runs()
+    refused()
+
+
+def told(data: Array[u8, 1]) -> Raises[str, OSError]:
+    """The picture in `data`, in short, where it is not larger than a million pixels."""
+    held = read_hdr(data, 1000000)
+    rows, columns, channels = held.samples.shape
+    return f"{rows} {columns} {channels} 32 {crc32(held.samples.tobytes())}"
+
+
+def written() -> Raises[None, OSError | ValueError]:
+    """Writes the pictures of the files that have the layout the writer chooses, which must give the
+    same bytes."""
+    same = 0
+    with open("hdr.txt") as file:
+        for line in file:
+            words = line.split()
+            if words[0].startswith("write-"):
+                data = from_hex(words[1])
+                made = write_hdr(read_hdr(data).samples)
+                same += int(len(made) == len(data) and (made == data).all())
+    print(f"{same} files written the same")
+
+
+def with_exposures() -> Array[u8, 1]:
+    """A file whose light was made half as strong and then five times."""
+    lines = "#?RADIANCE\nEXPOSURE=0.5\n# a note\nEXPOSURE= 5\n\n-Y 1 +X 1\nabcd"
+    return lines.encode()
+
+
+def numbers() -> Raises[None, OSError | ValueError]:
+    """What becomes of single greys, and how far a wide range of numbers is off at the most."""
+    greys = Array([1.0, 0.0, -1.0, nan, inf, 1e-40, 0.18, 255.0, 256.0]).astype(f32)
+    line: Array[f32, 3] = Array.zeros((1, 9, 1), f32)
+    line[0, :, 0] = greys
+    print(read_hdr(write_hdr(line)).samples[0, :, 0])
+    wide: Array[f32, 3] = Array.zeros((1, 2000, 1), f32)
+    for i in range(2000):
+        wide[0, i, 0] = f32(1e-30 * 1.07**i)
+    back = read_hdr(write_hdr(wide)).samples
+    print(f"off by {(abs(back[:, :, 1:2] - wide) / wide).max():.4f} at the most")
+
+
+def long_runs() -> Raises[None, OSError | ValueError]:
+    """Pictures with runs around the longest."""
+    again = 0
+    for length in [1, 2, 3, 4, 5, 126, 127, 128, 129, 130, 255, 256, 600]:
+        long: Array[f32, 3] = Array.zeros((2, 700, 3), f32)
+        for column in range(700):
+            long[0, column, 0] = f32(1.0 if column // length % 2 == 0 else 1.5)
+            long[1, column, 2] = f32(1.0 if column < length else float(column))
+        once = read_hdr(write_hdr(long)).samples
+        again += int((read_hdr(write_hdr(once)).samples == once).all())
+        again += int((abs(once - long) <= long * f32(0.004)).all())
+    print(f"{again} checks of long runs hold")
+
+
+def refused() -> None:
+    """Pictures that the format has no room for."""
+    for channels in [3, 4]:
+        try:
+            write_hdr(Array.zeros((0, 3, channels), f32))
+        except ValueError as error:
+            print(error.message)

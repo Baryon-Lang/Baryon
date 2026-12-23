@@ -222,6 +222,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "h5by_writing",
     "hashlib",
     "hashlib_rounds",
+    "hdr_files",
     "icon_files",
     "image",
     "images",

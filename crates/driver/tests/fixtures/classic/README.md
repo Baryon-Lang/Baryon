@@ -13,6 +13,7 @@ The files [`../../build/classic.rs`](../../build/classic.rs) reads (roadmap 4.8.
 | `qoi.txt`, `qoi_damaged.txt`, `qoi.byn`, `record_qoi.py` | The same for QOI and farbfeld, with 76 pictures |
 | `raster.txt`, `raster_damaged.txt`, `raster.byn`, `record_raster.py` | The same for PCX, SGI and Sun raster, with 85 pictures |
 | `icons.txt`, `icons_damaged.txt`, `icons.byn`, `record_icons.py` | The same for ICO, CUR, XPM and XBM, with 35 pictures |
+| `hdr.txt`, `hdr_damaged.txt`, `hdr.byn`, `record_hdr.py` | The same for Radiance HDR, with 27 pictures |
 | `bmp_printed.txt` and the other `_printed.txt` | What each program prints when all is well |
 | `checks.byn` | What the programs for each format share |
 
@@ -50,6 +51,7 @@ Pillow reads the same layout, it sees the same picture, but for these:
   largest counts, then the one with the most bits.
 - Pillow does not read XPM colours given by a name, by keys for several screens or by more than 6
   digits, and XBM with numbers of 16 bits, in decimal or in capitals.
+- Pillow does not read Radiance HDR.
 
 The files whose names start with `write-` have the layout that the writer chooses, so what it writes
 is compared byte for byte.
@@ -65,4 +67,5 @@ python3 record_tga.py
 python3 record_qoi.py
 python3 record_raster.py
 python3 record_icons.py
+python3 record_hdr.py
 ```
