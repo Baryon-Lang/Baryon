@@ -1107,6 +1107,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Changed
 
+- **Faster grey, resizing and wide brushes.** On a photo of 24 megapixels, `convert("L")` takes a
+  sixth of the time, `resize` and `thumbnail` of an 8-bit picture between half and three quarters,
+  and a stroke of a round brush 600 pixels wide about half on one core. `paste` through a mask uses
+  all the cores. The pixels are the same.
 - **Faster image tools.** On a photo of 24 megapixels, text and `equalize` take an eighth of the
   time, a brush stroke, `dilate` and `erode` a fifth, `sobel` less than half, and a layer half on
   one core. `sobel` can differ by one level where a result lay in the middle between two, and
