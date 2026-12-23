@@ -65,7 +65,7 @@ cannot be read from the output, and **Red Eye Removal**. Each waits for a publis
 | `gaussian_blurred` | Published: the Gaussian, and Young and van Vliet (1995). Read off: how far the exact one reaches, from a single bright pixel at 28 deviations |
 | `box_blurred`, `motion_blurred` | Published: a mean. Read off: its reach, from a single bright pixel |
 | `convolved` | Published: the definition. Tried: how alpha counts |
-| `balance` | Guessed, then read off: a matrix with a positive, a negative and a zero sum, one case each |
+| `balance` | Published: GIMP's manual on Convolution Matrix gives the divisor and the offsets of 128 and 255 |
 | `pixelized` | Published: the manual. Read off: where the blocks lie |
 | `median_blurred` | Published: the median. Read off: the shape of the area. Tried: 18 numbers of steps for the alpha |
 | `selectively_blurred` | Published: the manual. Read off: the deviation, from a single bright pixel. Tried: which pixels are compared |
