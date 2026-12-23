@@ -5,6 +5,13 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+- [Baryon Basics](docs/guide/basics/README.md), a book for people who have never programmed: 21
+  chapters from the first program to a simulation of the planets, each with recipes, exercises and
+  answers, and with boxes that compare Baryon with Python, and with Rust where a program's memory is
+  the subject. Every program in it is run in CI.
+
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
 Everything merged since 0.4.2. AstroBaryon and Photutils-Baryon, previews until now, become

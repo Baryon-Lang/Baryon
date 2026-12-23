@@ -13,7 +13,12 @@ says where a newcomer, a Python programmer, and a NumPy, pandas or SciPy user sh
 [Install Baryon](guide/install.md) comes first: numbered steps for macOS and Linux, from a
 download or from source, a first program to prove the install, and troubleshooting.
 
-How to code in Baryon is taught by thirteen guide pages, read in order. CI runs every step of
+[Baryon Basics](guide/basics/README.md) is a book for people who have never programmed: 21 chapters
+from the first program to a simulation of the planets, each with recipes, exercises and answers.
+Boxes compare every chapter with Python, and with Rust where a program's memory is the subject. CI
+runs its programs as it runs the guide's.
+
+For readers who already program, how to code in Baryon is taught by thirteen guide pages, read in order. CI runs every step of
 each as written, so every program in them builds and prints what the page shows.
 
 1. The [beginner's guide](guide/README.md) runs a first program, lets the compiler catch a

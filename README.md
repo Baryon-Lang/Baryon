@@ -91,6 +91,7 @@ of reader should start.
 | To | Read |
 | --- | --- |
 | Install `baryon` | [Install Baryon](docs/guide/install.md) |
+| Learn to program from the beginning | [Baryon Basics](docs/guide/basics/README.md), a book of 21 chapters with exercises, compared with Python all the way through |
 | Write a first program | The [beginner's guide](docs/guide/README.md), the first of eleven pages on how to code in Baryon |
 | Set up an editor | [Coding Baryon in VS Code](docs/guide/vscode.md) |
 | Move from NumPy, pandas or SciPy | [Coming from NumPy](docs/guide/numpy.md), [a worked analysis with DataFrame](docs/guide/dataframes.md), [special functions](docs/guide/special-functions.md) and [integration](docs/guide/integration.md) |
@@ -118,7 +119,7 @@ contributing to the compiler, or integrating one of its crates.
 | `docs/brand/` | Baryon's logo |
 | `docs/decisions/` | Decision records |
 | `docs/design/` | The language design plan and the AstroBaryon roadmap |
-| `docs/guide/` | How to code in Baryon, from installing it to data and plots, and the VS Code setup guide, all run in CI as written |
+| `docs/guide/` | How to code in Baryon, from installing it to data and plots, the book Baryon Basics, and the VS Code setup guide, all run in CI as written |
 | `docs/examples/` | Example programs written in the language |
 | `docs/reference/` | The language reference: what a program may say and what it means |
 | `.github/` | CI workflow and pull request template |

@@ -1,9 +1,10 @@
-//! The beginner's guide in `docs/guide/` run as written (roadmap 0.8.3): every program it shows is
-//! written to disk, every `baryon` command it shows is run, and what the command prints must be
-//! what the guide says it prints. A guide whose examples stop working fails CI instead of
-//! misleading a newcomer.
+//! The beginner's guide in `docs/guide/` (roadmap 0.8.3) and the book Baryon Basics in
+//! `docs/guide/basics/` (roadmap 0.8.24) run as written: every program they show is written to
+//! disk, every `baryon` command they show is run, and what the command prints must be what the
+//! page says it prints. A guide whose examples stop working fails CI instead of misleading a
+//! newcomer.
 //!
-//! A guide page marks its examples in two ways, both visible to the reader:
+//! A page marks its examples in three ways, all visible to the reader:
 //!
 //! - A line ``File `ball/main.byn`:`` followed by a ```` ```python ```` block writes the block to
 //!   that path, relative to one scratch directory per page. A later block for the same path
@@ -13,11 +14,21 @@
 //!   command in the scratch directory. The rest of the block is what it prints, standard output
 //!   then standard error. The frames of a backtrace name the reader's own directory, so the guide
 //!   writes them as one line `  ...`, and the run's frames are cut to that line before comparing.
+//!   A block that starts `$ ./<program> <arguments>` runs a program an earlier `baryon build` of
+//!   the page made.
+//! - A line that starts ``Type ` `` and ends in a colon, such as ``Type `4`, then `2`:``, names what
+//!   the reader types while the next command runs. The page shows each reply as a terminal does,
+//!   after the program's question; the program itself never prints it, so it is taken out of the
+//!   page's text before comparing.
+//!
+//! The book's comparisons with Python and Rust stand in quoted boxes, which this test leaves
+//! alone; `crates/driver/tests/basics/check.py` runs them.
 
 use super::{BACKTRACE, BARYON, build_runtime};
 use std::fs;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 /// One example a guide page shows, in page order.
 #[derive(Debug)]
@@ -31,8 +42,12 @@ enum Step {
     },
     /// A command to run and what it must print.
     Command {
-        /// The arguments after `baryon`, such as `["run", "ball"]`.
+        /// `baryon`, or the path of a program the page built, such as `./celsius`.
+        program: String,
+        /// The arguments after the program, such as `["run", "ball"]`.
         arguments: Vec<String>,
+        /// What the reader types while it runs, one line for each reply.
+        typed: String,
         /// What the command prints, with backtrace frames written as `  ...`.
         expected: String,
         /// The line of the page the block starts on, to name it in a failure.
@@ -49,10 +64,13 @@ enum Step {
 fn steps(text: &str) -> Result<Vec<Step>, String> {
     let lines: Vec<&str> = text.lines().collect();
     let mut steps = Vec::new();
+    let mut replies: Vec<&str> = Vec::new();
     let mut index = 0;
     while index < lines.len() {
         let line = lines[index];
-        let is_command = |next: Option<&&str>| next.is_some_and(|l| l.starts_with("$ baryon "));
+        let is_command = |next: Option<&&str>| {
+            next.is_some_and(|l| l.starts_with("$ baryon ") || l.starts_with("$ ./"))
+        };
         if let Some(path) = line
             .strip_prefix("File `")
             .and_then(|rest| rest.strip_suffix("`:"))
@@ -72,22 +90,43 @@ fn steps(text: &str) -> Result<Vec<Step>, String> {
         } else if line == "```text" && is_command(lines.get(index + 1)) {
             let (body, end) = block(&lines, index)?;
             let (command, expected) = body.split_once('\n').unwrap_or((&body, ""));
-            let arguments = command
-                .trim_start_matches("$ baryon ")
-                .split_whitespace()
-                .map(str::to_owned)
-                .collect();
+            let mut words = command.split_whitespace().skip(1).map(str::to_owned);
             steps.push(Step::Command {
-                arguments,
-                expected: expected.to_owned(),
+                program: words.next().unwrap_or_default(),
+                arguments: words.collect(),
+                typed: replies.iter().flat_map(|reply| [reply, "\n"]).collect(),
+                expected: without_replies(expected, &replies)
+                    .ok_or_else(|| format!("line {}: a reply is not shown", index + 1))?,
                 line: index + 1,
             });
+            replies.clear();
             index = end + 1;
+        } else if line.starts_with("Type `") && line.ends_with(':') {
+            // Splitting on backticks puts the replies at odd positions.
+            replies = line.split('`').skip(1).step_by(2).collect();
+            index += 1;
         } else {
             index += 1;
         }
     }
     Ok(steps)
+}
+
+/// The page's output `text` without the `replies` the reader types, each of which the page shows
+/// at the end of the line of its question; `None` when one is not there.
+fn without_replies(text: &str, replies: &[&str]) -> Option<String> {
+    let mut printed = String::new();
+    let mut rest = text;
+    for reply in replies {
+        let shown = format!("{reply}\n");
+        let (before, after) = ["? ", ": "].iter().find_map(|end| {
+            let at = rest.find(&format!("{end}{shown}"))? + end.len();
+            Some((&rest[..at], &rest[at + shown.len()..]))
+        })?;
+        printed.push_str(before);
+        rest = after;
+    }
+    Some(printed + rest)
 }
 
 /// The text of the fenced block opening at `lines[fence]`, each line ending in `\n`, and the
@@ -144,7 +183,8 @@ fn run_page(page: &Path) -> Result<Vec<String>, String> {
     let name = page.file_stem().unwrap_or_default().to_string_lossy();
     let scratch = std::env::temp_dir().join(format!("baryon-guide-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&scratch);
-    let steps = steps(&fs::read_to_string(page).map_err(fail)?)?;
+    let steps = steps(&fs::read_to_string(page).map_err(fail)?)
+        .map_err(|error| format!("{}: {error}", page.display()))?;
     if !steps
         .iter()
         .any(|step| matches!(step, Step::Command { .. }))
@@ -162,15 +202,31 @@ fn run_page(page: &Path) -> Result<Vec<String>, String> {
                 fs::write(path, text).map_err(fail)?;
             }
             Step::Command {
+                program,
                 arguments,
+                typed,
                 expected,
                 line,
             } => {
-                let output = Command::new(BARYON)
+                let executable = if program == "baryon" {
+                    PathBuf::from(BARYON)
+                } else {
+                    scratch.join(&program)
+                };
+                let mut child = Command::new(executable)
                     .args(&arguments)
                     .current_dir(&scratch)
-                    .output()
+                    .stdin(Stdio::piped())
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::piped())
+                    .spawn()
                     .map_err(fail)?;
+                // Dropping the handle ends the program's input. A program that reads none may be
+                // gone before the write, which is no failure of the page.
+                if let Some(mut input) = child.stdin.take() {
+                    let _ = input.write_all(typed.as_bytes());
+                }
+                let output = child.wait_with_output().map_err(fail)?;
                 let printed = without_frames(&format!(
                     "{}{}",
                     String::from_utf8_lossy(&output.stdout),
@@ -178,7 +234,7 @@ fn run_page(page: &Path) -> Result<Vec<String>, String> {
                 ));
                 if printed != expected {
                     mismatches.push(format!(
-                        "{}:{line}: `baryon {}` printed\n{printed}\nbut the guide says\n{expected}",
+                        "{}:{line}: `{program} {}` printed\n{printed}\nbut the page says\n{expected}",
                         page.display(),
                         arguments.join(" ")
                     ));
@@ -190,23 +246,60 @@ fn run_page(page: &Path) -> Result<Vec<String>, String> {
     Ok(mismatches)
 }
 
+/// The Markdown pages directly in `folder` of `docs/`, by name.
+///
+/// # Errors
+///
+/// Fails when the folder cannot be read or holds no page.
+fn pages(folder: &str) -> Result<Vec<PathBuf>, String> {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../docs")
+        .join(folder);
+    let mut pages: Vec<PathBuf> = fs::read_dir(&folder)
+        .map_err(|error| format!("{}: {error}", folder.display()))?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|extension| extension == "md"))
+        .collect();
+    pages.sort();
+    if pages.is_empty() {
+        return Err(format!("no pages in {}", folder.display()));
+    }
+    Ok(pages)
+}
+
+/// Runs each of `pages`, and returns every command that prints something else than its page says.
+///
+/// # Errors
+///
+/// Fails when a page cannot be run, as [`run_page`] does.
+fn mismatches(pages: &[PathBuf]) -> Result<String, String> {
+    let mut mismatches = Vec::new();
+    for page in pages {
+        mismatches.extend(run_page(page)?);
+    }
+    Ok(mismatches.join("\n\n"))
+}
+
 /// Every page of the guide runs as written.
 #[test]
 fn the_guide_runs_as_written() {
     build_runtime();
-    let guide = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/guide");
-    let mut pages: Vec<PathBuf> = fs::read_dir(&guide)
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .filter(|path| path.extension().is_some_and(|extension| extension == "md"))
-        .collect();
-    pages.sort();
-    assert!(!pages.is_empty(), "no guide pages in {}", guide.display());
-    let mismatches: Vec<String> = pages
-        .iter()
-        .flat_map(|page| run_page(page).unwrap())
-        .collect();
-    assert!(mismatches.is_empty(), "{}", mismatches.join("\n\n"));
+    let mismatches = mismatches(&pages("guide").unwrap()).unwrap();
+    assert!(mismatches.is_empty(), "{mismatches}");
+}
+
+/// The pages of Baryon Basics that show no program: the contents and the lists at the back.
+const LISTS: [&str; 3] = ["README.md", "error-messages.md", "glossary.md"];
+
+/// Every chapter of Baryon Basics, and every answer to its exercises, runs as written.
+#[test]
+fn baryon_basics_runs_as_written() {
+    build_runtime();
+    let mut chapters = pages("guide/basics").unwrap();
+    chapters.retain(|page| !LISTS.iter().any(|list| page.ends_with(list)));
+    let mismatches = mismatches(&chapters).unwrap();
+    assert!(mismatches.is_empty(), "{mismatches}");
 }
 
 /// The page format is read as documented: program files, data files, commands with their
@@ -251,7 +344,7 @@ hi
     ));
     assert!(matches!(
         &steps[2],
-        Step::Command { arguments, expected, line: 21 } if arguments == &["run", "hello"] && expected == "hi\n"
+        Step::Command { arguments, expected, line: 21, .. } if arguments == &["run", "hello"] && expected == "hi\n"
     ));
 }
 
@@ -265,4 +358,34 @@ fn backtrace_frames_are_cut() {
         without_frames(&printed),
         format!("panic: oops\n{BACKTRACE}  ...\n\nafter\n")
     );
+}
+
+/// What a page says the reader types is sent to the program and taken out of its output, and a
+/// program the page built is run by its path.
+#[test]
+fn typed_replies_are_read_from_the_page() {
+    let page = "\
+Type `4,5`, then `2`:
+
+```text
+$ ./area wide
+Width: 4,5
+Not a number
+Width: 2
+4.0
+```
+";
+    let steps = steps(page).unwrap();
+    assert!(
+        matches!(
+            &steps[0],
+            Step::Command { program, arguments, typed, expected, .. }
+                if program == "./area"
+                    && arguments == &["wide"]
+                    && typed == "4,5\n2\n"
+                    && expected == "Width: Not a number\nWidth: 4.0\n"
+        ),
+        "{steps:?}"
+    );
+    assert_eq!(without_replies("Width: 3\n", &["2"]), None);
 }

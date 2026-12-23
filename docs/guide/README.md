@@ -2,7 +2,8 @@
 
 This guide takes you from nothing to a tested physics program in Baryon: install the tool, run a
 first program, let the compiler catch a mistake, write tests, and simulate a mass on a spring. It
-assumes you can read Python; it does not assume you know Rust, C or Fortran.
+assumes you can read Python; it does not assume you know Rust, C or Fortran. If you have never
+programmed, start with the book [Baryon Basics](basics/README.md) instead.
 
 Everything here runs today. Every program in this guide is built and run in CI exactly as written,
 and every output shown is what the command printed, so if a step does not work for you, that is a
