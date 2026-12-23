@@ -382,6 +382,12 @@ enum Routine {
     LogGamma,
 }
 
+/// Whether LLVM computes `function` itself, eight at a time in a loop it vectorizes, with or
+/// without a test before it.
+pub(crate) fn is_intrinsic(function: MathFunction) -> bool {
+    matches!(routine(function), Routine::Intrinsic(_))
+}
+
 /// How `function` is computed. Intrinsics cover the functions LLVM 18, the oldest the driver
 /// supports, has one for; the C library covers the rest.
 fn routine(function: MathFunction) -> Routine {

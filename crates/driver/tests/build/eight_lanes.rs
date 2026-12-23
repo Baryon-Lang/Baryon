@@ -121,6 +121,17 @@ def show(x: Array[f64, 1], cutoff: f64) -> None:
     except ValueError as error:
         print(error)
     print(total)
+    total = -0.0
+    twice = 0.0
+    left = 10.0
+    for i in range(len(x)):
+        if x[i] < cutoff:
+            total += math.exp(-x[i])
+            twice += x[i]
+            if x[i] > 0.25:
+                twice += math.exp(x[i])
+                left -= 0.5
+    print(total, twice, left)
 
 
 def main() -> None:
@@ -130,6 +141,55 @@ def main() -> None:
     for cutoff in [0.0, 0.02, 0.5, 1.0]:
         show(x, cutoff)
 ";
+
+/// Functions in a loop that a test of the loop around it guards: each is called, and what it gives
+/// added, many times in one pass of the outer loop. The numbers printed are `CPython`'s.
+const LOOP_BEHIND_A_TEST: &str = "\
+import math
+
+
+def main() -> None:
+    x = Array([1.0, -1.0, 0.05])
+    total = 0.0
+    for v in x:
+        if v > 0.0:
+            t = v
+            while t > 0.01:
+                total += math.exp(-t)
+                t *= 0.5
+    print(total)
+    total = 0.0
+    other = 0.0
+    for i in range(len(x)):
+        if x[i] > 0.0:
+            for j in range(5):
+                if j == 3:
+                    continue
+                total += math.exp(-x[i] * f64(j))
+                other += math.cos(x[i])
+            other += total
+    print(total, other)
+    total = 0.0
+    for i in range(len(x)):
+        if x[i] > 0.0:
+            while True:
+                total += math.sin(x[i])
+                if total > 2.0 * f64(i + 1):
+                    break
+            total += math.exp(-x[i])
+    print(total)
+";
+
+/// A sum in a loop behind a test adds every term, not the last of each pass of the outer loop.
+#[test]
+fn a_loop_behind_a_test_adds_every_term() -> io::Result<()> {
+    let printed = printed("eight-lanes-inner", LOOP_BEHIND_A_TEST)?;
+    assert_eq!(
+        printed,
+        "8.442967657858233\n5.196327958911445 12.874068587260659\n6.992209484148565\n"
+    );
+    Ok(())
+}
 
 /// The debug build, which vectorizes nothing, and the release build print the same digits.
 #[test]
@@ -144,6 +204,7 @@ fn loops_of_eight_give_the_bits_of_one_at_a_time() -> io::Result<()> {
 fn calls_behind_a_test_give_the_same_results_in_both_builds() -> io::Result<()> {
     let printed = printed("eight-lanes-tests", BEHIND_A_TEST)?;
     assert!(printed.starts_with("0.0 0.0 0.0\n"), "{printed}");
+    assert!(printed.contains("\n-0.0 0.0 10.0\n"), "{printed}");
     assert!(printed.contains("'too far'"), "{printed}");
     Ok(())
 }
