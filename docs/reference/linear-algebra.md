@@ -474,26 +474,27 @@ prints
 
 Any length works. A power of two uses the radix-2 algorithm. A length whose prime factors are all 23
 or less, such as 1000, 3072 or 10⁶, uses a mixed-radix algorithm, one pass for each factor, at most
-about twice the time of a power of two near it. Any other length uses Bluestein's algorithm, three
-power-of-two transforms of at least twice the length, so it costs about six times as much.
+about three times the time of a power of two near it. Any other length uses Bluestein's algorithm,
+three power-of-two transforms of at least twice the length, so it costs about eight times as much.
 
-From 65 536 points on (32 769 for Bluestein's algorithm) a transform runs on every core, with the
-same bits on any number of them, and holds two to three arrays the size of its result while it
-works. These are times in milliseconds of `fft`, beside NumPy's, which uses one core, on a 2.3 GHz
-Xeon:
+From 65 536 points on a transform runs on every core, with the same bits on any number of them, and
+holds two to three arrays the size of its result while it works. A power of two does so from 2¹⁸
+points on, since up to there one core is as fast, and Bluestein's algorithm from 65 537. These are
+times in milliseconds of `fft`, beside NumPy's, which uses one core, on a 2.3 GHz Xeon:
 
 | Points | One core | Four cores | NumPy |
 | ---: | ---: | ---: | ---: |
-| 1024 | 0.014 | 0.014 | 0.009 |
-| 65 536 | 1.9 | 1.3 | 1.4 |
-| 2²⁰ | 47 | 20 | 36 |
-| 10⁶ | 74 | 24 | 35 |
-| 1 000 003, a prime | 430 | 230 | 260 |
-| 2²² | 275 | 139 | 199 |
+| 1024 | 0.008 | 0.008 | 0.009 |
+| 65 536 | 1.1 | 1.1 | 1.1 |
+| 2²⁰ | 35 to 42 | 20 | 22 |
+| 10⁶ | 51 | 21 | 15 |
+| 1 000 003, a prime | 310 | 170 | 140 |
+| 2²² | 200 | 100 | 130 |
 
 `rfft` and `irfft` cost what `fft` costs, where NumPy's cost about half of its `fft`. The twiddle
-factors come from `cos` and `sin` for each angle, never from repeated multiplication, so the error
-stays within a few units in the last place of the largest entry, as NumPy's does. Bluestein's
+factors come from `cos` and `sin` for each angle in one eighth of the circle, never from repeated
+multiplication, and the rest are those mirrored, so the error stays within a few units in the last
+place of the largest entry, as NumPy's does. Bluestein's
 algorithm scales an input above 2⁵⁰⁰ by a power of two, so values up to the largest `f64` work.
 
 Differences from NumPy: `fft` and `ifft` take a `complex128` array, so real samples go through
@@ -595,5 +596,6 @@ internal files. A panic inside a transform names the file it is in.
 | `fft_lines` | The transforms of a matrix's rows and columns, 32 lines at a time on every core, with the bits `fft_engine` gives each line; a line alone goes to `fft_long` |
 | `fft_passes` | The passes that transform many lines at once, which `fft_lines` and `fft_long` share |
 | `fft_long` | The transform of one long vector in two steps on every core, with the bits of `fft_engine`, which it calls for a short one |
+| `fft_powers` | The transform of a power of two, in blocks that fit the processor's cache, and the twiddle factors |
 | `fft_real` | What `rfft` and `irfft` do around the complex transform |
 
