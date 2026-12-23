@@ -324,7 +324,7 @@ def _on_segment(ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64) -> bool:
     return min(ax, bx) <= cx and cx <= max(ax, bx) and min(ay, by) <= cy and cy <= max(ay, by)
 
 
-def _segments_intersect(
+def segments_intersect(
     xs: list[f64], ys: list[f64], p1: int, p2: int, p3: int, p4: int,
 ) -> bool:
     """Whether the side from corner `p1` to `p2` meets the side from `p3` to `p4`, touching
@@ -352,7 +352,7 @@ def _is_simple(xs: list[f64], ys: list[f64]) -> bool:
     for i in range(count):
         for j in range(i + 2, count):
             if not (i == 0 and j == count - 1):
-                if _segments_intersect(xs, ys, i, (i + 1) % count, j, (j + 1) % count):
+                if segments_intersect(xs, ys, i, (i + 1) % count, j, (j + 1) % count):
                     return False
     return True
 

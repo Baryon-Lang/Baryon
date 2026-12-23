@@ -161,6 +161,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   Photutils' do: `catalog[catalog.kron_flux > 100.0]`, `stats[0]`, `isolist[2:5]`, and
   `apertures[flux > 100.0]` for every aperture shape; `segm[10:50, 20:80]` cuts a segmentation image
   ([reference](docs/reference/photutils-catalog.md#choosing-sources), roadmap 4.7.20).
+- **DS9 region files.** `regions` reads the region files of SAOImage DS9 into Photutils-Baryon's
+  apertures and writes them, as AstroPy's `regions` package does: `Regions.read("stars.reg")`. A
+  shape that no aperture can hold gives a warning and is listed in `regions.skipped`
+  ([reference](docs/reference/regions.md), roadmap 4.7.35). `SegmentationImage.to_regions` gives the
+  outlines of the detected sources, to look at in DS9.
 
 ### Changed
 
