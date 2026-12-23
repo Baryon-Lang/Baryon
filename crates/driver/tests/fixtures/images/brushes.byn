@@ -65,6 +65,15 @@ def main() -> Raises[None, ValueError]:
     tell("jitter by fade", scattered)
     tell("another seed", dabs_along(brush, pen, 2))
 
+    spray = plain(10.0)
+    spray.spacing, spray.rate = 1.0, 20.0
+    # At rest for a fifth of a second, 15 pixels to the right in another, and at rest again.
+    still = [Touch(5.0, 5.0), Touch(5.0, 5.0, time=0.2), Touch(20.0, 5.0, time=0.4),
+        Touch(20.0, 5.0, time=0.5)]
+    print("airbrush", [round(10.0 * dab.x) for dab in dabs_along(spray, still, 1)])
+    spray.rate = 0.0
+    print("without", [round(10.0 * dab.x) for dab in dabs_along(spray, still, 1)])
+
     print("a dot", len(dabs_along(plain(10.0), [Touch(1.0, 1.0)], 1)), "nothing",
         len(dabs_along(plain(10.0), [], 1)))
     curve = [(0.2, 0.0), (0.5, 1.0), (1.0, 0.5)]

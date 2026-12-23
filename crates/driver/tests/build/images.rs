@@ -353,7 +353,7 @@ fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
     page_holds(
         "image-brushes",
         include_str!("../../../../docs/reference/image-brushes.md"),
-        5,
+        6,
     )?;
     page_holds(
         "image-fills",

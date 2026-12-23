@@ -136,10 +136,10 @@ size by pressure
   (16.90, 0.00) radius 4.30, aspect 1.00, angle 0.00, hard 1.00, 1.00 by 1.00
   (20.00, 3.79) radius 4.05, aspect 1.00, angle 0.00, hard 1.00, 1.00 by 1.00
 opacity by speed
-  (0.00, 0.00) radius 5.00, aspect 1.00, angle 0.00, hard 1.00, 1.00 by 1.00
-  (8.00, 0.00) radius 5.00, aspect 1.00, angle 0.00, hard 1.00, 0.50 by 1.00
-  (16.00, 0.00) radius 5.00, aspect 1.00, angle 0.00, hard 1.00, 0.50 by 1.00
-  (20.00, 4.00) radius 5.00, aspect 1.00, angle 0.00, hard 1.00, 0.75 by 1.00
+  (0.00, 0.00) radius 5.00, aspect 1.00, angle 0.00, hard 1.00, 0.50 by 1.00
+  (8.00, 0.00) radius 5.00, aspect 1.00, angle 0.00, hard 1.00, 0.60 by 1.00
+  (16.00, 0.00) radius 5.00, aspect 1.00, angle 0.00, hard 1.00, 0.70 by 1.00
+  (20.00, 4.00) radius 5.00, aspect 1.00, angle 0.00, hard 1.00, 0.82 by 1.00
 angle by direction
   (0.00, 0.00) radius 5.00, aspect 1.00, angle 0.00, hard 1.00, 1.00 by 1.00
   (8.00, 0.00) radius 5.00, aspect 1.00, angle 0.00, hard 1.00, 1.00 by 1.00
@@ -181,6 +181,8 @@ another seed
   (6.98, -0.45) radius 5.00, aspect 1.00, angle 0.00, hard 1.00, 1.00 by 1.00
   (16.19, -1.42) radius 5.00, aspect 1.00, angle 0.00, hard 1.00, 1.00 by 1.00
   (21.37, 2.40) radius 5.00, aspect 1.00, angle 0.00, hard 1.00, 1.00 by 1.00
+airbrush [50, 50, 50, 50, 50, 88, 125, 150, 162, 200, 200]
+without [50, 150]
 a dot 1 nothing 0
 [0, 0, 50, 100, 75, 50]
 the stroke has more than a million marks

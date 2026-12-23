@@ -6,7 +6,7 @@ formulas are our own: a mark each share of the size, scatter that is even over a
 multiplied by what the hand does.
 """
 
-from math import atan2, cos, hypot, pi, sin, sqrt
+from math import atan2, cos, hypot, inf, pi, sin, sqrt
 from random import Philox
 
 from images_brushes_dabs import Dab, Tip
@@ -81,6 +81,7 @@ class Bristles(Struct):
     opacity: f64
     flow: f64
     dynamics: list[Dynamic]
+    rate: f64 = 0.0  # marks a second while the pen is down, on top of those by distance
 
 
 def dabs_along(
@@ -92,25 +93,52 @@ def dabs_along(
     if len(touches) == 0:
         return dabs
     draws = Philox(seed)
-    dab, step = _mark(brush, touches[0], _way(touches, 0), 0.0, 0.0, draws)
+    speeds = _speeds(touches)
+    dab, step = _mark(brush, touches[0], _way(touches, 0), speeds[0], 0.0, draws)
     dabs.append(dab)
     gone = 0.0  # how long the lines before the current one are
-    due = step  # where the next mark is, along all lines
+    due = step  # where the next mark by distance is, along all lines
+    pause = 1.0 / brush.rate if brush.rate > 0.0 else inf  # between the marks by time
+    waited = pause  # how long the next mark by time is off, from the start of the current line
     for k in range(1, len(touches)):
         a, b = touches[k - 1], touches[k]
         length = hypot(b.x - a.x, b.y - a.y)
-        if length == 0.0:
-            continue
-        way = atan2(b.y - a.y, b.x - a.x)
-        speed = length / (b.time - a.time) if b.time > a.time else 0.0
-        while due <= gone + length:
+        lasted = max(b.time - a.time, 0.0)
+        way = _way(touches, k - 1)
+        while True:
+            # The next mark of each kind, as a share of this line.
+            by_way = (due - gone) / length if length > 0.0 else inf
+            by_time = waited / lasted if lasted > 0.0 else inf
+            share = min(by_way, by_time)
+            if share > 1.0:
+                break
             if len(dabs) == _MOST_DABS:
                 raise ValueError("the stroke has more than a million marks")
-            dab, step = _mark(brush, _between(a, b, (due - gone) / length), way, speed, due, draws)
+            speed = speeds[k - 1] + share * (speeds[k] - speeds[k - 1])
+            touch, far = _between(a, b, share), gone + share * length
+            dab, step = _mark(brush, touch, way, speed, far, draws)
             dabs.append(dab)
-            due += step
+            if by_time < by_way:
+                waited += pause
+            else:
+                due = far + step
         gone += length
+        waited -= lasted
     return dabs
+
+
+def _speeds(touches: list[Touch]) -> list[f64]:
+    """How fast the pen is at each touch, in pixels a second: the way from the touch before to the
+    one after, over the time between them. Marks between two touches lie between their speeds."""
+    speeds: list[f64] = []
+    last = len(touches) - 1
+    for k in range(len(touches)):
+        way = 0.0
+        for j in range(max(k - 1, 0), min(k + 1, last)):
+            way += hypot(touches[j + 1].x - touches[j].x, touches[j + 1].y - touches[j].y)
+        time = touches[min(k + 1, last)].time - touches[max(k - 1, 0)].time
+        speeds.append(way / time if time > 0.0 else 0.0)
+    return speeds
 
 
 def _mark(

@@ -47,6 +47,7 @@ class Stamp(Struct):
     opacity: f64 = 1.0  # what a stroke comes to at most, 0 to 1
     flow: f64 = 1.0  # how much of the way there one mark goes, 0 to 1
     dynamics: list[Dynamic] = []  # how the hand changes the brush during a stroke
+    rate: f64 = 0.0  # as an airbrush: marks a second by the times of the touches, also at rest
 
     def stroke(
         self, size: tuple[int, int], path: Path, seed: int = 0
@@ -191,10 +192,11 @@ class Stamp(Struct):
         check("jitter", self.jitter, 0.0, inf)
         check("opacity", self.opacity, 0.0, 1.0)
         check("flow", self.flow, 0.0, 1.0)
+        check("rate", self.rate, 0.0, inf)
         size = self.size if self.size > 0.0 else _widest(self.pictures)
         return Bristles(
             Tip.SQUARE, size, 1.0, 1.0, self.angle, self.spacing, self.jitter, self.opacity,
-            self.flow, checked_dynamics(self.dynamics),
+            self.flow, checked_dynamics(self.dynamics), self.rate,
         )
 
     def _pressed(

@@ -7,12 +7,12 @@ marks so close to each other that they look like a line. It is a first draft;
 
 | Name | What it does |
 | --- | --- |
-| [`Brush(size, hardness=1.0, aspect=1.0, angle=0.0, spacing=0.05, jitter=0.0, opacity=1.0, flow=1.0, dynamics=[], tip=Tip.ROUND, hard=False)`](#the-brush) | A brush |
+| [`Brush(size, hardness=1.0, aspect=1.0, angle=0.0, spacing=0.05, jitter=0.0, opacity=1.0, flow=1.0, dynamics=[], rate=0.0, tip=Tip.ROUND, hard=False)`](#the-brush) | A brush |
 | [`paint(image, along, color, mode=Blend.NORMAL, seed=0)`](#painting) | The picture with a stroke of a colour |
 | [`erase(image, along, seed=0)`](#erasing) | The picture made clear along a stroke |
 | [`stroke(size, along, seed=0)`](#a-stroke-as-a-selection) | What a stroke covers, as a [selection](image-selections.md) |
 | [`Touch(x, y, pressure=1.0, tilt=0.0, time=0.0)`](#a-pen) | Where a pen was, and how it was held |
-| [`Stamp(pictures, size=0.0, angle=0.0, spacing=0.25, jitter=0.0, opacity=1.0, flow=1.0, dynamics=[])`](#marks-from-pictures) | A brush whose marks are pictures |
+| [`Stamp(pictures, size=0.0, angle=0.0, spacing=0.25, jitter=0.0, opacity=1.0, flow=1.0, dynamics=[], rate=0.0)`](#marks-from-pictures) | A brush whose marks are pictures |
 | [`Dynamic(input, setting, full=1.0, curve=[(0.0, 0.0), (1.0, 1.0)])`](#dynamics) | How the hand changes the brush |
 
 `along` is a `Path` or a list of `Touch`. Places are in pixels from the top left corner, so the
@@ -73,6 +73,7 @@ A `Path` of several curves gives several strokes. `color` is written as anywhere
 | `opacity` | What a stroke comes to at most, however often it crosses itself. 0 to 1 |
 | `flow` | How much of the way to `opacity` a single mark goes. 0 to 1 |
 | `dynamics` | [How the hand changes the brush](#dynamics) |
+| `rate` | Marks a second while the pen is down, on top of those by `spacing`, for an [airbrush](#airbrush-and-ink) |
 | `hard` | Paint whole pixels only |
 
 Where marks overlap, a pixel that has the paint `m` and gets a mark that covers it by `d` has
@@ -137,6 +138,43 @@ def main() -> Raises[None, ValueError]:
 A list of `Touch` is what a tablet gives: where the pen was, how hard it was pressed from 0 to 1,
 how far it leaned from upright in degrees, and when, in seconds. The pen goes in straight lines
 between touches, and what it does changes evenly on the way. One touch is a dot.
+
+## Airbrush and ink
+
+An airbrush goes on painting while it is held still. Give `rate` for the marks a second, and a low
+`flow` for how much each adds. An ink pen leaves a sharp line that is thinner where the hand is
+fast: a flat, hard tip, with a dynamic from speed to size.
+
+```python
+from images.brushes import Brush, Dynamic, Input, Setting, Touch
+
+
+def main() -> Raises[None, ValueError]:
+    air = Brush(20.0, hardness=0.0, flow=0.1, rate=50.0)
+    for seconds in [0.0, 0.1, 0.5, 2.0]:
+        held = [Touch(15.5, 15.5), Touch(15.5, 15.5, time=seconds)]
+        print(f"held for {seconds} s: {air.stroke((31, 31), held).to_array()[15, 15]:.2f}")
+
+    ink = Brush(9.0, aspect=0.3, angle=-45.0, spacing=0.02)
+    ink.dynamics = [Dynamic(Input.VELOCITY, Setting.SIZE, 1000.0, [(0.0, 1.0), (1.0, 0.3)])]
+    pen = [Touch(10.0, 10.0), Touch(60.0, 10.0, time=0.5), Touch(260.0, 10.0, time=0.8)]
+    line = ink.stroke((270, 20), pen).to_array()
+    for x in [20, 60, 240]:
+        print(f"at {x} the line is {line[:, x].sum():.1f} pixels wide")
+```
+
+```text
+held for 0.0 s: 0.10
+held for 0.1 s: 0.47
+held for 0.5 s: 0.93
+held for 2.0 s: 1.00
+at 20 the line is 6.1 pixels wide
+at 60 the line is 5.2 pixels wide
+at 240 the line is 3.8 pixels wide
+```
+
+Both need the times of the touches. A `Path` has none, so on it `rate` does nothing and the speed
+is 0. The speed at a touch is that between its neighbours, and between touches it changes evenly.
 
 ## Marks from pictures
 
@@ -232,7 +270,7 @@ the nib going down is 2.0 pixels wide
 
 | What went wrong | Error |
 | --- | --- |
-| A `size`, `spacing` or `jitter` below 0, a `hardness`, `opacity` or `flow` outside 0 to 1, an `aspect` that is not above 0 and at most 1, or one of them or `angle` that is not finite | `ValueError`, which names the setting |
+| A `size`, `spacing` or `jitter` below 0, a `hardness`, `opacity` or `flow` outside 0 to 1, an `aspect` that is not above 0 and at most 1, or one of them or `angle` that is not finite, or a `rate` below 0 | `ValueError`, which names the setting |
 | A `full` that is not above 0, or a `curve` that is empty, goes back to the left, or has a value below 0 | `ValueError` |
 | A touch or a path that is not finite | `ValueError` |
 | More than a million marks in one stroke | `ValueError` |
@@ -251,4 +289,4 @@ that all marks cover together, so a wide brush with a small `spacing` is the slo
 
 ## Not built yet
 
-The airbrush and ink (roadmap 4.8.16); the MyPaint engine, clone, heal and smudge (4.8.17).
+The MyPaint engine, clone, heal and smudge (roadmap 4.8.17).
