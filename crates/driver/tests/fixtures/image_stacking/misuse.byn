@@ -2,6 +2,7 @@
 
 from math import inf, nan
 
+from astrobaryon.stats import SigmaClip
 from images.stacking import Method, stack
 
 
@@ -31,6 +32,11 @@ def main() -> Raises[None, ValueError]:
     tried("a weight that is no number", pair, mean, Array([1.0, nan]), None, None)
     tried("three scales", pair, mean, None, Array([1.0, 1.0, 1.0]), None)
     tried("an infinite offset", pair, mean, None, None, Array([0.0, inf]))
+    try:
+        stack(pair, clip=SigmaClip(3.0, grow=1.0))
+        print("a clip that grows: no error")
+    except ValueError as error:
+        print(f"a clip that grows: {error.message}")
 
     empty = stack([Array.zeros((0, 3))])
     print(empty.image.shape, empty.used.shape)

@@ -113,7 +113,8 @@ thrown out.**
 | `LinearFitClip()` | A straight line through the values sorted by size | Doing as another program's linear-fit clipping does |
 
 Each takes `sigma_lower` and `sigma_upper` for a bound of its own on one side. `SigmaClip` is that of
-[`astrobaryon.stats`](astrobaryon-stats.md). The others are of `images.stacking` and raise `ValueError`
+[`astrobaryon.stats`](astrobaryon-stats.md), but for its `grow`: that clips the values beside a clipped
+one, and those would be of other frames, so `stack` raises `ValueError` for it. The others are of `images.stacking` and raise `ValueError`
 for a bound that is not above 0. Theirs is 4 spreads unless given, and 5 below the line for
 `LinearFitClip`.
 
