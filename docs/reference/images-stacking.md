@@ -180,9 +180,9 @@ frames:
 | Mean of 10 | 0.6 s | 1.5 s | 457 MiB | 12.4 s and 535 MiB, ccdproc's `combine` |
 | Mean of 100, 3.4 GB | 4.1 s | | 451 MiB | |
 | Mean of 100 with `SigmaClip(3.0)` | 15 s | | | |
-| Mean of 10, `RICE_1` | 1.7 s | 5.2 s | 522 MiB | 2.1 s for AstroPy to read them, one core |
-| Mean of 100, `RICE_1`, 1.5 GB | 12 s | | 456 MiB | |
-| Mean of 100 with `SigmaClip(3.0)`, `RICE_1` | 18 s | | | |
+| Mean of 10, `RICE_1` | 1.2 s | 3.1 s | 524 MiB | 2.1 s for AstroPy to read them, one core |
+| Mean of 100, `RICE_1`, 1.5 GB | 8.8 s | | 456 MiB | |
+| Mean of 100 with `SigmaClip(3.0)`, `RICE_1` | 16 s | | | |
 
 A disk that is slower than that decides the time instead.
 

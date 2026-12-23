@@ -12,6 +12,9 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Added
 
+- Tile-compressed FITS images read faster: the `RICE_1` decoder takes several bits at once and tiles
+  are decoded on every core. A 2048 by 2048 image of dithered `f32`s takes 0.06 s instead of 0.12
+  ([reference](docs/reference/fits-compressed.md), roadmap 4.2.5.9).
 - **Images.** The [`images`](docs/reference/images.md) module opens, converts and saves PNG files
   with Pillow's names, 16-bit colour included, and gives their pixels as arrays:
   `Image.open("moon.png").to_array(f32)`. `resize`, `rotate`, `crop` and `paste` give Pillow's

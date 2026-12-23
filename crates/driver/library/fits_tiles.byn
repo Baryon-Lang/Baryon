@@ -22,8 +22,9 @@ that did not quantize keeps its floats gzipped in `GZIP_COMPRESSED_DATA` or plai
 `UNCOMPRESSED_DATA`, as AstroPy reads them. A whole-number pixel equal to `ZBLANK` (the
 tile's, else the header's) reads as the header's `ZBLANK` or `BLANK`, and a float one as NaN.
 
-Cost: the table and its heap are read in one piece, each tile is decoded once, and its pixels
-are copied into the image a row at a time. A program cannot import this file.
+Cost: the table and its heap are read in one piece, each tile is decoded once, on
+every core, and its pixels are copied into the image a row at a time. A program cannot import
+this file.
 """
 
 import gzip
@@ -365,33 +366,56 @@ def _pixels(
     tiled: Tiled, counts: list[int], part: _Part, tile_count: int, length: int, path: str
 ) -> Raises[Array[u8, 1], OSError]:
     """The pixels of the `tile_count` tiles of `part`, which cover `length` places along the
-    image's last axis and all of the others."""
+    image's last axis and all of the others. The tiles that share a place on the last axis are a
+    layer, and every core takes layers."""
+    last = len(tiled.axes) - 1
+    line = tiled.bitpix // 8 if tiled.bitpix > 0 else -tiled.bitpix // 8
+    beside = 1
+    for axis in range(last):
+        line *= tiled.axes[axis]
+        beside *= counts[axis]
+    layers = tile_count // beside
+    tall = min(tiled.tiles[last], length)
+    image: Array[u8, 2] = Array.zeros((layers, tall * line), u8)
+    randoms = random_values() if tiled.scales.offset >= 0 and tiled.dither > 0 else Array.zeros(0)
+    again: Array[bool, 1] = Array.fill(layers, False)
+    for layer in prange(layers):
+        try:
+            _layer(tiled, counts, part, layer * beside, beside, randoms, path, image[layer, :])
+        except OSError:
+            again[layer] = True
+    # A parallel loop cannot raise, so the first layer that failed is decoded once more, for its
+    # error.
+    for layer in range(layers):
+        if again[layer]:
+            _layer(tiled, counts, part, layer * beside, beside, randoms, path, image[layer, :])
+    return image.reshape(layers * tall * line)[: length * line].copy()
+
+
+def _layer(
+    tiled: Tiled, counts: list[int], part: _Part, start: int, count: int,
+    randoms: Array[f64, 1], path: str, image: InOut[Array[u8, 1]],
+) -> Raises[None, OSError]:
+    """Puts in `image` the pixels of the `count` tiles of `part` from its row `start` on, which are
+    a whole layer."""
     rank = len(tiled.axes)
     width = tiled.bitpix // 8 if tiled.bitpix > 0 else -tiled.bitpix // 8
-    pixels = length
-    for axis in range(rank - 1):
-        pixels *= tiled.axes[axis]
-    layer = 1  # the tiles beside each other along the axes before the last
-    for axis in range(rank - 1):
-        layer *= counts[axis]
-    before = part.first // layer * tiled.tiles[rank - 1] * (pixels // length)
-    image = Array.fill((pixels * width,), u8(0))
-    randoms = random_values() if tiled.scales.offset >= 0 and tiled.dither > 0 else Array.zeros(0)
-    for row in range(tile_count):
-        # Which tile along each axis, `ZNAXIS1` fastest, and how long it is there.
+    for row in range(start, start + count):
+        # Which tile along each axis, `ZNAXIS1` fastest, and how long it is there. The corner on the
+        # last axis is the layer's own, 0.
         corner: list[int] = []
         shape: list[int] = []
         rest = part.first + row
         for axis in range(rank):
             place = rest % counts[axis]
             rest //= counts[axis]
-            corner.append(place * tiled.tiles[axis])
+            corner.append(place * tiled.tiles[axis] if axis < rank - 1 else 0)
             shape.append(min(tiled.tiles[axis], tiled.axes[axis] - place * tiled.tiles[axis]))
         pieces = _tile(tiled, part, row, shape, randoms, path)
         run = shape[0] * width
         runs = len(pieces) // run
         for line in range(runs):
-            at = corner[0] - before
+            at = corner[0]
             stride = tiled.axes[0]
             left = line
             for axis in range(1, rank):
@@ -399,4 +423,3 @@ def _pixels(
                 left //= shape[axis]
                 stride *= tiled.axes[axis]
             image[at * width : at * width + run] = pieces[line * run : line * run + run]
-    return image
