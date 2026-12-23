@@ -419,6 +419,7 @@ mod tests;
 mod text;
 mod text_arrays;
 mod text_methods;
+mod text_searches;
 mod unions;
 mod unit_equivalencies;
 mod units;

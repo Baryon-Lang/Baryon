@@ -240,24 +240,54 @@ These methods work as Python's do. Each reads the text and returns a new value; 
 | --- | --- |
 | `text.split(sep)` | A `list[str]` of the pieces between each `sep`; two `sep`s together give an empty piece. An empty `sep` panics |
 | `text.split()` | A `list[str]` of the words that runs of whitespace separate, with no empty word |
+| `text.split(sep, maxsplit)`, `text.rsplit(sep, maxsplit)` | At most `maxsplit` splits, from the start or from the end; the rest of the text is one piece. `text.split(maxsplit=n)` and `text.split(None, n)` split at whitespace, and `rsplit` takes every form `split` does |
+| `text.partition(sep)`, `text.rpartition(sep)` | A tuple of the text before the first `sep`, or the last, the `sep` itself, and the text after it. Without a `sep` in it, `partition` gives the whole text and two empty ones, and `rpartition` the whole text last. An empty `sep` panics |
 | `text.strip()`, `lstrip()`, `rstrip()` | The text without whitespace at both ends, the start or the end |
 | `text.strip(chars)`, `lstrip(chars)`, `rstrip(chars)` | The same, removing any of the characters of `chars` |
 | `sep.join(pieces)` | The `str`s of the `list[str]` `pieces` with `sep` between each two |
-| `text.startswith(prefix)`, `text.endswith(suffix)` | A `bool` |
+| `text.removeprefix(prefix)`, `text.removesuffix(suffix)` | The text without `prefix` at its start or `suffix` at its end, if it is there |
+| `text.startswith(prefix)`, `text.endswith(suffix)` | A `bool`. Either takes a tuple too, `name.endswith((".png", ".jpg"))`, and says whether one of its texts matches |
 | `text.find(sub)` | The position of the first `sub`, in characters, or -1 |
+| `text.rfind(sub)` | The position of the last `sub`, or -1 |
+| `text.index(sub)`, `text.rindex(sub)` | As `find` and `rfind`, but raises `ValueError` when there is no `sub`, so the call is in a `try`, or in a function that declares the error |
+| `text.find(sub, start, end)`, and `rfind`, `index` and `rindex` | The same between two positions, which follow the rules of `count`'s |
 | `text.count(sub)`, `text.count(sub, start, end)` | How many times `sub` occurs without overlapping, in the whole text or between two positions, which follow the rules of a Python slice: a negative one counts from the end, and one outside the text stops at its end |
 | `text.replace(old, new)` | The text with every `old` replaced by `new` |
+| `text.replace(old, new, count)` | The text with the first `count` of them replaced; a negative `count` is every one |
 | `text.lower()`, `text.upper()` | The text in lower or upper case, by Unicode's full case mapping, so `"ß".upper()` is `"SS"` |
 | `text.title()` | The text with a capital at the start of each word and small letters after it. A word starts after anything that is not a letter, so `"they're"` becomes `"They'Re"`, as in Python |
+| `text.capitalize()` | The text with a capital as its first character and small letters after it |
+| `text.swapcase()` | The text with large letters small and small ones large |
+| `text.isalpha()`, `text.isalnum()` | A `bool`: whether the text has a character and every one is a letter of any script, or a letter or a number |
 | `text.isdigit()` | A `bool`: whether the text has a character and every one is a digit of any script, so `"42"` and `"²"` are and `"-1"`, `"1.5"` and `""` are not |
+| `text.isdecimal()`, `text.isnumeric()` | The same with fewer characters, only the digits that write numbers in base ten, or with more, `"½"` and `"五"` among them |
+| `text.isspace()` | A `bool`: whether the text has a character and every one is whitespace |
+| `text.islower()`, `text.isupper()` | A `bool`: whether the text has a letter in that case and none in another, so `"ab 1".islower()` is `True` |
 | `text.splitlines()`, `text.splitlines(keepends)` | A `list[str]` of the lines, with their line ends when `keepends` is `True`. `"\r\n"` is one line end, and text that ends with one has no empty last line |
 | `text.ljust(width)`, `rjust(width)`, `center(width)` | The text padded with spaces to `width` characters, after it, before it or on both sides; longer text is unchanged |
 | `text.ljust(width, fill)`, `rjust(width, fill)`, `center(width, fill)` | The same, padded with the character `fill`; one that is not a single character panics |
+| `text.zfill(width)` | The text with zeros before it to make it `width` characters long, after a `+` or `-` that starts it, so `"-42".zfill(5)` is `"-0042"` |
 | `text.copy()` | A new `str` with the same text |
 
 Whitespace is what Python's `str.isspace` accepts: spaces, tabs, line ends and the other Unicode
 spaces. Every result is new text the value owns, never a view into the original, so it outlives
 the string it came from; making it costs one pass over the text.
+
+The tests from `isalpha` to `isdigit` answer as Python 3.13 does, from Unicode 15.1. Changing case,
+`islower` and `isupper` know the few dozen letters Unicode has added since, too.
+
+```python
+def setting(line: str) -> tuple[str, str]:
+    """`"exposure = 30.0  # seconds"` gives `("exposure", "30.0")`."""
+    code, _, _ = line.partition("#")
+    name, _, value = code.partition("=")
+    return name.strip(), value.strip()
+
+
+def pictures(names: list[str]) -> list[str]:
+    """`["m31.fits", "m31.png"]` gives `["m31"]`."""
+    return [name.removesuffix(".png") for name in names if name.endswith(".png")]
+```
 
 ```python
 def symbols(line: str) -> list[str]:
