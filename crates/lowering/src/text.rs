@@ -87,6 +87,16 @@ impl<'db> Builder<'db> {
         pieces.extend(unit.map(|(suffix, _)| Piece::Text(suffix)));
     }
 
+    /// `str(value)` into `place`: a new `str` with the text `print` and `f"{value}"` write
+    /// (roadmap 1.7.68).
+    ///
+    /// Cost: one new string; `value` is only read.
+    pub(crate) fn text_of_value(&mut self, place: Place, value: NodeId, node: NodeId) {
+        let mut pieces = Vec::new();
+        self.shown_pieces(&mut pieces, value, FormatSpec::default());
+        self.assign(place, Rvalue::Format(pieces), node);
+    }
+
     /// Writes a new `str` holding the text of each of `values` in order into `place`: one value
     /// for `copy()`, two for `a + b`.
     pub(crate) fn joined(&mut self, place: Place, values: &[NodeId], node: NodeId) {
