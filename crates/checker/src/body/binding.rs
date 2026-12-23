@@ -344,7 +344,7 @@ impl<'db> Body<'db> {
             );
             return;
         }
-        if self.list_grown(operator, current, (value, operand)) {
+        if self.list_grown(statement, operator, current, (value, operand)) {
             return;
         }
         // `bids += 1.0` is `bids = bids + 1.0` for an array with missing values.

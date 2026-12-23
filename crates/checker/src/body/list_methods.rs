@@ -34,7 +34,7 @@ impl<'db> Body<'db> {
                 self.expect(*value, item, found, "the list holds");
                 nothing
             }
-            ("extend", &[other]) => self.list_extend(other, base),
+            ("extend", &[other]) => self.list_extend(node, other, base),
             ("pop", []) => item,
             ("pop", [_]) => {
                 self.untyped(arguments);
