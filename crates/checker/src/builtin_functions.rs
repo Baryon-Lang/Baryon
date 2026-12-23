@@ -8,7 +8,7 @@
 //! This module finds the mark and reports where it does not fit:
 //!
 //! - in a program's own files, which cannot name a function of the runtime (decision 0012);
-//! - on a method, a generic function, or one whose signature has `Raises`, for which no way to
+//! - on a method, a generic function, an overload, or one whose signature has `Raises`, for which no way to
 //!   call the runtime is defined: a wrapper in Baryon raises from the number it returns;
 //! - on a parameter or result the runtime cannot take. Compiled code and Rust agree on how an
 //!   `int`, a `u64` and an `f64` travel, and a `str` or an `Array` travels as a pointer to its
@@ -100,6 +100,19 @@ fn problem(
             "a `@builtin` method or generic function is not built yet",
             "a method or a generic function",
             "declare a function of concrete types at the top level of the module",
+        ));
+    }
+    let source = item.file(db).source(db).text();
+    let named = outline(db, item.file(db)).entries().iter().filter(|other| {
+        other.kind == Kind::Function
+            && other.class.is_none()
+            && tree.text(other.name, source) == tree.text(entry.name, source)
+    });
+    if named.count() > 1 {
+        return Some((
+            "an overloaded `@builtin` function is not built yet",
+            "a second function has its name",
+            "give each a name of its own, since the runtime's function is found by it",
         ));
     }
     if matches!(signature.returns.kind(db), TypeKind::Fallible { .. }) {
