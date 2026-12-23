@@ -206,6 +206,9 @@ impl<'db> Function<'_, '_, 'db> {
             Builtin::SumAlong => Err(Unsupported::new(
                 "a sum along an axis left by array expansion",
             )),
+            Builtin::Min | Builtin::Max => Err(Unsupported::new(
+                "a smallest or largest element left by array expansion",
+            )),
             Builtin::Dot => self.dot(arguments, destination, target),
             Builtin::PairwiseLeaves | Builtin::PairwiseLeafEnd => {
                 self.pairwise_leaf(arguments, destination, target)
