@@ -86,21 +86,22 @@ blurs that vary, so other methods stand in for them. They are tested against Sci
 | Luma, Luminance, HSV, HSL and LCh modes | Published: what the name says, in a standard colour space. Read off: what a grey does |
 | In which light each works | Tried: both, for every mode |
 
-## Blurs (`images_blur`, `images_smooth`, `images_lens`)
+## Blurs (`images_blur`, `images_areas`, `images_smooth`, `images_lens`, `images_motion`)
 
 | Function | Source |
 | --- | --- |
 | `gaussian_blurred`, and `images_gauss` | Published: the Gaussian, and Young and van Vliet (1995). Read off: how far the exact one reaches, from a single bright pixel at 28 deviations |
-| `box_blurred`, `motion_blurred` | Published: a mean. Read off: its reach, from a single bright pixel |
+| `boxed` in `images_areas`, `motion_blurred` | Published: a mean. Read off: its reach, from a single bright pixel |
 | `convolved` | Published: the definition. Tried: how alpha counts |
 | `balance` | Published: GIMP's manual on Convolution Matrix gives the divisor and the offsets of 128 and 255 |
 | `pixelized` | Published: the manual. Read off: where the blocks lie |
 | `images_ranks` | Published: Huang, Yang and Tang (1979). It gives what `median_blurred` gives |
 | `median_blurred` | Published: the median. Read off: the shape of the area. Tried: 18 numbers of steps for the alpha |
-| `selectively_blurred` | Published: the manual. Read off: the deviation, from a single bright pixel. Tried: which pixels are compared |
+| `selected` in `images_areas` | Published: the manual. Read off: the deviation, from a single bright pixel. Tried: which pixels are compared |
 | `curvature_blurred` | Published: Osher and Sethian (1988). Read off: the size of a step |
 | `lens_blurred` | Published: a mean over a disc. Read off: the disc, and the weight of a pixel against its brightness |
 | `zoom_blurred`, `circle_blurred` | Published: a mean along a line or an arc |
+| `zoomed`, `turned` in `images_motion` | Published: the mean along the whole line or arc, by the summed tables of Crow (1984), here in one dimension along rays and rings. It uses no rule for the number of samples, and is not compared with GIMP |
 | `sample_count` and the 1.41 in `circle_blurred` | Guessed, then read off. For each pixel, every number of samples was tried, and one alone gives GIMP's value. Up to 100 samples these allow only 1.4100 to 1.4103 for each pixel of arc. Of the 15 longer blurs that were measured, 11 took more than 100, and each took 100 and the root of the rest |
 
 ## Edges, thresholds and maps (`images_edges`, `images_local`, `images_maps`)
