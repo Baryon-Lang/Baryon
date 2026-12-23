@@ -240,6 +240,15 @@ def bounding_boxes(positions: Array[f64, 2], shape: Shape) -> list[BoundingBox]:
     return boxes
 
 
+def boxes_of(bounds: Array[int, 2]) -> list[BoundingBox]:
+    """The bounding box of each row of `bounds`: a first row, the row past the last, a first
+    column and the column past the last, as `LabelStats` holds them, each stop past its start."""
+    boxes: list[BoundingBox] = []
+    for k in range(bounds.shape[0]):
+        boxes.append(BoundingBox((bounds[k, 2], bounds[k, 3], bounds[k, 0], bounds[k, 1])))
+    return boxes
+
+
 def _fits_span(low: int, high: int) -> bool:
     """Whether `high - low`, for `low` at most `high`, fits an `int`: only a negative `low`
     can push it past the largest `int`, and the test itself cannot overflow."""

@@ -226,17 +226,24 @@ def _longest(
     """The longest match, at most 258 bytes, for the bytes at `position` among the earlier
     positions on the hash chain from `candidate` (stored plus one, 0 ending the chain), trying
     at most `chain` of them, stopping at one of `nice` bytes and looking at most `reach` bytes
-    back, as zlib's `longest_match` does. Gives the length and distance, a length of
-    `previous` or less meaning none better."""
+    back, as zlib's `longest_match` does. Gives the length and distance; a match must be longer
+    than `previous`, at least 2, and with none the length is `previous` and the distance 0.
+
+    A candidate's bytes are compared from the start only when its last two, up to the length
+    to beat, agree, so most of a long chain costs two reads each."""
     best = previous
     distance = 0
     stop = min(len(data) - position, 258)
+    if best >= stop:
+        return (best, distance)
     if nice > stop:
         nice = stop
     limit = position - reach
+    last = data[position + best]
+    before = data[position + best - 1]
     while candidate > 0 and candidate - 1 > limit and chain > 0:
         start = candidate - 1
-        if data[start + best] == data[position + best] if best < stop else False:
+        if data[start + best] == last and data[start + best - 1] == before:
             length = 0
             while length < stop and data[start + length] == data[position + length]:
                 length += 1
@@ -245,6 +252,8 @@ def _longest(
                 distance = position - start
                 if length >= nice:
                     break
+                last = data[position + best]
+                before = data[position + best - 1]
         next = int(links[start & 32767])
         if next >= candidate:
             break
@@ -301,7 +310,8 @@ def deflate(data: Array[u8, 1], level: int, window: int, writer: InOut[_Writer])
                 if level > 3 and previous_length >= good:
                     tries = chain >> 2
                 found = _longest(
-                    data, position, candidate, 2, tries, nice, links, (1 << window) - 262
+                    data, position, candidate, previous_length, tries, nice, links,
+                    (1 << window) - 262,
                 )
                 length = found[0]
                 distance = found[1]

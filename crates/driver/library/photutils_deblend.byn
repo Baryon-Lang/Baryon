@@ -23,7 +23,7 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import inf, isnan, nan, pow, sinh
 
-from photutils_labels import index_of, label_stats, relabelled
+from photutils_labels import LabelStats, apply_numbers, index_of, label_stats
 from photutils_markers import deblend_markers
 from photutils_segmimage import SegmentationImage
 from photutils_segmrecord import (
@@ -37,7 +37,7 @@ from photutils_watershed import contrast_watershed
 _MAX_MARKERS: Final = 200
 
 
-class _Source(Struct):
+class _Source(Struct, Copy):
     """One source to deblend: its label and the rows and columns of its bounding box."""
 
     label: int  # the source's label in the input image
@@ -189,6 +189,7 @@ class _Outcome(Struct):
     basins: Array[int, 1]  # the basins row by row over the box, from 1, or all 0 when whole
     non_positive_min: bool  # whether the exponential mode became the hyperbolic sine
     too_many_markers: bool  # whether over 200 markers made it cut again linearly
+    unreached: bool  # whether the watershed missed some of the source's pixels
 
 
 class _Settings(Struct):
@@ -204,24 +205,23 @@ class _Settings(Struct):
 
 def _deblended(
     data: Array[f64, 2], segm: Array[int, 2], source: _Source, settings: _Settings,
-) -> Raises[_Outcome, ValueError]:
+) -> _Outcome:
     """The basins of one source, row by row over its box and numbered from 1, or all 0 when it
-    stays whole, and the fallbacks it took. Raises Photutils' `ValueError` when the watershed
-    cannot reach every pixel of the source, which happens when it was detected with another
-    connectivity."""
+    stays whole, the fallbacks it took, and whether the watershed could not reach every pixel of
+    the source, which happens when it was detected with another connectivity."""
     rows = source.row_stop - source.row_start
     columns = source.column_stop - source.column_start
     nothing: Array[int, 1] = Array.zeros(rows * columns, dtype=int)
     smallest, largest, total = _stats(data, segm, source)
     if not (smallest < largest):
-        return _Outcome(basins=nothing, non_positive_min=False, too_many_markers=False)
+        return _Outcome(nothing, False, False, False)
     output, retried = _markers(data, segm, source, smallest, largest, total, settings)
     sinh_used = settings.mode == "exponential" and smallest <= 0.0
     marked = 0
     for p in range(len(output)):
         marked = max(marked, output[p])
     if marked < 2:
-        return _Outcome(basins=nothing, non_positive_min=sinh_used, too_many_markers=retried)
+        return _Outcome(nothing, sinh_used, retried, False)
     values: Array[f64, 1] = Array.zeros(rows * columns)
     image: Array[f64, 1] = Array.zeros(rows * columns)
     mask: Array[bool, 1] = Array.zeros(rows * columns) != 0.0
@@ -240,13 +240,10 @@ def _deblended(
         smallest, settings.contrast_method != "saddle",
     )
     if basins < 0:
-        message = f"Deblending failed for source {source.label}. Please ensure you used the"
-        raise ValueError(
-            message + " same pixel connectivity in detect_sources and deblend_sources."
-        )
+        return _Outcome(nothing, sinh_used, retried, True)
     if basins < 2:
         output = nothing
-    return _Outcome(basins=output, non_positive_min=sinh_used, too_many_markers=retried)
+    return _Outcome(output, sinh_used, retried, False)
 
 
 def _sources(
@@ -282,15 +279,17 @@ def _sources(
     return found
 
 
-def _consecutive(data: Array[int, 2], record: Owned[DeblendRecord]) -> SegmentationImage:
+def _consecutive(
+    data: Owned[Array[int, 2]], record: Owned[DeblendRecord],
+) -> SegmentationImage:
     """The image `data` with its labels numbered 1, 2, 3 and on in increasing order, and
     `record` renumbered to match."""
     stats = label_stats(data)
-    numbers: Array[int, 1] = Array.zeros(len(stats.labels), dtype=int)
-    for k in range(len(stats.labels)):
-        numbers[k] = k + 1
-    found = relabelled(data, stats.labels, numbers)
-    return SegmentationImage(found, label_stats(found), remapped(record, stats.labels, numbers))
+    numbers = Array([k + 1 for k in range(len(stats.labels))])
+    apply_numbers(data, stats.labels, numbers)
+    renumbered = remapped(record, stats.labels, numbers)
+    measured = LabelStats(numbers, stats.areas.copy(), stats.bounds.copy())
+    return SegmentationImage(data, measured, renumbered)
 
 
 def _recorded(
@@ -332,36 +331,47 @@ def deblend_sources(
     detected with. Raises Photutils' `ValueError` for an image of another shape, an image with
     no labels, `n_pixels` or `n_levels` below 1, a `contrast` outside 0 to 1, an unknown
     `contrast_method` or `mode`, a connectivity other than 4 or 8, a label the image lacks,
-    and a source detected with another connectivity."""
+    and a source detected with another connectivity. The sources are cut on every core."""
     method = "basin"
     if contrast_method is not None:
         method = contrast_method.copy()
     _checked(
         data, segmentation_image, n_pixels, n_levels, contrast, method, mode, connectivity,
     )
-    segm = segmentation_image.data
     if contrast == 1.0:
         if relabel:
-            return _consecutive(segm, empty_record())
-        return SegmentationImage(segm)
+            return _consecutive(segmentation_image.data, empty_record())
+        return SegmentationImage(segmentation_image.data)
     settings = _Settings(
         n_pixels=n_pixels, n_levels=n_levels, contrast=contrast, contrast_method=method,
         mode=mode.copy(), eight=connectivity == 8,
     )
     sources = _sources(segmentation_image, labels, n_pixels)
-    result = segm.copy()
+    result = segmentation_image.data
     record = empty_record()
     offset = segmentation_image.max_label
-    for source in sources:
-        outcome = _deblended(data, segm, source, settings)
-        basins = outcome.basins.copy()
+    # The sources are cut on every core, then numbered in order.
+    outcomes: list[_Outcome | None] = []
+    for _ in range(len(sources)):
+        outcomes.append(None)
+    for k in prange(len(sources)):
+        outcomes[k] = _deblended(data, segmentation_image._data, sources[k], settings)
+    for k, outcome in enumerate(outcomes):
+        if outcome is None:
+            continue
+        source = sources[k]
+        if outcome.unreached:
+            message = f"Deblending failed for source {source.label}. Please ensure you used the"
+            raise ValueError(
+                message + " same pixel connectivity in detect_sources and deblend_sources."
+            )
         columns = source.column_stop - source.column_start
         count = 0
-        for p in range(len(basins)):
-            if basins[p] != 0:
-                count = max(count, basins[p])
+        for p in range(len(outcome.basins)):
+            if outcome.basins[p] != 0:
+                count = max(count, outcome.basins[p])
                 row = source.row_start + p // columns
-                result[row, source.column_start + p % columns] = basins[p] + offset
+                result[row, source.column_start + p % columns] = outcome.basins[p] + offset
         _recorded(record, source, outcome, count, offset)
         offset += count
     if relabel:

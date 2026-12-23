@@ -1,0 +1,397 @@
+"""Photutils-Baryon's Gaussian pixel response functions (roadmap 4.7.11): `GaussianPRF`,
+`CircularGaussianPRF` and `CircularGaussianSigmaPRF`, a Gaussian averaged over each pixel.
+
+Internal to the standard library: `photutils.psf` re-exports the public names. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
+is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import pi
+
+from astrobaryon_models_fittable import copied, holding
+from astrobaryon_models_parameter import FLOAT_EPSILON, Parameter
+from photutils_psf_normal import PixelGaussianProfile, RoundPixelProfile
+from photutils_psf_profile import (
+    DEGREE, GAUSSIAN_FWHM_TO_SIGMA, BoundingRectangle, PSFModel, at_point, on_grid,
+    point_slopes, point_values, square, turned_rectangle,
+)
+
+
+class GaussianPRF(Struct, PSFModel):
+    """`GaussianPSF` averaged over each pixel, as Photutils' `GaussianPRF`: the flux that falls in
+    the pixel, one unit on a side, whose centre is `(x, y)`. It is what a detector measures, and
+    differs from the value at the centre when the star is only a pixel or two wide. A Gaussian
+    with turned axes is integrated exactly too, with Owen's T function.
+
+    ```
+    from photutils.psf import GaussianPRF
+
+    star = GaussianPRF(flux=100.0, x_0=5.0, y_0=4.0, x_fwhm=3.0, y_fwhm=2.0, theta=30.0)
+    print(star(5.0, 4.0), star.amplitude)
+    ```
+    """
+
+    flux: Parameter  # the total flux, the model summed over the whole plane
+    x_0: Parameter  # the x of the centre
+    y_0: Parameter  # the y of the centre
+    x_fwhm: Parameter  # the full width at half maximum along the first axis
+    y_fwhm: Parameter  # the full width at half maximum along the second axis
+    theta: Parameter  # the turn of the axes, degrees counterclockwise
+    bbox_factor: f64  # the half-width of `bounding_box`, in standard deviations
+
+    def __init__(
+        self, *,
+        flux: f64 = 1.0, x_0: f64 = 0.0, y_0: f64 = 0.0, x_fwhm: f64 = 1.0, y_fwhm: f64 = 1.0,
+        theta: f64 = 0.0, bbox_factor: f64 = 5.5,
+    ):
+        """A Gaussian with Photutils' defaults: flux 1 at the origin, full width 1, round."""
+        self.flux = Parameter("flux", flux)
+        self.x_0 = Parameter("x_0", x_0)
+        self.y_0 = Parameter("y_0", y_0)
+        self.x_fwhm = Parameter("x_fwhm", x_fwhm, fixed=True, min=FLOAT_EPSILON)
+        self.y_fwhm = Parameter("y_fwhm", y_fwhm, fixed=True, min=FLOAT_EPSILON)
+        self.theta = Parameter("theta", theta, fixed=True)
+        self.bbox_factor = bbox_factor
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in Photutils' order."""
+        return ["flux", "x_0", "y_0", "x_fwhm", "y_fwhm", "theta"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([
+            self.flux.value, self.x_0.value, self.y_0.value, self.x_fwhm.value, self.y_fwhm.value,
+            self.theta.value,
+        ])
+
+    @property
+    def amplitude(self) -> f64:
+        """The peak value of the Gaussian, not averaged over a pixel."""
+        return self.flux.value / (2.0 * pi * self.x_sigma * self.y_sigma)
+
+    @property
+    def x_sigma(self) -> f64:
+        """The standard deviation along the first axis."""
+        return self.x_fwhm.value * GAUSSIAN_FWHM_TO_SIGMA
+
+    @property
+    def y_sigma(self) -> f64:
+        """The standard deviation along the second axis."""
+        return self.y_fwhm.value * GAUSSIAN_FWHM_TO_SIGMA
+
+    @property
+    def bounding_box(self) -> BoundingRectangle:
+        """The rectangle outside which the model is taken as 0, `((y_low, y_high), (x_low,
+        x_high))`: the smallest around the ellipse of `bbox_factor` standard deviations."""
+        return self.fit_bounding_box(self.parameters)
+
+    def __call__(self, x: f64, y: f64) -> f64:
+        """The model at `(x, y)`."""
+        return at_point(self, x, y)
+
+    def __call__(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 1]:
+        """The model at each point `(x[k], y[k])`."""
+        return self.fit_evaluate(x, y, self.parameters)
+
+    def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
+        """The model at each point of a grid, such as the `x` and `y` of `mgrid`."""
+        return on_grid(self, x, y)
+
+    def evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], flux: f64, x_0: f64, y_0: f64, x_fwhm: f64,
+        y_fwhm: f64, theta: f64,
+    ) -> Array[f64, 1]:
+        """The model of the parameters given, not the model's own, at each point, as
+        Photutils' `evaluate`."""
+        return point_values(PixelGaussianProfile(flux, x_fwhm, y_fwhm, theta), x, y, x_0, y_0)
+
+    def fit_deriv(
+        self, x: Array[f64, 1], y: Array[f64, 1], flux: f64, x_0: f64, y_0: f64, x_fwhm: f64,
+        y_fwhm: f64, theta: f64,
+    ) -> Array[f64, 2]:
+        """The derivatives of the model of the parameters given with respect to each
+        parameter, one row per parameter in the order of `param_names`, one column per point,
+        as Photutils' `fit_deriv`."""
+        return point_slopes(PixelGaussianProfile(flux, x_fwhm, y_fwhm, theta), x, y, x_0, y_0)
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [
+            copied(self.flux), copied(self.x_0), copied(self.y_0), copied(self.x_fwhm),
+            copied(self.y_fwhm), copied(self.theta),
+        ]
+
+    def with_parameters(self, values: Array[f64, 1]) -> GaussianPRF:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        model = GaussianPRF(bbox_factor=self.bbox_factor)
+        model.flux = holding(self.flux, values[0])
+        model.x_0 = holding(self.x_0, values[1])
+        model.y_0 = holding(self.y_0, values[2])
+        model.x_fwhm = holding(self.x_fwhm, values[3])
+        model.y_fwhm = holding(self.y_fwhm, values[4])
+        model.theta = holding(self.theta, values[5])
+        return model
+
+    def fit_evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, y, values[0], values[1], values[2], values[3], values[4], values[5])
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
+        return self.fit_deriv(
+            x, y, values[0], values[1], values[2], values[3], values[4], values[5],
+        )
+
+    def fit_bounding_box(self, values: Array[f64, 1]) -> BoundingRectangle:
+        """`bounding_box` of the model of the parameter `values`, for a function that draws any
+        `PSFModel`."""
+        return turned_rectangle(
+            values[1], values[2], self.bbox_factor * (values[3] * GAUSSIAN_FWHM_TO_SIGMA),
+            self.bbox_factor * (values[4] * GAUSSIAN_FWHM_TO_SIGMA), values[5] * DEGREE,
+        )
+
+
+class CircularGaussianPRF(Struct, PSFModel):
+    """`CircularGaussianPSF` averaged over each pixel, as Photutils' `CircularGaussianPRF`: the
+    flux that falls in the pixel, one unit on a side, whose centre is `(x, y)`. A fitter moves
+    `flux`, `x_0` and `y_0`; `fwhm` is `fixed` until a program frees it.
+
+    ```
+    from photutils.psf import CircularGaussianPRF
+
+    star = CircularGaussianPRF(flux=100.0, x_0=5.0, y_0=4.0, fwhm=3.0)
+    print(star(5.0, 4.0), star.sigma)
+    ```
+    """
+
+    flux: Parameter  # the total flux, the model summed over the whole plane
+    x_0: Parameter  # the x of the centre
+    y_0: Parameter  # the y of the centre
+    fwhm: Parameter  # the full width at half maximum
+    bbox_factor: f64  # the half-width of `bounding_box`, in standard deviations
+
+    def __init__(
+        self, *,
+        flux: f64 = 1.0, x_0: f64 = 0.0, y_0: f64 = 0.0, fwhm: f64 = 1.0, bbox_factor: f64 = 5.5,
+    ):
+        """A Gaussian with Photutils' defaults: flux 1 at the origin, full width 1."""
+        self.flux = Parameter("flux", flux)
+        self.x_0 = Parameter("x_0", x_0)
+        self.y_0 = Parameter("y_0", y_0)
+        self.fwhm = Parameter("fwhm", fwhm, fixed=True, min=FLOAT_EPSILON)
+        self.bbox_factor = bbox_factor
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in Photutils' order."""
+        return ["flux", "x_0", "y_0", "fwhm"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([self.flux.value, self.x_0.value, self.y_0.value, self.fwhm.value])
+
+    @property
+    def amplitude(self) -> f64:
+        """The peak value of the Gaussian, not averaged over a pixel."""
+        return self.flux.value / (2.0 * pi * self.sigma * self.sigma)
+
+    @property
+    def sigma(self) -> f64:
+        """The standard deviation."""
+        return self.fwhm.value * GAUSSIAN_FWHM_TO_SIGMA
+
+    @property
+    def bounding_box(self) -> BoundingRectangle:
+        """The rectangle outside which the model is taken as 0, `((y_low, y_high), (x_low,
+        x_high))`: `bbox_factor` standard deviations to each side."""
+        return self.fit_bounding_box(self.parameters)
+
+    def __call__(self, x: f64, y: f64) -> f64:
+        """The model at `(x, y)`."""
+        return at_point(self, x, y)
+
+    def __call__(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 1]:
+        """The model at each point `(x[k], y[k])`."""
+        return self.fit_evaluate(x, y, self.parameters)
+
+    def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
+        """The model at each point of a grid, such as the `x` and `y` of `mgrid`."""
+        return on_grid(self, x, y)
+
+    def evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], flux: f64, x_0: f64, y_0: f64, fwhm: f64,
+    ) -> Array[f64, 1]:
+        """The model of the parameters given, not the model's own, at each point, as
+        Photutils' `evaluate`."""
+        return point_values(
+            RoundPixelProfile(flux, fwhm * GAUSSIAN_FWHM_TO_SIGMA, GAUSSIAN_FWHM_TO_SIGMA), x, y,
+            x_0, y_0,
+        )
+
+    def fit_deriv(
+        self, x: Array[f64, 1], y: Array[f64, 1], flux: f64, x_0: f64, y_0: f64, fwhm: f64,
+    ) -> Array[f64, 2]:
+        """The derivatives of the model of the parameters given with respect to each
+        parameter, one row per parameter in the order of `param_names`, one column per point,
+        as Photutils' `fit_deriv`."""
+        return point_slopes(
+            RoundPixelProfile(flux, fwhm * GAUSSIAN_FWHM_TO_SIGMA, GAUSSIAN_FWHM_TO_SIGMA), x, y,
+            x_0, y_0,
+        )
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [copied(self.flux), copied(self.x_0), copied(self.y_0), copied(self.fwhm)]
+
+    def with_parameters(self, values: Array[f64, 1]) -> CircularGaussianPRF:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        model = CircularGaussianPRF(bbox_factor=self.bbox_factor)
+        model.flux = holding(self.flux, values[0])
+        model.x_0 = holding(self.x_0, values[1])
+        model.y_0 = holding(self.y_0, values[2])
+        model.fwhm = holding(self.fwhm, values[3])
+        return model
+
+    def fit_evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, y, values[0], values[1], values[2], values[3])
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
+        return self.fit_deriv(x, y, values[0], values[1], values[2], values[3])
+
+    def fit_bounding_box(self, values: Array[f64, 1]) -> BoundingRectangle:
+        """`bounding_box` of the model of the parameter `values`, for a function that draws any
+        `PSFModel`."""
+        sigma = values[3] * GAUSSIAN_FWHM_TO_SIGMA
+        return square(values[1], values[2], self.bbox_factor * sigma)
+
+
+class CircularGaussianSigmaPRF(Struct, PSFModel):
+    """`CircularGaussianPRF` with its width given as the standard deviation `sigma`, as
+    Photutils' `CircularGaussianSigmaPRF`.
+
+    ```
+    from photutils.psf import CircularGaussianSigmaPRF
+
+    star = CircularGaussianSigmaPRF(flux=100.0, x_0=5.0, y_0=4.0, sigma=1.3)
+    print(star(5.0, 4.0), star.fwhm)
+    ```
+    """
+
+    flux: Parameter  # the total flux, the model summed over the whole plane
+    x_0: Parameter  # the x of the centre
+    y_0: Parameter  # the y of the centre
+    sigma: Parameter  # the standard deviation
+    bbox_factor: f64  # the half-width of `bounding_box`, in standard deviations
+
+    def __init__(
+        self, *,
+        flux: f64 = 1.0, x_0: f64 = 0.0, y_0: f64 = 0.0, sigma: f64 = 1.0, bbox_factor: f64 = 5.5,
+    ):
+        """A Gaussian with Photutils' defaults: flux 1 at the origin, standard deviation 1."""
+        self.flux = Parameter("flux", flux)
+        self.x_0 = Parameter("x_0", x_0)
+        self.y_0 = Parameter("y_0", y_0)
+        self.sigma = Parameter("sigma", sigma, fixed=True, min=FLOAT_EPSILON)
+        self.bbox_factor = bbox_factor
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in Photutils' order."""
+        return ["flux", "x_0", "y_0", "sigma"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([self.flux.value, self.x_0.value, self.y_0.value, self.sigma.value])
+
+    @property
+    def amplitude(self) -> f64:
+        """The peak value of the Gaussian, not averaged over a pixel."""
+        return self.flux.value / (2.0 * pi * self.sigma.value * self.sigma.value)
+
+    @property
+    def fwhm(self) -> f64:
+        """The full width at half maximum."""
+        return self.sigma.value / GAUSSIAN_FWHM_TO_SIGMA
+
+    @property
+    def bounding_box(self) -> BoundingRectangle:
+        """The rectangle outside which the model is taken as 0, `((y_low, y_high), (x_low,
+        x_high))`: `bbox_factor` standard deviations to each side."""
+        return self.fit_bounding_box(self.parameters)
+
+    def __call__(self, x: f64, y: f64) -> f64:
+        """The model at `(x, y)`."""
+        return at_point(self, x, y)
+
+    def __call__(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 1]:
+        """The model at each point `(x[k], y[k])`."""
+        return self.fit_evaluate(x, y, self.parameters)
+
+    def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
+        """The model at each point of a grid, such as the `x` and `y` of `mgrid`."""
+        return on_grid(self, x, y)
+
+    def evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], flux: f64, x_0: f64, y_0: f64, sigma: f64,
+    ) -> Array[f64, 1]:
+        """The model of the parameters given, not the model's own, at each point, as
+        Photutils' `evaluate`."""
+        return point_values(RoundPixelProfile(flux, sigma, 1.0), x, y, x_0, y_0)
+
+    def fit_deriv(
+        self, x: Array[f64, 1], y: Array[f64, 1], flux: f64, x_0: f64, y_0: f64, sigma: f64,
+    ) -> Array[f64, 2]:
+        """The derivatives of the model of the parameters given with respect to each
+        parameter, one row per parameter in the order of `param_names`, one column per point,
+        as Photutils' `fit_deriv`."""
+        return point_slopes(RoundPixelProfile(flux, sigma, 1.0), x, y, x_0, y_0)
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [copied(self.flux), copied(self.x_0), copied(self.y_0), copied(self.sigma)]
+
+    def with_parameters(self, values: Array[f64, 1]) -> CircularGaussianSigmaPRF:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        model = CircularGaussianSigmaPRF(bbox_factor=self.bbox_factor)
+        model.flux = holding(self.flux, values[0])
+        model.x_0 = holding(self.x_0, values[1])
+        model.y_0 = holding(self.y_0, values[2])
+        model.sigma = holding(self.sigma, values[3])
+        return model
+
+    def fit_evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, y, values[0], values[1], values[2], values[3])
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
+        return self.fit_deriv(x, y, values[0], values[1], values[2], values[3])
+
+    def fit_bounding_box(self, values: Array[f64, 1]) -> BoundingRectangle:
+        """`bounding_box` of the model of the parameter `values`, for a function that draws any
+        `PSFModel`."""
+        return square(values[1], values[2], self.bbox_factor * values[3])

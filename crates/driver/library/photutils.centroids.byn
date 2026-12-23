@@ -1,8 +1,9 @@
 """Photutils-Baryon's `photutils.centroids` (roadmap 4.7.7): the centroids of sources in an
 image as Photutils 3.1.1 finds them. `centroid_com` is the centre of mass, `centroid_quadratic`
-and `CentroidQuadratic` the maximum of a quadratic fitted about the peak, `centroid_symmetry` the
-centre of symmetry, and `centroid_sources` any of them, or any function like them, about many
-sources at once.
+and `CentroidQuadratic` the maximum of a quadratic fitted about the peak, `centroid_1dg` and
+`centroid_2dg` the centre of Gaussians fitted to the image, `centroid_symmetry` the centre of
+symmetry, and `centroid_sources` any of them, or any function like them, about many sources at
+once.
 
 ```
 from photutils.centroids import centroid_com, centroid_quadratic
@@ -12,6 +13,8 @@ peak = centroid_quadratic(image, fit_boxsize=5)
 ```
 """
 
+from photutils_centroid_gaussian import centroid_1dg as centroid_1dg
+from photutils_centroid_gaussian import centroid_2dg as centroid_2dg
 from photutils_centroid_sources import centroid_sources as centroid_sources
 from photutils_centroids import CentroidQuadratic as CentroidQuadratic
 from photutils_centroids import centroid_com as centroid_com

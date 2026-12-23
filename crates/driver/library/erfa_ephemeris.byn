@@ -27,44 +27,6 @@ from erfa_precession import pfw06
 from erfa_vector import ir, rx, rxpv, rz, s2pv
 
 
-def _series(
-    coefficients: Array[f64, 1], t: f64, power: int, sums: tuple[f64, f64]
-) -> tuple[f64, f64]:
-    """`sums`, a coordinate and its rate in `t` so far, with one array of `epv00`'s terms added,
-    first to last, as ERFA adds them: a triple (a, b, c) is a cos(b + c t) times t to `power`."""
-    xyz, xyzd = sums
-    t2 = t * t
-    j = 0
-    while j < len(coefficients):
-        a = coefficients[j]
-        b = coefficients[j + 1]
-        c = coefficients[j + 2]
-        if power == 0:
-            p = b + c * t
-            xyz += a * cos(p)
-            xyzd -= a * c * sin(p)
-        else:
-            ct = c * t
-            p = b + ct
-            cp = cos(p)
-            if power == 1:
-                xyz += a * t * cp
-                xyzd += a * (cp - ct * sin(p))
-            else:
-                xyz += a * t2 * cp
-                xyzd += a * t * (2.0 * cp - ct * sin(p))
-        j += 3
-    return (xyz, xyzd)
-
-
-def _three(
-    t: f64, first: Array[f64, 1], second: Array[f64, 1], third: Array[f64, 1],
-    sums: tuple[f64, f64],
-) -> tuple[f64, f64]:
-    """`sums` with the T⁰, T¹ and T² arrays of one coordinate added in turn."""
-    return _series(third, t, 2, _series(second, t, 1, _series(first, t, 0, sums)))
-
-
 def _rotated(x: f64, y: f64, z: f64) -> Vec3:
     """The ecliptic vector (x, y, z) in the BCRS: ERFA's rotation by the obliquity and a small
     offset in right ascension, fitted to DE405."""
@@ -91,14 +53,14 @@ def epv00(date1: f64, date2: f64) -> tuple[PV, PV]:
     ```
     """
     t = ((date1 - DJ00) + date2) / DJY
-    x = _three(t, e0x(), e1x(), e2x(), (0.0, 0.0))
-    y = _three(t, e0y(), e1y(), e2y(), (0.0, 0.0))
-    z = _three(t, e0z(), e1z(), e2z(), (0.0, 0.0))
+    x = e2x(t, e1x(t, e0x(t, (0.0, 0.0))))
+    y = e2y(t, e1y(t, e0y(t, (0.0, 0.0))))
+    z = e2z(t, e1z(t, e0z(t, (0.0, 0.0))))
     ph = _rotated(x[0], y[0], z[0])
     vh = _rotated(x[1] / DJY, y[1] / DJY, z[1] / DJY)
-    bx = _three(t, s0x(), s1x(), s2x(), x)
-    by = _three(t, s0y(), s1y(), s2y(), y)
-    bz = _three(t, s0z(), s1z(), s2z(), z)
+    bx = s2x(t, s1x(t, s0x(t, x)))
+    by = s2y(t, s1y(t, s0y(t, y)))
+    bz = s2z(t, s1z(t, s0z(t, z)))
     pb = _rotated(bx[0], by[0], bz[0])
     vb = _rotated(bx[1] / DJY, by[1] / DJY, bz[1] / DJY)
     return (
@@ -107,10 +69,10 @@ def epv00(date1: f64, date2: f64) -> tuple[PV, PV]:
     )
 
 
-def _longitude_terms() -> Array[f64, 1]:
-    """`eraMoon98`'s 60 terms for longitude and distance, six numbers a term: the multiples of
-    D, M, M' and F, the coefficient of the longitude's sine in degrees and of the distance's
-    cosine in metres."""
+def _longitude_term(at: int) -> f64:
+    """Number `at` of `eraMoon98`'s 60 terms for longitude and distance, six numbers a term: the
+    multiples of D, M, M' and F, the coefficient of the longitude's sine in degrees and of the
+    distance's cosine in metres."""
     values: list[f64] = [
         0.0, 0.0, 1.0, 0.0, 6.288774, -20905355.0, 2.0, 0.0, -1.0, 0.0, 1.274027, -3699111.0, 2.0,
         0.0, 0.0, 0.0, 0.658314, -2955968.0, 0.0, 0.0, 2.0, 0.0, 0.213618, -569925.0, 0.0, 1.0, 0.0,
@@ -140,12 +102,12 @@ def _longitude_terms() -> Array[f64, 1]:
         -0.000323, 1165.0, 1.0, 1.0, -1.0, 0.0, 0.000299, 0.0, 2.0, 0.0, 3.0, 0.0, 0.000294, 0.0,
         2.0, 0.0, -1.0, -2.0, 0.000000, 8752.0,
     ]
-    return Array(values)
+    return values[at]
 
 
-def _latitude_terms() -> Array[f64, 1]:
-    """`eraMoon98`'s 60 terms for latitude, five numbers a term: the multiples of D, M, M' and
-    F, and the coefficient of the latitude's sine in degrees."""
+def _latitude_term(at: int) -> f64:
+    """Number `at` of `eraMoon98`'s 60 terms for latitude, five numbers a term: the multiples of
+    D, M, M' and F, and the coefficient of the latitude's sine in degrees."""
     values: list[f64] = [
         0.0, 0.0, 0.0, 1.0, 5.128122, 0.0, 0.0, 1.0, 1.0, 0.280602, 0.0, 0.0, 1.0, -1.0, 0.277693,
         2.0, 0.0, 0.0, -1.0, 0.173237, 2.0, 0.0, -1.0, 1.0, 0.055413, 2.0, 0.0, -1.0, -1.0,
@@ -170,7 +132,7 @@ def _latitude_terms() -> Array[f64, 1]:
         0.000132, 1.0, 0.0, -1.0, -1.0, -0.000119, 4.0, -1.0, 0.0, -1.0, 0.000115, 2.0, -2.0, 0.0,
         1.0, 0.000107,
     ]
-    return Array(values)
+    return values[at]
 
 
 def _argument(
@@ -249,43 +211,46 @@ def moon98(date1: f64, date2: f64) -> PV:
         + 0.000175 * cos(a1pf) * da1pf + 0.000127 * cos(dlpmp) * (delp - demp)
         + -0.000115 * cos(slpmp) * (delp + demp)
     )
-    terms = _longitude_terms()
     n = 59
     while n >= 0:
         k = 6 * n
-        en, den = _eccentricity_factor(terms[k + 1], e, de, esq, desq)
-        arg = terms[k] * d + terms[k + 1] * em + terms[k + 2] * emp + terms[k + 3] * f
-        darg = terms[k] * dd + terms[k + 1] * dem + terms[k + 2] * demp + terms[k + 3] * df
+        md = _longitude_term(k)
+        mem = _longitude_term(k + 1)
+        memp = _longitude_term(k + 2)
+        mf = _longitude_term(k + 3)
+        en, den = _eccentricity_factor(mem, e, de, esq, desq)
+        arg = md * d + mem * em + memp * emp + mf * f
+        darg = md * dd + mem * dem + memp * demp + mf * df
         farg = sin(arg)
         v = farg * en
         dv = cos(arg) * darg * en + farg * den
-        vel += terms[k + 4] * v
-        vdel += terms[k + 4] * dv
+        vel += _longitude_term(k + 4) * v
+        vdel += _longitude_term(k + 4) * dv
         farg = cos(arg)
         v = farg * en
         dv = -sin(arg) * darg * en + farg * den
-        vr += terms[k + 5] * v
-        vdr += terms[k + 5] * dv
+        vr += _longitude_term(k + 5) * v
+        vdr += _longitude_term(k + 5) * dv
         n -= 1
     el = elp + DD2R * vel
     dl = (delp + DD2R * vdel) / DJC
     r = (vr + 385000560.0) / DAU
     dr = vdr / DAU / DJC
-    latitude = _latitude_terms()
     n = 59
     while n >= 0:
         k = 5 * n
-        en, den = _eccentricity_factor(latitude[k + 1], e, de, esq, desq)
-        arg = latitude[k] * d + latitude[k + 1] * em + latitude[k + 2] * emp + latitude[k + 3] * f
-        darg = (
-            latitude[k] * dd + latitude[k + 1] * dem + latitude[k + 2] * demp
-            + latitude[k + 3] * df
-        )
+        md = _latitude_term(k)
+        mem = _latitude_term(k + 1)
+        memp = _latitude_term(k + 2)
+        mf = _latitude_term(k + 3)
+        en, den = _eccentricity_factor(mem, e, de, esq, desq)
+        arg = md * d + mem * em + memp * emp + mf * f
+        darg = md * dd + mem * dem + memp * demp + mf * df
         farg = sin(arg)
         v = farg * en
         dv = cos(arg) * darg * en + farg * den
-        vb += latitude[k + 4] * v
-        vdb += latitude[k + 4] * dv
+        vb += _latitude_term(k + 4) * v
+        vdb += _latitude_term(k + 4) * dv
         n -= 1
     b = vb * DD2R
     db = vdb * DD2R / DJC

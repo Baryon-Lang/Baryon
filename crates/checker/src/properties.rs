@@ -6,7 +6,7 @@
 //! one is checked with the bodies (the `body::properties` module).
 //!
 //! Not built yet, each reported at the definition: a property whose `self` is `InOut` or
-//! `Owned`, one that raises, and one with type parameters of its own.
+//! `Owned`, and one with type parameters of its own.
 
 use crate::classes::Classes;
 use crate::outline::{Base, Entry, Kind, outline};
@@ -14,7 +14,7 @@ use database::{Db, File};
 use diagnostics::Diagnostic;
 use std::collections::BTreeSet;
 use syntax::{NodeId, Role, SyntaxKind, SyntaxTree};
-use types::{Declaration, Item, Mode, TypeDb, TypeKind};
+use types::{Declaration, Item, Mode, TypeDb};
 
 /// The `Name` nodes of the methods `file` marks `@property`. Cached until the file's tree
 /// changes.
@@ -114,8 +114,6 @@ impl Classes<'_> {
         }
         let unbuilt = if signature.parameters[0].mode != Mode::Borrow {
             Some("a property that takes `self` as `InOut` or `Owned`")
-        } else if matches!(signature.returns.kind(self.db), TypeKind::Fallible { .. }) {
-            Some("a property that raises")
         } else if !signature.type_parameters.is_empty() {
             Some("a property with type parameters of its own")
         } else {

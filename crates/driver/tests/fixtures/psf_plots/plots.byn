@@ -1,0 +1,81 @@
+"""Prints every piece of text in the plots of `photutils.psf`, in the order drawn: titles, tick
+labels, axis labels, the names of groups and detectors, and each label's color."""
+
+import byplot as plt
+from photutils.psf import GriddedPSFModel, STDPSFGrid, SourceGrouper, SourceGroups
+
+
+def texts(name: str, svg: str):
+    """Prints `name`, then the text elements of `svg`, a drawing, each color once it changes."""
+    print(name)
+    line = ""
+    color = "#000000"
+    for piece in svg.split("<text")[1:]:
+        fill = piece.split('fill="')[1][0:7]
+        if fill != color:
+            line += f"{fill}: "
+            color = fill.copy()
+        body = piece.split("</text>")[0].copy()
+        inside = body.split(">")
+        for k in range(1, len(inside)):
+            line += inside[k].split("<")[0]
+        line += "; "
+    print(line)
+
+
+def drawn(ax: plt.Axes) -> Raises[str, OSError | ValueError]:
+    """The SVG drawing of `ax`."""
+    ax.savefig("plot.svg")
+    with open("plot.svg") as file:
+        return file.read()
+
+
+def groups() -> Raises[None, OSError | ValueError]:
+    """Three groups, colored by a colormap and named above their centres."""
+    x = Array([10.0, 13.0, 30.0, 32.0, 50.0])
+    y = Array([10.0, 12.0, 30.0, 33.0, 10.0])
+    ax = plt.axes()
+    found = SourceGroups(x, y, SourceGrouper(6.0)(x, y))
+    found.plot(ax, 3.0, cmap="viridis", label_groups=True, label_offset=(0.0, 6.0))
+    texts("groups", drawn(ax))
+
+
+def grid_of_images() -> Raises[GriddedPSFModel, ValueError]:
+    """Six round images on a grid of two by three, the last one blank."""
+    data: Array[f64, 3] = Array.zeros((6, 9, 9))
+    places: Array[f64, 2] = Array.zeros((6, 2))
+    for k in range(6):
+        places[k, 0] = 512.0 * f64(k % 3)
+        places[k, 1] = 1024.0 * f64(k // 3)
+        for i in range(9):
+            for j in range(9):
+                if k < 5:
+                    data[k, i, j] = 1.0 / (1.0 + f64((i - 4) ** 4 + (j - 4) ** 4) / f64(k + 1))
+    meta = {"instrume": "NIRISS", "detector": "NIS", "filter": "F380M"}
+    return GriddedPSFModel(data, places, oversampling=4, meta=meta)
+
+
+def grids() -> Raises[None, OSError | ValueError]:
+    """A grid as it is and less its mean image, and a file of eight detectors."""
+    grid = grid_of_images()
+    ax = plt.axes()
+    grid.plot_grid(ax)
+    texts("grid", drawn(ax))
+    ax = plt.axes()
+    grid.plot_grid(ax, deltas=True, peak_norm=True, vmax_scale=1.0, dividers=False)
+    texts("deltas", drawn(ax))
+    ax = plt.axes()
+    chips = STDPSFGrid("STDPSF_NRCSW_F150W_mock.fits")
+    print(chips.grid_shape, chips.data.shape, chips.oversampling)
+    chips.plot_grid(ax, peak_norm=True)
+    texts("chips", drawn(ax))
+    blank = GriddedPSFModel(grid.data * 0.0, grid.grid_xypos, oversampling=4)
+    try:
+        blank.plot_grid(ax, deltas=True)
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    groups()
+    grids()

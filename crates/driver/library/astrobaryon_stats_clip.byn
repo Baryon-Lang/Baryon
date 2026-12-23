@@ -13,7 +13,7 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 from math import isfinite, nan
 from stats import median
 
-from astrobaryon_stats_bounds import Clipping, Kept, clipped, lane_bounds, whole_bounds
+from astrobaryon_stats_bounds import Clipping, clipped, lane_bounds, whole_bounds
 
 
 def _finite(data: Array[f64, 1]) -> Array[f64, 1]:
@@ -28,6 +28,23 @@ def _finite(data: Array[f64, 1]) -> Array[f64, 1]:
         if isfinite(data[i]):
             values[count] = data[i]
             count += 1
+    return values
+
+
+def _finite(data: Array[f64, 2]) -> Array[f64, 1]:
+    """The finite elements of an image in C order, row after row."""
+    count = 0
+    for i in range(data.shape[0]):
+        for j in range(data.shape[1]):
+            if isfinite(data[i, j]):
+                count += 1
+    values = Array.zeros(count)
+    count = 0
+    for i in range(data.shape[0]):
+        for j in range(data.shape[1]):
+            if isfinite(data[i, j]):
+                values[count] = data[i, j]
+                count += 1
     return values
 
 
@@ -129,23 +146,26 @@ class SigmaClip(Struct):
         columns = data.shape[1]
         result: Array[f64, 2] = Array.zeros((rows, columns))
         if axis is None:
-            kept = whole_bounds(_finite(_flat(data)), self._clipping())
-            for i in range(rows):
+            kept = whole_bounds(_finite(data), self._clipping())
+            for i in prange(rows):
                 for j in range(columns):
                     result[i, j] = clipped(data[i, j], kept.lower, kept.upper)
             return result
         along = _axis(axis, 2)
         settings = self._clipping()
         if along == 1:
-            for i in range(rows):
+            for i in prange(rows):
                 lower, upper = lane_bounds(data[i, :].copy(), settings)
                 for j in range(columns):
                     result[i, j] = clipped(data[i, j], lower, upper)
             return result
-        for j in range(columns):
-            lower, upper = lane_bounds(data[:, j].copy(), settings)
-            for i in range(rows):
-                result[i, j] = clipped(data[i, j], lower, upper)
+        lowest = Array.zeros(columns)
+        highest = Array.zeros(columns)
+        for j in prange(columns):
+            lowest[j], highest[j] = lane_bounds(data[:, j].copy(), settings)
+        for i in prange(rows):
+            for j in range(columns):
+                result[i, j] = clipped(data[i, j], lowest[j], highest[j])
         return result
 
     def bounds(
@@ -188,26 +208,25 @@ def _close(value: f64, target: f64) -> bool:
     return value == target or abs(value - target) <= 1e-8 + 1e-5 * abs(target)
 
 
-def _stats(
-    values: Array[f64, 1], mask: Array[bool, 1], mask_value: f64 | None, clipper: SigmaClip,
-    std_ddof: int,
-) -> tuple[f64, f64, f64]:
-    """The mean, median and standard deviation of the values `mask` leaves, clipped with no
-    axis, as `AstroPy`'s `SigmaClippedStats` finds them: NumPy's `nanmean`, `nanmedian` and
-    `nanstd` of the values kept. NaN for all three when nothing is left."""
+def _left(
+    values: Array[f64, 1], mask: Array[bool, 1], mask_value: f64 | None,
+) -> Array[f64, 1]:
+    """The finite values that `mask` leaves and that are not close to `mask_value`, in order."""
+    left = Array.zeros(len(values))
     count = 0
     for i in range(len(values)):
         if not mask[i] and (mask_value is None or not _close(values[i], mask_value)):
             if isfinite(values[i]):
+                left[count] = values[i]
                 count += 1
-    finite: Array[f64, 1] = Array.zeros(count)
-    count = 0
-    for i in range(len(values)):
-        if not mask[i] and (mask_value is None or not _close(values[i], mask_value)):
-            if isfinite(values[i]):
-                finite[count] = values[i]
-                count += 1
-    kept: Kept = whole_bounds(finite, clipper._clipping())
+    return left[:count].copy()
+
+
+def _stats(finite: Owned[Array[f64, 1]], clipper: SigmaClip, std_ddof: int) -> tuple[f64, f64, f64]:
+    """The mean, median and standard deviation of the values of `finite` kept when it is clipped
+    with no axis, as `AstroPy`'s `SigmaClippedStats` finds them: NumPy's `nanmean`, `nanmedian`
+    and `nanstd` of them. NaN for all three when nothing is left."""
+    kept = whole_bounds(finite, clipper._clipping())
     if len(kept.values) == 0:
         return nan, nan, nan
     return kept.values.mean(), median(kept.values), kept.values.std(ddof=std_ddof)
@@ -232,7 +251,7 @@ def sigma_clipped_stats(
                 f"{len(mask)}."
             )
         excluded = mask.copy()
-    return _stats(data, excluded, mask_value, clipper, std_ddof)
+    return _stats(_left(data, excluded, mask_value), clipper, std_ddof)
 
 
 def sigma_clipped_stats(
@@ -243,6 +262,8 @@ def sigma_clipped_stats(
     """The mean, median and standard deviation of an image after sigma clipping as a whole, as
     `AstroPy`'s `sigma_clipped_stats` with no axis."""
     clipper = SigmaClip(sigma, sigma_lower, sigma_upper, maxiters, cenfunc, stdfunc)
+    if mask is None and mask_value is None:
+        return _stats(_finite(data), clipper, std_ddof)
     rows = data.shape[0]
     columns = data.shape[1]
     excluded: Array[bool, 1] = Array.zeros(rows * columns) != 0.0
@@ -258,4 +279,4 @@ def sigma_clipped_stats(
         for i in range(mask.shape[0]):
             for j in range(width):
                 excluded[i * width + j] = mask[i, j]
-    return _stats(_flat(data), excluded, mask_value, clipper, std_ddof)
+    return _stats(_left(_flat(data), excluded, mask_value), clipper, std_ddof)
