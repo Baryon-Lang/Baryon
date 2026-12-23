@@ -112,7 +112,9 @@ impl Builder<'_> {
                 let scalar = self.ty(*value);
                 self.drop_later(*new);
                 let arguments = vec![Place::from(rows), Place::from(*new)];
-                let filled = if matches!(scalar.kind(self.db), TypeKind::Str) {
+                let filled = if self.is_object(scalar) {
+                    self.object_call("repeated", arguments, stored, *value)
+                } else if matches!(scalar.kind(self.db), TypeKind::Str) {
                     self.frame_call("text_repeated", Vec::new(), arguments, stored, *value)
                 } else {
                     self.frame_call("repeated", vec![scalar], arguments, stored, *value)
@@ -148,11 +150,17 @@ impl Builder<'_> {
 
 impl Builder<'_> {
     /// Whether the argument `value` of `assign` is one value for every row, a number, with
-    /// a unit or not, a `bool` or a `str`, and not a column.
+    /// a unit or not, a `bool`, a `str` or a `Time`, and not a column.
     fn is_scalar(&self, value: NodeId) -> bool {
         self.typed.expression(value).is_some_and(|ty| {
             let ty = erase(self.db, ty);
-            matches!(ty.kind(self.db), TypeKind::Primitive(_) | TypeKind::Str)
+            match ty.kind(self.db) {
+                TypeKind::Primitive(_) | TypeKind::Str => true,
+                // One time holds a number, a column of times an array.
+                TypeKind::Struct(class) => matches!(class.arguments.as_slice(), [argument]
+                    if matches!(argument.kind(self.db), TypeKind::Primitive(_))),
+                _ => false,
+            }
         })
     }
 }

@@ -41,6 +41,13 @@ impl<'db> Builder<'db> {
                 made.push(self.column_copy(first, array, node));
                 continue;
             }
+            if self.is_object(element) {
+                let Some(whole) = self.object_stacked(array, first, parts.collect(), node) else {
+                    return;
+                };
+                made.push(whole);
+                continue;
+            }
             if matches!(element.kind(self.db), TypeKind::Str) {
                 let Some(text) = self.text_stacked(first, parts.collect(), node) else {
                     return;
@@ -84,6 +91,28 @@ impl<'db> Builder<'db> {
             made.push(Operand::Move(Place::from(result)));
         }
         self.assign(place, Rvalue::Aggregate(ty, made), node);
+    }
+
+    /// The column of times `first`, stored as `stored`, with each column of `rest`, which is not
+    /// empty, after it, in its scale. The steps on the way are dropped when the statement ends.
+    /// `None` after a report.
+    fn object_stacked(
+        &mut self,
+        stored: Type<'db>,
+        first: Place,
+        rest: Vec<Place>,
+        node: NodeId,
+    ) -> Option<Operand<'db>> {
+        let mut whole = first;
+        let mut newest = None;
+        for part in rest {
+            let next = self.object_call("joined", vec![whole, part], stored, node)?;
+            if let Some(step) = newest.replace(next) {
+                self.drop_later(step);
+            }
+            whole = Place::from(next);
+        }
+        Some(Operand::Move(Place::from(newest?)))
     }
 
     /// The column `first`, which may hold `None` and whose values are `element`s, with each
