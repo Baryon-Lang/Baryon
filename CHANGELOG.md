@@ -132,6 +132,8 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: `linalg.eig` gives accurate eigenvectors again for a matrix with subnormal entries beside
+  entries near 1; one could be 33% off (roadmap 1.9.2116; #2124; found by Claude).
 - Fixed: two parts of one value, each indexed by an array or sliced from a list, go into one call
   after a check for `None`: `S(x.a[p], x.b[p])` was refused as moving `x`, though each makes a new
   value (issue #2109, found by Claude, roadmap 1.9.2110).
