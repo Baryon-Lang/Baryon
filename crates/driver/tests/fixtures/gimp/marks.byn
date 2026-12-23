@@ -24,6 +24,7 @@ from edges import edge_names, edged, sharpen, sharpen_names
 from hues import cleared, hue_changed, hue_names
 from lens import is_fair, lens, lens_names
 from local import soft_names, softly, spot_names, spotted
+from maps import map_names, mapped
 from smooth import smooth, smooth_names
 from spread import spread, spread_names
 from tones import adjusted, bent, curves, names
@@ -361,6 +362,16 @@ def judge_around(name: str, ours: Array[f64, 3], theirs: Array[f64, 3]) -> None:
     judged(name, worst, COLORS)
 
 
+def maps() -> Raises[None, OSError | ValueError]:
+    """Dilate, Erode and the filters that turn a picture into a map."""
+    soft = layer("soft.png")
+    given: Array[f32, 4] = Array.load("maps.npy")
+    assert given.shape[0] == len(map_names()), "every case has a name"
+    for case, name in enumerate(map_names()):
+        theirs = given[case, :, :, :].astype(f64)
+        judged(name, seen_apart(mapped(case, soft), theirs), POINTWISE)
+
+
 def seen_apart(ours: Array[f64, 3], theirs: Array[f64, 3]) -> f64:
     """The largest difference of two pictures in alpha or in colour times alpha, which is what is
     seen of a colour."""
@@ -399,4 +410,5 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
     blurs()
     outlines()
     surroundings()
+    maps()
     files()

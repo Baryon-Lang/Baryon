@@ -189,6 +189,18 @@ local threshold, plain: within 1e-05
 shadows and highlights, wide: within 0.01
 local threshold: within 1e-05
 local threshold, a band: within 1e-05
+dilate: within 1e-05
+erode: within 1e-05
+distance map: within 1e-05
+distance map, open edges: within 1e-05
+distance map, manhattan: within 1e-05
+distance map, chebyshev: within 1e-05
+distance map, three levels: within 1e-05
+distance map, normalized: within 1e-05
+distance map, nothing dark: within 1e-05
+normal map: within 1e-05
+normal map, full z: within 1e-05
+normal map, tiled: within 1e-05
 rgb8.png: RGB, equal
 rgba8.png: RGBA, equal
 grey8.png: L, equal
@@ -220,6 +232,11 @@ fn results_are_within_the_marks_of_gimp() -> io::Result<()> {
             (
                 "images_local.byn",
                 include_str!("../../library/images_local.byn"),
+            ),
+            ("maps.byn", include_str!("../fixtures/gimp/maps.byn")),
+            (
+                "images_maps.byn",
+                include_str!("../../library/images_maps.byn"),
             ),
             ("lens.byn", include_str!("../fixtures/gimp/lens.byn")),
             (
