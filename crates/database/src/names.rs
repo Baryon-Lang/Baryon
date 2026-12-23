@@ -157,7 +157,8 @@ pub const BUILTINS: [&str; 68] = [
 /// `photutils.morphology`, `photutils.profiles`, `photutils.psf_matching` and `photutils.utils`
 /// roadmap 4.7.14's morphology, radial profiles and curves of growth, PSF matching kernels and
 /// utilities, `photutils.psf` roadmap 4.7.11's point spread functions, and `photutils.isophote`
-/// roadmap 4.7.13's elliptical isophote fitting.
+/// roadmap 4.7.13's elliptical isophote fitting. `regions` is roadmap 4.7.35's DS9 region files,
+/// named as `AstroPy`'s `regions` package is.
 /// `argparse` is roadmap 1.13.27's command-line parser, named as Python's `argparse` is, so a
 /// tool built on any of these modules reads its flags and prints its help as a Python tool does.
 /// `astrobaryon.utils.exceptions` is roadmap 1.7.26's warning category, `AstroPy`'s.
@@ -166,7 +167,7 @@ pub const BUILTINS: [&str; 68] = [
 /// chief designer, 2026-12-09).
 /// `hashlib` is roadmap 1.13.22's SHA-1, SHA-256 and SHA-512, with Python's names, and
 /// `xml.etree.ElementTree` roadmap 3.28.1's XML reader and writer.
-pub const STANDARD_MODULES: [&str; 65] = [
+pub const STANDARD_MODULES: [&str; 66] = [
     "math",
     "random",
     "sys",
@@ -228,6 +229,7 @@ pub const STANDARD_MODULES: [&str; 65] = [
     "photutils.psf_matching",
     "photutils.utils",
     "photutils.isophote",
+    "regions",
     "argparse",
     "warnings",
     "bytest",
