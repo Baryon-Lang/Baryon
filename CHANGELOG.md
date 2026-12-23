@@ -14,6 +14,17 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 - `Final` constants of text and of truth values, `METHOD: Final = "median"`, where the build
   stopped before ([Constants](docs/reference/types.md#constants), roadmap 1.9.3).
+- **Warnings.** The [`warnings`](docs/reference/warnings.md) module has Python's names: `warn` with
+  a category and `stacklevel=2`, `simplefilter`, `filterwarnings`, `catch_warnings(record=True)`,
+  and `-W` and `BARYON_WARNINGS` when a program runs. A category is a class with the base
+  `Warning`. In a `prange` loop warnings are shown after it, in iteration order. `@deprecated`
+  makes each call of a function a compiler warning, an error under `baryon build -W error`, and
+  [`bytest.warns`](docs/reference/tests.md#checking-a-warning) checks a warning in a test
+  (roadmap 1.7.22 to 1.7.25).
+- **`erfa` warns as `pyerfa` does.** A routine whose status says its result is doubtful, such as
+  `dat` of a year past the leap-second table, gives an `ErfaWarning` with `pyerfa`'s text, and a
+  `prange` loop gives one with the number of values. `Time`'s conversions give theirs too. The
+  results are the same; `-W ignore::ErfaWarning` hides them (roadmap 1.7.26).
 - A field is read straight off a call's result, `fitted().slope`, or off a conditional expression's,
   where the build stopped before ([Structs](docs/reference/structs.md#structs), roadmap 1.7.43).
 - A struct's `@property` may raise: declare `-> Raises[f64, ValueError]`, and the function that

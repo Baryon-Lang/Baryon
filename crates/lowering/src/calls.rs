@@ -56,6 +56,12 @@ impl<'db> Builder<'db> {
             return self.netcdf_call(place, &name, &given, node);
         }
         if let types::Callee::Builtin(name) = &call.callee
+            && (name.starts_with("warnings.") || name == "bytest.warns")
+        {
+            let name = name.clone();
+            return self.warnings_call(place, &name, &given, node);
+        }
+        if let types::Callee::Builtin(name) = &call.callee
             && name.starts_with("h5by.")
         {
             let name = name.clone();
@@ -380,7 +386,7 @@ impl<'db> Builder<'db> {
         }
         self.convert_owned(&mut complete, &owned);
         let views = self.copy_views(&mut complete, changed);
-        let passed = complete;
+        let passed = self.with_call_site(item, complete, node);
         let errors = self.typed.errors(node);
         let edge = self.error_edge(errors, node);
         let next = self.new_block();
