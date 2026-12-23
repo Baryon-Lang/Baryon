@@ -1,0 +1,259 @@
+"""Brushes: painting on a picture along a path or as a pen moves, as with GIMP's pencil, paintbrush
+and eraser (roadmap 4.8.16.2 and 4.8.16.3).
+
+```python
+from images import Image
+from images.brushes import Brush, Dynamic, Input, Setting
+from images.paths import Path
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    photo = Image.open("moon.png")
+    brush = Brush(24.0, hardness=0.3, opacity=0.8)
+    brush.dynamics = [Dynamic(Input.FADE, Setting.SIZE, 400.0, [(0.0, 1.0), (1.0, 0.0)])]
+    brush.paint(photo, Path.from_svg("M 40 200 C 120 60 260 60 340 200"), "gold").save("marked.png")
+```
+
+A brush leaves marks one after another, close enough to look like a line. A `Stamp` is a brush whose
+marks are pictures. The maths, and where each part comes from, is in the files
+`images_brushes_dabs`, `images_brushes_strokes` and `images_brushes_stamps`.
+"""
+
+from math import inf
+
+from images import Image
+from images.layers import Blend
+from images.paths import Path
+from images.selections import Selection
+from images_brushes_dabs import Dab, stroked
+from images_brushes_dabs import Tip as Tip
+from images_brushes_strokes import Bristles, dabs_along
+from images_brushes_strokes import Dynamic as Dynamic
+from images_brushes_strokes import Input as Input
+from images_brushes_strokes import Setting as Setting
+from images_brushes_strokes import Touch as Touch
+from images_linear import divided, light_of, multiplied, of_light
+from images_retouch_light import dragged
+from images_brushes_paint import (
+    check, check_touches, checked_dynamics, cleared, painted, touches_on,
+)
+from images_brushes_stamps import Stamp as Stamp
+
+
+class Brush(Struct):
+    """A brush. Only the `size` must be given; `Brush(8.0)` is hard, round and even.
+
+    ```python
+    def main() -> Raises[None, ValueError]:
+        chalk = Brush(12.0, hardness=0.5, jitter=0.2, flow=0.4)
+        pencil = Brush(3.0, hard=True)
+        quill = Brush(10.0, tip=Tip.SQUARE, aspect=0.2, angle=-45.0)
+        print(chalk.size, pencil.size, quill.size)
+    ```
+    """
+
+    size: f64  # the width of the tip in pixels
+    hardness: f64 = 1.0  # the share of the tip, from its middle, that paints in full, 0 to 1
+    aspect: f64 = 1.0  # the height of the tip over its width, above 0 and at most 1
+    angle: f64 = 0.0  # how far the tip is turned, in degrees, clockwise
+    spacing: f64 = 0.05  # from one mark to the next, as a share of the size
+    jitter: f64 = 0.0  # how far marks are scattered, as a share of the size
+    opacity: f64 = 1.0  # what a stroke comes to at most, 0 to 1
+    flow: f64 = 1.0  # how much of the way there one mark goes, 0 to 1
+    dynamics: list[Dynamic] = []  # how the hand changes the brush during a stroke
+    rate: f64 = 0.0  # as an airbrush: marks a second by the times of the touches, also at rest
+    tip: Tip = Tip.ROUND  # `Tip.ROUND`, `Tip.SQUARE` or `Tip.DIAMOND`
+    hard: bool = False  # as a pencil: a pixel is painted or not, without soft edges
+
+    def stroke(
+        self, size: tuple[int, int], path: Path, seed: int = 0
+    ) -> Raises[Selection, ValueError]:
+        """What the brush covers along `path`, for a picture of `size`, width first. Each curve is a
+        stroke of its own, and where strokes meet the stronger counts. `seed` picks the numbers for
+        jitter and `Input.RANDOM`: the same seed gives the same stroke.
+
+        ```python
+        def main() -> Raises[None, ValueError]:
+            line = Path.polygon([(2.0, 2.5), (9.0, 2.5)], closed=False)
+            print(Brush(2.0).stroke((12, 5), line).to_array()[:, 5])
+        ```
+
+        # Errors
+
+        `ValueError` when a setting of the brush is out of its range, a side of the picture is below
+        1, a node is not finite, or the stroke would have more than a million marks.
+        """
+        dabs: list[Dab] = []
+        bristles = self._bristles()
+        for k, curve in enumerate(path.curves):
+            for dab in dabs_along(bristles, touches_on(curve), seed + k):
+                dabs.append(dab)
+        return self._pressed(size, dabs)
+
+    def stroke(
+        self, size: tuple[int, int], touches: list[Touch], seed: int = 0
+    ) -> Raises[Selection, ValueError]:
+        """The same along the straight lines between `touches`, which say where a pen was, how hard
+        it was pressed, how far tilted, and when. One touch is a dot.
+
+        ```python
+        def main() -> Raises[None, ValueError]:
+            pen = [Touch(5.0, 5.0, pressure=0.2), Touch(25.0, 5.0, pressure=1.0)]
+            brush = Brush(8.0, dynamics=[Dynamic(Input.PRESSURE, Setting.SIZE)])
+            print(brush.stroke((30, 10), pen).to_array()[5, :])
+        ```
+
+        # Errors
+
+        As above, and when a number of a touch is not finite.
+        """
+        check_touches(touches)
+        return self._pressed(size, dabs_along(self._bristles(), touches, seed))
+
+    def paint(
+        self, image: Image, path: Path, color: str, mode: Blend = Blend.NORMAL, seed: int = 0
+    ) -> Raises[Image, ValueError]:
+        """Paintbrush, and Pencil for a `hard` brush: `image` with a stroke of `color` along `path`,
+        mixed by `mode` as `with_layer` does.
+
+        ```python
+        def main() -> Raises[None, OSError | ValueError]:
+            photo = Image.open("moon.png")
+            ring = Path.ellipse((40.0, 40.0, 90.0, 90.0))
+            Brush(3.0, hardness=0.6).paint(photo, ring, "red").save("ringed.png")
+        ```
+
+        # Errors
+
+        As for `stroke`, and `ValueError` when `color` is no colour.
+        """
+        return painted(image, self.stroke(image.size, path, seed), color, mode)
+
+    def paint(
+        self,
+        image: Image,
+        touches: list[Touch],
+        color: str,
+        mode: Blend = Blend.NORMAL,
+        seed: int = 0,
+    ) -> Raises[Image, ValueError]:
+        """The same as a pen moves.
+
+        ```python
+        def main() -> Raises[None, OSError | ValueError]:
+            photo = Image.open("moon.png")
+            Brush(9.0).paint(photo, [Touch(50.0, 40.0)], "#ffcc00").save("dotted.png")
+        ```
+
+        # Errors
+
+        As above.
+        """
+        return painted(image, self.stroke(image.size, touches, seed), color, mode)
+
+    def erase(self, image: Image, path: Path, seed: int = 0) -> Raises[Image, ValueError]:
+        """Eraser: `image` made clear along `path`. A picture without alpha gets it.
+
+        ```python
+        def main() -> Raises[None, OSError | ValueError]:
+            photo = Image.open("moon.png")
+            edge = Path.polygon([(0.0, 0.0), (640.0, 0.0)], closed=False)
+            Brush(40.0, hardness=0.0).erase(photo, edge).save("faded.png")
+        ```
+
+        # Errors
+
+        As for `stroke`.
+        """
+        return cleared(image, self.stroke(image.size, path, seed))
+
+    def erase(
+        self, image: Image, touches: list[Touch], seed: int = 0
+    ) -> Raises[Image, ValueError]:
+        """The same as a pen moves.
+
+        ```python
+        def main() -> Raises[None, OSError | ValueError]:
+            photo = Image.open("moon.png")
+            print(Brush(9.0).erase(photo, [Touch(50.0, 40.0)]).mode)
+        ```
+
+        # Errors
+
+        As above.
+        """
+        return cleared(image, self.stroke(image.size, touches, seed))
+
+    def smudge(
+        self, image: Image, path: Path, rate: f64 = 0.5, seed: int = 0
+    ) -> Raises[Image, ValueError]:
+        """`image` with its colours dragged along `path`, as a finger does in wet paint. `rate` is
+        how much of the colour under the brush goes along at each mark: with 1 it goes to the end,
+        with less it is left behind on the way. Along each curve of `path` in turn.
+
+        ```python
+        def main() -> Raises[None, OSError | ValueError]:
+            photo = Image.open("moon.png")
+            pull = Path.from_svg("M 100 100 C 140 80 180 120 220 100")
+            Brush(24.0, hardness=0.4).smudge(photo, pull, 0.8).save("smudged.png")
+        ```
+
+        # Errors
+
+        As for `stroke`, and `ValueError` when `rate` is outside 0 to 1.
+        """
+        check("rate", rate, 0.0, 1.0)
+        light = multiplied(light_of(image))
+        bristles = self._bristles()
+        for k, curve in enumerate(path.curves):
+            dragged(light, self.tip, dabs_along(bristles, touches_on(curve), seed + k), rate)
+        return of_light(image, divided(light))
+
+    def smudge(
+        self, image: Image, touches: list[Touch], rate: f64 = 0.5, seed: int = 0
+    ) -> Raises[Image, ValueError]:
+        """The same as a pen moves.
+
+        ```python
+        def main() -> Raises[None, OSError | ValueError]:
+            photo = Image.open("moon.png")
+            pen = [Touch(100.0, 100.0), Touch(160.0, 110.0, pressure=0.4)]
+            Brush(24.0).smudge(photo, pen).save("smudged.png")
+        ```
+
+        # Errors
+
+        As above.
+        """
+        check("rate", rate, 0.0, 1.0)
+        check_touches(touches)
+        light = multiplied(light_of(image))
+        dragged(light, self.tip, dabs_along(self._bristles(), touches, seed), rate)
+        return of_light(image, divided(light))
+
+    def _bristles(self) -> Raises[Bristles, ValueError]:
+        """The brush as the maths needs it, once every setting is in its range."""
+        check("size", self.size, 0.0, inf)
+        check("hardness", self.hardness, 0.0, 1.0)
+        check("aspect", self.aspect, 0.0, 1.0)
+        if self.aspect == 0.0:
+            raise ValueError("aspect must be above 0")
+        check("angle", self.angle, -inf, inf)
+        check("spacing", self.spacing, 0.0, inf)
+        check("jitter", self.jitter, 0.0, inf)
+        check("opacity", self.opacity, 0.0, 1.0)
+        check("flow", self.flow, 0.0, 1.0)
+        check("rate", self.rate, 0.0, inf)
+        return Bristles(
+            self.tip, self.size, self.hardness, self.aspect, self.angle, self.spacing, self.jitter,
+            self.opacity, self.flow, checked_dynamics(self.dynamics),
+            self.rate,
+        )
+
+    def _pressed(
+        self, size: tuple[int, int], dabs: list[Dab]
+    ) -> Raises[Selection, ValueError]:
+        """The marks `dabs` on a picture of `size`, width first."""
+        if size[0] < 1 or size[1] < 1:
+            raise ValueError(f"a picture has at least one pixel, not {size[0]} by {size[1]}")
+        return Selection.from_array(stroked((size[1], size[0]), self.tip, dabs, self.hard))
