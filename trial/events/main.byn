@@ -1,0 +1,29 @@
+"""Shows a window and prints what happens in it, until it is closed."""
+
+import window
+
+
+def main() -> Raises[None, window.WindowError | ValueError]:
+    view = window.open("Baryon: type, click, scroll, resize, then close me", 640, 400)
+    other = window.open("The second window: click here too", 320, 200)
+    print("opened", view.width, view.height, "scale", view.scale)
+    picture: Array[u8, 3] = Array.zeros((400, 640, 3), dtype=u8)
+    for row in range(400):
+        for column in range(640):
+            picture[row, column, 0] = u8(column * 255 // 640)
+            picture[row, column, 1] = u8(row * 255 // 400)
+            picture[row, column, 2] = 96
+    view.show(picture)
+    other.show(picture[:200, :320, :])
+    while True:
+        for event in view.events(0.02):
+            if event.kind != window.EventKind.MOVE:
+                print("1", event.kind, event.x, event.y, event.across, event.down, event.button,
+                      event.key, event.text, event.shift, event.control, event.alt, event.command,
+                      flush=True)
+            if event.kind == window.EventKind.CLOSE:
+                return
+        for event in other.events(0.0):
+            if event.kind != window.EventKind.MOVE:
+                print("2", event.kind, event.x, event.y, event.button, event.key, event.text,
+                      flush=True)

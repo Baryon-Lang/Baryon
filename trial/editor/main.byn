@@ -1,0 +1,65 @@
+"""A small photo editor: blur, brighten, paint with the mouse, and save."""
+
+import gui
+from images import Image
+from images.filters import gaussian_blur, levels
+import time
+
+
+def scene() -> Raises[Image, ValueError]:
+    """A dim street, in place of a photograph."""
+    dark: Array[u8, 2] = Array.zeros((400, 600), u8)
+    street = Image.fromarray(dark).convert("RGB")
+    street.rectangle((0, 0, 599, 399), fill="#0c1020")
+    street.rectangle((0, 300, 599, 399), fill="#14120f")
+    for lamp in range(4):
+        across = 90 + 140 * lamp
+        street.line([(across, 320), (across, 150)], fill="#4a4a4a", width=6)
+        street.ellipse((across - 12, 130, across + 12, 154), fill="#c89040")
+    return street
+
+
+def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError]:
+    photo = scene()
+    ui = gui.open("Photo", 620, 530)
+    blur = 0.0
+    white = 1.0
+    name = "edited.png"
+    edited = photo.copy()
+    shown = edited.to_array(u8)
+    changed = False
+    said = "Drag on the picture to paint"
+    painting = False
+    while ui.frame():
+        new_blur = ui.slider("Blur", blur, 0.0, 30.0)
+        ui.beside()
+        new_white = ui.slider("White", white, 0.2, 1.0)
+        changed = changed or new_blur != blur or new_white != white
+        blur = new_blur
+        white = new_white
+        name = ui.text_field("File", name)
+        ui.beside()
+        if ui.button("Save"):
+            edited.save(name)
+            said = f"Saved {name}"
+        ui.beside()
+        ui.text(said)
+        where = ui.picture("the photo", shown)
+        for event in ui.events:
+            if event.kind == gui.EventKind.PRESS:
+                painting = where.holds(event.x, event.y)
+            elif event.kind == gui.EventKind.RELEASE:
+                painting = False
+            if painting and event.kind in (gui.EventKind.PRESS, gui.EventKind.MOVE):
+                x = int(event.x - where.x)
+                y = int(event.y - where.y)
+                photo.ellipse((x - 5, y - 5, x + 5, y + 5), fill="#40c8ff")
+                changed = True
+        if changed:
+            start = time.perf_counter()
+            edited = levels(photo, high_input=white)
+            if blur > 0.0:
+                edited = gaussian_blur(edited, blur)
+            shown = edited.to_array(u8)
+            changed = False
+            print(f"edit {1000.0 * (time.perf_counter() - start):.1f} ms")
