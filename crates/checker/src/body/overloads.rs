@@ -7,7 +7,8 @@
 //! parameters accept them: an argument fits a parameter of a compatible type, and a number
 //! literal also fits a wider number type, at a rank (point 4 of the decision): an int literal
 //! fits an integer type at rank 0, a float at 1 and a complex number at 2, and a float literal a
-//! float at 0 and a complex number at 1. Of the overloads that fit, the one whose every
+//! float at 0 and a complex number at 1. A quantity also fits a parameter in another unit of its
+//! kind, at a rank after one in exactly its unit. Of the overloads that fit, the one whose every
 //! argument's rank is no higher than another's wins; when none is, the call is ambiguous. A
 //! generic overload, whose bound excludes the concrete overloads' types (point 6), is chosen
 //! when no concrete one fits. The chosen overload is then checked as an ordinary call, so
@@ -445,7 +446,7 @@ impl<'db> Body<'db> {
                 let rank = self.rank(parameters[index].ty, Some(listed), argument)?;
                 ranks.resize(ranks.len() + argument.leaves(), rank);
             } else {
-                ranks.extend(self.display_ranks(parameters[index].ty, argument)?);
+                ranks.extend(self.converting_ranks(parameters[index].ty, argument)?);
             }
         }
         let complete = parameters

@@ -1,0 +1,93 @@
+"""What the functions of angles and points refuse, with AstroPy's messages where AstroPy refuses
+the same; limits given in another unit than the parameter's; and the draws of
+`uniform_spherical_random_surface`, which are not AstroPy's, checked for what they must be."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import (
+    SkyCoord, UnitSphericalRepresentation, golden_spiral_grid, is_rotation_or_reflection,
+    match_coordinates_3d, match_coordinates_sky, rotation_matrix, search_around_3d,
+    search_around_sky, spherical_to_cartesian, uniform_spherical_random_surface,
+)
+
+
+def main() -> Raises[None, ValueError | IndexError]:
+    try:
+        x, y, z = spherical_to_cartesian(-1.0 * u.pc, 0.0 * u.deg, 0.0 * u.deg)
+        print(x, y, z)
+    except ValueError as error:
+        print(error.message)
+    try:
+        x, y, z = spherical_to_cartesian(1.0 * u.pc, 91.0 * u.deg, 0.0 * u.deg)
+        print(x, y, z)
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(rotation_matrix(30.0, "w"))
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(rotation_matrix(30.0, Array([1.0, 0.0])))
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(is_rotation_or_reflection(Array.zeros((2, 3))))
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(golden_spiral_grid(-1).lon.degree)
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(uniform_spherical_random_surface(-1).lon.degree)
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(UnitSphericalRepresentation(0.0 * u.deg, -91.0 * u.deg).lat.degree)
+    except ValueError as error:
+        print(error.message)
+
+    here = SkyCoord(ra=10.0 * u.deg, dec=20.0 * u.deg)
+    stars = SkyCoord(
+        ra=Array([10.0, 10.0]) * u.deg, dec=Array([20.0, 20.1]) * u.deg,
+        distance=Array([10.0, 20.0]) * u.pc,
+    )
+    flat = SkyCoord(ra=Array([10.0, 10.0]) * u.deg, dec=Array([20.0, 20.1]) * u.deg)
+    try:
+        print(here.get_constellation(constellation_list="other"))
+    except ValueError as error:
+        print(error.message)
+    try:
+        index, turn, space = match_coordinates_3d(here, stars)
+        print(index)
+    except ValueError as error:
+        print(error.message)
+    try:
+        near, turns, spaces, angles = search_around_3d(stars, flat, 1.0 * u.pc)
+        print(near)
+    except ValueError as error:
+        print(error.message)
+    star = SkyCoord(ra=10.0 * u.deg, dec=20.0 * u.deg, distance=9.0 * u.pc)
+    try:
+        index, lengths, around = match_coordinates_3d(star, stars, nthneighbor=3)
+        print(index)
+    except IndexError as error:
+        print(error.message)
+
+    # A limit in another unit is converted: the two positions are 360 arcseconds and 10.0 pc apart.
+    for limit in [359.0, 361.0]:
+        near, other, angle, length = search_around_sky(flat, flat, limit * u.arcsec)
+        print(near, other)
+    for limit in [0.0099, 0.0101]:
+        near, other, angle, length = search_around_3d(stars, stars, limit * u.kpc)
+        print(near, other)
+    index, far, bearing = match_coordinates_sky(here, flat)
+    print(index)
+
+    first = uniform_spherical_random_surface(1000, seed=7)
+    again = uniform_spherical_random_surface(1000, seed=7)
+    clock = uniform_spherical_random_surface(3)
+    print((first.lon.degree == again.lon.degree).all())
+    print((first.lat.degree == again.lat.degree).all())
+    print(clock.lon.degree.shape, abs(first.lat.degree.mean()) < 5.0)
+    print(first.lat.degree.max() > 80.0, first.lat.degree.min() < -80.0)
+    print(first.lon.degree.min() < 5.0, first.lon.degree.max() > 355.0)
