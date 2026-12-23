@@ -53,6 +53,7 @@ def main():
     t[-1:] = 7.0
     print(t.values)
     grid = Array.zeros((4, 5))
+    print(t.names[slice(2)], t.text[slice(-1)], t.text[slice(None)])
     s = slice(1, -1)
     grid[s, 2] = 3.0
     grid[s, s] += 1.0

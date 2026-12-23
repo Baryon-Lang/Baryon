@@ -21,7 +21,7 @@ def main():
     print(t[s])
     n = 3
     print(n[s])
-    print(slice(3))
+    print(slice("a"))
     f = Array([1.0, 2.0, 3.0])
     a = f[s]
     f[s] = Array([1.0, 2.0])

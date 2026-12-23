@@ -91,11 +91,11 @@ class Track(Struct):
         return Track(self.names[rows], self.values[rows].copy())
 ```
 
-`x[1:3, 0]` passes a `tuple[slice, int]`, and `slice(1, 3)` and `slice(1, None, 2)` write a value
-of the type. A list, a `str` or an array takes from a `slice` value what it takes from the range
-written there, with one difference: *any* negative `start` or `stop` counts back from the end,
-where in a written range only a literal such as `-1` does. A bound outside then panics, as in a
-[written range](arrays.md).
+`x[1:3, 0]` passes a `tuple[slice, int]`, and `slice(1, 3)`, `slice(1, None, 2)` and `slice(3)`,
+which is `:3`, write a value of the type. A list, a `str` or an array takes from a `slice` value
+what it takes from the range written there, with one difference: *any* negative `start` or `stop`
+counts back from the end, where in a written range only a literal such as `-1` does. A bound outside
+then panics, as in a [written range](arrays.md).
 
 ## A new value, or the element itself
 

@@ -90,6 +90,12 @@ class slice(Struct, Copy):
     stop: int | None  # where it stops: the first index not taken
     step: int | None  # the distance from one index taken to the next
 
+    def __init__(self, stop: int | None):
+        """The range from the first element up to `stop`, as `slice(3)` is in Python."""
+        self.start = None
+        self.stop = stop
+        self.step = None
+
     def __init__(self, start: int | None, stop: int | None, step: int | None = None):
         """The range from `start` to `stop`, every `step`-th index of it."""
         self.start = start

@@ -45,11 +45,12 @@ error: a `slice` value cannot index `i64`
    |             ^ a `slice` value
    = note: a `slice` value indexes a list, a `str`, an array of numbers, or a class whose `__getitem__` takes one; elsewhere write the range: `x[1:3]`
 
-error: `slice` is missing the argument `stop`
+error: no overload of `slice` takes these arguments
   --> main.byn:24:11
    |
-24 |     print(slice(3))
-   |           ^^^^^^^^ missing arguments
+24 |     print(slice("a"))
+   |           ^^^^^^^^^^ no overload fits
+   = note: the overloads are `def __init__(self, stop: int | None)`, `def __init__(self, start: int | None, stop: int | None, step: int | None = None)`
 
 error: a slice of an array cannot be kept
   --> main.byn:26:9
