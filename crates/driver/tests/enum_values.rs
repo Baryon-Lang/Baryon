@@ -65,6 +65,18 @@ fn equal_values_written_differently_are_refused() {
         "A = B = 1",
         "A = 1\nB = A",
         "A = (1, 2)\nB = A",
+        "A = (1, 2)\nB = (True, 2.0)",
+        "A = 1, (\"x\", None)\nB = (1, ('x', None))",
+        "A = None\nB = None",
+        "A = \"\\n\"\nB = \"\\n\"",
+        "A = r'a'\nB = r'a'",
+        "A = \"it's\"\nB = \"it's\"",
+        "A = 2\nB = 1 << 1",
+        "R = 1\nW = 2\nA = 3\nB = R | W",
+        "R = 1\nA = 2\nB = R + 1",
+        "A = -2\nB = ~1",
+        "R = 7\nA = 5\nB = R & ~2 ^ 0",
+        "A = 1\nB = 2 >> 1",
     ] {
         let report = check_members(members);
         let header = "error: two members with the same value are not supported yet";
@@ -96,6 +108,11 @@ fn different_values_are_allowed() {
         "A = \"red\"\nB = \"Red\"",
         "A = 9007199254740993\nB = 9007199254740992.0",
         "A = (1, 2)\nB = (1, 3)",
+        "A = (1, 2)\nB = (1, 2, 3)\nC = ()\nD = None\nE = (2, 1)",
+        "A = \"\\n\"\nB = r\"\\n\"\nC = \"\\t\"",
+        "A = (1, abs(-1))\nB = (1, abs(-1))",
+        "READ = 1\nWRITE = 1 << 1\nBOTH = READ | WRITE",
+        "LIMIT = 1\nB = LIMIT + 2\nC = 4",
     ] {
         assert_eq!(check_members(members), "", "{members}");
     }

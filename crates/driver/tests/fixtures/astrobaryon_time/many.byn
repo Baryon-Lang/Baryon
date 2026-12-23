@@ -36,7 +36,7 @@ def wrong_in(chosen: Time[Array[f64, 1]], many: Time[Array[f64, 1]], places: lis
     return wrong
 
 
-def main() -> Raises[None, ValueError | IERSRangeError]:
+def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     """Builds the times both ways and counts the differences."""
     table = IERS_A.open()
     n = 600

@@ -1,0 +1,127 @@
+"""The distance transform of the `ndimage` module (roadmap 3.22.4): SciPy 1.18's
+`distance_transform_edt` on images.
+
+The distance to the nearest False pixel splits by axis. Two sweeps along the columns give each
+pixel the row of the nearest False pixel in its own column. Along a row, column `q` with such a
+pixel at a height `d` then offers the squared distance `d ** 2 + (j - q) ** 2`, a parabola in
+`j`, and the lowest parabola at `j` is the answer. The lowest ones form an envelope found in one
+pass over the row, so the cost per pixel does not depend on how far the nearest one is.
+
+Internal to the standard library: `ndimage` re-exports the public names. SciPy is copyright (c)
+2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import inf, isfinite, sqrt
+
+# The row of the nearest False pixel in a column that has none.
+_NONE: Final = -1
+
+
+def _nearest_rows(input: Array[bool, 2]) -> Array[int, 2]:
+    """For each pixel, the row of the nearest False pixel in its column, or `_NONE`."""
+    rows = input.shape[0]
+    columns = input.shape[1]
+    nearest: Array[int, 2] = Array.zeros((rows, columns), dtype=int)
+    for i in range(rows):
+        for j in range(columns):
+            if not input[i, j]:
+                nearest[i, j] = i
+            elif i == 0:
+                nearest[i, j] = _NONE
+            else:
+                nearest[i, j] = nearest[i - 1, j]
+    for i in range(rows - 2, -1, -1):
+        for j in range(columns):
+            below = nearest[i + 1, j]
+            if below > i and (nearest[i, j] == _NONE or below - i < i - nearest[i, j]):
+                nearest[i, j] = below
+    return nearest
+
+
+def _row_distances(
+    nearest: Array[int, 2], row: int, row_step: f64, column_step: f64,
+) -> Array[f64, 1]:
+    """The distances of the pixels of `row`, from the row of the `nearest`
+    False pixel of each column."""
+    columns = nearest.shape[1]
+    # The columns whose parabolas form the envelope, and where each takes over from the one
+    # before it.
+    lowest: Array[int, 1] = Array.zeros(columns, dtype=int)
+    starts: Array[f64, 1] = Array.zeros(columns)
+    heights: Array[f64, 1] = Array.zeros(columns)
+    count = 0
+    for q in range(columns):
+        if nearest[row, q] == _NONE:
+            continue
+        rise = f64(nearest[row, q] - row) * row_step
+        heights[q] = rise * rise
+        start = -inf
+        while count > 0:
+            p = lowest[count - 1]
+            # Where the parabolas of columns `p` and `q` cross.
+            gap = f64(q - p) * column_step * column_step
+            start = (heights[q] - heights[p]) / gap * 0.5 + f64(p + q) * 0.5
+            if start > starts[count - 1]:
+                break
+            count -= 1
+            start = -inf
+        lowest[count] = q
+        starts[count] = start
+        count += 1
+    distances: Array[f64, 1] = Array.zeros(columns)
+    k = 0
+    for j in range(columns):
+        while k + 1 < count and starts[k + 1] < f64(j):
+            k += 1
+        run = f64(lowest[k] - j) * column_step
+        distances[j] = sqrt(heights[lowest[k]] + run * run)
+    return distances
+
+
+def _corner_distances(
+    rows: int, columns: int, row_step: f64, column_step: f64,
+) -> Array[f64, 2]:
+    """What SciPy gives for an image without a False pixel: the distance to a pixel just above
+    the top left corner."""
+    result: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            rise = f64(-1 - i) * row_step
+            run = f64(-j) * column_step
+            result[i, j] = sqrt(rise * rise + run * run)
+    return result
+
+
+def distance_transform_edt(
+    input: Array[bool, 2], sampling: tuple[f64, f64] = (1.0, 1.0),
+) -> Raises[Array[f64, 2], ValueError]:
+    """The straight-line distance from each True pixel to the centre of the nearest False one,
+    and 0 for a False pixel. `sampling` is the spacing of the rows and of the columns. An image
+    without a False pixel has no such distance; SciPy's result, the distance to a pixel just
+    above the top left corner, is given. Raises `ValueError` for a spacing that is not a finite
+    number above 0, where SciPy gives zeros, NaN or the distance for the spacing without its
+    sign. Cost: a few steps per pixel, whatever the distances, the rows on every core."""
+    if not (isfinite(sampling[0]) and isfinite(sampling[1])):
+        raise ValueError("sampling must be finite")
+    if sampling[0] <= 0.0 or sampling[1] <= 0.0:
+        raise ValueError("sampling must be above 0")
+    rows = input.shape[0]
+    columns = input.shape[1]
+    nearest = _nearest_rows(input)
+    found = False
+    for j in range(columns):
+        found = found or (rows > 0 and nearest[0, j] != _NONE)
+    if not found:
+        return _corner_distances(rows, columns, sampling[0], sampling[1])
+    result: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in prange(rows):
+        result[i, :] = _row_distances(nearest, i, sampling[0], sampling[1])
+    return result
+
+
+def distance_transform_edt(
+    input: Array[bool, 2], sampling: f64,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The distances with the same spacing on both axes."""
+    return distance_transform_edt(input, (sampling, sampling))

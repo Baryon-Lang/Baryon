@@ -83,7 +83,7 @@ impl<'db> Builder<'db> {
     /// which reads no place, and `k` must still be checked (roadmap 1.9.495). So is one read
     /// through a struct's field, as in `b.v[0](x)`: monomorphization knows the types of a
     /// tuple's fields but not those of a struct's (roadmap 1.9.1380).
-    fn called_function(&mut self, function: NodeId) -> Operand<'db> {
+    pub(crate) fn called_function(&mut self, function: NodeId) -> Operand<'db> {
         let callee = self.operand(function);
         let (Operand::Copy(place) | Operand::Move(place)) = &callee else {
             return callee;
@@ -192,7 +192,7 @@ impl<'db> Builder<'db> {
             {
                 let temporary = self.temporary(to, argument);
                 let place = Place::from(temporary);
-                self.decided(place.clone(), to, decided.clone(), (value, other), argument);
+                self.decided(&place, to, decided.clone(), (value, other), argument);
                 self.drop_later(temporary);
                 self.take(place, to)
             } else {

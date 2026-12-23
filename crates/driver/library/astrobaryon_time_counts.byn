@@ -163,7 +163,7 @@ def from_decimal_year(
 def to_decimal_year(jd1: f64, jd2: f64, scale: int) -> f64:
     """The decimal year of the two-part date in `scale`, as AstroPy's
     `TimeDecimalYear.to_value`. A date `erfa` cannot place in a calendar year panics with
-    `erfa`'s message, since a property cannot raise yet (decision 0083)."""
+    `erfa`'s message: only properties that a program's data can trip raise (card 263)."""
     value = 0.0
     try:
         year, month, day, clock = d2dtf(scale_name(scale).upper(), 0, jd1, jd2)

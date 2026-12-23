@@ -492,6 +492,6 @@ error: `c` borrows part of `v`, so it cannot be moved
    |
 24 |             take(c)
    |                  ^ moved here
-   = note: a capture borrows from a borrowed subject (decision 0032); read the parts you need inside the case, as `c.copy()` is not built yet for a struct"
+   = note: a capture borrows from a borrowed subject (decision 0032); work on a copy: `c.copy()`"
     );
 }

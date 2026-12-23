@@ -1,6 +1,6 @@
-"""What is in a table's file, ECSV or FITS, for a program or a person that does not know its columns
-(roadmap 4.2.6.8, decision 0100): `TableInfo`, which `Table.info(path)` of `astrobaryon.table`
-gives.
+"""What is in a table's file, ECSV, FITS or VOTable, for a program or a person that does not know
+its columns (roadmap 4.2.6.8, decision 0100): `TableInfo`, which `Table.info(path)` of
+`astrobaryon.table` gives.
 
 It reads the header and walks the rows once, to count them and the missing values. No unit is
 converted. A program cannot import this file.
@@ -10,6 +10,7 @@ from astrobaryon_table_columns import TableColumns
 from astrobaryon_table_ecsv_file import ecsv_open, ecsv_row
 from astrobaryon_table_fits import fits_table_info, table_is_fits
 from astrobaryon_table_stored import read_position
+from astrobaryon_table_votable import table_is_votable, votable_info
 from astrobaryon_units_text import unit_source
 from yaml_nodes import MAPPING, SCALAR, YamlNode
 
@@ -40,8 +41,8 @@ class TableInfo(Struct):
     descriptions: list[str]
     """What the file says about each column; empty where it says nothing."""
     missing: list[int]
-    """How many missing values each column has: the empty cells of an ECSV file, and in a FITS file
-    each NaN, empty text and number that stands for a missing one."""
+    """How many missing values each column has: the empty cells of an ECSV file, and in a FITS
+    file or a VOTable each NaN, empty text and number that stands for a missing one."""
     meta: dict[str, str]
     """The file's notes by name, each as text: `"8.0"` for a number, `[1, 2]` for a list."""
     fields: list[str]
@@ -216,11 +217,14 @@ def _ecsv_info(
 
 
 def table_info(path: str, format: str) -> Raises[TableInfo, OSError | ValueError]:
-    """What is in the file `path`, ECSV or FITS. `format` is as for `Table.read`. Raises `OSError`
-    when the file cannot be read, and `ValueError`, naming it, when it is not a table or a row of
-    an ECSV file has another number of fields than the table has columns."""
-    if table_is_fits(path, format, [], []):
+    """What is in the file `path`, ECSV, FITS or VOTable. `format` is as for `Table.read`. Raises
+    `OSError` when the file cannot be read, and `ValueError`, naming it, when it is not a table or
+    a row of an ECSV file has another number of fields than the table has columns."""
+    if table_is_fits(path, format):
         columns, rows, missing = fits_table_info(path)
+        return _listed(path, columns, rows, missing)
+    if table_is_votable(path, format):
+        columns, rows, missing = votable_info(path)
         return _listed(path, columns, rows, missing)
     columns, rows, missing = _ecsv_info(path, format)
     return _listed(path, columns, rows, missing)

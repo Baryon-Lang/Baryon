@@ -1,0 +1,39 @@
+True False False
+make 2.0
+make 3.0
+True
+make 0.5
+False
+True
+True
+int
+True
+True True
+False
+number 1
+number 3
+number 3
+True False False
+True
+make 0.0
+make 1.0
+make 2.0
+make 9.0
+make 3.0
+make 9.0
+make 4.0
+make 9.0
+make 5.0
+make 9.0
+make 6.0
+make 9.0
+make 7.0
+make 9.0
+make 8.0
+make 9.0
+make 9.0
+make 9.0
+9
+hello_world
+True
+True

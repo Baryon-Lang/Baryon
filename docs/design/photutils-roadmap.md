@@ -97,22 +97,23 @@ has a Baryon form that rules already settle, so the port needs no new language r
   estimators went the other way when 4.7.3 was built: `Background2D(...,
   bkg_estimator=MedianBackground())` takes a union of Photutils' six background estimators,
   and `bkg_rms_estimator` a union of its three RMS estimators, because Photutils' fast path
-  only ever runs those. An estimator trait, for a user's own estimator, can be added later
-  without changing a call.
-- **"Any aperture" is a closed union.** `aperture_photometry` takes a list of apertures of
-  mixed shapes; Photutils' shapes are a fixed set, so a union of the aperture structs carries
-  them, as unions of structs do today. `Dyn` (3.5) is not needed.
+  only ever runs those. An estimator of a user's own is a function, passed in the same
+  parameter (roadmap 4.7.34), as a PSF-matching window is; neither needs a trait.
+- **"Any aperture" is a trait, and a closed union in a list.** A function takes any aperture
+  through `PixelAperture` or `SkyAperture`, compiled once per shape. `AperturePhotometry` also
+  takes a list of apertures of mixed shapes; Photutils' shapes are a fixed set, so the unions
+  `AnyPixelAperture` and `AnySkyAperture` carry them. `Dyn` (3.5) is not needed.
 - **Lazy properties are read from one pass.** `SourceCatalog` and `ApertureStats` compute about
   300 properties on first access and cache them. In Baryon one pass over each source, when the
   object is made, computes the image moments and statistics every property starts from, as
   Photutils' own batch Cython does, and each property reads that result, so the cost is paid
   once and no hidden mutable cache is needed. The properties keep Photutils' spelling,
   `stats.mean`, as `AperturePhotometry`'s `flux` does.
-- **Warnings become values or errors.** Baryon has no run-time warnings. Following
-  [decision 0065](../decisions/0065-integrate-api.md): a finder that finds nothing returns
-  `None` (`T | None`), as Photutils already does beside its `NoDetectionsWarning`; a fit that
-  does not converge sets the `flags` column Photutils already has; input that makes no sense
-  panics, as wrong shapes do elsewhere. Every case is listed in the transition guide.
+- **Warnings stay warnings.** Photutils-Baryon warns where Photutils does, through Baryon's
+  [`warnings`](../reference/warnings.md) module. Beside the warning, a finder that finds nothing
+  returns `None` (`T | None`), as Photutils does; a fit that does not converge sets the `flags`
+  column Photutils has; input that makes no sense panics, as wrong shapes do elsewhere. Every
+  case is listed in the transition guide.
 - **Tables are DataFrames.** Photutils returns AstroPy `QTable`s. In Baryon each result is a
   `DataFrame` whose schema is a struct, with Photutils' column names. `to_table(columns=[...])`
   takes its schema from the context, as `read_csv` does
@@ -276,6 +277,30 @@ table: DataFrame[Shapes] = catalog.to_table(columns=["label", "xcentroid", "ycen
 `Shapes` is a struct the program declares with those five fields, so the compiler checks each
 name and type. `catalog.to_table()` with no columns gives Photutils' default set, in a schema
 the library defines.
+
+## The second comparison
+
+Rows 4.7.2 to 4.7.23 were planned from Photutils' 197 public names. On 2026-12-23, with every name
+mapped or ruled out, a second comparison went deeper: every argument, method and property of
+those names in 3.1.1, and every chapter of its user guide. What it found is rows 4.7.24 to
+4.7.34, in order of use to an astronomer:
+
+| Row | What | Why there |
+| --- | --- | --- |
+| 4.7.24 | Lists of positions and of apertures, `to_table`, every core | The first program in Photutils' guide |
+| 4.7.25 | The rest of `ApertureStats` | Its masking of neighbours, for crowded fields |
+| 4.7.26 | `find_peaks` with a centroid | One call for what takes two |
+| 4.7.27 | The rest of the backgrounds | Sky subtraction comes before every measurement |
+| 4.7.28 | Model images with a box per source | Images of stars of very different brightness |
+| 4.7.29 | The rest of the polygons | `from_vertices` is how a region is drawn |
+| 4.7.30 | The rest of PSF photometry | Fitters and finders of one's own |
+| 4.7.31 | `NDData` inputs, angles with units | Saves unpacking an image by hand |
+| 4.7.32 | Images with units | Needs a design first |
+| 4.7.33 | The missing guide chapters | Each uses what is built today |
+| 4.7.34 | Estimators, windows and penalties of one's own | Few programs write one |
+
+Photutils' `@classmethod` constructors need nothing new: a method written without `self` is
+called through its class, as `SkyCoord.from_name` is.
 
 ## Documentation is a deliverable
 

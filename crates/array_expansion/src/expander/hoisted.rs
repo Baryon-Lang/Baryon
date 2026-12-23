@@ -4,7 +4,7 @@
 //! the same array inside the loop sees the elements already written: `a /= a[0]` divided the
 //! later elements by 1. Each such scalar is read once, into a temporary, before the loop.
 
-use super::Expander;
+use super::{Expander, shares};
 use crate::leaves::ArrayLeaf;
 use mir::{Elementwise, Operand, Place, Projection, Rvalue};
 
@@ -18,8 +18,9 @@ impl<'db> Expander<'_, '_, 'db> {
         leaves: &[ArrayLeaf<'db>],
         destination: &Place,
     ) -> Option<Elementwise<'db>> {
+        let lent = self.body.lent.clone();
         let reads = |place: &Place| {
-            place.local == destination.local
+            shares(&lent, place, destination)
                 && !leaves.iter().any(|leaf| leaf.place == *place)
                 && place
                     .projections

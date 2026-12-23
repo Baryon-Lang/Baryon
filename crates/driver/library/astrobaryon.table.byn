@@ -25,9 +25,9 @@ def main() -> Raises[None, OSError | ValueError]:
 - `Table.info(path)` says what is in a file whose columns are not known. `print(info)` lists them,
   `info.meta` holds the file's notes, and `info.struct("Star")` writes the struct above.
 
-`format=` is `"ascii.ecsv"` or `"fits"`, or left out for a path that ends in `.ecsv` or `.fits`.
-`columns=` ties a field to a column whose name is not a Baryon name, `columns={"b_v": "B-V"}`; the
-column's name may be any text, one the program's user typed included.
+`format=` is `"ascii.ecsv"`, `"fits"` or `"votable"`, or left out for a path that ends in `.ecsv`,
+`.fits` or `.vot`. `columns=` ties a field to a column whose name is not a Baryon name,
+`columns={"b_v": "B-V"}`; the column's name may be any text, one the program's user typed included.
 
 The compiler knows `read` and `write`, since what they give depends on the struct, so this class
 holds no code for them. See the reference, `docs/reference/astrobaryon-table.md`.
@@ -45,7 +45,8 @@ class Table(Struct):
     `DataFrame`."""
 
     def info(path: str, format: str = "") -> Raises[TableInfo, OSError | ValueError]:
-        """What is in the file `path`: its columns with their types, units and descriptions, how many
-        rows and empty cells it has, and its notes. `format` is as for `Table.read`. Raises `OSError`
-        when the file cannot be read, and `ValueError`, naming it, when it is not a table."""
+        """What is in the file `path`: its columns with their types, units and descriptions, how
+        many rows and empty cells it has, and its notes. `format` is as for `Table.read`. Raises
+        `OSError` when the file cannot be read, and `ValueError`, naming it, when it is not a
+        table."""
         return table_info(path, format)

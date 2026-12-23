@@ -147,6 +147,63 @@ fn a_comparison_gives_what_its_method_gives() {
     );
 }
 
+/// Operators, a chain, `+=` and `abs` on values of a type parameter, each through a trait that
+/// lists the method (roadmap 3.34.1, decision 0081, point 7).
+#[test]
+fn operators_reach_a_type_parameter_through_its_trait() {
+    let printed = run(
+        "operators-trait-operators",
+        include_str!("../fixtures/operators/trait_operators.byn"),
+    )
+    .unwrap();
+    assert_eq!(
+        printed,
+        include_str!("../fixtures/operators/trait_operators.txt")
+    );
+}
+
+/// Chains of comparisons with a struct, `in` or `is` in them (roadmap 3.34.1): each operand
+/// computed once, only when it is reached, and dropped once, in a loop's condition too.
+#[test]
+fn a_chain_computes_each_operand_once() {
+    let printed = run(
+        "operators-chains",
+        include_str!("../fixtures/operators/chains.byn"),
+    )
+    .unwrap();
+    assert_eq!(printed, include_str!("../fixtures/operators/chains.txt"));
+}
+
+/// Operator methods with `Owned` and `InOut` operands and with type parameters of their own
+/// (roadmap 3.34.1, decision 0081, point 5), and two that raise.
+#[test]
+fn an_operator_takes_its_operand_over() {
+    let printed = run(
+        "operators-taken-operands",
+        include_str!("../fixtures/operators/taken_operands.byn"),
+    )
+    .unwrap();
+    assert_eq!(
+        printed,
+        include_str!("../fixtures/operators/taken_operands.txt")
+    );
+}
+
+/// `a += b` with no `__iadd__` at a computed index (roadmap 3.34.1): the index is computed once,
+/// before the value, on a list, a list in a field and a dict.
+#[test]
+fn an_in_place_target_computes_its_index_once() {
+    let printed = run(
+        "operators-computed-targets",
+        include_str!("../fixtures/operators/computed_targets.byn"),
+    )
+    .unwrap();
+    assert_eq!(
+        printed,
+        include_str!("../fixtures/operators/computed_targets.txt")
+    );
+}
+
 /// Properties (roadmap 3.34.2, decision 0083): read without parentheses on a `Copy` struct, a
 /// struct that owns text and a list, and a generic struct; one property read from another, in
 /// a method, through a field, on a list element and on a new struct; a property's value kept,

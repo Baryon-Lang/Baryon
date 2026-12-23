@@ -16,6 +16,7 @@ library modules that keep a Python module's name.
 | Python | Here | Why |
 | --- | --- | --- |
 | `b = a` makes two names for one list | `b = a` moves an array, list or struct; `a` cannot be used afterward | No garbage collector; ownership decides when memory is freed. [Moves](values-and-references.md#moves) |
+| `xs.copy()` is a new list of the same elements, and `d.copy()` a new dict of the same values | The elements and values are copied too, as `copy.deepcopy` does | Each value has one owner, so two lists cannot share an element. [What `.copy()` makes](copy-types.md#what-copy-makes) |
 | A function can change any list passed to it | Parameters are read-only unless declared `InOut[T]` | The compiler must know what a call can change to prove arrays never alias. [Parameters](values-and-references.md#parameters) |
 | After `for name in names:`, `name` holds the last element | When the elements are not copied, such as `str`s or lists, reading `name` after the loop is an error until it is assigned again; a number keeps its last value | The loop variable borrows each element; keeping one would be a hidden copy. [Loops over collections](values-and-references.md#loops-over-collections) |
 | After `match v: case Cat(name=n):`, `n` holds the captured name, and a capture of an existing variable assigns it | A capture that is not a copy type, from a borrowed subject such as a read-only parameter, can be used only inside its `case`; using its name anywhere else in the function, before or after the `match`, is a compile error. A number is copied into the variable as in Python | The capture names the subject's part in place, as a loop variable borrows its element; storing it in the variable is not built yet, a current limit (roadmap 1.9.329). Keep a copy, `kept = n.copy()`. [Unions of structs](structs.md#unions-of-structs) |
@@ -51,7 +52,8 @@ library modules that keep a Python module's name.
 | `xs += (1, 2)` and `xs.extend(range(3))` add the items of anything a loop goes over | `+=` and `extend` add a list of the same type | Written `[1, 2]` or `[i for i in range(3)]`, the list says what is added and its type. [Lists](collection-types.md#lists) |
 | A list can hold values of different types | `list[T]` holds one type | Values of one type are stored contiguously, with no boxing. [Lists](collection-types.md#lists) |
 | `t == t` is `True` for a tuple or list `t` that holds a NaN, and `nan in t` depends on which object the NaN is | Items are compared with `==` alone, so both are `False` | A NaN equals nothing, wherever it is. [Comparing tuples and lists](collection-types.md#comparing-tuples-and-lists) |
-| `xs.pop(0)` takes the first element out of a list | `pop` with an index is not built yet; `xs.pop()` takes the last element | A current limit (roadmap 1.9.427). [Lists](collection-types.md#lists) |
+| `xs.pop(i)` with `i = -1` takes the last element out | `xs.pop(-1)` does; a negative index computed at run time panics, as in `xs[i]`. `xs.insert(i, x)` takes any `i`, as in Python | [Lists](collection-types.md#lists) |
+| `xs.remove(x)` and `xs.index(x)` raise `ValueError` when `x` is missing | The program stops: `'flux' is not in the list` | A missing `dict` key does the same. Ask `if x in xs:` first when it may be missing. [Lists](collection-types.md#lists) |
 | Any hashable value is a `dict` key, floats included, and `d[k]` for a missing key raises `KeyError` | Keys are integers, `bool`, `str`, enums and tuples of them; a missing key panics | A float key that misses by rounding is a silent bug. [Dictionaries](collection-types.md#dictionaries) |
 
 ### Errors
@@ -60,6 +62,7 @@ library modules that keep a Python module's name.
 | --- | --- | --- |
 | Exceptions unwind, and any function may raise | A function that can fail says so with `Raises[T, E]`; errors are return values | Failure is visible in signatures and costs one branch. [Errors](errors.md) |
 | Every failure is an exception and can be caught | Bugs such as an index out of range panic, and panics cannot be caught | A caught bug is an ignored bug. [Panics](errors.md#panics) |
+| `re.compile` raises `re.PatternError` for a bad pattern | It stops the program; `re.try_compile` raises | A pattern written in the program should need no `try`. [Regular expressions](regular-expressions.md#differences-from-python) |
 | `except E as x:` rebinds an existing `x`, then deletes it when the block ends, so a later read of `x` raises `NameError` | The name belongs to its `except` block; an `x` outside the block keeps its value | A variable keeps one type for its whole scope, so the caught error cannot go in it. [Errors](errors.md) |
 | `assert` is removed by `python -O` | `assert` is checked in every build | [Syntax](syntax.md#statements) |
 | `sys.exit` raises `SystemExit`, which a `try` can catch | `sys.exit` ends the program at once; nothing catches it | It is not an error a caller can handle, and errors are values here. [Exit status](files-and-processes.md#exit-status) |

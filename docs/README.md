@@ -48,7 +48,10 @@ each as written, so every program in them builds and prints what the page shows.
 14. [Photometry with Photutils-Baryon](guide/astronomy-photometry.md) takes the sky away and
     measures every source, measures stars given by their place on the sky, follows a star's
     light outward and fits ellipses to a galaxy, each program beside its Photutils version.
-15. [Calibrated frames, crowded stars and spectra](guide/astronomy-calibration.md) turns a raw
+15. [Choosing how to measure](guide/astronomy-choices.md) compares the ways to estimate the sky,
+    centre a star, measure its width, match images of different sharpness and group crowded
+    stars, each program beside its Photutils version.
+16. [Calibrated frames, crowded stars and spectra](guide/astronomy-calibration.md) turns a raw
     camera frame into light with an error for every pixel, measures stars that overlap, fits a
     galaxy's emission lines and draws a finding chart, each program beside its AstroPy and
     Photutils version.

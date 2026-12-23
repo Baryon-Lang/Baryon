@@ -14,7 +14,8 @@
 //!   turn an infinite sum into a NaN. With an integer start, or none, the first element is
 //!   added to the start without compensation, as CPython adds it before its float loop starts.
 //!
-//! An array sums as `a.sum()` does, in `NumPy`'s pairwise order, so array code matches `NumPy`.
+//! An array sums as `a.sum()` does, in `NumPy`'s pairwise order, so array code matches `NumPy`,
+//! and a start is added to that sum.
 
 use crate::builder::Builder;
 use mir::{
@@ -78,15 +79,18 @@ impl<'db> Builder<'db> {
         let ty = self.ty(sequence);
         let element = match ty.kind(self.db) {
             TypeKind::List(element) => *element,
-            _ if self.is_array(ty) && start.is_none() => {
-                return self.array_sum(place, sequence, node);
-            }
             _ if self.is_array(ty) => {
-                return self.unsupported(node, "`sum` of an array with a start");
+                return match start {
+                    Some(start) => self.array_sum_from(place, (sequence, start), node),
+                    None => self.array_sum(place, sequence, node),
+                };
             }
             _ => return self.unsupported(node, "`sum` of this value"),
         };
-        if !matches!(element.kind(self.db), TypeKind::Primitive(_)) || self.is_complex(element) {
+        let float = self.is_float(element) || self.is_float_parameter(element);
+        if !float && !matches!(element.kind(self.db), TypeKind::Primitive(_))
+            || self.is_complex(element)
+        {
             return self.unsupported(node, "`sum` of a list of complex numbers");
         }
         let result = self.ty(node);
@@ -102,7 +106,7 @@ impl<'db> Builder<'db> {
             let at = list.clone().project(Projection::Index(vec![index]));
             builder.convert(Operand::Copy(at), element, result, node)
         };
-        if !self.is_float(element) {
+        if !float {
             self.index_loop((0, length), node, &mut |builder, index| {
                 let value = read(builder, index);
                 let operands = (Operand::Copy(Place::from(total)), value);
