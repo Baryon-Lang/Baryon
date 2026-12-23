@@ -352,6 +352,10 @@ impl<'db> Function<'_, '_, 'db> {
                 expected,
                 found: value(0),
             },
+            Check::SteppedSliceLength { .. } => Failure::SteppedSlice {
+                expected: value(0),
+                found: value(1),
+            },
             Check::NonNegativeExponent { .. } => Failure::Exponent { exponent: value(0) },
             _ => {
                 // The rest name no value, but quote the source they are written in.
