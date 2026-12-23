@@ -253,6 +253,56 @@ emit("index, angle, length = b.match_to_catalog_sky(catalog)")
 emit("print(index, angle.degree)")
 expected.append(f"{int(index)} {float(angle.deg[0])!r}")
 
+# A position with a distance from one offset frame into another, for every pair of origins'
+# frames, one and many. AstroPy hands the equinox of the first to the second (see the page), so
+# FK4 is not paired with the frames at J2000.
+kinds = ("icrs", "galactic", "fk5", "fk4", "ecliptic")
+for first in kinds:
+    for second in kinds:
+        if "fk4" in (first, second) and {first, second} & {"fk5", "ecliptic"}:
+            continue
+        tag = f"{first}_{second}"
+        ra, dec = random.uniform(0.0, 360.0), random.uniform(-70.0, 70.0)
+        far = [
+            (ra + random.uniform(-20.0, 20.0)) % 360.0, dec + random.uniform(-15.0, 15.0),
+            random.uniform(5.0, 900.0),
+        ]
+        near = [(ra + 1.0) % 360.0, dec - 1.0]
+        c = star(f"{tag}_star", *far)
+        start = star(f"{tag}_from", ra, dec, None)
+        end = star(f"{tag}_to", *near, None)
+        one = frames[first][0](start).skyoffset_frame()
+        two = frames[second][0](end).skyoffset_frame()
+        emit(f"{tag}_one = {tag}_from{frames[first][1]}.skyoffset_frame()")
+        emit(f"{tag}_two = {tag}_to{frames[second][1]}.skyoffset_frame()")
+        seen = c.transform_to(one).transform_to(two)
+        emit(f"{tag}_seen = {tag}_star.transform_to({tag}_one).transform_to({tag}_two)")
+        emit(f"print({tag}_seen.lon.degree, {tag}_seen.lat.degree)", seen.lon.deg, seen.lat.deg)
+        many = SkyCoord([c.ra, start.ra], [c.dec, start.dec], distance=[c.distance, c.distance])
+        emit(
+            f"{tag}_many = SkyCoord(ra={array(many.ra.deg)} * u.deg, "
+            f"dec={array(many.dec.deg)} * u.deg, distance={array(many.distance.pc)} * u.pc)"
+        )
+        seen = many.transform_to(one).transform_to(two)
+        emit(f"{tag}_both = {tag}_many.transform_to({tag}_one).transform_to({tag}_two)")
+        emit(
+            f"print(shown({tag}_both.lon.degree), shown({tag}_both.lat.degree))",
+            seen.lon.deg,
+            seen.lat.deg,
+        )
+
+# Offsets from the poles, where the way is counted from the pole's own longitude.
+poles = np.array([90.0, -90.0] * 60)
+at = np.array([random.uniform(0.0, 360.0) for _ in poles])
+turns = np.array([random.uniform(0.0, 360.0) for _ in poles])
+steps = np.array([random.uniform(0.0, 5.0) for _ in poles])
+emit(f"poles = SkyCoord(ra={array(at)} * u.deg, dec={array(poles)} * u.deg)")
+emit(f"turns = {array(turns)}")
+emit(f"steps = {array(steps)}")
+seen = SkyCoord(at * u.deg, poles * u.deg).directional_offset_by(turns * u.deg, steps * u.deg)
+emit("turned = poles.directional_offset_by(turns * u.deg, steps * u.deg)")
+places("turned", seen)
+
 with open("main.byn", "w", encoding="utf-8") as file:
     file.write("\n".join(program) + "\n")
 with open("expected.txt", "w", encoding="utf-8") as file:

@@ -170,6 +170,16 @@ def turned_by(c: SkyCoord[f64], turn: Mat3, offset: Offset | None) -> SkyCoord[f
     return out
 
 
+def as_angles(c: SkyCoord[f64]) -> SkyCoord[f64]:
+    """`c`, in an offset frame, held as its angles rather than the vector a turn made, as
+    AstroPy's `SkyCoord` holds a coordinate that carries an attribute the origin's frame lacks:
+    the longitude is wrapped at 180° in radians, before it is read in degrees."""
+    out = c
+    out.position.is_vector = False
+    out.position.lon = angle_wrap(c.position.lon, "rad", angle_to(180.0, "deg", "rad"))
+    return out
+
+
 def out_of_offset(c: SkyCoord[f64]) -> SkyCoord[f64]:
     """`c` in the frame its offset frame's origin is in, or as it is when it is in no offset
     frame."""
@@ -178,6 +188,14 @@ def out_of_offset(c: SkyCoord[f64]) -> SkyCoord[f64]:
         return c
     out = turned_by(c, tr(offset.turn), None)
     out.frame_code = offset.base
+    return out
+
+
+def many_as_angles(c: SkyCoord[Array[f64, 1]]) -> SkyCoord[Array[f64, 1]]:
+    """`as_angles` for many positions."""
+    out = SkyCoord(c)
+    out.position.is_vector = False
+    out.position.lon = angles_wrap(c.position.lon, "rad", angle_to(180.0, "deg", "rad"))
     return out
 
 

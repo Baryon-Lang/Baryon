@@ -105,7 +105,8 @@ def offset_degrees(
     cos_b = cos_c * cos_a + sin_c * sin_a * cos(toward)
     turn = atan2(sin_a * sin(toward) * sin_c, cos_a - cos_b * cos_c)
     if sin_c < _AT_POLE:
-        right = 90.0 - angle_to(posang, unit, "deg")
+        # Out of radians again, as AstroPy subtracts it: the last digit shows the way it went.
+        right = 90.0 - angle_to(toward, "rad", "deg")
         turn = angle_to(90.0 + cos_c * right, "deg", "rad")
     full = angle_to(360.0, "deg", "rad")
     out_lon = angle_wrap(angle_to(lon, held, "rad") + turn, "rad", full)

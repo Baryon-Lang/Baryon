@@ -81,8 +81,8 @@ Where the program names a unit in a type, a quantity of the same kind is convert
 - a struct's field: `Star(8.2 * u.kpc)` with `distance: Quantity[u.pc]` stores `8200.0`;
 - an annotation: `span: Quantity[u.m] = 3.0 * u.km` stores `3000.0`.
 - a parameter of a method, `__init__`, operator method or library function defined more than once:
-  a quantity in another unit of the kind fits a definition, after one in exactly its unit, and is converted
-  once that definition is chosen, so `trip += 500.0 * u.m` runs `__iadd__(self, d:
+  a quantity in another unit of the kind fits a definition, after one in exactly its unit, and
+  is converted once that definition is chosen, so `trip += 500.0 * u.m` runs `__iadd__(self, d:
   Quantity[u.km])`.
 
 Each of these places may name an optional quantity, `Quantity[u.pc] | None`, as a keyword

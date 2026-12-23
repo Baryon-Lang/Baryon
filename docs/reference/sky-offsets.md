@@ -50,7 +50,7 @@ and the same calls print the same numbers in AstroPy 8.0.3.
 | --- | --- |
 | `target.skyoffset_frame(rotation=None)` | The frame of offsets from `target` |
 | `SkyOffsetFrame(origin=target, rotation=None)` | The same |
-| `position.transform_to(frame)` | One position or many in it: `lon` from -180° to 180°, `lat`, `distance` and motion |
+| `position.transform_to(frame)` | One position or many in it: `lon` from -180° to 180°, `lat` and `distance` |
 | `SkyCoord(lon, lat, frame=frame, distance=None)` | One position or many at given offsets |
 | `seen.icrs`, `seen.transform_to(...)`, `seen.separation(...)`, matching | As from any other frame |
 
@@ -80,15 +80,16 @@ Every number is AstroPy 8.0.3's to the last bit on every platform, but for these
 
 | AstroPy | Baryon |
 | --- | --- |
-| An origin at another equinox than its frame's default, or in a frame with a time or place, such as `AltAz`: the offset frame forgets them. A position that does not carry them itself is offset in the frame's defaults, which gives offsets from another point of the sky, or fails with `AttributeError` | The position is first taken into the origin's own frame, with its equinox, time and place, so an ICRS position can be offset from an `AltAz` pointing |
+| An origin at another equinox than its frame's default, or in a frame with a time or place, such as `AltAz`: the offset frame forgets them. A position that does not carry them itself is offset in the frame's defaults, which gives offsets from another point of the sky, or fails with `AttributeError`. One that carries another equinox takes the frame there: a star out of the offset frame of an FK4 origin keeps B1950 into that of an FK5 origin, 0.7° off | The position is first taken into the origin's own frame, with its equinox, time and place, so an ICRS position can be offset from an `AltAz` pointing |
 | `SkyOffsetFrame(lon, lat, origin=target)` holds data itself | `SkyCoord(lon, lat, frame=target.skyoffset_frame())` |
 | `origin` may be an array, one frame each | One origin |
 | An origin that is itself in an offset frame | Stops the program: transform the origin out of it first |
 
 ## How it is checked
 
-`crates/driver/tests/build/sky_offsets.rs` compares 673 lines with AstroPy 8.0.3's, digit for digit:
+`crates/driver/tests/build/sky_offsets.rs` compares 716 lines with AstroPy 8.0.3's, digit for digit:
 origins in ICRS, Galactic, FK5 at two equinoxes, FK4, the ecliptic, GCRS and `AltAz`, with and
-without distances and rotations, and positions from 0.01° to 60° away, one and many. AstroPy forgets
-the attributes of three of those origins' frames, so there the positions compared start in the
-origin's own frame. A turn is one matrix product: a position costs what it does from ICRS to Galactic.
+without distances and rotations, and positions from 0.01° to 60° away, one and many, positions with
+a distance taken from one offset frame into another, and offsets from the poles. AstroPy forgets the
+attributes of three of those origins' frames, so there the positions compared start in the origin's
+own frame. A turn is one matrix product: a position costs what it does from ICRS to Galactic.
