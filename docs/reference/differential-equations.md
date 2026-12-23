@@ -43,11 +43,12 @@ step counts SciPy gives for the same call.
 | `fun` | The right-hand side, `fun(t, y, *args)`, returning `dy/dt` as the same type as `y` | |
 | `t_span` | `(t0, t_bound)`, a `tuple[f64, f64]`; `t_bound < t0` integrates backwards | |
 | `y0` | The starting state, an `f64`, a `Fixed` vector of `f64` or an `Array[f64, 1]` | |
-| `method` | The integrator, in SciPy's spelling: `"RK45"` or `"DOP853"` (see below) | `"RK45"` |
+| `method` | The integrator, in SciPy's spelling: `"RK45"` or `"DOP853"` (see below), or `"Radau"` or `"BDF"` for a stiff equation (see [Stiff equations](#stiff-equations-radau-and-bdf)) | `"RK45"` |
 | `t_eval` | The times to report the state at, an `Array[f64, 1]` within `t_span` and in the run's direction; `None` reports every step | `None` |
 | `dense_output` | Whether to keep each step's interpolant, so `sol(t)` gives the state at any time (see below) | `False` |
 | `args` | A tuple passed on to `fun` after `t` and `y` | `()` |
 | `events` | A function `events(t, y, *args)` whose zero crossings to find, passed by keyword (see [Events](#events)) | none |
+| `jac` | With `"Radau"` or `"BDF"`, a function `jac(t, y, *args)` giving the Jacobian, passed by keyword (see [Stiff equations](#stiff-equations-radau-and-bdf)) | finite differences |
 | `first_step` | The size of the first step; `None` picks it by SciPy's rule | `None` |
 | `max_step` | The longest step allowed | `inf` |
 | `rtol`, `atol` | Each step keeps its error in each element below `atol + rtol * abs(y)`; `rtol` below 2.2e-14 is raised to it | `1e-3`, `1e-6` |
@@ -60,7 +61,7 @@ The result is an `OdeResult` with SciPy's 11 fields, read as attributes:
 | `t` | The times of the steps, an `Array[f64, 1]`, from `t0` to where the run stopped; with `t_eval`, the times of `t_eval` the run reached |
 | `y` | The state at each time, an `Array[f64, 2]` of shape `(len(y0), len(t))`; an `f64` state has length 1 |
 | `nfev` | How many times `fun` was called |
-| `njev`, `nlu` | Jacobians computed and LU factorizations made: 0 for RK45 and DOP853 |
+| `njev`, `nlu` | Jacobians computed and LU factorizations made by Radau and BDF: 0 for RK45 and DOP853 |
 | `status`, `success`, `message` | 0, `True` and SciPy's text when the run reached `t_bound`; 1, `True` and `A termination event occurred.` when a terminal event stopped it; -1 and `False` when it failed |
 | `sol` | The continuous solution, an `OdeSolution` with `dense_output=True` and `None` without |
 | `t_events`, `y_events` | With `events`, a list with one entry for each event: its times, an `Array[f64, 1]`, and its states, an `Array[f64, 2]` with one row an occurrence; `None` without `events` |
@@ -83,12 +84,12 @@ error: `"RK54"` is not a `method` that `solve_ivp` takes
   |
 9 |     result = solve_ivp(decay, (0.0, 1.0), 1.0, method="RK54")
   |                                                       ^^^^^^ not one of the listed values
-  = note: `method` takes "RK45", "DOP853"
+  = note: `method` takes "RK45", "DOP853", "Radau", "BDF"
 ```
 
 A method held in a variable is picked at run time: the call then raises
 `ValueError` for an unknown name, so it needs a `try` or a `Raises` like any call that raises.
-Both methods are then compiled for `fun`.
+All four methods are then compiled for `fun`.
 
 `method="DOP853"` is Dormand and Prince's method of order 8, SciPy's choice for tight
 tolerances. Each step calls `fun` twelve times, twice RK45's six, but its steps are far longer
@@ -122,8 +123,74 @@ def main():
 
 This prints `x(2.5) = 0.284806, exact 0.283662, from 25 steps`, SciPy's numbers: RK45's
 interpolant at the default tolerances is as accurate as its steps. Dense output keeps
-`(terms + 1) * len(y0)` numbers a step, 5 for RK45 and 8 for DOP853, and with DOP853 it costs
-three more calls of `fun` a step, to build each interpolant.
+`(terms + 1) * len(y0)` numbers a step, 4 for Radau, 5 for RK45 and 8 for DOP853 and BDF,
+and with DOP853 it costs three more calls of `fun` a step, to build each interpolant.
+
+### Stiff equations: Radau and BDF
+
+An equation is **stiff** when some part of its solution settles far faster than the rest changes,
+as in a chemical reaction whose rates are a billion apart. RK45 and DOP853 are explicit: they
+must keep every step as short as the fastest part, even long after it has settled, so they crawl
+or fail. `method="Radau"` and `method="BDF"` are implicit: each step solves an equation for the
+new state, which costs more, and its length then depends only on the accuracy asked for.
+
+- **Radau** is the Radau IIA method, a Runge-Kutta method of order 5 with three stages. It suits
+  tight tolerances.
+- **BDF** is the backward differentiation formula of order 1 to 5, chosen as it goes. It fits the
+  last few steps, so a step costs less than Radau's but there are more of them.
+
+Both solve their equation by Newton's method, which needs the Jacobian of `fun`: the matrix whose
+element `[i, j]` is the derivative of `fun(t, y)[i]` by `y[j]`. Left out, it comes from finite
+differences, at `len(y0)` calls of `fun` each time, or a few more. Passed as `jac=`, a function of
+`fun`'s arguments that returns an `Array[f64, 2]`, it saves those calls:
+
+```python
+from integrate import solve_ivp
+
+
+def reactions(t: f64, y: Array[f64, 1]) -> Array[f64, 1]:
+    # The amounts of three substances; the rates 0.04, 1e4 and 3e7 are a billion apart.
+    slow = 0.04 * y[0]
+    back = 1e4 * y[1] * y[2]
+    fast = 3e7 * y[1] * y[1]
+    return Array([back - slow, slow - back - fast, fast])
+
+
+def jacobian(t: f64, y: Array[f64, 1]) -> Array[f64, 2]:
+    # Row i holds the derivatives of the i-th rate by y[0], y[1] and y[2].
+    return Array([
+        [-0.04, 1e4 * y[2], 1e4 * y[1]],
+        [0.04, -1e4 * y[2] - 6e7 * y[1], -1e4 * y[1]],
+        [0.0, 6e7 * y[1], 0.0],
+    ])
+
+
+def main():
+    y0 = Array([1.0, 0.0, 0.0])
+    radau = solve_ivp(reactions, (0.0, 100.0), y0, method="Radau")
+    bdf = solve_ivp(reactions, (0.0, 100.0), y0, method="BDF", jac=jacobian)
+    print(f"Radau: {radau.nfev} calls, {radau.njev} Jacobians, {radau.nlu} factorizations")
+    print(f"BDF:   {bdf.nfev} calls, {bdf.njev} Jacobians, {bdf.nlu} factorizations")
+```
+
+```text
+Radau: 208 calls, 11 Jacobians, 50 factorizations
+BDF:   123 calls, 5 Jacobians, 19 factorizations
+```
+
+Both counts are SciPy's. RK45 cannot solve this at the same tolerances: its state blows up and the
+run stops with `status` -1 before t = 2, in SciPy as here.
+
+Each factorization costs about `n³` multiplications for a state of `n` elements, and each Jacobian
+holds `n²` numbers, so these methods suit up to about a thousand equations. A small `Fixed` state
+is passed to `fun` without allocating, as with the other methods; the Newton steps work on arrays
+either way.
+
+`jac=` needs the method written in the call as `method="Radau"` or `method="BDF"`; with RK45 or
+DOP853, which use no Jacobian, it is a compile error, where SciPy warns. As `events=`, it is
+passed by keyword, and with it so are `method` and the arguments after it. `jac=` and `events=`
+together are not built yet, so with `events=` the Jacobian comes from finite differences. A
+Jacobian that is not `len(y0)` by `len(y0)` panics.
 
 ### Events
 
@@ -208,5 +275,7 @@ terminal=True)`. If the event never comes, neither does the end of the run (road
 whose rounding depends on the processor, so a step's size can differ from SciPy's in its last
 bits; over a run the results agree with SciPy's to about ten significant digits, fewer near a
 singularity. DOP853's error estimate is a sum of thirteen terms that nearly cancel, so its
-rounding moves a step's size more: its results agree to about eight digits. Each step keeps
-one state; the result stores `len(t)` states.
+rounding moves a step's size more: its results agree to about eight digits. Radau and BDF divide
+small differences of large terms, so the times they step to can move in the sixth digit, while
+the state at a given time agrees to about eight; where a solution jumps, as van der Pol's does,
+rounding can add or drop a step, in SciPy as here. Each step keeps one state; the result stores `len(t)` states.

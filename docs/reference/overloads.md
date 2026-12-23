@@ -51,7 +51,7 @@ error: `"RK54"` is not a `method` that `solve_ivp` takes
   |
 9 |     result = solve_ivp(decay, (0.0, 1.0), 1.0, method="RK54")
   |                                                       ^^^^^^ not one of the listed values
-  = note: `method` takes "RK45", "DOP853"
+  = note: `method` takes "RK45", "DOP853", "Radau", "BDF"
 ```
 
 Generic overloads may also be told apart by a required keyword: a keyword-only parameter with no
