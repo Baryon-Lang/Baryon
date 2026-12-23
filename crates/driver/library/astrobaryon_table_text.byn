@@ -26,6 +26,7 @@ from astrobaryon_table_text_header import (
 )
 from astrobaryon_table_votable import no_objects, settled_units
 from astrobaryon_table_votable_file import table_bytes
+from frame_csv_parts import csv_one_part
 
 _TAB: Final = 9
 _LINE: Final = 10
@@ -221,7 +222,7 @@ def text_cells(
     units: list[str],
     scales: list[float],
     bases: list[str],
-) -> Raises[tuple[Array[u8, 1], list[int], list[float], list[str], int], OSError | ValueError]:
+) -> Raises[tuple[Array[u8, 1], Array[i64, 2], list[float], list[str], int], OSError | ValueError]:
     """`ecsv_cells` of `<std>/astrobaryon_table_ecsv.byn` for the table of text `path`. A column
     whose type the file does not give is read as its field's type. Raises `OSError` when the file
     cannot be read, and `ValueError`, naming the file, when its header is not the format's, when it
@@ -249,7 +250,8 @@ def text_cells(
         for position in positions:
             bounds.append(fields[2 * position])
             bounds.append(fields[2 * position + 1])
-    return (_data_of(file), bounds, factors, kinds, len(positions))
+    bounded = csv_one_part(bounds, len(positions))
+    return (_data_of(file), bounded, factors, kinds, len(positions))
 
 
 def _kind_of(data: Array[u8, 1], start: int, end: int) -> int:
