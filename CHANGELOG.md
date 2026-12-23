@@ -20,8 +20,10 @@ Changes merged since 0.4.2. They become the notes of the next release.
   scales, rotates, shears, shifts and tilts a picture or an array in one pass, with linear, cubic,
   Mitchell and Lanczos kernels: `resample(frame, move, kernel=Kernel.LANCZOS, clamp=Clamp.BELOW)`.
   NaN counts as missing, `conserve_flux=True` keeps the sums of stars, and the clamp removes the
-  dark rings round them. `Transform.from_points` finds how two frames of the same stars differ
-  ([Line up two frames](docs/guide/astronomy-align.md), roadmap 4.8.9).
+  dark rings round them. `Transform.from_points` finds how two lists of the same places differ, and
+  `match_stars` finds which stars of two frames are the same, however the frames are turned,
+  scaled or mirrored, or says that they do not match
+  ([Line up and stack a night's frames](docs/guide/astronomy-align.md), roadmap 4.8.9, 4.9.9.1).
 - `Final` constants of text and of truth values, `METHOD: Final = "median"`, where the build
   stopped before ([Constants](docs/reference/types.md#constants), roadmap 1.9.3).
 - **Warnings.** The [`warnings`](docs/reference/warnings.md) module has Python's names: `warn` with

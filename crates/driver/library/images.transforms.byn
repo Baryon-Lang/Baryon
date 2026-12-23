@@ -28,12 +28,14 @@ from math import cos, isfinite, nan, radians, sin
 from images import Image
 from images_depth import from_float, to_float
 from images_kernels import Kernel as Kernel
+from images_match import CHANCE, best_match
 from images_points import Motion as Motion
 from images_points import fitted
 from images_resample import divided
 from images_resample import multiplied as with_alpha
 from images_warp import Clamp as Clamp
 from images_warp import Matrix, Rules, determinant, inverted, multiplied, warped
+from spatial import KDTree
 
 
 class Transform(Struct):
@@ -189,6 +191,116 @@ class Transform(Struct):
             for j in range(3):
                 out[i, j] = self._forward[i, j]
         return out
+
+
+class StarMatch(Struct):
+    """What `match_stars` found: how the frames differ, and which star is which."""
+
+    transform: Transform  # takes a place in the old frame to the new one
+    old: Array[int, 1]  # the rows of the old list whose stars are in both
+    new: Array[int, 1]  # for each of them, the row of the new list that is the same star
+    chance: f64  # how many matches as good unrelated stars would give; below 0.0001
+    mirrored: bool  # whether one frame is the mirror image of the other
+
+
+def match_stars(
+    old: Array[f64, 2], new: Array[f64, 2], motion: Motion = Motion.SIMILAR, *,
+    tolerance: f64 = 3.0, brightest: int = 50,
+) -> Raises[StarMatch, ValueError]:
+    """Finds which stars of two frames are the same, and the transform between the frames, without
+    being told how they differ: shifted, turned, scaled or mirrored by any amount.
+
+    `old` and `new` are the places of the stars in each frame, an x and a y in each row, **the
+    brightest first**. The search uses the `brightest` of each and then pairs the others. A pair
+    ends at most `tolerance` pixels apart in the new frame. `motion` is the kind of transform, as in
+    `Transform.from_points`, but any of them but `SHIFT` may come out mirrored.
+
+    ```python
+    def main() -> Raises[None, ValueError]:
+        old = Array([[10.0, 20.0], [200.0, 40.0], [90.0, 170.0], [30.0, 130.0], [150.0, 90.0]])
+        new = Transform.rotation(120.0).apply(old)
+        print(match_stars(old, new).new)
+    ```
+
+    # Errors
+
+    `ValueError` when the lists do not match: too few stars are in both, or so few that chance
+    explains them. Also for lists that are not n by 2 or hold a number that is not finite, for a
+    `tolerance` not above 0, and for `brightest` below 3.
+    """
+    if old.shape[1] != 2 or new.shape[1] != 2:
+        raise ValueError("old and new must both be n by 2")
+    if not (tolerance > 0.0 and isfinite(tolerance)):
+        raise ValueError("tolerance must be finite and > 0")
+    if brightest < 3:
+        raise ValueError("brightest must be at least 3")
+    _check_places(old)
+    _check_places(new)
+    ours = min(old.shape[0], brightest)
+    theirs = min(new.shape[0], brightest)
+    if ours < 3 or theirs < 3:
+        raise ValueError(f"a match needs 3 stars in each frame, not {ours} and {theirs}")
+    pairs, chance, mirrored = best_match(
+        old[:ours, :].copy(), new[:theirs, :].copy(), motion, tolerance
+    )
+    if len(pairs.old) == 0:
+        raise ValueError("the frames do not match: no three stars lie as three of the other do")
+    if not chance < CHANCE:
+        raise ValueError(
+            f"the frames do not match: at best {len(pairs.old)} of {min(ours, theirs)} stars "
+            f"agree, which chance explains"
+        )
+    transform = _between(old, new, Array(pairs.old), Array(pairs.new), motion, mirrored)
+    ones = Array(pairs.old)
+    others = Array(pairs.new)
+    tree = KDTree(new)
+    for _ in range(3):
+        ones, others = _nearest(transform.apply(old), new, tree, tolerance)
+        transform = _between(old, new, ones, others, motion, mirrored)
+    return StarMatch(transform, ones, others, chance, mirrored)
+
+
+def _between(
+    old: Array[f64, 2], new: Array[f64, 2], ones: Array[int, 1], others: Array[int, 1],
+    motion: Motion, mirrored: bool,
+) -> Raises[Transform, ValueError]:
+    """The best transform between the rows `ones` of `old` and `others` of `new`."""
+    mirror = Transform.scaling(-1.0 if mirrored else 1.0, 1.0)
+    sources: Array[f64, 2] = Array.zeros((len(ones), 2))
+    targets: Array[f64, 2] = Array.zeros((len(ones), 2))
+    for i in range(len(ones)):
+        sources[i, 0] = -old[ones[i], 0] if mirrored else old[ones[i], 0]
+        sources[i, 1] = old[ones[i], 1]
+        targets[i, :] = new[others[i], :]
+    return mirror.then(Transform.from_points(sources, targets, motion))
+
+
+def _nearest(
+    moved: Array[f64, 2], new: Array[f64, 2], tree: KDTree, tolerance: f64
+) -> Raises[tuple[Array[int, 1], Array[int, 1]], ValueError]:
+    """The rows of `moved` and of `new` that are within `tolerance` of each other, each row in one
+    pair at most, the nearest it has. `tree` is that of `new`."""
+    apart, nearest = tree.query(moved, distance_upper_bound=tolerance)
+    owner: Array[int, 1] = Array.fill(new.shape[0], -1)
+    for i in range(moved.shape[0]):
+        j = nearest[i, 0]
+        if j < new.shape[0] and (owner[j] < 0 or apart[i, 0] < apart[owner[j], 0]):
+            owner[j] = i
+    ones: list[int] = []
+    others: list[int] = []
+    for i in range(moved.shape[0]):
+        j = nearest[i, 0]
+        if j < new.shape[0] and owner[j] == i:
+            ones.append(i)
+            others.append(j)
+    return (Array(ones), Array(others))
+
+
+def _check_places(places: Array[f64, 2]) -> Raises[None, ValueError]:
+    """Raises `ValueError` unless every place is finite."""
+    for i in range(places.shape[0]):
+        if not (isfinite(places[i, 0]) and isfinite(places[i, 1])):
+            raise ValueError("every place must be finite")
 
 
 def resample(

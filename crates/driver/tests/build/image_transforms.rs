@@ -78,6 +78,56 @@ on a line: the places do not settle the transform: are they on one line?
 swapped: no perspective shows all these places: are two of them swapped?
 ";
 
+/// Stars are paired across a turn, a scale, a mirror, a part of the frame, missing and false stars
+/// and few stars; frames that share no star are refused, and so is each misuse.
+#[test]
+fn stars_of_two_frames_are_paired_or_refused() -> io::Result<()> {
+    let found = printed(
+        "image-transforms-match",
+        include_str!("../fixtures/image_transforms/match.byn"),
+    )?;
+    assert_eq!(found, MATCHES);
+    Ok(())
+}
+
+/// What `match.byn` prints: how many matches of each kind are right, wrong and refused, what a
+/// match says, and the errors.
+const MATCHES: &str = "\
+a turn: 20 right, 0 wrong, 0 refused
+turned over and larger: 20 right, 0 wrong, 0 refused
+mirrored and smaller: 20 right, 0 wrong, 0 refused
+3 in 10 missing, 3 false: 20 right, 0 wrong, 0 refused
+half overlap: 20 right, 0 wrong, 0 refused
+a quarter overlap: 20 right, 0 wrong, 0 refused
+errors of a pixel: 20 right, 0 wrong, 0 refused
+3 stars: 13 right, 0 wrong, 7 refused
+4 stars: 20 right, 0 wrong, 0 refused
+5 stars: 20 right, 0 wrong, 0 refused
+8 stars: 20 right, 0 wrong, 0 refused
+12 stars: 20 right, 0 wrong, 0 refused
+no overlap, 3 stars: 0 right, 0 wrong, 100 refused
+no overlap, 5 stars: 0 right, 0 wrong, 100 refused
+no overlap, 12 stars: 0 right, 0 wrong, 100 refused
+no overlap, 20 stars: 0 right, 0 wrong, 100 refused
+no overlap, 60 stars: 0 right, 0 wrong, 20 refused
+77 pairs, 77 right, mirrored True
+by chance: True
+a turn: ValueError(message='the frames do not match: no three stars lie as three of the other do')
+a turn: 80 pairs
+a turn: 80 pairs
+a turn: 80 pairs
+a scale is no rigid motion
+two stars: ValueError(message='a match needs 3 stars in each frame, not 2 and 4')
+no stars: ValueError(message='a match needs 3 stars in each frame, not 4 and 0')
+three columns: ValueError(message='old and new must both be n by 2')
+no tolerance: ValueError(message='tolerance must be finite and > 0')
+no end to the tolerance: ValueError(message='tolerance must be finite and > 0')
+the two brightest: ValueError(message='brightest must be at least 3')
+a hole: ValueError(message='every place must be finite')
+on one line: ValueError(message='the frames do not match: no three stars lie as three of the other do')
+one place: ValueError(message='the frames do not match: no three stars lie as three of the other do')
+";
+
 /// What moving does to stars, their sums and noise is what the reference page's tables say.
 #[test]
 fn stars_and_noise_change_as_the_page_says() -> io::Result<()> {
@@ -144,6 +194,6 @@ fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
         let name = format!("image-transforms-page-{programs}");
         assert_eq!(printed(&name, program)?, expected);
     }
-    assert_eq!(programs, 5);
+    assert_eq!(programs, 6);
     Ok(())
 }

@@ -1,7 +1,7 @@
 # Pictures moved by a transform
 
 What [`../../build/image_transforms.rs`](../../build/image_transforms.rs) checks
-`images.transforms` against (roadmap 4.8.9.2 and 4.8.9.3).
+`images.transforms` against (roadmap 4.8.9.2, 4.8.9.3 and 4.9.9.1).
 
 | File | What it is |
 | --- | --- |
@@ -11,6 +11,7 @@ What [`../../build/image_transforms.rs`](../../build/image_transforms.rs) checks
 | `points.txt` | 45 pairs of lists of places, exact and with scatter, for each `Motion`, and the best matrix SciPy's `least_squares` finds for each |
 | `record_points.py` | The program that writes `points.txt` |
 | `points.byn` | The program that finds the same transforms, compares, and tries each misuse |
+| `match.byn` | The program that pairs the stars of drawn frames with `match_stars` and counts the right, wrong and refused matches (roadmap 4.9.9.1), then tries each misuse |
 | `stars.byn` | The program that moves drawn stars and noise and prints the numbers in the reference's tables |
 
 ## Regenerating

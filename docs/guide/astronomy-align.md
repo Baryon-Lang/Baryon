@@ -1,8 +1,9 @@
-# Line up two frames of the same stars
+# Line up and stack a night's frames
 
-A telescope drifts between exposures, so the second frame of a field is shifted and turned a little.
-Before the two can be added or compared, the second must be moved onto the first. This page draws
-two such frames, finds their stars, works out the move and makes it once. It takes about ten
+A telescope drifts between exposures, and one on a German mount turns its camera half round when it
+crosses the meridian. Before a night's frames can be added, each must be moved onto the first. This
+page draws five frames, some half a turn apart and one of another field, and then does the whole
+chain: it finds the stars, matches them, moves each frame once and stacks them. It takes about ten
 minutes, and [Photometry with Photutils-Baryon](astronomy-photometry.md) is a good page to read
 first.
 
@@ -11,9 +12,10 @@ first.
 File `align/main.byn`:
 
 ```python
-from math import exp, isnan, sqrt
+from math import exp, isnan
 
-from images.transforms import Clamp, Kernel, Motion, Transform, resample
+from astrobaryon.stats import mad_std
+from images.transforms import Clamp, Kernel, Motion, Transform, match_stars, resample
 from photutils.datasets import make_noise_image
 from photutils.detection import DAOStarFinder
 from random import Philox
@@ -47,89 +49,86 @@ def found(frame: Array[f64, 2]) -> Raises[Array[f64, 2], RuntimeError | ValueErr
     return out
 
 
-def paired(first: Array[f64, 2], second: Array[f64, 2]) -> tuple[Array[f64, 2], Array[f64, 2]]:
-    """The stars that are in both lists. The brightest star says how far the frame moved, and then
-    each star is paired with the one within 5 pixels of where it should be."""
-    right = second[0, 0] - first[0, 0]
-    down = second[0, 1] - first[0, 1]
-    ones: list[tuple[int, int]] = []
-    for i in range(first.shape[0]):
-        for j in range(second.shape[0]):
-            x = second[j, 0] - first[i, 0] - right
-            y = second[j, 1] - first[i, 1] - down
-            if x * x + y * y < 25.0:
-                ones.append((i, j))
-    old: Array[f64, 2] = Array.zeros((len(ones), 2))
-    new: Array[f64, 2] = Array.zeros((len(ones), 2))
-    for k, (i, j) in enumerate(ones):
-        old[k, :] = second[j, :]
-        new[k, :] = first[i, :]
-    return (old, new)
+def field(draw: InOut[Philox]) -> Array[f64, 2]:
+    """The places of 40 stars."""
+    places: Array[f64, 2] = Array.zeros((40, 2))
+    for i in range(40):
+        places[i, 0] = 20.0 + 560.0 * draw.uniform()
+        places[i, 1] = 20.0 + 360.0 * draw.uniform()
+    return places
 
 
 def main() -> Raises[None, RuntimeError | ValueError]:
     draw = Philox(4)
-    places: Array[f64, 2] = Array.zeros((40, 2))
+    places = field(draw)
+    elsewhere = field(draw)
     heights: Array[f64, 1] = Array.zeros(40)
     for i in range(40):
-        places[i, 0] = 20.0 + 560.0 * draw.uniform()
-        places[i, 1] = 20.0 + 360.0 * draw.uniform()
         heights[i] = 100.0 + 2000.0 * draw.uniform() ** 4
-    drift = Transform.rotation(0.4, center=(299.5, 199.5)).then(Transform.shift(7.3, -4.6))
+
     first = drawn(places, heights, 1)
-    second = drawn(drift.apply(places), heights, 2)
+    ones = found(first)
+    total = first.copy()  # the sum of the frames
+    frames: Array[f64, 2] = Array.fill((400, 600), 1.0)  # how many of them reach each pixel
+    # The turn and the shift of frames 2 to 5. Frame 4 shows another field, by mistake.
+    for number, (turn, right) in enumerate([(0.4, 7.3), (178.0, -4.6), (178.1, 1.7), (178.3, 5.1)]):
+        drift = Transform.rotation(turn, center=(299.5, 199.5)).then(Transform.shift(right, 2.4))
+        sky = drift.apply(elsewhere) if number == 2 else drift.apply(places)
+        frame = drawn(sky, heights, number + 2)
+        others = found(frame)
+        try:
+            match = match_stars(others, ones, Motion.RIGID)
+            x, y = drift.then(match.transform).apply(299.5, 199.5)
+            print(f"frame {number + 2}: {len(match.old)} stars, the middle is at {x:.2f}, {y:.2f}")
+            moved = resample(frame, match.transform, kernel=Kernel.LANCZOS, clamp=Clamp.BELOW)
+            for row in range(400):
+                for column in range(600):
+                    if not isnan(moved[row, column]):
+                        total[row, column] += moved[row, column]
+                        frames[row, column] += 1.0
+        except ValueError as error:
+            print(f"frame {number + 2} is left out: {error.message}")
+    stack = total / frames
 
-    old, new = paired(found(first), found(second))
-    move = Transform.from_points(old, new, Motion.RIGID)
-    left = move.apply(old) - new
-    print(f"{old.shape[0]} stars in both frames")
-    print(f"left over: {sqrt((left**2).sum() / f64(old.shape[0])):.3f} pixels")
-    x, y = drift.then(move).apply(299.5, 199.5)
-    print(f"the middle comes back to {x:.3f}, {y:.3f}")
-
-    aligned = resample(second, move, kernel=Kernel.LANCZOS, clamp=Clamp.BELOW)
-    stack = 0.5 * (first + aligned)
-    empty = 0
-    for value in aligned[200, :]:
-        empty += int(isnan(value))
-    print(f"the second frame does not reach {empty} pixels of row 200")
-    brightest = heights.argmax()
-    column = int(round(places[brightest, 0]))
-    row = int(round(places[brightest, 1]))
-    one = first[row, column]
-    print(f"the brightest star: {one:.0f} in one frame, {stack[row, column]:.0f} in the stack")
+    print(f"frames at the middle and at the edge: {frames[200, 300]:.0f}, {frames[200, 0]:.0f}")
+    print(f"noise: {mad_std(first):.2f} in one frame, {mad_std(stack):.2f} in the stack")
 ```
 
 ```text
 $ baryon run align
-39 stars in both frames
-left over: 0.067 pixels
-the middle comes back to 299.501, 199.503
-the second frame does not reach 7 pixels of row 200
-the brightest star: 2036 in one frame, 2039 in the stack
+frame 2: 40 stars, the middle is at 299.51, 199.50
+frame 3: 40 stars, the middle is at 299.51, 199.50
+frame 4 is left out: the frames do not match: at best 5 of 39 stars agree, which chance explains
+frame 5: 40 stars, the middle is at 299.51, 199.50
+frames at the middle and at the edge: 4, 3
+noise: 4.03 in one frame, 1.88 in the stack
 ```
 
 ## What it does
 
 1. **Finds the stars** in each frame with `DAOStarFinder`, brightest first.
-2. **Pairs them.** The brightest star of both lists gives the shift to within a few pixels, and each
-   other star is then the nearest one to where the shift puts it. That is enough for frames of one
-   night. It fails when the frame turned by several degrees, or when the brightest star is in one
-   frame only.
-3. **Finds the move** with `Transform.from_points`. `Motion.RIGID` is a shift and a turn, all that a
-   drift does. Every star helps: each is measured to about 0.05 pixels, and the middle of the frame
-   comes back to within 0.003.
-4. **Moves the second frame once**, with `Kernel.LANCZOS`, which keeps stars sharp, and
+2. **Matches them** with those of the first frame. `match_stars` is not told how the frames differ. It
+   looks for three stars of one frame that lie as three of the other do, and checks the move they
+   give on all the stars. The brightest star may be missing from either frame, and some detections
+   may be no stars. `Motion.RIGID` allows a shift and a turn, all that one camera on one telescope
+   does.
+3. **Moves the frame once** by `match.transform`, with `Kernel.LANCZOS`, which keeps stars sharp, and
    `Clamp.BELOW`, which removes the dark ring it leaves round bright ones.
    [Which kernel](../reference/images-transforms.md#which-kernel) has the measurements behind that
-   choice.
+   choice. The printed middle shows the match: each star is measured to about 0.05 pixels, and with
+   all of them the middle of the frame comes back to within 0.01.
+4. **Stacks** what each frame shows. A place a frame does not reach is NaN there, so the program
+   counts for each pixel how many frames reach it, and divides by that. The edge has fewer frames
+   than the middle, and more noise.
 
-**Look at what is left over.** `move.apply(old) - new` is how far each star ends from its partner.
-One far larger than the others is a wrong pair: leave it out and fit again, since every pair counts
-the same.
+**Frames that do not match raise `ValueError`.** That happens when they show different fields, or have
+fewer than about 4 stars in common. The program leaves such a frame out and says so.
+[Stars without a first guess](../reference/images-transforms.md#stars-without-a-first-guess) tells
+what to change when frames that do overlap are refused.
 
-**A place the second frame does not reach is NaN**, and stays NaN in the sum, so a stack never holds
-half a measurement without saying so.
+**Four frames halve the noise.** It falls a little more than that here, because moving a frame
+smooths its noise too. An average keeps cosmic rays and satellites: where there are many frames, take
+the median of each pixel, or clip the values far from it first.
 
 **Measure brightness on the frames as they were taken** when you need the error: a moved frame's
 noise is smoother than it was, and looks smaller than it is.
@@ -140,7 +139,7 @@ noise is smoother than it was, and looks smaller than it is.
 | --- | --- |
 | Differ by a shift only | `SHIFT` |
 | Come from one camera | `RIGID` |
-| Come from two telescopes | `SIMILAR`, and `conserve_flux=True` in `resample` to keep the stars' sums |
+| Come from two telescopes | `SIMILAR`, the default of `match_stars`, and `conserve_flux=True` in `resample` to keep the stars' sums |
 | Come from optics that stretch one way | `AFFINE` |
 
 When a frame has a [world coordinate system](../reference/astrobaryon-wcs.md), its header already says

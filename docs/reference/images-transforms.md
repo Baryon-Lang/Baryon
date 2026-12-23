@@ -14,6 +14,7 @@ file.
 | [`Transform.resizing(size, new_size)`](#transforms) | Takes a picture of one size to another, edge onto edge |
 | [`Transform.from_matrix(matrix)`](#transforms) | Any 3 by 3 matrix, perspective included |
 | [`Transform.from_points(old, new, motion=Motion.SIMILAR)`](#a-transform-from-points) | The best transform between two lists of places |
+| [`match_stars(old, new, motion=Motion.SIMILAR, tolerance=3.0, brightest=50)`](#stars-without-a-first-guess) | Which stars of two frames are the same, and the transform between them |
 | [`move.then(other)`, `move.inverse()`](#transforms) | Two transforms as one, and the way back |
 | [`move.apply(x, y)`, `move.apply(places)`, `move.matrix`](#transforms) | Where a place goes, or each row of an array, and the matrix |
 | [`resample(image, move, size=None, kernel=Kernel.CUBIC, clamp=Clamp.NONE)`](#resampling) | An `Image` moved |
@@ -99,7 +100,7 @@ freedom that describes what happened: more freedom fits the errors of the places
 thrown out, so check what is left, `move.apply(old) - new`, for a wrong one. `ValueError` says when
 the places do not settle the transform, such as stars on one line for `AFFINE`.
 
-[Line up two frames](../guide/astronomy-align.md) does this with stars. Four corners straighten a page
+[Line up and stack a night's frames](../guide/astronomy-align.md) does this with stars. Four corners straighten a page
 photographed from the side:
 
 ```python
@@ -123,6 +124,59 @@ It prints:
 the upper right corner goes to 209.0, 0.0
 (210, 297)
 ```
+
+## Stars without a first guess
+
+`match_stars(old, new)` finds which stars of two frames are the same when nothing is known of how
+the frames differ. It takes the places of the stars in each, **the brightest first**, as a star
+finder's result sorted by `-flux` gives them:
+
+```python
+from images.transforms import Transform, match_stars
+
+
+def main() -> Raises[None, ValueError]:
+    old = Array([[10.0, 20.0], [200.0, 40.0], [90.0, 170.0], [30.0, 130.0], [150.0, 90.0]])
+    turned = Transform.rotation(120.0).then(Transform.scaling(1.5)).apply(old)
+    new = turned[1:, :].copy()  # the brightest star is missing from the second frame
+    found = match_stars(old, new)
+    for i in range(len(found.old)):
+        print(f"star {found.old[i]} is star {found.new[i]} of the second frame")
+    x, y = found.transform.apply(10.0, 20.0)
+    print(f"the missing star would be at {x:.1f}, {y:.1f}")
+```
+
+It prints:
+
+```text
+star 1 is star 0 of the second frame
+star 2 is star 1 of the second frame
+star 3 is star 2 of the second frame
+star 4 is star 3 of the second frame
+the missing star would be at 18.5, -28.0
+```
+
+| Field | What it is |
+| --- | --- |
+| `transform` | The `Transform` from the first frame to the second, fitted to every pair |
+| `old`, `new` | The rows of the two lists that are the same star |
+| `chance` | How many matches as good unrelated stars would give; a match is below 0.0001 |
+| `mirrored` | Whether one frame is the mirror image of the other |
+
+- A pair ends at most `tolerance` pixels apart in the new frame. Raise it for stars measured badly.
+- The search uses the `brightest` stars of each list, and then pairs all the others. Raise it when
+  the frames reach very different depths, or share only a corner.
+- `motion` is that of `from_points`. `RIGID` refuses a change of scale, and `SHIFT` a turn too.
+  The search itself is for a shift, a turn, a scale and a mirror, so for `AFFINE` and `PERSPECTIVE`
+  the rest must move no star by more than `tolerance`.
+
+**Frames that do not match raise `ValueError`.** Among many stars some always lie alike by accident,
+so a match counts only when chance would give one as good in fewer than 1 of 10,000 pairs of frames.
+With 3 stars that is not always so: about a third of such matches are refused when the places are
+measured to 0.2 pixels. With 4 or more stars in both frames it rarely happens.
+
+[Line up and stack a night's frames](../guide/astronomy-align.md) is the whole way from frames to a stack.
+[`bench/star_matching`](../../bench/star_matching/README.md) compares it with astroalign.
 
 ## Resampling
 
@@ -325,6 +379,11 @@ well, the scale along an old axis is taken as the length of the step one new pix
 `from_points` uses the closed form of Umeyama (*Least-Squares Estimation of Transformation Parameters
 Between Two Point Patterns*, 1991) for turns, and for a perspective the linear solution of Hartley
 (*In Defense of the Eight-Point Algorithm*, 1997) followed by Gauss-Newton steps.
+`match_stars` compares the sides of triangles of stars (Groth, *A Pattern-Matching Algorithm for
+Two-Dimensional Coordinate Lists*, 1986; Valdes and others, *FOCAS Automatic Catalog Matching
+Algorithms*, 1995). It tries each candidate on all the stars, and accepts by the count of false alarms
+of Moisan and Stival (*A Probabilistic Criterion to Detect Rigid Point Matches Between Two Images*,
+2004).
 The rules for NaN, for the edge and for the clamps are Baryon's own.
 
 ## How it is checked
@@ -334,5 +393,7 @@ transforms, two of them perspectives, with every kernel and clamp, with holes, a
 `conserve_flux`. Each new pixel is compared with a NumPy program written from the papers' formulas,
 to 1 part in a billion. `Transform.resizing` gives `Image.resize`'s pixels, which are Pillow's, to
 3 parts in a million of white in `f32`. 45 transforms from points, exact and with scatter, are
-SciPy's `least_squares` to 1e-5 pixels at the corners of a frame of 2000 by 1500. A flat field with holes stays flat to 13 digits. The tables
+SciPy's `least_squares` to 1e-5 pixels at the corners of a frame of 2000 by 1500. `match_stars` pairs drawn frames that are turned,
+scaled, mirrored, half and a quarter shared, with missing and false stars and with 3 to 12 stars: no
+match is wrong, and frames that share no star are all refused. A flat field with holes stays flat to 13 digits. The tables
 above are printed again and compared, and every program on this page is run.
