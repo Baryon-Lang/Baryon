@@ -32,10 +32,20 @@ impl<'db> Body<'db> {
             _ => None,
         };
         let ty = self.expression(value, expected);
-        self.consume(value, ty);
+        if !self.unpacks_copies(&targets, ty) {
+            self.consume(value, ty);
+        }
         for target in targets {
             self.bind(target, ty, Some(value));
         }
+    }
+
+    /// Whether `y, x = value`, with the targets `targets`, only reads `value`, a list of type
+    /// `ty` whose elements are copies, so a borrowed list may be unpacked and any list stays
+    /// usable. A list whose elements own memory gives them to the names, and moves.
+    fn unpacks_copies(&self, targets: &[NodeId], ty: Type<'db>) -> bool {
+        matches!(targets, [target] if self.tree.kind(*target) == SyntaxKind::Tuple)
+            && matches!(ty.kind(self.db), TypeKind::List(element) if !self.moves(*element))
     }
 
     /// `target = value` for one attribute or subscript `target`: checks the place, then the
@@ -297,7 +307,8 @@ impl<'db> Body<'db> {
             self.expression(value, None);
             return;
         }
-        let operand = self.expression(value, self.number_context(current));
+        let context = self.display_context(value, Some(current));
+        let operand = self.expression(value, context.or_else(|| self.number_context(current)));
         if self.maybe_none(value, operand) {
             return;
         }
@@ -331,6 +342,9 @@ impl<'db> Body<'db> {
                 "would change the target's type",
                 Some(hint),
             );
+            return;
+        }
+        if self.list_grown(operator, current, (value, operand)) {
             return;
         }
         // `bids += 1.0` is `bids = bids + 1.0` for an array with missing values.
@@ -452,7 +466,8 @@ impl<'db> Body<'db> {
                     {
                         vec![*element; targets.len()]
                     }
-                    TypeKind::List(_) => self.list_unpacked(target, targets.len()),
+                    // The number of elements is checked at run time.
+                    TypeKind::List(element) => vec![*element; targets.len()],
                     TypeKind::Unknown => vec![ty; targets.len()],
                     // A number type parameter's value holds no parts (roadmap 1.9.430).
                     _ if relations::is_open(self.db, ty) && !self.scalar_parameter(ty) => {

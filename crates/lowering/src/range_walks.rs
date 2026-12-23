@@ -8,24 +8,32 @@ use mir::{BinaryOperator, Constant, Local, Operand, Place, Rvalue};
 use syntax::NodeId;
 use types::{Integer, Primitive, Type, TypeKind};
 
+/// The step between the numbers of a range that is walked by position.
+#[derive(Clone, Copy)]
+pub(crate) enum Stride {
+    /// A step the program gives as a constant, which is not zero.
+    Constant(i128),
+    /// A step computed at run time and checked not to be zero ([`Builder::runtime_step`]).
+    Runtime {
+        /// The local holding the step, of the range's own type.
+        step: Local,
+        /// The `bool` local that holds whether the step is above zero.
+        positive: Local,
+    },
+}
+
 impl<'db> Builder<'db> {
     /// The walk of `range(…)` at `node`: its first number, and how many numbers it has, which
     /// is `ceil((stop - start) / step)` when that is above zero and zero otherwise, as Python's
-    /// `len(range(…))` is. `None` after an error, or for a step known only at run time.
+    /// `len(range(…))` is. A step known only at run time is computed after the start and the
+    /// stop, once, and panics when it is zero, as in a plain loop. `None` after an error.
     pub(crate) fn range_walk(&mut self, node: NodeId, reversed: bool) -> Option<Walk<'db>> {
         let (positional, _) = self.call_arguments(node);
         let (first, bound, step) = match *positional.as_slice() {
-            [bound] => (None, bound, Some(1)),
-            [first, bound] => (Some(first), bound, Some(1)),
-            [first, bound, stride] => (Some(first), bound, self.constant_integer(stride)),
+            [bound] => (None, bound, None),
+            [first, bound] => (Some(first), bound, None),
+            [first, bound, step] => (Some(first), bound, Some(step)),
             _ => None?,
-        };
-        let Some(step) = step.filter(|&step| step != 0) else {
-            self.unsupported(
-                node,
-                "a `range` step that is not a constant inside `enumerate`, `zip` or `reversed`",
-            );
-            return None;
         };
         let ty = self.ty(first.unwrap_or(bound));
         let start = self.temporary(ty, node);
@@ -39,6 +47,14 @@ impl<'db> Builder<'db> {
         }
         let end = self.temporary(ty, bound);
         self.write(Place::from(end), ty, bound);
+        let step = match step.map(|step| (step, self.constant_integer(step))) {
+            None => Stride::Constant(1),
+            Some((_, Some(constant))) if constant != 0 => Stride::Constant(constant),
+            Some((step, _)) => {
+                let (step, positive) = self.runtime_step(ty, step);
+                Stride::Runtime { step, positive }
+            }
+        };
         let length = self.range_length((start, end), step, ty, node);
         Some(Walk::Range {
             first: start,
@@ -61,7 +77,7 @@ impl<'db> Builder<'db> {
     pub(crate) fn range_length(
         &mut self,
         (start, end): (Local, Local),
-        step: i128,
+        step: Stride,
         ty: Type<'db>,
         node: NodeId,
     ) -> Local {
@@ -81,7 +97,20 @@ impl<'db> Builder<'db> {
             wider
         };
         let (start, end) = (widened(self, start), widened(self, end));
-        let (from, to) = if step > 0 { (start, end) } else { (end, start) };
+        let (from, to, size) = match step {
+            Stride::Constant(step) => {
+                // The size is at most 2**63, that of the smallest `i64`, so it fits.
+                let size = i128::try_from(step.unsigned_abs()).unwrap_or(i128::MAX);
+                let size = Operand::Constant(Constant::integer(self.unsigned_type(), size));
+                let (from, to) = if step > 0 { (start, end) } else { (end, start) };
+                (from, to, (step.unsigned_abs() != 1).then_some(size))
+            }
+            Stride::Runtime { step, positive } => {
+                let step = widened(self, step);
+                let (from, to, size) = self.upward((start, end), (step, positive), wide, node);
+                (from, to, Some(Operand::Copy(Place::from(size))))
+            }
+        };
         let length = self.temporary(self.int_type(), node);
         let zero = Rvalue::Use(Operand::Constant(Constant::integer(self.int_type(), 0)));
         self.assign(Place::from(length), zero, node);
@@ -94,7 +123,7 @@ impl<'db> Builder<'db> {
         let (count, join) = (self.new_block(), self.new_block());
         self.branch(Operand::Copy(Place::from(positive)), (count, join), node);
         self.start(count);
-        let steps = self.steps_between((from, to), step.unsigned_abs(), wide, node);
+        let steps = self.steps_between((from, to), size, wide, node);
         let as_int = self.convert(
             Operand::Copy(Place::from(steps)),
             self.unsigned_type(),
@@ -107,14 +136,55 @@ impl<'db> Builder<'db> {
         length
     }
 
+    /// The range from `start` to `end` by the run-time step `step`, not zero, seen from its lower
+    /// end: that end, the upper one, and the size of the step without its sign, a `u64`.
+    /// `positive` holds whether the step is above zero. All three numbers are of the type
+    /// `wide`, `i64` or `u64`.
+    fn upward(
+        &mut self,
+        (start, end): (Local, Local),
+        (step, positive): (Local, Local),
+        wide: Type<'db>,
+        node: NodeId,
+    ) -> (Local, Local, Local) {
+        let unsigned = self.unsigned_type();
+        let copy = |local: Local| Rvalue::Use(Operand::Copy(Place::from(local)));
+        let (from, to) = (self.temporary(wide, node), self.temporary(wide, node));
+        let size = self.temporary(unsigned, node);
+        let bits = if wide == unsigned {
+            step
+        } else {
+            self.unsigned_bits(step, node)
+        };
+        let (up, down, join) = (self.new_block(), self.new_block(), self.new_block());
+        self.branch(Operand::Copy(Place::from(positive)), (up, down), node);
+        self.start(up);
+        self.assign(Place::from(from), copy(start), node);
+        self.assign(Place::from(to), copy(end), node);
+        self.assign(Place::from(size), copy(bits), node);
+        self.jump(&mut Some(join), node);
+        self.start(down);
+        self.assign(Place::from(from), copy(end), node);
+        self.assign(Place::from(to), copy(start), node);
+        // The bits of a step below zero are 2**64 less its size, and `u64` wraps at 2**64.
+        let zero = Operand::Constant(Constant::integer(unsigned, 0));
+        let bits = Operand::Copy(Place::from(bits));
+        let negated = Rvalue::Binary(BinaryOperator::Subtract, zero, bits);
+        self.assign(Place::from(size), negated, node);
+        self.jump(&mut Some(join), node);
+        self.start(join);
+        (from, to, size)
+    }
+
     /// How many steps of `step`, at least one, lie in `from <= x < to`, both of the type `wide`,
-    /// `i64` or `u64`, into a new `u64` local: `(to - from - 1) / step + 1`. The caller has
+    /// `i64` or `u64`, into a new `u64` local: `(to - from - 1) / step + 1`, or `to - from`
+    /// where `step` is `None`, a step of one. The caller has
     /// already checked that `from < to`, so the distance is right in `u64` even where it passes
     /// the largest `i64`, and nothing here overflows.
     fn steps_between(
         &mut self,
         (from, to): (Local, Local),
-        step: u128,
+        step: Option<Operand<'db>>,
         wide: Type<'db>,
         node: NodeId,
     ) -> Local {
@@ -125,18 +195,16 @@ impl<'db> Builder<'db> {
             (self.unsigned_bits(from, node), self.unsigned_bits(to, node))
         };
         let steps = self.binary_locals(BinaryOperator::Subtract, (to, from), unsigned, node);
-        if step == 1 {
+        let Some(step) = step else {
             return steps;
-        }
-        // `step` is at most 2**63, the smallest `i64` without its sign, so it fits.
-        let size = i128::try_from(step).unwrap_or(i128::MAX);
+        };
+        let one = || Operand::Constant(Constant::integer(unsigned, 1));
         for (operator, value) in [
-            (BinaryOperator::Subtract, 1),
-            (BinaryOperator::FloorDivide, size),
-            (BinaryOperator::Add, 1),
+            (BinaryOperator::Subtract, one()),
+            (BinaryOperator::FloorDivide, step),
+            (BinaryOperator::Add, one()),
         ] {
-            let constant = Operand::Constant(Constant::integer(unsigned, value));
-            let rvalue = Rvalue::Binary(operator, Operand::Copy(Place::from(steps)), constant);
+            let rvalue = Rvalue::Binary(operator, Operand::Copy(Place::from(steps)), value);
             self.assign(Place::from(steps), rvalue, node);
         }
         steps

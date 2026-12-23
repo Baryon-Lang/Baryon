@@ -465,8 +465,8 @@ checked 1 file(s): 3 error(s)
 ```
 
 A few things pass `baryon check` and stop when the program is built instead, because the
-language allows them and the code generator does not handle them yet. Copying a list of lists is
-one; the message names the method and the type, and
+language allows them and the code generator does not handle them yet. A slice of a list of lists
+is one; the message names the form and the type, and
 [What builds today](../reference/status.md) lists every such gap.
 
 File `rows/main.byn`:
@@ -474,16 +474,16 @@ File `rows/main.byn`:
 ```python
 def main():
     rows = [[1, 2], [3, 4]]
-    print(rows.copy())
+    print(rows[1:])
 ```
 
 ```text
 $ baryon run rows
-error: lowering does not handle `copy` of a list of `list[i64]` yet
+error: lowering does not handle `a slice` of a list of `list[i64]` yet
  --> main.byn:3:11
   |
-3 |     print(rows.copy())
-  |           ^^^^^^^^^^^ not lowered yet
+3 |     print(rows[1:])
+  |           ^^^^^^^^ not lowered yet
   = note: the compiler lowers more of the language as roadmap item 1.9.3 continues
 
 ```

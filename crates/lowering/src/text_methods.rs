@@ -16,7 +16,8 @@
 
 use crate::builder::Builder;
 use mir::{
-    Argument, Builtin, Callee, Constant, Operand, Place, SliceIndex, TerminatorKind, TextMethod,
+    Argument, BinaryOperator, Builtin, Callee, Constant, Operand, Place, Rvalue, SliceIndex,
+    TerminatorKind, TextMethod,
 };
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Primitive, Type, TypeKind};
@@ -74,6 +75,34 @@ impl<'db> Builder<'db> {
             Argument::Owned(step),
         ];
         self.text_call(place, Builtin::Text(TextMethod::Take), arguments, node);
+    }
+
+    /// The text `text[::-1]` of the borrowed `text`, in a new temporary the statement drops.
+    ///
+    /// Cost: one pass to count the characters, and one to copy them.
+    pub(crate) fn turned_text(&mut self, text: &Place, node: NodeId) -> Place {
+        let int = self.int_type();
+        let borrowed = || Argument::Borrow(text.clone());
+        let length = self.temporary(int, node);
+        let count = vec![borrowed()];
+        self.text_call(Place::from(length), Builtin::LengthStr, count, node);
+        // The last character is at `length - 1`; an empty text takes none, from any start.
+        let last = self.temporary(int, node);
+        let length = || Operand::Copy(Place::from(length));
+        let one = |sign| Operand::Constant(Constant::integer(int, sign));
+        let before = Rvalue::Binary(BinaryOperator::Subtract, length(), one(1));
+        self.assign(Place::from(last), before, node);
+        let arguments = vec![
+            borrowed(),
+            Argument::Owned(Operand::Copy(Place::from(last))),
+            Argument::Owned(length()),
+            Argument::Owned(one(-1)),
+        ];
+        let turned = Place::from(self.temporary(self.ty(node), node));
+        let take = Builtin::Text(TextMethod::Take);
+        self.text_call(turned.clone(), take, arguments, node);
+        self.drop_later(turned.local);
+        turned
     }
 
     /// `text.method(arguments…)` into `place`, `arguments` starting with the text: `split`,

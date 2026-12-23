@@ -141,6 +141,64 @@ def tuple_unpack():
     show(b)
 
 
+# site: list_unpack
+# A list of two values unpacked into two variables, one of which already holds a value, and
+# then a list that a call makes, on two passes of a loop.
+def list_unpack_make() -> list[ITEM]:
+    return [NEW1, NEW2]
+
+
+def list_unpack():
+    xs = [NEW1, NEW2]
+    b = NEW3
+    a, b = xs
+    show(a)
+    show(b)
+    for i in range(2):
+        c, d = list_unpack_make()
+        if i == 0:
+            continue
+        show(d)
+
+
+# site: list_unpack_loop
+# Lists unpacked by a loop's target, which borrows their elements, and by the target of a loop
+# over an iterator that gives a new list on each pass, which owns them.
+class ListUnpackLoop(Struct):
+    left: int
+
+    def __next__(self: InOut[Self]) -> Raises[list[ITEM], StopIteration]:
+        if self.left == 0:
+            raise StopIteration()
+        self.left -= 1
+        return [NEW1, NEW2]
+
+
+def list_unpack_loop():
+    rows = [[NEW1, NEW2], [NEW3, NEW1]]
+    for a, b in rows:
+        show(b)
+    for c, d in ListUnpackLoop(2):
+        show(c)
+
+
+# site: list_unpack_raises
+# A list whose second target raises, after the first took its element.
+def list_unpack_raises_at(i: int) -> Raises[int, Oops]:
+    if i > 0:
+        raise Oops("no slot")
+    return i
+
+
+def list_unpack_raises():
+    xs = [NEW3]
+    try:
+        xs[list_unpack_raises_at(0)], xs[list_unpack_raises_at(1)] = [NEW1, NEW2]
+    except Oops as e:
+        print("caught", e.what)
+    show(xs[0])
+
+
 # site: tuple_swap
 # Two variables swapped through a tuple.
 def tuple_swap():
@@ -174,6 +232,81 @@ def list_copy():
     ys = xs.copy()
     show(ys[1])
     show(xs[1])
+
+
+# site: list_copy_nested
+# `copy` of a list of lists, the copy changed and both read.
+def list_copy_nested():
+    xs = [make_list(2), make_list(1)]
+    ys = xs.copy()
+    ys[0].append(NEW3)
+    ys[1][0] = NEW1
+    show(ys[0][2])
+    show(ys[1][0])
+    show(xs[1][0])
+
+
+# site: dict_copy
+# `copy` of a dict, the copy changed and both read.
+def dict_copy():
+    d = {"a": NEW1, "b": NEW2}
+    e = d.copy()
+    e["a"] = NEW3
+    del e["b"]
+    show(d["a"])
+    show(d["b"])
+    show(e["a"])
+
+
+# site: struct_copy
+# `copy` of a struct that holds the value in a field, a tuple, an optional and a list, which has
+# no `copy` of its own.
+class CopiedParts(Struct):
+    first: ITEM
+    pair: tuple[i64, ITEM]
+    maybe: ITEM | None
+    many: list[ITEM]
+
+
+def struct_copy():
+    parts = CopiedParts(NEW1, (1, NEW2), NEW3, make_list(2))
+    other = parts.copy()
+    other.first = NEW2
+    other.many.append(NEW1)
+    show(other.first)
+    show(other.pair[1])
+    show(other.many[1])
+    show(parts.first)
+    show(parts.many[1])
+
+
+# site: struct_copy_chain
+# `copy` of a struct that holds itself, three links long, each holding a value.
+class CopiedLink(Struct):
+    value: ITEM
+    next: CopiedLink | None
+
+
+def struct_copy_chain():
+    last = CopiedLink(NEW3, None)
+    chain = CopiedLink(NEW1, CopiedLink(NEW2, last))
+    other = chain.copy()
+    other.value = NEW3
+    show(other.value)
+    show(chain.value)
+
+
+# site: copy_through_t
+# `copy` of a value through a type parameter.
+def copied_through_t[T](x: T) -> T:
+    return x.copy()
+
+
+def copy_through_t():
+    x = NEW1
+    y = copied_through_t(x)
+    show(y)
+    show(x)
 
 
 # site: nested_list_of
@@ -255,6 +388,21 @@ def list_assign_slice():
     xs[1:3] = make_list(1)
     print(len(xs))
     show(xs[1])
+
+
+# site: list_assign_step
+# Assigning into a slice with a step, constant or not, and turning a list round by one.
+def list_assign_step():
+    xs = [NEW1, NEW2, NEW3]
+    ys = [make(4), make(5)]
+    xs[::2] = ys
+    show(xs[2])
+    show(ys[1])
+    xs[::len(ys)] = [NEW1, NEW2]
+    xs[::len(ys) - 1] = [NEW3]
+    show(xs[0])
+    ys[::-1] = ys
+    show(ys[0])
 
 
 # site: sorted_list

@@ -225,25 +225,12 @@ impl<'db> Body<'db> {
     }
 
     /// Reports `name`, an iterator such as `range` or `zip`, called at `node` anywhere but as
-    /// what a `for` loop or comprehension walks, which is not built yet (roadmap 1.9.428).
+    /// what a `for` loop or comprehension walks, which is not built yet (roadmap I.103).
     pub(super) fn iterator_value(&mut self, node: NodeId, name: &str) -> Type<'db> {
         let message = format!("`{name}` outside a `for` loop is not built yet");
-        let hint = "loop over it, or make a list: `[i for i in range(n)]` (roadmap 1.9.428)";
+        let hint = "loop over it, or make a list: `[i for i in range(n)]` (roadmap I.103)";
         self.lowerer
             .error(node, &message, "not built yet", Some(hint))
-    }
-
-    /// Reports `target`, names that a list is unpacked into, which is not built yet (roadmap
-    /// 1.9.428), and gives each of its `count` names the error type.
-    pub(super) fn list_unpacked(&mut self, target: NodeId, count: usize) -> Vec<Type<'db>> {
-        let hint = "take the elements by index: `a = xs[0]` (roadmap 1.9.428)";
-        self.lowerer.error(
-            target,
-            "unpacking a list into names is not built yet",
-            "not built yet",
-            Some(hint),
-        );
-        vec![self.lowerer.unknown(); count]
     }
 
     /// Types `round(value, digits)`: the result has the type `value` has, and `digits`, the

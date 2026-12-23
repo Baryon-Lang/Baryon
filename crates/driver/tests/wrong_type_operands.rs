@@ -139,15 +139,6 @@ fn list_edits_name_what_they_refuse() {
             "error: `list.insert` takes no keyword arguments",
         ),
         ("xs.clear(1)", "error: `list.clear` takes no arguments"),
-        ("xs.extend()", "error: `list.extend` takes one list"),
-        (
-            "xs.extend((1, 2))",
-            "error: `extend` takes a list, found `tuple[i64, i64]`",
-        ),
-        (
-            "rows = [[1]]\n    rows.extend([[2]])",
-            "error: `extend` of a `list[list[i64]]` is not built yet",
-        ),
         (
             "for x in xs:\n        xs.insert(0, x)",
             "error: `xs` cannot be changed while a loop goes over it",
@@ -235,6 +226,15 @@ fn the_right_types_still_check_clean() {
     }
 }
 
+/// Unpacking a list whose elements own memory moves it, as unpacking a tuple does; one of
+/// numbers is only read (roadmap 1.9.428).
+#[test]
+fn unpacking_a_list_moves_what_owns_memory() {
+    assert_eq!(check_one(&program("a, b = xs\n    print(a, b, xs)")), "");
+    let report = check_one(&program("a, b = names\n    print(a, b, names)"));
+    assert!(report.starts_with("error: `names` was moved"), "{report}");
+}
+
 /// Forms the re-scan's tables reached that are not built yet, and orderings Python refuses,
 /// stop at the check with an error that names the form, never in a later stage (roadmap
 /// 1.9.428).
@@ -248,13 +248,9 @@ error: `range` outside a `for` loop is not built yet
    |
 18 |     print(abs(range(3)))
    |               ^^^^^^^^ not built yet
-   = note: loop over it, or make a list: `[i for i in range(n)]` (roadmap 1.9.428)"
+   = note: loop over it, or make a list: `[i for i in range(n)]` (roadmap I.103)"
     );
     for (statement, header) in [
-        (
-            "a, b = xs",
-            "error: unpacking a list into names is not built yet",
-        ),
         (
             "print(xs < names)",
             "error: `<` cannot order `list[i64]` and `list[str]`",
@@ -388,6 +384,63 @@ fn list_methods_and_held_shapes_name_what_they_refuse() {
         (
             "s = (1.5, 2)\n    print(Array.zeros(s))",
             "error: a shape's lengths are integers, found `tuple[f64, i64]`",
+        ),
+    ] {
+        let report = check_one(&program(statement));
+        assert!(report.starts_with(header), "{statement}: {report}");
+        assert_eq!(report.matches("error:").count(), 1, "{statement}: {report}");
+    }
+}
+
+/// Joining and repeating a list or a text (roadmap 1.7.51) refuse other operands at the check.
+#[test]
+fn joining_and_repeating_name_what_they_refuse() {
+    for (statement, header) in [
+        (
+            "print(xs * 1.5)",
+            "error: `*` cannot combine `list[i64]` and `f64`",
+        ),
+        (
+            "print(xs * True)",
+            "error: `*` cannot combine `list[i64]` and `bool`",
+        ),
+        (
+            "print(u64(2) * xs)",
+            "error: `*` cannot combine `u64` and `list[i64]`",
+        ),
+        (
+            "print(xs * xs)",
+            "error: `*` cannot combine `list[i64]` and `list[i64]`",
+        ),
+        (
+            "print(\"-\" * 2.0)",
+            "error: `*` cannot combine `str` and `f64`",
+        ),
+        (
+            "print(xs + [1.5])",
+            "error: list items must share one type, found `i64` and `f64`",
+        ),
+        (
+            "print(xs + (1, 2))",
+            "error: `+` cannot combine `list[i64]` and `tuple[i64, i64]`",
+        ),
+        (
+            "xs += (1, 2)",
+            "error: expected `list[i64]`, found `tuple[i64, i64]`",
+        ),
+        ("xs.extend(3)", "error: expected `list[i64]`, found `i64`"),
+        ("xs.extend()", "error: `list.extend` takes one list"),
+        (
+            "xs -= [1]",
+            "error: `-` cannot combine `list[i64]` and `list[i64]`",
+        ),
+        (
+            "for x in xs:\n        xs += [x]",
+            "error: `xs` cannot be changed while a loop goes over it",
+        ),
+        (
+            "for i in prange(3):\n        xs.extend([i])",
+            "error: iterations of this parallel loop all write `xs`",
         ),
     ] {
         let report = check_one(&program(statement));

@@ -64,12 +64,21 @@ where each NaN came from.
 
 `list[T]` is a growable sequence of values of one type `T`, stored contiguously on the heap: Rust's
 `Vec`, C++'s `std::vector`. It supports `append`, `insert`, `extend`, `pop`, `clear`, `copy`,
-`sort`, `reverse`, `count`, `len`, indexing, slicing, `in`,
-[comparisons](#comparing-tuples-and-lists), iteration and list comprehensions. A list is for building up data of unknown length; convert it to
-an `Array` with `Array(values)` for numeric work.
+`sort`, `reverse`, `count`, `len`, indexing, slicing, `+` and `*`, `in`,
+[comparisons](#comparing-tuples-and-lists), iteration and list comprehensions. A list is for
+building up data of unknown length; convert it to an `Array` with `Array(values)` for numeric work.
 
 - **`copy`** makes a new list holding a copy of each element, which is how to keep a list and
   also pass it on, since a list moves ([values and references](values-and-references.md#moves)).
+- **`+`** joins two lists of one type into a new one, and **`*`** repeats a list, so `[0.0] * n` is
+  a list of `n` zeros. A count of 0 or below gives an empty list. As `+` on text does, both leave
+  their lists as they were and copy the elements, which numbers, `bool`s, enums, `str`s and other
+  types that copy allow. Elements of any other type, such as lists, cannot be copied this way yet. They can
+  be added from a list that no variable holds, which gives them up: `rows += [[1, 2]]`.
+- **`values += more`** and **`values.extend(more)`** add the elements of the list `more` to the
+  end of `values`, where it is, and `values *= n` repeats it. Only a list can be added: for a
+  range, write `[i for i in range(n)]`. A list written out takes the type of the one it joins, so
+  `[1.5] + [2]` is `[1.5, 2.0]`.
 - **A slice**, `values[1:n]`, is a new list too, as in Python, unlike an array slice, which is a
   view. Its bounds follow the rules of [array slicing](arrays.md#slicing), so a bound past the
   end panics.
@@ -84,9 +93,6 @@ an `Array` with `Array(values)` for numeric work.
 - **`insert`**, `values.insert(i, x)`, puts `x` before the element at `i`, moving that one and those
   after it up. As in Python, any negative `i` counts from the end, and an `i` past either end puts
   `x` there with no error: `values.insert(100, x)` appends to a short list.
-- **`extend`**, `values.extend(more)`, appends a copy of each element of the list `more`, which
-  stays as it was; `values.extend(values)` doubles a list. The elements must be of a copy type or
-  `str`s. For another sequence, make a list: `values.extend([x for x in row])`.
 - **`clear`** takes every element out and frees the list's memory.
 - **`insert` and `pop` at the front** move every element, as in Python: about 17 µs for 100,000
   numbers. To take from the front of a long list many times, step an index through it instead.
@@ -95,8 +101,15 @@ an `Array` with `Array(values)` for numeric work.
 - **Assigning to a slice**, `values[i:j] = more`, replaces the elements in the range with copies
   of those of the list `more`, which may be longer or shorter, so the list grows or shrinks as
   in Python. `values[i:i] = more` inserts at `i`, and `more` stays as it was. It rebuilds the
-  list, one pass over both. A slice with a step, `values[::2] = more`, cannot be assigned to
-  yet.
+  list, one pass over both. A slice with a step, `values[::2] = more`, writes over the elements
+  it takes, in place, so `more` must have as many: any other length panics, where Python raises a
+  `ValueError`, `attempt to assign sequence of size 3 to extended slice of size 2`.
+  `values[::-1] = values` turns a list round.
+- **Unpacking**, `y, x = position`, gives each name an element, in assignments and as the target
+  of a loop, `for y, x in positions`. The list's length is checked when it runs, and a list of
+  another length panics with both counts: `too many values to unpack (expected 2, got 3)`. A
+  list of numbers is only read, so it stays usable. One whose elements own memory, such as a
+  `list[str]`, moves into the names, as a tuple does; `a, b = names.copy()` keeps it.
 - **`sort`** puts the list itself in order, in the order [`sorted`](#lists) gives, and
   `values.sort(reverse=True)` from the largest. It makes no copy and gives `None`, as in Python.
   `key=` is not built yet.
@@ -209,7 +222,7 @@ def main():
 | `d.update(other)` | Sets each entry of `other`, a dict of the same type, in `other`'s order |
 | `d.clear()` | Removes every entry |
 | `del d[k]` | Removes the entry; a missing key panics |
-| `d.copy()` | A new dict with the same entries |
+| `d.copy()` | A new dict with a copy of each key and value ([What `.copy()` makes](copy-types.md#what-copy-makes)) |
 | `{k: v for x in e if c}` | A dict comprehension: one entry per pass, a repeated key keeping its first place and its last value |
 | `for k in d`, `d.keys()`, `d.values()`, `d.items()` | The keys, values or `(key, value)` pairs, in insertion order |
 

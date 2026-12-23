@@ -22,11 +22,11 @@ impl Builder<'_> {
         match (method, arguments) {
             ("append", &[value]) => self.list_append(place, list, value, node),
             ("insert", &[index, value]) => self.list_insert(&place, list, (index, value), node),
-            ("extend", &[values]) => self.list_extend(&place, list, values, node),
+            ("extend", &[other]) => self.list_extend(place, list, other, node),
             ("pop", []) => self.list_pop(place, list, node),
             ("pop", &[index]) => self.list_pop_at(place, list, index, node),
             ("clear", []) => self.list_clear(&place, list, node),
-            ("copy", []) => self.list_copy(&place, list, node),
+            ("copy", []) => self.built_copy(place, list, node),
             ("sort", [] | [_]) => self.list_sort(place, list, arguments.first().copied(), node),
             ("reverse", []) => self.list_reverse(&place, list, node),
             ("count", &[value]) => self.list_count(&place, list, value, node),
@@ -84,32 +84,9 @@ impl Builder<'_> {
             return;
         };
         let nothing = Type::new(self.db, TypeKind::None);
-        let length = self.length(&source, ty, 0, node);
         let turned = Place::from(self.temporary(ty, node));
         self.assign(turned.clone(), Rvalue::Aggregate(ty, Vec::new()), node);
-        self.loop_nest(&[length], &mut Vec::new(), node, &mut |builder, _| {
-            let taken = Place::from(builder.temporary(element, node));
-            builder.then(node, |next| TerminatorKind::Call {
-                callee: Callee::Builtin(Builtin::Pop),
-                arguments: vec![Argument::InOut(source.clone())],
-                destination: taken.clone(),
-                target: next,
-                error: None,
-            });
-            let value = if builder.is_copy(element) {
-                Operand::Copy(taken)
-            } else {
-                Operand::Move(taken)
-            };
-            let done = Place::from(builder.temporary(nothing, node));
-            builder.then(node, |next| TerminatorKind::Call {
-                callee: Callee::Builtin(Builtin::Append),
-                arguments: vec![Argument::InOut(turned.clone()), Argument::Owned(value)],
-                destination: done,
-                target: next,
-                error: None,
-            });
-        });
+        self.move_elements(&source, &turned, element, node);
         self.replace(source, Operand::Move(turned), node);
         let result = Constant {
             ty: nothing,

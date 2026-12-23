@@ -435,6 +435,14 @@ impl Writer<'_> {
             Check::NotEmpty { list: false } => "not empty".to_owned(),
             Check::NotEmpty { list: true } => "list not empty".to_owned(),
             Check::KeyPresent { key } => format!("key present: {}", self.operand(key)),
+            Check::UnpackLength { expected, found } => {
+                format!("{expected} to unpack: {}", self.operand(found))
+            }
+            Check::SteppedSliceLength { expected, found } => format!(
+                "{} assigned to a slice of {}",
+                self.operand(found),
+                self.operand(expected)
+            ),
             Check::ReshapeSize { size, elements } => format!(
                 "same size: {} == {}",
                 self.operand(elements),

@@ -1,6 +1,6 @@
 //! The methods that put elements into a list or take them out anywhere but at its end (language
-//! reference, "Lists", roadmap 1.7.54): `xs.insert(index, value)`, `xs.pop(index)`,
-//! `xs.extend(values)` and `xs.clear()`.
+//! reference, "Lists", roadmap 1.7.54): `xs.insert(index, value)`, `xs.pop(index)`
+//! and `xs.clear()`.
 //!
 //! Each is written with [`Builtin::Append`] and [`Builtin::Pop`], which already know how to grow
 //! a list and shorten it, and plain loops, so the mid-level IR needs nothing new. An insertion
@@ -77,34 +77,6 @@ impl<'db> Builder<'db> {
         let end = self.computed(BinaryOperator::Subtract, length, one, node);
         self.carry(&list, element, (position, end), BinaryOperator::Add, node);
         self.builtin_call(Builtin::Pop, vec![Argument::InOut(list)], place, node);
-    }
-
-    /// `xs.extend(values)`, its `None` result written into `place`: a copy of each element of the
-    /// list `values` appended in order. The length is read first, so `xs.extend(xs)` doubles a
-    /// list, as in Python.
-    ///
-    /// Cost: one pass over `values`, with the appends that grow the list.
-    pub(crate) fn list_extend(
-        &mut self,
-        place: &Place,
-        list: NodeId,
-        values: NodeId,
-        node: NodeId,
-    ) {
-        let ty = self.ty(list);
-        if !self.copyable_elements(ty, "extend", node) {
-            return;
-        }
-        let Some(list) = self.changed_place(list) else {
-            return;
-        };
-        let source = self.borrow(values);
-        let count = self.length(&source, ty, 0, node);
-        self.loop_nest(&[count], &mut Vec::new(), node, &mut |builder, indices| {
-            let element = source.clone().project(Projection::Index(indices.to_vec()));
-            builder.append_copy(&list, element, ty, node);
-        });
-        self.gives_none(place, node);
     }
 
     /// `xs.clear()`, its `None` result written into `place`: every element dropped and the

@@ -35,6 +35,7 @@ impl<'db> Body<'db> {
                 self.expect(*value, item, found, "the list holds");
                 nothing
             }
+            ("extend", &[other]) => self.list_extend(other, base),
             ("pop", []) => item,
             ("pop", &[index]) => {
                 self.list_position(index);
@@ -47,11 +48,10 @@ impl<'db> Body<'db> {
                 self.expect(value, item, found, "the list holds");
                 nothing
             }
-            ("extend", &[values]) => {
-                self.list_extend(base, item, values);
-                nothing
+            ("copy", []) => {
+                self.refuse_no_copy(node, base);
+                base
             }
-            ("copy", []) => base,
             ("sort", []) => self.list_sort(node, base, item, arguments),
             ("clear" | "reverse", []) => nothing,
             ("count", &[value]) => {
@@ -100,31 +100,6 @@ impl<'db> Body<'db> {
     fn list_position(&mut self, index: NodeId) {
         self.index(index);
         self.whole_indices(&[index]);
-    }
-
-    /// Checks `xs.extend(values)` on `base`, a list of `item`s: `values` is a list of the same
-    /// type, whose elements are copied, as assigning to a slice copies them, so it stays the
-    /// caller's.
-    fn list_extend(&mut self, base: Type<'db>, item: Type<'db>, values: NodeId) {
-        let found = self.expression(values, Some(base));
-        if !matches!(found.kind(self.db), TypeKind::List(_))
-            && !relations::is_unknown(self.db, found)
-        {
-            let message = format!("`extend` takes a list, found `{}`", self.show(found));
-            let hint = "make a list of its items: `xs.extend([x for x in values])`";
-            self.lowerer
-                .error(values, &message, "not a list", Some(hint));
-            return;
-        }
-        self.expect(values, base, found, "the list is");
-        let copied = !self.moves(item) || matches!(item.kind(self.db), TypeKind::Str);
-        if !copied && found == base {
-            let message = format!("`extend` of a `{}` is not built yet", self.show(base));
-            let hint = "it copies the elements, which must be numbers, `str`s or other copy \
-                        types; `append` moves one in";
-            self.lowerer
-                .error(values, &message, "not built yet", Some(hint));
-        }
     }
 
     /// Checks `xs.sort()` or `xs.sort(reverse=flag)` on `base`, a list of `item`s, which gives
