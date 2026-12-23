@@ -9,9 +9,10 @@
 //! Cost: one pass over the bytes. A read goes straight into the array's own memory and a write
 //! comes straight from it, a system call per large block and no work per element. A file of
 //! more than [`PIECE`] bytes is read in pieces of that size on every core, since most of the time
-//! goes to copying from the system's cache and to the array's fresh pages. The two exceptions are an array with `bool`s in its elements, which a read visits once more to make
-//! each one 0 or 1, and a file that is not a regular file, such as a pipe, whose length is not
-//! known until its end, so it is read into a buffer first and copied.
+//! goes to copying from the system's cache and to the array's fresh pages. The two exceptions are
+//! an array with `bool`s in its elements, which a read visits once more to make each one 0 or 1,
+//! and a file that is not a regular file, such as a pipe, whose length is not known until its end,
+//! so it is read into a buffer first and copied.
 
 use super::{BUFFER, EISDIR, ErrorKind, OsFailure};
 #[cfg(unix)]
