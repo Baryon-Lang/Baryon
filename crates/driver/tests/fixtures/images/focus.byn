@@ -37,7 +37,8 @@ def seams() -> None:
     tile = Array.zeros((4, 32, 1), f32)
     tile[:, :16, 0] = 1.0
     soft = seamlessly_blurred(tile, 0.0, 2.0, 0.0)
-    print(f"seam: {soft[0, 0, 0] - soft[0, 31, 0]:.4f}, middle {soft[0, 15, 0] - soft[0, 16, 0]:.4f}")
+    seam, middle = soft[0, 0, 0] - soft[0, 31, 0], soft[0, 15, 0] - soft[0, 16, 0]
+    print(f"seam: {seam:.4f}, middle {middle:.4f}")
 
 
 def shapes() -> None:
