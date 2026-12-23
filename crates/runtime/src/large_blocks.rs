@@ -7,7 +7,7 @@
 //!
 //! - **Equal starts.** The system allocator starts every large block at the same distance from a
 //!   2 MiB boundary, so element `i` of one array has the place of element `i` of all the others.
-//!   Here each block starts its array a [`STEP`] further than the last one did.
+//!   Here each block starts its array 8,256 bytes further than the last one did.
 //! - **Steps of a large power of two within one array**, as down a column of a 4096 by 4096 array.
 //!   With pages of 4 KiB the system scatters the array over memory, which spreads the places; a
 //!   2 MiB page keeps them. So an array whose size a large power of two divides keeps small pages,
