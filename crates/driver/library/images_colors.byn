@@ -108,8 +108,8 @@ def _straightened(value: f64) -> f64:
 def xyz_to_lab(
     x: f64, y: f64, z: f64, white: tuple[f64, f64, f64]
 ) -> tuple[f64, f64, f64]:
-    """L*, a* and b* of `x`, `y` and `z` against `white`, such as `d65()`: how light the colour is, from 0 to 100,
-    how red rather than green, and how yellow rather than blue."""
+    """L*, a* and b* of `x`, `y` and `z` against `white`, such as `d65()`: how light the colour
+    is, from 0 to 100, how red rather than green, and how yellow rather than blue."""
     white_x, white_y, white_z = white
     across = _bent(x / white_x)
     middle = _bent(y / white_y)
