@@ -286,13 +286,14 @@ each, that `tests/fixtures/detection/record_finders.py` recorded: images of 8 to
 with stars of random widths, shapes and angles on a noisy sky; random kernels, elliptical ones for
 DAOFIND; thresholds and threshold images, borders, separations, `n_brightest`, `peak_max`, random
 sharpness and roundness ranges or none, given positions and masks; and 45 cases Photutils refuses.
-Every value has Photutils' bits on Linux, NaN matching NaN. The kernel goes through the C library's
-`exp`, `sin` and `cos`, and the magnitudes and orientation through `log`, `log10` and `atan2`, so
-elsewhere the test allows 1e-14 of each value, or 1e-14 absolute below 1. Photutils forms
-`IRAFStarFinder`'s moments as matrix products, which NumPy hands to its BLAS library; Baryon takes
-each sum in order with a fused multiply-add at each step, as OpenBLAS's kernels do for such small
-matrices, and every recorded case agrees, but NumPy with another BLAS, such as Apple's Accelerate,
-may round a last bit differently.
+Every value has the bits of Photutils on Baryon's [correctly rounded
+functions](array-functions.md#correct-rounding), NaN matching NaN: the kernel goes through `exp`,
+`sin` and `cos`, and the magnitudes and orientation through `log`, `log10` and `atan2`. On macOS
+the test still allows 1e-14 of each value, or 1e-14 absolute below 1 (roadmap 3.31.3). Photutils
+forms `IRAFStarFinder`'s moments as matrix products, which NumPy hands to its BLAS library; Baryon
+takes each sum in order with a fused multiply-add at each step, as OpenBLAS's kernels do for such
+small matrices, and every recorded case agrees, but NumPy with another BLAS, such as Apple's
+Accelerate, may round a last bit differently.
 
 `star_finder_matches_photutils` checks `StarFinder` the same way against 100 cases that
 `tests/fixtures/detection/record_starfinder.py` recorded: kernels of odd sides from 3 to 11,

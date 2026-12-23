@@ -35,8 +35,9 @@ from linalg import LinAlgError
 class LevMarLSQFitter(Struct):
     """The Levenberg-Marquardt fitter, as `AstroPy`'s `LevMarLSQFitter`: MINPACK's `lmder`, or
     `lmdif` for a model without derivatives, run as SciPy's `leastsq` runs it, so a fit gives
-    `AstroPy`'s parameters to the last bit where the C library is glibc's. Bounds are kept by
-    clipping the parameters to them, as `AstroPy` does; `TRFLSQFitter` keeps them better.
+    `AstroPy`'s parameters to the last bit when both run on correctly rounded functions, as Baryon
+    does. Bounds are kept by clipping the parameters to them, as `AstroPy` does; `TRFLSQFitter`
+    keeps them better.
 
     ```
     from astrobaryon.modeling.fitting import LevMarLSQFitter, NonFiniteValueError

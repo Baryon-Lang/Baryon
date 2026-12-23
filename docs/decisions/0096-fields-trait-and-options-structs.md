@@ -1,8 +1,9 @@
 # 0096. The `Fields` trait: a struct a library can read field by field, and `argparse`'s options struct
 
-Status: Accepted (the chief designer, 2026-12-21, cards 228, 229 and 230)
+Status: Accepted (the chief designer, 2026-12-21, cards 228, 229 and 230); amended
+2026-12-23 (card 265): a library function may take a number type
 Date: 2026-12-21
-Roadmap: 1.7.41, 1.13.27
+Roadmap: 1.7.41, 1.7.44, 1.13.27
 
 ## Context
 
@@ -118,3 +119,37 @@ generic structs cannot name `Fields` yet, and the third class function, renamed 
   come later for the cases that need them.
 - **Typed getters on a parser** (`args.get_float("radius")`): rejected on card 226, since a
   misspelled name is found only at run time.
+
+## Amendment, 2026-12-23: a library function may take a number type
+
+An image holds its pixels as 8-bit, 16-bit or float numbers, and a program says which it wants:
+`image.to_array(u16)`, as NumPy's `np.asarray(image, dtype=np.uint16)`. The type of the result
+follows from the type named, `Array[u16, 3]`, so the name must reach the checker as a type.
+Point 4 let a library function take a struct that way; the chief designer extended it to number
+types on card 265 (2026-12-23, "Accept all five").
+
+7. **Where a `type[...]` is expected, the name of a built-in number type is a value too:** an
+   integer type (`int` and `i8` to `u64`), a float type (`float`, `f32`, `f64`) or a complex
+   type (`complex`, `complex64`, `complex128`). `u16` there has the type `type[u16]`; `int` is
+   `type[i64]`, as everywhere. As for a struct, the value holds nothing and costs nothing at
+   run time.
+8. **It picks an overload.** A library function declares one overload for each type it can give,
+   and the call takes the one whose `type[...]` matches the name:
+
+   ```python
+   def zeros_like(count: int, dtype: type[u8]) -> Array[u8, 1]: ...
+   def zeros_like(count: int, dtype: type[u16]) -> Array[u16, 1]: ...
+   ```
+
+   A type with no overload is the ordinary error for a call no overload takes, which lists them.
+9. **The rest of point 4 stands.** Only standard-library functions declare a `type[...]`
+   parameter; any program may pass a type to one. `bool` and `str` are not number types, and
+   no library function takes one: passing either is the error for a type with no overload. A
+   type held in a variable, `kind = u16`, is still an error.
+
+A function generic over the number type, `def f[T: Number](dtype: type[T]) -> Array[T, 1]`, is
+not part of this amendment: no library function needs one yet.
+
+**Considered:** a name in text, `to_array("u16")`. A misspelled one could be caught only by
+listing every spelling, and it says in a string what Baryon already has a name for. One method
+for each type, `to_array_u16()`, matches no Python library.

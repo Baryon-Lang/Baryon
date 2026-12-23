@@ -157,6 +157,9 @@ def parse_args[S: Fields](options: type[S]) -> S:
     ...
 ```
 
+A library function may take a number type the same way, `type[u16]`, with an overload for each
+type it can give; the name in the call picks the overload.
+
 In version 0 only a standard-library function may declare a `type[S]` parameter; any program
 may pass its class to one. A program's own `def load[S: Fields](kind: type[S])` is an error:
 

@@ -18,6 +18,9 @@ with `repr` so it reads back to the same bits and every image in row order after
   `amplitude gamma alpha fwhm profile` of the Moffat fit
 
 `profile_error` is the word `empty` without an error image.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import warnings

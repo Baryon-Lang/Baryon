@@ -1,28 +1,12 @@
 """Separations and position angles between 156 pairs of places, three of them a hair apart,
-checked against `separations.txt`, which AstroPy 8.0.2 wrote. Prints `done`, or each value
-that differs by more than two units in the last place.
-
-Both are an `atan2`, which AstroPy computes with NumPy. NumPy on an x86_64 processor with
-AVX-512, where the values were recorded, takes `atan2` from Intel's SVML, which differs from the
-C library's in the last bit for about one argument in twenty; scaled to degrees, that is at most
-two units in the last place. Baryon calls the C library, as ERFA does, so the check allows two
-units: 293 of the 312 values agree to the bit."""
-
-from math import fabs
+checked against `separations.txt`, which AstroPy 8.0.3 wrote running on Baryon's correctly
+rounded functions (`../rounded/README.md`). Prints `done`, or each value whose bits differ."""
 
 from astrobaryon_frames import position_angle, separation
-
-EPSILON: Final = 2.220446049250313e-16  # one unit in the last place of 1.0
-
-
-def close(got: f64, want: f64) -> bool:
-    """Whether `got` is within two units in the last place of `want`."""
-    return fabs(got - want) <= 2.0 * EPSILON * fabs(want)
 
 
 def main() -> Raises[None, OSError | ValueError]:
     wrong = 0
-    exact = 0
     rows = 0
     with open("separations.txt") as cases:
         for line in cases:
@@ -33,18 +17,14 @@ def main() -> Raises[None, OSError | ValueError]:
                 v.append(float(field))
             apart = separation(v[0], v[1], v[2], v[3])
             angle = position_angle(v[0], v[1], v[2], v[3])
-            if apart == v[4]:
-                exact += 1
-            if angle == v[5]:
-                exact += 1
-            if not close(apart, v[4]):
+            if apart != v[4]:
                 print(f"separation {v[0]} {v[1]} {v[2]} {v[3]}: {apart}, want {v[4]}")
                 wrong += 1
-            if not close(angle, v[5]):
+            if angle != v[5]:
                 print(f"position angle {v[0]} {v[1]} {v[2]} {v[3]}: {angle}, want {v[5]}")
                 wrong += 1
             rows += 1
-    if rows == 156 and wrong == 0 and exact == 293:
+    if rows == 156 and wrong == 0:
         print("done")
     else:
-        print(f"{rows} rows, {wrong} wrong, {exact} exact")
+        print(f"{rows} rows, {wrong} wrong")

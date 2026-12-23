@@ -1,7 +1,7 @@
 """AstroBaryon's black body (roadmap 4.2.7.4): `AstroPy` 8.0's `BlackBody`, the Planck function
 of a temperature in kelvins times a scale, evaluated in the same order of operations and with
-the same unit conversions, so every value has `AstroPy`'s bits where the C library's `pow` and
-`expm1` are glibc's.
+the same unit conversions, so every value has `AstroPy`'s bits when `AstroPy` runs on correctly
+rounded `pow`, as Baryon does, and both call the same `expm1`.
 
 `AstroPy`'s one class gives a surface brightness per unit frequency, `erg / (cm2 Hz s sr)`, or
 per unit wavelength, `erg / (cm2 AA s sr)`, by the unit of its `scale`. A Baryon value has one

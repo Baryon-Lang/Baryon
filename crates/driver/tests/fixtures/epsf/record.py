@@ -9,6 +9,9 @@ third pixel of every third row of the model; and each star's place and flux.
 The images are made here and in `models.byn` by the same rule, so only results are recorded.
 Missing pixels are filled by `one_triangulation.py`, which says why; `python record.py --plain`
 records Photutils as it is.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import sys

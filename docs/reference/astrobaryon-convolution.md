@@ -199,11 +199,9 @@ same kernels and convolutions and compares every value bit for bit, then checks 
 the kernels' properties.
 
 The convolution is sums of products, the same bits on every processor. The Gaussian kernels go
-through the C library's `exp`, `sin` and `cos`: on Linux they are glibc's, as NumPy's are on a
-processor without AVX-512, and the weights match to the last bit; `record.py` turns NumPy's
-AVX-512 code off to record them, since its own vector code can differ in the last bit. On macOS
-the test allows 1e-14 relative, the bound the chief designer approved for the platform's maths
-library.
+through `exp`, `sin` and `cos`: the recorder runs NumPy on Baryon's [correctly rounded
+functions](array-functions.md#correct-rounding), and the weights match to the last bit. On macOS
+the test still allows 1e-14 relative (roadmap 3.31.3).
 
 [`record.py`](../../crates/driver/tests/fixtures/astrobaryon_convolution/record.py) of roadmap
 4.2.9.4 runs AstroPy 8.0.3 and writes 140 of the other kernels, 80 cases of kernel arithmetic,

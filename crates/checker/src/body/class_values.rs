@@ -5,7 +5,10 @@
 //! The one place a class is a value is where a `type[...]` is expected (decision 0096): a
 //! struct named for `kind: type[S]`, as in `argparse.parse_args(Options)`, is a value of type
 //! `type[Options]`, which holds nothing and only tells a generic function what `S` is. Inside
-//! that function, `S.fields()` calls a class function of the trait that bounds `S`.
+//! that function, `S.fields()` calls a class function of the trait that bounds `S`. A number
+//! type, `u16`, is a value there too, of type `type[u16]`, so that a library function with an
+//! overload for each type it can give picks its result by the type named (the record's
+//! amendment of 2026-12-23).
 
 use super::calls::Arguments;
 use super::{Body, relations};
@@ -13,7 +16,7 @@ use crate::outline::{Kind, outline};
 use crate::traits::{self, UserTrait};
 use database::Definition;
 use syntax::{NodeId, Role};
-use types::{Callee, Declaration, Key, Nominal, Type, TypeKind};
+use types::{Callee, Declaration, Key, Nominal, Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// `S.function(arguments)` where `S` is a type parameter bounded by the user trait `bound`,
@@ -139,5 +142,46 @@ impl<'db> Body<'db> {
                 ..wanted.clone()
             }),
         ))
+    }
+
+    /// `type[T]` for the built-in number type `name`, such as `u16`, named where a `type[...]`
+    /// is expected (decision 0096, amendment of 2026-12-23). `bool` and `str` get one as well,
+    /// so that passing one is the error for a type no parameter takes; `None` for any other
+    /// name or place.
+    pub(super) fn number_class_value(
+        &self,
+        name: &str,
+        expected: Option<Type<'db>>,
+    ) -> Option<Type<'db>> {
+        let expected = expected?;
+        let TypeKind::Struct(wanted) = expected.kind(self.db) else {
+            return None;
+        };
+        if !crate::fields::is_class_type(self.db, expected) {
+            return None;
+        }
+        let named = match name {
+            "str" => TypeKind::Str,
+            _ => TypeKind::Primitive(Primitive::from_name(name)?),
+        };
+        Some(Type::new(
+            self.db,
+            TypeKind::Struct(Nominal {
+                arguments: vec![Type::new(self.db, named)],
+                ..wanted.clone()
+            }),
+        ))
+    }
+
+    /// `type[T]` for an argument `node` that is only the name of a number type or of a struct,
+    /// so that a call of an overloaded function can be matched to `type[...]` parameters before
+    /// one is chosen; `None` for any other argument.
+    pub(super) fn named_class(&self, node: NodeId) -> Option<Type<'db>> {
+        let expected = self.library_class("type");
+        match self.lowerer.definition(node) {
+            Some(Definition::Builtin(name)) => self.number_class_value(name, expected),
+            Some(&Definition::Item(file, name)) => self.class_value(file, name, expected),
+            _ => None,
+        }
     }
 }

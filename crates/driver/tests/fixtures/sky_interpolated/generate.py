@@ -14,6 +14,9 @@ time for all, one position alone, and the Moon from `get_body` seen from a site.
 the same under `erfa_astrom.set(ErfaAstromInterpolator(300 * u.s))`. Each line is a longitude
 and a latitude in degrees, and a distance or an x, y and z in parsecs with `pc`, as shortest
 round-trip text.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import random

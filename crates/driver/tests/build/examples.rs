@@ -95,7 +95,7 @@ def main():
     .unwrap();
 }
 
-/// `**` on floats, `**=`, and `dot` and `round` of a `Fixed` vector, through `llvm.pow` and
+/// `**` on floats, `**=`, and `dot` and `round` of a `Fixed` vector, through the runtime and
 /// `llvm.roundeven`: ties round to even, so -1.25 gives -1.0 and 0.75 gives 1.0.
 #[test]
 fn powers_dot_and_round_build_and_run() {

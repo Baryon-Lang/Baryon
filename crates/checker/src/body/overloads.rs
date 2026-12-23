@@ -352,10 +352,12 @@ impl<'db> Body<'db> {
         let mut given = Vec::new();
         for &argument in &arguments.positional {
             let ty = self.expression(argument, None);
+            let ty = self.named_class(argument).unwrap_or(ty);
             given.push((None, self.given_as(argument, ty)));
         }
         for &(name, value) in &arguments.keywords {
             let ty = self.expression(value, None);
+            let ty = self.named_class(value).unwrap_or(ty);
             let name = self.tree.text(name, self.text).to_owned();
             given.push((Some(name), self.given_as(value, ty)));
         }

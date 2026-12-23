@@ -4,6 +4,9 @@ that `ticks.byn` also works out.
 Run with AstroPy 8.0.3 and matplotlib 3.10.8:
 
     NPY_DISABLE_CPU_FEATURES="X86_V4 AVX512_ICL AVX512_SPR" python record.py > expected.txt
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import warnings

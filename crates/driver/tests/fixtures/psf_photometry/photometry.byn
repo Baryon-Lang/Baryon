@@ -1,11 +1,13 @@
 """Checks Photutils-Baryon's `PSFPhotometry` against what Photutils 3.1.1 recorded in
 `photometry.txt` (see `record.py`): every column of the table, the other free parameters, and the
-images of the model and of what it leaves. Prints how many cases agree, and each that differs."""
+images of the model and of what it leaves. Four stars lie where no pixel measures them, and there
+Baryon gives no error where Photutils gives 0 or a number of no meaning. Prints how many cases
+agree, and each that differs."""
 
 import sys
 
 from astrobaryon.modeling.fitting import NonFiniteValueError
-from math import isfinite, isnan
+from math import isfinite, isnan, nan
 from photutils.background import LocalBackground
 from photutils.detection import DAOStarFinder, IRAFStarFinder, StarFinder
 from photutils.psf import (
@@ -14,6 +16,7 @@ from photutils.psf import (
 )
 
 LINES: Final = 10  # the lines of one case
+NO_COVARIANCE: Final = 16.0  # the flag of a star without errors
 
 
 def floats(line: str) -> Raises[Array[f64, 1], ValueError]:
@@ -100,6 +103,28 @@ def differs(ours: f64, theirs: f64, bound: f64) -> bool:
     return ours != theirs and not abs(ours - theirs) <= bound * max(1.0, abs(theirs))
 
 
+def without_error(name: str) -> int:
+    """The star of the case `name` that no pixel measures, whose errors Photutils gives as 0
+    or a number of no meaning and Baryon as NaN, or -1."""
+    if name == "edges":
+        return 4
+    if name == "fit-places":
+        return 2
+    return 1 if name in ["unseen", "unseen-groups"] else -1
+
+
+def expected(name: str, column: str, recorded: Array[f64, 1]) -> Array[f64, 1]:
+    """A recorded column, as Baryon gives it: NaN errors and one more flag for the star of
+    `without_error`."""
+    out = recorded.copy()
+    star = without_error(name)
+    if star >= 0 and column in ["x_err", "y_err", "flux_err"]:
+        out[star] = nan
+    if star >= 0 and column == "flags":
+        out[star] += NO_COVARIANCE
+    return out
+
+
 def checked(name: str, column: str, ours: Array[f64, 1], theirs: Array[f64, 1], bound: f64) -> bool:
     """Whether a column agrees; prints its furthest value when it does not."""
     if len(ours) != len(theirs):
@@ -177,6 +202,7 @@ def rows_agree(
     agree = True
     for c in range(len(ours)):
         theirs = recorded[c * n:(c + 1) * n].copy()
+        theirs = expected(name, ours[c][0], theirs)
         agree = checked(name, ours[c][0], ours[c][1], theirs, bound) and agree
     return agree
 
@@ -312,6 +338,8 @@ def fits_agree(
         n = len(recorded) // len(ours)
         for c in range(len(ours)):
             theirs = recorded[c * n:(c + 1) * n].copy()
+            if fixed:
+                theirs = expected(words[0], ours[c][0], theirs)
             agree = checked(words[0], ours[c][0], ours[c][1], theirs, bound) and agree
     widths = fit_fwhm(data, xypos=places, fwhm=width, fit_shape=box, mask=mask, error=error)
     return checked(words[0], "fwhm", widths, floats(case[7]), bound) and agree

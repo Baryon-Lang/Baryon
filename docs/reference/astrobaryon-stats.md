@@ -127,8 +127,7 @@ spread and random bounds and pass limits, and 80 of `median_absolute_deviation`,
 the three biweight statistics, NaNs ignored or not, with a given `M` and the modified sample
 size. The test also checks the error messages.
 
-One caveat: on a processor with AVX-512, NumPy raises to the fourth power, which
-`biweight_midvariance` does, with its own vector code, which can differ from the C library's
-`pow` in the last bit. AstroBaryon computes what NumPy computes on any other processor, and
-`record.py` turns NumPy's AVX-512 code off to record it. Every other statistic is sums,
-products, divisions and square roots, the same bits on every processor.
+One caveat: `biweight_midvariance` raises to the fourth power, which Baryon rounds correctly and
+NumPy does not always, so its last bit can differ from AstroPy's. The recorder runs NumPy on
+Baryon's [correctly rounded functions](array-functions.md#correct-rounding). Every other statistic
+is sums, products, divisions and square roots, the same bits on every processor.

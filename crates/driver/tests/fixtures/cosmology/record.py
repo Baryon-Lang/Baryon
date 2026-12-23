@@ -3,6 +3,9 @@
 Run with AstroPy 8.0.3 and SciPy 1.18 installed: `python3 record.py > values.txt`. Each line is
 a model's name, a quantity's name, the redshift or redshifts it was asked at and AstroPy's value,
 written as Python's `repr` writes a float, in the order `main.byn` prints them.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import astropy

@@ -17,6 +17,9 @@ AstroPy raises. Each match prints the index, the angle in degrees and the distan
 each number as shortest round-trip text. Where a side has no distance AstroPy gives the chord
 between unit vectors as a dimensionless quantity, which AstroBaryon gives as NaN parsecs; the
 expected output says `nan` there.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import math
