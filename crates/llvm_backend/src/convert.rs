@@ -4,6 +4,7 @@
 
 use crate::Unsupported;
 use crate::function::Function;
+use crate::late_loops::widens;
 use crate::literal::float;
 use crate::panic::Failure;
 use crate::ty::Number;
@@ -76,9 +77,7 @@ impl<'db> Function<'_, '_, 'db> {
                     signed: to_signed,
                 },
             ) => {
-                let widening = (from_signed == to_signed && to_bits >= from_bits)
-                    || (!from_signed && to_signed && to_bits > from_bits);
-                if !widening {
+                if !widens((from_bits, from_signed), (to_bits, to_signed)) {
                     self.check_integer_fits(
                         &value,
                         &source_llvm,
@@ -101,8 +100,17 @@ impl<'db> Function<'_, '_, 'db> {
                 }
             }
             (Number::Float(from_bits), Number::Integer { bits, signed }) => {
-                self.check_float_fits(&value, &source_llvm, from_bits, bits, signed, to);
-                if signed { "fptosi" } else { "fptoui" }
+                let goes_on =
+                    self.check_float_fits(&value, &source_llvm, from_bits, bits, signed, to);
+                let instruction = if signed { "fptosi" } else { "fptoui" };
+                let whole = format!("{instruction} {source_llvm} {value} to {target_llvm}");
+                let whole = self.emit(&whole);
+                return Ok(if goes_on {
+                    // Of a value that does not fit, LLVM may make anything until it is frozen.
+                    self.emit(&format!("freeze {target_llvm} {whole}"))
+                } else {
+                    whole
+                });
             }
             _ => {
                 return Err(Unsupported::new(format!(
@@ -118,7 +126,8 @@ impl<'db> Function<'_, '_, 'db> {
     }
 
     /// Checks that the integer `value` fits an integer type `bits` wide, signed or not, by
-    /// comparing it as an `i128`, which holds every value of every integer type.
+    /// comparing it as an `i128`, which holds every value of every integer type. Returns what
+    /// [`check_fits`](Self::check_fits) does.
     fn check_integer_fits(
         &mut self,
         value: &str,
@@ -127,19 +136,20 @@ impl<'db> Function<'_, '_, 'db> {
         bits: u32,
         signed: bool,
         to: Type<'db>,
-    ) {
+    ) -> bool {
         let extend = if from_signed { "sext" } else { "zext" };
         let wide = self.emit(&format!("{extend} {llvm} {value} to i128"));
         let (minimum, maximum) = integer_range(bits, signed);
         let above = self.emit(&format!("icmp sge i128 {wide}, {minimum}"));
         let below = self.emit(&format!("icmp sle i128 {wide}, {maximum}"));
         let fits = self.emit(&format!("and i1 {above}, {below}"));
-        self.check(&fits, &self.lost_value(to));
+        self.check_fits(&fits, to)
     }
 
     /// Checks that the float `value`, rounded toward zero, fits an integer type `bits` wide,
-    /// signed or not; NaN fails both comparisons. The comparisons are in `f64`, where every
-    /// bound below is exact.
+    /// signed or not; NaN fails both comparisons. The comparisons are in the value's own type,
+    /// where every bound below is exact, so a loop over `f32`s stays in `f32`. Returns what
+    /// [`check_fits`](Self::check_fits) does.
     fn check_float_fits(
         &mut self,
         value: &str,
@@ -148,37 +158,35 @@ impl<'db> Function<'_, '_, 'db> {
         bits: u32,
         signed: bool,
         to: Type<'db>,
-    ) {
-        let wide = if from_bits == 32 {
-            self.emit(&format!("fpext {llvm} {value} to double"))
-        } else {
-            value.to_owned()
-        };
+    ) -> bool {
         let (minimum, maximum) = integer_range(bits, signed);
-        // Above `minimum - 1` truncates to `minimum` or more. For `i64` `minimum - 1` has no
-        // exact `f64`, but nothing lies between it and `minimum` either. For `u64` it is -1,
-        // exact, and `-0.5` truncates to 0, so the general test is the right one.
+        let single = from_bits == 32;
+        // Above `minimum - 1` truncates to `minimum` or more. Where `minimum - 1` has no exact
+        // float, as for `i64` and for an `i32` from an `f32`, nothing lies between it and
+        // `minimum` either. For `u64` it is -1, exact, and `-0.5` truncates to 0, so the general
+        // test is the right one.
+        let exact = !signed || bits < if single { 32 } else { 64 };
         #[expect(
             clippy::cast_precision_loss,
-            reason = "each bound used is a power of two or below 2^53, so it is exact"
+            reason = "each bound used is a power of two, or one below it that is exact"
         )]
-        let above = if bits == 64 && signed {
-            format!("fcmp oge double {wide}, {}", float(minimum as f64, false))
-        } else {
+        let above = if exact {
             format!(
-                "fcmp ogt double {wide}, {}",
-                float((minimum - 1) as f64, false)
+                "fcmp ogt {llvm} {value}, {}",
+                float((minimum - 1) as f64, single)
             )
+        } else {
+            format!("fcmp oge {llvm} {value}, {}", float(minimum as f64, single))
         };
         let above = self.emit(&above);
         #[expect(
             clippy::cast_precision_loss,
-            reason = "maximum + 1 is a power of two, exact in f64"
+            reason = "maximum + 1 is a power of two, exact in either float type"
         )]
-        let limit = float((maximum + 1) as f64, false);
-        let below = self.emit(&format!("fcmp olt double {wide}, {limit}"));
+        let limit = float((maximum + 1) as f64, single);
+        let below = self.emit(&format!("fcmp olt {llvm} {value}, {limit}"));
         let fits = self.emit(&format!("and i1 {above}, {below}"));
-        self.check(&fits, &self.lost_value(to));
+        self.check_fits(&fits, to)
     }
 
     /// The failure of a conversion to `to` that cannot keep its value.

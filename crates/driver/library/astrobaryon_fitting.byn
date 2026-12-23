@@ -12,10 +12,10 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 import math
 
 from astrobaryon_models_parameter import Parameter
-from linalg import LinAlgError, svd
 from optimize_least_squares import LeastSquaresResult, least_squares
 from optimize_lmdif import covariance, message
 from optimize_minpack import EPSILON, larger
+from optimize_trf_factor import step_factor
 from optimize_trust import Trust, factored, judged, proposed, trust
 
 
@@ -412,10 +412,7 @@ def trf_cov_and_loose(
     values at most ε × max(m, n) × the largest. With it, how loose each parameter is, from 0 to
     1: the share of it that lies along the dropped directions, which the data say nothing about
     and which the covariance counts as 0. It is 0 to rounding for a parameter the data fix."""
-    try:
-        _, s, vt = svd(jac, False)
-    except LinAlgError as error:
-        raise ValueError(error.message)
+    _, s, vt = step_factor(jac, Array.zeros(0), Array.zeros(jac.shape[0]))
     n = vt.shape[1]
     largest = max(jac.shape[0], jac.shape[1])
     threshold = 2.220446049250313e-16 * f64(largest) * s[0]

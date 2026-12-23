@@ -32,6 +32,12 @@ A position is `(x, y)` in pixels: `x` counts columns and `y` rows, so the pixel 
 -0.5 to 0.5. These are Photutils' conventions, and the same as NumPy indexing with the axes
 named.
 
+An aperture of many positions is indexed as they are: `apertures[0]` is the aperture at the first,
+`apertures[-1]` at the last, `apertures[2:5]` those of a slice, `apertures[[4, 0]]` those of a list
+or array of places, and `apertures[mask]` those where a mask is True, such as `apertures[flux >
+100.0]`. `len(apertures)` counts them and `for one in apertures:` goes through them. This holds for
+all fourteen shapes, on pixels and on the sky. A place past the ends panics, as an array's does.
+
 ## `CircularAperture`
 
 | Form | Gives |
@@ -155,6 +161,7 @@ the aperture misses the image.
 | `.shape` | `(rows, columns)` |
 | `.center` | `(y, x)`, NumPy's order, as Photutils gives it |
 | `.extent` | `(left, right, bottom, top)`, the pixel edges, for drawing |
+| `.get_overlap_slices((rows, columns))` | The pixels it shares with an image of that shape, as two `ObjectSlice`s: on the image, and counted from the box's corner. `None` when it misses the image |
 | `.union(other)` | The smallest box holding both |
 | `.intersection(other)` | The pixels both hold, or `None` |
 | `a == b` | Whether they cover the same pixels |
@@ -163,6 +170,7 @@ the aperture misses the image.
 | --- | --- |
 | `ApertureMask(data, bbox)` | Weights `data` over `bbox`; `ValueError` when their shapes differ |
 | `.data`, `.bbox`, `.shape` | The weights, the box and its shape |
+| `.get_overlap_slices(shape)` | That of its box |
 | `.to_image(shape)` | An image of `shape`, 0 but for the weights in their place, or `None` when the box misses it |
 | `.cutout(data, fill_value=0.0)` | The pixels of `data` under the box, `fill_value` where the box runs off it, or `None`; always a copy |
 | `.multiply(data, fill_value=0.0)` | The cutout times the weights, `fill_value` where a weight is 0, or `None` |
@@ -328,7 +336,7 @@ def main() -> Raises[None, ValueError]:
     frame = CCDData(image, unit="adu", uncertainty=error, mask=dead)
     ellipse = EllipticalAperture((150.0, 25.0), 10.0, 6.0, theta=30.0 * u.deg)
     phot = AperturePhotometry(frame, ellipse)
-    print(f"{phot.flux[0]:.3f} {phot.flux_err[0]:.3f} {phot.area[0]:.3f} {frame.unit}")
+    print(f"{phot.flux[0]:.3f} {phot.flux_err[0]:.3f} {phot.area[0]:.3f} {phot.unit}")
     print(phot.decode_flags())
 ```
 
@@ -337,7 +345,12 @@ def main() -> Raises[None, ValueError]:
 {1: ['masked_pixels']}
 ```
 
-The measurements are plain numbers in the image's unit, where Photutils gives a `Quantity`. As in
+The measurements are plain numbers in the image's unit, where Photutils gives a `Quantity`, and
+`phot.unit` is that unit's name, as `stats.unit` is. It is the image's own text, `""` for an
+array. The unit of an image is known only when the program runs, and a
+[quantity's](units.md) when it is compiled, so a program that wants one names the unit itself:
+`flux = phot.flux * u.adu`. Nothing checks that it is the image's; compare `phot.unit == "adu"`
+first where files may differ. As in
 Photutils, a `VarianceUncertainty` or an `InverseVariance` gives no errors here;
 [PSF photometry](photutils-psf-photometry.md) turns them into standard deviations. `error=`, `mask=`
 and `wcs=` are not arguments of this form: Photutils ignores them with a warning. It costs a copy of
@@ -449,6 +462,7 @@ outside `"exact"`, a pass over the off-image pixels of each box the image's edge
 | `PolygonAperture`, `to_polygon` | The same | On [their own page](photutils-polygon-apertures.md#for-photutils-users) |
 | `CircularAperture([(30, 40), (50, 60)], r=3)` | `CircularAperture([(30.0, 40.0), (50.0, 60.0)], r=3)` | Positions are floats: a tuple of whole numbers is a compile error |
 | `aperture.area` | The same | None |
+| `apertures[0]`, `apertures[2:5]`, `apertures[mask]`, `len(apertures)`, `for one in apertures` | The same | `apertures[0]` keeps a list of one position and can be indexed, where Photutils raises `TypeError` |
 | `aperture_photometry(data, aperture, error=error, mask=mask, method="subpixel", subpixels=5)` | The same | None: the same sums and errors, to the bit |
 | `table["aperture_sum"]` | `table.aperture_sum` | A struct of arrays, not a `QTable`; no metadata |
 | `table["aperture_sum_err"]` | `table.aperture_sum_err` | `None` without `error`, where Photutils leaves the column out |
@@ -457,11 +471,12 @@ outside `"exact"`, a pass over the off-image pixels of each box the image's edge
 | `aperture_photometry(data, aperture, wcs=w)` with a pixel aperture; `table["sky_center"]`, `phot.sky_center` | `table.sky_center`, `phot.sky_center` | A `list[SkyCoord]`, or `None` without `wcs` or a sky aperture |
 | `AperturePhotometry(nddata, aperture)` | The same, for an `NDData` or a `CCDData` | [Plain numbers in its unit](#images-that-carry-their-own-mask-and-errors); `error=`, `mask=` and `wcs=` beside it are a compile error, where Photutils ignores them with a warning |
 | `aperture_photometry(nddata, aperture)` | `AperturePhotometry(nddata, aperture)` | None |
-| `Quantity` data | Not yet built | Roadmap 4.7.32 |
+| `Quantity` data; `phot.flux.unit` | An `NDData` or a `CCDData` with its unit; `phot.unit` | [Plain numbers and the unit's name](#images-that-carry-their-own-mask-and-errors); `phot.flux * u.electron` makes a quantity |
 | `aperture.to_mask()` for one position | `aperture.to_mask().pop()` | Baryon always gives a list, one mask per position |
 | `aperture.bbox` for one position | `aperture.bbox[0]` | A list, as for masks |
 | `BoundingBox.from_float(xmin, xmax, ymin, ymax)` | The same | An edge that is not finite raises `ValueError`, also where Photutils raises `OverflowError` |
 | `aperture.area_overlap(data, mask=mask)` for one position | `aperture.area_overlap(data, mask=mask)[0]` | An array, one area per position |
+| `large, small = mask.get_overlap_slices(data.shape)` | The same once it is known not to be `None`; `data[large.row_start:large.row_stop, large.column_start:large.column_stop]` | `None` in place of `(None, None)`, and `ObjectSlice`s in place of pairs of slices; as for `bbox` |
 | `mask.cutout(data, copy=False)` | `mask.cutout(data)` | Always a copy |
 | `aperture.plot(ax=ax, color="white", lw=1.5)` | `aperture.plot(ax, color="w", lw=1.5)` | `ax` is needed, as `byplot` has no current axes; only `color`, `lw` and `fill` are taken; nothing is returned, where Photutils returns the patches; color names are `byplot`'s |
 | `bbox.plot(ax=ax)` | `bbox.plot(ax)` | As for apertures |

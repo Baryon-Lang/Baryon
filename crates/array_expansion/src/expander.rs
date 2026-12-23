@@ -4,6 +4,7 @@ mod broadcast;
 mod calls;
 mod checks;
 mod exact;
+mod extreme;
 mod hoisted;
 mod power;
 mod summed;

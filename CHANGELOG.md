@@ -146,6 +146,83 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `__init__` for scalar, `(below, above)` tuple, and `"extrapolate"` `fill_value` forms,
   matching SciPy bit-for-bit on Linux x86_64 for all non-spline kinds, `"zero"`, and `"slinear"`
   (and matching `make_interp_spline`'s OpenBLAS `dgbsv` rounding for `k >= 2`).
+- **Images.** The [`images`](docs/reference/images.md) module opens, converts and saves PNG files
+  with Pillow's names, 16-bit colour included, and gives their pixels as arrays:
+  `Image.open("moon.png").to_array(f32)`. `resize`, `rotate`, `crop`, `paste`, `line`,
+  `rectangle` and `ellipse` give Pillow's pixels, and `Image.save_all` writes animated GIFs. A
+  program's own `images.byn` must be renamed. The module is a preview, whose names and forms may
+  still change (roadmap 4.6.3, 4.6.5).
+- **Image filters, layers and selections.** Three more modules, previews too, do the work of GIMP's
+  menus: [`images.filters`](docs/reference/image-filters.md) has 31 colour adjustments, 14 blurs and
+  area filters and 20 filters for detail, edges and noise; `images.layers` lays pictures on each
+  other through 33 blend modes; and [`images.selections`](docs/reference/image-selections.md)
+  limits both to a part of a picture (roadmap 4.8.5, 4.8.7, 4.8.8, 4.8.10, 4.8.12, 4.8.13).
+- Photutils-Baryon's lists of sources take an index, a slice, a list of places or a mask, as
+  Photutils' do: `catalog[catalog.kron_flux > 100.0]`, `stats[0]`, `isolist[2:5]`, and
+  `apertures[flux > 100.0]` for every aperture shape; `segm[10:50, 20:80]` cuts a segmentation image
+  ([reference](docs/reference/photutils-catalog.md#choosing-sources), roadmap 4.7.20).
+- **DS9 region files.** `regions` reads the region files of SAOImage DS9 into Photutils-Baryon's
+  apertures and writes them, as AstroPy's `regions` package does: `Regions.read("stars.reg")`. A
+  shape that no aperture can hold gives a warning and is listed in `regions.skipped`
+  ([reference](docs/reference/regions.md), roadmap 4.7.35). `SegmentationImage.to_regions` gives the
+  outlines of the detected sources, to look at in DS9.
+- `stats.median` and `stats.quantile` of large arrays in no order are faster, with the same results:
+  16 ms instead of 41 for four million values. `SourceCatalog` with local backgrounds takes 0.45 s
+  on one core instead of 0.50 for 2,000 sources
+  ([survey field](bench/photutils/survey/README.md), roadmap 4.7.39).
+- `astrobaryon.convolution.convolve` of an image with NaN or masked pixels is faster, with the same
+  results: 0.11 s on one core instead of 0.19 for a 5 by 5 kernel over 2048 by 2048 pixels, as fast
+  as AstroPy. `deblend_sources` measures its result from the sources it split, not the whole image
+  ([survey field](bench/photutils/survey/README.md), roadmap 4.7.38).
+- Photutils-Baryon's local backgrounds (`SourceCatalog(..., local_bkg_width=24)`) and
+  `ApertureStats` are faster, with the same results: a catalog of 2,000 sources with local
+  backgrounds takes 0.50 s on one core instead of 1.97. A new benchmark measures a realistic field
+  from raw counts to fitted stars and compares every value with Photutils
+  ([survey field](bench/photutils/survey/README.md), roadmap 4.7.37).
+- `for source in catalog` over a `SourceCatalog` keeps the image around each source, not a copy of
+  the whole one: 0.018 ms a source at any image size, where Photutils takes 0.26 ms
+  ([reference](docs/reference/photutils-catalog.md#choosing-sources), roadmap 4.7.36).
+- Fitting a model to an image is faster: `TRFLSQFitter` and `optimize.least_squares` with
+  `method="trf"` factor the derivatives of 1,000 points or more to a small matrix first, and
+  `Sersic2D` uses every core. Nine Sérsic fits of about 50,000 pixels take 0.8 s on four cores and
+  1.1 on one instead of 2.5 ([galaxy field](bench/photutils/galaxies/README.md), roadmap 4.7.42,
+  4.7.43).
+- A second end-to-end benchmark of Photutils-Baryon: nine galaxies, among them one cut by the edge
+  and one behind a masked star, measured by isophotes, profiles, curves of growth and Sérsic fits.
+  All 485 isophotes have Photutils' bits, and take 0.8 s on one core instead of 77
+  ([galaxy field](bench/photutils/galaxies/README.md), roadmap 4.7.41).
+- [From a raw frame to a catalog](docs/guide/astronomy-survey.md), a guide page for astronomers who
+  know Photutils: one image from its sky to its fitted stars and the shape of a galaxy, checked
+  against what was drawn, with the Photutils program that prints the same lines (roadmap 4.7.40).
+- Photutils-Baryon's `AperturePhotometry`, `ApertureStats`, `PSFPhotometry` and
+  `IterativePSFPhotometry` have `unit`, the name of the unit of the `NDData` or `CCDData` they
+  measured; the numbers stay plain, and `phot.flux * u.electron` makes a quantity
+  ([reference](docs/reference/photutils-aperture.md#images-that-carry-their-own-mask-and-errors),
+  roadmap 4.7.32).
+- `CentroidQuadratic` takes a box of other rows than columns, `fit_boxsize=(5, 7)`, as Photutils'
+  does ([reference](docs/reference/photutils-centroids.md#for-photutils-users), roadmap 4.7.45).
+- A table of any columns of a Photutils-Baryon catalogue, with units:
+  `DataFrame({"label": catalog.label, "flux": catalog.kron_flux * u.electron})`, which `Table.write`
+  saves for AstroPy
+  ([reference](docs/reference/photutils-catalog.md#choosing-the-tables-columns), roadmap 4.7.44).
+- `SegmentationImage.get_label_mapping` says which sources of one detection became which of another,
+  and `get_overlap_slices` of `BoundingBox` and `ApertureMask` where they lie on an image
+  ([reference](docs/reference/photutils-segmentation.md#segmentationimage), roadmap 4.7.46).
+- **`solve_ivp` solves stiff equations**: `method="Radau"` and `method="BDF"` are SciPy's implicit
+  methods and take SciPy's steps, with `jac=` for a Jacobian of your own
+  ([Stiff equations](docs/reference/differential-equations.md#stiff-equations-radau-and-bdf),
+  roadmap 3.19.11).
+- **IPAC and fixed-width tables**: `Table.read(path, format="ascii.ipac")`, `Table.write` and
+  `Table.info` take the tables of IRSA and the NASA Exoplanet Archive, with their units, and
+  AstroPy's `ascii.fixed_width`, `ascii.fixed_width_two_line` and `ascii.fixed_width_no_header`. A
+  character outside the columns is an error, where AstroPy drops it
+  ([reference](docs/reference/fixed-width-tables.md), roadmap 4.2.6.15).
+- **CDS and AAS tables**: `Table.read(path, format="ascii.cds")` and `"ascii.mrt"` take the tables of
+  the CDS and the machine-readable ones of the AAS journals, with their units and missing values, and
+  `Table.write` with `"ascii.mrt"` writes them so that every number reads back, which AstroPy's do
+  not always ([reference](docs/reference/machine-readable-tables.md), roadmap 4.2.6.16).
+- An enum member's `name`, `Phase.GAS.name`, is the `str` `"GAS"`, and a program copied from Python
+  keeps its line `from enum import Enum` ([Enums](docs/reference/structs.md#enums), roadmap 1.7.52).
 - **Complex numbers on a GPU** (roadmap 4.5.2): as elements of a `DeviceArray` and in the loops
   over it, where `+`, `-`, `*`, `/` and `==` give the processor's bits.
 
@@ -233,6 +310,49 @@ Changes merged since 0.5.0. They become the notes of the next release.
   names, one sky or a map, five ways to centre a star, widths, matching images of different
   sharpness, grouping stars, and speed, each program beside its Photutils version. A curve of growth
   can be read at one size, `growth.calc_radius_at_ee(0.5)` (roadmap 4.7.33).
+- Faster: a loop that converts floats to an integer type, or integers to a narrower one, `astype`
+  included, converts several elements at once in a release build and checks them after its last one:
+  `f32` to `u8`, `u16` and `i32` takes 0.15 to 0.25 times as long, `f64` to them 0.35 to 0.55 times,
+  and three `f32`s to three arrays of `u8` each time round 0.2 times. A value that does not fit stops
+  the program with the same message at the same line ([Conversions](docs/reference/types.md#conversions), roadmap 2.14).
+- Faster: a loop over the pixels of an image, an array whose last dimension holds two to four
+  channels, that names each channel, `out[y, x, 0]` and so on, in a release build: brightening a
+  `u8` image takes 0.65 times as long, turning one to gray 0.65 times and writing `f32` colors as
+  `u8` half as long (roadmap 2.16).
+- Faster: `u8(int(x[i]))`, an integer conversion of a float narrowed at once, in a loop of a release
+  build: 0.55 times as long for `f64`, what `u8(x[i])` takes. Short loops with several conversions
+  side by side, and loops that write `out[i, first + 1]`, convert several elements at once too
+  (roadmap 2.19).
+- Faster work on large arrays and FITS headers, with the same results. On Linux an array of 4 MiB
+  or more asks for 2 MiB memory pages, as NumPy's do. On a 2048 by 2048 image `SqrtStretch` takes
+  28 ms instead of 45 ms, `centroid_com` 42 ms instead of 64 ms and `detect_sources` 53 ms instead
+  of 65 ms. Setting 1,000 keywords of a FITS header takes 0.22 s instead of 1.06 s (roadmap
+  4.2.14.10).
+- `fits.writeto` and `fits.getdata` of plain images turn several numbers at a time: a 2048 by 2048
+  image of `f64`s is written over an old file in 14 ms, where it took 93, and read in 21, where it
+  took 35; one of `i16`s is written in 3 ms, where it took 19, and read as `f64`s in 13, where it
+  took 54. The files and the pixels are the same. An old file that is written over is replaced by a
+  new one with its permissions, unless it is a link or has a second name
+  ([FITS files](docs/reference/data-files.md#fits-files), roadmap 4.2.5.7).
+- `a.argmax()` and `a.argmin()` of a long array of floats are three times faster, as fast as
+  NumPy's: 1.1 ms for four million numbers in random order (roadmap 1.14.27).
+- `a.max()` and `a.min()` of a long array of floats are up to eight times faster, and of `int`s
+  twice, with the same results: four million `f64`s take 1.3 ms, where they took 10.5, and as many
+  `int`s 1.6, where they took 3.5 ([Array methods](docs/reference/array-methods.md), roadmap
+  1.14.28).
+- `abs(a - b).max()`, and any `min` or `max` of a whole-array expression of numbers, no longer
+  stores the expression: `abs(a).max()` of four million `f64`s takes 4 ms, where it took 25, and
+  `abs(a - b).max()` of 100 a quarter of the time, with the same results ([Array
+  methods](docs/reference/array-methods.md), roadmap 3.9.2).
+- Faster: `ndimage.label` takes a third to a half of the time, with the same labels: on 4 cores a
+  2048 by 2048 mask of 91,000 groups takes 16 ms, where it took 34 ms, and one of 15,000 large
+  groups 42 ms, where it took 128 ms (roadmap 3.22.5).
+- Faster: `argsort` and `sort_values` of many floats run on every core, 4 million `f64` in 0.13
+  seconds where they took 0.22 and `f32` in 0.15 where they took 0.56, and short integers are
+  counted as `i64` are. `unique` and `nunique` of whole numbers close together, and a `merge` by
+  one such column, need no sort: 4 million in 7 ms, from 111. Nor do `unique` and `nunique` of
+  numbers with up to 65,536 distinct values: 35 ms, from 258. The results are the same
+  ([Array methods](docs/reference/array-methods.md#sorting-positions), roadmap 3.13.26).
 
 ### Fixed
 
@@ -275,6 +395,14 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `make(pixels: Array[u8, 3])` and `make(pixels: Array[u16, 3])`; they were refused as defined twice
   ([Methods defined more than once](docs/reference/overloads.md#methods-and-__init__-defined-more-than-once),
   [#2186](https://github.com/Baryon-Lang/Baryon/issues/2186), found by Claude, roadmap 1.9.2121).
+- Fixed: two functions of a class, which take no `self`, may share a name when only their first
+  parameter's type differs, as `Image.make` for an `Array[u8, 3]` and for an `Array[u16, 3]`
+  ([#2186](https://github.com/Baryon-Lang/Baryon/issues/2186), roadmap 1.9.2121).
+- Fixed: `special.struve` below its order from about 700 and `special.modstruve` from about 1,600
+  gave 0 or NaN where the value fits an `f64`. Both are now right to orders in the thousands, and
+  `struve` no longer takes seconds at a huge order
+  ([#2315](https://github.com/Baryon-Lang/Baryon/issues/2315), found by Claude, roadmap
+  1.9.2150).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

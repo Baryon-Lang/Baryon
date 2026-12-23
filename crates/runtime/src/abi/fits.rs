@@ -22,7 +22,7 @@ use super::print_array::{
 };
 use super::string_lists::{OwnedList, TextValue, write_list};
 use super::strings::text;
-use crate::files::fits::{self, Pixel};
+use crate::files::fits::{self, CHUNK, Pixel};
 use crate::files::npy::fits_memory;
 use crate::files::{ErrorKind, OsFailure};
 use crate::memory;
@@ -339,6 +339,7 @@ pub unsafe extern "C" fn baryon_rt_fits_write(
             let mut stored = Stored {
                 writer,
                 pixel,
+                chunk: Vec::new(),
                 written: 0,
             };
             // SAFETY: the caller's promise about the elements, passed on.
@@ -409,59 +410,37 @@ pub(super) fn pixel(element: u32) -> Pixel {
     }
 }
 
-/// A writer that stores elements as a FITS image holds them: each element of `pixel` it is
-/// given, in the machine's byte order, goes to `writer` big-endian, its top bit flipped where
-/// `BZERO` shifts the type. It is given whole elements, as [`runs`] writes them.
+/// A writer that stores elements as a FITS image holds them: the elements of `pixel` it is
+/// given, in the machine's byte order, go to `writer` as [`fits::store`] turns them, a chunk that
+/// fits the processor's cache at a time. It is given whole elements, as [`runs`] writes them.
 struct Stored<'a> {
     /// Where the stored bytes go.
     writer: &'a mut dyn Write,
     /// The type of the elements.
     pixel: Pixel,
+    /// The stored form of the chunk being written.
+    chunk: Vec<u8>,
     /// How many bytes have gone to `writer`.
     written: u64,
 }
 
 impl Write for Stored<'_> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        let size = self.pixel.size();
-        let shifted = self.pixel.stored().1 != 0.0;
-        let whole = bytes.len() - bytes.len() % size;
-        let mut stored = Vec::with_capacity(whole);
-        for element in bytes[..whole].chunks_exact(size) {
-            store(element, shifted, &mut stored);
+        let whole = bytes.len() - bytes.len() % self.pixel.size();
+        if self.chunk.len() < whole.min(CHUNK) {
+            self.chunk.resize(whole.min(CHUNK), 0);
         }
-        self.writer.write_all(&stored)?;
+        for elements in bytes[..whole].chunks(CHUNK) {
+            let stored = &mut self.chunk[..elements.len()];
+            fits::store(elements, self.pixel, stored);
+            self.writer.write_all(stored)?;
+        }
         self.written += whole as u64;
         Ok(whole)
     }
 
     fn flush(&mut self) -> io::Result<()> {
         self.writer.flush()
-    }
-}
-
-/// Appends to `stored` the big-endian bytes of the element `element`, in the machine's byte
-/// order and 1, 2, 4 or 8 bytes long, with its top bit flipped when `shifted`: an unsigned
-/// number less 2 to the power of its width less one, or an `i8` plus 128, as `BZERO` stores
-/// them.
-fn store(element: &[u8], shifted: bool, stored: &mut Vec<u8>) {
-    let mut bytes = [0_u8; 8];
-    bytes[..element.len()].copy_from_slice(element);
-    match element.len() {
-        1 => stored.push(bytes[0] ^ (0x80 * u8::from(shifted))),
-        2 => {
-            let value = u16::from_ne_bytes([bytes[0], bytes[1]]) ^ (0x8000 * u16::from(shifted));
-            stored.extend_from_slice(&value.to_be_bytes());
-        }
-        4 => {
-            let value = u32::from_ne_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
-                ^ (0x8000_0000 * u32::from(shifted));
-            stored.extend_from_slice(&value.to_be_bytes());
-        }
-        _ => {
-            let value = u64::from_ne_bytes(bytes) ^ (u64::from(shifted) << 63);
-            stored.extend_from_slice(&value.to_be_bytes());
-        }
     }
 }
 

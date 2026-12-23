@@ -1,0 +1,4 @@
+|name|    ra|                  flux|      pm|   n|small|word|good|note|count|     x|
+|char|double|                 float|  double|long|  int| int|char|char| long|double|
+|    |   deg|erg / (Angstrom s cm2)|mas / yr|    |     |    |    |    |     |      |
+|null|  null|                  null|    null|null| null|null|null|null| null|  null|

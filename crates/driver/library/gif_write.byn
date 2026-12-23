@@ -1,0 +1,196 @@
+"""Internal file of `images` (roadmap 4.6.5.3): writes pictures of at most 256 colours as an
+animated GIF file (GIF89a, CompuServe 1990). A program cannot import this file.
+
+Each picture has its own table of colours and covers the whole frame. Its indexes are compressed by
+the format's variable-width LZW (Welch, "A technique for high-performance data compression",
+IEEE Computer 17, 1984), every picture on its own, so many are compressed at the same time.
+"""
+
+FULL: Final = 4096  # the codes a table holds before it must start again: 12 bits
+
+
+class GifFrame(Struct):
+    """One picture of an animation."""
+
+    indexes: Array[u8, 1]  # the colour of each pixel, row by row
+    palette: Array[u8, 2]  # 1 to 256 colours by red, green and blue
+    clear: int  # the index that is transparent, or -1
+    delay: int  # how long it shows, in hundredths of a second
+
+
+def save_gif(
+    fp: str, frames: list[GifFrame], size: tuple[int, int], loop: int | None
+) -> Raises[None, OSError | ValueError]:
+    """Writes the GIF file of `frames`, each of the width and height `size`, to `fp`, replacing one
+    already there. `loop` is how many times it runs again, 0 for without end.
+
+    # Errors
+
+    `ValueError` for a side or a `loop` the format cannot hold; `OSError` when the file cannot be
+    written.
+    """
+    width, height = size
+    if width == 0 or height == 0:
+        raise ValueError("cannot write empty image")
+    if width > 65535 or height > 65535:
+        raise ValueError("a GIF file is at most 65535 pixels wide and high")
+    again = -1
+    if loop is not None:
+        if loop < 0 or loop > 65535:
+            raise ValueError(f"loop is 0 to 65535, not {loop}")
+        again = loop
+    write_gif(frames, width, height, again).tofile(fp)
+
+
+def write_gif(frames: list[GifFrame], width: int, height: int, loop: int) -> Array[u8, 1]:
+    """The bytes of a GIF file that shows `frames` in turn, each `width` by `height`. `loop` is
+    how many times the animation runs again after the first, 0 for without end, or -1 to run
+    once. A frame with a transparent colour is wiped before the next one, so that the next does
+    not show through.
+
+    # Panics
+
+    When there is no frame, a side is outside 1 to 65535, `loop` or a delay is over 65535, or a
+    frame has another size, no colours, or an index past its colours.
+    """
+    assert len(frames) > 0, "a GIF file holds at least one picture"
+    assert width > 0 and width < 65536 and height > 0 and height < 65536, "a side is 1 to 65535"
+    assert loop >= -1 and loop < 65536, "a GIF file repeats at most 65535 times"
+    for frame in frames:
+        colors = frame.palette.shape[0]
+        assert len(frame.indexes) == width * height, "a frame does not match the size"
+        assert colors > 0 and colors <= 256 and frame.palette.shape[1] == 3, "1 to 256 colours"
+        assert int(frame.indexes.max()) < colors, "an index is past the palette"
+        assert frame.clear < colors, "the transparent colour is past the palette"
+        assert frame.delay >= 0 and frame.delay < 65536, "a delay is 0 to 65535"
+    room = _room(width * height)
+    data: Array[u8, 2] = Array.zeros((len(frames), room), u8)
+    sizes = Array.zeros(len(frames), int)
+    for i in prange(len(frames)):
+        packed = _compressed(frames[i].indexes, _bits(frames[i].palette.shape[0]))
+        data[i, : len(packed)] = packed
+        sizes[i] = len(packed)
+    total = 13 + 19 + 1
+    for i in range(len(frames)):
+        total += 8 + 10 + 3 * 256 + sizes[i]
+    out: Array[u8, 1] = Array.zeros(total, u8)
+    at = _put(out, 0, [71, 73, 70, 56, 57, 97])  # GIF89a
+    at = _put(out, at, [width & 255, width >> 8, height & 255, height >> 8])
+    at = _put(out, at, [0x70, 0, 0])  # 8 bits a colour, no table for the whole file
+    if loop >= 0:
+        # The application extension NETSCAPE2.0, which every reader takes as the repeat count.
+        at = _put(out, at, [33, 255, 11, 78, 69, 84, 83, 67, 65, 80, 69, 50, 46, 48])
+        at = _put(out, at, [3, 1, loop & 255, loop >> 8, 0])
+    for i in range(len(frames)):
+        at = _put_frame(out, at, frames[i], width, height)
+        out[at : at + sizes[i]] = data[i, : sizes[i]]
+        at += sizes[i]
+    at = _put(out, at, [59])
+    return out[0:at].copy()
+
+
+def _put(out: InOut[Array[u8, 1]], at: int, bytes: list[int]) -> int:
+    """Writes `bytes` at `at` of `out`, and gives the place after them."""
+    for i in range(len(bytes)):
+        out[at + i] = u8(bytes[i])
+    return at + len(bytes)
+
+
+def _put_frame(
+    out: InOut[Array[u8, 1]], at: int, frame: GifFrame, width: int, height: int
+) -> int:
+    """Writes what comes before a frame's compressed data at `at` of `out`: its delay, its size and
+    its colours, filled up with black to a power of two. Gives the place after it."""
+    # Kept in place when it is opaque, wiped when it is not.
+    how = 4 if frame.clear < 0 else 9
+    clear = max(frame.clear, 0)
+    place = _put(out, at, [33, 249, 4, how, frame.delay & 255, frame.delay >> 8, clear, 0])
+    bits = _bits(frame.palette.shape[0])
+    place = _put(out, place, [44, 0, 0, 0, 0, width & 255, width >> 8, height & 255, height >> 8])
+    place = _put(out, place, [0x80 | (bits - 1)])
+    for color in range(frame.palette.shape[0]):
+        for channel in range(3):
+            out[place + 3 * color + channel] = frame.palette[color, channel]
+    return place + 3 * (1 << bits)
+
+
+def _bits(colors: int) -> int:
+    """The bits an index into `colors` colours takes, 1 to 8."""
+    bits = 1
+    while 1 << bits < colors:
+        bits += 1
+    return bits
+
+
+def _room(pixels: int) -> int:
+    """The most bytes `pixels` indexes take compressed: 12 bits for each, a code to start again
+    for every few thousand, and a length for every 255 bytes."""
+    coded = (pixels + pixels // 2048 + 8) * 12 // 8 + 8
+    return coded + coded // 255 + 8
+
+
+def _compressed(indexes: Array[u8, 1], bits: int) -> Array[u8, 1]:
+    """`indexes` of `bits` bits each as a frame's data: the smallest code size, blocks of up to 255
+    bytes each after its length, and an empty block."""
+    smallest = max(bits, 2)
+    start_over = 1 << smallest
+    codes: Array[u8, 1] = Array.zeros(_room(len(indexes)), u8)
+    # Where each known run goes with one more index: the code, and in the bits above it the
+    # table it belongs to, so that starting again needs no wiping.
+    after: Array[i32, 1] = Array.zeros(FULL << smallest, i32)
+    table = 1
+    free = start_over + 2
+    width = smallest + 1
+    held = start_over  # bits not yet written, the oldest lowest, and how many
+    count = width
+    size = 0
+    run = int(indexes[0])
+    for i in range(1, len(indexes)):
+        index = int(indexes[i])
+        place = (run << smallest) | index
+        known = int(after[place])
+        if known >> 12 == table:
+            run = known & 4095
+            continue
+        held |= run << count
+        count += width
+        while count >= 8:
+            codes[size] = u8(held & 255)
+            size += 1
+            held >>= 8
+            count -= 8
+        run = index
+        if free < FULL:
+            after[place] = i32((table << 12) | free)
+            if free == 1 << width:
+                width += 1
+            free += 1
+        else:
+            held |= start_over << count
+            count += width
+            table += 1
+            if table == 1 << 19:  # as many as fit above a code; only a gigantic frame has more
+                after = Array.zeros(FULL << smallest, i32)
+                table = 1
+            free = start_over + 2
+            width = smallest + 1
+    held |= run << count
+    count += width
+    if free == 1 << width and width < 12:
+        width += 1  # the reader has made one more entry by now, and reads the end that wide
+    held |= (start_over + 1) << count
+    count += width
+    while count > 0:
+        codes[size] = u8(held & 255)
+        size += 1
+        held >>= 8
+        count -= 8
+    blocks = (size + 254) // 255
+    out: Array[u8, 1] = Array.zeros(size + blocks + 2, u8)
+    out[0] = u8(smallest)
+    for block in range(blocks):
+        first = block * 255
+        length = min(255, size - first)
+        out[1 + 256 * block] = u8(length)
+        out[2 + 256 * block : 2 + 256 * block + length] = codes[first : first + length]
+    return out

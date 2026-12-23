@@ -302,3 +302,54 @@ def main():
     )
     .unwrap();
 }
+
+/// A Jacobian of a thousand rows or more is made square before it is decomposed (roadmap 4.7.42):
+/// fits just below and above that, and of 20,000 residuals, free or stopped by a bound, end where
+/// `SciPy`'s do, and so do those with a parameter that changes nothing, whose column of zeros the
+/// reduction leaves to `svd`.
+#[test]
+fn fits_of_many_residuals_end_where_scipys_do() {
+    prints(
+        "least-squares-tall",
+        r#"from math import exp, sin
+from optimize import least_squares
+
+
+def decay(p: Array[f64, 1], n: int) -> Array[f64, 1]:
+    """Residuals of `a exp(-b t) + c`; a fourth parameter changes nothing."""
+    out: Array[f64, 1] = Array.zeros(n)
+    for k in range(n):
+        t = 4.0 * f64(k) / f64(n)
+        seen = 3.0 * exp(-1.3 * t) + 0.5 + 0.05 * sin(f64(37 * k % 101))
+        out[k] = p[0] * exp(-p[1] * t) + p[2] - seen
+    return out
+
+
+def main() -> Raises[None, ValueError]:
+    for start in [Array([1.0, 1.0, 0.0]), Array([1.0, 1.0, 0.0, 2.0])]:
+        low = start * 0.0 - 1.0
+        high = start * 0.0 + 2.5
+        for n in [990, 1010, 20000]:
+            free = least_squares(decay, start, args=(n,))
+            held = least_squares(decay, start, bounds=(low.copy(), high.copy()), args=(n,))
+            for fit in [free, held]:
+                print(n, f"{fit.cost:.6f}", end="")
+                for value in fit.x:
+                    print(f" {value:.5f}", end="")
+                print()
+"#,
+        "990 0.615577 2.99907 1.29958 0.49994\n\
+         990 6.992832 2.50000 1.13712 0.53012\n\
+         1010 0.628333 2.99909 1.29958 0.49993\n\
+         1010 7.133836 2.50000 1.13709 0.53010\n\
+         20000 12.441901 2.99996 1.29997 0.49993\n\
+         20000 140.645469 2.50000 1.13587 0.52930\n\
+         990 0.615577 2.99907 1.29958 0.49994 2.00000\n\
+         990 6.992832 2.50000 1.13710 0.53011 2.00000\n\
+         1010 0.628333 2.99909 1.29958 0.49993 2.00000\n\
+         1010 7.133836 2.50000 1.13707 0.53009 2.00000\n\
+         20000 12.441901 2.99996 1.29997 0.49993 2.00000\n\
+         20000 140.645469 2.50000 1.13585 0.52929 2.00000\n",
+    )
+    .unwrap();
+}

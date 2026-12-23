@@ -21,12 +21,12 @@ use source::Span;
 use types::{Primitive, Shape, Type, TypeKind};
 
 /// The number of elements the buffer holds: the largest leaf of the pairwise tree.
-const LEAF: u64 = 128;
+pub(super) const LEAF: u64 = 128;
 
-/// A whole-array expression whose result is only summed: what [`summed`] found.
+/// A whole-array expression whose result is only summed, or only scanned for its smallest or
+/// largest element: what [`summed`] found.
 pub(crate) struct Summed<'db> {
-    /// Where the sum goes: the destination of the call of [`Builtin::Sum`] or
-    /// [`Builtin::SumAlong`].
+    /// Where the result goes: the destination of the call.
     pub(crate) destination: Place,
     /// The block the call continues to, which drops the temporary.
     pub(crate) target: BlockId,
@@ -34,9 +34,12 @@ pub(crate) struct Summed<'db> {
     pub(crate) drop: usize,
     /// The expression's element type: a float, an integer or `bool`.
     pub(crate) element: Type<'db>,
-    /// The type of the buffer one leaf's values are written into, for a float sum: a `Fixed`
-    /// vector of 128 elements of the element type.
+    /// The type of the buffer one leaf's values are written into, for a float sum, or one run's,
+    /// for an extreme: a `Fixed` vector of 128 elements of the element type.
     pub(crate) buffer: Type<'db>,
+    /// `Less` for a call of [`Builtin::Min`] and `Greater` for one of [`Builtin::Max`]; `None` for
+    /// a sum.
+    pub(crate) extreme: Option<BinaryOperator>,
     /// The axis a call of [`Builtin::SumAlong`] sums along; `None` for [`Builtin::Sum`].
     pub(crate) axis: Option<u32>,
     /// The call's span, which an integer sum's overflow checks report, as lowering's own loop
@@ -45,8 +48,9 @@ pub(crate) struct Summed<'db> {
 }
 
 /// Whether the statement at `position`, the last of `block`, assigns a whole-array expression
-/// of real numbers or `bool`s to a temporary that the block's call of [`Builtin::Sum`] or
-/// [`Builtin::SumAlong`] sums and its target drops, with nothing else naming it.
+/// of real numbers or `bool`s to a temporary that the block's call of [`Builtin::Sum`],
+/// [`Builtin::SumAlong`], [`Builtin::Min`] or [`Builtin::Max`] reads and its target drops, with
+/// nothing else naming it.
 pub(crate) fn summed<'db>(
     db: &'db dyn salsa::Database,
     body: &Body<'db>,
@@ -89,9 +93,16 @@ pub(crate) fn summed<'db>(
     else {
         return None;
     };
+    let number = !matches!(element.kind(db), TypeKind::Primitive(Primitive::Bool));
+    let extreme = match builtin {
+        Builtin::Min if number => Some(BinaryOperator::Less),
+        Builtin::Max if number => Some(BinaryOperator::Greater),
+        _ => None,
+    };
     let summed_array = Argument::Borrow(stored.clone());
     let axis = match (builtin, arguments.as_slice()) {
         (Builtin::Sum, [only]) if *only == summed_array => None,
+        (_, [only]) if extreme.is_some() && *only == summed_array => None,
         (Builtin::SumAlong, [array, Argument::Owned(Operand::Constant(axis))])
             if *array == summed_array =>
         {
@@ -128,6 +139,7 @@ pub(crate) fn summed<'db>(
         drop,
         element: *element,
         buffer,
+        extreme,
         axis,
         span: data.terminator.span,
     })
@@ -136,7 +148,7 @@ pub(crate) fn summed<'db>(
 impl<'db> Expander<'_, '_, 'db> {
     /// Writes the sum of `tree` in one pass, as the module documentation describes, for the call
     /// as `summed` found it. `leaves` are the expression's array leaves. An integer sum, and a sum
-    /// along an axis, are written by the `exact` module.
+    /// along an axis, are written by the `exact` module, and an extreme by the `extreme` module.
     pub(crate) fn sum(
         mut self,
         tree: &Elementwise<'db>,
@@ -147,6 +159,9 @@ impl<'db> Expander<'_, '_, 'db> {
             summed.element.kind(self.db),
             TypeKind::Primitive(Primitive::Float(_))
         );
+        if let Some(test) = summed.extreme {
+            return self.extreme(tree, leaves, (&summed, test));
+        }
         if summed.axis.is_some() {
             return self.sum_along(tree, leaves, &summed);
         }

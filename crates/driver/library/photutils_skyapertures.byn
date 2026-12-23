@@ -12,11 +12,12 @@ from astrobaryon.units import arcsec as _arcsec, deg as _deg
 from coordinates_sky import SkyCoord
 
 from astrobaryon_wcs_wcs import WCS
+from photutils_ellipticals import EllipticalAnnulus, EllipticalAperture
+from photutils_places import chosen_places
 from photutils_placing import Placed, SkyAperture
 from photutils_polygon import simple_polygon
 from photutils_regular import circle_corners, sky_ellipse_corners
-from photutils_shapes import CircularAnnulus, CircularAperture, EllipticalAnnulus
-from photutils_shapes import EllipticalAperture
+from photutils_shapes import CircularAnnulus, CircularAperture
 from photutils_skypolygon import SkyPolygonAperture
 from photutils_skysizes import carried_shape, centres_of, inner_angle, inverse_scale
 from photutils_skysizes import outer_angle, pixel_axes, positive_angle, some_positions
@@ -63,6 +64,36 @@ class SkyCircularAperture(Struct, SkyAperture):
         """A circle of radius `r` about the one position `positions`."""
         self.positions = [positions]
         self.r = positive_angle(r, "r")
+
+    def __init__(self, other: SkyCircularAperture, at: Array[int, 1]):
+        """The circles of `other` at the places `at`. Internal: indexing makes one."""
+        self.positions = [other.positions[k] for k in at]
+        self.r = other.r
+
+    def __len__(self) -> int:
+        """How many circles there are."""
+        return len(self.positions)
+
+    def __getitem__(self, index: int) -> SkyCircularAperture:
+        """The one of the circles at `index`, counted from the end when negative. Panics past the
+        ends, as an array does."""
+        return SkyCircularAperture(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: slice) -> SkyCircularAperture:
+        """The circles in the slice `index`."""
+        return SkyCircularAperture(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: list[int]) -> SkyCircularAperture:
+        """The circles at the places `index`, in that order."""
+        return SkyCircularAperture(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: Array[int, 1]) -> SkyCircularAperture:
+        """The circles at the places `index`, as an array's `argsort` gives them."""
+        return SkyCircularAperture(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: Array[bool, 1]) -> SkyCircularAperture:
+        """The circles where the mask `index`, one value each, holds True."""
+        return SkyCircularAperture(self, chosen_places(len(self), index))
 
     def to_pixel(self, wcs: WCS) -> Raises[CircularAperture, ValueError]:
         """The circles in `wcs`'s pixels, the radius scaled by the geometric mean of the
@@ -131,6 +162,37 @@ class SkyCircularAnnulus(Struct, SkyAperture):
         self.r_in = positive_angle(r_in, "r_in")
         self.r_out = outer_angle(r_in, positive_angle(r_out, "r_out"), "r_in", "r_out")
 
+    def __init__(self, other: SkyCircularAnnulus, at: Array[int, 1]):
+        """The rings of `other` at the places `at`. Internal: indexing makes one."""
+        self.positions = [other.positions[k] for k in at]
+        self.r_in = other.r_in
+        self.r_out = other.r_out
+
+    def __len__(self) -> int:
+        """How many rings there are."""
+        return len(self.positions)
+
+    def __getitem__(self, index: int) -> SkyCircularAnnulus:
+        """The one of the rings at `index`, counted from the end when negative. Panics past the
+        ends, as an array does."""
+        return SkyCircularAnnulus(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: slice) -> SkyCircularAnnulus:
+        """The rings in the slice `index`."""
+        return SkyCircularAnnulus(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: list[int]) -> SkyCircularAnnulus:
+        """The rings at the places `index`, in that order."""
+        return SkyCircularAnnulus(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: Array[int, 1]) -> SkyCircularAnnulus:
+        """The rings at the places `index`, as an array's `argsort` gives them."""
+        return SkyCircularAnnulus(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: Array[bool, 1]) -> SkyCircularAnnulus:
+        """The rings where the mask `index`, one value each, holds True."""
+        return SkyCircularAnnulus(self, chosen_places(len(self), index))
+
     def to_pixel(self, wcs: WCS) -> Raises[CircularAnnulus, ValueError]:
         """The rings in `wcs`'s pixels, both radii scaled as `SkyCircularAperture.to_pixel`
         scales one."""
@@ -198,6 +260,38 @@ class SkyEllipticalAperture(Struct, SkyAperture):
         self.a = positive_angle(a, "a")
         self.b = positive_angle(b, "b")
         self.theta = theta
+
+    def __init__(self, other: SkyEllipticalAperture, at: Array[int, 1]):
+        """The ellipses of `other` at the places `at`. Internal: indexing makes one."""
+        self.positions = [other.positions[k] for k in at]
+        self.a = other.a
+        self.b = other.b
+        self.theta = other.theta
+
+    def __len__(self) -> int:
+        """How many ellipses there are."""
+        return len(self.positions)
+
+    def __getitem__(self, index: int) -> SkyEllipticalAperture:
+        """The one of the ellipses at `index`, counted from the end when negative. Panics past the
+        ends, as an array does."""
+        return SkyEllipticalAperture(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: slice) -> SkyEllipticalAperture:
+        """The ellipses in the slice `index`."""
+        return SkyEllipticalAperture(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: list[int]) -> SkyEllipticalAperture:
+        """The ellipses at the places `index`, in that order."""
+        return SkyEllipticalAperture(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: Array[int, 1]) -> SkyEllipticalAperture:
+        """The ellipses at the places `index`, as an array's `argsort` gives them."""
+        return SkyEllipticalAperture(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: Array[bool, 1]) -> SkyEllipticalAperture:
+        """The ellipses where the mask `index`, one value each, holds True."""
+        return SkyEllipticalAperture(self, chosen_places(len(self), index))
 
     def to_pixel(self, wcs: WCS) -> Raises[EllipticalAperture, ValueError]:
         """The ellipses in `wcs`'s pixels: the image of the ellipse's half-axes through the
@@ -275,6 +369,40 @@ class SkyEllipticalAnnulus(Struct, SkyAperture):
         self.b_out = positive_angle(b_out, "b_out")
         self.b_in = inner_angle(b_in, b_out * (a_in.value / a_out.value), b_out, "b_in", "b_out")
         self.theta = theta
+
+    def __init__(self, other: SkyEllipticalAnnulus, at: Array[int, 1]):
+        """The rings of `other` at the places `at`. Internal: indexing makes one."""
+        self.positions = [other.positions[k] for k in at]
+        self.a_in = other.a_in
+        self.a_out = other.a_out
+        self.b_in = other.b_in
+        self.b_out = other.b_out
+        self.theta = other.theta
+
+    def __len__(self) -> int:
+        """How many rings there are."""
+        return len(self.positions)
+
+    def __getitem__(self, index: int) -> SkyEllipticalAnnulus:
+        """The one of the rings at `index`, counted from the end when negative. Panics past the
+        ends, as an array does."""
+        return SkyEllipticalAnnulus(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: slice) -> SkyEllipticalAnnulus:
+        """The rings in the slice `index`."""
+        return SkyEllipticalAnnulus(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: list[int]) -> SkyEllipticalAnnulus:
+        """The rings at the places `index`, in that order."""
+        return SkyEllipticalAnnulus(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: Array[int, 1]) -> SkyEllipticalAnnulus:
+        """The rings at the places `index`, as an array's `argsort` gives them."""
+        return SkyEllipticalAnnulus(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: Array[bool, 1]) -> SkyEllipticalAnnulus:
+        """The rings where the mask `index`, one value each, holds True."""
+        return SkyEllipticalAnnulus(self, chosen_places(len(self), index))
 
     def to_pixel(self, wcs: WCS) -> Raises[EllipticalAnnulus, ValueError]:
         """The rings in `wcs`'s pixels: the outer ellipse carried as

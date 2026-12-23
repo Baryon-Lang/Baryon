@@ -13,7 +13,7 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 from math import ceil, floor, isfinite, nan, sqrt
 
 from optimize import brentq
-from photutils_apsegment import CORRECTED, NONE, SOURCE, classify
+from photutils_apsegment import CORRECTED, NONE, classify
 from photutils_catkron import good_flux, max_aperture_size
 from photutils_catmeasure import Inputs
 from photutils_catphot import catalog_sums
@@ -49,7 +49,7 @@ def circular_photometry(
     circular: Array[bool, 1] = Array.zeros(count, bool) | True
     positions: Array[f64, 2] = Array.zeros((count, 2))
     valid: Array[bool, 1] = Array.zeros(count, bool)
-    limit = float(max_aperture_size(inputs.data))
+    limit = float(max_aperture_size(inputs))
     for k in range(count):
         valid[k] = not all_masked[k] and isfinite(xcen[k]) and isfinite(ycen[k])
         valid[k] = valid[k] and isfinite(radius) and 2.0 * radius + 2.0 <= limit
@@ -103,7 +103,7 @@ def _solved(
     ixmax = ceil(xc + max_radius + 0.5)
     iymin = floor(yc - max_radius + 0.5)
     iymax = ceil(yc + max_radius + 0.5)
-    if (iymax - iymin) * (ixmax - ixmin) > float(max_aperture_size(inputs.data)):
+    if (iymax - iymin) * (ixmax - ixmin) > float(max_aperture_size(inputs)):
         return nan
     x0 = int(max(ixmin, 0.0))
     x1 = int(min(ixmax, float(columns)))
@@ -164,11 +164,12 @@ def _cutout(
                 continue
             sx = ix
             sy = iy
-            if method != NONE:
+            other = inputs.segm[iy, ix]
+            if method != NONE and other != 0 and other != inputs.labels[k]:
                 outcome, sx, sy = classify(
                     inputs.segm, inputs.masked, method, inputs.labels[k], ix, iy, box, ccx, ccy,
                 )
-                if outcome != SOURCE and outcome != CORRECTED:
+                if outcome != CORRECTED:
                     continue
             values[(iy - box[2]) * nx + (ix - box[0])] = inputs.data[sy, sx] - local
     return values
