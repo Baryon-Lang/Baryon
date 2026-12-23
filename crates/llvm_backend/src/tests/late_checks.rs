@@ -4,7 +4,7 @@
 use super::{Database, assign, end, module, parameter, primitive, span};
 use mir::{
     BinaryOperator, BlockId, Body, Check, Constant, Local, LocalKind, Operand, Rvalue,
-    TerminatorKind,
+    StatementKind, TerminatorKind,
 };
 use types::{Float, Integer, Mode, Primitive};
 
@@ -76,6 +76,27 @@ fn a_loop_of_two_conversions_runs_again_to_report() {
     assert_eq!(text.matches("= fptosi double ").count(), 4, "{text}");
     let saved = text.matches("store i1 false, ptr ").count();
     assert_eq!(saved, 1, "both conversions share one note: {text}");
+}
+
+/// LLVM writes three passes out one by one, which a note would only slow.
+#[test]
+fn a_loop_of_few_passes_reports_at_once() {
+    let database = Database::default();
+    let i64 = primitive(&database, Primitive::Integer(Integer::I64));
+    for (passes, late) in [(3, false), (100, true)] {
+        let mut body = last(&database, 1);
+        let stop = body.push_local(i64, LocalKind::Temporary, span());
+        let passes = Operand::Constant(Constant::integer(i64, passes));
+        let set = assign(stop, Rvalue::Use(passes));
+        body.blocks[0].statements.push(set);
+        let StatementKind::Assign(_, Rvalue::Binary(_, _, right)) =
+            &mut body.blocks[1].statements[0].kind
+        else {
+            panic!("the header compares the counter");
+        };
+        *right = Operand::Copy(stop.into());
+        assert_eq!(is_late(&database, body), late);
+    }
 }
 
 /// Another check in the loop could stop the program first, for another reason.

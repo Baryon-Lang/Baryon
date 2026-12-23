@@ -391,7 +391,7 @@ Changes merged since 0.4.2. They become the notes of the next release.
 - Faster: a loop that converts floats to an integer type, or integers to a narrower one, `astype`
   included, converts several elements at once in a release build and checks them after its last one:
   `f32` to `u8`, `u16` and `i32` takes 0.15 to 0.25 times as long, `f64` to them 0.35 to 0.55 times,
-  and three `f32`s to three arrays of `u8` each time round 0.3 times. A value that does not fit stops
+  and three `f32`s to three arrays of `u8` each time round 0.2 times. A value that does not fit stops
   the program with the same message at the same line ([Conversions](docs/reference/types.md#conversions), roadmap 2.14).
 - Faster: a loop that stores a function's result in an array, `out[i] = sin(x[i])`, makes its index
   checks once before it starts, as other loops do (roadmap 1.13.26).

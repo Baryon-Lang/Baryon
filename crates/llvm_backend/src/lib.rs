@@ -174,6 +174,7 @@ mod errors;
 mod files;
 mod function;
 mod late_checks;
+mod late_loops;
 mod late_replay;
 mod list;
 mod literal;
