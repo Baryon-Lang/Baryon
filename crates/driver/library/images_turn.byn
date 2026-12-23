@@ -1,6 +1,6 @@
-"""Internal file of `images` (roadmap 4.6.5.2): turns samples by quarters, mirrors them, rotates them
-by any angle and moves them around, with Pillow's names and numbers. A program cannot import this
-file.
+"""Internal file of `images` (roadmap 4.6.5.2): turns samples by quarters, mirrors them, rotates
+them by any angle and moves them around, with Pillow's names and numbers. A program cannot import
+this file.
 
 A rotation looks up, for the centre of each new pixel, the place in the old picture that lands
 there, and reads the samples around it. A place outside the old picture gives 0.
