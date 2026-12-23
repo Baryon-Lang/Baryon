@@ -16,6 +16,12 @@ Poisson confidence intervals are roadmap 4.2.9.3's, from `astrobaryon_stats_circ
 `astrobaryon_stats_kuiper.byn`, `astrobaryon_stats_resample.byn` and
 `astrobaryon_stats_intervals.byn`.
 
+The information criteria, `signal_to_noise_oir_ccd` and `binned_binom_proportion`, the biweight
+covariance and correlation, the exposure of folded phases, `SigmaClippedStats` and
+`RipleysKEstimator` are roadmap 4.2.9.6's, from `astrobaryon_stats_criteria.byn`,
+`astrobaryon_stats_covariance.byn`, `astrobaryon_stats_exposure.byn`,
+`astrobaryon_stats_clipped.byn` and `astrobaryon_stats_ripley.byn`.
+
 `AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
@@ -42,6 +48,20 @@ from astrobaryon_stats_circular import circvar as circvar
 from astrobaryon_stats_circular import rayleightest as rayleightest
 from astrobaryon_stats_circular import vonmisesmle as vonmisesmle
 from astrobaryon_stats_circular import vtest as vtest
+from astrobaryon_stats_clipped import SigmaClippedStats as SigmaClippedStats
+from astrobaryon_stats_covariance import biweight_midcorrelation as biweight_midcorrelation
+from astrobaryon_stats_covariance import biweight_midcovariance as biweight_midcovariance
+from astrobaryon_stats_criteria import akaike_info_criterion as akaike_info_criterion
+from astrobaryon_stats_criteria import akaike_info_criterion_lsq as akaike_info_criterion_lsq
+from astrobaryon_stats_criteria import bayesian_info_criterion as bayesian_info_criterion
+from astrobaryon_stats_criteria import bayesian_info_criterion_lsq as bayesian_info_criterion_lsq
+from astrobaryon_stats_criteria import binned_binom_proportion as binned_binom_proportion
+from astrobaryon_stats_criteria import signal_to_noise_oir_ccd as signal_to_noise_oir_ccd
+from astrobaryon_stats_exposure import IntervalsCDF as IntervalsCDF
+from astrobaryon_stats_exposure import cdf_from_intervals as cdf_from_intervals
+from astrobaryon_stats_exposure import fold_intervals as fold_intervals
+from astrobaryon_stats_exposure import histogram_intervals as histogram_intervals
+from astrobaryon_stats_exposure import interval_overlap_length as interval_overlap_length
 from astrobaryon_stats_intervals import binom_conf_interval as binom_conf_interval
 from astrobaryon_stats_intervals import poisson_conf_interval as poisson_conf_interval
 from astrobaryon_stats_kuiper import kuiper as kuiper
@@ -52,6 +72,7 @@ from astrobaryon_stats_kuiper import kuiper_two as kuiper_two
 from astrobaryon_stats_resample import bootstrap as bootstrap
 from astrobaryon_stats_resample import jackknife_resampling as jackknife_resampling
 from astrobaryon_stats_resample import jackknife_stats as jackknife_stats
+from astrobaryon_stats_ripley import RipleysKEstimator as RipleysKEstimator
 from math import sqrt
 
 gaussian_sigma_to_fwhm: Final = 2.3548200450309493  # 2 sqrt(2 ln 2): a Gaussian's FWHM / sigma

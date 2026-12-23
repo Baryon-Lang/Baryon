@@ -24,6 +24,9 @@ impl<'db> Builder<'db> {
         if matches!(ty.kind(self.db), TypeKind::Str) && syntax == Operator::Add {
             return self.joined(place, &[left, right], node);
         }
+        if self.is_joining(syntax, ty) {
+            return self.joining(place, syntax, (left, right), ty, node);
+        }
         // On a type parameter, `+`, `-` and `*` become the instance's number arithmetic. The
         // others depend on whether the number is an integer: `//` and `%` check the divisor,
         // and `/` converts integers to `f64`. Under `Float` the instance is a float, so `/` is
@@ -327,8 +330,13 @@ impl<'db> Builder<'db> {
             return None;
         }
         if matches!(operator, Operator::In | Operator::NotIn) {
-            match right_type.kind(self.db) {
-                TypeKind::List(_) => {
+            match *right_type.kind(self.db) {
+                // First, since an array of text is stored as a tuple of its bytes and offsets.
+                _ if self.is_text_array(right) => {
+                    self.text_array_contains(place, operator, (left, right), node);
+                    return None;
+                }
+                TypeKind::Tuple(_) | TypeKind::List(_) => {
                     self.list_contains(place, operator, (left, right), node);
                     return None;
                 }
@@ -336,12 +344,8 @@ impl<'db> Builder<'db> {
                     self.dict_contains(place, operator, (left, right), node);
                     return None;
                 }
-                TypeKind::Array { .. } if !self.is_text_array(right) => {
+                TypeKind::Array { .. } => {
                     self.array_contains(place, operator, (left, right), node);
-                    return None;
-                }
-                _ if self.is_text_array(right) => {
-                    self.text_array_contains(place, operator, (left, right), node);
                     return None;
                 }
                 _ => {}
@@ -366,16 +370,15 @@ impl<'db> Builder<'db> {
             self.unsupported(node, &format!("`{}` on `Path` values", operator.symbol()));
             return None;
         }
-        // Numbers, `bool`s and enums are compared so far. A tuple or a `Copy` struct is a copy
-        // type too, but the backend does not compare one, and a list, a dict or another struct
-        // is not compared yet either: say which comparison is not built, rather than stop in
-        // the backend at the function (roadmap 1.9.224).
+        if self.is_sequence(left_type) && self.is_sequence(right_type) {
+            return self.sequence_comparison(place, operator, (left, right), previous, node);
+        }
+        // Numbers, `bool`s and enums are left. A `Copy` struct is a copy type too, but the
+        // backend does not compare one, and a dict or another struct is not compared yet either:
+        // say which comparison is not built, rather than stop in the backend at the function
+        // (roadmap 1.9.224).
         let compared = |builder: &Self, ty: Type<'db>| {
-            builder.is_copy(ty)
-                && !matches!(
-                    ty.kind(builder.db),
-                    TypeKind::Tuple(_) | TypeKind::Struct(_)
-                )
+            builder.is_copy(ty) && !matches!(ty.kind(builder.db), TypeKind::Struct(_))
         };
         let symbol = operator.symbol();
         let Some(operator) = comparison(operator) else {

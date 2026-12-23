@@ -2,7 +2,7 @@
 
 Functions of the [`special` module](special-functions.md): the hypergeometric functions, the
 parabolic cylinder functions, the Mathieu functions and the spheroidal wave functions.
-[What builds today](status.md) says which parts the compiler builds into programs yet.
+[What works and what is coming](status.md) says which parts the compiler builds into programs yet.
 
 ## Hypergeometric functions
 

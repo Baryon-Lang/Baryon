@@ -29,6 +29,7 @@ impl<'db> Body<'db> {
             text: lowerer.text,
             lowerer,
             signature: signature.clone(),
+            borrowed: None,
             function: statement,
             locals: BTreeMap::new(),
             state: flow::State::default(),
@@ -64,7 +65,6 @@ impl<'db> Body<'db> {
             conditionals: BTreeSet::new(),
             kept: BTreeSet::new(),
             typed: TypedBody::default(),
-            in_message: false,
             initializer: None,
             checked_early: BTreeMap::new(),
         }

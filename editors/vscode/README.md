@@ -56,7 +56,7 @@ works without changes:
 | `i8` to `i64`, `u8` to `u64`, `f32`, `f64`, `complex64`, `complex128` | `support.type.baryon` | [Types](../../docs/reference/types.md#numbers) |
 | `Array`, `Fixed` | `support.type.baryon` | [Arrays](../../docs/reference/arrays.md) |
 | `Struct`, `Enum`, `Copy`, `Final` | `support.type.baryon` | [Types](../../docs/reference/types.md) |
-| `InOut`, `Owned` | `support.type.baryon` | [Values and references](../../docs/reference/values-and-references.md) |
+| `InOut`, `Owned`, `Borrow` | `support.type.baryon` | [Values and references](../../docs/reference/values-and-references.md) |
 | `Raises` | `support.type.baryon` | [Errors](../../docs/reference/errors.md) |
 | `Number`, `Float`, `VectorSpace` | `support.type.baryon` | [Traits](../../docs/reference/generics.md#traits) |
 | `prange(...)`, `simd(...)` | `support.function.builtin.baryon` | [Parallel loops](../../docs/reference/parallel-loops.md) |

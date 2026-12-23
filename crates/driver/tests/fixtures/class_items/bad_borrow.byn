@@ -1,0 +1,96 @@
+# Every misuse of an element handed out by `Borrow` (decision 0101).
+
+class Node(Struct):
+    text: str
+    children: list[Self]
+    spare: list[Self]
+    opt: str | None
+
+    def __getitem__(self, i: int) -> Borrow[Self]:
+        for c in self.children:
+            return c
+        if i > 0:
+            return self.spare[i]
+        return self.children[i]
+
+    def __getitem__(self, i: str) -> Borrow[str]:
+        return i
+
+    def __getitem__(self, i: bool) -> Borrow[str | None]:
+        return self.text
+
+    def __getitem__(self, i: f64) -> Borrow[str]:
+        return self.text + "a"
+
+    def find(self, i: int) -> Borrow[Self]:
+        return self.children[i]
+
+
+class Good(Struct):
+    xs: list[str]
+
+    def __getitem__(self, i: int) -> Borrow[str]:
+        return self.xs[i]
+
+
+class Outer(Struct):
+    good: Good
+
+    def __getitem__(self, i: int) -> Borrow[str]:
+        return self.good[i]
+
+
+def free(x: Borrow[int]) -> int:
+    return 1
+
+
+def eat(x: Owned[str]):
+    pass
+
+
+def push(g: InOut[Good], s: str):
+    g.xs.append(s.copy())
+
+
+def look(g: Good):
+    g[0].strip()
+    push2(g[0])
+
+
+def push2(s: InOut[str]):
+    s += "a"
+
+
+def both(xs: InOut[list[str]], s: str):
+    xs.append(s.copy())
+
+
+def three(a: InOut[str], b: str):
+    a += b
+
+
+def grow(g: InOut[Good]) -> int:
+    g.xs.append("a")
+    return 0
+
+
+def main():
+    h = Good(["a"])
+    both(h.xs, h[0])
+    three(h[0], h[1])
+    three(h[0], h.xs[1])
+    print(h[0], grow(h))
+    h[grow(h)].strip()
+    three(h[grow(h)], "a")
+    g = Good(["a"])
+    a = g[0]
+    eat(g[0])
+    push(g, g[0])
+    b = [g[0]]
+    g[0] = "b"
+    g[0] += "b"
+    c = g.__getitem__(0)
+    for v in g.xs:
+        push2(g[0])
+    push2(g[0])
+    return g[0]

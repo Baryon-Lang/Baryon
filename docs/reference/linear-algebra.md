@@ -1,7 +1,7 @@
 # Linear algebra and FFT
 
-[What builds today](status.md#linear-algebra-and-fft) says which parts of this chapter the
-compiler builds into programs yet.
+[What works and what is coming](status.md#linear-algebra-and-fft) says which parts of this chapter
+the compiler builds into programs yet.
 
 The standard modules `linalg` and `fft` solve linear systems, factor matrices and take Fourier
 transforms, with NumPy's names and results ([decision 0040](../decisions/0040-linear-algebra-and-fft.md)).

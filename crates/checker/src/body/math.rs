@@ -45,7 +45,7 @@ impl<'db> Body<'db> {
         // other argument's type, so the call stays `f32` when `x` is.
         let types: Vec<Type<'db>> = match *arguments.positional.as_slice() {
             [base, exponent] if arguments.keywords.is_empty() => {
-                let (base, exponent) = self.operands(base, exponent);
+                let (base, exponent) = self.operands((base, exponent), None);
                 vec![base, exponent]
             }
             [first, ref rest @ ..] if arguments.keywords.is_empty() => {

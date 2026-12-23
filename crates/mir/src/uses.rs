@@ -261,8 +261,9 @@ impl<'db> Uses<'db> {
             }
             Rvalue::Format(pieces) => {
                 for piece in pieces {
+                    // The text is written from the value where it stands, so it may be a view.
                     for place in piece.places() {
-                        self.value(place);
+                        self.place(place);
                     }
                 }
             }

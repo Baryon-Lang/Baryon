@@ -1,10 +1,10 @@
 # Photutils' aperture statistics
 
 `ApertureStats` measures the pixels inside each aperture of an image: their sum, the usual
-statistics of their values, the centroid of their light and the shape of that light as an
-ellipse. It is Photutils-Baryon's port of Photutils 3.1.1's `ApertureStats` (roadmap 4.7.5), in
-`photutils.aperture` beside [aperture photometry](photutils-aperture.md). It takes every
-aperture shape of that page, and every statistic agrees with Photutils' to the bit on Linux.
+statistics of their values, the centroid of their light and the shape of that light as an ellipse.
+It is Photutils-Baryon's port of Photutils 3.1.1's `ApertureStats` (roadmap 4.7.5), in
+`photutils.aperture` beside [aperture photometry](photutils-aperture.md). It takes every aperture
+shape of that page, and every statistic agrees with Photutils' to the bit.
 
 ```python
 from photutils.aperture import ApertureStats, CircularAperture
@@ -134,8 +134,7 @@ which `tests/fixtures/photutils/record.py` recorded: eight for each aperture sha
 each, some partly or wholly off the image, on an image with NaN and infinite pixels, with and
 without an error image with NaN errors, a mask, sigma clipping by the median or the mean and the
 standard deviation or `mad_std`, `ddof` and a local background. Every one of the 66 statistics of
-each position, its bounding box and its flags must agree to the last bit on Linux, and on macOS
-still to 1e-14 of the value, or of 1 when it is smaller (roadmap 3.31.3), with Photutils recorded
+each position, its bounding box and its flags must agree to the last bit, with Photutils recorded
 on Baryon's [correctly rounded functions](array-functions.md#correct-rounding). The test also
 checks the seven error messages, and the clipping and centroid flags in small cases the recorded
 calls do not reach.

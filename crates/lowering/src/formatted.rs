@@ -32,14 +32,31 @@ impl<'db> Builder<'db> {
     /// Writes the f-string `node` into `place`: its literal text and each interpolated value with
     /// its specification, which the checker has checked against the value's type.
     pub(crate) fn formatted(&mut self, place: Place, node: NodeId) {
+        if let Some(pieces) = self.formatted_pieces(node) {
+            self.assign(place, Rvalue::Format(pieces), node);
+        }
+    }
+
+    /// The pieces of the f-string `node`. `None` after a report.
+    fn formatted_pieces(&mut self, node: NodeId) -> Option<Vec<Piece>> {
         let raw = self
             .text_of(node)
             .chars()
             .take_while(|&letter| letter != '"' && letter != '\'')
             .any(|letter| letter.eq_ignore_ascii_case(&'r'));
-        if let Some(pieces) = self.pieces(node, raw) {
-            self.assign(place, Rvalue::Format(pieces), node);
+        self.pieces(node, raw)
+    }
+
+    /// The pieces that write the value of `node` as `print` does: those of the f-string itself
+    /// when it is one, which saves making its text first. `None` after a report.
+    pub(crate) fn shown_pieces(&mut self, node: NodeId) -> Option<Vec<Piece>> {
+        if self.tree.kind(node) == SyntaxKind::FormattedString {
+            return self.formatted_pieces(node);
         }
+        let mut pieces = Vec::new();
+        let shown = Form::Shown(FormatSpec::default());
+        self.value_pieces(node, &shown, false, &mut pieces)?;
+        Some(pieces)
     }
 
     /// The pieces of `node`, an f-string or a format specification with values, whose literal
@@ -144,9 +161,7 @@ impl<'db> Builder<'db> {
     ///
     /// Cost: one new string; `value` is only read.
     pub(crate) fn text_of_value(&mut self, place: Place, value: NodeId, node: NodeId) {
-        let mut pieces = Vec::new();
-        let shown = Form::Shown(FormatSpec::default());
-        if (self.value_pieces(value, &shown, false, &mut pieces)).is_some() {
+        if let Some(pieces) = self.shown_pieces(value) {
             self.assign(place, Rvalue::Format(pieces), node);
         }
     }

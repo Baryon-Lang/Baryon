@@ -140,25 +140,24 @@ fn program(call: &str) -> String {
 const BAD_INPUT: [(&str, &str); 4] = [
     (
         "least_squares(line, Array([1.0, 1.0]), method=\"lm\", ftol=1e-20)",
-        "panic: assertion failed: ftol >= EPSILON and xtol >= EPSILON and gtol >= EPSILON, ( \
-         \"All tolerances must be higher than machine epsilon (2.22e-16) for method 'lm'.\" )\n  \
+        "panic: assertion failed: All tolerances must be higher than machine epsilon (2.22e-16) for method 'lm'.\n  \
          --> <std>/optimize_least_squares.byn:152:5\n",
     ),
     (
         "least_squares(line, Array([1.0, 1.0]), method=\"lm\", max_nfev=0)",
-        "panic: assertion failed: max_nfev > 0, \"`max_nfev` must be None or positive integer.\"\n  \
+        "panic: assertion failed: `max_nfev` must be None or positive integer.\n  \
          --> <std>/optimize_least_squares.byn:158:9\n",
     ),
     (
         "least_squares(line, Array([1.0, 1.0, 1.0]), method=\"lm\")",
-        "panic: assertion failed: m >= n, ( \"Method 'lm' doesn't work when the number of \
-         residuals is less than the number of \" \"variables.\" )\n  \
+        "panic: assertion failed: Method 'lm' doesn't work when the number of \
+         residuals is less than the number of variables.\n  \
          --> <std>/optimize_least_squares.byn:165:5\n",
     ),
     (
         "least_squares(line, Array([1.0, 1.0]), method=\"lm\", diff_step=0.0 / 0.0)",
-        "panic: assertion failed: math.isfinite(diff_step), f\"`diff_step` must be finite, got \
-         {diff_step}\"\n  --> <std>/optimize_least_squares.byn:156:9\n",
+        "panic: assertion failed: `diff_step` must be finite, got \
+         nan\n  --> <std>/optimize_least_squares.byn:156:9\n",
     ),
 ];
 
@@ -410,7 +409,7 @@ fn trf_invalid_input_panics() {
         ("fscale_neg", "`f_scale` must be positive and finite."),
         (
             "jac_shape",
-            "The return value of `jac` has wrong shape: expected ({m}, {n}), actual ({jr}, {jc}).",
+            "The return value of `jac` has wrong shape: expected (2, 2), actual (1, 2).",
         ),
     ];
     for (case, expected_substr) in cases {

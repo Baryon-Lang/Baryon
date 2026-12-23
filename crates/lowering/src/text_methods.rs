@@ -51,7 +51,7 @@ impl<'db> Builder<'db> {
         self.text_call(Place::from(length), Builtin::LengthStr, borrowed, node);
         let length = Operand::Copy(Place::from(length));
         let copy = |local| Operand::Copy(Place::from(local));
-        let (start, count, step) = if self.tree.kind(index) == SyntaxKind::Slice {
+        let (start, count, step) = if self.takes_range(index) {
             let SliceIndex::Range {
                 start,
                 length,

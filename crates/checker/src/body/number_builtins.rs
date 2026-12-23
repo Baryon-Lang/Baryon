@@ -89,7 +89,7 @@ impl<'db> Body<'db> {
         name: &str,
         (left, right): (NodeId, NodeId),
     ) -> Type<'db> {
-        let types = self.operands(left, right);
+        let types = self.operands((left, right), None);
         let mut valid = true;
         for (argument, ty) in [(left, types.0), (right, types.1)] {
             valid &= !self.maybe_none(argument, ty) && self.is_plain_number(name, argument, ty);

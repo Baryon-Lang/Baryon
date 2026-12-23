@@ -127,9 +127,9 @@ error: `q` is not a format specification
     );
 }
 
-/// `!a` is reported by the checker, since lowering does not build it (roadmap 1.9.71), but
-/// for one in an `assert` message; `{value=}`, `!r` and `!s` are allowed. A specification that
-/// holds whole numbers is checked whatever the numbers are, one that holds other values only for
+/// `!a` is reported by the checker, since lowering does not build it, in the message of an
+/// `assert` too (roadmap 1.9.71); `{value=}`, `!r` and `!s` are allowed. A specification that holds
+/// whole numbers is checked whatever the numbers are, one that holds other values only for
 /// its use on the type, and one after a conversion as a specification of text (roadmap 1.7.75).
 #[test]
 fn conversions_and_made_specifications_are_checked() {
@@ -145,6 +145,13 @@ def g(xs: list[i64], name: str, n: i64) -> str:
     assert_eq!(
         check(program),
         r#"error: `!a` in an f-string is not supported yet
+ --> main.byn:2:27
+  |
+2 |     assert len(xs) > 0, f"{name!a} is empty"
+  |                           ^^^^^^^^ not supported yet
+  = note: write `!r`, which leaves letters outside ASCII as they are
+
+error: `!a` in an f-string is not supported yet
  --> main.byn:3:29
   |
 3 |     return f"{xs=} {name!r} {name!a} {name!s} {xs!r:>{n}}"

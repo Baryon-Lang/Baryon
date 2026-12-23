@@ -15,8 +15,9 @@
 
 use super::Body;
 use super::calls::Arguments;
+use crate::frames::ColumnClass;
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Call, Callee, Column, Float, Integer, Key, Primitive, Type, TypeKind};
+use types::{Call, Callee, Column, Exponent, Float, Integer, Key, Primitive, Type, TypeKind};
 
 /// The ways `agg` makes one value of a group's values, as pandas names them.
 pub(super) const REDUCTIONS: [&str; 12] = [
@@ -296,6 +297,25 @@ impl<'db> Body<'db> {
         // column of those values would be. A group may have none: its `sum` and `count`
         // are 0, its mean, spread and median NaN, as for a group of NaN, and the reductions
         // that pick one of the values give `None`.
+        // A column with a unit is reduced as its numbers are, and the result has the unit, or
+        // its square for `var` (decision 0100).
+        if let Some((value, unit)) = self.quantity_parts(stored.element) {
+            let numbers = Column {
+                name: stored.name.clone(),
+                element: value,
+            };
+            let reduced = self.reduced_element(column, &numbers, how)?;
+            if matches!(how, "count" | "size" | "nunique") {
+                return Some(reduced);
+            }
+            if how != "var" {
+                return Some(self.quantity(reduced, unit));
+            }
+            let Some(squared) = Exponent::whole(2).and_then(|two| unit.power(two)) else {
+                return Some(self.unit_out_of_range(column));
+            };
+            return Some(self.quantity(reduced, squared));
+        }
         let optional = match stored.element.kind(self.db) {
             TypeKind::Optional(element) => Some(*element),
             _ => None,
@@ -381,24 +401,26 @@ impl<'db> Body<'db> {
     }
 
     /// Whether `column` holds values with an order, which grouping and reducing need: a
-    /// complex column has none, and is reported at `node` as something `agg` cannot `verb`.
+    /// complex column has none, nor has one of positions, and one of times is not built. Each is reported at `node` as
+    /// something `groupby` cannot `verb`.
     fn orderable(&mut self, node: NodeId, column: &Column<'db>, verb: &str) -> bool {
         let element = match column.element.kind(self.db) {
             TypeKind::Optional(element) => *element,
             _ => column.element,
         };
-        if !matches!(
-            element.kind(self.db),
-            TypeKind::Primitive(Primitive::Complex(_))
-        ) {
-            return true;
-        }
+        let (label, hint) = match element.kind(self.db) {
+            TypeKind::Primitive(Primitive::Complex(_)) => ("complex numbers", None),
+            _ => match ColumnClass::of(self.db, element) {
+                Some(class) => (class.values(), Some(class.as_numbers())),
+                None => return true,
+            },
+        };
         let message = format!(
             "the column `{}` holds `{}`, which `groupby` cannot {verb}",
             column.name,
             self.show(column.element)
         );
-        self.lowerer.error(node, &message, "complex numbers", None);
+        self.lowerer.error(node, &message, label, hint);
         false
     }
 }

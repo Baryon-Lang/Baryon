@@ -76,7 +76,7 @@ impl<'db> Builder<'db> {
         });
         self.then(statement, |target| TerminatorKind::Assert {
             condition: never,
-            check: Check::Assertion,
+            check: Check::Assertion { message: None },
             target,
         });
         self.terminate(TerminatorKind::Unreachable, statement);
@@ -264,7 +264,7 @@ impl<'db> Builder<'db> {
     }
 
     /// Whether the `T | None` at `place` holds a `T`, as a `bool` operand.
-    fn is_present(&mut self, place: &Place, node: NodeId) -> Operand<'db> {
+    pub(crate) fn is_present(&mut self, place: &Place, node: NodeId) -> Operand<'db> {
         let present = self.temporary(self.boolean_type(), node);
         self.assign(Place::from(present), Rvalue::IsPresent(place.clone()), node);
         Operand::Copy(Place::from(present))

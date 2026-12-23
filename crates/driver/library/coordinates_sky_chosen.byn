@@ -1,0 +1,59 @@
+"""The parts of a `SkyCoord` array's positions chosen by their places, for `c[1:3]`, `c[mask]` and
+`c[order]` (roadmap 4.2.6.5). The compiler reads this file for `coordinates_sky`; a program cannot
+import it.
+
+A position repeated, for a column of a frame that holds one position in every row, is made here too.
+
+Every array the coordinate holds is read at the same places, so a position keeps its distance,
+motion and time, and in a frame at many times its own time's values.
+"""
+
+from astrobaryon.time import Time
+from coordinates_dated_many import HeldMany
+from coordinates_dated_paths import Held
+from coordinates_dated_rows import Rows
+from coordinates_sky_many import times_filled
+
+
+def held_chosen(h: HeldMany, places: Array[i64, 1]) -> HeldMany:
+    """The positions of `h` at `places`. A component of the vectors is zeros when `h` holds
+    angles, whose vectors are not read."""
+    n = len(places)
+    x = h.x[places] if h.is_vector else Array.zeros(n)
+    y = h.y[places] if h.is_vector else Array.zeros(n)
+    z = h.z[places] if h.is_vector else Array.zeros(n)
+    return Held(h.lon[places], h.lat[places], h.unit_code, h.distance[places], h.length_unit,
+                h.is_vector, x, y, z)
+
+
+def times_chosen(
+    obstime: Time[Array[f64, 1]] | None, places: Array[i64, 1],
+) -> Time[Array[f64, 1]] | None:
+    """The times of `obstime` at `places`, or `None`."""
+    if obstime is None:
+        return None
+    return obstime[places]
+
+
+def rows_chosen(
+    rows: Rows[Array[f64, 1]] | None, places: Array[i64, 1],
+) -> Rows[Array[f64, 1]] | None:
+    """The values of each time of `rows` at `places`, or `None`."""
+    if rows is None:
+        return None
+    return Rows(rows.utc1[places], rows.utc2[places], rows.dut1[places], rows.xp[places],
+                rows.yp[places])
+
+
+def held_repeated(h: Held[f64], n: int) -> HeldMany:
+    """The position `h`, `n` times."""
+    return Held(Array.fill(n, h.lon), Array.fill(n, h.lat), h.unit_code,
+                Array.fill(n, h.distance), h.length_unit, h.is_vector, Array.fill(n, h.x),
+                Array.fill(n, h.y), Array.fill(n, h.z))
+
+
+def times_repeated(obstime: Time[f64] | None, n: int) -> Time[Array[f64, 1]] | None:
+    """The time `obstime`, `n` times, or `None`."""
+    if obstime is None:
+        return None
+    return times_filled(obstime, n)

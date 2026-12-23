@@ -1,0 +1,66 @@
+"""The angles between many positions on the sky, for `separation` and `position_angle` of a
+`SkyCoord` that holds many (roadmap 4.2.6.13): one position against many, many against one, or
+two sets of as many pair by pair. The compiler reads this file for `coordinates_sky`; a program
+cannot import it.
+
+Every pair is compared as `sides` of `coordinates_sky_parts` compares two positions, by the same
+operations in the same order, so an element holds the bits the two positions alone would give.
+"""
+
+from astrobaryon.time import Time
+from coordinates_angles import angle_factor
+from coordinates_dated_many import HeldMany, held_at
+from coordinates_dated_more import is_dated_more
+from coordinates_dated_paths import held_radians
+from coordinates_frames import FK4_FRAME, FK4_NO_E_FRAME
+from coordinates_sky_many import times_copy
+from coordinates_sky_parts import bearing, one_time, unit_name, vincenty
+
+
+def frame_time(code: int, obstime: Time[Array[f64, 1]] | None) -> Time[f64] | None:
+    """The time of the frame numbered `code` that positions observed at `obstime` are in: the
+    one time they share, or none for a frame such as ICRS, whose axes no time moves. Positions
+    at different times in a frame that has one stop the program, as `one_time` says."""
+    if code != FK4_FRAME and code != FK4_NO_E_FRAME and not is_dated_more(code):
+        return None
+    return one_time(times_copy(obstime))
+
+
+def as_many(count: int, other: int) -> Raises[None, ValueError]:
+    """Raises `ValueError` unless `count` positions and `other` pair one to one. AstroPy also
+    repeats an array of one position; here one position is given as one."""
+    if count != other:
+        raise ValueError(f"{count} positions cannot be compared with {other}, pair by pair")
+
+
+def _factor(unit_code: int, other_code: int) -> f64:
+    """What turns an angle in the unit numbered `unit_code` into one in `other_code`'s, 1 when
+    they are the same."""
+    if unit_code == other_code:
+        return 1.0
+    return angle_factor(unit_name(unit_code), unit_name(other_code))
+
+
+def compared(here: HeldMany, there: HeldMany, n: int, direction: bool) -> Array[f64, 1]:
+    """For each of `n` pairs of a position of `here` and one of `there`, both in one frame, the
+    angle between them in radians, or with `direction` the direction from the first to the
+    second, east of north, in parallel. A set of one position is compared with each of the
+    other's."""
+    step_here = 0 if here.lon.shape[0] == 1 else 1
+    step_there = 0 if there.lon.shape[0] == 1 else 1
+    same_unit = _factor(here.unit_code, there.unit_code)
+    to_radians = _factor(there.unit_code, 2)
+    out = Array.zeros(n)
+    for i in prange(n):
+        first = held_at(here, i * step_here)
+        second = held_at(there, i * step_there)
+        apart = (second.lon - first.lon * same_unit) * to_radians
+        lat1 = held_radians(first)[1]
+        lat2 = held_radians(second)[1]
+        out[i] = bearing(apart, lat1, lat2) if direction else vincenty(apart, lat1, lat2)
+    return out
+
+
+def in_degrees(radians: Array[f64, 1]) -> Array[f64, 1]:
+    """Angles in radians in degrees, as `separation` gives them."""
+    return radians * angle_factor("rad", "deg")

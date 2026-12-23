@@ -80,8 +80,8 @@ name here, all of which it can be made in but Galactocentric.
 
 - **`ra` and `dec`**, **`l` and `b`**, **`lon` and `lat`** are the position's longitude, a
   `Longitude`, and latitude, a `Latitude` ([Angles](angles-and-locations.md#angles)). Only the
-  pair of the coordinate's own frame exists; another one panics, where
-  AstroPy raises `'SkyCoord' object has no attribute 'ra'`.
+  pair of the coordinate's own frame exists; another one panics with
+  AstroPy's message, `'SkyCoord' object has no attribute 'ra'`.
 - **`distance`** is the distance in parsecs, NaN parsecs for a position without one;
   **`has_distance`** says which.
 - **`pm_ra_cosdec`**, **`pm_dec`**, **`pm_l_cosb`**, **`pm_b`** in mas/yr and
@@ -253,7 +253,8 @@ to make, read and transform many positions is on its own page,
 - **`a.position_angle(b)`** is the direction from `a` to `b`, east of north, from 0 to 360°, an
   `Angle` in radians, as AstroPy's.
 
-Both bring `b` into `a`'s frame first, at `a`'s equinox.
+Both bring `b` into `a`'s frame first, at `a`'s equinox. Either side may hold many positions:
+[Comparing many positions](sky-coordinate-arrays.md#comparing-many-positions).
 
 ## Moving a position
 
@@ -292,7 +293,7 @@ at `new_obstime`, as `pmsafe` gives them, so a second move starts from them, as 
 | `get_body_barycentric(body, time, ephemeris)`, `get_body_barycentric_posvel(...)` | The same | Always au and au a day, where AstroPy gives km and km a day from a JPL file; an array of three, `p[0]` for `p.x`; one time |
 | `with erfa_astrom.set(ErfaAstromInterpolator(300 * u.s)):` | `c.transform_to(frame, erfa_astrom=ErfaAstromInterpolator(300 * u.s))` | Named by the call, not set for a block ([Faster transforms at many times](sky-interpolation.md)) |
 | `SkyCoord.from_name(name)`, `frame=` | `SkyCoord.from_name(name, catalogs)`, `frame=` | Offline, from the program's catalogs or the settings file's ([Star catalogs](catalogs.md#a-skycoord-from-a-name)); AstroPy's to the bit for the same position |
-| `SkyCoord(ra=ras * u.deg, dec=decs * u.deg)`, `c.transform_to(frame)`, `c.ra` | The same | A frame of many times pairs time `i` with position `i`, without broadcasting; arrays of length 1 are not broadcast; `c[i]` is `c.at(i)` and `list(c)` is `c.each()`; `len(c)`, slices, `separation`, `x`, `y` and `z` of many are not built |
+| `SkyCoord(ra=ras * u.deg, dec=decs * u.deg)`, `c.transform_to(frame)`, `c.ra` | The same | A frame of many times pairs time `i` with position `i`, without broadcasting; arrays of length 1 are not broadcast; `list(c)` is `c.each()`; `x`, `y` and `z` of many are not built |
 | `SkyCoord([...], [...])` | `SkyCoord(Angle(ras, "hourangle"), Angle(decs, "deg"))`, `ras` and `decs` arrays of numbers | Lists of texts are not read |
 
 ## Side by side with AstroPy
@@ -385,8 +386,7 @@ AstroPy's after its own `.to(u.au)`. That is 360 lines, every digit AstroPy's.
 That check holds when AstroPy runs on Baryon's [correctly rounded
 functions](array-functions.md#correct-rounding). An ordinary AstroPy's `sin`, `cos` and `atan2` can
 round a last bit differently, and on a CPU with AVX-512 NumPy 2.5 uses its own `arctan2`, which
-does so for about one value in thirteen. On macOS the tests still allow an angle one microarcsecond
-and any other number 1e-13 of itself or of 1, whichever is larger (roadmap 3.31.3).
+does so for about one value in thirteen.
 
 A distance given to `SkyCoord` is held in parsecs, where AstroPy keeps the unit it was given. A
 transform rotates the position as a vector of that length, so with a distance in another unit the
@@ -465,8 +465,7 @@ to about 0.1 s for a stated loss of accuracy: see
 ## Not built yet
 
 - A frame of many times broadcast against positions of another count; `obstime` taken from
-  the positions when a frame is given none; `len`, slices, `separation`, `position_angle`,
-  `SkyCoord.from_name` and `get_body` for many positions; velocities of many positions carried
+  the positions when a frame is given none; `SkyCoord.from_name` and `get_body` for many positions; velocities of many positions carried
   through a transform.
 - A position made directly in a dated frame.
 - `get_body`, `get_body_barycentric` and `get_body_barycentric_posvel` for an array of times.

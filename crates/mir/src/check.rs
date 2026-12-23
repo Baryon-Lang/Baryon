@@ -67,8 +67,23 @@ pub enum Check<'db> {
         /// The length this array has.
         found: Operand<'db>,
     },
-    /// A program's `assert` statement holds.
-    Assertion,
+    /// The length a struct's `__len__` gives `len(x)` is zero or more, as Python requires: a
+    /// negative one raises `ValueError` there (decision 0101). The panic message quotes the
+    /// call from the source.
+    NonNegativeLength,
+    /// A computed `start` or `stop` of a range in the index of a struct of the program's own,
+    /// `x[n - 5:]`, is zero or more: only a literal such as `-1` counts from the end, as in a
+    /// range of an array (decision 0101). The panic message quotes the bound from the source.
+    NonNegativeBound,
+    /// A program's `assert` statement holds. A failure is reported as Python reports it, with
+    /// the message's value when the statement has a message (roadmap 1.7.44).
+    Assertion {
+        /// The panic's message written in full, `assertion failed: ` and the value of the
+        /// statement's message as `print` writes it, a `str`. The stage that writes the check
+        /// builds it only on the failing path, so an assertion that holds computes nothing.
+        /// `None` for an assertion without a message: the panic quotes the condition.
+        message: Option<Operand<'db>>,
+    },
     /// An array reduced by `a.min()` or `a.max()`, or a list reduced by `min(values)` or
     /// `max(values)`, has at least one element, since there is no smallest or largest of none.
     /// The panic message quotes the call from the source and names the kind of sequence.
@@ -113,13 +128,15 @@ impl<'db> Check<'db> {
             } => vec![expected, found],
             Self::NonNegativeExponent { exponent } => vec![exponent],
             Self::KeyPresent { key } => vec![key],
+            Self::Assertion { message } => message.iter().collect(),
             Self::ReshapeSize { size, elements } => vec![size, elements],
             Self::NoOverflow(_)
             | Self::NoPowerOverflow
             | Self::NonZeroDivisor
             | Self::NonNegativeShift
+            | Self::NonNegativeLength
+            | Self::NonNegativeBound
             | Self::NonZeroStep { .. }
-            | Self::Assertion
             | Self::NotEmpty { .. } => Vec::new(),
         }
     }
@@ -157,13 +174,15 @@ impl<'db> Check<'db> {
             } => vec![expected, found],
             Self::NonNegativeExponent { exponent } => vec![exponent],
             Self::KeyPresent { key } => vec![key],
+            Self::Assertion { message } => message.iter_mut().collect(),
             Self::ReshapeSize { size, elements } => vec![size, elements],
             Self::NoOverflow(_)
             | Self::NoPowerOverflow
             | Self::NonZeroDivisor
             | Self::NonNegativeShift
+            | Self::NonNegativeLength
+            | Self::NonNegativeBound
             | Self::NonZeroStep { .. }
-            | Self::Assertion
             | Self::NotEmpty { .. } => Vec::new(),
         }
     }
