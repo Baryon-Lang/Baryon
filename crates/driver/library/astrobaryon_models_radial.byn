@@ -350,15 +350,19 @@ class Sersic2D(Struct, Fittable2DModel):
         bn = _half_light(n)
         along = cos(theta)
         across = sin(theta)
-        # The powers first and the exponentials after, in a loop of their own that is vectorized.
+        # Radii, powers and exponentials each in a loop of their own, which can be vectorized.
         if x.shape[0] < _MANY_POINTS:
             for k in range(x.shape[0]):
-                out[k] = _radius_power(x[k], y[k], r_eff, n, x_0, y_0, ellip, along, across)
+                out[k] = _scaled_radius(x[k], y[k], r_eff, x_0, y_0, ellip, along, across)
+            for k in range(x.shape[0]):
+                out[k] = pow(out[k], 1.0 / n)
             for k in range(x.shape[0]):
                 out[k] = amplitude * exp(-bn * (out[k] - 1.0))
             return out
         for k in prange(x.shape[0]):
-            out[k] = _radius_power(x[k], y[k], r_eff, n, x_0, y_0, ellip, along, across)
+            out[k] = _scaled_radius(x[k], y[k], r_eff, x_0, y_0, ellip, along, across)
+        for k in prange(x.shape[0]):
+            out[k] = pow(out[k], 1.0 / n)
         for k in prange(x.shape[0]):
             out[k] = amplitude * exp(-bn * (out[k] - 1.0))
         return out
@@ -454,21 +458,19 @@ def _sersic2d(
     x: f64, y: f64, amplitude: f64, r_eff: f64, n: f64, x_0: f64, y_0: f64, ellip: f64, bn: f64,
     along: f64, across: f64,
 ) -> f64:
-    """`AstroPy`'s `amplitude * exp(-bn * (z**(1 / n) - 1))`, `z**(1 / n)` as `_radius_power`
-    gives it."""
-    power = _radius_power(x, y, r_eff, n, x_0, y_0, ellip, along, across)
-    return amplitude * exp(-bn * (power - 1.0))
+    """`AstroPy`'s `amplitude * exp(-bn * (z**(1 / n) - 1))`, `z` as `_scaled_radius` gives it."""
+    z = _scaled_radius(x, y, r_eff, x_0, y_0, ellip, along, across)
+    return amplitude * exp(-bn * (pow(z, 1.0 / n) - 1.0))
 
 
-def _radius_power(
-    x: f64, y: f64, r_eff: f64, n: f64, x_0: f64, y_0: f64, ellip: f64, along: f64, across: f64,
+def _scaled_radius(
+    x: f64, y: f64, r_eff: f64, x_0: f64, y_0: f64, ellip: f64, along: f64, across: f64,
 ) -> f64:
-    """`z**(1 / n)`, `z` the elliptical radius in units of `r_eff`, with `NumPy`'s `**2.0` a
+    """The elliptical radius in units of `r_eff`, with `NumPy`'s `**2.0` a
     product and `**0.5` a square root; `along` and `across` are the cosine and sine of `theta`,
     found once per call as `bn` is."""
     dx = x - x_0
     dy = y - y_0
     major = abs(dx * along + dy * across) / r_eff
     minor = abs(-dx * across + dy * along) / ((1.0 - ellip) * r_eff)
-    z = sqrt((major * major) + (minor * minor))
-    return pow(z, 1.0 / n)
+    return sqrt((major * major) + (minor * minor))

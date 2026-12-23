@@ -91,4 +91,6 @@ Python. The other steps' inner loops are compiled on both sides.
 **The Sérsic fit is level with AstroPy's on four cores and slower on one**, 1.4 s against 0.88. It
 took 2.5 s on either before roadmap 4.7.42, which first factors the tall matrix of derivatives to a
 small square one, as LAPACK does, and shares the model's values out between the cores. Half of what
-is left is `**`, which Baryon raises one number at a time and NumPy eight.
+is left is `**`, which Baryon raises one number at a time and NumPy eight. Since roadmap 4.7.43 the
+model works out its radii, powers and exponentials in loops of their own, and the step takes 1.1 s
+on one core, with the same digits; the table is from before.
