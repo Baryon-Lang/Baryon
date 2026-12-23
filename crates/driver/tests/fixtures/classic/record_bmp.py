@@ -64,7 +64,7 @@ def file(
 
 
 def rows(pixels, bits, top_down=False):
-    """The numbers `pixels`, rows by columns, packed in `bits` each, a row to a multiple of 4 bytes."""
+    """The numbers `pixels`, rows by columns, in `bits` each, a row to a multiple of 4 bytes."""
     out = b""
     for line in pixels if top_down else pixels[::-1]:
         if bits < 8:
@@ -78,7 +78,7 @@ def rows(pixels, bits, top_down=False):
 
 
 def packed(channels, masks):
-    """`channels`, each already in its own range, put where `masks` say, and spread over 0 to 255."""
+    """`channels`, each in its own range, put where `masks` say, and spread over 0 to 255."""
     pixels = np.zeros(channels.shape[:2], dtype=np.int64)
     shown = np.zeros(channels.shape, dtype=np.uint8)
     for at, mask in enumerate(masks):
