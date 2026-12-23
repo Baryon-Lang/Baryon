@@ -102,7 +102,7 @@ impl<'db> Builder<'db> {
     }
 
     /// The positions of the elements of the list at `list`, of type `ty`, in the order of what
-    /// `key` key_type for each, falling with `reverse=True` at the call `node`: an array of `i64`s,
+    /// `key` gives for each, falling with `reverse=True` at the call `node`: an array of `i64`s,
     /// dropped when the statement ends. Equal keys keep their order either way. `None` after a
     /// report.
     fn key_order(
@@ -143,7 +143,7 @@ impl<'db> Builder<'db> {
         // The last item first: each sort keeps the order of the one before among equal keys.
         for keys in columns.iter().rev() {
             let Some((function, type_arguments)) = self.key_sort(keys.ty) else {
-                self.unsupported(key, "a `key=` that key_type a value of this type");
+                self.unsupported(key, "a `key=` that gives a value of this type");
                 return None;
             };
             let arguments = [keys.list, order, reverse].map(Place::from).to_vec();
