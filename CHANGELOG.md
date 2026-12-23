@@ -302,6 +302,15 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: `None in t` on a tuple is `True` when an item is `None`, where it was always `False` and
+  `not in` always `True`. `None in xs` on a list of a union with `None`, `list[Cat | Dog | None]`,
+  gave `False` too and is a compile error until it is built, as on a `list[T | None]`
+  ([#2260](https://github.com/Baryon-Lang/Baryon/issues/2260), found by Claude, roadmap
+  1.9.2143).
+- Fixed: `x in [0.1, 0.2]` finds an `f32` or a `complex64` that is 0.1, as `x == 0.1` does; it was
+  always `False` for a literal that `f32` rounds
+  ([#2261](https://github.com/Baryon-Lang/Baryon/issues/2261), found by Claude, roadmap
+  1.9.2144).
 - Fixed: on Apple silicon a debug build could give a function with a `prange` loop wrong values for
   its parameters, with no error: the small ones of a tuple, a struct or an optional, such as
   `tuple[bool, bool]`, and those after them, when eight others came first. It could also
