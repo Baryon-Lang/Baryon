@@ -98,11 +98,72 @@ def main() -> Raises[None, u.UnitConversionError]:
   about one conversion in five. Convert a rest in any other unit first:
   `u.doppler_radio(rest.to(u.GHz))`.
 
-The pairs live in `crates/driver/library/astrobaryon_units_equivalencies.byn` and
+### Scales of a telescope, and constants
+
+These take what an instrument or an observation fixes, and join units through it
+(roadmap 4.2.18.4):
+
+```python
+from astrobaryon import units as u
+
+
+def main() -> Raises[None, u.UnitConversionError]:
+    pixels = u.pixel_scale(0.396 * u.arcsec / u.pix)
+    print((240.0 * u.pix).to(u.arcmin, equivalencies=pixels))
+    plate = u.plate_scale(67.0 * u.arcsec / u.mm)
+    print((1.5 * u.arcmin).to(u.mm, equivalencies=plate))
+    beam = u.beam_angular_area(120.0 * u.arcsec**2)
+    print((3.0 * u.mJy / u.beam).to(u.MJy / u.sr, equivalencies=beam))
+    planck = u.thermodynamic_temperature(143.0 * u.GHz)
+    print((100.0 * u.uK).to(u.MJy / u.sr, equivalencies=planck))
+    zero = u.zero_point_flux(3631.1 * u.Jy)
+    print((1.2 * u.nmgy).to(u.uJy, equivalencies=zero))
+    print((100.0 * u.dimensionless_unscaled).to(u.mag, equivalencies=u.logarithmic()))
+    shift = 0.0045 * u.dimensionless_unscaled
+    print(shift.to(u.km / u.s, equivalencies=u.doppler_redshift()))
+    print((0.5 * u.G).to(u.A / u.m, equivalencies=u.magnetic_flux_field()))
+    print((18.015 * u.g / u.mol).to(u.u, equivalencies=u.molar_mass_amu()))
+```
+
+It prints what AstroPy 8.0.3 prints:
+
+```text
+1.584 arcmin
+1.3432835820895521 mm
+1.0636292574038049 MJy / sr
+0.0379931973947546 MJy / sr
+4.3573200000000005 uJy
+-5.0 mag
+1346.0306929581484 km / s
+39.78873577822725 A / m
+18.015 u
+```
+
+| Function | Joins | From |
+| --- | --- | --- |
+| `u.beam_angular_area(beam_area)` | Jy / beam and Jy / sr; beams and solid angles | The beam's solid angle |
+| `u.pixel_scale(pixscale)` | Pixels and angles, lengths or speeds | The angle, length or speed per pixel, or pixels per angle or length |
+| `u.plate_scale(platescale)` | Lengths in the focal plane and angles | The angle per length, or the length per angle |
+| `u.zero_point_flux(flux0)` | Maggies, `u.mgy` and `u.nmgy`, and fluxes | The flux of magnitude 0, per unit frequency or wavelength |
+| `u.thermodynamic_temperature(frequency, T_cmb=None)` | Jy / sr and K of the cosmic microwave background | The frequency or wavelength; `T_cmb` is 2.7255 K unless given |
+| `u.magnetic_flux_field(mu_r=1.0)` | The flux density B, T or G, and the field strength H, A / m | The medium's relative permeability |
+| `u.doppler_redshift()` | A redshift caused by motion and the radial velocity | |
+| `u.logarithmic()` | A ratio and dex, dB or magnitudes | |
+| `u.molar_mass_amu()` | g / mol and atomic mass units | |
+
+A ratio or a redshift is a quantity with no unit, `0.0045 * u.dimensionless_unscaled`, since a
+plain number has no `to`. AstroPy's `beam_angular_area` also takes a unit, and its `pixel_scale` any
+unit per pixel, such as Hz; here a scale of another kind is a compile error.
+
+### Where they are and how they are checked
+
+The pairs live in `crates/driver/library/astrobaryon_units_equivalencies.byn`,
+`astrobaryon_units_equivalency_scales.byn` and
 `astrobaryon_units_equivalency_kinds.byn`. The tests
 `crates/driver/tests/build/astrobaryon_equivalencies.rs` check 2,510 conversions of the library and
 872 through these names, single values and arrays, and AstroPy's message for 167 pairs of units no
-pair joins, against AstroPy 8.0.3, to the last bit.
+pair joins, against AstroPy 8.0.3, to the last bit, and `unit_scales.rs` there 470 more through the
+nine of the table above.
 
 ## Cost
 
