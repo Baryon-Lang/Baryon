@@ -209,6 +209,45 @@ def f(q: Pair[i64] | Pair[str]) -> i64:
     assert_eq!(errors(&rendered).len(), 1, "{rendered}");
 }
 
+/// A class's name without a call, `Gate` for `Gate()`, is an error where it is written, whatever
+/// type is expected there; the check took it for any type and the build then stopped (issue #2217).
+#[test]
+fn a_class_not_called_is_no_value() {
+    let program = r"class Gate(Struct):
+    width: int = 3
+
+
+class Color(Enum):
+    RED = 1
+
+
+def area(width: int) -> int:
+    return width * 2
+
+
+def main():
+    print(area(Gate))
+    paint = Color
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: the class `Gate` cannot be used as a value yet
+  --> main.byn:14:16
+   |
+14 |     print(area(Gate))
+   |                ^^^^ a class, not called
+   = note: call it to build a value: `Gate(...)`
+
+error: the class `Color` cannot be used as a value yet
+  --> main.byn:15:13
+   |
+15 |     paint = Color
+   |             ^^^^^ a class, not called
+   = note: name one of its members: `Color.NAME`"
+    );
+}
+
 /// A generic class given type arguments but not called, `mk = Box[f64]`, is an error that says
 /// to call it or name the type (roadmap 1.9.897, Neon's issue #1355): the checker gave it no
 /// type, and lowering stopped on it with an error about indexing strings. An alias and a call
