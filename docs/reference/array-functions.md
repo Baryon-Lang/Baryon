@@ -318,7 +318,9 @@ as long as the calls.
 LLVM, the compiler behind Baryon, runs a loop that way when each iteration does not need the one
 before it. One that ends early, with `break` or a `raise`, is run one iteration at a time. When only
 the mathematics matters, move it to a loop of its own that writes to an array, and read the array
-in the loop that ends early.
+in the loop that ends early. The same holds for a check that an index is in bounds or a divisor is
+not zero: `for i in range(...)` makes its index checks once, before the loop, and a `while` loop
+makes them each time round, so write such a loop with `for`.
 
 ### Exact sums
 

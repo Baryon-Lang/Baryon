@@ -146,8 +146,8 @@ smaller than 1) on macOS until a run there has confirmed that it can go (roadmap
   their coefficient tables as list displays of ERFA's C literals, which the compiler keeps as
   constant data, the same bits as ERFA's, and no call copies them (roadmap 2.10). `nut00a` (and
   the routines that call it, such as `pnm06a`, `apco13` and `apci13`) still copies its two tables
-  once a call. On one core of a 2.3 GHz Xeon, in a release build, `nut00a` takes 39 µs, `epv00`
-  31 µs and `dtdb`, whose 787 sines are computed eight at a time (roadmap 1.13.26), 3.7 µs. In
+  once a call. On one core of a 2.3 GHz Xeon, in a release build, `nut00a` takes 33 µs, `epv00`
+  23 µs and `dtdb`, whose 787 sines are computed eight at a time (roadmap 1.13.26), 3.9 µs. In
   0.4.2 they took 59, 34 and 9.6. `fairhead()` still gives `dtdb`'s table as an array and
   `dtdb_with(table, ...)` still takes one, for programs that use them; `dtdb` now costs the same.
 

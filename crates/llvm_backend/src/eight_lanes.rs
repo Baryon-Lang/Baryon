@@ -36,8 +36,9 @@ struct Loop {
     header: BlockId,
     /// Its blocks, by index, the header among them.
     blocks: BTreeSet<usize>,
-    /// Whether every call in it is of a mathematical function, as in a loop LLVM can vectorize.
-    only_mathematics: bool,
+    /// Whether LLVM can likely vectorize it: every call is of a mathematical function, and no
+    /// check in it can stop the program, which would leave the loop from its middle.
+    vectorizable: bool,
 }
 
 impl Lanes {
@@ -69,15 +70,18 @@ impl Lanes {
                 && header.index() <= index
                 && let Some(blocks) = loop_blocks(&predecessors, index, header.index())
             {
-                let only_mathematics = blocks.iter().all(|&held| {
+                let vectorizable = blocks.iter().all(|&held| {
                     let terminator = &body.blocks[held].terminator.kind;
-                    !matches!(terminator, TerminatorKind::Call { .. })
-                        || mathematics(terminator).is_some()
+                    match terminator {
+                        TerminatorKind::Call { .. } => mathematics(terminator).is_some(),
+                        TerminatorKind::Assert { .. } => false,
+                        _ => true,
+                    }
                 });
                 loops.push(Loop {
                     header,
                     blocks,
-                    only_mathematics,
+                    vectorizable,
                 });
             }
         }
@@ -99,8 +103,13 @@ impl Lanes {
     /// likely compute eight of each at once, for half the time of both together one at a time.
     /// It cannot vectorize a call that returns the two.
     pub(crate) fn apart(&self, block: BlockId) -> bool {
-        self.innermost(block)
-            .is_some_and(|held| held.only_mathematics)
+        self.innermost(block).is_some_and(|held| held.vectorizable)
+    }
+
+    /// Whether the innermost loop around `first` is the one around `second`, or neither is in one.
+    pub(crate) fn together(&self, first: BlockId, second: BlockId) -> bool {
+        let header = |block| self.innermost(block).map(|held| held.header);
+        header(first) == header(second)
     }
 
     /// Notes that the loop around `block` holds a call that eight iterations can share, and

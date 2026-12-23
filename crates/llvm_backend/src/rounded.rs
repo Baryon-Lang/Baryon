@@ -13,8 +13,8 @@
 
 use crate::function::Function;
 use mir::{
-    Argument, Builtin, Callee, MathFunction, Operand, Place, Projection, Rvalue, StatementKind,
-    TerminatorKind,
+    Argument, BlockId, Builtin, Callee, MathFunction, Operand, Place, Projection, Rvalue,
+    StatementKind, TerminatorKind,
 };
 
 impl<'db> Function<'_, '_, 'db> {
@@ -67,20 +67,23 @@ impl<'db> Function<'_, '_, 'db> {
         }
     }
 
-    /// Whether the body takes both the sine and the cosine of the one argument of `arguments`, as
-    /// far as its text shows: two arguments read the same way may still differ, which costs the
-    /// time of one half and never a wrong result.
+    /// Whether the innermost loop around the block being written, or the body outside its loops,
+    /// takes both the sine and the cosine of the one argument of `arguments`, as far as its text
+    /// shows: two arguments read the same way may still differ, which costs the time of one half
+    /// and never a wrong result.
     fn takes_sine_and_cosine(&self, arguments: &[Argument<'db>]) -> bool {
         let angle = self.written(arguments);
         let takes = |wanted: MathFunction| {
-            self.body.blocks.iter().any(|block| {
+            self.body.blocks.iter().enumerate().any(|(index, block)| {
                 matches!(
                     &block.terminator.kind,
                     TerminatorKind::Call {
                         callee: Callee::Builtin(Builtin::Math(function)),
                         arguments,
                         ..
-                    } if *function == wanted && self.written(arguments) == angle
+                    } if *function == wanted
+                        && self.lanes.together(self.block, BlockId::new(index))
+                        && self.written(arguments) == angle
                 )
             })
         };

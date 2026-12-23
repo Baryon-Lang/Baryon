@@ -3,7 +3,7 @@
 
 use super::{Database, end, module, parameter, primitive, span};
 use mir::{
-    Argument, BinaryOperator, BlockId, Body, Builtin, Callee, Constant, Local, LocalKind,
+    Argument, BinaryOperator, BlockId, Body, Builtin, Callee, Check, Constant, Local, LocalKind,
     MathFunction, Operand, Rvalue, TerminatorKind,
 };
 use std::process::Command;
@@ -101,12 +101,43 @@ fn a_sine_and_a_cosine_are_apart_only_in_a_loop() {
     assert!(text.contains("@baryon_rt_cos_f64("), "{text}");
     assert!(!text.contains("sin_and_cos"), "{text}");
 
+    // A check that can stop the program keeps LLVM from vectorizing the loop.
+    let mut checked = body.clone();
+    checked.blocks[2].terminator = end(TerminatorKind::Assert {
+        condition: Operand::Copy(Local::new(3).into()),
+        check: Check::NonZeroDivisor,
+        target: BlockId::new(1),
+    });
+    let text = module(&database, &[("checked", checked)]);
+    assert!(text.contains("@baryon_rt_sin_and_cos_f64("), "{text}");
+
     // The step returns instead of going round again.
     body.blocks[2].terminator = end(TerminatorKind::Return);
     let text = module(&database, &[("once", body)]);
     assert!(text.contains("@baryon_rt_sin_and_cos_f64("), "{text}");
     assert!(!text.contains("f64x8"), "{text}");
     assert!(!text.contains("!llvm.loop"), "{text}");
+}
+
+/// A sine in a loop and a cosine of the same local after it cannot be one call, so neither pays
+/// for both.
+#[test]
+fn a_sine_and_a_cosine_of_different_loops_stay_apart() {
+    let database = Database::default();
+    let mut body = total(&database, Float::F64, &[MathFunction::Sin]);
+    let (x, result) = (Local::new(5), Local::new(6));
+    let after = body.push_block(end(TerminatorKind::Return));
+    body.blocks[3].terminator = end(TerminatorKind::Call {
+        callee: Callee::Builtin(Builtin::Math(MathFunction::Cos)),
+        arguments: vec![Argument::Owned(Operand::Copy(x.into()))],
+        destination: result.into(),
+        target: after,
+        error: None,
+    });
+    let text = module(&database, &[("total", body)]);
+    assert!(text.contains("@baryon_rt_sin_f64("), "{text}");
+    assert!(text.contains("@baryon_rt_cos_f64("), "{text}");
+    assert!(!text.contains("sin_and_cos"), "{text}");
 }
 
 /// A function with no form for eight numbers, or at `f32`, leaves its loop to LLVM.
