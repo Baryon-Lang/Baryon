@@ -163,7 +163,8 @@ impl<'db> Lowerer<'db> {
                 None if position == 0 && entry.class.is_some() => (self.self_type(), Mode::Borrow),
                 None => {
                     let message = format!("parameter `{name}` needs a type");
-                    let note = format!("every parameter's type is written: `{name}: f64`");
+                    let example = self.default_type(node);
+                    let note = format!("every parameter's type is written: `{name}: {example}`");
                     let ty = self.error(node, &message, "no type annotation", Some(&note));
                     (ty, Mode::Borrow)
                 }
@@ -193,6 +194,20 @@ impl<'db> Lowerer<'db> {
             return self.initializer_signature(statement, signature);
         }
         signature
+    }
+
+    /// The type an unannotated parameter `node` most likely has, for the note that asks for it:
+    /// that of a number, text or `bool` written as its default, and `f64` otherwise.
+    fn default_type(&self, node: NodeId) -> &'static str {
+        let default = self.tree.child(node, Role::Default);
+        match default.map(|default| self.tree.kind(default)) {
+            Some(SyntaxKind::Integer) => "int",
+            Some(SyntaxKind::StringLiteral | SyntaxKind::FormattedString) => "str",
+            Some(SyntaxKind::True | SyntaxKind::False) => "bool",
+            Some(SyntaxKind::List) => "list[f64]",
+            Some(SyntaxKind::None) => "f64 | None",
+            _ => "f64",
+        }
     }
 
     /// A struct or error type: its fields, in order, its methods, and the traits it names.

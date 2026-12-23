@@ -172,7 +172,7 @@ impl<'db> Body<'db> {
         self.jumps.push(self.loop_jumps(statement));
         check(self);
         self.jumps.pop();
-        self.lowerer.diagnostics.truncate(reported);
+        self.forget_errors(reported);
         self.state = first;
     }
 

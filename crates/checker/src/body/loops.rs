@@ -362,7 +362,9 @@ impl<'db> Body<'db> {
             ))
             .with_primary(self.tree.span(node), format!("{verb} here"))
             .with_note(if verb == "moved" {
-                format!("to keep the element, keep a copy: `{name}.copy()`")
+                let moved = self.tree.text(node, self.text);
+                let part = if node == root { "element" } else { "value" };
+                format!("to keep the {part}, keep a copy: `{moved}.copy()`")
             } else if self.place_root(collection).is_none() {
                 format!("work on a copy: `{name}.copy()`")
             } else {

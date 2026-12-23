@@ -20,6 +20,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - A comprehension goes over such a class, and so do `enumerate`, `zip` and `reversed`. A trait may
   list the methods, so a function with a type parameter uses `x[i]`, `len(x)` and `v in x`
   ([reference](docs/reference/class-indexing.md#through-a-trait), roadmap 3.34.4).
+- **Type errors show the line that works**, with the program's own names: a list where an array is
+  needed (`Array(x)`), a row of a grid (`a[0, :]`), a shape (`Array.zeros((20, 30))`), a new column
+  (`df.assign(snr=...)`) and text joined to a number. Every unhandled error of a function names
+  one `Raises` that covers them all, and a call that none of many overloads takes says which
+  argument is wrong instead of listing 8,000 characters of signatures (roadmap 1.7.90).
 - **`{name!r}` and `{x=}` in f-strings**, as in Python, for text, numbers, and tuples, lists,
   dicts and optionals of them, and a string literal in several parts, `"a" "b"`
   ([Text](docs/reference/types.md#strings), roadmap 1.7.45).

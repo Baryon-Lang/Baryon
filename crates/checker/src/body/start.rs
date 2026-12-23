@@ -57,6 +57,7 @@ impl<'db> Body<'db> {
             user_loops: BTreeSet::new(),
             fetch_errors: BTreeMap::new(),
             raising: None,
+            unhandled: Vec::new(),
             parallel: Vec::new(),
             accumulate: Vec::new(),
             claimed: Vec::new(),

@@ -144,21 +144,21 @@ error: reading a header value can fail with `KeyError`, which is not handled her
   |
 7 |     exposure: float = card.value
   |                       ^^^^^^^^^^ can fail with `KeyError`
-  = note: catch it with `try:` and `except KeyError:`, or let it pass on by declaring `-> Raises[None, KeyError]`
+  = note: catch it with `try:` and `except KeyError:`, or let it pass on by declaring `-> Raises[None, KeyError | IndexError]`
 
 error: reading a header value can fail with `IndexError`, which is not handled here
  --> main.byn:9:18
   |
 9 |     first: int = header[0]
   |                  ^^^^^^^^^ can fail with `IndexError`
-  = note: catch it with `try:` and `except IndexError:`, or let it pass on by declaring `-> Raises[None, IndexError]`
+  = note: catch it with `try:` and `except IndexError:`, or let it pass on by declaring `-> Raises[None, KeyError | IndexError]`
 
 error: reading a header value can fail with `KeyError`, which is not handled here
  --> main.byn:9:18
   |
 9 |     first: int = header[0]
   |                  ^^^^^^^^^ can fail with `KeyError`
-  = note: catch it with `try:` and `except KeyError:`, or let it pass on by declaring `-> Raises[None, KeyError]`"
+  = note: catch it with `try:` and `except KeyError:`, or let it pass on by declaring `-> Raises[None, KeyError | IndexError]`"
     );
 }
 
