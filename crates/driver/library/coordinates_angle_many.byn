@@ -4,15 +4,20 @@ the scalar function's arithmetic, so it holds AstroPy's bits for an array, at an
 count.
 """
 
-from coordinates_angles import angle_floor_division, angle_to
+from coordinates_angles import angle_factor, angle_floor_division, angle_to
 
 
 def angles_to(values: Array[f64, 1], unit: str, to: str) -> Array[f64, 1]:
-    """The angles `values`, in `unit`, in `to`, each as `angle_to` gives one."""
+    """The angles `values`, in `unit`, in `to`, each as `angle_to` gives one: a copy in the
+    same unit, else each times the one factor, found once rather than by comparing the unit
+    names again for every angle."""
+    if unit == to:
+        return values.copy()
+    factor = angle_factor(unit, to)
     n = values.shape[0]
     out = Array.zeros(n)
     for i in prange(n):
-        out[i] = angle_to(values[i], unit, to)
+        out[i] = values[i] * factor
     return out
 
 

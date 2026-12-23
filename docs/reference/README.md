@@ -31,6 +31,7 @@ chapter, which features `baryon build` compiles into a working program and which
 | [Types](types.md) | Numbers, number mixing, `bool`, strings, type aliases, type inference, scope, constants |
 | [Tuples, lists, dictionaries and optional values](collection-types.md) | `tuple`, `list`, `dict` and `T \| None`, a value that may be missing |
 | [Structs, enums and unions](structs.md) | Structs, `__init__`, field layout, enums, unions of structs and `match` |
+| [Field defaults](field-defaults.md) | A struct field left out when the struct is built: how its default is written, checked and computed |
 | [Properties](properties.md) | A struct's read-only computed attributes, `@property`, read without parentheses |
 | [Operators on structs](operators.md) | `+`, `==`, `+=` and the rest on a struct through `__add__`, `__eq__`, `__iadd__`: how an operator finds its method, reflected and in-place forms, several operand types |
 | [Units of measure](units.md) | Quantities, `5.0 * u.km` and `Quantity[u.km / u.s]`: what units allow, where a unit is converted for you, `to`, `value` and `unit`, defining units |
@@ -40,7 +41,9 @@ chapter, which features `baryon build` compiles into a working program and which
 | [Values and references](values-and-references.md) | Moves, copies, borrows, and the exclusivity check, written as a decision procedure |
 | [Copy types](copy-types.md) | Which types copy instead of moving, generic `Copy` structs included, and why structs move by default |
 | [Errors and panics](errors.md) | `Raises`, `raise`, `try`/`except`, and failures that stop the program |
+| [Warnings](warnings.md) | The `warnings` module: `warn`, categories, filters and `catch_warnings`, with Python's names and lines |
 | [Parallel and vector loops](parallel-loops.md) | `prange`, reductions, the disjoint-write rule, adding into shared arrays with `accumulate=`, and `simd` |
+| [Arrays and loops on a GPU](gpu.md) | The `gpu` module: `DeviceArray`, copies between the host and a graphics card, `prange` loops that run there, `DeviceError`, and what is exact |
 | [Tests](tests.md) | `@test` functions and how `baryon test` runs and reports them |
 
 ### Arrays
@@ -70,6 +73,7 @@ chapter, which features `baryon build` compiles into a working program and which
 | [Positions on the sky](sky-coordinates.md) | `SkyCoord` and the frames `ICRS`, `FK5`, `Galactic` and `BarycentricMeanEcliptic` of the `astrobaryon.coordinates` module: positions from quantities, angles or sexagesimal text, with a distance, proper motion and radial velocity, transformed between frames and into `AltAz` at a place and time with refraction and airmass, separations, position angles and space motion, AstroPy's to the last bit |
 | [More sky frames](sky-frames.md) | `FK4` and `FK4NoETerms` with their E-terms and time of observation, `Supergalactic`, `BarycentricTrueEcliptic`, `HCRS`, the heliocentric and geocentric ecliptics, `PrecessedGeocentric` and `Galactocentric` for `SkyCoord`, the path AstroPy takes between frames and the attributes it gives each, AstroPy's to the last bit |
 | [Many positions on the sky](sky-coordinate-arrays.md) | `SkyCoord` holding an array of positions, `SkyCoord[Array[f64, 1]]`: made from arrays by the same keywords as one position, read as `Longitude` and `Latitude` arrays, and transformed into every frame one position takes, in parallel, each element with one position's bits |
+| [Matching catalogs](sky-matching.md) | `match_to_catalog_sky` and `search_around_sky` of `SkyCoord` arrays and AstroPy's functions of those names: each position's nearest catalog position, or every pair within an angle, on a k-d tree searched in parallel, AstroPy's to the last bit |
 | [FITS headers](fits-headers.md) | `fits.Header`: `fits.Header()`, `append`, `insert`, `remove`, `rename_keyword`, `count`, `index`, `keys`, commentary cards, `tostring` and `totextfile`; long strings on `CONTINUE` cards, HIERARCH keywords, cards that bend the standard, the errors and the differences from AstroPy |
 | [FITS compressed images and checksums](fits-compressed.md) | Tile-compressed images read by `fits.getdata` and written by `fits.CompImageHDU` (`RICE_1`, `GZIP_1`, `GZIP_2`, `PLIO_1`, `NOCOMPRESS`, quantized floats), and the `CHECKSUM` and `DATASUM` cards, as AstroPy writes and checks them |
 | [FITS binary tables](fits-tables.md) | `fits.getdata(path, ext)` into a `DataFrame`: which type codes each field reads, `TSCAL` and `TZERO`, missing values, the errors, the cost, and the differences from AstroPy |
@@ -139,6 +143,7 @@ chapter, which features `baryon build` compiles into a working program and which
 | Chapter | What it defines |
 | --- | --- |
 | [Files and processes](files-and-processes.md) | Command-line arguments, the exit status and environment variables: `sys` and `os` |
+| [Command-line tools](command-line-tools.md) | `argparse.parse_args` and options structs: a struct naming `Fields` read from the command line, with Python's help and errors, and the class functions `fields()`, `from_texts()` and `docstring()` |
 | [The `subprocess` module](subprocess.md) | `subprocess.run`: running another program, its input, what it prints and its exit status |
 | [Clocks: `time`](time.md) | `time.perf_counter`, `time.monotonic` and `time.time`, for timing a program's phases |
 | [Data files](data-files.md) | Text tables, NumPy's `.npy` files, FITS, NetCDF and HDF5, each with its Python library's names: `Array.loadtxt`, `Array.save`, `fits.getdata`, `netCDF4.Dataset` and `h5by.File` |
@@ -157,6 +162,7 @@ chapter, which features `baryon build` compiles into a working program and which
 | --- | --- |
 | [Earth orientation data: `astrobaryon.utils.iers`](earth-orientation.md) | UT1-UTC and polar motion from the IERS `finals2000A` table the release carries or a newer file, as AstroPy's `IERS_A` gives them, and the error for a time past the table's end |
 | [AstroBaryon's settings file](astrobaryon-settings.md) | Where the settings file is, its sections and keys for the Earth orientation table and the star catalogs, and how settings in code take precedence |
+| [JPL ephemeris files](jpl-ephemeris.md) | JPL's SPK files in AstroBaryon: the settings file's `solar_system_ephemeris` for every frame, `get_body`'s `ephemeris=`, AstroPy's bits, the limits, the cost, and where to get a file |
 
 ### Python, the tool and the compiler
 

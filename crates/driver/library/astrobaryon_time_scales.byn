@@ -9,13 +9,50 @@ from the Earth orientation table, and TT and TDB need TDB − TT, which `delta_t
 as AstroPy does, at the observer's place or at the geocentre, from `dtdb`'s table, which the
 caller reads once with `erfa.fairhead()`.
 
+A change that passes UTC warns of a "dubious" year, one before 1960 or after ERFA's list of
+leap seconds, as AstroPy does: one `ErfaWarning` for each `erfa` routine that found it. A date
+goes through some routines more than once, so the steps here only mark which routines found it,
+and `notices` warns once per routine for the date (decision 0082, rule 8).
+
 AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from erfa import ErfaError, dtdb_with, taitt, taiutc, tcbtdb, tcgtt, tdbtcb, tdbtt, tttai, tttcg
-from erfa import fairhead, tttdb, ut1utc, utctai, utcut1
+from erfa import ErfaError, dtdb_with, fairhead, taitt, tcbtdb, tcgtt, tdbtcb, tdbtt, tttai
+from erfa import tttcg, tttdb
+from erfa_common import failure, notice
+from erfa_time import taiutc_status, ut1utc_status, utctai_status, utcut1_status
 from astrobaryon_time_arithmetic import day_frac
+
+UTCTAI: Final = 1  # the mark of a "dubious" year that `utctai` found
+TAIUTC: Final = 2  # the mark of one that `taiutc` found
+UTCUT1: Final = 4  # the mark of one that `utcut1` found
+UT1UTC: Final = 8  # the mark of one that `ut1utc` found
+
+
+def notices(marks: int):
+    """Warns once for each routine whose mark is in `marks`, the marks of one date joined by
+    `|`, with `pyerfa`'s text."""
+    if marks & UTCTAI != 0:
+        notice("utctai", "dubious year (Note 3)")
+    if marks & TAIUTC != 0:
+        notice("taiutc", "dubious year (Note 4)")
+    if marks & UTCUT1 != 0:
+        notice("utcut1", "dubious year (Note 3)")
+    if marks & UT1UTC != 0:
+        notice("ut1utc", "dubious year (Note 5)")
+
+
+def _marked(
+    name: str, mark: int, result: tuple[int, f64, f64],
+) -> Raises[tuple[f64, f64, int], ErfaError]:
+    """The date in `result`, what the `_status` form of the routine `name` returned, with
+    `mark` if its year is "dubious" and 0 if not. Raises `ErfaError` for a date it refused."""
+    status, a, b = result
+    if status < 0:
+        raise failure(name, "unacceptable date")
+    return (a, b, mark if status > 0 else 0)
+
 
 def _between(first: str, last: str) -> list[str]:
     """The scales AstroPy passes through from `first` to `last`, with `first <= last`
@@ -68,16 +105,16 @@ def path(source: str, target: str) -> list[str]:
 
 def delta_tdb_tt(
     table: Array[f64, 1], jd1: f64, jd2: f64, elong: f64, u: f64, v: f64,
-) -> Raises[f64, ErfaError]:
+) -> Raises[tuple[f64, int], ErfaError]:
     """TDB − TT in seconds at the TT or TDB date `jd1 + jd2`, as AstroPy's `_get_delta_tdb_tt`:
     the date is taken as TT and turned into UTC for the time of day, then `dtdb` gives the
     difference at east longitude `elong` in radians, `u` km from the Earth's axis and `v` km
     north of the equator. All three are 0.0 at the geocentre, AstroPy's default. `table` is
-    `erfa.fairhead()`, read once by the caller."""
+    `erfa.fairhead()`, read once by the caller. The second value is `TAIUTC`'s mark or 0."""
     tai1, tai2 = tttai(jd1, jd2)
-    utc1, utc2 = taiutc(tai1, tai2)
+    utc1, utc2, mark = _marked("taiutc", TAIUTC, taiutc_status(tai1, tai2))
     whole, ut = day_frac(utc1 - 0.5, utc2)
-    return dtdb_with(table, jd1, jd2, ut, elong, u, v)
+    return (dtdb_with(table, jd1, jd2, ut, elong, u, v), mark)
 
 
 def _code(source: str, target: str) -> int:
@@ -97,31 +134,35 @@ def _code(source: str, target: str) -> int:
 def _apply(
     table: Array[f64, 1], code: int, jd1: f64, jd2: f64, dut1: f64, elong: f64, u: f64,
     v: f64,
-) -> Raises[tuple[f64, f64], ErfaError]:
-    """The step numbered `code` by `_code`, with the `erfa` routine AstroPy calls for it."""
+) -> Raises[tuple[f64, f64, int], ErfaError]:
+    """The step numbered `code` by `_code`, with the `erfa` routine AstroPy calls for it, and
+    the mark of a "dubious" year, 0 for none."""
     if code == 0:
-        return utctai(jd1, jd2)
+        return _marked("utctai", UTCTAI, utctai_status(jd1, jd2))
     if code == 1:
-        return taiutc(jd1, jd2)
-    if code == 2:
-        return taitt(jd1, jd2)
-    if code == 3:
-        return tttai(jd1, jd2)
-    if code == 4:
-        return tttcg(jd1, jd2)
-    if code == 5:
-        return tcgtt(jd1, jd2)
-    if code == 6:
-        return tdbtcb(jd1, jd2)
-    if code == 7:
-        return tcbtdb(jd1, jd2)
+        return _marked("taiutc", TAIUTC, taiutc_status(jd1, jd2))
     if code == 8:
-        return utcut1(jd1, jd2, dut1)
+        return _marked("utcut1", UTCUT1, utcut1_status(jd1, jd2, dut1))
     if code == 9:
-        return ut1utc(jd1, jd2, dut1)
-    if code == 10:
-        return tttdb(jd1, jd2, delta_tdb_tt(table, jd1, jd2, elong, u, v))
-    return tdbtt(jd1, jd2, delta_tdb_tt(table, jd1, jd2, elong, u, v))
+        return _marked("ut1utc", UT1UTC, ut1utc_status(jd1, jd2, dut1))
+    moved = (jd1, jd2)
+    mark = 0
+    if code == 2:
+        moved = taitt(jd1, jd2)
+    elif code == 3:
+        moved = tttai(jd1, jd2)
+    elif code == 4:
+        moved = tttcg(jd1, jd2)
+    elif code == 5:
+        moved = tcgtt(jd1, jd2)
+    elif code == 6:
+        moved = tdbtcb(jd1, jd2)
+    elif code == 7:
+        moved = tcbtdb(jd1, jd2)
+    else:
+        delta, mark = delta_tdb_tt(table, jd1, jd2, elong, u, v)
+        moved = tttdb(jd1, jd2, delta) if code == 10 else tdbtt(jd1, jd2, delta)
+    return (moved[0], moved[1], mark)
 
 
 def steps(source: str, target: str) -> list[int]:
@@ -150,14 +191,17 @@ def steps_to_utc(source: str) -> list[int]:
 def through(
     table: Array[f64, 1], codes: list[int], jd1: f64, jd2: f64, dut1: f64, elong: f64, u: f64,
     v: f64,
-) -> Raises[tuple[f64, f64], ErfaError]:
+) -> Raises[tuple[f64, f64, int], ErfaError]:
     """The date `jd1 + jd2` taken through the steps `codes`, not split at the end: the date a
-    change reaches part way, as AstroPy holds it between steps."""
+    change reaches part way, as AstroPy holds it between steps. The third value is the marks
+    of the routines that found its year "dubious", for `notices`."""
     a = jd1
     b = jd2
+    marks = 0
     for code in codes:
-        a, b = _apply(table, code, a, b, dut1, elong, u, v)
-    return (a, b)
+        a, b, mark = _apply(table, code, a, b, dut1, elong, u, v)
+        marks |= mark
+    return (a, b, marks)
 
 
 def along(
@@ -168,7 +212,8 @@ def along(
     `day_frac`: `convert` with the path already found. Unchanged for no steps."""
     if len(codes) == 0:
         return (jd1, jd2)
-    a, b = through(table, codes, jd1, jd2, dut1, elong, u, v)
+    a, b, marks = through(table, codes, jd1, jd2, dut1, elong, u, v)
+    notices(marks)
     return day_frac(a, b)
 
 
@@ -182,6 +227,19 @@ def convert(
     observer is at `elong`, `u` and `v`, and `table` is `erfa.fairhead()`, as `delta_tdb_tt`
     says."""
     return along(table, steps(source, target), jd1, jd2, dut1, elong, u, v)
+
+
+def convert_marked(
+    table: Array[f64, 1], jd1: f64, jd2: f64, source: str, target: str, dut1: f64, elong: f64,
+    u: f64, v: f64,
+) -> Raises[tuple[f64, f64, int], ErfaError]:
+    """`convert` without its warnings, and the marks they come from, for a caller that changes
+    one date more than once and warns with `notices` at the end."""
+    if source == target:
+        return (jd1, jd2, 0)
+    a, b, marks = through(table, steps(source, target), jd1, jd2, dut1, elong, u, v)
+    a, b = day_frac(a, b)
+    return (a, b, marks)
 
 
 def convert_many(
