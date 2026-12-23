@@ -4,8 +4,9 @@
 
 use super::examples::prints;
 
-/// `fft` and `ifft` of a long vector equal exactly `fft2` and `ifft2` of it as a matrix of one
-/// column, which `fft_lines` transforms in one step with the short transform's bits. `rfft` equals
+/// `fft` and `ifft` of a long vector equal exactly the first column of `fft2` and `ifft2` of it
+/// beside a column of zeros, which `fft_lines` transforms in one step with the short transform's
+/// bits; `ifft2` divides by the two columns too, so it is doubled. `rfft` equals
 /// exactly `fft` of the same numbers as complex ones, and `irfft` of what it gives is within a
 /// rounding of `ifft2`, which multiplies by 1 / n where `irfft` divides. The lengths take every
 /// path: powers of two to an even and an odd power; passes of radix 2, 3, 4 and 5 with the last
@@ -17,11 +18,17 @@ fn a_long_transform_is_that_of_a_column_to_the_bit() {
 from random import Philox
 
 
-def same(a: Array[complex128, 1], b: Array[complex128, 2]) -> bool:
+def same(a: Array[complex128, 1], b: Array[complex128, 2], factor: f64) -> bool:
     for i in range(len(a)):
-        if a[i] != b[i, 0]:
+        if a[i] != b[i, 0] * factor:
             return False
     return len(a) == b.shape[0]
+
+
+def beside_zeros(x: Array[complex128, 1]) -> Array[complex128, 2]:
+    result = Array.zeros((len(x), 2), complex128)
+    result[:, 0] = x
+    return result
 
 
 def main():
@@ -34,7 +41,7 @@ def main():
         for i in range(n):
             samples[i] = draws.uniform() - 0.5
             x[i] = complex(samples[i], draws.uniform() - 0.5) * scale
-        column = x.reshape(n, 1).copy()
+        column = beside_zeros(x)
         for i in range(n):
             x[i] = complex(samples[i], 0.0)
         whole = fft(x)
@@ -46,12 +53,14 @@ def main():
         whole[0] = complex(whole[0].real, 0.0)
         if n % 2 == 0:
             whole[n // 2] = complex(whole[n // 2].real, 0.0)
-        summed = ifft2(whole.reshape(n, 1).copy())
+        summed = ifft2(beside_zeros(whole))
         back = irfft(half, n)
         for i in range(n):
-            real = real and abs(back[i] - summed[i, 0].real) <= 1e-16
+            real = real and abs(back[i] - 2.0 * summed[i, 0].real) <= 1e-16
             x[i] = column[i, 0]
-        print(n, same(fft(x), fft2(column)), same(ifft(x), ifft2(column)), real)
+        print(
+            n, same(fft(x), fft2(column), 1.0), same(ifft(x), ifft2(column), 2.0), real,
+        )
 ";
     let printed = "\
 65536 True True True

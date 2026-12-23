@@ -11,7 +11,9 @@ re-exports the first two (decision 0062).
 
 from fft_long import scaled, transform
 from fft_axes import fftn as fftn, ifftn as ifftn
-from fft_lines import LINES, grouped_rows, transform_2d, transform_columns, transform_rows
+from fft_lines import (
+    LINES, grouped_rows, transform_2d, transform_columns, transform_real_rows, transform_rows,
+)
 from fft_real import real_parts, whole_spectrum, widened
 
 
@@ -130,11 +132,7 @@ def rfft2(x: Array[f64, 2]) -> Array[complex128, 2]:
     """
     rows = x.shape[0]
     columns = x.shape[1]
-    full = Array.zeros((rows, columns), complex128)
-    for i in prange(rows):
-        for j in range(columns):
-            full[i, j] = complex(x[i, j], 0.0)
-    lines = transform_rows(full, -1.0)
+    lines = transform_real_rows(x, -1.0)
     # The entries `rfft` makes real, in the first column and, for an even length, the middle one.
     for group in range(lines.shape[0]):
         for m in range(lines.shape[2]):
