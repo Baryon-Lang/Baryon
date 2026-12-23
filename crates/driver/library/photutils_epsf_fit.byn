@@ -29,6 +29,7 @@ class _Found(Struct):
     flux: f64  # the flux
     status: int  # one of the constants of `photutils_epsf_stars`
     error: str  # the error's message, empty for none
+    non_finite: bool  # whether that error was `NonFiniteValueError`
 
 
 def middle_residual(
@@ -134,18 +135,21 @@ def _middle_row(
 
 def fit_stars(
     stars: InOut[EPSFStars], model: ImagePSF, fit_shape: tuple[int, int] | None, maxiters: int
-) -> Raises[None, NonFiniteValueError]:
+) -> Raises[None, NonFiniteValueError | ValueError]:
     """Gives each of `stars` the centre and flux at which `model` fits it best over a box of
     `fit_shape` about its last centre, or over the whole cutout for None, and how its fit
-    ended. A star with no fit keeps its centre and flux."""
+    ended. A star with no fit keeps its centre and flux. Raises the fitter's own errors:
+    `NonFiniteValueError` for a model that is not finite at the start, and `ValueError`."""
     found: list[_Found] = []
     for star in stars.all_stars:
-        found.append(_Found(0.0, 0.0, 0.0, FITTED, ""))
+        found.append(_Found(0.0, 0.0, 0.0, FITTED, "", False))
     for k in prange(len(stars.all_stars)):
         found[k] = _fitted(stars.all_stars[k], model, fit_shape, maxiters)
     for k in range(len(found)):
-        if len(found[k].error) > 0:
+        if found[k].non_finite:
             raise NonFiniteValueError(found[k].error.copy())
+        if len(found[k].error) > 0:
+            raise ValueError(found[k].error.copy())
         if stars.all_stars[k].excluded:
             continue
         stars.all_stars[k].fit_status = found[k].status
@@ -159,7 +163,7 @@ def _fitted(
 ) -> _Found:
     """The fit of one star."""
     x, y = star.cutout_center
-    found = _Found(x, y, star.flux, FITTED, "")
+    found = _Found(x, y, star.flux, FITTED, "", False)
     if star.excluded:
         return found
     rows = (0, star.shape[0])
@@ -186,6 +190,7 @@ def _fitted(
         found.flux = best.flux.value
     except NonFiniteValueError as error:
         found.error = error.message.copy()
+        found.non_finite = True
     except ValueError as error:
         found.error = error.message.copy()
     within = found.x >= 0.0 and found.x < f64(star.shape[1])
