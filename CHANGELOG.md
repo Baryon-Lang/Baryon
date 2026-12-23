@@ -686,6 +686,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `baryon run hello`, a command called wrongly shows how to call that command, and
   `baryon --help` gives each command and option a line
   ([The `baryon` command](docs/reference/commands.md#exit-status), roadmap 1.7.88).
+- **`Array.zeros` costs no pass over its memory.** One core wrote every zero before a loop could
+  write the real values; now the operating system hands out memory that holds zeros. A new array of
+  24 million numbers filled by a `prange` loop on four cores takes 0.024 s where it took 0.041
+  ([Creating arrays](docs/reference/arrays.md#creating-arrays), roadmap 1.13.33).
 
 ### Fixed
 
