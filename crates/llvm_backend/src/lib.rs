@@ -201,6 +201,7 @@ mod streams;
 mod string_methods;
 mod strings;
 mod subprocess;
+mod tested_sums;
 mod text;
 mod text_arrays;
 mod ty;
@@ -214,6 +215,7 @@ use std::fmt;
 use types::Type;
 
 pub use device_loop::{CompileKernel, DeviceCheck, DeviceFailure, DeviceKernel, KernelError};
+pub use eight_lanes::without_masks;
 pub use module::Module;
 pub use written::Written;
 

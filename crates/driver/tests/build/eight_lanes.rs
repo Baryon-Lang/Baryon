@@ -121,6 +121,17 @@ def show(x: Array[f64, 1], cutoff: f64) -> None:
     except ValueError as error:
         print(error)
     print(total)
+    total = -0.0
+    twice = 0.0
+    left = 10.0
+    for i in range(len(x)):
+        if x[i] < cutoff:
+            total += math.exp(-x[i])
+            twice += x[i]
+            if x[i] > 0.25:
+                twice += math.exp(x[i])
+                left -= 0.5
+    print(total, twice, left)
 
 
 def main() -> None:
@@ -144,6 +155,7 @@ fn loops_of_eight_give_the_bits_of_one_at_a_time() -> io::Result<()> {
 fn calls_behind_a_test_give_the_same_results_in_both_builds() -> io::Result<()> {
     let printed = printed("eight-lanes-tests", BEHIND_A_TEST)?;
     assert!(printed.starts_with("0.0 0.0 0.0\n"), "{printed}");
+    assert!(printed.contains("\n-0.0 0.0 10.0\n"), "{printed}");
     assert!(printed.contains("'too far'"), "{printed}");
     Ok(())
 }

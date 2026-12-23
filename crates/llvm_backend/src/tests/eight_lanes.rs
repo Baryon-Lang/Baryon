@@ -146,38 +146,122 @@ fn sometimes(database: &Database) -> Body<'_> {
     body
 }
 
-/// A loop that takes an exponential in some passes only does not ask for eight at a time, which
-/// would compute it in all of them, and neither does one that may end in the middle of a pass.
+/// [`sometimes`] with a check after the test that can stop the program, which LLVM cannot
+/// vectorize.
+fn checked(database: &Database) -> Body<'_> {
+    let mut body = sometimes(database);
+    body.blocks[5].terminator = end(TerminatorKind::Assert {
+        condition: Operand::Copy(Local::new(3).into()),
+        check: Check::NonZeroDivisor,
+        target: BlockId::new(2),
+    });
+    body
+}
+
+/// A loop that takes an exponential in some passes only, and that LLVM cannot vectorize or that
+/// may end in the middle of a pass, does not ask for eight at a time.
 #[test]
-fn a_loop_that_may_skip_its_exponential_asks_for_nothing() {
+fn a_loop_that_may_skip_its_exponential_and_stop_asks_for_nothing() {
     let database = Database::default();
     let mut leaves = sometimes(&database);
     let TerminatorKind::Branch { otherwise, .. } = &mut leaves.blocks[6].terminator.kind else {
         unreachable!("the last block tests for an even pass");
     };
     *otherwise = BlockId::new(3);
-    for body in [sometimes(&database), leaves] {
+    for body in [checked(&database), leaves] {
         assert_eq!(body.validate(&database), Vec::new());
         let text = module(&database, &[("total", body)]);
         assert!(text.contains("call double @baryon_rt_exp_f64("), "{text}");
+        assert!(text.contains("call void @llvm.sideeffect()"), "{text}");
         assert!(!text.contains("f64x8"), "{text}");
         assert!(!text.contains("!llvm.loop"), "{text}");
     }
 }
 
-/// `clang` leaves an exponential behind its test, so the passes that skip it do not pay for it
-/// (issue #2358). Were the call made first and its result then dropped or kept, its block would be
-/// the whole loop and end in the loop's test.
+/// `clang` leaves such an exponential behind its test, so the passes that skip it do not pay for
+/// it (issue #2358). Were the call made first and its result then dropped or kept, its block would
+/// also make the test, whose `and` finds the even passes.
 #[test]
 fn clang_keeps_an_exponential_behind_its_test() {
     let database = Database::default();
-    let text = module(&database, &[("total", sometimes(&database))]);
-    let code = optimized("eight-sometimes", &text);
+    let text = module(&database, &[("total", checked(&database))]);
+    let code = optimized("eight-checked", &text);
     let blocks = code.split("\n\n");
-    let mut calling = blocks.filter(|block| block.contains("call double @baryon_rt_exp_f64("));
-    let block = calling.next().unwrap();
-    assert!(!block.contains("br i1 "), "{code}");
-    assert_eq!(calling.next(), None, "{code}");
+    let calling: Vec<&str> = blocks
+        .filter(|block| block.contains("call double @baryon_rt_exp_f64("))
+        .collect();
+    assert_eq!(calling.len(), 1, "{code}");
+    assert!(!calling[0].contains(" = and i64 "), "{code}");
+}
+
+/// In a loop LLVM can vectorize, an exponential that some passes skip calls the function that
+/// stays behind the test, and names the one of eight that takes which of them need it. The passes
+/// that skip it add -0.0 to the sum, so that every pass adds.
+#[test]
+fn a_loop_that_may_skip_its_exponential_shares_it_with_a_mask() {
+    let database = Database::default();
+    let body = sometimes(&database);
+    assert_eq!(body.validate(&database), Vec::new());
+    let text = module(&database, &[("total", body)]);
+    let call = "call double @baryon_exp_f64_tested(double %t3) \"vector-function-abi-variant\"=\
+                \"_ZGV_LLVM_M8v_baryon_exp_f64_tested(baryon_exp_f64x8_tested)\"";
+    assert_eq!(
+        text.matches("@baryon_exp_f64_tested(double %t").count(),
+        1,
+        "{text}"
+    );
+    assert!(
+        text.contains(&call.replace("%t3", &argument(&text))),
+        "{text}"
+    );
+    assert!(!text.contains("llvm.sideeffect"), "{text}");
+    assert!(text.contains("[ 0x8000000000000000, "), "{text}");
+    assert_eq!(text.matches("!llvm.loop").count(), 1, "{text}");
+
+    let older = crate::without_masks(&text);
+    assert!(!older.contains("_ZGV_LLVM_M8v"), "{older}");
+    assert_eq!(older.lines().count(), text.lines().count());
+}
+
+/// The value the first call behind a test in `text` takes.
+fn argument(text: &str) -> String {
+    let (_, rest) = text
+        .split_once("call double @baryon_exp_f64_tested(double ")
+        .unwrap();
+    rest.split_once(')').unwrap().0.to_owned()
+}
+
+/// `clang` computes that loop eight at a time, and one at a time where the names of the functions
+/// with a mask are taken out for an older one. A sine and a cosine behind one test stay one call.
+#[test]
+fn clang_vectorizes_a_loop_that_may_skip_its_exponential() {
+    let database = Database::default();
+    let text = module(&database, &[("total", sometimes(&database))]);
+    let shared = "call <8 x double> @baryon_exp_f64x8_tested(";
+    let code = optimized("eight-tested", &text);
+    assert!(code.contains(shared), "{code}");
+    let older = optimized("eight-older", &crate::without_masks(&text));
+    assert!(!older.contains(shared), "{older}");
+
+    let mut both = sometimes(&database);
+    let mut second = both.blocks[4].clone();
+    let TerminatorKind::Call { callee, .. } = &mut second.terminator.kind else {
+        unreachable!("the block calls the exponential");
+    };
+    *callee = Callee::Builtin(Builtin::Math(MathFunction::Cos));
+    let next = both.push_block(second.terminator);
+    let TerminatorKind::Call { callee, target, .. } = &mut both.blocks[4].terminator.kind else {
+        unreachable!("the block calls the exponential");
+    };
+    *callee = Callee::Builtin(Builtin::Math(MathFunction::Sin));
+    *target = next;
+    let text = module(&database, &[("total", both)]);
+    assert_eq!(
+        text.matches("@baryon_rt_sin_and_cos_f64(double %").count(),
+        2,
+        "{text}"
+    );
+    assert!(!text.contains("!llvm.loop"), "{text}");
 }
 
 /// A sine in a loop and a cosine of the same local after it cannot be one call, so neither pays

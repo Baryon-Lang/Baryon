@@ -424,6 +424,11 @@ Changes merged since 0.4.2. They become the notes of the next release.
 - A mathematical function behind a test in a loop, `if r < cutoff: total += math.exp(-r)`, runs only
   for the elements that pass, as in 0.4.2: 0.7 nanoseconds an element when 2% pass, where the
   changes above made it up to 5.4 for every element, needed or not (issue #2358, roadmap 1.9.2156).
+- Faster: a loop that takes `exp`, `sin` or `cos` behind a test and calls nothing but mathematical
+  functions computes eight elements at a time where they pass, and still nothing where none of the
+  eight does, with the same bits. When every element passes, `exp` takes 2.3 to 2.7 nanoseconds an
+  element where 0.4.2 took 3.3 to 4.4; when 2% do, 0.5 to 0.9 where it took 0.5 to 0.8. It needs
+  `clang` 17 or newer ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.30).
 - Faster: a loop that stores a function's result in an array, `out[i] = sin(x[i])`, makes its index
   checks once before it starts, as other loops do (roadmap 1.13.26).
 - Slower where those functions are called one at a time, for the same bits on every platform: moving
