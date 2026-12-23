@@ -19,6 +19,7 @@ from images_brushes_paint import (
 )
 from images_brushes_strokes import Bristles, Dynamic, Touch, dabs_along
 from images_modes import channels_in
+from images_paths_curves import FARTHEST
 
 # How often each picture is halved. The least copy of one of 4,096 pixels is one pixel.
 _LEVELS: Final = 13
@@ -83,7 +84,7 @@ class Stamp(Struct):
 
         # Errors
 
-        As above, and when a number of a touch is not finite.
+        As above, and when a touch is farther than 1e9 pixels or a number of it is not finite.
         """
         check_touches(touches)
         return self._pressed(size, dabs_along(self._bristles(), touches, seed))
@@ -186,10 +187,10 @@ class Stamp(Struct):
         for picture in self.pictures:
             if picture.width < 1 or picture.height < 1:
                 raise ValueError("a picture of a stamp has at least one pixel")
-        check("size", self.size, 0.0, inf)
+        check("size", self.size, 0.0, FARTHEST)
         check("angle", self.angle, -inf, inf)
         check("spacing", self.spacing, 0.0, inf)
-        check("jitter", self.jitter, 0.0, inf)
+        check("jitter", self.jitter, 0.0, FARTHEST)
         check("opacity", self.opacity, 0.0, 1.0)
         check("flow", self.flow, 0.0, 1.0)
         check("rate", self.rate, 0.0, inf)
@@ -363,6 +364,8 @@ def _read(
 def _between(picture: Array[f32, 3], along: f64, over: f64, channel: int) -> f64:
     """One channel of `picture` at a place given as shares of its width and height, between the four
     nearest pixels. Outside there is nothing."""
+    if not (abs(along) < 2.0 and abs(over) < 2.0):
+        return 0.0  # far outside, as nearly every place is for a tiny stamp
     x = along * float(picture.shape[1]) - 0.5
     y = over * float(picture.shape[0]) - 0.5
     left, top = int(floor(x)), int(floor(y))

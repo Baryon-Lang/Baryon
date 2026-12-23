@@ -58,11 +58,16 @@ def lattice_noise(
     there are dark creases on a lighter ground. `tileable` stretches the cells a little so that a
     whole number fits. `turn` turns every slope by that share of a full turn."""
     sums = Array.zeros((size[1], size[0]), f32)
-    strength, total, cell = 1.0, 0.0, scale
+    strength, total = 1.0, 0.0
+    cells = _tiles(size, scale, triangles) if tileable else (0, 0)
+    cell, finer = scale, 1.0
+    if tileable:
+        # Cells stretched to fit are at most as large as the picture, however large `scale` is.
+        cell = min(cell, float(size[0]) / float(cells[0]), float(size[1]) / float(cells[1]))
     for octave in range(min(octaves, _MOST_OCTAVES)):
         if octave > 0 and cell < _LEAST_CELL:
             break
-        lattice = _lattice(size, scale, octave, triangles, tileable, turn, seed)
+        lattice = _lattice(size, finer / scale, cells, octave, turn, seed)
         if triangles:
             _add_triangles(sums, lattice, strength, turbulent)
         else:
@@ -70,6 +75,7 @@ def lattice_noise(
         total += strength
         strength *= roughness
         cell *= 0.5
+        finer *= 2.0
     middle, half = 0.0 if turbulent else 0.5, (1.0 if turbulent else 0.5) / total
     columns = size[0]
     for row in prange(size[1]):
@@ -79,26 +85,26 @@ def lattice_noise(
     return sums
 
 
+def _tiles(size: tuple[int, int], scale: f64, triangles: bool) -> tuple[int, int]:
+    """How many cells of about `scale` pixels fit across and down a picture that repeats."""
+    across = max(int(floor(float(size[0]) / scale + 0.5)), 1)
+    if triangles:
+        # Every other row of triangles lies half a cell aside, so only even numbers repeat.
+        return (across, max(2 * int(floor(0.5 * float(size[1]) / scale + 0.5)), 2))
+    return (across, max(int(floor(float(size[1]) / scale + 0.5)), 1))
+
+
 def _lattice(
-    size: tuple[int, int],
-    scale: f64,
-    octave: int,
-    triangles: bool,
-    tileable: bool,
-    turn: f64,
-    seed: int,
+    size: tuple[int, int], rate: f64, tiles: tuple[int, int], octave: int, turn: f64, seed: int
 ) -> Lattice:
-    """The lattice of an octave, with slopes in every direction alike and a random start, so that
-    the corners of the octaves do not lie on each other."""
-    finer = float(1 << octave)
-    step, period = (finer / scale, finer / scale), (0, 0)
+    """The lattice of an octave with `rate` cells a pixel, or with `tiles` of them in the first
+    octave of a picture that repeats, and (0, 0) for one that does not. Its slopes go in every
+    direction alike, and it has a random start, so that the corners of the octaves do not lie on
+    each other."""
+    tileable = tiles[0] > 0
+    step, period = (rate, rate), (0, 0)
     if tileable:
-        across = max(int(floor(float(size[0]) / scale + 0.5)), 1)
-        down = max(int(floor(float(size[1]) / scale + 0.5)), 1)
-        if triangles:
-            # Every other row of triangles lies half a cell aside, so only even numbers repeat.
-            down = max(2 * int(floor(0.5 * float(size[1]) / scale + 0.5)), 2)
-        period = (across << octave, down << octave)
+        period = (tiles[0] << octave, tiles[1] << octave)
         step = (float(period[0]) / float(size[0]), float(period[1]) / float(size[1]))
     draws = Philox(seed, _STREAMS * (octave + 1))
     start = (draws.uniform(), draws.uniform())

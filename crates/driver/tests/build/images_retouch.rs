@@ -136,6 +136,7 @@ what is refused
 rate is 0 to 1, not -0.1
 rate is 0 to 1, not 1.1
 rate is 0 to 1, not nan
+a path must stay within 1e9 pixels of the corner
 stops is -20 to 20, not nan
 stops is -20 to 20, not 21.0
 images and selection do not match

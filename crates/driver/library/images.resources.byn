@@ -19,6 +19,7 @@ pages do not say in which order the bytes of a number lie; the files that come w
 highest first. That white paints in full in a grey brush was seen by painting with one in GIMP.
 """
 
+from math import isfinite
 from os import ErrorKind
 
 from images import Image
@@ -134,9 +135,10 @@ def load_gradient(
             raise ValueError("a gradient whose pieces are curved is not built yet")
         ends = [numbers[3:7], numbers[7:11]]
         for side in range(2):
-            kind = int(numbers[13 + side]) if len(numbers) == 15 else 0
-            if kind < 0 or kind > 4:
+            written = numbers[13 + side] if len(numbers) == 15 else 0.0
+            if written < 0.0 or written > 4.0:
                 raise _damaged("a gradient has a colour of unknown kind", path)
+            kind = int(written)
             if kind > 0:
                 ends[side] = chosen[(kind - 1) // 2].copy()
                 if kind % 2 == 0:
@@ -326,11 +328,14 @@ def _word(data: Array[u8, 1], at: int) -> int:
 
 
 def _number(word: str, path: str) -> Raises[f64, OSError]:
-    """The number that `word` writes."""
+    """The number that `word` writes, which is finite: `float` reads "nan" and "1e999" as well."""
     try:
-        return float(word)
+        value = float(word)
+        if isfinite(value):
+            return value
     except ValueError:
-        raise _damaged(f"'{word}' is no number", path)
+        pass
+    raise _damaged(f"'{word}' is no number", path)
 
 
 def _whole(word: str, path: str) -> Raises[int, OSError]:

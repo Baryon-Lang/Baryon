@@ -356,11 +356,11 @@ def main() -> Raises[None, ValueError]:
 | A `scale`, or a `length` of ripples, below 2 pixels or not finite | `ValueError` |
 | Fewer than 1 of `octaves`, a `roughness` outside 0 to 1, or a `turn` that is not finite | `ValueError` |
 | A `rank` other than 1, 2 or 3, or a `norm` below 1 | `ValueError` |
-| A `tile` or `step` below 1 pixel, or lines wider than a step | `ValueError` |
+| A `tile` or `step` below 1 pixel, an `offset` past 1e9 pixels, or lines wider than a step | `ValueError` |
 | No centre of ripples | `ValueError` |
 | A `width` of the plane that is not above 0, or fewer than 1 of `rounds` | `ValueError` |
 | No map of a flame, a `weight` below 0 or none above 0, or a `shade` outside 0 to 1 | `ValueError` |
-| A `quality` or `gamma` that is not above 0 | `ValueError` |
+| A `quality` or `gamma` that is not above 0, or a `quality` above 1e6 | `ValueError` |
 | A wheel with no fewer teeth than the ring it rolls in, or teeth or swings outside 1 to 10,000 | `ValueError` |
 | A maze of no cell or more than 16 million, or a figure with a size of 0 | `ValueError` |
 | A place or any other number that is not finite, or a colour that cannot be read | `ValueError` |

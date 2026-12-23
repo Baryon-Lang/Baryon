@@ -111,6 +111,8 @@ a whole turn, and half of one
 True
 True
 fine octaves are left out 0.0
+cells far larger than the picture 0.0
+one cell to a tile 0.0
 what is refused
 a picture has at least one pixel, not 0 by 9
 scale is at least 2 pixels, not 1.9
@@ -155,6 +157,8 @@ colours by brightness
 what is refused
 a pattern repeats after 1 pixel or more, not 0.5
 a pattern must be finite
+a pattern begins at most 1e9 pixels aside
+a pattern begins at most 1e9 pixels aside
 a line is at most a step wide, not 4.5
 ripples need a centre
 a pattern must be finite
@@ -210,6 +214,7 @@ a shade of 2 -> ValueError(message='a shade is from 0 to 1, not 2.0')
 no colour -> ValueError(message=\"unknown color specifier: 'reddish'\")
 width 0 -> ValueError(message='width is above 0, not 0.0')
 quality 0 -> ValueError(message='quality is above 0, not 0.0')
+quality 1e300 -> ValueError(message='quality is at most 1e6, not 1e+300')
 gamma 0 -> ValueError(message='gamma is above 0, not 0.0')
 center nan -> ValueError(message='a place in the plane must be finite')
 ";
