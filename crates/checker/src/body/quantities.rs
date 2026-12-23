@@ -7,6 +7,7 @@
 //! result ([`Body::with_unit`]). Anything whose unit is not built yet is reported rather than
 //! computed without one: a built-in such as `f64(distance)`, or a method such as `var`.
 
+mod closeness;
 mod equivalencies;
 
 use super::Body;

@@ -194,7 +194,7 @@ first part says what each status means and how the list is checked.
 | `add_enabled_aliases` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
 | `add_enabled_equivalencies` | Not yet built | Roadmap 4.2.3: equivalencies |
 | `add_enabled_units` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
-| `allclose` | Not yet built | Roadmap 4.2.3 |
+| `allclose` | Mapped | [`allclose`](astrobaryon-units.md#comparing-within-a-tolerance) |
 | `beam_angular_area` | Mapped | [`u.beam_angular_area`](astrobaryon-units.md#scales-of-a-telescope-and-constants) |
 | `brightness_temperature` | Mapped | [`brightness_temperature`](astrobaryon-units.md#equivalencies) |
 | `can_have_arbitrary_unit` | Not provided | NumPy ufunc machinery: Baryon's maths functions take quantities directly |
@@ -210,7 +210,7 @@ first part says what each status means and how the list is checked.
 | `enable` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
 | `get_current_unit_registry` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
 | `get_format` | Not yet built | Roadmap 4.2.3: unit text formats |
-| `isclose` | Not yet built | Roadmap 4.2.3 |
+| `isclose` | Mapped | [`isclose`](astrobaryon-units.md#comparing-within-a-tolerance) |
 | `logarithmic` | Mapped | [`u.logarithmic`](astrobaryon-units.md#scales-of-a-telescope-and-constants) |
 | `magnetic_flux_field` | Mapped | [`u.magnetic_flux_field`](astrobaryon-units.md#scales-of-a-telescope-and-constants) |
 | `mass_energy` | Mapped | [`mass_energy`](astrobaryon-units.md#equivalencies) |
