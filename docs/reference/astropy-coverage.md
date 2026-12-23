@@ -6,11 +6,11 @@ the test `every_astropy_name_is_in_the_coverage_list` in
 `crates/driver/tests/build/astropy_coverage.rs` fails when a name of
 `tests/fixtures/astropy_names/public_names.txt`, which the recorder writes from AstroPy's
 source, is missing here, so an AstroPy release that adds a name shows up as an entry to write.
-The names are those in a literal `__all__` of AstroPy's source outside its tests, 867 of them,
-in fourteen subpackages: `astropy.constants` to `astropy.nddata` below, and `astropy.stats` to
-`astropy.wcs` on [AstroPy coverage: stats to wcs](astropy-coverage-stats-to-wcs.md). Another
-subpackage, such as `astropy.table`, joins the list when the recorder's list of subpackages
-grows.
+The names are those in a literal `__all__` of AstroPy's source outside its tests, 919 of them,
+in fifteen subpackages: `astropy.constants` to `astropy.nddata` below, `astropy.stats` to
+`astropy.wcs` on [AstroPy coverage: stats to wcs](astropy-coverage-stats-to-wcs.md), and
+`astropy.table` on [AstroPy coverage: table](astropy-coverage-table.md). Another subpackage joins
+the list when the recorder's list of subpackages grows.
 
 Each name is one of:
 

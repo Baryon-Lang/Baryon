@@ -130,6 +130,7 @@ of its page. The promise and its limits are
 | [Moving from AstroPy](astropy-transition.md) | The transition guide: the ten changes every AstroPy user meets, the AstroPy user's table for each subpackage, and the side-by-side programs |
 | [AstroPy coverage](astropy-coverage.md) | Every public name of the AstroPy 8.0.3 subpackages AstroBaryon has started and what Baryon has for it: mapped, not yet built with its roadmap row, or not provided and why |
 | [AstroPy coverage: stats to wcs](astropy-coverage-stats-to-wcs.md) | The coverage list's second part: `astropy.stats`, `astropy.time`, `astropy.timeseries`, `astropy.units`, `astropy.utils.iers`, `astropy.visualization` and `astropy.wcs` |
+| [AstroPy coverage: table](astropy-coverage-table.md) | The coverage list's third part: `astropy.table`, whose abilities a `DataFrame` has mostly under pandas's names |
 | [AstroPy's units](astrobaryon-units.md) | `astrobaryon.units`: every unit `astropy.units` names, `u.Mpc`, `u.solMass`, `u.mJy`, with AstroPy's names and conversion factors, and what is not in it yet |
 | [Sigma clipping and robust statistics](astrobaryon-stats.md) | `astrobaryon.stats`: `sigma_clip`, `SigmaClip`, `sigma_clipped_stats`, `mad_std` and the biweight statistics, with AstroPy's bits, the two ways AstroPy clips, and what differs from AstroPy |
 | [Box least-squares periodograms](astrobaryon-bls.md) | `astrobaryon.timeseries`: `BoxLeastSquares`, the transit search by AstroPy's fast and slow methods, with the transit statistics, and what differs from AstroPy |
