@@ -1,5 +1,5 @@
-"""`images_select.byn` and `images_masks.byn` (roadmap 4.8.13.1) against `select.py`, which works the
-same out by SciPy and scikit-image, and what must hold whatever the numbers.
+"""`images_select.byn` and `images_masks.byn` (roadmap 4.8.13.1) against `select.py`, which works
+the same out by SciPy and scikit-image, and what must hold whatever the numbers.
 """
 
 from images_masks import Join, border, feathered, grown, inverted, joined, sharpened_mask
@@ -97,4 +97,4 @@ def shapes() -> None:
     x, y = round_box((0.0, 0.0, 1000.0, 1000.0), 500.0, 500.0)
     print(f"circle: {filled((1000, 1000), x, y).astype(f64).sum() / 250000.0:.5f}")
     x, y = round_box((10.0, 10.0, 90.0, 50.0), 10.0, 10.0)
-    print(f"round corners: {filled((60, 100), x, y).astype(f64).sum():.2f} of {2800.0 + 314.16:.2f}")
+    print(f"round corners: {filled((60, 100), x, y).astype(f64).sum():.2f} of 3114.16")

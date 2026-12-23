@@ -115,7 +115,8 @@ its numbers is partly remembered, and the manual does not say it.
 | `picked`, `slurred` | Published: the manual, the 80% straight above included. The edges are our choice |
 | `scattered` | Published: the manual. That a colour is taken and not swapped is our choice |
 
-## Selections (`images_select`, `images_masks`, `images_scissors`)
+## Selections (`images_select`, `images_masks`, `images_scissors`,
+`images_matting`)
 
 These are not compared with GIMP either. The author remembers parts of its code for the rim of an
 ellipse, for how alike two colours are, and for feathering, growing, shrinking and bordering. So
@@ -134,6 +135,7 @@ numbers than GIMP.
 | `border` | Published: the gradient of Rivest, Soille and Beucher (1993), and the manual's half inside, half outside |
 | `without_holes` | Published: Vincent (1993) |
 | `traced` in `images_scissors` | Published: Mortensen and Barrett (1995) for the weights, and (1998) for the costs and the search. GIMP's weights and its table of directions are remembered, and left out. How far a way may leave its ends is our choice |
+| `cut_out` in `images_matting` | Published: Levin, Lischinski and Weiss (2006), solved as Hestenes and Stiefel (1952) and Tatebe (1993) describe. How GIMP does it was not looked at |
 | What is past the picture's edges, in all of them | Published: the manual's "Selected areas continue outside the image" |
 
 Distort is left out. Its steps are in a script that GIMP ships, which nobody read.

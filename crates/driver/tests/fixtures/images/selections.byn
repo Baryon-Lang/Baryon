@@ -12,6 +12,7 @@ from images.selections import Selection
 def main() -> Raises[None, OSError | RuntimeError | ValueError]:
     makers()
     outlines()
+    cut_outs()
     joins()
     changes()
     mixes()
@@ -54,6 +55,20 @@ def outlines() -> Raises[None, RuntimeError | ValueError]:
     print(mask[23:, :].max(), f"in all {mask.astype(f64).sum():.1f} of {20 * 13}")
 
 
+def cut_outs() -> Raises[None, ValueError]:
+    """Foreground Select on a row that fades from red to blue, repeated, with both ends marked, and
+    on a picture of one colour, where nothing tells what belongs to what."""
+    faded: Array[f32, 3] = Array.zeros((3, 9, 3), f32)
+    for column in range(9):
+        faded[:, column, 0] = f32(1.0 - column / 8.0)
+        faded[:, column, 2] = f32(column / 8.0)
+    size = (9, 3)
+    left, right = Selection.rectangle(size, (0, 0, 1, 3)), Selection.rectangle(size, (8, 0, 9, 3))
+    show("cut out", Selection.foreground(Image.fromarray(faded), left, right))
+    faded[:, :, :] = f32(math.nan)
+    show("of one colour", Selection.foreground(Image.fromarray(faded), left, right))
+
+
 def joins() -> Raises[None, ValueError]:
     """The four operators on soft edges."""
     first = Selection.rectangle((5, 1), (0.75, 0, 3, 1))
@@ -94,8 +109,10 @@ def mixes() -> Raises[None, ValueError]:
     clear: Array[u8, 3] = Array.zeros((1, 3, 4), u8)
     red = white.convert("RGBA").to_array(u8)
     red[0, :, 1:3] = u8(0)
-    print("into clear", half.apply(Image.fromarray(clear), Image.fromarray(red)).to_array(u8)[0, 0, :])
-    print("out to clear", half.apply(Image.fromarray(red), Image.fromarray(clear)).to_array(u8)[0, 0, :])
+    into = half.apply(Image.fromarray(clear), Image.fromarray(red))
+    print("into clear", into.to_array(u8)[0, 0, :])
+    out_of = half.apply(Image.fromarray(red), Image.fromarray(clear))
+    print("out to clear", out_of.to_array(u8)[0, 0, :])
 
 
 def layers() -> Raises[None, ValueError]:
@@ -156,7 +173,7 @@ def show(name: str, selection: Selection) -> None:
 def errors() -> None:
     """Every setting that is refused."""
     size = (4, 4)
-    for which in range(20):
+    for which in range(24):
         try:
             whole = Selection.rectangle(size, (0, 0, 4, 4))
             small = Selection.rectangle((3, 4), (0, 0, 3, 4))
@@ -199,8 +216,17 @@ def errors() -> None:
                 Selection.scissors(image, [(0, 0), (3, 3)])
             elif which == 18:
                 Selection.scissors(image, [(0, 0), (3, 3), (4, 0)])
-            else:
+            elif which == 19:
                 Selection.scissors(image, [(0, 0), (3, 3), (3, 0)], scale=-1.0)
+            elif which == 20:
+                Selection.foreground(image, whole, small)
+            elif which == 21:
+                Selection.foreground(image, whole, whole)
+            elif which == 22:
+                Selection.foreground(image, whole, ~whole)
+            else:
+                tiny = Selection.rectangle((2, 4), (0, 0, 2, 4))
+                Selection.foreground(Image.fromarray(Array.zeros((4, 2), u8)), tiny, ~tiny)
             print(which, "raised nothing")
         except ValueError as problem:
             print(which, problem.message)

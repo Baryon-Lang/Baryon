@@ -107,6 +107,29 @@ at most 1.31 pixels off the circle
 through a flat picture: 9 pixels, and from a place to itself: 1
 ";
 
+/// Foreground select gives what `SciPy`'s direct solver finds for the matrix of the paper, and comes
+/// near the shares that the picture was made with.
+#[test]
+fn foreground_select_solves_the_papers_equations() -> io::Result<()> {
+    let found = printed_beside(
+        "images-matting",
+        include_str!("../fixtures/images/matting.byn"),
+        &[(
+            "images_matting.byn",
+            include_str!("../../library/images_matting.byn"),
+        )],
+        &["matting_in.npy", "matting_shares.npy"],
+    )?;
+    assert_eq!(found, MATTING);
+    Ok(())
+}
+
+/// What `matting.byn` prints.
+const MATTING: &str = "\
+from the direct solution: equal to 0.001
+from the shares it was made with: 0.06
+";
+
 /// Selections as a program makes, joins, changes and uses them, on pictures small enough to work out
 /// by hand, and every error.
 #[test]
@@ -164,6 +187,14 @@ from a file:
    0.4 1 1 0 0
 size (5, 1) mode L;F
 scissors: inside 1.0 outside 0.0 0.0 in all 277.5 of 260
+cut out:
+   1 0.875 0.75 0.625 0.5 0.375 0.25 0.125 0
+   1 0.875 0.75 0.625 0.5 0.375 0.25 0.125 0
+   1 0.875 0.75 0.625 0.5 0.375 0.25 0.125 0
+of one colour:
+   1 0.745 0.695 0.591 0.5 0.409 0.305 0.255 0
+   1 0.745 0.695 0.591 0.5 0.409 0.305 0.255 0
+   1 0.745 0.695 0.591 0.5 0.409 0.305 0.255 0
 or:
    1 1 1 0 0
 and:
@@ -235,4 +266,8 @@ kept 0.0
 17 an outline takes at least 3 points
 18 no pixel at (4, 0)
 19 scale is 0 to 100, not -1.0
+20 images and selection do not match
+21 the pixel at (0, 0) is marked as both
+22 mark some pixels inside and some outside
+23 the picture is at least 3 by 3
 ";

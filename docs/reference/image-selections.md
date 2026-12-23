@@ -12,6 +12,7 @@ draft; [roadmap](../../ROADMAP.md) 4.8.13 lists what follows.
 | [`Selection.by_color(image, color, threshold=10.0, transparent=False)`](#by-colour) | Every pixel of about one colour, given as text or by a place in the picture |
 | [`Selection.region(image, place, threshold=10.0, diagonal=False, transparent=False)`](#by-colour) | The magic wand: those that hang together with one pixel |
 | [`Selection.scissors(image, points, scale=1.0)`](#along-edges) | What an outline that follows the edges goes round |
+| [`Selection.foreground(image, inside, outside)`](#cutting-out-a-soft-thing) | A thing with soft edges or hair, from marks of what is surely in it and what is not |
 | [`Selection.from_array(mask)`, `Selection.from_image(image)`](#as-numbers-and-as-a-picture) | One of your own, or one that was painted or saved |
 | [`a \| b`, `a & b`, `a - b`, `~a`](#joining) | Add, intersect, subtract, invert |
 | [`feather(radius)`, `sharpen()`](#changing) | A soft or a hard edge |
@@ -138,6 +139,60 @@ outline goes astray:
   pixels.
 - Points on the edge itself. A click beside it is not moved to it.
 
+## Cutting out a soft thing
+
+Hair, wool, smoke and what is out of focus have no outline: many pixels hold a mix of the thing and
+of what is behind it. `foreground` finds how much of each pixel is the thing. Mark some pixels that
+surely are, and some that surely are not; it works out the rest from the colours.
+
+This program draws a woolly ball, whose rim fades over 20 pixels, before a wall that changes colour.
+It marks the middle and the far outside, and prints how much ball there is in some of the pixels
+between, and how much was found:
+
+```python
+from math import hypot
+
+from images import Image
+from images.selections import Selection
+
+
+def main() -> Raises[None, ValueError]:
+    pixels: Array[f32, 3] = Array.zeros((200, 300, 3), f32)
+    for row in range(200):
+        for column in range(300):
+            wool = max(0.0, min((80.0 - hypot(column - 150.0, row - 100.0)) / 20.0, 1.0))
+            ball = [0.8, 0.3 + row / 1000.0, 0.2]
+            wall = [0.2, 0.4 + column / 1500.0, 0.6]
+            for channel in range(3):
+                mix = wool * ball[channel] + (1.0 - wool) * wall[channel]
+                pixels[row, column, channel] = f32(mix)
+    photo = Image.fromarray(pixels).convert("RGB")
+
+    inside = Selection.ellipse(photo.size, (100, 50, 200, 150))
+    outside = ~Selection.ellipse(photo.size, (60, 10, 240, 190))
+    ball_only = Selection.foreground(photo, inside, outside)
+    for column in [90, 80, 75, 70, 60]:
+        true = (80.0 - (150.0 - column)) / 20.0
+        print(column, f"{max(0.0, min(true, 1.0)):.2f} {ball_only.to_array()[100, column]:.2f}")
+```
+
+It prints:
+
+```text
+90 1.00 1.00
+80 0.50 0.49
+75 0.25 0.24
+70 0.00 0.00
+60 0.00 0.00
+```
+
+The method is by Levin, Lischinski and Weiss. It takes the colours of thing and background to vary
+little from one pixel to the next, so a strong pattern on both sides needs marks near the edge. A
+rough selection gives good marks: shrink it for `inside`, and grow and invert it for `outside`.
+
+A pixel that is half hair keeps the colour of the old background in its other half. On a new
+background of another colour that shows as a faint rim.
+
 ## Joining
 
 `|` adds two selections, `&` keeps what is in both, `-` takes the second away and `~` turns one
@@ -225,7 +280,7 @@ from GIMP's:
 - Selecting by colour gives hard edges, where GIMP can smooth them.
 - The shape of round corners differs a little in `grow`, `shrink` and `border`.
 
-Not built yet: foreground select, Distort, and choosing by one channel or by
+Not built yet: Distort, and choosing by one channel or by
 hue.
 
 ## Errors
@@ -237,6 +292,7 @@ hue.
 | A colour that cannot be read | `ValueError`, in Pillow's words |
 | A number outside 0 to 1 in `from_array` or `from_image` | `ValueError` |
 | Fewer than 3 points for `scissors`, or a `scale` outside 0 to 100 | `ValueError` |
+| No mark inside or outside, a pixel marked as both, or a picture smaller than 3 by 3, for `foreground` | `ValueError` |
 | Pictures or selections of different sizes | `ValueError` |
 
 `region` and `scissors` also list `RuntimeError`, which no picture is known to cause.
@@ -249,3 +305,6 @@ On 4 cores, for a photograph of 24 million 8-bit pixels: `by_color` 1.8 seconds,
 
 `scissors` takes 0.6 seconds between two points 800 pixels apart. That grows with the square of the
 distance, so an outline round a whole large photograph is faster with more points.
+
+`foreground` takes 2.3 seconds in a picture of 4 million pixels where 150,000 are to be found, and 5.2
+where 750,000 are. It needs about 200 bytes for each pixel of the box around those.

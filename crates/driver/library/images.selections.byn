@@ -1,5 +1,5 @@
-"""Selections: which part of a picture a filter or a layer may change, as with GIMP's selection tools
-and its Select menu (roadmap 4.8.13.2).
+"""Selections: which part of a picture a filter or a layer may change, as with GIMP's selection
+tools and its Select menu (roadmap 4.8.13.2).
 
 ```python
 from images import Image
@@ -27,9 +27,10 @@ from images_colors import encoded, linear
 from images_masks import Join, feathered, grown, inverted, joined, sharpened_mask, shrunk
 from images_masks import border as _border
 from images_masks import without_holes
-from images_scissors import traced
-from images_select import alike, connected, filled, round_box
+from images_matting import cut_out
 from images_named import color_of
+from images_scissors import traced
+from images_select import alike, color_at, connected, filled, round_box
 
 # The largest radius that is taken, in pixels. The time grows with it.
 _MOST_RADIUS: Final = 10000.0
@@ -37,7 +38,7 @@ _MOST_RADIUS: Final = 10000.0
 
 class Selection(Struct):
     """A part of a picture. `Selection.rectangle`, `ellipse`, `polygon`, `by_color`, `region`,
-    `scissors` and `from_array` make one, and `|`, `&`, `-` and `~` join them:
+    `scissors`, `foreground` and `from_array` make one, and `|`, `&`, `-` and `~` join them:
 
     ```python
     def main() -> Raises[None, ValueError]:
@@ -160,7 +161,7 @@ class Selection(Struct):
         `ValueError` when `place` is outside the picture, or for the `threshold`.
         """
         samples = _samples(image)
-        wanted = _color_at(samples, place)
+        wanted = color_at(samples, place)
         return Selection(_of_color(samples, wanted, threshold, transparent))
 
     def region(
@@ -186,7 +187,7 @@ class Selection(Struct):
         known to cause.
         """
         samples = _samples(image)
-        wanted = _color_at(samples, place)
+        wanted = color_at(samples, place)
         mask = _of_color(samples, wanted, threshold, transparent)
         return Selection(connected(mask, place[1], place[0], diagonal))
 
@@ -220,7 +221,7 @@ class Selection(Struct):
             raise ValueError(f"scale is 0 to 100, not {scale}")
         samples = _samples(image)
         for point in points:
-            _color_at(samples, point)  # which refuses a pixel that is not there
+            color_at(samples, point)  # which refuses a pixel that is not there
         x: list[f64] = []
         y: list[f64] = []
         for i in range(len(points)):
@@ -229,6 +230,37 @@ class Selection(Struct):
                 x.append(column + 0.5)
                 y.append(row + 0.5)
         return Selection(filled(_shape(image.size), x, y))
+
+    def foreground(
+        image: Image, inside: Selection, outside: Selection
+    ) -> Raises[Selection, ValueError]:
+        """Foreground Select: cuts a thing out of its background, hair and soft edges too. Mark some
+        pixels that surely belong to the thing and some that surely do not, by selecting them fully.
+        The rest is worked out from the colours, and is partly selected where the two mix.
+
+        The nearer the marks come to the edge from both sides, the better and the faster it is. Good
+        marks are often a rough selection, shrunk for `inside`, and grown and inverted for
+        `outside`:
+
+        ```python
+        def main() -> Raises[None, OSError | ValueError]:
+            photo = Image.open("cat.png")
+            rough = Selection.ellipse(photo.size, (120, 80, 420, 400))
+            cat = Selection.foreground(photo, rough.shrink(30.0), ~rough.grow(30.0))
+            cat.to_image().save("mask.png")
+        ```
+
+        # Errors
+
+        `ValueError` when the sizes differ, a side of the picture is below 3, nothing is marked as
+        `inside` or as `outside`, or a pixel is marked as both.
+        """
+        rows, columns = image.height, image.width
+        if rows < 3 or columns < 3:
+            raise ValueError("the picture is at least 3 by 3")
+        if not (_covers(inside, rows, columns) and _covers(outside, rows, columns)):
+            raise ValueError("images and selection do not match")
+        return Selection(cut_out(_samples(image), inside._mask, outside._mask))
 
     def from_array(mask: Array[f32, 2]) -> Raises[Selection, ValueError]:
         """The selection whose numbers `mask` holds, rows by columns, for selections of your own.
@@ -426,6 +458,11 @@ def _fits(image: Image, rows: int, columns: int) -> bool:
     return image.height == rows and image.width == columns
 
 
+def _covers(selection: Selection, rows: int, columns: int) -> bool:
+    """Whether `selection` has that many rows and columns."""
+    return selection._mask.shape[0] == rows and selection._mask.shape[1] == columns
+
+
 def _shape(size: tuple[int, int]) -> Raises[tuple[int, int], ValueError]:
     """The rows and columns of a picture of `size`, width first."""
     if size[0] < 1 or size[1] < 1:
@@ -437,21 +474,6 @@ def _shares(color: Array[u8, 1]) -> tuple[f64, f64, f64, f64]:
     """A colour of four bytes as numbers from 0 to 1."""
     red, green, blue, alpha = color[0], color[1], color[2], color[3]
     return (f64(red) / 255.0, f64(green) / 255.0, f64(blue) / 255.0, f64(alpha) / 255.0)
-
-
-def _color_at(
-    samples: Array[f32, 3], place: tuple[int, int]
-) -> Raises[tuple[f64, f64, f64, f64], ValueError]:
-    """The colour of the pixel at `place`, column and then row."""
-    column, row = place
-    if not (0 <= row < samples.shape[0] and 0 <= column < samples.shape[1]):
-        raise ValueError(f"no pixel at {place}")
-    return (
-        f64(samples[row, column, 0]),
-        f64(samples[row, column, 1]),
-        f64(samples[row, column, 2]),
-        f64(samples[row, column, 3]),
-    )
 
 
 def _of_color(

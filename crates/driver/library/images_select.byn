@@ -67,6 +67,22 @@ def filled(size: tuple[int, int], x: list[f64], y: list[f64]) -> Array[f32, 2]:
     return mask
 
 
+def color_at(
+    samples: Array[f32, 3], place: tuple[int, int]
+) -> Raises[tuple[f64, f64, f64, f64], ValueError]:
+    """The red, green, blue and alpha of the pixel at `place`, column and then row, whose
+    `ValueError` says that there is none."""
+    column, row = place
+    if not (0 <= row < samples.shape[0] and 0 <= column < samples.shape[1]):
+        raise ValueError(f"no pixel at {place}")
+    return (
+        f64(samples[row, column, 0]),
+        f64(samples[row, column, 1]),
+        f64(samples[row, column, 2]),
+        f64(samples[row, column, 3]),
+    )
+
+
 def alike(
     samples: Array[f32, 3], color: tuple[f64, f64, f64, f64], threshold: f64, clear: bool
 ) -> Array[f32, 2]:

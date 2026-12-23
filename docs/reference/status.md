@@ -268,7 +268,7 @@ today, before it can be built.
 | --- | --- |
 | [`images`](images.md), roadmap 4.6.3: `Image.open` of every PNG file, `Image.fromarray`, `to_array(u8)`, `to_array(u16)` and `to_array(f32)`, `size`, `width`, `height`, `mode`, `convert` among 12 modes, `resize` with Pillow's six filters, `thumbnail`, `rotate`, `transpose`, `crop`, `paste` with a mask, `line`, `rectangle` and `ellipse` in a colour written as text, `offset`, `save` to PNG with `compress_level` or to GIF, and `Image.save_all` of an animated GIF | A palette's indexes and the modes `"P"` and `"1"`; colour profiles and text in a file; reading GIF; other formats; drawing polygons, arcs and text |
 | [`images.filters` and `images.layers`](image-filters.md), roadmap 4.8.5.6: `levels`, `brightness_contrast`, `hue_saturation`, `gaussian_blur`, `median_blur`, `unsharp_mask`, and `with_layer` with 33 blend modes | The other filters whose maths is built (rows 4.8.5 to 4.8.8); a layer of another size or place; a stack of layers |
-| [`images.selections`](image-selections.md), roadmap 4.8.13.2: `Selection` by rectangle, ellipse, polygon, colour, region and scissors; `\|`, `&`, `-`, `~`; `feather`, `sharpen`, `grow`, `shrink`, `border`, `remove_holes`; `apply`, and `with_layer` with a selection | Foreground select, channels saved in a file (4.8.13.4 and 4.8.13.5) |
+| [`images.selections`](image-selections.md), roadmap 4.8.13.2: `Selection` by rectangle, ellipse, polygon, colour, region, scissors and foreground; `\|`, `&`, `-`, `~`; `feather`, `sharpen`, `grow`, `shrink`, `border`, `remove_holes`; `apply`, and `with_layer` with a selection | Channels saved in a file (4.8.13.5) |
 
 ## Astronomy
 

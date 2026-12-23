@@ -236,6 +236,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_local",
     "images_maps",
     "images_masks",
+    "images_matting",
     "images_modes",
     "images_named",
     "images_noise",
