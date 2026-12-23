@@ -1,5 +1,5 @@
-"""Internal file of the image library (roadmap 4.6.3.2): writes a `PngImage` as a PNG file (W3C, third
-edition, 2025). A program cannot import this file.
+"""Internal file of the image library (roadmap 4.6.3.2): writes a `PngImage` as a PNG file (W3C,
+third edition, 2025). A program cannot import this file.
 
 `packed8` and `packed16` pack an array of samples into rows as the file stores them, and
 `write_png` filters the rows, compresses them with `zlib` and lays out the chunks. Images are
@@ -183,9 +183,9 @@ def _compressed(raw: Array[u8, 1], level: int, filtered: bool) -> Array[u8, 1]:
 
 def _filtered(image: PngImage, row_size: int, step: int, plain: bool) -> Array[u8, 1]:
     """The rows of `image`, each after the byte that names its filter: 0, no filter, for every
-    row when `plain`, as suits an indexed image and one of fewer than 8 bits a sample. Else a row takes the
-    filter that leaves the smallest sum of differences, each byte read as -128 to 127, the
-    choice the specification recommends (section 12.7)."""
+    row when `plain`, as suits an indexed image and one of fewer than 8 bits a sample. Else a
+    row takes the filter that leaves the smallest sum of differences, each byte read as -128 to
+    127, the choice the specification recommends (section 12.7)."""
     out: Array[u8, 1] = Array.zeros((row_size + 1) * image.height, u8)
     trial: Array[u8, 1] = Array.zeros(row_size, u8)
     for row in range(image.height):
