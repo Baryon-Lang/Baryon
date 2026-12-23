@@ -1,0 +1,68 @@
+"""Reads each document of `cases.txt` and prints its tree, or `ERROR` where it is refused; writes
+the ones marked `w` again; checks the types of `kinds.txt`; and writes and searches a header built
+from nodes."""
+
+from yaml_nodes import MAPPING, SCALAR, SEQUENCE, YamlNode, collection, literal, scalar, scalar_kind
+from yaml_reader import read_yaml
+from yaml_writer import yaml_lines
+
+
+def show(node: YamlNode) -> str:
+    """The tree on one line, as `record.py` shows PyYAML's."""
+    if node.kind == SCALAR:
+        shown = node.text.replace("\n", "<br>")
+        return f"{node.tag}{'p' if node.plain else 'q'}{shown}"
+    inside = ""
+    for item in node.items:
+        inside += show(item) + ","
+    return f"{node.tag}{node.kind}({inside})"
+
+
+def run(document: list[str], again: bool) -> None:
+    """Prints what one document reads as, and writes it when `again`."""
+    try:
+        root = read_yaml(document)
+        print(show(root))
+        if again:
+            for line in yaml_lines(root):
+                print("|" + line)
+    except ValueError:
+        print("ERROR")
+
+
+def built() -> None:
+    """Prints a header made from nodes, and what a key of it holds."""
+    names = [scalar("name"), scalar("ra"), scalar("unit"), scalar("deg")]
+    names.append(scalar("datatype"))
+    names.append(scalar("float64"))
+    columns = collection(SEQUENCE, "", [collection(MAPPING, "", names)])
+    epoch = collection(MAPPING, "", [scalar("epoch"), literal("2016.0")])
+    release = collection(MAPPING, "", [scalar("release"), scalar("3")])
+    pairs = [epoch, release]
+    keys = [scalar("datatype"), columns, scalar("meta"), collection(SEQUENCE, "!!omap", pairs)]
+    root = collection(MAPPING, "", keys)
+    for line in yaml_lines(root):
+        print(line)
+    print(root.items[root.find("meta")].tag, root.find("schema"))
+
+
+def main() -> Raises[None, OSError]:
+    with open("kinds.txt") as file:
+        for line in file.read().split("\n"):
+            parts = line.split("\t")
+            if len(parts) == 2 and scalar_kind(parts[0]) != parts[1]:
+                print(f"{parts[0]} is {scalar_kind(parts[0])}, not {parts[1]}")
+    document: list[str] = []
+    mode = ""
+    with open("cases.txt") as file:
+        for line in file.read().split("\n"):
+            if line.startswith("====="):
+                if mode != "":
+                    run(document, mode == "w")
+                mode = line[5:]
+                document = []
+            else:
+                document.append(line.copy())
+    document.pop()
+    run(document, mode == "w")
+    built()
