@@ -4,7 +4,7 @@
 use crate::embed;
 use crate::lower::Lowerer;
 use syntax::NodeId;
-use types::{Column, Primitive, Type, TypeDb, TypeKind};
+use types::{Column, Float, Nominal, Primitive, Type, TypeDb, TypeKind};
 
 impl<'db> Lowerer<'db> {
     /// `DataFrame[schema]`, written at `node` with the type arguments of `subscript`: a frame
@@ -117,14 +117,34 @@ impl<'db> Lowerer<'db> {
     }
 }
 
+/// The library's file that defines `Time`.
+const TIME_FILE: &str = "<std>/astrobaryon.time.byn";
+
 /// What a column may hold today, for the note of an error about one that holds something else.
 pub(crate) const COLUMN_TYPES: &str = "a column holds numbers, `bool` or `str` today, any \
-    of which may be `None`, or floats with a unit, `Quantity[u.pc]`, which may not";
+    of which may be `None`, or floats with a unit, `Quantity[u.pc]`, or `Time`s, which may not";
+
+/// The note of an error about something a column of times does not do, for which numbers made from
+/// the times do.
+pub(crate) const TIMES_AS_NUMBERS: &str =
+    "make a column of numbers from the times, `df.assign(day=df.when.mjd)`, and use that";
+
+/// Whether `ty` is one time, `Time[f64]` of the library's `astrobaryon.time`.
+pub(crate) fn is_time<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> bool {
+    let TypeKind::Struct(class) = ty.kind(db) else {
+        return false;
+    };
+    let float = TypeKind::Primitive(Primitive::Float(Float::F64));
+    let source = class.file.source(db);
+    source.name() == TIME_FILE
+        && db.parse(class.file).tree().text(class.name, source.text()) == "Time"
+        && matches!(class.arguments.as_slice(), [argument] if *argument.kind(db) == float)
+}
 
 /// Whether a column of a frame may hold elements of type `ty` today: a number, a `bool`, a
 /// `str`, whose column is a text array, one of those that may be `None`, whose column is an
-/// array with missing values, or a float with a unit, whose column is an array with that unit
-/// (decision 0100).
+/// array with missing values, or a float with a unit, whose column is an array with that unit, or
+/// a `Time`, whose column is a `Time` of many (decision 0100).
 pub(crate) fn is_column<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> bool {
     match ty.kind(db) {
         TypeKind::Primitive(_) | TypeKind::Str => true,
@@ -134,14 +154,16 @@ pub(crate) fn is_column<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> bool {
         TypeKind::Optional(element) => {
             matches!(element.kind(db), TypeKind::Primitive(_) | TypeKind::Str)
         }
+        TypeKind::Struct(_) => is_time(db, ty),
         _ => false,
     }
 }
 
 /// The type of the elements of the column that `values` becomes when a frame takes it, the
 /// inverse of [`Column::array`]: `f64` for an `Array[f64, 1]`, and that float with its unit for
-/// a `Quantity[Array[f64, 1], u.pc]`. `None` when `values` is not an array of rank 1; whether a
-/// column may hold the elements is [`is_column`]'s to say.
+/// a `Quantity[Array[f64, 1], u.pc]`, and `Time[f64]` for a `Time[Array[f64, 1]]`. `None` when
+/// `values` is not an array of rank 1; whether a column may hold the elements is [`is_column`]'s
+/// to say.
 pub(crate) fn column_element<'db>(db: &'db dyn TypeDb, values: Type<'db>) -> Option<Type<'db>> {
     match values.kind(db) {
         TypeKind::Array { element, rank: 1 } => Some(*element),
@@ -156,6 +178,22 @@ pub(crate) fn column_element<'db>(db: &'db dyn TypeDb, values: Type<'db>) -> Opt
                 unit: unit.clone(),
             };
             Some(Type::new(db, kind))
+        }
+        TypeKind::Struct(class) => {
+            let &[many] = class.arguments.as_slice() else {
+                return None;
+            };
+            let TypeKind::Array { element, rank: 1 } = many.kind(db) else {
+                return None;
+            };
+            let arguments = vec![*element];
+            Some(Type::new(
+                db,
+                TypeKind::Struct(Nominal {
+                    arguments,
+                    ..class.clone()
+                }),
+            ))
         }
         _ => None,
     }

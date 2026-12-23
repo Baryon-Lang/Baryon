@@ -251,8 +251,7 @@ fn no_scale_frame_or_mask_is_lost() -> io::Result<()> {
         rad     mJy
 0  1.570796  1500.0
 1  3.141593  2500.0
-objects.ecsv: the column 'when' is stored as part of 'when', a Time, which `Table` does not read \
-         yet
+objects.ecsv: the column 'when' holds times; declare the field as a `Time`
 objects.ecsv: the column 'place.ra' is stored as part of 'place', a SkyCoord, which `Table` does \
          not read yet
 mask.ecsv: the column 'count' is stored as part of 'count', a MaskedColumn, which `Table` does \
@@ -393,7 +392,8 @@ def main() -> Raises[None, OSError | ValueError]:
     except OSError as error:
         print(error.strerror, error.filename)
     body = info.struct("Star").replace("\ntable:", "\ndef main() -> Raises[None, OSError | ValueError]:\n    table:")
-    imports = "from astrobaryon import units as u\nfrom astrobaryon.table import Table\n\n\n"
+    imports = "from astrobaryon import units as u\nfrom astrobaryon.table import Table\n"
+    imports = imports + "from astrobaryon.time import Time\n\n\n"
     with open("reader.byn", "w") as file:
         file.write(imports + body + "\n    print(table)\n")
 "#;
@@ -444,6 +444,7 @@ No such file or directory none.ecsv
 /// The program [`INFO`] writes.
 const READER: &str = r#"from astrobaryon import units as u
 from astrobaryon.table import Table
+from astrobaryon.time import Time
 
 
 class Star(Struct):
@@ -458,7 +459,7 @@ class Star(Struct):
     share: Quantity[u.percent]
     power: Quantity[u.erg / u.s]
     glow: Quantity[u.solLum]
-    # "when": Time, which `Table` does not read yet
+    when: Time
 
 
 def main() -> Raises[None, OSError | ValueError]:
@@ -479,13 +480,13 @@ fn the_struct_info_writes_reads_the_file() -> io::Result<()> {
     assert_eq!(stderr(&output), "");
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        "       name   B_V  B_V_2  ...  share         power    glow
-              mag         ...      %       erg / s  solLum
-0  Wolf 359  2.00   2.00  ...   25.0  1.000000e+33   0.001
-1  61 Cyg A  1.18   1.18  ...   50.0  2.000000e+33   0.002
-
-[2 rows x 11 columns]
-"
+        concat!(
+            "       name   B_V  B_V_2  ...         power    glow                    when\n",
+            "              mag         ...       erg / s  solLum                        \n",
+            "0  Wolf 359  2.00   2.00  ...  1.000000e+33   0.001 2024-01-01 00:00:00.000\n",
+            "1  61 Cyg A  1.18   1.18  ...  2.000000e+33   0.002 2025-01-02 00:00:00.000\n",
+            "\n[2 rows x 12 columns]\n",
+        )
     );
     Ok(())
 }

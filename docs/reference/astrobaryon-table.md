@@ -95,6 +95,76 @@ These are compile errors:
   frame with such a column. Those files hold plain numbers, and the unit would be lost. The error
   names `Table`.
 
+## Columns of times
+
+A field `seen: Time` is a column of [times](astrobaryon-time.md). Read, `stars.seen` is one
+`Time[Array[f64, 1]]`, a [`Time` of many](astrobaryon-time.md#many-times-at-once), with every scale and
+format such a time has. A column has one scale, one format and one precision (decision 0100, rule 6).
+
+```python
+from astrobaryon import units as u
+from astrobaryon.table import Table
+from astrobaryon.time import Time
+
+
+class Shot(Struct):
+    seen: Time
+    flux: Quantity[u.Jy]
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    start = Time("2025-01-15 08:00:00", scale="tdb")
+    shots = DataFrame([
+        Shot(start + 2.0 * u.hour, 1.5 * u.Jy),
+        Shot(start, 2.5 * u.Jy),
+        Shot(Time("2025-01-15 09:00:00", scale="utc"), 0.5 * u.Jy),
+    ])
+    print(shots.sort_values("seen"))
+    late = shots[shots.seen > start]
+    print(late.seen.utc.iso, late.flux)
+    Table.write(late, "late.ecsv", overwrite=True)
+    again: DataFrame[Shot] = Table.read("late.ecsv")
+    print(again.seen.scale, again.seen[0].jd)
+```
+
+```text
+                     seen  flux
+                             Jy
+0 2025-01-15 08:00:00.000   2.5
+1 2025-01-15 09:01:09.184   0.5
+2 2025-01-15 10:00:00.000   1.5
+['2025-01-15 09:58:50.816' '2025-01-15 09:00:00.000'] [1.5 0.5] Jy
+tdb 2460690.9166666665
+```
+
+- **The first time gives a column its scale**, format and precision. A row, a time or a frame of
+  another scale put into it is converted to that scale, as the third row is above, and as AstroPy does.
+  Converting to or from UT1 reads the default Earth orientation table; a date outside it stops the program
+  with a message that names the date. Convert first with
+  [`to_scale`](astrobaryon-time.md#ut1) to catch that as an error.
+- **`shots[mask]`, a slice, `head`, `itertuples`, `sort_values`, `concat`, the inner `merge`, `dropna`,
+  a loop over groups, `assign`, `drop` and `rename`** keep the times. `shots.seen > start` is a mask,
+  and `sort_values("seen")` sorts by the time, to all the digits a `Time` holds.
+- **`shots.seen = times` replaces the column**, scale and all.
+- **`print` shows each time in the column's format**, as AstroPy does.
+
+These are compile errors that say what to do instead: `groupby` or `merge` by a column of times, and
+`agg`, `drop_duplicates` and `describe` of one (make a column of numbers first,
+`shots.assign(day=shots.seen.mjd)`); a join that would leave gaps in one, and a field `Time | None`;
+and the plain files, `to_csv`, `read_csv`, Parquet and `fits`, which would lose the scale.
+
+In a file, a column of times is written as AstroPy writes it: one column of texts or numbers, in the
+column's format, with the format, scale and precision in the header. `Table.read` gives each time the
+bits AstroPy gives it. Two things to know:
+
+- **A text holds as many digits of the second as `precision` says**, 3 unless the `Time` was made with
+  another, so the default loses what is finer than a millisecond, in AstroPy's files too.
+  `Time(..., precision=9)` keeps nanoseconds. A Julian date as a number, the format `jd`, holds about 40
+  microseconds.
+- **A time that says more than a `Time` holds is a `ValueError`** and is never read without it: a
+  missing time, times taken at a place on Earth, times with their own UT1 offsets or stored in two
+  columns (`serialize_method` `"jd1_jd2"`), and the formats `Time` does not have, such as `plot_date`.
+
 ## `Table.read`
 
 `Table.read(path, format=, columns=)` gives the frame its context names. It raises `OSError` when
@@ -116,11 +186,13 @@ the file cannot be read, and `ValueError` when it does not fit the struct.
 | `i8` to `i64`, `u8` to `u64` | Whole numbers, each within the field's range, with no unit |
 | `bool` | `bool` |
 | `str` | `string` |
-| any of the last four rows with `\| None` | The same, where an empty cell, `""`, is `None` |
+| `Time` | Times AstroPy or Baryon wrote, in the scale, format and precision the header gives |
+| any of the four rows before `Time` with `\| None` | The same, where an empty cell, `""`, is `None` |
 
 A missing number is NaN in a `Quantity` column and an error in a plain column that cannot hold
-`None`. An empty text in a `str` column is the empty text; ECSV writes a missing text the same way,
-so a `str | None` column reads both as `None`.
+`None`. A missing time is an error that names its row. An empty text in a `str` column is
+the empty text; ECSV writes a missing text the same way, so a `str | None` column reads both as
+`None`.
 
 Each of these is a `ValueError` whose message names the file and the column:
 
@@ -130,7 +202,9 @@ Each of these is a `ValueError` whose message names the file and the column:
 | gives a unit of another kind | `stars.ecsv: the column 'd' is in 's', which does not convert to 'pc'` |
 | gives no unit for a `Quantity` | `stars.ecsv: the column 'd' has no unit, and its field is a quantity in 'pc'; declare the field as a plain number to read it` |
 | gives a unit for a plain field | `stars.ecsv: the column 'a' has the unit 'm', which its field would lose; declare the field as a Quantity` |
-| holds a time or a position | `stars.ecsv: the column 'when' is stored as part of 'when', a Time, which Table does not read yet` |
+| holds a position | `stars.ecsv: the column 'place.ra' is stored as part of 'place', a SkyCoord, which Table does not read yet` |
+| holds times, and the field is not a `Time` | `stars.ecsv: the column 'when' holds times; declare the field as a Time` |
+| holds no times, and the field is a `Time` | `stars.ecsv: the column 'day' holds float64, not times; read it as that type and make a Time of it` |
 | holds another type | `stars.ecsv: the column 'd' holds string, which a field of float64 does not read` |
 
 The scale of a time and the frame of a position stand in the file's header, not in their columns, so
@@ -191,8 +265,8 @@ class Star(Struct):
 table: DataFrame[Star] = Table.read("stars.ecsv", columns={"B_V": "B-V"})
 ```
 
-Paste the struct and the call into a program that imports `astrobaryon.units` as `u`, then delete
-the fields it does not need. In what `struct` writes:
+Paste the struct and the call into a program that imports `astrobaryon.units` as `u`, and `Time` from
+`astrobaryon.time` when a field is one, then delete the fields it does not need. In what `struct` writes:
 
 - A plain column with empty cells gets `| None`; one with a unit does not, since a missing quantity is
   NaN.
@@ -200,7 +274,7 @@ the fields it does not need. In what `struct` writes:
   `columns=` ties the two.
 - A unit with a number in front, `1e+33 erg / s`, becomes the unit without it, and `Table.read`
   converts the values.
-- A column `Table.read` does not read yet, such as a time, is a comment that names its type.
+- A column `Table.read` does not read yet, such as a position, is a comment that names its type.
 
 `Table.info` gives a `TableInfo`, which a program can also use by its fields. Each list has one item
 for each column, in the file's order.
@@ -229,8 +303,10 @@ to 0.44, three runs each. AstroPy 8.0.3 on the same machine takes 1.22 and 2.42 
 
 ## Not built yet
 
-- Columns of `Time` and of `SkyCoord` (roadmap 4.2.6.4 and 4.2.6.5), and FITS and VOTable files with
-  units (4.2.6 and 4.2.6.6). Each is an error that says so.
+- Columns of `SkyCoord` (roadmap 4.2.6.5), and FITS and VOTable files with units (4.2.6.7 and
+  4.2.6.6). Each is an error that says so.
+- `TimeSeries.read`, a light curve as a frame with a `time: Time` column (roadmap 4.2.6.10).
+- Grouping and joining by a time, reducing a column of times, and times that may be missing.
 - Columns with several values in a row, and complex columns.
 - `Table.meta` and the columns' descriptions: a frame does not keep them. `Table.read` skips the
   file's, and `Table.info` gives them.
@@ -243,6 +319,7 @@ to 0.44, three runs each. AstroPy 8.0.3 on the same machine takes 1.22 and 2.42 
 | `t = QTable.read("stars.ecsv")` | `stars: DataFrame[Star] = Table.read("stars.ecsv")` | The program lists the columns it wants; each is converted to its field's unit |
 | `t.write("near.ecsv", overwrite=True)` | `Table.write(near, "near.ecsv", overwrite=True)` | A function, since the table is a frame. `format=` may be left out |
 | `t["B-V"]` | `stars.color`, with `columns={"color": "B-V"}` | A field's name is a Baryon name |
+| `t["seen"] = Time(...)`, `t[t["seen"] > t0]` | `seen: Time` in the struct, `t[t.seen > t0]` | The same |
 | `t["parallax"].mask` | `isnan(stars.parallax.value)` | A missing quantity is NaN |
 | `t.group_by("kind").groups.aggregate(np.mean)` | `stars.groupby("kind").mean()` | [pandas's names](dataframe-operations.md) |
 | `vstack([a, b])`, `join(a, b)` | `concat([a, b])`, `a.merge(b, on="name")` | The same |
@@ -257,5 +334,8 @@ them again: a column of every type with extreme values, missing values and text 
 comes back byte for byte. Twelve columns in one unit read into fields of another have the bits of
 AstroPy's `to_value`. The struct
 `Table.info` writes for a table of odd names and units is built and reads that table.
-`tests/build/frame_units.rs` runs each operation above. When the module was
-built, 2,000 random tables were also read and written back, and each gave AstroPy's bytes.
+`tests/build/frame_units.rs` runs each operation on units above, and
+`tests/build/time_columns.rs` each on times: a file with a column in each of sixteen formats, over six
+scales and every precision, reads with AstroPy's bits and is written back byte for byte. When the module was
+built, 2,000 random tables were also read and written back, and 60 more of times in those sixteen
+formats, and each gave AstroPy's bytes.

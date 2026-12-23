@@ -12,6 +12,7 @@
 
 use super::Body;
 use super::calls::Arguments;
+use crate::frames::TIMES_AS_NUMBERS;
 use syntax::NodeId;
 use types::{Column, Primitive, Type, TypeKind};
 
@@ -142,7 +143,8 @@ impl<'db> Body<'db> {
         for (side, from) in [(Join::Right, left), (Join::Left, right)] {
             let Some(column) = from.iter().find(|column| {
                 matches!(gaps(side, column).kind(self.db), TypeKind::Optional(element)
-                    if self.quantity_parts(*element).is_some())
+                    if self.quantity_parts(*element).is_some()
+                        || matches!(element.kind(self.db), TypeKind::Struct(_)))
             }) else {
                 continue;
             };
@@ -151,10 +153,15 @@ impl<'db> Body<'db> {
                 column.name,
                 self.show(column.element)
             );
+            let label = if self.quantity_parts(column.element).is_some() {
+                "a column with a unit cannot hold `None` yet"
+            } else {
+                "a column of times cannot hold `None` yet"
+            };
             return self.lowerer.error(
                 node,
                 &message,
-                "a column with a unit cannot hold `None` yet",
+                label,
                 Some(
                     "`how=\"inner\"`, the default, keeps only the rows both frames have, so it \
                      leaves none",
@@ -270,16 +277,18 @@ impl<'db> Body<'db> {
             );
             return false;
         }
-        if matches!(
-            key.element.kind(self.db),
-            TypeKind::Primitive(Primitive::Complex(_))
-        ) {
+        let label = match key.element.kind(self.db) {
+            TypeKind::Primitive(Primitive::Complex(_)) => Some(("complex numbers", None)),
+            TypeKind::Struct(_) => Some(("times", Some(TIMES_AS_NUMBERS))),
+            _ => None,
+        };
+        if let Some((label, hint)) = label {
             let message = format!(
                 "the column `{}` holds `{}`, which `merge` cannot join on",
                 key.name,
                 self.show(key.element)
             );
-            self.lowerer.error(on, &message, "complex numbers", None);
+            self.lowerer.error(on, &message, label, hint);
             return false;
         }
         true

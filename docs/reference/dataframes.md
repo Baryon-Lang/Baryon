@@ -69,7 +69,8 @@ what such a frame does today, and how `dropna` and `fillna` give a frame with no
 
 A column of floats may have a [unit](units.md): a field `distance: Quantity[u.pc]` is a column
 read as a `Quantity[Array[f64, 1], u.pc]`. [Tables with units](astrobaryon-table.md) says what each
-operation does to the unit, and reads and writes such frames.
+operation does to the unit, and reads and writes such frames. A field `seen: Time` is a
+[column of times](astrobaryon-table.md#columns-of-times), read as one `Time` of many.
 
 Two frame types are the same when their columns have the same names and types in the same
 order. The struct only names them: a frame built from the columns `price: f64` and

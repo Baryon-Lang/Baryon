@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 from astropy import units as u
-from astropy.coordinates import Angle, SkyCoord
+from astropy.coordinates import Angle, EarthLocation, SkyCoord
 from astropy.table import MaskedColumn, QTable, Table
 from astropy.time import Time
 
@@ -32,6 +32,12 @@ CONVERSIONS = {
     "ratio": (u.dimensionless_unscaled, "%"),
     "same": (u.K, "K"),
 }
+
+TIME_FORMATS = [
+    "jd", "mjd", "iso", "isot", "unix", "unix_tai", "gps", "cxcsec", "decimalyear", "jyear",
+    "byear", "jyear_str", "byear_str", "yday", "fits", "datetime",
+]
+SCALES = ["tai", "tcb", "tcg", "tdb", "tt", "utc"]
 
 
 def number(rng: random.Random) -> float:
@@ -99,6 +105,19 @@ def catalog() -> QTable:
     return table
 
 
+def times(rng: random.Random) -> Table:
+    """A table with a column of times in each format `Time` of Baryon has, over the scales and the
+    precisions, with 5 rows from 1973 to 2028."""
+    table = Table()
+    for at, name in enumerate(TIME_FORMATS):
+        whole = np.array([float(rng.randint(2441700, 2462000)) for _ in range(5)])
+        part = np.array([rng.uniform(-0.5, 0.5) for _ in range(5)])
+        scale = "utc" if name == "unix" else SCALES[at % len(SCALES)]
+        column = Time(whole, part, format="jd", scale=scale, precision=at % 10)
+        table[f"t_{name}"] = column.copy(format=name)
+    return table
+
+
 def main() -> None:
     """Write every file."""
     rng = random.Random(4262)
@@ -129,6 +148,27 @@ def main() -> None:
     masked = Table({"count": MaskedColumn([1, 2], mask=[False, True])})
     masked["count"].info.serialize_method["ecsv"] = "data_mask"
     masked.write(HERE / "mask.ecsv", overwrite=True)
+    table = times(rng)
+    table.write(HERE / "times.ecsv", overwrite=True)
+    read = Table.read(HERE / "times.ecsv")
+    lines = []
+    for name in read.colnames:
+        time = read[name]
+        lines.append(f"{name} {time.scale} {time.precision}")
+        lines += [f"{one!r} {two!r}" for one, two in zip(time.jd1.tolist(), time.jd2.tolist())]
+    (HERE / "times-expected.txt").write_text("\n".join(lines) + "\n")
+
+    dates = ["2024-01-01", "2025-01-02"]
+    lost = Table()
+    lost["missing"] = Time(dates, scale="tdb")
+    lost["missing"][1] = np.ma.masked
+    site = EarthLocation.from_geodetic(-155.5 * u.deg, 19.8 * u.deg, 4200.0 * u.m)
+    lost["placed"] = Time(dates, scale="tdb", location=site)
+    lost["plotted"] = Time(dates).copy(format="plot_date")
+    lost["rotated"] = Time(dates, scale="ut1")
+    lost["rotated"].delta_ut1_utc = [0.1, 0.2]
+    lost["day"] = [60310.0, 60677.0]
+    lost.write(HERE / "times-lost.ecsv", overwrite=True)
     catalog().write(HERE / "catalog.ecsv", overwrite=True)
 
 
