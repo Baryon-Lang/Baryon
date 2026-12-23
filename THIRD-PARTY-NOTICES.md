@@ -838,6 +838,9 @@ DAMAGE.
 | [`crates/driver/library/astrobaryon_viz_apply.byn`](crates/driver/library/astrobaryon_viz_apply.byn) | The clipping and `invalid` rules of `stretch.py`, `CompositeStretch`, and `CompositeTransform` of `transform.py` |
 | [`crates/driver/library/astrobaryon_viz_interval.byn`](crates/driver/library/astrobaryon_viz_interval.byn) | The intervals of `astropy/visualization/interval.py` but zscale |
 | [`crates/driver/library/astrobaryon_viz_zscale.byn`](crates/driver/library/astrobaryon_viz_zscale.byn) | `ZScaleInterval` of `interval.py`, from `stsci.numdisplay`'s `zscale.py` |
+| [`crates/driver/library/astrobaryon_viz_lupton.byn`](crates/driver/library/astrobaryon_viz_lupton.byn) | The Lupton stretches and the mappings of `astropy/visualization/lupton_rgb.py` |
+| [`crates/driver/library/astrobaryon_viz_rgb.byn`](crates/driver/library/astrobaryon_viz_rgb.byn) | `make_rgb` of `astropy/visualization/basic_rgb.py` and `make_lupton_rgb` of `lupton_rgb.py` |
+| [`crates/driver/library/astrobaryon_viz_hist.byn`](crates/driver/library/astrobaryon_viz_hist.byn) | `hist` of `astropy/visualization/hist.py` |
 | [`crates/driver/library/astrobaryon_viz_normalize.byn`](crates/driver/library/astrobaryon_viz_normalize.byn) | `ImageNormalize`, `SimpleNorm`, `simple_norm`, `imshow_norm` and `imshow_simple_norm` of `astropy/visualization/mpl_normalize.py` |
 | [`crates/driver/tests/fixtures/visualization/`](crates/driver/tests/fixtures/visualization/) | The script that records AstroPy's stretches, intervals and normalizations, and the programs that check them, with its values |
 

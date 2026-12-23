@@ -5,6 +5,15 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### Added
+
+- Colour images in `astrobaryon.visualization` (roadmap 4.2.10.4): `make_lupton_rgb`, `make_rgb`,
+  `LuptonAsinhStretch`, `LuptonAsinhZscaleStretch`, `LinearMapping`, `AsinhMapping` and
+  `AsinhZScaleMapping`, written as PNG files with `filename=`; and `hist`, a histogram drawn with
+  bins fitted to the data ([reference](docs/reference/astrobaryon-visualization.md#colour-images)).
+
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
 Everything merged since 0.4.2. AstroBaryon and Photutils-Baryon, previews until now, become

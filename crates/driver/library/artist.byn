@@ -51,6 +51,18 @@ class Artist(Struct):
     alpha: f64  # the opacity a filled area is drawn with, from 0 to 1; 1 for the others
 
 
+def histogram_bars(heights: Array[f64, 1], edges: Array[f64, 1], color: str, label: str) -> Artist:
+    """The bars of a histogram: `heights[k]` tall from `edges[k]` to `edges[k + 1]`, filled with
+    the SVG color `color`."""
+    widths: Array[f64, 1] = Array.zeros(len(heights))
+    for k in range(len(heights)):
+        widths[k] = edges[k + 1] - edges[k]
+    return Artist(
+        Kind.BARS, edges[0 : len(heights)].copy(), heights.copy(), widths, color.copy(), 0.0, [],
+        "", 0.0, label.copy(), 1.0,
+    )
+
+
 class Image(Struct):
     """An image on an axes, as matplotlib's `AxesImage`: the values of `data`, colored by the
     colormap `cmap` from `vmin` to `vmax`, stretched over the rectangle `extent` gives as its

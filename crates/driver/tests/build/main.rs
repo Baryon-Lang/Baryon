@@ -25,6 +25,7 @@ mod array_walks;
 mod astrobaryon_blackbody;
 mod astrobaryon_blocks;
 mod astrobaryon_bls;
+mod astrobaryon_colour_images;
 mod astrobaryon_compound;
 mod astrobaryon_constants;
 mod astrobaryon_convolution;
