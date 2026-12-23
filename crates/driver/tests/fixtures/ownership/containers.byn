@@ -514,6 +514,35 @@ def len_of_key(entry: tuple[str, ITEM]) -> int:
     return len(entry[0])
 
 
+# site: swapped
+# Two elements or two fields that trade their values, one element with itself, and the same in a
+# generic function: each value still has one owner, and none is dropped (roadmap 1.7.84).
+class SwappedPair(Struct):
+    left: ITEM
+    right: ITEM
+
+
+def swapped_ends[T](xs: InOut[list[T]]):
+    for i in range(len(xs) // 2):
+        xs[i], xs[len(xs) - 1 - i] = xs[len(xs) - 1 - i], xs[i]
+
+
+def swapped():
+    xs = make_list(4)
+    i = 1
+    j = 3
+    xs[i], xs[j] = xs[j], xs[i]
+    j = 1
+    xs[i], xs[j] = xs[j], xs[i]
+    swapped_ends(xs)
+    show(xs[0])
+    pair = SwappedPair(make(5), make(6))
+    pair.left, pair.right = pair.right, pair.left
+    pair.left, xs[-1] = xs[-1], pair.left
+    show(pair.left)
+    show(xs[3])
+
+
 # site: sort_by_key
 # A list sorted by a number, by a text and by a tuple that owns one, and by a key function that
 # fails, which leaves the list as it was.

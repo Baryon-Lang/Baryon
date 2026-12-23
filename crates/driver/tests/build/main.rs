@@ -346,6 +346,7 @@ mod struct_copies;
 mod struct_operators;
 mod structs;
 mod subprocess;
+mod swaps;
 mod tabbed_names;
 mod temporaries;
 mod testing;

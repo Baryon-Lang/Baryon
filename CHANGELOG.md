@@ -25,6 +25,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `sorted(values, key=f)` and `values.sort(key=f)`, with a function you write, `len`, `abs`,
   `str.lower` or `str.upper`, and keys that may be tuples; and `sum(array, start)`
   ([Sorting by a key](docs/reference/collection-types.md#sorting-by-a-key), roadmap 1.7.56).
+- `names[i], names[j] = names[j], names[i]` swaps two elements of any type, and two fields the
+  same way, without a copy
+  ([Tuple assignment](docs/reference/values-and-references.md#tuple-assignment), roadmap 1.7.84).
 - `sorted(pairs)` and `pairs.sort()` of a list of tuples, and `list(values)` and `sorted(values)` of
   whatever a `for` loop goes over: a `dict`, `d.items()`, `range`, `zip`, `enumerate`, `reversed`,
   the characters of a `str`, a tuple or an array. `sorted(stars, key=f)` takes a list of any type
