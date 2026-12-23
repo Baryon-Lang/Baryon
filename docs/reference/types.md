@@ -94,8 +94,7 @@ nanoseconds an element on one core of a 2.1 GHz Xeon, against 1.06 when each che
 loop. A value that does not fit stops the program with the same message at the same line, that of
 the first to fail where a loop converts several. A loop checks each value at once if it uses the
 result as an index, prints, calls a function that is not a mathematical one or ends early; and, when
-it converts more than once each time round, if it also reads elements of a type it stores, as one
-that blends into the array it reads. [`astype`](array-ranges.md#converting-elements) is always one
+it converts more than once each time round, if it reads an array it also stores into. [`astype`](array-ranges.md#converting-elements) is always one
 of the fast loops.
 
 Elements that lie next to each other gain most. A loop that writes three `u8`s each time round to

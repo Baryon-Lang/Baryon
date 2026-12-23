@@ -112,7 +112,7 @@ impl<'db> LateChecks<'db> {
             };
             let replay = match conversions.as_slice() {
                 [_] => None,
-                _ => match add_replay(types, body, &found, &predecessors[header], &mut written) {
+                _ => match add_replay(body, &found, &predecessors[header], &mut written) {
                     Some(replay) => Some(replay),
                     None => continue,
                 },
@@ -148,9 +148,7 @@ fn checked<'db>(
         return None;
     };
     let from = match operand {
-        Operand::Copy(place) | Operand::Move(place) => {
-            memory_types(types, body, place).and_then(|path| path.last().copied())
-        }
+        Operand::Copy(place) | Operand::Move(place) => place_type(types, body, place),
         Operand::Constant(constant) => Some(constant.ty),
     };
     let Number::Integer { bits, signed } = types.number(*to)? else {
@@ -168,18 +166,12 @@ fn checked<'db>(
     (!widens).then_some(*to)
 }
 
-/// The types `place` passes through, from its local's to its own, where every step is a field or
-/// an index.
-pub(crate) fn memory_types<'db>(
-    types: Types<'_, 'db>,
-    body: &Body<'db>,
-    place: &Place,
-) -> Option<Vec<Type<'db>>> {
-    let mut path = vec![body.locals[place.local.index()].ty];
+/// The type of `place`, where each step to it is a field or an index.
+fn place_type<'db>(types: Types<'_, 'db>, body: &Body<'db>, place: &Place) -> Option<Type<'db>> {
+    let mut ty = body.locals[place.local.index()].ty;
     for step in &place.projections {
-        let whole = *path.last()?;
-        path.push(match (step, whole.kind(types.db)) {
-            (Projection::Field(position), _) => types.field(whole, *position).ok()?,
+        ty = match (step, ty.kind(types.db)) {
+            (Projection::Field(position), _) => types.field(ty, *position).ok()?,
             (
                 Projection::Index(_),
                 &(TypeKind::Array { element, .. }
@@ -187,9 +179,9 @@ pub(crate) fn memory_types<'db>(
                 | TypeKind::List(element)),
             ) => element,
             _ => return None,
-        });
+        };
     }
-    Some(path)
+    Some(ty)
 }
 
 /// Whether every value of an integer type, its width in bits and whether it is signed, is a value
