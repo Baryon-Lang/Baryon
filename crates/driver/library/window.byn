@@ -159,6 +159,8 @@ def open(title: str, width: int, height: int) -> Raises[Window, WindowError]:
         raise WindowError("no window: this system has no library for windows")
     if handle == -2:
         raise WindowError("no window: there is no screen to open one on")
+    if handle == -4:
+        raise WindowError("no window: this system is not supported yet, only Linux is")
     if handle < 0:
         raise WindowError("no window: the screen has no 8-bit red, green and blue")
     return Window(
@@ -241,7 +243,8 @@ def _key_name(code: int) -> str:
 @builtin
 def _open(title: str, width: int, height: int) -> int:
     """Opens a window and gives the runtime's number for it, or a number below 0: -1 without a
-    library for windows, -2 without a screen, -3 without 8-bit colours."""
+    library for windows, -2 without a screen, -3 without 8-bit colours, -4 on a system that Baryon
+    has no windows for yet."""
     ...
 
 

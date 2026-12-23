@@ -37,6 +37,7 @@ pub(crate) use x11::Window;
 /// Why a window could not be opened. `window.byn` says each in words, by its number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i64)]
+#[allow(dead_code, reason = "each system has faults of its own")]
 pub(crate) enum Fault {
     /// The machine has no library for windows, or one without a function every version has.
     NoLibrary = -1,
@@ -44,6 +45,8 @@ pub(crate) enum Fault {
     NoScreen = -2,
     /// The screen does not store a pixel as 8 bits each of red, green and blue.
     NotSupported = -3,
+    /// Baryon has no windows for this system yet.
+    NotBuilt = -4,
 }
 
 /// What happened. The numbers are the positions of the members of `EventKind` in
