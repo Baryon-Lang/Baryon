@@ -2,7 +2,8 @@
 
 `images.filters` changes the colours of a picture from [`images`](images.md) with the adjustments of
 GIMP's Colors menu. [Image filters and layers](image-filters.md) has the blurs, sharpening and
-layers of the same module.
+layers of the same module. It is a **preview**: [1.0.0 does not
+promise](README.md#what-100-promises) to keep it as it is.
 
 | Name | What it does |
 | --- | --- |
@@ -305,7 +306,7 @@ These differ too:
 - A curve keeps its points where they are put. GIMP moves each by up to 0.002.
 - `match_colors` follows a published paper and not GIMP, so its results differ from those of Sample
   Colorize. It is checked against NumPy.
-- Shadows-Highlights is not here yet.
+- Shadows-Highlights is not here.
 - `local_threshold` does not smooth the line between black and white.
 - `gradient_map` and `palette_map` take a list of colours and no gradient or palette by name.
 - Color Exchange and Alien Map are left out. GIMP's manual does not say what they work out.

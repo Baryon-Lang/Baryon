@@ -52,6 +52,8 @@ each as written, so every program in them builds and prints what the page shows.
     camera frame into light with an error for every pixel, measures stars that overlap, fits a
     galaxy's emission lines and draws a finding chart, each program beside its AstroPy and
     Photutils version.
+16. [Coming from GIMP](guide/coming-from-gimp.md) lists which call does the work of each entry in
+    GIMP's menus, what is not here, and brightens the dark part of a picture.
 
 To work in an editor, [Coding Baryon in VS Code](guide/vscode.md) sets up VS Code and walks
 through a first program there.

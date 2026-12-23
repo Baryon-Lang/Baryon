@@ -30,6 +30,7 @@ Read them in order:
 | [Measuring with AstroBaryon](astronomy-measurements.md) | Find, centre and measure the stars in an image and fit one, then write a log's times in other formats and a spectral line in other units, each beside its AstroPy and Photutils version |
 | [Photometry with Photutils-Baryon](astronomy-photometry.md) | Photutils' user-guide tasks: take away an uneven sky and measure every source, measure stars given by their place on the sky, follow a star's light outward and fit ellipses to a galaxy, each beside its Photutils version |
 | [Calibrated frames, crowded stars and spectra](astronomy-calibration.md) | Turn a raw camera frame into light with an error for every pixel, measure stars that overlap by fitting the shape of a star, fit a galaxy's emission lines with your own model joined to others, and draw a finding chart with sky axes, each beside its AstroPy and Photutils version |
+| [Coming from GIMP](coming-from-gimp.md) | Which call does the work of each entry in GIMP's menus, from Levels to Fuzzy Select, what is not here, and a picture brightened in its dark parts only |
 
 [Coding Baryon in VS Code](vscode.md) sets up an editor alongside them.
 

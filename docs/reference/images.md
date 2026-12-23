@@ -1,16 +1,14 @@
 # Images
 
-`images` opens picture files, gives their pixels as arrays, and saves arrays as pictures. Its names
-are those of [Pillow](https://pillow.readthedocs.io), the image library of Python, so a Pillow
-program needs a changed import and the few changes
-[listed below](#differences-from-pillow)
-([decision 0102](../decisions/0102-image-library-named-images.md)). It reads and writes PNG,
-JPEG and TIFF files and a dozen older formats, and writes GIF. [Image filters and
-layers](image-filters.md) has the adjustments, blurs and blend modes, and
-[Image selections](image-selections.md) limits them to a part of a picture.
-
-This module is a **preview**. It is complete in what it lists, but a later release may still change
-its names and forms, and will say so in the [change log](../../CHANGELOG.md).
+`images` opens picture files, gives their pixels as arrays, and saves arrays as pictures. It is a
+**preview**: [1.0.0 does not promise](README.md#what-100-promises) to keep it as it is, and a later
+release may change its names and forms and will say so in the [change log](../../CHANGELOG.md). Its
+names are those of [Pillow](https://pillow.readthedocs.io), the image library of Python, so a Pillow
+program needs a changed import and the few changes [listed below](#differences-from-pillow)
+([decision 0102](../decisions/0102-image-library-named-images.md)). It reads and writes PNG, JPEG
+and TIFF files and a dozen older formats, and writes GIF. [Image filters and
+layers](image-filters.md) has the adjustments, blurs and blend modes, and [Image
+selections](image-selections.md) limits them to a part of a picture.
 
 | Name | What it is |
 | --- | --- |
@@ -570,8 +568,8 @@ and enlarging the result back 0.25 and 0.28. Rotating it takes 0.6 seconds with 
   to 4 pixels wide with half of them, can differ by up to 60 steps at sharp colour edges, where
   Pillow repeats a sample and `images` draws a line between two.
 - **An icon file holds one picture**, the one saved, where Pillow adds smaller copies.
-- **XBM draws its set bits in black**, X11's foreground, as web browsers do. Pillow shows them white,
-  so the same file is the other way round there.
+- **XBM draws its set bits in black**, X11's foreground, as web browsers do. Pillow shows them
+  white, so the same file is the other way round there.
 - **16-bit colour is kept.** Pillow opens such a file as 8-bit without saying so, and has no mode
   for it.
 - **16 bits become 8 by scaling.** Pillow cuts 16-bit grey off at 255, so 1000 of 65535 becomes

@@ -22,7 +22,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   menus: [`images.filters`](docs/reference/image-filters.md) has 31 colour adjustments, 14 blurs and
   area filters and 20 filters for detail, edges and noise; `images.layers` lays pictures on each
   other through 33 blend modes; and [`images.selections`](docs/reference/image-selections.md)
-  limits both to a part of a picture (roadmap 4.8.5, 4.8.7, 4.8.8, 4.8.10, 4.8.12, 4.8.13).
+  limits both to a part of a picture. [Coming from GIMP](docs/guide/coming-from-gimp.md) names the
+  call for each menu entry (roadmap 4.8.5, 4.8.7, 4.8.8, 4.8.10, 4.8.12, 4.8.13).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
