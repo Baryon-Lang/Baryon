@@ -153,6 +153,7 @@ def exposure(light: f64, black: f64, stops: f64) -> f64:
 
 def posterized(value: f64, count: int) -> f64:
     """The nearest to `value` of `count` evenly spread values, 0 and 1 among them. Halfway goes up.
+    NaN and infinity stay as they are.
 
     # Panics
 
@@ -160,6 +161,8 @@ def posterized(value: f64, count: int) -> f64:
     """
     assert count >= 2, "black and white are two levels"
     steps = f64(count - 1)
+    if not abs(value) < 1e12:
+        return value  # past any picture, and past the whole numbers that `floor` can give
     return floor(value * steps + 0.5) / steps
 
 
