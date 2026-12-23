@@ -1,8 +1,7 @@
-"""Photutils-Baryon's `AperturePhotometry` and `decode_aperture_flags` (roadmap 4.7.4), as
-Photutils 3.1.1's: the flux, its error, the area that counted and quality flags of each
+"""Photutils-Baryon's `AperturePhotometry` (roadmap 4.7.4), as Photutils 3.1.1's: the flux, its error, the area that counted and quality flags of each
 aperture, with NaN and infinite data pixels left out and flagged.
 
-Internal to the standard library: `photutils.aperture` re-exports both. Photutils is copyright
+Internal to the standard library: `photutils.aperture` re-exports it. Photutils is copyright
 (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice is in
 `THIRD-PARTY-NOTICES.md`.
 """
@@ -13,6 +12,7 @@ from astrobaryon_wcs_wcs import WCS
 
 from photutils_anyaperture import AnyPixelAperture, AnySkyAperture, every_mixed_placed
 from photutils_anyaperture import every_mixed_sky_placed, every_placed, every_sky_placed, placed
+from photutils_apflags import flag_names
 from photutils_apmeasure import measured_each, measured_one
 from photutils_nddata import AnyImage, image_parts
 from photutils_placing import PixelAperture, SkyAperture
@@ -57,6 +57,7 @@ class AperturePhotometry[V, F](Struct):
     mask_method: str  # how `segmentation_image` masks neighbours: `"none"`, `"mask"`, ...
     positions: Array[f64, 2]  # the apertures' positions, one row `(x, y)` each
     sky: list[SkyCoord] | None  # the positions on the sky, given a sky aperture or `wcs`
+    unit: str  # the unit of the fluxes, that of an `NDData` or `CCDData`; `""` for an array
     _flux: V  # what was measured; read it through the properties
     _flux_err: V
     _area: V
@@ -85,6 +86,7 @@ class AperturePhotometry[V, F](Struct):
         self.method = method.copy()
         self.subpixels = subpixels
         self.mask_method = mask_method.copy()
+        self.unit = ""
         self.positions = found.positions.copy()
         self.sky = _copied(found.sky)
         measured = measured_one(
@@ -109,6 +111,7 @@ class AperturePhotometry[V, F](Struct):
         self.method = method.copy()
         self.subpixels = subpixels
         self.mask_method = mask_method.copy()
+        self.unit = ""
         self.positions = found.positions.copy()
         self.sky = _copied(found.sky)
         measured = measured_one(
@@ -133,6 +136,7 @@ class AperturePhotometry[V, F](Struct):
         self.method = method.copy()
         self.subpixels = subpixels
         self.mask_method = mask_method.copy()
+        self.unit = ""
         self.positions = found[0].positions.copy()
         self.sky = _copied(found[0].sky)
         measured = measured_each(
@@ -155,6 +159,7 @@ class AperturePhotometry[V, F](Struct):
         self.method = method.copy()
         self.subpixels = subpixels
         self.mask_method = mask_method.copy()
+        self.unit = ""
         self.positions = found[0].positions.copy()
         self.sky = _copied(found[0].sky)
         measured = measured_each(
@@ -178,6 +183,7 @@ class AperturePhotometry[V, F](Struct):
         self.method = method.copy()
         self.subpixels = subpixels
         self.mask_method = mask_method.copy()
+        self.unit = ""
         self.positions = found[0].positions.copy()
         self.sky = _copied(found[0].sky)
         measured = measured_each(
@@ -201,6 +207,7 @@ class AperturePhotometry[V, F](Struct):
         self.method = method.copy()
         self.subpixels = subpixels
         self.mask_method = mask_method.copy()
+        self.unit = ""
         self.positions = found[0].positions.copy()
         self.sky = _copied(found[0].sky)
         measured = measured_each(
@@ -224,6 +231,7 @@ class AperturePhotometry[V, F](Struct):
         self.method = method.copy()
         self.subpixels = subpixels
         self.mask_method = mask_method.copy()
+        self.unit = parts.unit.copy()
         self.positions = found.positions.copy()
         self.sky = _copied(found.sky)
         measured = measured_one(
@@ -247,6 +255,7 @@ class AperturePhotometry[V, F](Struct):
         self.method = method.copy()
         self.subpixels = subpixels
         self.mask_method = mask_method.copy()
+        self.unit = parts.unit.copy()
         self.positions = found.positions.copy()
         self.sky = _copied(found.sky)
         measured = measured_one(
@@ -270,6 +279,7 @@ class AperturePhotometry[V, F](Struct):
         self.method = method.copy()
         self.subpixels = subpixels
         self.mask_method = mask_method.copy()
+        self.unit = parts.unit.copy()
         self.positions = found[0].positions.copy()
         self.sky = _copied(found[0].sky)
         measured = measured_each(
@@ -293,6 +303,7 @@ class AperturePhotometry[V, F](Struct):
         self.method = method.copy()
         self.subpixels = subpixels
         self.mask_method = mask_method.copy()
+        self.unit = parts.unit.copy()
         self.positions = found[0].positions.copy()
         self.sky = _copied(found[0].sky)
         measured = measured_each(
@@ -316,6 +327,7 @@ class AperturePhotometry[V, F](Struct):
         self.method = method.copy()
         self.subpixels = subpixels
         self.mask_method = mask_method.copy()
+        self.unit = parts.unit.copy()
         self.positions = found[0].positions.copy()
         self.sky = _copied(found[0].sky)
         measured = measured_each(
@@ -339,6 +351,7 @@ class AperturePhotometry[V, F](Struct):
         self.method = method.copy()
         self.subpixels = subpixels
         self.mask_method = mask_method.copy()
+        self.unit = parts.unit.copy()
         self.positions = found[0].positions.copy()
         self.sky = _copied(found[0].sky)
         measured = measured_each(
@@ -438,44 +451,6 @@ class AperturePhotometry[V, F](Struct):
                 flags=self._flags[k],
             ))
         return DataFrame(rows)
-
-
-def decode_aperture_flags(flags: int) -> Raises[list[str], ValueError]:
-    """The names of the flag bits set in `flags`, lowest bit first, as Photutils'
-    `decode_aperture_flags`; `ValueError` for a negative value."""
-    if flags < 0:
-        raise ValueError("Flag value must be a nonnegative integer")
-    return flag_names(flags)
-
-
-def decode_aperture_flags(flags: Array[int, 1]) -> Raises[list[list[str]], ValueError]:
-    """The names of the flag bits set in each of `flags`."""
-    decoded: list[list[str]] = []
-    for k in range(flags.shape[0]):
-        decoded.append(decode_aperture_flags(flags[k]))
-    return decoded
-
-
-def flag_names(flags: int) -> list[str]:
-    """The names of the bits set in `flags`, which is not negative."""
-    every = _flag_names()
-    names: list[str] = []
-    bit = 1
-    for k in range(len(every)):
-        if flags & bit != 0:
-            names.append(every[k].copy())
-        bit *= 2
-    return names
-
-
-def _flag_names() -> list[str]:
-    """Photutils' name for each flag bit, 1, 2, 4, ... 16384 in turn."""
-    return [
-        "no_overlap", "partial_overlap", "no_pixels", "masked_pixels", "non_finite_data",
-        "non_finite_error", "neighbor_pixels", "uncorrected_pixels", "all_masked",
-        "sigma_clipped", "all_clipped", "too_few_pixels", "undefined_shape",
-        "singular_covariance", "centroid_outside_bbox",
-    ]
 
 
 def _copied(sky: list[SkyCoord] | None) -> list[SkyCoord] | None:

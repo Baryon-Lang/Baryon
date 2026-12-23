@@ -47,6 +47,7 @@ class ApertureStats(Struct):
     """
 
     results: Embed[ApertureResults]  # what was measured, its properties read on the struct itself
+    unit: str  # the unit of the data, that of an `NDData` or `CCDData`; `""` for an array
 
     def __init__[A: PixelAperture](
         self, data: Array[f64, 2], aperture: A,
@@ -77,6 +78,7 @@ class ApertureStats(Struct):
             data, found.positions, found.shape, error, mask, sigma_clip, sum_method,
             subpixels, ddof, local_bkg, segmentation_image, labels, mask_method,
         )
+        self.unit = ""
         self.results = results(
             measured, pictures, found.positions, sum_method, subpixels, ddof, wcs,
         )
@@ -99,6 +101,7 @@ class ApertureStats(Struct):
             data, found.positions, found.shape, error, mask, sigma_clip, sum_method,
             subpixels, ddof, local_bkg, segmentation_image, labels, mask_method,
         )
+        self.unit = ""
         self.results = results(
             measured, pictures, found.positions, sum_method, subpixels, ddof, wcs,
         )
@@ -118,6 +121,7 @@ class ApertureStats(Struct):
             parts.data, found.positions, found.shape, parts.error, parts.mask, sigma_clip,
             sum_method, subpixels, ddof, local_bkg, segmentation_image, labels, mask_method,
         )
+        self.unit = parts.unit.copy()
         self.results = results(
             measured, pictures, found.positions, sum_method, subpixels, ddof, parts.wcs,
         )
@@ -137,13 +141,16 @@ class ApertureStats(Struct):
             parts.data, found.positions, found.shape, parts.error, parts.mask, sigma_clip,
             sum_method, subpixels, ddof, local_bkg, segmentation_image, labels, mask_method,
         )
+        self.unit = parts.unit.copy()
         self.results = results(
             measured, pictures, found.positions, sum_method, subpixels, ddof, wcs,
         )
 
-    def __init__(self, results: Owned[ApertureResults]):
-        """The statistics of measurements already made. Internal: `select_ids` makes one."""
+    def __init__(self, results: Owned[ApertureResults], unit: str):
+        """The statistics of measurements already made, of data in `unit`. Internal: `select_ids`
+        makes one."""
         self.results = results
+        self.unit = unit.copy()
 
     def __len__(self) -> int:
         """How many apertures there are."""
@@ -173,7 +180,7 @@ class ApertureStats(Struct):
 
     def _at(self, at: Array[int, 1]) -> ApertureStats:
         """The apertures at the places `at`, none measured again."""
-        return ApertureStats(results_at(self.results, at))
+        return ApertureStats(results_at(self.results, at), self.unit)
 
     def select_id(self, id_num: int) -> Raises[ApertureStats, ValueError]:
         """The statistics of the aperture whose `id` is `id_num` alone, as `select_ids`."""
