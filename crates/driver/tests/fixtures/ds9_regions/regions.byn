@@ -108,7 +108,7 @@ def describe(region: Region) -> Raises[None, ValueError]:
             ])
             turned(sky_frame.theta.value)
         case SkyPolygonAperture() as sky_polygon:
-            places = sky_polygon.vertices()
+            places = sky_polygon.vertices
             print("SkyPolygonAperture", places[0][0].frame_name, numbers(degrees(places[0])))
     print("  include", 1 if region.include else 0, "text", region.text)
     print("  tags", region.tags)

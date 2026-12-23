@@ -138,7 +138,7 @@ def _sky_shape(aperture: AnyAperture, precision: int) -> Raises[_Shape, ValueErr
             return _on_sky("box", frame.positions, sizes, frame.theta.value, precision)
         case SkyPolygonAperture() as polygon:
             shape = _Shape("polygon", [], [], "")
-            for corners in polygon.vertices():
+            for corners in polygon.vertices:
                 shape.places.append(",".join([_degrees(corner, precision) for corner in corners]))
                 shape.frames.append(_frame(corners[0]))
             return shape
