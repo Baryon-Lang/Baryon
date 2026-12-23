@@ -1,8 +1,8 @@
-"""The cases of the blurs, for `inside_gimp.py`: GIMP's operation and its settings. Those in `BLURS`,
-in `SMOOTHS`, the blurs that keep edges, and in `LENSES`, those of a camera, are for `soft.png`.
-Those in `RECURSIVE`, the fast Gaussian, are for `spot.png`, which is flat near its edges because
-GIMP strays there. `blur.byn`, `smooth.byn` and `lens.byn` work out the same cases in the same
-order.
+"""The cases of the blurs, for `inside_gimp.py`: GIMP's operation and its settings. Those in
+`BLURS`, in `SMOOTHS`, the blurs that keep edges, and in `LENSES`, those of a camera, are for
+`soft.png`. Those in `RECURSIVE`, the fast Gaussian, are for `spot.png`, which is flat near its
+edges because GIMP strays there. `blur.byn`, `smooth.byn` and `lens.byn` work out the same cases in
+the same order.
 """
 
 GAUSSIAN = "gegl:gaussian-blur"
