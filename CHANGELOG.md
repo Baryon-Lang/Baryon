@@ -325,10 +325,18 @@ Changes merged since 0.4.2. They become the notes of the next release.
   optional field inside them: one on four structs of eight parameters each took 24 seconds, and
   one on AstroBaryon's 29 models nearly five minutes (issue #2113, found by Claude, roadmap
   1.9.2114).
+- Fixed: a plot saved as PNG could panic with `index -1 is out of range` when a line or a shape left
+  the axes through the pixel at their upper left corner. 0.4.2 has it
+  ([#2338](https://github.com/Baryon-Lang/Baryon/issues/2338), found by Claude, roadmap
+  1.9.2154).
 - Fixed: `special.sph_harm_y` gave 0 at some large degrees, those with values near 1 from about
   1,950, as `sph_harm_y(2400, 600, 0.25, 0.0)`, which is 0.43. It is now right to degrees in the
   thousands ([#2322](https://github.com/Baryon-Lang/Baryon/issues/2322), found by Claude,
   roadmap 1.9.2152).
+- Two enum members with the same value, `RED = 1` and `CRIMSON = 1`, are a compile error for now.
+  Python makes them one member; here `Color.RED == Color.CRIMSON` was `False` without a word. Give
+  each member its own value, or keep one name
+  ([#2314](https://github.com/Baryon-Lang/Baryon/issues/2314), found by Claude, roadmap 1.9.2153).
 - Fixed: `linalg.eig` gives accurate eigenvectors again for a matrix with subnormal entries beside
   entries near 1; one could be 33% off (roadmap 1.9.2116; #2124; found by Claude).
 - Fixed: two parts of one value, each indexed by an array or sliced from a list, go into one call
@@ -413,12 +421,17 @@ Changes merged since 0.4.2. They become the notes of the next release.
   long as in 0.4.2, and one of sines about half. Taking a time series from UTC to TDB and folding it
   takes 0.76 times as long on one core and 0.79 times on four
   ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.26).
+- A mathematical function behind a test in a loop, `if r < cutoff: total += math.exp(-r)`, runs only
+  for the elements that pass, as in 0.4.2: 0.7 nanoseconds an element when 2% pass, where the
+  changes above made it up to 5.4 for every element, needed or not (issue #2358, roadmap 1.9.2156).
 - Faster: a loop that stores a function's result in an array, `out[i] = sin(x[i])`, makes its index
   checks once before it starts, as other loops do (roadmap 1.13.26).
 - Slower where those functions are called one at a time, for the same bits on every platform: moving
   stars between sky frames takes 1.10 to 1.18 times as long. A survey catalog's pipeline takes the
   same time, and the larger ERFA routines 0.82 to 1.04 times. On a processor without fused
   multiply-add, made before about 2013, the time series takes 1.71 times as long (roadmap 1.13.25).
+  In a loop that calls them behind a test nearly every element passes, `exp` takes up to 1.4 times
+  as long as in 0.4.2, and a sine with a cosine up to 1.8 times (roadmap 1.9.2156).
 
 ## 0.4.2: 480 fixes, and more of AstroBaryon and Photutils-Baryon
 
