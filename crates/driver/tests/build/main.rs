@@ -93,6 +93,7 @@ mod erfa;
 mod erfa_tranche_two;
 mod errors;
 mod evaluation_order;
+mod everyday_built_ins;
 mod examples;
 mod extreme_arguments;
 mod fft;

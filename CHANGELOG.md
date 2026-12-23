@@ -5,6 +5,15 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+Changes merged since 0.5.0. They become the notes of the next release.
+
+### Added
+
+- `str(x)` of any value `print` writes, such as `str(1.5)`, `str([1, 2])` or `str(None)`
+  ([Everyday built-in functions](docs/reference/built-in-functions.md#str), roadmap 1.7.68).
+
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
 Everything merged since 0.4.2. AstroBaryon and Photutils-Baryon, previews until now, become
