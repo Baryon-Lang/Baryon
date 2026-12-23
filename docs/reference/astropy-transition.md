@@ -89,13 +89,14 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
 | `astropy.cosmology` | `astrobaryon.cosmology` | [Cosmology](astrobaryon-cosmology.md#for-astropy-users) |
 | `astropy.io.fits`: tables | `fits` | [FITS tables](fits-tables.md#for-astropy-users) |
 | `astropy.io.fits`: headers | `fits` | [FITS headers](fits-headers.md#differences-from-astropy) |
-| `astropy.stats` | `astrobaryon.stats` | [Statistics](astrobaryon-stats.md#for-astropy-users), [Bayesian blocks](astrobaryon-blocks.md#for-astropy-users) |
+| `astropy.table` | `astrobaryon.table` and `DataFrame` | [Tables with units](astrobaryon-table.md#for-astropy-users) |
+| `astropy.stats` | `astrobaryon.stats` | [Statistics](astrobaryon-stats.md#for-astropy-users), [Bayesian blocks](astrobaryon-blocks.md#for-astropy-users), [model choice, exposure and clustering](astrobaryon-stats-models.md#what-differs-from-astropy) |
 | `astropy.convolution` | `astrobaryon.convolution` | [Convolution](astrobaryon-convolution.md#for-astropy-users) |
 | `astropy.modeling` | `astrobaryon.modeling` | [Models](astrobaryon-modeling.md#for-astropy-users) |
 | `astropy.wcs` | `astrobaryon.wcs` | [World coordinates](astrobaryon-wcs.md#for-astropy-users) |
 | `astropy.visualization` | `astrobaryon.visualization` | [Stretches](astrobaryon-visualization.md#for-astropy-users) |
 | `astropy.visualization.wcsaxes` | `astrobaryon.visualization.wcsaxes` | [Sky axes](astrobaryon-sky-axes.md#for-astropy-users) |
-| `astropy.timeseries` | `astrobaryon.timeseries` | [Lomb-Scargle](astrobaryon-lombscargle.md#for-astropy-users), [Box least squares](astrobaryon-bls.md#for-astropy-users) |
+| `astropy.timeseries` | `astrobaryon.timeseries` | [Time series](astrobaryon-timeseries.md#for-astropy-users), [Lomb-Scargle](astrobaryon-lombscargle.md#for-astropy-users), [Box least squares](astrobaryon-bls.md#for-astropy-users) |
 | `astropy.nddata` | `astrobaryon.nddata` | [Cutouts, CCD images and their arithmetic](astrobaryon-nddata.md#for-astropy-users) |
 | `astropy.utils.iers` | `astrobaryon.utils.iers` | [Earth orientation data](earth-orientation.md#coming-from-astropy), [Settings](astrobaryon-settings.md#coming-from-astropy) |
 | `erfa` | `erfa` | [ERFA](erfa.md#for-astropy-users) |

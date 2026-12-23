@@ -1,11 +1,10 @@
 """`Ellipse.fit_image` against the 40 cases Photutils 3.1.1 recorded in `fit.txt` (see
-`record.py`): every isophote's 34 quantities, NaN meeting NaN and None meeting None, or the
-same error; `build_ellipse_model` of the fits in `model.txt`, every pixel; and
-`EllipseGeometry.find_center` of each image from the five starts of `centre.txt`. The two
-numbers in `tolerance.txt` set the comparison: `0 0` on Linux asks for every bit; elsewhere
-the first is how many times the larger stated error a quantity with one may differ by, the
-rest compared for shape only, and the second the models' relative bound.
-Prints `done`, or each case that differs."""
+`record.py`): every isophote's 34 quantities, NaN meeting NaN and None meeting None, or the same
+error; `build_ellipse_model` of the fits in `model.txt`, every pixel; and
+`EllipseGeometry.find_center` of each image from the five starts of `centre.txt`. The two numbers
+in `tolerance.txt` set the comparison: `0 0` asks for every bit; else the first is how many times
+the larger stated error a quantity with one may differ by, the rest compared for shape only, and
+the second the models' relative bound. Prints `done`, or each case that differs."""
 
 from math import isnan
 
@@ -77,7 +76,7 @@ def _close(
 
 
 def _tolerance() -> Raises[list[f64], OSError | ValueError]:
-    """The numbers in `tolerance.txt`, which the test writes: `0 0`, every bit, on Linux."""
+    """The numbers in `tolerance.txt`, which the test writes: `0 0`, every bit."""
     bounds: list[f64] = []
     with open("tolerance.txt") as file:
         for line in file:

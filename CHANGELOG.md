@@ -21,6 +21,88 @@ Changes merged since 0.5.0. They become the notes of the next release.
   and `ord`, each as in Python, over every script Unicode knows
   ([Text methods](docs/reference/types.md#indexing-slicing-and-methods), roadmap 1.7.71 and
   1.7.74).
+- Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
+  `len(x)` and `for v in x` call `__getitem__`, `__setitem__`, `__delitem__`, `__contains__` and
+  `__len__`, with one definition for each type of index. `x[1:3]` passes a `slice`, which also
+  indexes a list, a `str` or an array. A `__getitem__` that returns `Borrow[T]` hands out the
+  element itself, so `root[0].text = "x"` changes the tree
+  ([reference](docs/reference/class-indexing.md), roadmap 3.34.3).
+- A comprehension goes over such a class, and so do `enumerate`, `zip` and `reversed`. A trait may
+  list the methods, so a function with a type parameter uses `x[i]`, `len(x)` and `v in x`
+  ([reference](docs/reference/class-indexing.md#through-a-trait), roadmap 3.34.4).
+- **`{name!r}` and `{x=}` in f-strings**, as in Python, for text, numbers, and tuples, lists,
+  dicts and optionals of them, and a string literal in several parts, `"a" "b"`
+  ([Text](docs/reference/types.md#strings), roadmap 1.7.45).
+- **Tuples and lists compare item by item**, as in Python: `==`, `!=`, `<`, `<=`, `>` and `>=`, as
+  in `a.shape == b.shape`, `pixel == (255, 0, 0)` or `(year, month) < (2026, 6)`; `in` on a tuple
+  and on lists of tuples or lists; and `min` and `max` of a tuple
+  ([Comparing tuples and lists](docs/reference/collection-types.md#comparing-tuples-and-lists),
+  roadmap 1.7.47).
+- `Array.zeros(image.shape)`, and `ones` and `fill`, take a shape held in a tuple
+  ([Creating arrays](docs/reference/arrays.md#creating-arrays), roadmap 1.7.48).
+- Lists have `sort`, with `reverse=`, `reverse` and `count`
+  ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.48).
+- A function that can raise may be passed where a `Callable` takes fewer parameters, when the rest
+  have defaults
+  ([A function with defaulted extra parameters](docs/reference/function-types.md#a-function-with-defaulted-extra-parameters),
+  roadmap 1.7.49).
+- Lists join and repeat, `xs + ys`, `[0.0] * n`, `xs += ys`, `xs *= n` and `xs.extend(ys)`, and
+  text repeats, `"-" * 40` ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.51).
+- A class's comparison method may give anything, not only a `bool`: `fluxes > 2.0` can give an
+  `Array[bool, 1]`, one for each value, to choose among them
+  ([reference](docs/reference/operators.md#comparisons), roadmap 3.34.5).
+- A `DataFrame` column may have a unit, `parallax: Quantity[u.mas]`. Filtering, sorting, grouping,
+  stacking and the inner join keep it, assigning converts to it, and `print` shows it in a second
+  heading line ([decision 0100](docs/decisions/0100-frames-with-units-times-and-positions.md),
+  roadmap 4.2.6.3).
+- **[`astrobaryon.table`](docs/reference/astrobaryon-table.md)**: `Table.read` and `Table.write` read
+  and write AstroPy's ECSV files, units included, and convert the file's unit to the field's.
+  `columns={"color": "B-V"}` ties a field to a column of any name (roadmap 4.2.6.2 and 4.2.6.3).
+- **`Table.info(path)`** lists a file's columns with their types, units, missing values and
+  descriptions, and its notes. `info.struct("Star")` writes the struct and the `Table.read` call that
+  read the file, to paste into a program (roadmap 4.2.6.8).
+- **`Time`, `TimeDelta` and `SkyCoord` of many** answer `len(t)`, `t[i]`, `t[1:3]`, `t[mask]` and
+  `t[order]`, and a `for` loop visits each. `times > start` and the other comparisons give one
+  `bool` for each time (roadmap 4.2.6.9). `t.at(i)` stays.
+- **A `DataFrame` column of times**, `seen: Time`: one scale, one format and one precision, kept by
+  every operation, `shots[shots.seen > start]` and `sort_values("seen")` included. `Table.read` and
+  `Table.write` keep the three in an ECSV file as AstroPy does, and a time that says more than a
+  `Time` holds is an error ([reference](docs/reference/astrobaryon-table.md#columns-of-times),
+  roadmap 4.2.6.4).
+- **FITS tables with units**: `Table.read("stars.fits")` converts each column from its `TUNITn` to the
+  field's unit, `Table.write` writes the units as AstroPy does, and `Table.info` lists the columns.
+  A unit, a time's scale or a position's frame that would be lost is an error
+  ([reference](docs/reference/astrobaryon-table.md#fits-files), roadmap 4.2.6.7).
+- **`TimeSeries.read(path, format="tess.fits")`**, and `"kepler.fits"`, reads a light curve into a
+  `DataFrame` whose `time` column holds times, with the rows that have none dropped, as AstroPy does
+  ([reference](docs/reference/astrobaryon-timeseries.md#timeseriesread), roadmap 4.2.6.10).
+- **A `DataFrame` column of sky positions**, `place: SkyCoord`: one frame of reference, with distances,
+  motions and times of observation kept row by row through every operation. Two frames of reference in
+  one column stop the program. `Table.read` and `Table.write` keep the frame, equinox and time of
+  observation in an ECSV file as AstroPy does, and positions that say more than the file or a
+  `SkyCoord` holds are an error
+  ([reference](docs/reference/astrobaryon-table.md#columns-of-positions), roadmap 4.2.6.5 and 4.2.6.12).
+- **`separation` and `position_angle` of many positions**, with one position, from one, or pair by
+  pair, so `stars[stars.place.separation(center).degree < 1.0]` is a cone search. Each angle has
+  AstroPy's bits, and 1,000,000 take 0.03 s on 4 cores against AstroPy's 0.10 s
+  ([reference](docs/reference/sky-coordinate-arrays.md#comparing-many-positions), roadmap 4.2.6.13).
+- `match_to_catalog_sky` and `search_around_sky` take a catalog whose stars were observed at
+  different times when its frame, such as ICRS, has no time of its own. It stopped the program.
+- The rest of `astropy.stats` in `astrobaryon.stats` (roadmap 4.2.9.6): the Akaike and Bayesian
+  information criteria, `signal_to_noise_oir_ccd`, `binned_binom_proportion`, `SigmaClippedStats`,
+  `biweight_midcovariance` and `biweight_midcorrelation`, `fold_intervals`, `cdf_from_intervals`,
+  `histogram_intervals` and `interval_overlap_length`, and `RipleysKEstimator`
+  ([reference](docs/reference/astrobaryon-stats-models.md)).
+
+### Changed
+
+- **A failed `assert` prints the value of its message**, as Python does, where it printed the
+  source of the condition and the message: `assert v < 0.0, f"variance {v}"` ends the program
+  with `assertion failed: variance 1.25`. The message is computed only when the condition is
+  false. The library's own checks give their reason the same way. A message that calls a function
+  that raises, or shows a value that has no text yet, is now checked as it is elsewhere
+  ([The message of an `assert`](docs/reference/errors.md#the-message-of-an-assert), roadmap
+  1.7.44).
 
 ### Changed
 
@@ -308,7 +390,8 @@ documentation 5; tests and tools 4. Found by Claude 46, Neon 17.
   full or lost raises `DeviceError`. A driver that computes on the processor is used only when a
   program or the environment variable `BARYON_GPU` names it. It has been tested on Mesa's software
   driver, not yet on a card. [Arrays and loops on a GPU](docs/reference/gpu.md) has the rules, and
-  [What builds today](docs/reference/status.md#arrays-and-loops-on-a-gpu) says what is left out.
+  [What works and what is coming](docs/reference/status.md#arrays-and-loops-on-a-gpu) says what is
+  left out.
 - **`//`, `%`, `math.fmod` and `math.copysign` of floats in a loop on a GPU**, with the bits the
   processor gives (roadmap 4.5.2).
 - **Slices of device arrays** (roadmap 4.5.2): `d[:, 0].to_host()`, `gpu.copy_into(d[0, :], a)` and
@@ -569,14 +652,30 @@ None of these is a memory-safety bug, and none gives a wrong result in ordinary 
   makes it, as in `X = 4` and `Y = 1 << 2`. They compare unequal, where Python makes them one
   member. 0.4.2 does the same ([#2356](https://github.com/Baryon-Lang/Baryon/issues/2356), found by
   Claude).
+- A loop that calls `exp`, `sin` or `cos` behind a test that most elements pass, such as `if r <
+  cutoff:`, takes up to 1.4 times as long as in 0.4.2 for `exp`, and up to 1.8 times for a sine
+  with a cosine. The results are right (#2358, found by Claude).
+- `special.sph_harm_y` has the wrong sign for an odd `m` when `theta` lies outside 0 to π where its
+  sine is negative. 0.4.2 does the same (#2377, found by Neon).
 - A power of floats in a `Final` constant, `SCALE: Final = 1.7 ** 0.3`, is worked out by the maths
   library of the machine that builds the program, so its last digit can differ from the same power
   in a function (idea I.98).
 - Loops on a GPU have been tested on Mesa's software driver only, not yet on a graphics card.
 
-### Known limits
+### Coming in future releases
 
-- [What builds today](docs/reference/status.md) lists what is not built yet.
+Already being built for the next releases:
+
+- Tables that keep units, times and sky positions in their columns, read from and written to
+  AstroPy's files.
+- An image library: PNG, JPEG and TIFF pictures, filters, selections, layers, brushes and text.
+- Lining up and stacking a night's frames, with satellite trails and cosmic rays removed.
+- More of Python's everyday forms, such as `insert`, `extend` and `reverse` on a list.
+- `sin`, `exp` and the other mathematical functions in GPU loops.
+
+[What works and what is coming](docs/reference/status.md) says, feature by feature, what the
+compiler builds and what follows. `baryon build` names any feature of the reference that a program
+uses before its time.
 
 ## 0.4.2: 480 fixes, and more of AstroBaryon and Photutils-Baryon
 

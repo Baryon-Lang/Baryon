@@ -118,57 +118,57 @@ fn grids_give_scipys_bits() {
 const BAD_INPUT: [(&str, &str); 11] = [
     (
         "print(RegularGridInterpolator((Array([1.0, 2.0]), Array([1.0, 2.0])), Array.zeros((2, 2)), \"foo\")((1.5, 1.5)))",
-        "panic: assertion failed: known, f\"Method '{method}' is not defined\"\n  \
+        "panic: assertion failed: Method 'foo' is not defined\n  \
          --> <std>/interpolate_grid.byn:149:5\n",
     ),
     (
         "print(RegularGridInterpolator((Array([1.0, 2.0]), Array([1.0, 2.0])), Array.zeros((2, 2)), \"cubic\")((1.5, 1.5)))",
-        "panic: assertion failed: not spline, f\"`method='{method}'` is not built yet\"\n  \
+        "panic: assertion failed: `method='cubic'` is not built yet\n  \
          --> <std>/interpolate_grid.byn:150:5\n",
     ),
     (
         "print(RegularGridInterpolator((Array([1.0, 2.0]), Array([1.0, 1.0])), Array.zeros((2, 2)))((1.5, 1.5)))",
-        "panic: assertion failed: axis[i + 1] > axis[i], ( f\"The points in dimension {dimension} must be strictly ascending or descending\" )\n  \
+        "panic: assertion failed: The points in dimension 1 must be strictly ascending or descending\n  \
          --> <std>/interpolate_grid.byn:176:9\n",
     ),
     (
         "print(RegularGridInterpolator((Array([1.0, 2.0]), Array([1.0, 2.0])), Array.zeros((3, 2)))((1.5, 1.5)))",
-        "panic: assertion failed: len(x) == rows, f\"There are {len(x)} points and {rows} values in dimension 0\"\n  \
+        "panic: assertion failed: There are 2 points and 3 values in dimension 0\n  \
          --> <std>/interpolate_grid.byn:63:9\n",
     ),
     (
         "print(RegularGridInterpolator((Array([1.0, 2.0]), Array([1.0, 2.0, 3.0])), Array.zeros((2, 2)))((1.5, 1.5)))",
-        "panic: assertion failed: len(y) == columns, f\"There are {len(y)} points and {columns} values in dimension 1\"\n  \
+        "panic: assertion failed: There are 3 points and 2 values in dimension 1\n  \
          --> <std>/interpolate_grid.byn:64:9\n",
     ),
     (
         "print(RegularGridInterpolator((Array([1.0, 2.0]), Array([1.0, 2.0])), Array.zeros((2, 2)))((3.0, 1.5)))",
-        "panic: assertion failed: inside, f\"One of the requested xi is out of bounds in dimension {dimension}\"\n  \
+        "panic: assertion failed: One of the requested xi is out of bounds in dimension 0\n  \
          --> <std>/interpolate_grid.byn:192:5\n",
     ),
     (
         "print(RegularGridInterpolator((Array([1.0, 2.0]), Array([1.0, 2.0])), Array.zeros((2, 2)))((1.5, 0.5)))",
-        "panic: assertion failed: inside, f\"One of the requested xi is out of bounds in dimension {dimension}\"\n  \
+        "panic: assertion failed: One of the requested xi is out of bounds in dimension 1\n  \
          --> <std>/interpolate_grid.byn:192:5\n",
     ),
     (
         "print(RegularGridInterpolator((Array([1.0, 2.0]), Array([1.0, 2.0])), Array.zeros((2, 2)))((1.5, 1.5), \"quad\"))",
-        "panic: assertion failed: known, f\"Method '{method}' is not defined\"\n  \
+        "panic: assertion failed: Method 'quad' is not defined\n  \
          --> <std>/interpolate_grid.byn:149:5\n",
     ),
     (
         "print(interpn((Array([1.0, 2.0]), Array([1.0, 2.0])), Array.zeros((2, 2)), (1.5, 1.5), \"spline\"))",
-        "panic: assertion failed: known, ( \"interpn only understands the methods 'linear', 'nearest', 'slinear', 'cubic', \" f\"'quintic', 'pchip', and 'splinef2d'. You provided {method}.\" )\n  \
+        "panic: assertion failed: interpn only understands the methods 'linear', 'nearest', 'slinear', 'cubic', 'quintic', 'pchip', and 'splinef2d'. You provided spline.\n  \
          --> <std>/interpolate_grid.byn:135:5\n",
     ),
     (
         "print(interpn((Array([1.0, 2.0]), Array([1.0, 2.0])), Array.zeros((2, 2)), (1.5, 1.5), \"splinef2d\"))",
-        "panic: assertion failed: method != \"splinef2d\", \"`method='splinef2d'` is not built yet\"\n  \
+        "panic: assertion failed: `method='splinef2d'` is not built yet\n  \
          --> <std>/interpolate_grid.byn:139:5\n",
     ),
     (
         "print(RegularGridInterpolator((Array.zeros(0), Array([1.0, 2.0])), Array.zeros((0, 2)))((1.5, 1.5)))",
-        "panic: assertion failed: count > 0, f\"There are no points in dimension {dimension}\"\n  \
+        "panic: assertion failed: There are no points in dimension 0\n  \
          --> <std>/interpolate_grid.byn:169:5\n",
     ),
 ];

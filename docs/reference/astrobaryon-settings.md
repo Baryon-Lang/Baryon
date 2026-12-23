@@ -1,7 +1,7 @@
 # AstroBaryon's settings file
 
-[What builds today](status.md#astronomy) says which parts of this page the compiler builds into
-programs yet.
+[What works and what is coming](status.md#astronomy) says which parts of this page the compiler
+builds into programs yet.
 
 AstroBaryon, the astronomy library, needs a few paths that belong to the person running a
 program rather than to the program: a newer Earth orientation table, and the star catalogs they

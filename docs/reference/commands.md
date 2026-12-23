@@ -115,7 +115,7 @@ Exit status 0 when there are no errors, even with warnings; 1 when there is an e
 
 `check` is the fastest way to find a mistake, and it accepts the whole of version 0. A package
 that checks may still use a feature `build` cannot compile yet; see
-[What builds today](status.md).
+[What works and what is coming](status.md).
 
 ## `baryon build`
 

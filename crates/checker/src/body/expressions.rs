@@ -28,35 +28,17 @@ impl<'db> Body<'db> {
             SyntaxKind::Name => self.receiver_or_name(node, expected),
             SyntaxKind::Attribute => self.attribute(node, expected),
             SyntaxKind::Subscript => self.subscript(node, expected),
+            SyntaxKind::Slice => self.slice_value(node),
             SyntaxKind::Call => {
                 let ty = self.call(node, expected);
                 self.fallible(node, ty)
             }
-            SyntaxKind::BinaryOperation => self.binary(node),
+            SyntaxKind::BinaryOperation => self.binary(node, expected),
             SyntaxKind::UnaryOperation => self.unary(node),
             SyntaxKind::BooleanOperation => self.boolean(node),
             SyntaxKind::Compare => self.compare(node),
             SyntaxKind::Conditional => self.conditional(node, expected),
-            SyntaxKind::Tuple => {
-                let expected = self.inside_optional(expected);
-                let expected_items = match expected.map(|ty| ty.kind(self.db)) {
-                    Some(TypeKind::Tuple(items)) => items.clone(),
-                    _ => Vec::new(),
-                };
-                let items: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
-                let items = items
-                    .into_iter()
-                    .enumerate()
-                    .map(|(index, item)| {
-                        // Building a tuple moves each value into it.
-                        let written = expected_items.get(index).copied();
-                        let ty = self.expression(item, written);
-                        self.consume(item, ty);
-                        self.tuple_item(item, written, ty)
-                    })
-                    .collect();
-                Type::new(self.db, TypeKind::Tuple(items))
-            }
+            SyntaxKind::Tuple => self.tuple(node, self.inside_optional(expected)),
             SyntaxKind::List => self.list(node, self.inside_optional(expected)),
             SyntaxKind::Dictionary => self.dictionary(node, self.inside_optional(expected)),
             SyntaxKind::ListComprehension => {
@@ -324,6 +306,11 @@ impl<'db> Body<'db> {
         {
             return self.header_item(node, value, base, expected);
         }
+        if let Some(value) = self.tree.child(node, Role::Value)
+            && let Some(ty) = self.class_item(node, value, base)
+        {
+            return ty;
+        }
         if let Some(ty) = self.frame_or_state_item(node, base) {
             return ty;
         }
@@ -340,17 +327,18 @@ impl<'db> Body<'db> {
         if let &TypeKind::Dict { key, value } = base.kind(self.db) {
             return self.dict_subscript(node, (key, value), &indices);
         }
-        let sliced = indices
-            .iter()
-            .any(|&index| self.tree.kind(index) == SyntaxKind::Slice);
         let is_none = |index: NodeId| self.tree.kind(index) == SyntaxKind::None;
         let new_axes = indices.iter().any(|&index| is_none(index));
         for &index in indices.iter().filter(|&&index| !is_none(index)) {
             self.index(index);
         }
+        if let Some(error) = self.unbuilt_slice_index(base, &indices) {
+            return error;
+        }
         if let Some(element) = self.device_item(node, base, &indices) {
             return element;
         }
+        let sliced = indices.iter().any(|&index| self.takes_range(index));
         if new_axes
             && !matches!(
                 base.kind(self.db),
@@ -403,7 +391,8 @@ impl<'db> Body<'db> {
                     || self.no_arithmetic(base) =>
             {
                 let message = format!("a value of type `{}` cannot be indexed", self.show(base));
-                self.lowerer.error(node, &message, "not a sequence", None)
+                let hint = self.class_hint(base, "__getitem__");
+                self.lowerer.error(node, &message, "not a sequence", hint)
             }
             _ => unknown,
         }
@@ -446,7 +435,7 @@ impl<'db> Body<'db> {
         }
         let slices = indices
             .iter()
-            .filter(|index| kind(index) == SyntaxKind::Slice)
+            .filter(|&&index| self.takes_range(index))
             .count();
         match u32::try_from(slices + new_axes) {
             Ok(0) => element,
@@ -473,7 +462,7 @@ impl<'db> Body<'db> {
             if self.maybe_none(part, ty) {
                 continue;
             }
-            if !self.indexes(ty, whole) {
+            if !(self.indexes(ty, whole) || whole && self.is_slice(ty)) {
                 let message = format!("an index must be an integer, found `{}`", self.show(ty));
                 let hint = self.index_hint(ty, whole);
                 self.lowerer.error(part, &message, "not an integer", hint);

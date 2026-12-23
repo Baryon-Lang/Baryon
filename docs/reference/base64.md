@@ -1,7 +1,7 @@
 # Base64
 
-[What builds today](status.md#compression) says which parts of this chapter the compiler builds
-into programs yet.
+[What works and what is coming](status.md#compression) says which parts of this chapter the compiler
+builds into programs yet.
 
 Base64 writes bytes as text of 64 printable ASCII characters, four characters for every three
 bytes (RFC 4648). It carries binary data where only text may go: images inside HTML, SVG and

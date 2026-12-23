@@ -206,12 +206,12 @@ const PANIC_CASES: &[(&str, &str)] = &[
         "lsq_m_lt_n",
         "Method 'lm' doesn't work when the number of residuals is less than",
     ),
-    ("cf_n_gt_m", "m == 1 or n <= m, many"),
-    ("cf_sigma_bad_len", "`sigma` has incorrect shape."),
     (
-        "cf_model_bad_len",
-        "the model gave {len(fitted)} values for {len(ydata)}",
+        "cf_n_gt_m",
+        "The number of func parameters=3 must not exceed the number of data points=2",
     ),
+    ("cf_sigma_bad_len", "`sigma` has incorrect shape."),
+    ("cf_model_bad_len", "the model gave 1 values for 5"),
     (
         "trf_bounds_len",
         "Inconsistent shapes between bounds and `x0`.",

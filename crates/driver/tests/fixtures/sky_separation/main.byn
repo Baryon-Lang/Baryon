@@ -1,0 +1,93 @@
+"""Angles between many positions, compared with AstroPy. Written by `generate.py`."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import (
+    FK4, FK5, GCRS, HCRS, AltAz, Angle, EarthLocation, Galactocentric, GeocentricTrueEcliptic,
+    SkyCoord, Supergalactic,
+)
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERSRangeError
+
+
+def show(name: str, apart: Angle[Array[f64, 1]], toward: Angle[Array[f64, 1]]):
+    """Prints the name, then the separation and the position angle of each pair."""
+    print(name)
+    degrees = apart.degree
+    radians = toward.radian
+    for i in range(degrees.shape[0]):
+        print(degrees[i], radians[i])
+
+
+def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
+    """Compares the positions each way and prints every angle."""
+    lon = Array([150.0, 330.0, 150.0001, 284.7687935377352, 341.25299934311977, 323.10788869894134, 202.21130736270297, 268.6712053932383, 121.93862493524384, 102.57880424484144, 171.78193065621028, 182.5551506414669])
+    lat = Array([20.0, -20.0, 20.0001, 54.49383113925835, -24.6937625443312, -9.623336707026294, 8.431903818907315, -37.83796592524637, 5.77347997233258, -29.738743820873676, -33.592237962099425, 5.816001433030398])
+    far = Array([1283.1730754670887, 1938.098555420555, 487.5650042377816, 4972.020379635256, 4794.73374917791, 1050.2737652465935, 2600.211829604364, 1243.2206407326532, 4984.825648845285, 1890.2080622462765, 2654.45937977032, 1000.7730739836106])
+    when = Time("2025-03-01 01:00:00")
+    nights = Time(Array.linspace(2460700.5, 2460711.5, 12), format="jd")
+    site = EarthLocation.from_geodetic(-70.73 * u.deg, -29.257 * u.deg, 2400.0 * u.m)
+    center = SkyCoord(ra=150.0 * u.deg, dec=20.0 * u.deg)
+    near = SkyCoord(ra=150.0 * u.deg, dec=20.0 * u.deg, distance=40.0 * u.pc)
+    stars = SkyCoord(ra=lon * u.deg, dec=lat * u.deg)
+    spaced = SkyCoord(ra=lon * u.deg, dec=lat * u.deg, distance=far * u.pc)
+    others = SkyCoord(ra=lat * u.deg, dec=lat * u.deg)
+    seen = SkyCoord(ra=lon * u.deg, dec=lat * u.deg, obstime=nights)
+    show("case 0", stars.separation(center),
+         stars.position_angle(center))
+    show("case 1", center.separation(stars),
+         center.position_angle(stars))
+    show("case 2", stars.separation(others),
+         stars.position_angle(others))
+    right3 = center.galactic
+    show("case 3", seen.separation(right3),
+         seen.position_angle(right3))
+    left4 = stars.transform_to("galactic")
+    show("case 4", left4.separation(center),
+         left4.position_angle(center))
+    right5 = stars.transform_to("galactic")
+    show("case 5", center.separation(right5),
+         center.position_angle(right5))
+    left6 = spaced.transform_to(FK5(equinox="J1975"))
+    show("case 6", left6.separation(near),
+         left6.position_angle(near))
+    left7 = stars.transform_to(FK4(equinox="B1950", obstime=when))
+    show("case 7", left7.separation(center),
+         left7.position_angle(center))
+    left8 = center.transform_to(Supergalactic())
+    show("case 8", left8.separation(stars),
+         left8.position_angle(stars))
+    left9 = spaced.transform_to(HCRS(obstime=when))
+    show("case 9", left9.separation(near),
+         left9.position_angle(near))
+    left10 = near.transform_to(GeocentricTrueEcliptic(obstime=when))
+    show("case 10", left10.separation(spaced),
+         left10.position_angle(spaced))
+    left11 = spaced.transform_to(Galactocentric())
+    show("case 11", left11.separation(near),
+         left11.position_angle(near))
+    left12 = spaced.transform_to(GCRS(obstime=when))
+    show("case 12", left12.separation(near),
+         left12.position_angle(near))
+    left13 = near.transform_to(GCRS(obstime=when))
+    show("case 13", left13.separation(spaced),
+         left13.position_angle(spaced))
+    left14 = stars.transform_to(AltAz(obstime=when, location=site))
+    show("case 14", left14.separation(center),
+         left14.position_angle(center))
+    left15 = stars.transform_to(AltAz(obstime=nights, location=site))
+    show("case 15", left15.separation(center),
+         left15.position_angle(center))
+    left16 = stars.transform_to(AltAz(obstime=nights, location=site))
+    right16 = center.fk5
+    show("case 16", left16.separation(right16),
+         left16.position_angle(right16))
+    right17 = stars.transform_to(AltAz(obstime=nights, location=site))
+    show("case 17", center.separation(right17),
+         center.position_angle(right17))
+    left18 = stars.transform_to(AltAz(obstime=nights, location=site))
+    show("case 18", left18.separation(others),
+         left18.position_angle(others))
+    left19 = stars.transform_to(GCRS(obstime=nights))
+    right19 = others.galactic
+    show("case 19", left19.separation(right19),
+         left19.position_angle(right19))

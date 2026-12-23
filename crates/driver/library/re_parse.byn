@@ -1,0 +1,429 @@
+"""Internal file of `re` (roadmap 3.26): the parser, which turns the text of a pattern into a tree
+or says what is wrong with it. A program cannot import this file.
+
+It takes the steps of Python 3.13's `re._parser`, so it accepts the same patterns and gives the
+same messages.
+"""
+
+from re_groups import (
+    DIGITS, Groups, check_name, escape, is_number, named_group, number, set_escape,
+)
+from re_letters import is_decimal, is_word
+from re_source import PatternError, Source, character_code, pattern_error, read
+from re_tree import (
+    ANY, ASCII, ATOMIC, BRANCH, CHARACTER, CONDITION, DOTALL, GREEDY, GROUP, IGNORECASE, LAZY,
+    LINE_END, LINE_START, LOOK, MULTILINE, NOTHING, POSITION, POSSESSIVE, REFERENCE, REPEAT,
+    SEQUENCE, SET, UNICODE, UNLIMITED, VERBOSE, Node, holder, leaf, sequence, width,
+)
+
+_TYPE_FLAGS: Final = 256 + 32  # `ASCII` and `UNICODE`, of which one holds
+_DEEPEST: Final = 400  # the most parentheses inside one another; Python stops near 500
+_MOST_GROUPS: Final = 1073741823  # Python's limit for the number of a group
+
+
+class Parsed(Struct):
+    """A pattern that has been read."""
+
+    tree: Node
+    flags: int  # the flags asked for, and those the pattern starts with
+    names: dict[str, int]  # the number of each named group
+    groups: int  # how many groups there are, group 0 apart
+
+
+class _Parser(Struct):
+    """A pattern being read."""
+
+    source: Source
+    groups: Groups
+    flags: int  # the flags that hold for the whole pattern
+    depth: int  # how many parentheses are open
+
+
+def parse(text: str, flags: int) -> Raises[Parsed, PatternError]:
+    """The tree of the pattern `text`, read with `flags`."""
+    groups = Groups({}, [(0, 0)], [False], -1, [])
+    parser = _Parser(read(text), groups, flags, 0)
+    tree = _alternatives(parser, flags & VERBOSE != 0, True)
+    if parser.source.next != "":
+        raise parser.source.error("unbalanced parenthesis")
+    for condition in parser.groups.conditions:
+        group, place = condition
+        if group >= len(parser.groups.widths):
+            raise pattern_error(f"invalid group reference {group}", text, place)
+    kept = parser.flags if parser.flags & ASCII != 0 else parser.flags | UNICODE
+    return Parsed(tree, kept, parser.groups.names.copy(), len(parser.groups.widths) - 1)
+
+
+def _alternatives(
+    parser: InOut[_Parser], verbose: bool, outermost: bool = False
+) -> Raises[Node, PatternError]:
+    """Reads alternatives, `a|b|c`, up to a closing parenthesis or the end."""
+    items = [_sequence(parser, verbose, outermost)]
+    while parser.source.match("|"):
+        if outermost:
+            verbose = parser.flags & VERBOSE != 0
+        items.append(_sequence(parser, verbose))
+    if len(items) == 1:
+        return items.pop()
+    united = _united(items)
+    if united is not None:
+        return united
+    return Node(BRANCH, 0, 0, 0, False, items, [], [])
+
+
+def _united(items: list[Node]) -> Node | None:
+    """The one set that the alternatives `items` make when each is one character or a set, which
+    matches much faster, or `None`."""
+    ranges: list[int] = []
+    classes: list[int] = []
+    for item in items:
+        if len(item.items) != 1:
+            return None
+        if item.items[0].kind == CHARACTER:
+            ranges.append(item.items[0].first)
+            ranges.append(item.items[0].first)
+        elif item.items[0].kind == SET and not item.items[0].negated:
+            for end in item.items[0].ranges:
+                ranges.append(end)
+            for entry in item.items[0].classes:
+                classes.append(entry)
+        else:
+            return None
+    return sequence([Node(SET, 0, 0, 0, False, [], ranges, classes)])
+
+
+def _sequence(
+    parser: InOut[_Parser], verbose: bool, first: bool = False
+) -> Raises[Node, PatternError]:
+    """Reads parts that follow one another, up to a `|`, a closing parenthesis or the end. The
+    result is always a `SEQUENCE`. `first` is whether it starts the whole pattern, where flags
+    for all of it may stand."""
+    items: list[Node] = []
+    while True:
+        this = parser.source.next.copy()
+        if this == "" or this == "|" or this == ")":
+            return sequence(items)
+        parser.source.get()
+        if verbose and this in " \t\n\r\v\f":
+            continue
+        if verbose and this == "#":
+            while this != "" and this != "\n":
+                this = parser.source.get()
+            continue
+        if len(this) == 2:
+            items.append(escape(parser.source, parser.groups, this))
+        elif this == "[":
+            items.append(_set(parser.source))
+        elif this in "*+?{":
+            _repeat(parser.source, items, this)
+        elif this == "(":
+            parser.depth += 1
+            if parser.depth > _DEEPEST:
+                raise parser.source.error("the parentheses are nested too deeply")
+            part = _parenthesis(parser, verbose, first and len(items) == 0)
+            parser.depth -= 1
+            if part is not None:
+                items.append(part)
+            if first:
+                verbose = parser.flags & VERBOSE != 0
+        elif this == ".":
+            items.append(leaf(ANY))
+        elif this == "^":
+            items.append(leaf(POSITION, LINE_START))
+        elif this == "$":
+            items.append(leaf(POSITION, LINE_END))
+        else:
+            items.append(leaf(CHARACTER, character_code(this)))
+
+
+def _set(source: InOut[Source]) -> Raises[Node, PatternError]:
+    """Reads a set, `[...]`, whose opening bracket has been taken."""
+    here = source.tell() - 1
+    negated = source.match("^")
+    ranges: list[int] = []
+    classes: list[int] = []
+    while True:
+        this = source.get()
+        if this == "":
+            raise source.error("unterminated character set", source.tell() - here)
+        if this == "]" and len(ranges) + len(classes) > 0:
+            break
+        low = _set_member(source, this)
+        high = low
+        ends = False
+        if source.match("-"):
+            that = source.get()
+            if that == "":
+                raise source.error("unterminated character set", source.tell() - here)
+            ends = that == "]"
+            if not ends:
+                high = _set_member(source, that)
+                if low < 0 or high < low:
+                    message = f"bad character range {this}-{that}"
+                    raise source.error(message, len(this) + 1 + len(that))
+        if low < 0:
+            classes.append(-1 - low)
+        else:
+            ranges.append(low)
+            ranges.append(high)
+        if ends:
+            ranges.append(45)  # the hyphen of `[a-]` stands for itself
+            ranges.append(45)
+            break
+    if not negated and len(classes) == 0 and len(ranges) == 2 and ranges[0] == ranges[1]:
+        return leaf(CHARACTER, ranges[0])
+    return Node(SET, 0, 0, 0, negated, [], ranges, classes)
+
+
+def _set_member(source: InOut[Source], token: str) -> Raises[int, PatternError]:
+    """What `token` means inside `[...]`, as `set_escape` gives it."""
+    return set_escape(source, token) if len(token) == 2 else character_code(token)
+
+
+def _repeat(
+    source: InOut[Source], items: InOut[list[Node]], this: str
+) -> Raises[None, PatternError]:
+    """Reads the repeat that starts with `this` and applies it to the last of `items`."""
+    here = source.tell()
+    low = 1 if this == "+" else 0
+    high = 1 if this == "?" else UNLIMITED
+    if this == "{":
+        fewest = ""
+        most = ""
+        if source.next != "}":
+            fewest = source.get_while(len(source.text), DIGITS)
+            if source.match(","):
+                most = source.get_while(len(source.text), DIGITS)
+            else:
+                most = fewest.copy()
+        closed = source.next == "}" and source.tell() > here
+        if not closed:
+            # The brace stands for itself.
+            items.append(leaf(CHARACTER, 123))
+            source.seek(here)
+            return
+        source.get()
+        low = number(fewest)
+        if most != "":
+            high = number(most)
+        if low >= UNLIMITED or most != "" and high >= UNLIMITED:
+            raise source.error("the repetition number is too large", source.tell() - here)
+        if high < low:
+            message = "min repeat greater than max repeat"
+            raise source.error(message, source.tell() - here)
+    back = source.tell() - here + len(this)
+    if len(items) == 0 or items[-1].kind == POSITION:
+        raise source.error("nothing to repeat", back)
+    if items[-1].kind == REPEAT:
+        raise source.error("multiple repeat", back)
+    item = items.pop()
+    mode = GREEDY
+    if source.match("?"):
+        mode = LAZY
+    elif source.match("+"):
+        mode = POSSESSIVE
+    items.append(Node(REPEAT, low, high, mode, False, [item], [], []))
+
+
+def _parenthesis(
+    parser: InOut[_Parser], verbose: bool, starts: bool
+) -> Raises[Node | None, PatternError]:
+    """Reads what a parenthesis just taken opens, to its end, or gives `None` for a comment and
+    for flags that hold for the whole pattern. Those may stand only where `starts` is true."""
+    start = parser.source.tell() - 1
+    name = ""
+    if parser.source.match("?"):
+        mark = parser.source.get()
+        if mark == "":
+            raise parser.source.error("unexpected end of pattern")
+        if mark == "P":
+            if parser.source.match("<"):
+                name = parser.source.get_until(">", "group name")
+                check_name(parser.source, name, 1)
+            else:
+                return _named_reference(parser)
+        elif mark == ":":
+            return holder(GROUP, 0, _inside(parser, verbose, start))
+        elif mark == "#":
+            _comment(parser.source, start)
+            return None
+        elif mark == "=" or mark == "!":
+            return _look(parser, verbose, start, 1, mark == "!")
+        elif mark == "<":
+            mark = parser.source.get()
+            if mark == "":
+                raise parser.source.error("unexpected end of pattern")
+            if mark != "=" and mark != "!":
+                raise parser.source.error("unknown extension ?<" + mark, len(mark) + 2)
+            return _look(parser, verbose, start, -1, mark == "!")
+        elif mark == "(":
+            return _condition(parser, verbose, start)
+        elif mark == ">":
+            return holder(ATOMIC, 0, _inside(parser, verbose, start))
+        elif mark == "-" or mark == "L" or _flag(mark) != 0:
+            return _flagged(parser, verbose, start, starts, mark)
+        else:
+            raise parser.source.error("unknown extension ?" + mark, len(mark) + 1)
+    group = len(parser.groups.widths)
+    message = parser.groups.open(name)
+    if message != "":
+        raise parser.source.error(message, len(name) + 1)
+    item = _inside(parser, verbose, start)
+    parser.groups.widths[group] = width(item, parser.groups.widths)
+    parser.groups.closed[group] = True
+    return holder(GROUP, group, item)
+
+
+def _inside(
+    parser: InOut[_Parser], verbose: bool, start: int
+) -> Raises[Node, PatternError]:
+    """Reads alternatives and the parenthesis that closes them. The one that opened them is at
+    `start`."""
+    item = _alternatives(parser, verbose)
+    _close(parser.source, start)
+    return item
+
+
+def _close(source: InOut[Source], start: int) -> Raises[None, PatternError]:
+    """Takes the parenthesis that closes the one at `start`."""
+    if not source.match(")"):
+        raise source.error("missing ), unterminated subpattern", source.tell() - start)
+
+
+def _comment(source: InOut[Source], start: int) -> Raises[None, PatternError]:
+    """Passes a comment, `(?#...)`, that starts at `start`."""
+    while True:
+        this = source.get()
+        if this == "":
+            raise source.error("missing ), unterminated comment", source.tell() - start)
+        if this == ")":
+            return
+
+
+def _named_reference(parser: InOut[_Parser]) -> Raises[Node, PatternError]:
+    """Reads the rest of `(?P=name)`, the text of a named group again."""
+    if not parser.source.match("="):
+        mark = parser.source.get()
+        if mark == "":
+            raise parser.source.error("unexpected end of pattern")
+        raise parser.source.error("unknown extension ?P" + mark, len(mark) + 2)
+    name = parser.source.get_until(")", "group name")
+    group = named_group(parser.source, parser.groups, name)
+    if not parser.groups.is_closed(group):
+        raise parser.source.error("cannot refer to an open group", len(name) + 1)
+    parser.groups.check_look_behind(group, parser.source)
+    return leaf(REFERENCE, group)
+
+
+def _look(
+    parser: InOut[_Parser], verbose: bool, start: int, direction: int, negated: bool
+) -> Raises[Node, PatternError]:
+    """Reads the rest of a look ahead (`direction` 1) or behind (-1)."""
+    outer = parser.groups.look_behind
+    if direction < 0 and outer < 0:
+        parser.groups.look_behind = len(parser.groups.widths)
+    item = _alternatives(parser, verbose)
+    parser.groups.look_behind = outer
+    _close(parser.source, start)
+    if negated and len(item.items) == 0 and item.kind == SEQUENCE:
+        return leaf(NOTHING)
+    result = holder(LOOK, direction, item)
+    result.negated = negated
+    return result
+
+
+def _condition(
+    parser: InOut[_Parser], verbose: bool, start: int
+) -> Raises[Node, PatternError]:
+    """Reads the rest of `(?(group)yes|no)`."""
+    name = parser.source.get_until(")", "group name")
+    group = 0
+    if is_number(name):
+        group = number(name)
+        if group == 0:
+            raise parser.source.error("bad group number", len(name) + 1)
+        if group >= _MOST_GROUPS:
+            raise parser.source.error(f"invalid group reference {name}", len(name) + 1)
+        known = False
+        for condition in parser.groups.conditions:
+            known = known or condition[0] == group
+        if not known:
+            parser.groups.conditions.append((group, parser.source.tell() - len(name) - 1))
+    else:
+        group = named_group(parser.source, parser.groups, name)
+    parser.groups.check_look_behind(group, parser.source)
+    items = [_sequence(parser, verbose)]
+    if parser.source.match("|"):
+        items.append(_sequence(parser, verbose))
+        if parser.source.next == "|":
+            raise parser.source.error("conditional backref with more than two branches")
+    _close(parser.source, start)
+    return Node(CONDITION, group, 0, 0, False, items, [], [])
+
+
+def _flag(letter: str) -> int:
+    """The flag that `letter` stands for in a pattern, or 0."""
+    if letter == "L" or len(letter) != 1:
+        return 0
+    place = "imsxau".find(letter)
+    return [IGNORECASE, MULTILINE, DOTALL, VERBOSE, ASCII, UNICODE][place] if place >= 0 else 0
+
+
+def _flagged(
+    parser: InOut[_Parser], verbose: bool, start: int, starts: bool, mark: str
+) -> Raises[Node | None, PatternError]:
+    """Reads the rest of `(?ims-x:...)`, flags for a part of the pattern, or of `(?ims)`, flags
+    for all of it, whose first letter is `mark`."""
+    on = 0
+    off = 0
+    letter = mark.copy()
+    while letter != "-" and letter != ":" and letter != ")":
+        on |= _next_flag(parser.source, letter, "missing -, : or )")
+        if on & _TYPE_FLAGS == _TYPE_FLAGS:
+            message = "bad inline flags: flags 'a', 'u' and 'L' are incompatible"
+            raise parser.source.error(message)
+        letter = parser.source.get()
+        if letter == "":
+            raise parser.source.error("missing -, : or )")
+    if letter == ")":
+        parser.flags |= on
+        if not starts:
+            message = "global flags not at the start of the expression"
+            raise parser.source.error(message, parser.source.tell() - start)
+        return None
+    if letter == "-":
+        letter = parser.source.get()
+        if letter == "":
+            raise parser.source.error("missing flag")
+        missing = "missing flag"
+        while letter != ":" or missing == "missing flag":
+            flag = _TYPE_FLAGS if letter == "L" else _next_flag(parser.source, letter, missing)
+            missing = "missing :"
+            if flag & _TYPE_FLAGS != 0:
+                message = "bad inline flags: cannot turn off flags 'a', 'u' and 'L'"
+                raise parser.source.error(message)
+            off |= flag
+            letter = parser.source.get()
+            if letter == "":
+                raise parser.source.error("missing :")
+    if on & off != 0:
+        raise parser.source.error("bad inline flags: flag turned on and off", 1)
+    inner = (verbose or on & VERBOSE != 0) and off & VERBOSE == 0
+    result = holder(GROUP, 0, _inside(parser, inner, start))
+    result.second = on
+    result.mode = off
+    return result
+
+
+def _next_flag(source: Source, letter: str, missing: str) -> Raises[int, PatternError]:
+    """The flag of `letter`. Another letter raises Python's `unknown flag`, and any other
+    character `missing`."""
+    flag = _flag(letter)
+    if flag == 0:
+        code = character_code(letter)
+        letters = is_word(code) and not is_decimal(code) and letter != "_"
+        if letter == "L":
+            message = "bad inline flags: cannot use 'L' flag with a str pattern"
+            raise source.error(message)
+        raise source.error("unknown flag" if letters else missing.copy(), len(letter))
+    return flag

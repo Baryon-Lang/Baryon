@@ -48,6 +48,17 @@ pub(super) enum Step<'text> {
     Field(&'text str),
     /// `[...]`, whatever the indices.
     Index,
+    /// `[...]` on a struct, by the `Name` node of the `__getitem__` it calls (decision 0101). The
+    /// method may read, or hand out, any part of the struct, and its signature does not say
+    /// which, so this step may reach the same value as any other step from the same struct.
+    Item(NodeId),
+}
+
+impl Step<'_> {
+    /// Whether the step reaches an element, `[...]`, rather than a field.
+    pub(super) fn is_element(&self) -> bool {
+        !matches!(self, Self::Field(_))
+    }
 }
 
 impl<'db> Body<'db> {
@@ -245,10 +256,18 @@ impl<'db> Body<'db> {
                 self.tree.text(root, self.text)
             ),
             _ if view => format!("`{other_name}` shares its elements with `{name}`"),
+            // Where only one of them is an item of a struct, its method may reach the other.
+            _ if self.item_method(claimed.node).is_some()
+                != self.item_method(other.node).is_some()
+                && !steps.is_empty()
+                && !other_steps.is_empty() =>
+            {
+                format!("`{other_name}` may be in `{name}`, or hold it")
+            }
             std::cmp::Ordering::Less => format!("`{other_name}` is part of `{name}`"),
             std::cmp::Ordering::Greater => format!("`{other_name}` contains `{name}`"),
             std::cmp::Ordering::Equal if name == other_name => format!("`{name}` again"),
-            std::cmp::Ordering::Equal if !steps.contains(&Step::Index) => {
+            std::cmp::Ordering::Equal if !steps.iter().any(Step::is_element) => {
                 format!("`{other_name}` is the same as `{name}`")
             }
             std::cmp::Ordering::Equal => {
@@ -282,15 +301,18 @@ impl<'db> Body<'db> {
     }
 
     /// Whether the places `first` and `second` overlap: they start at the same variable, and
-    /// one's steps are a prefix of the other's. Not a place, such as `x + 1`, overlaps
-    /// nothing.
+    /// one's steps are a prefix of the other's, or may be, where a struct's `x[i]` is one of them.
+    /// Not a place, such as `x + 1`, overlaps nothing.
     pub(super) fn overlaps(&self, first: NodeId, second: NodeId) -> bool {
         let (Some((root, steps)), Some((other_root, other_steps))) =
             (self.place(first), self.place(second))
         else {
             return false;
         };
-        root == other_root && steps.iter().zip(&other_steps).all(|(a, b)| a == b)
+        let parted = steps.iter().zip(&other_steps).find(|(a, b)| a != b);
+        // Where the places part at a struct's `x[i]`, the method may still reach the other's.
+        root == other_root
+            && parted.is_none_or(|(a, b)| matches!(a, Step::Item(_)) || matches!(b, Step::Item(_)))
     }
 
     /// The variable a place such as `atoms.forces[i]` starts at, and its steps; `None` when
@@ -342,7 +364,8 @@ impl<'db> Body<'db> {
                     .then(|| self.tree.child(node, Role::Index))
                     .flatten()
                     .and_then(|index| self.literal_text(index));
-                steps.push(column.map_or(Step::Index, Step::Field));
+                let element = self.item_method(node).map_or(Step::Index, Step::Item);
+                steps.push(column.map_or(element, Step::Field));
                 Some((root, steps))
             }
             _ => None,

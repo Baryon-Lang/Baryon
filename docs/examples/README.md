@@ -3,8 +3,8 @@
 Eleven small physics and mathematics programs written in the language as currently designed. They
 are roadmap item 0.2: the way to test the design on real code before any compiler exists. The
 compiler now builds and runs all ten, and a test checks what each prints;
-[What builds today](../reference/status.md#the-example-programs) says so. `baryon run` runs a
-program from a directory holding it as `main.byn`.
+[What works and what is coming](../reference/status.md#the-example-programs) says so. `baryon run`
+runs a program from a directory holding it as `main.byn`.
 
 The syntax follows decisions [0004](../decisions/0004-python-syntax.md) to
 [0012](../decisions/0012-no-ffi-in-mvp.md). If a decision changes, these programs change with it.
@@ -23,6 +23,7 @@ Baryon source files end in `.byn` ([decision 0023](../decisions/0023-language-na
 | [`flight_log.byn`](flight_log.byn) | Flight of a ball thrown upward, with and without air drag | a class with `__del__`, which reports a log when its owner drops it ([decision 0063](../decisions/0063-drop-hooks.md)) |
 | [`spring_fit.byn`](spring_fit.byn) | Hooke's law: a spring constant from a least-squares line through measured extensions | a struct built by its `__init__`, which computes every field from the data ([decision 0068](../decisions/0068-struct-init.md)) |
 | [`kepler_orbit.byn`](kepler_orbit.byn) | A planet on a Kepler orbit of eccentricity 0.5, leapfrog steps | operators on a struct: a `Vec2` with `__add__`, `__sub__`, `__mul__`, `__rmul__`, `__neg__`, `__iadd__` and `__eq__` ([decision 0081](../decisions/0081-operator-rules.md)) |
+| [`light_curves.byn`](light_curves.byn) | Light curves of three stars, cut, corrected and searched | indexing, slices, `len`, `in` and loops on classes, and `Borrow[T]`, which hands out the element itself ([decision 0101](../decisions/0101-indexing-on-user-classes.md)) |
 | [`galactic_year.byn`](galactic_year.byn) | How long the Sun takes to go round the Galaxy | units of measure: quantities such as `8.2 * kpc`, `Quantity[km / s]` parameters that convert what they are given, `to`, an array with a unit, units defined with `def_unit` |
 | [`leap_second_night.byn`](leap_second_night.byn) | Four exposures across the leap second at the end of 2016, in UTC, TT and TDB | AstroBaryon's [`Time` and `TimeDelta`](../reference/astrobaryon-time.md): text and numbers in, scales out, arithmetic across a leap second, AstroPy's bits |
 | [`sun_by_numbers.byn`](sun_by_numbers.byn) | The Sun's surface gravity, escape speed, Schwarzschild radius, solar constant and temperature | AstroBaryon's [constants](../reference/astrobaryon-constants.md): quantities with AstroPy's values, converted with `to` and where a function names a unit, AstroPy's bits |
