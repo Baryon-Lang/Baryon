@@ -5,7 +5,7 @@ Sources: the tips are the unit circles of three norms. The soft edge is `smooths
 RenderMan Interface Specification 3.2, section 15. The distance to an edge is the first-order one of
 Taubin (1991), "Estimation of planar curves, surfaces, and nonplanar space curves". Marks join as
 fuzzy sets do in Zadeh (1965), "Fuzzy Sets": the largest counts. That a mark may go only a part of
-the way there, by its flow, is our own. Nothing is taken from GIMP, whose formulas differ.
+the way there, by its flow, is our own.
 """
 
 from math import ceil, cos, floor, hypot, sin

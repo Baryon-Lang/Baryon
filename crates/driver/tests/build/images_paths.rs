@@ -33,8 +33,8 @@ fn paths_cover_what_their_definitions_say() -> io::Result<()> {
     Ok(())
 }
 
-/// The outlines of a mask are those scikit-image finds, and the curves fitted to them come back to the
-/// shapes the masks were made of, with their corners and few nodes.
+/// The outlines of a mask are those scikit-image finds, and the curves fitted to them come back to
+/// the shapes the masks were made of, with their corners and few nodes.
 #[test]
 fn outlines_become_curves_of_few_nodes() -> io::Result<()> {
     let found = printed_beside(
@@ -113,10 +113,12 @@ read back the same: 150 of 150
 'M0 0q3 0 3 3t3 3' is 'M 0,0 C 2,0 3,1 3,3 C 3,5 4,6 6,6'
 'M0 0c0 1 2 3 4 4s1-1 2 2' is 'M 0,0 C 0,1 2,3 4,4 C 6,5 5,3 6,6'
 'M0 0h1zh2' is 'M 0,0 L 1,0 Z M 0,0 L 2,0'
-'M0 0a5 5 0 0110 0' is 'M 0,0 C 0,-2.761423749153966 2.238576250846032,-4.999999999999999 4.999999999999999,-5 C 7.761423749153966,-5 10,-2.761423749153968 10,0'
+'M0 0a5 5 0 0110 0' is 'M 0,0 C 0,-2.761423749153966 2.238576250846032,-4.999999999999999 \
+4.999999999999999,-5 C 7.761423749153966,-5 10,-2.761423749153968 10,0'
 'M0 0L0 0L1e-9 123456789012' is 'M 0,0 L 0,0 L 1e-09,123456789012'
 'M0 0a1 1 0 0 0 0 0' is 'M 0,0'
-'M0 0a1 1 0 0 0 4 0' is 'M 0,0 C 2.220446049250313e-16,1.104569499661587 0.8954305003384135,2 2,2 C 3.104569499661587,2 4,1.1045694996615867 4,0'
+'M0 0a1 1 0 0 0 4 0' is 'M 0,0 C 2.220446049250313e-16,1.104569499661587 0.8954305003384135,2 \
+2,2 C 3.104569499661587,2 4,1.1045694996615867 4,0'
 'L1 1' not an SVG path at character 0
 'M' not an SVG path at character 1
 'M1' not an SVG path at character 2
@@ -190,7 +192,8 @@ huge 38.0
 26 width must be finite and >= 0, not inf
 ";
 
-/// Vector layers are drawn with their colours and pens, alone and on a picture, and say what is wrong.
+/// Vector layers are drawn with their colours and pens, alone and on a picture, and say what is
+/// wrong.
 #[test]
 fn vector_layers_draw_paths_in_colour() -> io::Result<()> {
     let found = printed(

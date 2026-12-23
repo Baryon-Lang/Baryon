@@ -279,7 +279,8 @@ fn lines_are_filled_and_aligned() -> io::Result<()> {
 /// What `font_lines.byn` prints.
 const LINES: &str = "\
 left [0: 12 from 12 to 347] [1: 4 from 18 to 77] [2: 9 from 12 to 293] [3: 7 from 12 to 257]
-center [0: 12 from 19.5 to 354.5] [1: 4 from 160.5 to 219.5] [2: 9 from 46.5 to 327.5] [3: 7 from 69.5 to 314.5]
+center [0: 12 from 19.5 to 354.5] [1: 4 from 160.5 to 219.5] [2: 9 from 46.5 to 327.5] \
+[3: 7 from 69.5 to 314.5]
 right [0: 12 from 27 to 362] [1: 4 from 303 to 362] [2: 9 from 81 to 362] [3: 7 from 127 to 372]
 justify [0: 12 from 12 to 362] [1: 4 from 18 to 77] [2: 9 from 12 to 362] [3: 7 from 12 to 257]
 left without a width [0: 16 from 12 to 447] [1: 16 from 12 to 598]

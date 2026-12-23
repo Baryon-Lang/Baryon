@@ -4,7 +4,7 @@
 A mark smaller than its picture is taken from a copy of the picture halved often enough, so that no
 part is skipped (Williams 1983, "Pyramidal parametrics"), and read between the four nearest pixels.
 Grey marks add up as those of a round brush do. Coloured ones cover each other (Porter and Duff
-1984, "Compositing digital images", their "over"). Nothing is taken from GIMP.
+1984, "Compositing digital images", their "over").
 """
 
 from math import ceil, cos, floor, inf, sin

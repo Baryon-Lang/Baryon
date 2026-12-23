@@ -2,7 +2,7 @@
 seen in perspective, for `images.retouch`. A program cannot import this file.
 
 Source: Heckbert (1989), "Fundamentals of texture mapping and image warping", section 2.2, for the
-matrix that takes a square to four corners. Nothing is taken from GIMP.
+matrix that takes a square to four corners.
 """
 
 from math import floor, isfinite

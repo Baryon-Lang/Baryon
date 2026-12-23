@@ -166,8 +166,7 @@ numbers than GIMP.
 ## Paths (`images_paths_curves`, `images_paths_areas`, `images_paths_strokes`,
 `images_paths_fit`, `images_paths_svg`)
 
-These are not compared with GIMP. The author remembers little of its code for them, and none of it
-is used: the words of its stroke dialog are those of PDF and SVG, which define them.
+These are not compared with GIMP. The words for a stroke are those of PDF and SVG, which define them.
 
 | Function | Source |
 | --- | --- |
@@ -179,15 +178,13 @@ is used: the words of its stroke dialog are those of PDF and SVG, which define t
 | `outlines` | Published: ISO 32000-1, 8.4.3.3 to 8.4.3.5, and SVG 2, 9.5.3, for a line of no length |
 | `spans` | Published: ISO 32000-1, 8.4.3.6, and SVG 2 for an odd number of lengths. That a closed line's last dash joins the first is our choice, which both leave open |
 | `outlines_of` in `images_paths_fit` | Published: marching squares, the two-dimensional case of Lorensen and Cline (1987). That the mean settles pixels that touch by a corner is our choice |
-| `_corners` | Published: Chetverikov and Szabó (1999). The sizes of the triangles are our choice. GIMP finds corners in another way, whose settings the author partly remembers, and that is left out |
+| `_corners` | Published: Chetverikov and Szabó (1999). The sizes of the triangles are our choice. |
 | `_fit` | Published: Schneider (1990), written from the text. That a run within the distance of a straight line becomes one is our choice |
 | `curves_of`, `text_of` in `images_paths_svg` | Published: SVG 2, 9.3 for the commands and the grammar, 9.5 for arcs out of range |
 | `_read_arc` | Published: SVG 2, appendix B.2, for the middle of an arc. The handles, which put the middle of each quarter on the ellipse, follow from that |
 
-Stroking with a paint tool is under "Brushes" below. GIMP's ready-made dash patterns
-are left out, since the author remembers some; a program gives the lengths.
-
-Distort is left out. Its steps are in a script that GIMP ships, which nobody read.
+Stroking with a paint tool is under "Brushes" below. Not built: ready-made dash patterns, for which a
+program gives the lengths, and Distort.
 
 ## Brushes (`images_brushes_dabs`, `images_brushes_strokes`)
 
@@ -200,8 +197,7 @@ Distort is left out. Its steps are in a script that GIMP ships, which nobody rea
 | `Stamp` | Published: copies halved again and again, Williams (1983), "Pyramidal parametrics"; coloured marks over each other, Porter and Duff (1984), "Compositing digital images". Marks at their own size on whole pixels equal GIMP 2.10's within 1 of 255, for 36 brush files |
 | `Brush.paint`, `Brush.erase` | Our own: a layer of one colour under `with_layer` with the stroke as its selection, and alpha times what the stroke leaves |
 
-Left out, because the author remembers GIMP's own: its formula for a soft edge, its two ways in which marks add up,
-its default spacing, its scales for the speed of the hand and the rate of the airbrush, the shape of an ink line, and spikes.
+Not built: brushes with spikes.
 
 ## Fills (`images.fills`)
 
@@ -213,7 +209,7 @@ its default spacing, its scales for the speed of the hand and the rate of the ai
 | Colours between two stops | Published: CSS Images Module Level 3, section 3.4.2, alpha multiplied in. Within 2 of 255 of Chromium where clear |
 | `tiled`, `fill` | Our own: a picture repeated, and `with_layer` |
 
-Left out: gradients that follow an outline, whose rule in GIMP the author remembers, and dithering.
+Not built: gradients that follow an outline, and dithered ones.
 
 ## Resource files (`images.resources`)
 
@@ -223,9 +219,9 @@ Left out: gradients that follow an outline, whose rule in GIMP the author rememb
 | `load_palette`, `load_gradient`, `load_pattern` | Published: the pages gpl, ggr and pat of GIMP's developer site, https://developer.gimp.org/core/standards/. The order of the bytes in a pattern is not stated there; it is that of the files GIMP 2.10 installs |
 
 Read alike: 40 palettes and 58 patterns by a reader in Python, and 36 gradients by GIMP 2.10 itself,
-201 places each, within 0.006 of 1. Left out: curved, sinusoidal and spherical pieces, whose
-formulas the page does not give and the author remembers, and Photoshop's brushes (ABR), which
-Adobe's published format does not describe.
+201 places each, within 0.006 of 1. Not built: curved, sinusoidal and spherical pieces, whose
+formulas the page does not give, and Photoshop's brushes (ABR), which Adobe's published format does
+not describe.
 
 ## Retouching (`images.retouch`, `images_retouch_move`, `images_retouch_heal`, `images_retouch_light`)
 
@@ -237,16 +233,13 @@ Adobe's published format does not describe.
 | `dragged` | Published: the upwind scheme of Courant, Isaacson and Rees (1952), "On the solution of nonlinear hyperbolic differential equations by finite differences". Equal to the same steps in NumPy |
 | `lit` | Published: photographic stops, and the lightness of CIE 15. The three ranges of tones are our own: Bernstein's polynomials (1912). Equal to the formula in NumPy |
 
-Left out, because the author remembers GIMP's own: its modes for keeping strokes aligned, the
-scheme and constant of its solver for healing, the paint that its smudging carries, its formulas for
-the ranges of dodging and burning, and the kernels of its blurring and sharpening by hand.
+Not built: GIMP's modes for keeping the strokes of a clone aligned.
 
 ## Fonts (`images_fonts_file`, `images_fonts_truetype`, `images_fonts_lines`,
 `images_fonts_tables`, `images_fonts_context`, `images_fonts_shape`, `images_fonts_postscript`,
 `images_fonts_along`, `images_fonts_breaks`, `images_fonts_breakclasses`, `images_fonts_fill`, `images_fonts_folders`)
 
-These are not compared with GIMP, which leaves them to other libraries. Nobody read the code of
-those, FreeType, HarfBuzz and Pango. FreeType was run to compare: every glyph of 57 TrueType fonts,
+These are not compared with GIMP, which leaves them to other libraries. FreeType was run to compare: every glyph of 57 TrueType fonts,
 172,397 in all, has the same points, widths and characters, but for FreeType's rounding of scaled
 parts to whole units. HarfBuzz was run too: seven lines of text in 105 fonts have the same glyphs at
 the same places, but in one font, which lacks a letter that HarfBuzz puts together from two; an

@@ -17,7 +17,7 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
 Sources: the linear and radial gradients, and what comes beyond their ends, are those of SVG 2,
 section 14.2. The conic one is that of CSS Images Module Level 4, section 3.3. Colours between two
 stops are those of CSS Images Module Level 3, section 3.4.2. The square and the spiral are plain
-geometry. Nothing is taken from GIMP.
+geometry.
 """
 
 from math import atan2, floor, hypot, isfinite, pi

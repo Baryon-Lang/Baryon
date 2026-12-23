@@ -33,7 +33,8 @@ def main() -> Raises[None, ValueError]:
     print(tiled(tile, (7, 3), (-1, 5)).to_array(u16)[:, :, 0], tiled(tile, (7, 3)).mode)
     blank: Array[u8, 2] = Array.zeros((3, 7), u8)
     paper = Image.fromarray(blank)
-    print(fill(paper, "white", Selection.rectangle((7, 3), (1.0, 1.0, 3.5, 2.0))).to_array(u8)[:, :, 0])
+    middle = Selection.rectangle((7, 3), (1.0, 1.0, 3.5, 2.0))
+    print(fill(paper, "white", middle).to_array(u8)[:, :, 0])
 
     print("what is refused")
     refuse(Gradient([], (0.0, 0.0), (1.0, 0.0)))
