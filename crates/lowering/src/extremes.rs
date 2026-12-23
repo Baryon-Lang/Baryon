@@ -29,7 +29,8 @@ use syntax::NodeId;
 use types::{Primitive, TypeKind};
 
 /// How many elements of a row are asked about at once. Measured from 64 to 1,024: an array of a
-/// few hundred elements gains most from short stretches, since fewer of its elements are searched, and one of millions loses nothing by them.
+/// few hundred elements gains most from short stretches, since fewer of its elements are searched,
+/// and one of millions loses nothing by them.
 const STRETCH: i128 = 64;
 
 /// How many running bests a search of a stretch keeps: a power of two.
