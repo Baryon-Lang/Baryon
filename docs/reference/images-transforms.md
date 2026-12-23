@@ -66,6 +66,10 @@ in Photutils, in a WCS and in SciPy. A star position that Photutils measures goe
 upper left corner of a picture is therefore (-0.5, -0.5), and its middle is
 `((width - 1) / 2, (height - 1) / 2)`.
 
+`Image.rotate` and the other methods of [`images`](images.md) count from the corner of the first
+pixel instead, as Pillow does, so its middle is (0.5, 0.5). Add 0.5 to both numbers of a place from
+this page before you hand it to `Image.rotate(..., center=...)`.
+
 - Every transform is about (0, 0) unless `center` says another place.
 - `rotation` turns the way [`Image.rotate`](images.md#turning) does: counterclockwise when the first
   row is at the top. A viewer that shows the first row at the bottom, as most do for astronomy,
