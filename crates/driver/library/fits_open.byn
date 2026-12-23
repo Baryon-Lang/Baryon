@@ -1,0 +1,53 @@
+"""`fits.open` and the list of HDUs it gives (roadmap 4.2.5): prototype."""
+
+from fits import Header, getheader
+from fits_tiles_header import text, value
+
+
+class HDU(Struct):
+    """One header and data unit of a FITS file."""
+
+    _path: str  # the file that holds the data
+    _ext: int  # the HDU's place in that file
+    header: Header  # the HDU's cards
+    name: str  # `EXTNAME`, or `PRIMARY` for the first HDU without one
+
+
+class HDUList(Struct):
+    """The HDUs of a FITS file, in order."""
+
+    hdus: list[HDU]  # the HDUs
+
+    def __len__(self) -> int:
+        """How many HDUs there are."""
+        return len(self.hdus)
+
+    def __getitem__(self, i: int) -> Borrow[HDU]:
+        """The HDU at a place, counted from the end when negative."""
+        return self.hdus[i if i >= 0 else len(self.hdus) + i]
+
+    def __getitem__(self, name: str) -> Raises[Borrow[HDU], KeyError]:
+        """The first HDU of a name, in any case."""
+        for k in range(len(self.hdus)):
+            if self.hdus[k].name == name.upper():
+                return self.hdus[k]
+        raise KeyError(f"Extension '{name.upper()}' not found.")
+
+    def __enter__(self: Owned[Self]) -> HDUList:
+        """The list, for a `with` block."""
+        return self
+
+    def __exit__(self):
+        """Nothing is open."""
+
+
+def open(name: str) -> Raises[HDUList, OSError]:
+    """The HDUs of a file."""
+    hdus: list[HDU] = []
+    for k in range(4):
+        header = getheader(name, k)
+        found = text(value(header._cards, "EXTNAME"))
+        if found == "":
+            found = "PRIMARY" if k == 0 else ""
+        hdus.append(HDU(name.copy(), k, header, found))
+    return HDUList(hdus)

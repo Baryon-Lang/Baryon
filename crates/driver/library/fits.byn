@@ -40,6 +40,9 @@ from fits_header_ops import (
     op_textfile,
     op_where,
 )
+from fits_open import HDU as HDU
+from fits_open import HDUList as HDUList
+from fits_open import open as open
 from fits_tiles import tiles as _decoded
 from fits_tiles_header import first_image
 

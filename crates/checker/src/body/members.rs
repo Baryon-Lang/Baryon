@@ -76,6 +76,9 @@ impl<'db> Body<'db> {
         if name == "value" && self.is_card(base) {
             return self.card_value(node, value, base, expected);
         }
+        if name == "data" && self.is_hdu(base) {
+            return self.hdu_data(node, value, expected);
+        }
         if let Some(ty) = self.quantity_attribute(node, (value, base), name) {
             return ty;
         }

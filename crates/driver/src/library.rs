@@ -175,6 +175,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "fits_header_access",
     "fits_header_edit",
     "fits_header_ops",
+    "fits_open",
     "fits_header_values",
     "fits_images_write",
     "fits_info",

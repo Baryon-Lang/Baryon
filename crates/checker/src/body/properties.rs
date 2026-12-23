@@ -99,7 +99,7 @@ impl<'db> Body<'db> {
         };
         let wanted = self.tree.text(attribute, self.text);
         // A `Card`'s value is read by a call the context picks (decision 0044), as a property.
-        if wanted == "value" && self.is_card(ty) {
+        if wanted == "value" && self.is_card(ty) || wanted == "data" && self.is_hdu(ty) {
             return true;
         }
         matches!(

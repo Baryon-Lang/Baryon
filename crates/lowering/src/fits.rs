@@ -114,8 +114,7 @@ impl<'db> Builder<'db> {
         ) else {
             return self.unsupported(node, "`fits.getdata` without the standard library");
         };
-        let given = self.fits_given_hdu(ext, node);
-        let path = self.borrow(path);
+        let (path, given) = self.fits_place(path, ext, node);
         if checksum.is_some() {
             let checking = Argument::Owned(self.fits_flag(checksum));
             let nothing = Type::new(self.db, TypeKind::None);
@@ -153,6 +152,24 @@ impl<'db> Builder<'db> {
             Argument::Borrow(Place::from(decoded)),
         ];
         self.raising_call(Builtin::ArrayFile(ArrayFile::FitsData), given, place, node);
+    }
+
+    /// The path and the HDU number, held in a temporary, that a read of `node` names: the
+    /// arguments `path` and `ext`, or for `hdu.data`, whose two arguments are both the `HDU`, its
+    /// first two fields.
+    pub(crate) fn fits_place(
+        &mut self,
+        path: NodeId,
+        ext: Option<NodeId>,
+        node: NodeId,
+    ) -> (Place, Option<Place>) {
+        if ext == Some(path) {
+            let hdu = self.borrow(path);
+            let number = hdu.clone().project(Projection::Field(1));
+            return (hdu.project(Projection::Field(0)), Some(number));
+        }
+        let given = self.fits_given_hdu(ext, node);
+        (self.borrow(path), given)
     }
 
     /// The HDU number that `ext`, the argument of the `fits.getdata` call `node`, gives, held in
@@ -202,7 +219,10 @@ impl<'db> Builder<'db> {
                 types::Callee::Builtin(name) => {
                     matches!(
                         name.as_str(),
-                        "netCDF4.read" | "netCDF4.write" | "h5by.read" | "h5by.set_array"
+                        "fits.getdata"
+                            | "fits.table"
+                            | "netCDF4.read"
+                            | "netCDF4.write" | "h5by.read" | "h5by.set_array"
                     )
                 }
                 _ => false,
