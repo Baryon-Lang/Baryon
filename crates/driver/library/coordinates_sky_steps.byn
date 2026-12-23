@@ -23,6 +23,7 @@ from coordinates_sky import SkyCoord
 from coordinates_sky_chosen import held_repeated
 from coordinates_sky_many import any_given, frames_of, held_copy, row_frames_for, rows_copy
 from coordinates_sky_many import fk4_times, times_copy, times_filled, turned_many
+from coordinates_sky_motion import carry_motions, check_rest, check_rest_many, with_motion
 from coordinates_sky_offset import as_angles, many_as_angles, many_out_of_offset, many_turned_by
 from coordinates_sky_offset import out_of_offset, turned_by
 from coordinates_sky_paths import all_at, fixed_path, many_paths, same_fixed, same_time
@@ -77,10 +78,10 @@ def _fixed_to(
     has_motion = has_rates(c.pm_lon_coslat, c.pm_lat)
     has_speed = not isnan(c.radial_velocity_km_s)
     part = has_part_velocity(has_motion, has_speed, c.attributes.whole_velocity)
+    check_rest(path, c.position)
     out.position = turned(c.position, path, part)
-    out.moved = has_motion or has_speed or c.moved
     out.attributes.whole_velocity = c.attributes.whole_velocity or through_e_terms(path)
-    return out
+    return with_motion(out, path, c.position)
 
 
 def sky_to(
@@ -270,6 +271,8 @@ def _many_fixed_to(
     paths = many_paths(ends, c.attributes.given, times_copy(c.obstime), obstime, through, beyond,
                        c.position.lon.shape[0])
     stays = not paths.each and len(paths.first) == 0
+    if not stays:
+        check_rest_many(paths, c.position)
     out = SkyCoord(c) if stays else SkyCoord(c, turned_many(c.position, paths, part))
     out.frame_code = code
     out.equinox1 = equinox1
@@ -280,9 +283,9 @@ def _many_fixed_to(
                                 c.position.lon.shape[0])
     if stays:
         return out
-    out.moved = has_motion or has_speed or c.moved
     if through_e_terms(paths.first):
         out.attributes.whole_velocity = True
+    carry_motions(out, paths.first, c.position)
     return out
 
 
