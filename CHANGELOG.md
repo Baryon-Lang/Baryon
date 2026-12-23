@@ -182,6 +182,18 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `for source in catalog` over a `SourceCatalog` keeps the image around each source, not a copy of
   the whole one: 0.018 ms a source at any image size, where Photutils takes 0.26 ms
   ([reference](docs/reference/photutils-catalog.md#choosing-sources), roadmap 4.7.36).
+- Fitting a model to an image is faster: `TRFLSQFitter` and `optimize.least_squares` with
+  `method="trf"` factor the derivatives of 1,000 points or more to a small matrix first, and
+  `Sersic2D` uses every core. Nine Sérsic fits of about 50,000 pixels take 0.8 s on four cores and
+  1.1 on one instead of 2.5 ([galaxy field](bench/photutils/galaxies/README.md), roadmap 4.7.42,
+  4.7.43).
+- A second end-to-end benchmark of Photutils-Baryon: nine galaxies, among them one cut by the edge
+  and one behind a masked star, measured by isophotes, profiles, curves of growth and Sérsic fits.
+  All 485 isophotes have Photutils' bits, and take 0.8 s on one core instead of 77
+  ([galaxy field](bench/photutils/galaxies/README.md), roadmap 4.7.41).
+- [From a raw frame to a catalog](docs/guide/astronomy-survey.md), a guide page for astronomers who
+  know Photutils: one image from its sky to its fitted stars and the shape of a galaxy, checked
+  against what was drawn, with the Photutils program that prints the same lines (roadmap 4.7.40).
 
 ### Changed
 
