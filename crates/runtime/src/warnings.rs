@@ -25,7 +25,7 @@ pub(crate) use filter::{Action, Filter};
 pub(crate) use message::Message;
 use std::cell::RefCell;
 use std::collections::HashSet;
-use std::sync::Once;
+use std::sync::{Arc, Once};
 
 /// The part of a qualified category name after its last dot: `ErfaWarning` for
 /// `erfa.ErfaWarning`, the name Python shows.
@@ -94,7 +94,7 @@ pub(crate) struct State {
     recording: Option<usize>,
     /// The warnings each `catch_warnings(record=True)` block recorded, by the number
     /// [`start_log`](Self::start_log) gave it; `None` once its block's value is dropped.
-    logs: Vec<Option<Vec<Record>>>,
+    logs: Logs,
     /// What `"default"` has shown: file, line, category and message.
     shown: HashSet<(String, u32, String, String)>,
     /// What `"module"` has shown: module, category and message.
@@ -102,6 +102,10 @@ pub(crate) struct State {
     /// What `"once"` has shown: category and message.
     shown_once: HashSet<(String, String)>,
 }
+
+/// The logs of `catch_warnings(record=True)` blocks by number, each shared rather than copied with
+/// the threads of a `prange` loop, which may read it but add nothing to it.
+type Logs = Vec<Option<Arc<Vec<Record>>>>;
 
 /// One warning a `catch_warnings(record=True)` block recorded: Python's `WarningMessage`
 /// without the warning object, which a compiled program does not make.
@@ -240,9 +244,9 @@ impl State {
         let free = self.logs.iter().position(Option::is_none);
         let log = free.unwrap_or(self.logs.len());
         if log == self.logs.len() {
-            self.logs.push(Some(Vec::new()));
+            self.logs.push(Some(Arc::default()));
         } else {
-            self.logs[log] = Some(Vec::new());
+            self.logs[log] = Some(Arc::default());
         }
         self.recording = Some(log);
         log
@@ -251,10 +255,7 @@ impl State {
     /// The warnings the log numbered `log` holds, none for a log that is closed or was never
     /// started.
     pub(crate) fn log(&self, log: usize) -> &[Record] {
-        self.logs
-            .get(log)
-            .and_then(Option::as_deref)
-            .unwrap_or_default()
+        records(&self.logs, log)
     }
 
     /// Frees the log numbered `log`, when the value of the block that started it is dropped.
@@ -277,7 +278,7 @@ impl State {
         let Some(log) = recording.and_then(Option::as_mut) else {
             return false;
         };
-        log.push(Record {
+        Arc::make_mut(log).push(Record {
             message: warning.message.to_owned(),
             category: warning.category.to_owned(),
             file: warning.file.to_owned(),
@@ -328,6 +329,13 @@ impl State {
     }
 }
 
+/// The warnings the log numbered `log` of `logs` holds, none when there is no such log.
+fn records(logs: &Logs, log: usize) -> &[Record] {
+    logs.get(log)
+        .and_then(Option::as_ref)
+        .map_or(&[], |records| records.as_slice())
+}
+
 thread_local! {
     /// The calling thread's warnings.
     static STATE: RefCell<State> = RefCell::new(State::default());
@@ -339,6 +347,16 @@ pub(crate) fn with_state<T>(change: impl FnOnce(&mut State) -> T) -> T {
     match loops::with_chunk(change) {
         Ok(result) => result,
         Err(change) => STATE.with_borrow_mut(change),
+    }
+}
+
+/// Gives `read` the warnings of the log numbered `log`: the chunk's, while the calling thread runs
+/// a chunk of a `prange` loop, where a log from before the loop holds what it held as the loop
+/// began ([`loops`]).
+pub(crate) fn with_log<T>(log: usize, read: impl FnOnce(&[Record]) -> T) -> T {
+    match loops::with_chunk_log(log, read) {
+        Ok(result) => result,
+        Err(read) => STATE.with_borrow(|state| read(state.log(log))),
     }
 }
 

@@ -14,6 +14,15 @@
 //! works on its thread's copy of the filters, and one that records keeps the body's warnings
 //! itself.
 //!
+//! A log that a `catch_warnings(record=True)` block started before the loop can be read in the
+//! body, and holds what it held as the loop began: the loop's own warnings reach it when the
+//! loop ends (issue #2284). The chunks share those logs, so a log started in the body gets a
+//! number none of them has.
+//!
+//! A chunk may call a function with a loop of its own, and when the outer loop has a single
+//! chunk, the inner one runs on every core. Its chunks start with the outer chunk's filters and
+//! logs, and its warnings go to that chunk when it ends.
+//!
 //! A counted warning, [`Message::Counted`], is kept once for the whole loop with the number of
 //! times it was issued, and shown once with that number where it was first issued. So
 //! `erfa.utctai` called in a loop over many dates warns as `pyerfa` does over an array:
@@ -24,11 +33,13 @@
 //! Under `"always"` every one is shown, so every one is held.
 //!
 //! A loop costs nothing measurable until a chunk warns: [`LoopWarnings::new`] shares the loop
-//! thread's filters only when that thread has set some, each thread sets up once per loop and
+//! thread's filters and logs only when that thread has some, each thread sets up once per loop and
 //! makes its own state on its first warning, and moving to the next chunk is one thread-local
 //! write.
 
-use super::{Action, Filter, Message, STATE, State, Warning, finish, module_of};
+use super::{
+    Action, Filter, Logs, Message, Record, STATE, State, Warning, finish, module_of, records,
+};
 use crate::Location;
 // A race-check build uses POSIX thread locks, which Helgrind follows (`parallel/pthread.rs`).
 #[cfg(feature = "race-check")]
@@ -91,12 +102,36 @@ impl Held {
     }
 }
 
-/// The warnings side of one `prange` loop: the filters its chunks start with, and the warnings
-/// they held, by chunk.
+/// What the chunks of a loop start with: the state of the loop's thread as the loop began.
+#[derive(Debug)]
+struct Start {
+    /// The thread's filters, or `None` when it has set none, so a chunk starts from the defaults
+    /// as the thread would.
+    filters: Option<Vec<Filter>>,
+    /// The logs of the thread's `catch_warnings(record=True)` blocks, which the body may read.
+    logs: Logs,
+}
+
+impl Start {
+    /// What a loop that the thread with `state` runs starts with, or `None` when that is
+    /// nothing but the defaults.
+    fn of(state: &State) -> Option<Arc<Self>> {
+        (state.filters.is_some() || !state.logs.is_empty()).then(|| {
+            Arc::new(Self {
+                filters: state.filters.clone(),
+                logs: state.logs.clone(),
+            })
+        })
+    }
+}
+
+/// The warnings side of one `prange` loop: what its chunks start with, and the warnings they
+/// held, by chunk.
 pub(crate) struct LoopWarnings {
-    /// The loop thread's filters when the loop began, or `None` when that thread has set none,
-    /// so a chunk starts from the defaults as the loop thread would.
-    filters: Option<Arc<Vec<Filter>>>,
+    /// What the chunks start with, or `None` when that is the defaults. [`replay`](Self::replay)
+    /// empties the lock, so that the logs are the loop thread's alone again before it adds to
+    /// them: a thread that wakes late may keep the loop itself for longer.
+    start: Option<Mutex<Option<Arc<Start>>>>,
     /// Each chunk that held a warning: its index and its warnings, in the order they finished.
     held: Mutex<Vec<(i64, Vec<Held>)>>,
 }
@@ -150,11 +185,11 @@ impl Repeats {
 
 /// The warnings of the chunks this thread is running, while it runs a loop's chunks.
 #[derive(Debug)]
-struct Chunk {
+pub(crate) struct Chunk {
     /// The index of the chunk the thread is running.
     index: i64,
-    /// The filters the chunk starts with.
-    filters: Option<Arc<Vec<Filter>>>,
+    /// What the chunk starts with, or `None` for the defaults.
+    start: Option<Arc<Start>>,
     /// The thread's own state for this loop, made on its first warning or filter change and
     /// kept from one of its chunks to the next, as a plain loop keeps one state throughout.
     state: Option<State>,
@@ -169,13 +204,50 @@ struct Chunk {
 }
 
 impl Chunk {
-    /// The thread's state for the loop, made from the loop's filters the first time.
+    /// The thread's state for the loop, made from the loop's start the first time.
     fn state(&mut self) -> &mut State {
-        let filters = &self.filters;
+        let start = self.start.as_deref();
         self.state.get_or_insert_with(|| State {
-            filters: filters.as_deref().cloned(),
+            filters: start.and_then(|start| start.filters.clone()),
+            logs: start.map(|start| start.logs.clone()).unwrap_or_default(),
             ..State::default()
         })
+    }
+
+    /// Holds one more warning, or records it when a `catch_warnings(record=True)` block of the
+    /// body is open. A warning equal to one held already is not held twice where showing it
+    /// twice is not possible either.
+    fn hold(&mut self, held: Held) {
+        let text = held.text();
+        let file = held.location.file();
+        let module = module_of(&file);
+        let warning = Warning {
+            message: &text,
+            category: &held.category,
+            file: &file,
+            module: &module,
+            line: held.location.line(),
+        };
+        let state = self.state();
+        if state.recording.is_some() && held.action != Action::Error {
+            if let Ok(Some(_)) = state.apply(&warning, held.action) {
+                state.record(&warning);
+            }
+            return;
+        }
+        if held.action == Action::Ignore {
+            return;
+        }
+        // The first error ends the program, so a second is as needless as a second showing.
+        if held.counted.is_none() && held.action != Action::Always && !self.refiltered {
+            let (message, category) = (&held.message, &held.category);
+            if self.repeats.holds(message, category, held.location) {
+                return;
+            }
+            self.repeats
+                .add(Arc::clone(message), category, held.location);
+        }
+        self.held.push(held);
     }
 }
 
@@ -185,30 +257,40 @@ thread_local! {
 }
 
 impl LoopWarnings {
-    /// The warnings of a loop the calling thread is about to run, sharing its filters; `None`
-    /// when the thread is running a chunk already, which then holds the inner loop's warnings
-    /// as its own.
-    pub(crate) fn new() -> Option<Self> {
-        if CHUNK.with_borrow(Option::is_some) {
-            return None;
-        }
-        let filters = STATE.with_borrow(|state| state.filters.clone().map(Arc::new));
+    /// The warnings of a loop the calling thread is about to run, `pooled` when several threads
+    /// run its chunks, sharing the thread's filters and logs, or those of the chunk it is
+    /// running. `None` when the thread is running a chunk and runs the inner loop alone too: that
+    /// chunk then holds the inner loop's warnings as its own.
+    pub(crate) fn new(pooled: bool) -> Option<Self> {
+        let start = CHUNK.with_borrow(|chunk| match chunk {
+            Some(_) if !pooled => None,
+            Some(chunk) => Some(match &chunk.state {
+                Some(state) => Start::of(state),
+                None => chunk.start.clone(),
+            }),
+            None => Some(STATE.with_borrow(Start::of)),
+        })?;
         Some(Self {
-            filters,
+            start: start.map(|start| Mutex::new(Some(start))),
             held: Mutex::new(Vec::new()),
         })
     }
 
-    /// Marks the calling thread as running chunks of this loop, before it takes its first.
-    pub(crate) fn enter(&self) {
-        CHUNK.set(Some(Chunk {
+    /// Marks the calling thread as running chunks of this loop, before its first. Gives the
+    /// chunk of an outer loop that it was running, for [`leave`](Self::leave) to go back to.
+    pub(crate) fn enter(&self) -> Option<Chunk> {
+        let start = self.start.as_ref().and_then(|start| {
+            let start = start.lock().unwrap_or_else(PoisonError::into_inner);
+            start.clone()
+        });
+        CHUNK.replace(Some(Chunk {
             index: 0,
-            filters: self.filters.clone(),
+            start,
             state: None,
             refiltered: false,
             held: Vec::new(),
             repeats: Repeats::default(),
-        }));
+        }))
     }
 
     /// Moves the calling thread on to chunk `index`, keeping what the chunk before held. This
@@ -230,9 +312,10 @@ impl LoopWarnings {
         });
     }
 
-    /// Marks the calling thread as done with this loop's chunks, keeping what the last held.
-    pub(crate) fn leave(&self) {
-        if let Some(chunk) = CHUNK.take()
+    /// Marks the calling thread as done with this loop's chunks, keeping what the last held, and
+    /// back in the chunk `outer` that [`enter`](Self::enter) gave.
+    pub(crate) fn leave(&self, outer: Option<Chunk>) {
+        if let Some(chunk) = CHUNK.replace(outer)
             && !chunk.held.is_empty()
         {
             self.keep(chunk.index, chunk.held);
@@ -255,12 +338,24 @@ impl LoopWarnings {
     }
 
     /// Shows, records or panics on every held warning in iteration order, on the loop's thread
-    /// once every chunk has finished.
+    /// once every chunk has finished, or hands them to the chunk that thread is running.
     pub(crate) fn replay(&self) {
+        if let Some(start) = &self.start {
+            *start.lock().unwrap_or_else(PoisonError::into_inner) = None;
+        }
         let mut held =
             std::mem::take(&mut *self.held.lock().unwrap_or_else(PoisonError::into_inner));
         held.sort_unstable_by_key(|(index, _)| *index);
         for held in merged(held.into_iter().flat_map(|(_, held)| held)) {
+            let Some(held) = CHUNK.with_borrow_mut(|chunk| match chunk {
+                Some(chunk) => {
+                    chunk.hold(held);
+                    None
+                }
+                None => Some(held),
+            }) else {
+                continue;
+            };
             let file = held.location.file();
             let module = module_of(&file);
             let text = held.text();
@@ -316,6 +411,25 @@ pub(super) fn with_chunk<T, Change: FnOnce(&mut State) -> T>(change: Change) -> 
     })
 }
 
+/// Gives `read` the warnings of the log numbered `log` as the chunk this thread is running sees
+/// it, or gives `read` back outside a chunk. Reading changes nothing in the chunk.
+pub(super) fn with_chunk_log<T, Read: FnOnce(&[Record]) -> T>(
+    log: usize,
+    read: Read,
+) -> Result<T, Read> {
+    CHUNK.with_borrow(|chunk| {
+        let Some(chunk) = chunk else {
+            return Err(read);
+        };
+        let logs = match (&chunk.state, &chunk.start) {
+            (Some(state), _) => &state.logs,
+            (None, Some(start)) => &start.logs,
+            (None, None) => return Ok(read(&[])),
+        };
+        Ok(read(records(logs, log)))
+    })
+}
+
 /// Holds a warning for the loop's thread when this thread is running a chunk, and gives
 /// whether it did. A `catch_warnings(record=True)` block inside the body records the warning
 /// at once instead, as a plain loop would.
@@ -347,26 +461,14 @@ pub(super) fn hold(message: Message<'_>, category: &str, location: &'static Loca
             module: &module,
             line: location.line(),
         };
-        let state = chunk.state();
-        let action = state.action(&warning);
-        if state.recording.is_some() && action != Action::Error {
-            if let Ok(Some(_)) = state.apply(&warning, action) {
-                state.record(&warning);
-            }
-            return true;
-        }
+        let action = chunk.state().action(&warning);
         if action != Action::Ignore {
             let (text, counted) = match message {
                 Message::Plain(text) => (text, None),
                 Message::Counted { before, after } => (before, Some((after.to_owned(), 1))),
             };
-            let text: Arc<str> = Arc::from(text);
-            // The first error ends the program, so a second is as needless as a second showing.
-            if counted.is_none() && action != Action::Always && !chunk.refiltered {
-                chunk.repeats.add(Arc::clone(&text), category, location);
-            }
-            chunk.held.push(Held {
-                message: text,
+            chunk.hold(Held {
+                message: Arc::from(text),
                 counted,
                 category: category.to_owned(),
                 location,
