@@ -186,7 +186,7 @@ impl<'db> Builder<'db> {
     /// Cost: one lookup per entry of `other`.
     fn dict_update(&mut self, dict: NodeId, other: NodeId, node: NodeId) {
         let ty = self.ty(dict);
-        let Some((key, value)) = self.copyable_parts(ty, node) else {
+        let Some((key, value)) = self.dict_types(ty, node) else {
             return;
         };
         let Some(target) = self.changed_place(dict) else {
@@ -194,14 +194,14 @@ impl<'db> Builder<'db> {
         };
         let source = self.borrow(other);
         self.each_entry(&source, node, &mut |builder, position| {
-            let key_copy = builder.copied(entry(source.clone(), position, 0), key, node);
+            let key_copy = builder.entry_copy(entry(source.clone(), position, 0), key, node);
             let owned = builder.temporary(key, node);
             builder.assign(
                 Place::from(owned),
                 Rvalue::Use(Operand::Move(key_copy)),
                 node,
             );
-            let value_copy = builder.copied(entry(source.clone(), position, 1), value, node);
+            let value_copy = builder.entry_copy(entry(source.clone(), position, 1), value, node);
             builder.set_entry(&target, owned, Operand::Move(value_copy), node);
             if builder.needs_drop(key) {
                 // The key moved into a new entry, or is dropped here when the entry was there.
@@ -262,20 +262,6 @@ impl<'db> Builder<'db> {
         let empty = self.temporary(ty, node);
         self.assign(Place::from(empty), Rvalue::Aggregate(ty, Vec::new()), node);
         self.replace(base, Operand::Move(Place::from(empty)), node);
-    }
-
-    /// The key and value types of the `dict` type `ty`, when both are copy types or `str`, which
-    /// `update` copies; otherwise reports `update` as not built for them.
-    fn copyable_parts(&mut self, ty: Type<'db>, node: NodeId) -> Option<(Type<'db>, Type<'db>)> {
-        let (key, value) = self.dict_types(ty, node)?;
-        for part in [key, value] {
-            if !self.is_copy(part) && !matches!(part.kind(self.db), TypeKind::Str) {
-                let shown = part.display(self.db);
-                self.unsupported(node, &format!("`update` of a dict of `{shown}`"));
-                return None;
-            }
-        }
-        Some((key, value))
     }
 
     /// Runs `visit` with the position of each entry of the `dict` at `dict`, in insertion order.
