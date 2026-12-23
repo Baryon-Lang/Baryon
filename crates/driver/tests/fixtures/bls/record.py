@@ -6,6 +6,9 @@ Run with AstroPy 8.0.3 and NumPy 2.5 under
 glibc's. Each line is one case, its parts split by " ; ": the call, then its inputs, then
 AstroPy's results, every float written as Python's shortest text for it, or `error` and
 AstroPy's message.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import numpy as np

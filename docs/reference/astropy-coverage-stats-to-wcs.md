@@ -64,7 +64,7 @@ first part says what each status means and how the list is checked.
 
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
-| `AstropyDatetimeLeapSecondWarning` | Not provided | A warning class: Baryon has no run-time warnings |
+| `AstropyDatetimeLeapSecondWarning` | Mapped | [`AstropyDatetimeLeapSecondWarning`](astrobaryon-time.md) |
 | `OperandTypeError` | Not yet built | Roadmap 4.2.2: a scale `Time` cannot reach raises `ValueError` or stops the program meanwhile ([For AstroPy users](astrobaryon-time.md#for-astropy-users)) |
 | `STANDARD_TIME_SCALES` | Not yet built | Roadmap 4.2.2; the scales and formats are listed on [Time](astrobaryon-time.md) |
 | `ScaleValueError` | Not yet built | Roadmap 4.2.2: a scale `Time` cannot reach raises `ValueError` or stops the program meanwhile ([For AstroPy users](astrobaryon-time.md#for-astropy-users)) |
@@ -84,7 +84,7 @@ first part says what each status means and how the list is checked.
 | `TimeDeltaDatetime` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
 | `TimeDeltaFormat` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
 | `TimeDeltaJD` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
-| `TimeDeltaMissingUnitWarning` | Not provided | A warning class: Baryon has no run-time warnings |
+| `TimeDeltaMissingUnitWarning` | Not provided | A warning class: nothing here gives it |
 | `TimeDeltaNumeric` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
 | `TimeDeltaQuantityString` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
 | `TimeDeltaSec` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
@@ -125,7 +125,7 @@ first part says what each status means and how the list is checked.
 | `BoxLeastSquaresResults` | Mapped | [`BoxLeastSquaresResults`](astrobaryon-bls.md) |
 | `LombScargleMultiband` | Not yet built | Roadmap 4.2.9 |
 | `TimeSeries` | Not yet built | Roadmap 4.2.15 |
-| `aggregate_downsample` | Not yet built | Roadmap 4.2.15 |
+| `aggregate_downsample` | Mapped | [`aggregate_downsample`](astrobaryon-timeseries.md) |
 | `autocheck_required_columns` | Not yet built | Roadmap 4.2.15 |
 | `available_methods` | Not provided | An internal function of the periodograms: `LombScargle(method=...)` and `BoxLeastSquares` choose them ([Lomb-Scargle](astrobaryon-lombscargle.md), [BLS](astrobaryon-bls.md)) |
 | `bls_fast` | Not provided | An internal function of the periodograms: `LombScargle(method=...)` and `BoxLeastSquares` choose them ([Lomb-Scargle](astrobaryon-lombscargle.md), [BLS](astrobaryon-bls.md)) |
@@ -177,9 +177,9 @@ first part says what each status means and how the list is checked.
 | `Unicode` | Not yet built | Roadmap 4.2.3: unit text formats |
 | `Unit` | Not yet built | Roadmap 4.2.3: units parsed from text or made at run time |
 | `UnitBase` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |
-| `UnitConversionError` | Not provided | A mismatched unit is a compile error ([Units](units.md)) |
+| `UnitConversionError` | Mapped | [`UnitConversionError`](astrobaryon-units.md#equivalencies), raised by a conversion with `equivalencies=`; elsewhere a mismatched unit is a compile error |
 | `UnitLike` | Not provided | A type alias for annotations: a Baryon annotation names `Quantity[u.km]` |
-| `UnitParserWarning` | Not provided | A warning class: Baryon has no run-time warnings |
+| `UnitParserWarning` | Not provided | A warning class: nothing here gives it |
 | `UnitPower` | Not provided | A type alias for annotations: a Baryon annotation names `Quantity[u.km]` |
 | `UnitPowerLike` | Not provided | A type alias for annotations: a Baryon annotation names `Quantity[u.km]` |
 | `UnitPrefix` | Not yet built | Roadmap 4.2.3: units parsed from text or made at run time |
@@ -188,7 +188,7 @@ first part says what each status means and how the list is checked.
 | `UnitScaleLike` | Not provided | A type alias for annotations: a Baryon annotation names `Quantity[u.km]` |
 | `UnitTypeError` | Not provided | A mismatched unit is a compile error ([Units](units.md)) |
 | `UnitsError` | Not provided | A mismatched unit is a compile error ([Units](units.md)) |
-| `UnitsWarning` | Not provided | A warning class: Baryon has no run-time warnings |
+| `UnitsWarning` | Not provided | A warning class: nothing here gives it |
 | `UnrecognizedUnit` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |
 | `VOUnit` | Not yet built | Roadmap 4.2.3: unit text formats |
 | `add_enabled_aliases` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
@@ -196,37 +196,37 @@ first part says what each status means and how the list is checked.
 | `add_enabled_units` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
 | `allclose` | Not yet built | Roadmap 4.2.3 |
 | `beam_angular_area` | Not yet built | Roadmap 4.2.3: equivalencies |
-| `brightness_temperature` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `brightness_temperature` | Mapped | [`brightness_temperature`](astrobaryon-units.md#equivalencies) |
 | `can_have_arbitrary_unit` | Not provided | NumPy ufunc machinery: Baryon's maths functions take quantities directly |
 | `check_output` | Not provided | NumPy ufunc machinery: Baryon's maths functions take quantities directly |
 | `converters_and_unit` | Not provided | NumPy ufunc machinery: Baryon's maths functions take quantities directly |
 | `def_unit` | Mapped | [`def_unit`](units.md) |
-| `dimensionless_angles` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `dimensionless_angles` | Mapped | [`dimensionless_angles`](astrobaryon-units.md#equivalencies) |
 | `dimensionless_unscaled` | Mapped | [`dimensionless_unscaled`](astrobaryon-units.md) |
-| `doppler_optical` | Not yet built | Roadmap 4.2.3: equivalencies |
-| `doppler_radio` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `doppler_optical` | Mapped | [`doppler_optical`](astrobaryon-units.md#equivalencies) |
+| `doppler_radio` | Mapped | [`doppler_radio`](astrobaryon-units.md#equivalencies) |
 | `doppler_redshift` | Not yet built | Roadmap 4.2.3: equivalencies |
-| `doppler_relativistic` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `doppler_relativistic` | Mapped | [`doppler_relativistic`](astrobaryon-units.md#equivalencies) |
 | `enable` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
 | `get_current_unit_registry` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
 | `get_format` | Not yet built | Roadmap 4.2.3: unit text formats |
 | `isclose` | Not yet built | Roadmap 4.2.3 |
 | `logarithmic` | Not yet built | Roadmap 4.2.3: equivalencies |
 | `magnetic_flux_field` | Not yet built | Roadmap 4.2.3: equivalencies |
-| `mass_energy` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `mass_energy` | Mapped | [`mass_energy`](astrobaryon-units.md#equivalencies) |
 | `molar_mass_amu` | Not yet built | Roadmap 4.2.3: equivalencies |
 | `one` | Mapped | [`one`](astrobaryon-units.md) |
-| `parallax` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `parallax` | Mapped | [`parallax`](astrobaryon-units.md#equivalencies) |
 | `pixel_scale` | Not yet built | Roadmap 4.2.3: equivalencies |
 | `plate_scale` | Not yet built | Roadmap 4.2.3: equivalencies |
 | `quantity_input` | Not provided | A decorator that checks units at run time: a parameter's type, `Quantity[u.m]`, checks them when the program is compiled |
 | `set_enabled_aliases` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
 | `set_enabled_equivalencies` | Not yet built | Roadmap 4.2.3: equivalencies |
 | `set_enabled_units` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
-| `spectral` | Not yet built | Roadmap 4.2.3: equivalencies |
-| `spectral_density` | Not yet built | Roadmap 4.2.3: equivalencies |
-| `temperature` | Not yet built | Roadmap 4.2.3: equivalencies |
-| `temperature_energy` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `spectral` | Mapped | [`spectral`](astrobaryon-units.md#equivalencies) |
+| `spectral_density` | Mapped | [`spectral_density`](astrobaryon-units.md#equivalencies) |
+| `temperature` | Mapped | [`temperature`](astrobaryon-units.md#equivalencies) |
+| `temperature_energy` | Mapped | [`temperature_energy`](astrobaryon-units.md#equivalencies) |
 | `thermodynamic_temperature` | Not yet built | Roadmap 4.2.3: equivalencies |
 | `zero_point_flux` | Not yet built | Roadmap 4.2.3: equivalencies |
 
@@ -239,10 +239,10 @@ first part says what each status means and how the list is checked.
 | `FROM_IERS_A_PREDICTION` | Not yet built | Roadmap 4.2.2: the status codes of a table lookup |
 | `FROM_IERS_B` | Not yet built | Roadmap 4.2.2: the status codes of a table lookup |
 | `IERS` | Not provided | A base class: Baryon has no class inheritance, so each table is its own struct; `IERS_A` reads the table |
-| `IERSDegradedAccuracyWarning` | Not provided | A warning class: Baryon has no run-time warnings |
+| `IERSDegradedAccuracyWarning` | Mapped | [`IERSDegradedAccuracyWarning`](earth-orientation.md) |
 | `IERSRangeError` | Mapped | [`IERSRangeError`](time.md) |
-| `IERSStaleWarning` | Not provided | A warning class: Baryon has no run-time warnings |
-| `IERSWarning` | Not provided | A warning class: Baryon has no run-time warnings |
+| `IERSStaleWarning` | Not provided | A warning class: nothing here gives it |
+| `IERSWarning` | Not provided | A warning class: nothing here gives it |
 | `IERS_A` | Mapped | [`IERS_A`](time.md) |
 | `IERS_A_FILE` | Not provided | The bundled file's name: `bundled_date` and the settings file's `iers_file` say which table is read |
 | `IERS_A_README` | Not provided | The bundled file's name: `bundled_date` and the settings file's `iers_file` say which table is read |
@@ -343,7 +343,7 @@ first part says what each status means and how the list is checked.
 | `BaseLowLevelWCS` | Not provided | A base class: Baryon has no class inheritance, so each WCS is its own struct: `WCS` has the shared API's methods itself |
 | `Celprm` | Not yet built | Roadmap 3.32: the parts of wcslib's structure beyond the celestial slice |
 | `DistortionLookupTable` | Not yet built | Roadmap 3.32: the parts of wcslib's structure beyond the celestial slice |
-| `FITSFixedWarning` | Not provided | A warning class: Baryon has no run-time warnings |
+| `FITSFixedWarning` | Not provided | A warning class: nothing here gives it |
 | `FITSWCSAPIMixin` | Not provided | A base class: Baryon has no class inheritance, so each WCS is its own struct: `WCS` has the shared API's methods itself |
 | `HighLevelWCSMixin` | Not provided | A base class: Baryon has no class inheritance, so each WCS is its own struct: `WCS` has the shared API's methods itself |
 | `HighLevelWCSWrapper` | Not yet built | Roadmap 3.32: the shared WCS API's wrappers and slicing |

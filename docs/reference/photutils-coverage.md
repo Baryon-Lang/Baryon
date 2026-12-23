@@ -247,7 +247,7 @@ Baryon and in what order the rows are built.
 | --- | --- | --- |
 | `CosineBellWindow` | Mapped | [`CosineBellWindow`](photutils-psf-matching.md#the-windows) |
 | `HanningWindow` | Mapped | [`HanningWindow`](photutils-psf-matching.md#the-windows) |
-| `SplitCosineBellWindow` | Mapped | [`SplitCosineBellWindow`](photutils-psf-matching.md#the-windows); no warning for `alpha + beta` above 1 |
+| `SplitCosineBellWindow` | Mapped | [`SplitCosineBellWindow`](photutils-psf-matching.md#the-windows); the same warning for `alpha + beta` above 1 |
 | `TopHatWindow` | Mapped | [`TopHatWindow`](photutils-psf-matching.md#the-windows) |
 | `TukeyWindow` | Mapped | [`TukeyWindow`](photutils-psf-matching.md#the-windows) |
 | `create_matching_kernel` | Mapped | [`create_matching_kernel`](photutils-psf-matching.md#make_kernel-and-make_wiener_kernel); no deprecation warning |
@@ -275,13 +275,13 @@ Baryon and in what order the rows are built.
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
 | `CutoutImage` | Mapped | [`CutoutImage`](photutils-utils.md#cutoutimage); always a copy; `ValueError` for AstroPy's overlap errors |
-| `DeblendWarning` | Not provided | Baryon has no run-time warnings: the case becomes a value or an error ([decision 0065](../decisions/0065-integrate-api.md) |
+| `DeblendWarning` | Mapped | [`DeblendWarning`](photutils-segmentation.md#deblending) |
 | `ImageDepth` | Mapped | [`ImageDepth`](photutils-utils.md#imagedepth); other random apertures for a seed (Baryon's `Philox` generator); the clipper as the second argument; no progress bar |
-| `NoDetectionsWarning` | Not provided | Baryon has no run-time warnings: the case becomes a value or an error ([decision 0065](../decisions/0065-integrate-api.md) |
-| `PhotutilsDeprecationWarning` | Not provided | Baryon has no run-time warnings: the case becomes a value or an error ([decision 0065](../decisions/0065-integrate-api.md) |
+| `NoDetectionsWarning` | Mapped | [`NoDetectionsWarning`](photutils-detection.md#for-photutils-users) |
+| `PhotutilsDeprecationWarning` | Not provided | Photutils' deprecated names and arguments are not here to warn of |
 | `ShepardIDWInterpolator` | Mapped | [`ShepardIDWInterpolator`](photutils-utils.md#shepardidwinterpolator); positions one per row; equal distances ordered by index |
 | `calc_total_error` | Mapped | [`calc_total_error`](photutils-utils.md#calc_total_error); no units |
 | `circular_footprint` | Mapped | [`circular_footprint`](photutils-utils.md#circular_footprint); a whole-number radius and image |
-| `compute_pixel_area_map` | Mapped | [Pixel areas](photutils-utils.md#pixel-areas); no warning for a step cut down |
+| `compute_pixel_area_map` | Mapped | [Pixel areas](photutils-utils.md#pixel-areas); the same warning for a step cut down |
 | `compute_pixel_areas` | Mapped | [Pixel areas](photutils-utils.md#pixel-areas); one number or a 1-D or 2-D array |
 | `make_random_cmap` | Mapped | [`make_random_cmap`](photutils-utils.md#make_random_cmap); the colour table as an array; other colours for a seed |

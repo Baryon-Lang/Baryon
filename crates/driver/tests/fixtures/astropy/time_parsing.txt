@@ -1,4 +1,4 @@
-# recorded with AstroPy 8.0.2, pyerfa 2.0.1.5, NumPy 2.5.3, SciPy 1.18.1
+# recorded with AstroPy 8.0.3, pyerfa 2.0.1.5, NumPy 2.5.5, SciPy 1.18.1
 # Time(text, scale='utc') for ISO text, or Time(value, format=jd|mjd): its jd1 and jd2
 # input utc_jd1 utc_jd2
 2000-01-01T12:00:00 2451545.0 0.0

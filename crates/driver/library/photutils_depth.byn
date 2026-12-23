@@ -14,10 +14,13 @@ Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clau
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+import warnings
+
 from math import ceil, inf, isfinite, log10, nan
 
+from astrobaryon.utils.exceptions import AstropyUserWarning
 from astrobaryon_stats_bounds import whole_bounds
-from astrobaryon_stats_clip import SigmaClip
+from astrobaryon_stats_clip import SigmaClip, warn_invalid
 from ndimage_morphology import binary_dilation
 from photutils_errors import circular_footprint
 from photutils_estimators import default_clip
@@ -119,8 +122,9 @@ class ImageDepth(Struct):
     ) -> Raises[tuple[f64, f64], ValueError]:
         """The limiting flux and magnitude of `data`, its sources marked in `mask` (or None):
         the mean over the iterations of `n_sigma` times the standard deviation of the clipped
-        aperture fluxes, and `-2.5 log10(flux) + zeropoint`. Raises `ValueError` with
-        Photutils' messages when no pixel is left clear of the mask and the edges, or more
+        aperture fluxes, and `-2.5 log10(flux) + zeropoint`. Gives an `AstropyUserWarning` when
+        an iteration placed fewer apertures than asked, or found a limit of 0. Raises `ValueError`
+        with Photutils' messages when no pixel is left clear of the mask and the edges, or more
         apertures are asked for than there are such pixels. Cost: growing the mask by a disc,
         then, each iteration, the apertures' photometry, and with `overlap=False` a k-d tree of
         fifteen times as many candidates."""
@@ -158,12 +162,30 @@ class ImageDepth(Struct):
         magnitudes: Array[f64, 1] = Array.zeros(self.n_iters)
         for k in range(self.n_iters):
             magnitudes[k] = _magnitude(limits[k], self.zeropoint)
+        self._warn(used, limits)
         self.apertures = apertures
         self.n_apertures_used = used
         self.fluxes = all_fluxes
         self.flux_limits = limits
         self.mag_limits = magnitudes
         return (flux_limit, _magnitude(flux_limit, self.zeropoint))
+
+    def _warn(self, used: Array[int, 1], limits: Array[f64, 1]) -> None:
+        """Photutils' warnings of the iterations that `used` fewer apertures than asked, and of
+        those whose flux among `limits` is 0."""
+        if used.min() < self.n_apertures:
+            warnings.warn(
+                f"Unable to generate {self.n_apertures} nonoverlapping apertures in unmasked "
+                + f"regions. The number of apertures used was less than {self.n_apertures} (see "
+                + 'the "n_apertures_used" ImageDepth object attribute). To fix this, decrease the '
+                + "number of apertures and/or aperture size. Alternatively, you may set "
+                + "overlap=True", AstropyUserWarning,
+            )
+        if (limits == 0.0).any():
+            warnings.warn(
+                "One or more flux_limit values was zero. This is likely due to constant image "
+                + "values. Check the input mask.", AstropyUserWarning,
+            )
 
     def _candidates(
         self, data: Array[f64, 2], mask: Array[bool, 2] | None,
@@ -287,7 +309,10 @@ def _clipped(values: Array[f64, 1], clip: SigmaClip | None) -> Array[f64, 1]:
     values kept by every pass, in order; `values` as they are for None."""
     if clip is None:
         return values.copy()
-    kept = whole_bounds(_finite(values), clip._clipping())
+    finite = _finite(values)
+    if len(finite) < len(values):
+        warn_invalid()
+    kept = whole_bounds(finite, clip._clipping())
     return kept.values.copy()
 
 
