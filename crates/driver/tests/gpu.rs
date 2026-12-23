@@ -272,3 +272,14 @@ name: str = gpu.device().name",
         ),
     ]);
 }
+
+/// The library's own operations on the bits of a float stay out of a program's reach, as decision
+/// 0103 promises, and so does the file that uses them.
+#[test]
+fn a_program_cannot_use_the_internal_maths_operations() {
+    let text = rendered(
+        "from gpu_math import exp\n\n\ndef main() -> None:\n    x = 1.0\n    print(x._bits())\n",
+    );
+    assert!(text.contains("no module named `gpu_math`"), "{text}");
+    assert!(text.contains("`f64` has no method `_bits`"), "{text}");
+}
