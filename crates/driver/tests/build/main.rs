@@ -282,6 +282,7 @@ mod shown_holders;
 mod signed_literals;
 mod sky_altaz;
 mod sky_apertures;
+mod sky_apparent;
 mod sky_barycentric;
 mod sky_bodies;
 mod sky_centre;

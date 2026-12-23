@@ -81,7 +81,6 @@ Every number is AstroPy 8.0.3's to the last bit on Linux, but for the difference
 | `HADec()` and `AltAz()` without a time or a place, filled in from the coordinate | `obstime` and `location` are required |
 | `HADec(ha=..., dec=..., obstime=t, location=site)` holds data itself | `SkyCoord(ha=..., dec=..., frame=HADec(obstime=t, location=site))` |
 | `pm_ha_cosdec`, `pm_dec` and `radial_velocity` in `HADec` | Positions only |
-| `SkyCoord(ra=..., dec=..., frame=GCRS(...))`, `CIRS` and `ITRS` | Not built: make the position in ICRS and transform it |
 
 ## How it is checked
 

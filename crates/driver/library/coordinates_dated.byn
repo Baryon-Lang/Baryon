@@ -35,9 +35,10 @@ from astrobaryon_frames_dated import Instant, Site, geocentre, instant_in
 from astrobaryon_frames_dated import celestial_pole, cirs_to_itrs, geodetic_degrees
 from astrobaryon_frames_dated import observer_astrom, refraction
 from astrobaryon_frames_dated import site_at
+from coordinates_apparent import tete_at
 from coordinates_earth import EarthLocation
 from coordinates_frames import ALTAZ_FRAME, CIRS_FRAME, GALACTOCENTRIC_FRAME, GCRS_FRAME
-from coordinates_frames import HADEC_FRAME, ITRS_FRAME, is_observed
+from coordinates_frames import HADEC_FRAME, ITRS_FRAME, TEME_FRAME, TETE_FRAME, is_observed
 from coordinates_lengths import LENGTH_AU
 from coordinates_observed import itrs_to_altaz, itrs_to_hadec
 from erfa import Astrom, ErfaError, Mat3, PV, Vec3, anpm, apio, c2ixys, era00, ir, s06, sp00
@@ -67,7 +68,7 @@ class DatedFrame(Struct, Copy):
     """What a transform into or out of a dated frame needs, gathered once when the frame is
     made: the frame, its time and place, and ERFA's observation parameters."""
 
-    code: int  # GCRS_FRAME to ITRS_FRAME, or one of `coordinates_dated_more`'s frames
+    code: int  # GCRS_FRAME to ITRS_FRAME, or one of the frames of the modules beside this one
     obstime: Time[f64]  # the time of observation
     when: Instant  # the time in the scales the frames need; for GCRS, UT1 = UTC and no pole
     place: Site  # the observer: the Earth's centre for GCRS and CIRS
@@ -89,7 +90,7 @@ def same_frame(a: DatedFrame, b: DatedFrame) -> bool:
     as it is, as AstroPy's merged loopback through ICRS leaves an equivalent frame's data."""
     return (
         a.code == b.code and a.obstime.jd1 == b.obstime.jd1 and a.obstime.jd2 == b.obstime.jd2
-        and a.obstime.scale_code == b.obstime.scale_code and _same_place(a, b)
+        and a.obstime.scale_code == b.obstime.scale_code and same_place(a, b)
         and a.air.pressure == b.air.pressure and a.air.temperature == b.air.temperature
         and a.air.humidity == b.air.humidity and a.air.wavelength == b.air.wavelength
         and a.equinox1 == b.equinox1 and a.equinox2 == b.equinox2
@@ -108,7 +109,7 @@ def _same_shift(a: DatedFrame, b: DatedFrame) -> bool:
     return True
 
 
-def _same_place(a: DatedFrame, b: DatedFrame) -> bool:
+def same_place(a: DatedFrame, b: DatedFrame) -> bool:
     """Whether two frames of one kind are at one place: for GCRS, the same observer's
     barycentric position and velocity in its `apcs`, which `obsgeoloc` and `obsgeovel` set,
     else the same place on the Earth."""
@@ -212,7 +213,7 @@ def gcrs_at_time_of(frame: DatedFrame) -> DatedFrame:
 def cirs_frame(
     obstime: Time[f64], table: IERS_A, code: int,
 ) -> Raises[DatedFrame, ValueError | IERSRangeError]:
-    """The CIRS frame at `obstime`, or with `code` ITRS_FRAME the ITRS frame, at the Earth's
+    """The CIRS frame at `obstime`, or with `code` the ITRS, `TETE` or `TEME` frame, at the Earth's
     centre, AstroPy's default `location`, with UT1 − UTC and polar motion from `table`."""
     return cirs_frame_at(obstime, instant_of(obstime, table, configured_ephemeris()), code)
 
@@ -220,18 +221,20 @@ def cirs_frame(
 def cirs_frame_at(
     obstime: Time[f64], when: Instant, code: int, pole: tuple[f64, f64] | None = None,
 ) -> Raises[DatedFrame, ValueError]:
-    """The CIRS frame, or with `code` ITRS_FRAME the ITRS frame, at `obstime`, whose scales
+    """The CIRS frame, or with `code` the ITRS, `TETE` or `TEME` frame, at `obstime`, whose scales
     `when` holds, at the Earth's centre: its `apco` without refraction, the GCRS at its time,
     the matrix from GCRS to CIRS and, for ITRS, from CIRS to ITRS, AstroPy's
     `cirs_to_itrs_mat`."""
     try:
         place = geocentre()
+        if code == TETE_FRAME:
+            return tete_at(obstime, when, place)
         x, y = celestial_pole(when.tt1, when.tt2) if pole is None else pole
         astrom = observer_astrom(when, place, 0.0, 0.0, (x, y))
         gcrs = gcrs_astrom_at(when, PV.zeros())
         c2i = c2ixys(x, y, s06(when.tt1, when.tt2, x, y))
         turn = ir()
-        if code == ITRS_FRAME:
+        if code == ITRS_FRAME or code == TEME_FRAME:
             turn = cirs_to_itrs(when)
         return DatedFrame(code, obstime, when, place, astrom, gcrs, c2i, turn,
                           Air(0.0, 0.0, 0.0, 0.0, 0), 0.0, 0.0, Vec3.zeros(), LENGTH_AU)
@@ -242,9 +245,11 @@ def cirs_frame_at(
 def placed_at(
     frame: DatedFrame, place: Site, pole: tuple[f64, f64] | None = None,
 ) -> DatedFrame:
-    """The CIRS or ITRS `frame` with its observer at `place` rather than the Earth's centre:
+    """The CIRS, ITRS or `TETE` `frame` with its observer at `place` rather than the Earth's centre:
     its `apco` there, and its GCRS with the place's position and velocity, as AstroPy's
     `get_location_gcrs` gives them."""
+    if frame.code == TETE_FRAME:
+        return tete_at(frame.obstime, frame.when, place)
     out = frame
     out.place = place
     out.astrom = observer_astrom(frame.when, place, 0.0, 0.0, pole)
@@ -364,7 +369,7 @@ def frame_with(
     if not is_observed(frame.code):
         found = celestial_pole(when.tt1, when.tt2) if pole is None else pole
         centred = cirs_frame_at(obstime, when, frame.code, found)
-        if _same_place(frame, centred):
+        if same_place(frame, centred):
             return centred
         return placed_at(centred, frame.place, found)
     try:

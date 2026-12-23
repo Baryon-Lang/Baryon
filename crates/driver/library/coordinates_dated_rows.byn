@@ -15,10 +15,11 @@ from astrobaryon.time import Time
 from astrobaryon.utils.iers import IERS_A, IERSRangeError
 from astrobaryon_ephemeris_earth import Ephemeris, configured_ephemeris, earth_values
 from astrobaryon_frames_dated import Instant, celestial_pole, instant_in, scales_in
+from coordinates_apparent import path_middle
 from coordinates_dated import DatedFrame, frame_with, gcrs_frame_in
 from coordinates_dated_many import BETWEEN, FROM_ICRS, TOWARD, HeldMany, held_at
 from coordinates_dated_more import between_any, to_icrs_toward
-from coordinates_dated_paths import Held, itrs_middle, position_vector
+from coordinates_dated_paths import Held, position_vector
 from coordinates_dated_times import step, time_groups
 from coordinates_frames import GCRS_FRAME
 from erfa import PV, ErfaError, Vec3
@@ -185,7 +186,7 @@ def _row_step(
     middle: DatedFrame | None,
 ) -> Held[f64]:
     """Position `i` of `h` moved by `kind` with its own frames, as one position moves; `middle`
-    is their `itrs_middle` when every position has the same two."""
+    is their `path_middle` when every position has the same two."""
     if kind == BETWEEN:
         return between_any(held_at(h, i), source, target, middle)
     if kind == TOWARD:
@@ -229,7 +230,7 @@ def rows_moved(h: HeldMany, kind: int, source: RowFrames, target: RowFrames) -> 
     as_vector = Array.zeros(n, dtype=bool)
     middle: DatedFrame | None = None
     if len(source.frames) == 1 and len(target.frames) == 1:
-        middle = itrs_middle(source.frames[0], target.frames[0])
+        middle = path_middle(source.frames[0], target.frames[0])
     for i in prange(n):
         moved = _row_step(h, i, kind, source.frames[int(source.group[i])],
                           target.frames[int(target.group[i])], middle)

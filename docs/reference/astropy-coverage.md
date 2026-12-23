@@ -153,8 +153,8 @@ where.
 | `StokesCoord` | Not yet built | Roadmap 4.2.4: spectral and Stokes coordinates |
 | `StokesSymbol` | Not yet built | Roadmap 4.2.4: spectral and Stokes coordinates |
 | `Supergalactic` | Mapped | [`Supergalactic`](sky-frames.md) |
-| `TEME` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
-| `TETE` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
+| `TEME` | Mapped | [`TEME`](sky-of-date.md) |
+| `TETE` | Mapped | [`TETE`](sky-of-date.md) |
 | `TimeAttribute` | Not provided | A descriptor for a frame's attributes: each frame takes its attributes as `__init__` keywords |
 | `TransformGraph` | Not provided | The transform graph: the frames are a closed set that `transform_to` connects directly (roadmap 4.2.4.2), so a program cannot add a frame or a transform |
 | `UnitSphericalCosLatDifferential` | Not yet built | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |

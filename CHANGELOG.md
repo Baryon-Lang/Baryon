@@ -95,6 +95,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `SkyCoord(az=..., alt=..., frame=AltAz(...))` or `SkyCoord(ha=..., dec=..., frame=HADec(...))`, one
   position or a night's log of them, AstroPy 8.0.3's to the bit
   ([reference](docs/reference/sky-pointing.md), roadmap 4.2.18.7).
+- **`TETE` and `TEME`**, the apparent right ascension and declination an almanac prints and the
+  frame satellite orbits come in, from and to every other frame, and `SkyCoord` made in a frame of a
+  time from what the program has there: `SkyCoord(ra=..., dec=..., frame=TETE(obstime=t))`, or
+  `SkyCoord(x=..., y=..., z=..., frame=TEME(obstime=t))`, whose `earth_location` in `ITRS` is the
+  ground below a satellite ([reference](docs/reference/sky-of-date.md), roadmap 4.2.18.8 and
+  4.2.18.9).
 - The lines most AstroPy programs begin with, as AstroPy writes them:
   `SkyCoord(ra=10.684, dec=41.269, unit="deg")` from plain numbers or arrays,
   `SkyCoord("00 42 44.3 +41 16 09", unit="hourangle,deg")` from one text,
