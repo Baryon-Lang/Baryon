@@ -20,7 +20,7 @@ The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
 """
 
 from math import atan2, cos, fabs, fmod, sin, sqrt
-from erfa_common import D2PI, DAS2R, DJ00, DJM, ErfaError, PV, failure
+from erfa_common import D2PI, DAS2R, DJ00, DJM, ErfaError, PV, failure, notice
 from erfa_vector import anpm
 
 _COLUMNS: Final = 76  # the numbers for one planet; the comment on `_planets` lists them
@@ -112,13 +112,19 @@ def _angle(at: int, t: f64) -> f64:
     return (3600.0 * _planets(at) + (_planets(at + 1) + _planets(at + 2) * t) * t) * DAS2R
 
 
+def plan94_warning(status: int) -> str:
+    """`pyerfa`'s text for the positive `status` of `plan94_status`."""
+    if status == 1:
+        return "warning: year outside 1000-3000"
+    return "warning: failed to converge"
+
+
 def plan94(date1: f64, date2: f64, np: int) -> Raises[PV, ErfaError]:
     """The heliocentric position and velocity of planet `np` at the TDB date `date1 + date2`,
     as ERFA's `eraPlan94`: a `PV` in au and au a day, in the ICRS-aligned J2000.0 equator and
     equinox. `np` is 1 for Mercury, 2 Venus, 3 the Earth-Moon barycentre, 4 Mars, 5 Jupiter,
     6 Saturn, 7 Uranus and 8 Neptune. A date more than a millennium from J2000.0, or Kepler's
-    equation not converging, gives the result anyway, where `pyerfa` warns (cards 135 and
-    138).
+    equation not converging, gives the result anyway, with an `ErfaWarning`.
 
     # Errors
 
@@ -133,11 +139,24 @@ def plan94(date1: f64, date2: f64, np: int) -> Raises[PV, ErfaError]:
         print(f"{pv[0, 0]:.9f} {pv[1, 0]:.9f}")  # 0.294529396 0.014138679
     ```
     """
-    if np < 1 or np > 8:
+    status, pv = plan94_status(date1, date2, np)
+    if status < 0:
         raise failure("plan94", "illegal NP (outside 1-8)")
+    if status > 0:
+        notice("plan94", plan94_warning(status))
+    return pv
+
+
+def plan94_status(date1: f64, date2: f64, np: int) -> tuple[int, PV]:
+    """`eraPlan94` with its status: `(status, pv)`. The status is 0; 1 for a date more than a
+    millennium from J2000.0; 2 when Kepler's equation did not converge; or −1 for an `np`
+    outside 1 to 8."""
+    if np < 1 or np > 8:
+        return (-1, PV.zeros())
     row = (np - 1) * _COLUMNS
     # Julian millennia since J2000.0.
     t = ((date1 - DJ00) + date2) / DJM
+    status = 0 if fabs(t) <= 1.0 else 1
     # The mean elements.
     da = _quadratic(row, t)
     dl = _angle(row + 3, t)
@@ -167,6 +186,8 @@ def plan94(date1: f64, date2: f64, np: int) -> Raises[PV, ErfaError]:
         dae = (am - ae + de * sin(ae)) / (1.0 - de * cos(ae))
         ae += dae
         k += 1
+    if k >= _KMAX:
+        status = 2
     # The true anomaly, the distance (au) and the speed (radians a day).
     ae2 = ae / 2.0
     at = 2.0 * atan2(sqrt((1.0 + de) / (1.0 - de)) * sin(ae2), cos(ae2))
@@ -191,7 +212,8 @@ def plan94(date1: f64, date2: f64, np: int) -> Raises[PV, ErfaError]:
     xd = v * ((-1.0 + 2.0 * xp * xp) * xms + xpxq2 * xmc)
     yd = v * ((1.0 - 2.0 * xq * xq) * xmc - xpxq2 * xms)
     zd = v * (2.0 * ci2 * (xp * xms + xq * xmc))
-    return PV(
+    pv = PV(
         (x, y * _COSEPS - z * _SINEPS, y * _SINEPS + z * _COSEPS),
         (xd, yd * _COSEPS - zd * _SINEPS, yd * _SINEPS + zd * _COSEPS),
     )
+    return (status, pv)

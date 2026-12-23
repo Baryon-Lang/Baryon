@@ -16,6 +16,8 @@ AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause l
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+import warnings
+
 from erfa import ErfaError, cal2jd, d2dtf, epb, epb2jd, epj, epj2jd, jd2cal
 from astrobaryon_time_arithmetic import day_frac
 from astrobaryon_time_formats import (
@@ -433,14 +435,19 @@ def _next_day(year: int, month: int, day: int) -> Raises[tuple[int, int, int], E
     return (after_year, after_month, after_day)
 
 
+class AstropyDatetimeLeapSecondWarning(Warning):
+    """The category of the warning of a time in a leap second, moved to the second after it, as
+    `Time.to_datetime` gives it for `leap_second_strict="warn"`."""
+
+
 def to_datetime(
     jd1: f64, jd2: f64, scale: str, leap_second_strict: str,
 ) -> Raises[str, ValueError]:
     """The text Python's `str` writes for the `datetime` AstroPy's `Time.to_datetime` gives
     for a two-part date in `scale`: `2024-04-05 12:34:56.789000`, the microseconds left off
     when they are zero. A time in a leap second, which `datetime` cannot hold, raises for a
-    `leap_second_strict` of `"raise"` and otherwise moves to the next second, as AstroPy's
-    `"silent"` and `"warn"` do, with no warning printed. Raises `ValueError` with AstroPy's
+    `leap_second_strict` of `"raise"` and otherwise moves to the next second, for `"warn"` with an
+    `AstropyDatetimeLeapSecondWarning`, as AstroPy's does. Raises `ValueError` with AstroPy's
     and `datetime`'s messages, and for a date `erfa` refuses."""
     year = 0
     month = 0
@@ -474,7 +481,9 @@ def to_datetime(
         )
         if leap_second_strict == "raise":
             raise ValueError(message)
-        if leap_second_strict != "warn" and leap_second_strict != "silent":
+        if leap_second_strict == "warn":
+            warnings.warn(message, AstropyDatetimeLeapSecondWarning)
+        elif leap_second_strict != "silent":
             raise ValueError(
                 "leap_second_strict must be 'raise', 'warn', or 'silent', not "
                 + f"'{leap_second_strict}'"

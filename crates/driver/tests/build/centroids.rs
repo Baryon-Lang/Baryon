@@ -7,6 +7,7 @@
 //! centroids, whose fits go through Baryon's own decomposition too, agree to 1e-12 pixels there.
 
 use super::examples::prints;
+use super::library_warnings::prints_and_warns;
 use super::{baryon_build, package, stderr};
 use std::fs;
 use std::io;
@@ -80,7 +81,7 @@ fn gaussian_centroids_match_photutils() -> io::Result<()> {
 /// a flat image.
 #[test]
 fn bad_centroids_raise_photutils_errors() -> io::Result<()> {
-    prints(
+    prints_and_warns(
         "photutils-centroid-errors",
         include_str!("../fixtures/centroids/errors.byn"),
         "data and mask must have the same shape\n\
@@ -114,6 +115,13 @@ fn bad_centroids_raise_photutils_errors() -> io::Result<()> {
          error and data must have the same shape\n\
          Initial guess is outside of provided bounds\n\
          [6.3 3.6]\n",
+        "AstropyUserWarning: Input data contains nonfinite values (e.g., NaN or inf) \
+         that were automatically masked.\n\
+         AstropyUserWarning: 'fit_boxsize' was clamped to the upper bound and reduced to \
+         (1, 3) to keep odd values for both axes\n\
+         AstropyUserWarning: 'fit_boxsize' was clamped to the upper bound (9, 11)\n\
+         AstropyUserWarning: maximum value is at the edge of the data and its position \
+         was returned. No quadratic fit was performed\n",
     )
 }
 

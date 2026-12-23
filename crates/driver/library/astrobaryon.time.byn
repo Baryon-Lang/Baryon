@@ -46,6 +46,7 @@ from coordinates_earth import EarthLocation
 from coordinates_light_time import seconds_at_times, seconds_toward, seconds_toward_many
 from coordinates_sky import SkyCoord
 from astrobaryon_time_texts import (
+    AstropyDatetimeLeapSecondWarning as AstropyDatetimeLeapSecondWarning,
     to_datetime as _to_datetime, to_fits as _to_fits, to_yday as _to_yday,
 )
 
@@ -227,8 +228,9 @@ class Time[V](Struct, Copy):
 
     def to_datetime(self: Time[f64], leap_second_strict: str = "raise") -> Raises[str, ValueError]:
         """`datetime` text, as AstroPy's `t.to_datetime()`: a time in a leap second raises
-        `ValueError` for `"raise"` and moves to the next second for `"warn"` and `"silent"`,
-        printing no warning. Raises `ValueError` for a year outside 1 to 9999 too."""
+        `ValueError` for `"raise"` and moves to the next second for `"silent"` and `"warn"`,
+        which gives an `AstropyDatetimeLeapSecondWarning`. Raises `ValueError` for a year
+        outside 1 to 9999 too."""
         return _to_datetime(self.jd1, self.jd2, self.scale, leap_second_strict)
 
     def _in(self: Time[f64], scale: int) -> Time[f64]:

@@ -203,7 +203,7 @@ class RadialProfile(Struct):
     ) -> None:
         """Fills the band one `profile_error` either side of the profile on `ax`, in a clear
         gray unless told otherwise, as Photutils' `plot_error`. Draws nothing without an error
-        image, where Photutils warns."""
+        image, and gives an `AstropyUserWarning`."""
         draw_errors(ax, self.radius, self.profile, self.profile_error, color, alpha, label)
 
     def _raw(self) -> Array[f64, 1]:
@@ -212,7 +212,8 @@ class RadialProfile(Struct):
 
     def normalize(self: InOut[Self], method: str = "max") -> Raises[None, ValueError]:
         """Divides the profile by its largest value (`"max"`) or its sum (`"sum"`), NaN values
-        ignored. Leaves it as it is when that is not finite and above 0, where Photutils warns.
+        ignored. Leaves it as it is, with an `AstropyUserWarning`, when that is not finite and
+        above 0.
         Raises `ValueError` with Photutils' message for another method."""
         self.normalization_value = normalization(
             self._flux / self.area, method, self.normalization_value,

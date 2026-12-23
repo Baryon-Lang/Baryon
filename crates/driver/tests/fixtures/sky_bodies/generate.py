@@ -12,6 +12,9 @@ Sun with `get_sun`, and moves each into ICRS, CIRS, `AltAz` with and without ref
 at another time and `ITRS`, and writes what AstroPy prints for the same calls, every float as
 its shortest round-trip text, so the test checks each digit. It prints, but does not write, the
 largest angle between `get_sun` and `get_body("sun")`, which the reference quotes.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import math

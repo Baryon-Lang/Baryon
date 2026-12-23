@@ -1,6 +1,10 @@
 """Records the images Photutils 3.1.1's `make_model_image` draws, for `images.byn` to be checked
 against: `python record.py > images.txt`. Each case is a line with its name, its count of sources
-and the image's shape, a line for each column of its table, and the image's rows."""
+and the image's shape, a line for each column of its table, and the image's rows.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
+"""
 
 import warnings
 

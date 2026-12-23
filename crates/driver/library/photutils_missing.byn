@@ -1,0 +1,262 @@
+"""Missing pixels filled from those around them (roadmap 4.7.12), as Photutils'
+`_interpolate_missing_data` fills them for building a star's image: a smooth surface over the
+triangles between the known pixels.
+
+The surface is SciPy's `CloughTocher2DInterpolator`: each triangle is cut in three about its
+middle, with a cubic on each part that meets its neighbours without a crease. The slopes at the
+known pixels are those that bend the surface least (Nielson 1983, Renka and Cline 1984). SciPy is
+copyright (c) 2001-2002 Enthought, Inc. and 2003, SciPy Developers, and Photutils (c) 2011-2026,
+Photutils Developers, both under the BSD 3-clause license; the notices are in
+`THIRD-PARTY-NOTICES.md`.
+
+Internal to the standard library: `photutils.psf` uses it.
+"""
+
+from math import isfinite, nan, sqrt
+
+from photutils_triangles import Triangles, triangulated, turn
+
+MOST_PASSES: Final = 400  # SciPy's `maxiter` for the slopes
+SLOPE_TOLERANCE: Final = 1e-6  # and its `tol`
+
+
+class _Known(Struct):
+    """The known pixels, row after row, and what the surface needs of each."""
+
+    x: list[int]  # the columns
+    y: list[int]  # the rows
+    value: list[f64]  # the values
+    slope_x: list[f64]  # the surface's slope along `x`
+    slope_y: list[f64]  # and along `y`
+
+
+def interpolate_missing(
+    data: Array[f64, 2], mask: Array[bool, 2]
+) -> Array[f64, 2]:
+    """A copy of `data` whose pixels where `mask` is True are filled from the others: from the
+    surface inside the outline of the known pixels, and outside it from the nearest pixel then
+    filled. With no known pixel all are NaN. Costs the triangulation and some tens of passes over
+    the known pixels.
+
+    Unlike Photutils' the result does not depend on the order of the pixels: see
+    `photutils_triangles` for the choice between triangles that tie."""
+    rows, columns = data.shape
+    out = data.copy()
+    known = _Known([], [], [], [], [])
+    for i in range(rows):
+        for j in range(columns):
+            if mask[i, j]:
+                out[i, j] = nan
+            else:
+                known.x.append(j)
+                known.y.append(i)
+                known.value.append(data[i, j])
+                known.slope_x.append(0.0)
+                known.slope_y.append(0.0)
+    if len(known.x) == 0 or len(known.x) == rows * columns:
+        return out
+    mesh = triangulated(known.x, known.y)
+    if mesh is not None:
+        _find_slopes(known, mesh)
+        for t in range(len(mesh.corners) // 3):
+            _fill_triangle(out, known, mesh, t)
+    _fill_nearest(out)
+    return out
+
+
+def _find_slopes(known: InOut[_Known], mesh: Triangles):
+    """The slopes at the known pixels, by SciPy's Gauss-Seidel passes."""
+    n = len(known.x)
+    beside: list[list[int]] = [[] for _ in range(n)]
+    for side in range(len(mesh.corners)):
+        t = side // 3
+        a = mesh.corners[3 * t + (side + 1) % 3]
+        b = mesh.corners[3 * t + (side + 2) % 3]
+        if mesh.across[side] < t:  # each pair once
+            beside[a].append(b)
+            beside[b].append(a)
+    for _ in range(MOST_PASSES):
+        error = 0.0
+        for p in range(n):
+            error = max(error, _relax(known, p, beside[p]))
+        if error < SLOPE_TOLERANCE:
+            break
+
+
+def _relax(known: InOut[_Known], p: int, beside: list[int]) -> f64:
+    """Moves the slope at pixel `p` to the best for those of its neighbours, and gives how far it
+    moved."""
+    xx = 0.0
+    xy = 0.0
+    yy = 0.0
+    sx = 0.0
+    sy = 0.0
+    for q in beside:
+        ex = f64(known.x[q] - known.x[p])
+        ey = f64(known.y[q] - known.y[p])
+        length = sqrt(ex * ex + ey * ey)
+        cubed = length * length * length
+        bend = -ex * known.slope_x[q] - ey * known.slope_y[q]
+        rise = 6.0 * (known.value[p] - known.value[q]) - 2.0 * bend
+        xx += 4.0 * ex * ex / cubed
+        xy += 4.0 * ex * ey / cubed
+        yy += 4.0 * ey * ey / cubed
+        sx += rise * ex / cubed
+        sy += rise * ey / cubed
+    determinant = xx * yy - xy * xy
+    slope_x = -(yy * sx - xy * sy) / determinant
+    slope_y = -(-xy * sx + xx * sy) / determinant
+    change = max(abs(known.slope_x[p] - slope_x), abs(known.slope_y[p] - slope_y))
+    known.slope_x[p] = slope_x
+    known.slope_y[p] = slope_y
+    return change / max(1.0, max(abs(slope_x), abs(slope_y)))
+
+
+def _fill_triangle(out: InOut[Array[f64, 2]], known: _Known, mesh: Triangles, t: int):
+    """Fills the missing pixels in triangle `t` and on its sides."""
+    a = mesh.corners[3 * t]
+    b = mesh.corners[3 * t + 1]
+    c = mesh.corners[3 * t + 2]
+    area = turn(known.x, known.y, a, b, c)
+    if area <= 1:
+        return  # no pixel but its corners fits in it
+    low_x = min(known.x[a], min(known.x[b], known.x[c]))
+    high_x = max(known.x[a], max(known.x[b], known.x[c]))
+    low_y = min(known.y[a], min(known.y[b], known.y[c]))
+    high_y = max(known.y[a], max(known.y[b], known.y[c]))
+    surface = _Surface([], 0.0)
+    for i in range(low_y, high_y + 1):
+        for j in range(low_x, high_x + 1):
+            if isfinite(out[i, j]):
+                continue
+            to_a = _share(known, j, i, b, c)
+            to_b = _share(known, j, i, c, a)
+            to_c = area - to_a - to_b
+            if to_a < 0 or to_b < 0 or to_c < 0:
+                continue
+            if len(surface.terms) == 0:
+                surface = _surface(known, mesh, t, area)
+            shares = (f64(to_a) / f64(area), f64(to_b) / f64(area), f64(to_c) / f64(area))
+            out[i, j] = surface.at(shares)
+
+
+def _share(known: _Known, column: int, row: int, b: int, c: int) -> int:
+    """Twice the area of the triangle of a pixel and the corners `b` and `c`."""
+    return (known.x[b] - column) * (known.y[c] - row) - (known.y[b] - row) * (known.x[c] - column)
+
+
+class _Surface(Struct):
+    """The surface over one triangle, by the control values of its three cubics, named as SciPy
+    does: `c[abcd]` weighs `b1^a b2^b b3^c b4^d`."""
+
+    terms: list[f64]  # each control value times its binomial factor, in the order of `at`
+    middle: f64  # the control value of the triangle's middle
+
+    def at(self, shares: tuple[f64, f64, f64]) -> f64:
+        """The surface where the corners weigh `shares`, which sum to 1."""
+        least = min(shares[0], min(shares[1], shares[2]))
+        p = shares[0] - least
+        q = shares[1] - least
+        r = shares[2] - least
+        s = 3.0 * least
+        return (
+            p ** 3 * self.terms[0] + p ** 2 * q * self.terms[1] + p ** 2 * r * self.terms[2]
+            + p ** 2 * s * self.terms[3] + p * q ** 2 * self.terms[4] + p * q * s * self.terms[5]
+            + p * r ** 2 * self.terms[6] + p * r * s * self.terms[7] + p * s ** 2 * self.terms[8]
+            + q ** 3 * self.terms[9] + q ** 2 * r * self.terms[10] + q ** 2 * s * self.terms[11]
+            + q * r ** 2 * self.terms[12] + q * r * s * self.terms[13]
+            + q * s ** 2 * self.terms[14] + r ** 3 * self.terms[15] + r ** 2 * s * self.terms[16]
+            + r * s ** 2 * self.terms[17] + s ** 3 * self.middle
+        )
+
+
+def _surface(known: _Known, mesh: Triangles, t: int, area: int) -> _Surface:
+    """The surface over triangle `t`, SciPy's `_clough_tocher_2d_single`."""
+    v = (mesh.corners[3 * t], mesh.corners[3 * t + 1], mesh.corners[3 * t + 2])
+    c3000 = known.value[v[0]]
+    c0300 = known.value[v[1]]
+    c0030 = known.value[v[2]]
+    # The control values a third of the way along each side, from the slope at its start.
+    c2100 = _toward(known, v[0], v[1])
+    c2010 = _toward(known, v[0], v[2])
+    c1200 = _toward(known, v[1], v[0])
+    c0210 = _toward(known, v[1], v[2])
+    c1020 = _toward(known, v[2], v[0])
+    c0120 = _toward(known, v[2], v[1])
+    c2001 = (c2100 + c2010 + c3000) / 3.0
+    c0201 = (c1200 + c0300 + c0210) / 3.0
+    c0021 = (c1020 + c0120 + c0030) / 3.0
+    # Across each side, the line to the middle of the triangle beyond.
+    g0 = _crossing(known, mesh, t, 0, area)
+    g1 = _crossing(known, mesh, t, 1, area)
+    g2 = _crossing(known, mesh, t, 2, area)
+    c0111 = (
+        g0 * (-c0300 + 3.0 * c0210 - 3.0 * c0120 + c0030)
+        + (-c0300 + 2.0 * c0210 - c0120 + c0021 + c0201)
+    ) / 2.0
+    c1011 = (
+        g1 * (-c0030 + 3.0 * c1020 - 3.0 * c2010 + c3000)
+        + (-c0030 + 2.0 * c1020 - c2010 + c2001 + c0021)
+    ) / 2.0
+    c1101 = (
+        g2 * (-c3000 + 3.0 * c2100 - 3.0 * c1200 + c0300)
+        + (-c3000 + 2.0 * c2100 - c1200 + c2001 + c0201)
+    ) / 2.0
+    c1002 = (c1101 + c1011 + c2001) / 3.0
+    c0102 = (c1101 + c0111 + c0201) / 3.0
+    c0012 = (c1011 + c0111 + c0021) / 3.0
+    terms = [
+        c3000, 3.0 * c2100, 3.0 * c2010, 3.0 * c2001, 3.0 * c1200, 6.0 * c1101, 3.0 * c1020,
+        6.0 * c1011, 3.0 * c1002, c0300, 3.0 * c0210, 3.0 * c0201, 3.0 * c0120, 6.0 * c0111,
+        3.0 * c0102, c0030, 3.0 * c0021, 3.0 * c0012,
+    ]
+    return _Surface(terms, (c1002 + c0102 + c0012) / 3.0)
+
+
+def _toward(known: _Known, start: int, end: int) -> f64:
+    """The control value a third of the way from one corner to another."""
+    along_x = known.slope_x[start] * f64(known.x[end] - known.x[start])
+    along_y = known.slope_y[start] * f64(known.y[end] - known.y[start])
+    return (along_x + along_y + 3.0 * known.value[start]) / 3.0
+
+
+def _crossing(known: _Known, mesh: Triangles, t: int, corner: int, area: int) -> f64:
+    """Where the line between the middles of triangle `t` and the one across from `corner` meets
+    their side, as SciPy's `g`; -1/2, the side's middle, at the outline."""
+    u = mesh.across[3 * t + corner]
+    if u < 0:
+        return -0.5
+    following = mesh.corners[3 * t + (corner + 1) % 3]
+    last = mesh.corners[3 * t + (corner + 2) % 3]
+    own = mesh.corners[3 * t + corner]
+    # The shares of the far triangle's middle, three times over so that they are whole.
+    to_following = 0
+    to_last = 0
+    for k in range(3):
+        far = mesh.corners[3 * u + k]
+        to_following += turn(known.x, known.y, far, last, own)
+        to_last += turn(known.x, known.y, far, own, following)
+    b = f64(to_following) / f64(3 * area)
+    c = f64(to_last) / f64(3 * area)
+    return (2.0 * c + b - 1.0) / (2.0 - 3.0 * c - 3.0 * b)
+
+
+def _fill_nearest(out: InOut[Array[f64, 2]]):
+    """Fills the pixels still missing from the nearest that is not, the first in reading order
+    of those as near. Costs the missing pixels times the filled ones."""
+    rows, columns = out.shape
+    filled: list[tuple[int, int]] = []
+    missing: list[tuple[int, int]] = []
+    for i in range(rows):
+        for j in range(columns):
+            if isfinite(out[i, j]):
+                filled.append((i, j))
+            else:
+                missing.append((i, j))
+    for i, j in missing:
+        least = -1
+        for row, column in filled:
+            distance = (row - i) * (row - i) + (column - j) * (column - j)
+            if least < 0 or distance < least:
+                least = distance
+                out[i, j] = out[row, column]
