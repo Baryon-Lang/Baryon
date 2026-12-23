@@ -62,6 +62,7 @@ impl<'db> Body<'db> {
             claimed: Vec::new(),
             read_held: Vec::new(),
             passed_arguments: Vec::new(),
+            swapped: None,
             conditionals: BTreeSet::new(),
             kept: BTreeSet::new(),
             not_lendable: BTreeSet::new(),
