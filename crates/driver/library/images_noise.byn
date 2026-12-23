@@ -1,0 +1,129 @@
+"""Internal file of the image library (roadmap 4.8.8.4): the filters of GIMP's Noise menu that add
+noise to a picture or stir its pixels. A program cannot import this file.
+
+Each function takes a picture as rows by columns by red, green, blue and alpha, with the colours not
+multiplied by the alpha, and gives a new one of the same size. None of them asks whether the
+numbers are linear light or sRGB. The same `seed`, 0 or more, always gives the same result, however
+many cores work on it: every row draws from its own stream of `random.Philox`.
+
+Source: GIMP 3.2's manual, <https://docs.gimp.org/3.2/en/filters-noise.html>, which says in words
+what each filter does. The draws are Baryon's own, so a seed gives another pattern here than in
+GIMP. What the manual leaves open was decided here, and each function says so.
+`crates/driver/tests/fixtures/gimp/sources.md` lists where each filter comes from. Box and Muller,
+"A note on the generation of random normal deviates" (Annals of Mathematical Statistics 29, 1958),
+gives the normal numbers.
+"""
+
+from math import cos, floor, log, pi, sqrt
+from random import Philox
+
+
+def noisy(
+    picture: Array[f64, 3],
+    amounts: tuple[f64, f64, f64, f64],
+    normal: bool,
+    multiplied: bool,
+    seed: int,
+) -> Array[f64, 3]:
+    """RGB Noise: a random number is added to each channel, or, `multiplied`, added in proportion to
+    what is there, so that dark pixels stay dark. `amounts` is for red, green, blue and alpha.
+
+    With `normal` the numbers are normally distributed and an amount is twice their standard
+    deviation, as the manual says. Else every number from minus the amount up to the amount is as
+    likely, which is our choice. A colour may end below 0 or above 1. The alpha is held there."""
+    result = picture.copy()
+    for row in prange(picture.shape[0]):
+        draws = Philox(seed, row)
+        for column in range(picture.shape[1]):
+            for channel in range(4):
+                number = 2.0 * draws.uniform() - 1.0
+                if normal:
+                    size = sqrt(-2.0 * log(0.5 - 0.5 * number))
+                    number = 0.5 * size * cos(2.0 * pi * draws.uniform())
+                change = number * _part(amounts, channel)
+                if multiplied:
+                    change *= picture[row, column, channel]
+                result[row, column, channel] += change
+            result[row, column, 3] = max(0.0, min(1.0, result[row, column, 3]))
+    return result
+
+
+def hurled(picture: Array[f64, 3], share: f64, seed: int) -> Array[f64, 3]:
+    """Hurl: about a `share` of the pixels, 0 to 1, get a random colour and alpha, in which each
+    number from 0 to 1 is as likely, whatever was there. GIMP's Repeat is left out: hurling twice
+    is the same as hurling once with a larger share."""
+    result = picture.copy()
+    for row in prange(picture.shape[0]):
+        draws = Philox(seed, row)
+        for column in range(picture.shape[1]):
+            if draws.uniform() < share:
+                for channel in range(4):
+                    result[row, column, channel] = draws.uniform()
+    return result
+
+
+def picked(picture: Array[f64, 3], share: f64, times: int, seed: int) -> Array[f64, 3]:
+    """Pick: about a `share` of the pixels, 0 to 1, take the colour of one of the nine in the square
+    around them, themselves included, each as likely. Done `times` times over, which carries
+    colours further. Past the edges the nearest pixel counts, which is our choice."""
+    now = picture.copy()
+    rows, columns = picture.shape[0], picture.shape[1]
+    for time in range(times):
+        result = now.copy()
+        for row in prange(rows):
+            draws = Philox(seed, time * rows + row)
+            for column in range(columns):
+                if draws.uniform() < share:
+                    place = int(floor(9.0 * draws.uniform()))
+                    i = max(0, min(rows - 1, row + place // 3 - 1))
+                    j = max(0, min(columns - 1, column + place % 3 - 1))
+                    result[row, column, :] = now[i, j, :]
+        now = result
+    return now
+
+
+def slurred(picture: Array[f64, 3], share: f64, times: int, seed: int) -> Array[f64, 3]:
+    """Slur: the picture seems to melt downwards. About a `share` of the pixels, 0 to 1, take the
+    colour of the pixel above them with a chance of 80%, and else of one of the two beside that,
+    each as likely. Done `times` times over, which carries colours further down. Past the edges the
+    nearest pixel counts, which is our choice."""
+    now = picture.copy()
+    rows, columns = picture.shape[0], picture.shape[1]
+    for time in range(times):
+        result = now.copy()
+        for row in prange(rows):
+            draws = Philox(seed, time * rows + row)
+            for column in range(columns):
+                if draws.uniform() < share:
+                    chance = draws.uniform()
+                    across = 0 if chance < 0.8 else -1 if chance < 0.9 else 1
+                    j = max(0, min(columns - 1, column + across))
+                    result[row, column, :] = now[max(0, row - 1), j, :]
+        now = result
+    return now
+
+
+def scattered(picture: Array[f64, 3], across: int, down: int, seed: int) -> Array[f64, 3]:
+    """Spread: each pixel takes the colour of a random one up to `across` columns and `down` rows
+    away, so that edges break up while flat areas stay as they are. No colour is new.
+
+    The manual says that pixels are swapped. Here each only takes a colour, so one may appear twice
+    and another be lost, and every row can be worked out by itself. Past the edges the nearest pixel
+    counts. Both are our choice."""
+    result = picture.copy()
+    rows, columns = picture.shape[0], picture.shape[1]
+    for row in prange(rows):
+        draws = Philox(seed, row)
+        for column in range(columns):
+            i = row - down + int(floor(float(2 * down + 1) * draws.uniform()))
+            j = column - across + int(floor(float(2 * across + 1) * draws.uniform()))
+            i, j = max(0, min(rows - 1, i)), max(0, min(columns - 1, j))
+            result[row, column, :] = picture[i, j, :]
+    return result
+
+
+def _part(numbers: tuple[f64, f64, f64, f64], place: int) -> f64:
+    """The number at `place`, 0 to 3."""
+    if place < 2:
+        return numbers[0] if place == 0 else numbers[1]
+    return numbers[2] if place == 2 else numbers[3]
