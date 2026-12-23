@@ -1,5 +1,5 @@
 """Stacks frames of one field into one deeper frame, without the satellites, aeroplanes and cosmic
-rays that cross some of them (roadmap 4.9.10.2 to 4.9.10.5).
+rays that cross some of them (roadmap 4.9.10.2 to 4.9.10.6).
 
 The frames must be aligned first, as `images.transforms` does. This stacks twelve that differ by
 their noise, one of which a satellite crosses:
@@ -26,16 +26,18 @@ def main() -> Raises[None, ValueError]:
 
 Given paths instead of arrays, `stack` reads some rows of every file at a time, so that the frames
 need not fit in memory. The loop over the pixels is in `images_stack`, the reading in
-`images_stack_files`, and three of the rules for what to throw out in `images_stack_rules`.
+`images_stack_files`, what `match_levels` measures in
+`images_stack_levels`, and three of the rules for what to throw out in `images_stack_rules`.
 """
 
-from math import isfinite
+from math import inf, isfinite
 
 from astrobaryon.stats import SigmaClip
 from images_depth import from_float
 from images_stack import Method as Method
 from images_stack import Plan, Rule, stacked
 from images_stack_files import FrameFile, frame_file, read_rows
+from images_stack_levels import BLOCK, measured, offset_between, scale_between
 from images_stack_rules import Clip as Clip
 from images_stack_rules import DriftClip as DriftClip
 from images_stack_rules import LinearFitClip as LinearFitClip
@@ -139,6 +141,160 @@ def stack(
                 read_rows(files[i], top, count, strips[i])
         stacked(strips, plan, top, count, image, used, _same)
     return Stack(image, used)
+
+
+class Levels(Struct):
+    """What `match_levels` found: how each frame is brought to the reference, and its share."""
+
+    scales: Array[f64, 1]  # what each frame is multiplied by to have stars as bright
+    offsets: Array[f64, 1]  # and what is then added to have the same sky
+    weights: Array[f64, 1]  # one over the square of `noise`, the best frame's as 1
+    noise: Array[f64, 1]  # of a pixel, once scaled, as if the frame had never been moved
+
+
+def match_levels(
+    frames: list[Array[f64, 2]], stars: Array[f64, 2] | None = None, *, radius: f64 = 12.0,
+    saturated: f64 = inf, reference: int = 0,
+) -> Raises[Levels, ValueError]:
+    """Works out the `scales`, `offsets` and `weights` of `stack` from the frames themselves, so
+    that frames through thin cloud, of another exposure or under a brighter sky agree with frame
+    `reference`.
+
+    `frames` are aligned. `stars` has the x and the y of each star in its rows, some tens of the
+    brightest, the same for all frames. A star's flux is the sum of the pixels within `radius` of
+    it, less the sky around. `radius` should be 3 times the width of the stars at half height or
+    more, so that the seeing does not change how much of a star is in it. A star with a pixel of
+    `saturated` or more in either frame does not count. **Without `stars` every scale is 1**, for
+    frames of one exposure under a clear sky.
+
+    # Errors
+
+    `ValueError` when there are no frames or their shapes differ; when `stars` is not n by 2, holds
+    a number that is not finite or has no row; for a `radius` not finite or below 1, and a
+    `reference` that is no frame's number; and when a frame shares no measurable star, or no pixel,
+    with the reference, or has no noise to be measured, which takes three blocks of 8 by 8 pixels
+    in a row.
+    """
+    return _matched(frames, stars, radius, saturated, reference, _same)
+
+
+def match_levels(
+    frames: list[Array[f32, 2]], stars: Array[f64, 2] | None = None, *, radius: f64 = 12.0,
+    saturated: f64 = inf, reference: int = 0,
+) -> Raises[Levels, ValueError]:
+    """The same for frames of `f32`."""
+    return _matched(frames, stars, radius, saturated, reference, from_float)
+
+
+def match_levels(
+    frames: list[str], stars: Array[f64, 2] | None = None, *, radius: f64 = 12.0,
+    saturated: f64 = inf, reference: int = 0,
+) -> Raises[Levels, OSError | ValueError]:
+    """The same for the files `frames`, of the kinds that `stack` reads. One is in memory at a time.
+
+    # Errors
+
+    Those for arrays, and `OSError` when a file cannot be read or is no frame.
+    """
+    count = len(frames)
+    places = _places(count, stars, radius, reference)
+    first = frame_file(frames[reference])
+    whole: Array[f64, 2] = Array.zeros((first.height, first.width))
+    read_rows(first, 0, first.height, whole)
+    base = measured(whole, places, radius, saturated)
+    scales = Array.zeros(count)
+    offsets = Array.zeros(count)
+    noise = Array.zeros(count)
+    for i in range(count):
+        file = frame_file(frames[i])
+        if file.height != first.height or file.width != first.width:
+            raise ValueError(
+                f"frame {i} is {file.height} by {file.width} pixels, and frame {reference} is "
+                f"{first.height} by {first.width}"
+            )
+        read_rows(file, 0, file.height, whole)
+        found = measured(whole, places, radius, saturated)
+        scales[i] = scale_between(base, found)
+        offsets[i] = offset_between(base, found, scales[i])
+        noise[i] = scales[i] * found.noise
+    return _weighed(scales, offsets, noise, reference)
+
+
+def _matched[T: Number](
+    frames: list[Array[T, 2]], stars: Array[f64, 2] | None, radius: f64, saturated: f64,
+    reference: int, load: Callable[[T], f64],
+) -> Raises[Levels, ValueError]:
+    """`match_levels` of arrays. Every core takes frames."""
+    count = len(frames)
+    places = _places(count, stars, radius, reference)
+    height, width = frames[0].shape
+    for i in range(1, count):
+        rows, columns = frames[i].shape
+        _alike(i, rows, columns, height, width)
+    base = measured(_loaded(frames[reference], load), places, radius, saturated)
+    scales = Array.zeros(count)
+    offsets = Array.zeros(count)
+    noise = Array.zeros(count)
+    for i in prange(count):
+        found = measured(_loaded(frames[i], load), places, radius, saturated)
+        scale = scale_between(base, found)
+        scales[i] = scale
+        offsets[i] = offset_between(base, found, scale)
+        noise[i] = scale * found.noise
+    return _weighed(scales, offsets, noise, reference)
+
+
+def _loaded[T: Number](frame: Array[T, 2], load: Callable[[T], f64]) -> Array[f64, 2]:
+    """`frame` as `f64`."""
+    height, width = frame.shape
+    whole: Array[f64, 2] = Array.zeros((height, width))
+    for row in range(height):
+        for column in range(width):
+            whole[row, column] = load(frame[row, column])
+    return whole
+
+
+def _places(
+    count: int, stars: Array[f64, 2] | None, radius: f64, reference: int
+) -> Raises[Array[f64, 2], ValueError]:
+    """The places of the stars, none when they are not given, once what `match_levels` was given for
+    `count` frames is checked."""
+    if count == 0:
+        raise ValueError("there are no frames to match")
+    if reference < 0 or reference >= count:
+        raise ValueError(f"reference must be the number of a frame, 0 to {count - 1}")
+    if not (radius >= 1.0 and isfinite(radius)):
+        raise ValueError("radius must be finite and >= 1")
+    if stars is None:
+        return Array.zeros((0, 2))
+    if stars.shape[1] != 2 or stars.shape[0] == 0:
+        raise ValueError("stars must be n by 2, with a star or more")
+    if not isfinite(stars).all():
+        raise ValueError("stars must be finite")
+    return stars.copy()
+
+
+def _weighed(
+    scales: Array[f64, 1], offsets: Array[f64, 1], noise: Array[f64, 1], reference: int
+) -> Raises[Levels, ValueError]:
+    """The levels found, with the weights of the frames; an error for a frame that has none."""
+    for i in range(len(scales)):
+        if not isfinite(scales[reference]):
+            raise ValueError(f"no star can be measured in frame {reference}, the reference")
+        if not isfinite(scales[i]):
+            raise ValueError(f"no star can be measured in both frame {i} and frame {reference}")
+        if not isfinite(offsets[i]):
+            raise ValueError(f"frame {i} has no pixel where frame {reference} has one")
+        if not noise[i] > 0.0:
+            raise ValueError(
+                f"the noise of frame {i} cannot be measured: it has none, or no {3 * BLOCK} by "
+                f"{BLOCK} pixels all finite"
+            )
+    least = noise.min()
+    weights = Array.zeros(len(noise))
+    for i in range(len(noise)):
+        weights[i] = (least / noise[i]) * (least / noise[i])
+    return Levels(scales.copy(), offsets.copy(), weights, noise.copy())
 
 
 def _stacked[T: Number](

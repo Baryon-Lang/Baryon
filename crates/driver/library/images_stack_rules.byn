@@ -303,7 +303,7 @@ def _least_deviations(
                 room.weights[there] = abs(across)
                 room.others[there] = i
                 there += 1
-        found = _weighted_median(room, there)
+        found = weighted_median(room, there)
         slope = room.slopes[found]
         other = room.others[found]
         if other == before:
@@ -313,7 +313,7 @@ def _least_deviations(
     return slope, values[point] - slope * places[point]
 
 
-def _weighted_median(room: InOut[Bench], count: int) -> int:
+def weighted_median(room: InOut[Bench], count: int) -> int:
     """Where the weighted median of the first `count` slopes of `room` is, after moving them about:
     the least slope such that it and those below it have half of the weight or more."""
     half = 0.0

@@ -1,4 +1,4 @@
-//! `images.stacking` (roadmap 4.9.10.2 to 4.9.10.5), built and run: stacks of small frames against
+//! `images.stacking` (roadmap 4.9.10.2 to 4.9.10.6), built and run: stacks of small frames against
 //! `AstroPy`'s sigma clipping and `ccdproc`'s means and medians, the other rules for what to throw
 //! out, frames read from files a few rows at a time, the errors, and the reference page's programs.
 //! The programs and what recorded them are in `tests/fixtures/image_stacking`.
@@ -156,6 +156,50 @@ a sky that goes up and down from frame to frame
 9 5.022222222222222
 ";
 
+/// `match_levels` finds the scales, offsets, weights and noise that the same methods in `NumPy`
+/// find, from arrays and from files, and each misuse raises its error.
+#[test]
+fn levels_are_those_of_the_published_methods() -> io::Result<()> {
+    let found = printed(
+        "image-stacking-levels",
+        include_str!("../fixtures/image_stacking/levels.byn"),
+    )?;
+    let expected = include_str!("../fixtures/image_stacking/levels.txt");
+    let mut lines = found.lines();
+    for (at, wanted) in expected.lines().enumerate() {
+        let line = lines.next().unwrap_or_default();
+        assert_eq!(line.split(' ').count(), 4, "line {at}: {line}");
+        for (ours, theirs) in line.split(' ').zip(wanted.split(' ')) {
+            let ours: f64 = ours.parse().unwrap_or(f64::NAN);
+            let theirs: f64 = theirs.parse().unwrap_or(f64::NAN);
+            let near = (ours - theirs).abs() <= 1e-11 * theirs.abs().max(1.0);
+            assert!(near, "line {at}: {ours} and {theirs}");
+        }
+    }
+    let rest: Vec<&str> = lines.collect();
+    assert_eq!(rest.join("\n") + "\n", LEVELS);
+    Ok(())
+}
+
+/// What `levels.byn` prints after its numbers.
+const LEVELS: &str = "\
+files: True
+f32: True
+sky 99.9
+no frames: there are no frames to match
+a reference that is none: reference must be the number of a frame, 0 to 4
+no radius: radius must be finite and >= 1
+no star: stars must be n by 2, with a star or more
+three numbers a star: stars must be n by 2, with a star or more
+a star nowhere: stars must be finite
+a star at the edge: no star can be measured in frame 0, the reference
+two shapes: frame 1 is 30 by 31 pixels, and frame 0 is 30 by 30
+no noise: the noise of frame 0 cannot be measured: it has none, or no 24 by 8 pixels all finite
+too small: the noise of frame 0 cannot be measured: it has none, or no 24 by 8 pixels all finite
+nothing there: frame 1 has no pixel where frame 0 has one
+files of two shapes: frame 1 is 3 by 4 pixels, and frame 0 is 70 by 90
+";
+
 /// Each program of the reference page prints what the page says.
 #[test]
 fn the_stacking_page_s_programs_print_what_it_says() -> io::Result<()> {
@@ -171,6 +215,6 @@ fn the_stacking_page_s_programs_print_what_it_says() -> io::Result<()> {
         let name = format!("image-stacking-page-{programs}");
         assert_eq!(printed(&name, program)?, expected);
     }
-    assert_eq!(programs, 3);
+    assert_eq!(programs, 4);
     Ok(())
 }

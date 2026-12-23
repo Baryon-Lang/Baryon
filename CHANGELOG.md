@@ -12,6 +12,9 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Added
 
+- `images.stacking.match_levels` works out the scale, the sky level and the weight of each frame of a
+  stack from its stars, its sky and its noise
+  ([reference](docs/reference/images-stacking.md#frames-that-differ), roadmap 4.9.10.6).
 - `images.stacking` has three more rules for throwing out satellites and cosmic rays:
   `WinsorizedClip()`, the best choice from 8 frames on, `DriftClip()`, for a sky that brightens or
   fades through the night, and `LinearFitClip()`, a line through the sorted values
