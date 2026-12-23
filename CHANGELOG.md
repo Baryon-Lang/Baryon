@@ -94,6 +94,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `spherical_offsets_to`, `spherical_offsets_by` and `directional_offset_by`, for one position or
   many, AstroPy 8.0.3's to the last bit. An origin keeps its equinox, time and place, which AstroPy
   forgets ([reference](docs/reference/sky-offsets.md), roadmap 4.2.18.3).
+- Nine more of AstroPy's unit equivalencies: `u.beam_angular_area`, `u.pixel_scale`,
+  `u.plate_scale`, `u.zero_point_flux`, `u.thermodynamic_temperature`, `u.magnetic_flux_field`,
+  `u.doppler_redshift`, `u.logarithmic` and `u.molar_mass_amu`, AstroPy 8.0.3's to the last bit
+  ([reference](docs/reference/astrobaryon-units.md#scales-of-a-telescope-and-constants)); and
+  `cosmology_equal` in `astrobaryon.cosmology`
+  ([reference](docs/reference/astrobaryon-cosmology.md#comparing-two-cosmologies), roadmap 4.2.18.4).
 
 ### Changed
 

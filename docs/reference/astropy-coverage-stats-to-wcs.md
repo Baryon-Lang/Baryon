@@ -151,7 +151,7 @@ first part says what each status means and how the list is checked.
 | `DecibelUnit` | Not yet built | Roadmap 4.2.3: logarithmic quantities; `u.mag`, `u.dex` and `u.dB` are plain units meanwhile ([Magnitudes](astrobaryon-units.md#magnitudes)) |
 | `Dex` | Not yet built | Roadmap 4.2.3: logarithmic quantities; `u.mag`, `u.dex` and `u.dB` are plain units meanwhile ([Magnitudes](astrobaryon-units.md#magnitudes)) |
 | `DexUnit` | Not yet built | Roadmap 4.2.3: logarithmic quantities; `u.mag`, `u.dex` and `u.dB` are plain units meanwhile ([Magnitudes](astrobaryon-units.md#magnitudes)) |
-| `Equivalency` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `Equivalency` | Not provided | The class of what `u.spectral()` and its kin give: here `u.Equivalencies`, which `+` joins as AstroPy's lists join ([Equivalencies](astrobaryon-units.md#equivalencies)) |
 | `FITS` | Not yet built | Roadmap 4.2.3: unit text formats |
 | `FunctionQuantity` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |
 | `FunctionUnitBase` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |
@@ -195,7 +195,7 @@ first part says what each status means and how the list is checked.
 | `add_enabled_equivalencies` | Not yet built | Roadmap 4.2.3: equivalencies |
 | `add_enabled_units` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
 | `allclose` | Not yet built | Roadmap 4.2.3 |
-| `beam_angular_area` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `beam_angular_area` | Mapped | [`u.beam_angular_area`](astrobaryon-units.md#scales-of-a-telescope-and-constants) |
 | `brightness_temperature` | Mapped | [`brightness_temperature`](astrobaryon-units.md#equivalencies) |
 | `can_have_arbitrary_unit` | Not provided | NumPy ufunc machinery: Baryon's maths functions take quantities directly |
 | `check_output` | Not provided | NumPy ufunc machinery: Baryon's maths functions take quantities directly |
@@ -205,20 +205,20 @@ first part says what each status means and how the list is checked.
 | `dimensionless_unscaled` | Mapped | [`dimensionless_unscaled`](astrobaryon-units.md) |
 | `doppler_optical` | Mapped | [`doppler_optical`](astrobaryon-units.md#equivalencies) |
 | `doppler_radio` | Mapped | [`doppler_radio`](astrobaryon-units.md#equivalencies) |
-| `doppler_redshift` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `doppler_redshift` | Mapped | [`u.doppler_redshift`](astrobaryon-units.md#scales-of-a-telescope-and-constants) |
 | `doppler_relativistic` | Mapped | [`doppler_relativistic`](astrobaryon-units.md#equivalencies) |
 | `enable` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
 | `get_current_unit_registry` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
 | `get_format` | Not yet built | Roadmap 4.2.3: unit text formats |
 | `isclose` | Not yet built | Roadmap 4.2.3 |
-| `logarithmic` | Not yet built | Roadmap 4.2.3: equivalencies |
-| `magnetic_flux_field` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `logarithmic` | Mapped | [`u.logarithmic`](astrobaryon-units.md#scales-of-a-telescope-and-constants) |
+| `magnetic_flux_field` | Mapped | [`u.magnetic_flux_field`](astrobaryon-units.md#scales-of-a-telescope-and-constants) |
 | `mass_energy` | Mapped | [`mass_energy`](astrobaryon-units.md#equivalencies) |
-| `molar_mass_amu` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `molar_mass_amu` | Mapped | [`u.molar_mass_amu`](astrobaryon-units.md#scales-of-a-telescope-and-constants) |
 | `one` | Mapped | [`one`](astrobaryon-units.md) |
 | `parallax` | Mapped | [`parallax`](astrobaryon-units.md#equivalencies) |
-| `pixel_scale` | Not yet built | Roadmap 4.2.3: equivalencies |
-| `plate_scale` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `pixel_scale` | Mapped | [`u.pixel_scale`](astrobaryon-units.md#scales-of-a-telescope-and-constants) |
+| `plate_scale` | Mapped | [`u.plate_scale`](astrobaryon-units.md#scales-of-a-telescope-and-constants) |
 | `quantity_input` | Not provided | A decorator that checks units at run time: a parameter's type, `Quantity[u.m]`, checks them when the program is compiled |
 | `set_enabled_aliases` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
 | `set_enabled_equivalencies` | Not yet built | Roadmap 4.2.3: equivalencies |
@@ -227,8 +227,8 @@ first part says what each status means and how the list is checked.
 | `spectral_density` | Mapped | [`spectral_density`](astrobaryon-units.md#equivalencies) |
 | `temperature` | Mapped | [`temperature`](astrobaryon-units.md#equivalencies) |
 | `temperature_energy` | Mapped | [`temperature_energy`](astrobaryon-units.md#equivalencies) |
-| `thermodynamic_temperature` | Not yet built | Roadmap 4.2.3: equivalencies |
-| `zero_point_flux` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `thermodynamic_temperature` | Mapped | [`u.thermodynamic_temperature`](astrobaryon-units.md#scales-of-a-telescope-and-constants) |
+| `zero_point_flux` | Mapped | [`u.zero_point_flux`](astrobaryon-units.md#scales-of-a-telescope-and-constants) |
 
 ## `astropy.utils.iers`
 

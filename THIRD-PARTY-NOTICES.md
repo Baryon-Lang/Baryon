@@ -343,6 +343,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon_units_equivalencies.byn`](crates/driver/library/astrobaryon_units_equivalencies.byn) | The pair matching of `UnitBase._apply_equivalencies` in `astropy/units/core.py`, and the pair functions of `astropy/units/equivalencies.py` |
 | [`crates/driver/library/astrobaryon_units_equivalency_kinds.byn`](crates/driver/library/astrobaryon_units_equivalency_kinds.byn) | The equivalency functions of `astropy/units/equivalencies.py`: their pairs, units and constants |
 | [`crates/driver/library/astrobaryon_units_equivalency_names.byn`](crates/driver/library/astrobaryon_units_equivalency_names.byn) | AstroPy's public names of the equivalency functions of `astropy/units/equivalencies.py` that take a quantity, generated |
+| [`crates/driver/library/astrobaryon_units_equivalency_scales.byn`](crates/driver/library/astrobaryon_units_equivalency_scales.byn) | `beam_angular_area`, `pixel_scale`, `plate_scale`, `zero_point_flux`, `thermodynamic_temperature`, `magnetic_flux_field`, `doppler_redshift`, `logarithmic` and `molar_mass_amu` of `astropy/units/equivalencies.py` |
 | [`crates/driver/library/astrobaryon_units_physical.byn`](crates/driver/library/astrobaryon_units_physical.byn) | AstroPy's physical types by irreducible units, from `astropy/units/physical.py`, generated |
 | [`crates/driver/tests/fixtures/astrobaryon_equivalencies/`](crates/driver/tests/fixtures/astrobaryon_equivalencies/) | The scripts that write the physical-type table and the public names, and the programs that check the equivalencies against AstroPy, with AstroPy's results |
 | [`crates/driver/library/astrobaryon.constants.byn`](crates/driver/library/astrobaryon.constants.byn) | Every constant `astropy.constants` gives by default, with AstroPy's names, values, units and sources, generated from AstroPy |
@@ -683,6 +684,7 @@ license quoted in [AstroPy's time and units](#astropys-time-and-units).
 | [`crates/driver/library/cosmology_densities.byn`](crates/driver/library/cosmology_densities.byn) | The densities, Hubble parameter and temperatures at a redshift |
 | [`crates/driver/library/cosmology_integrals.byn`](crates/driver/library/cosmology_integrals.byn) | The compiled integrands, and the distances, times and volumes |
 | [`crates/driver/library/cosmology_closed.byn`](crates/driver/library/cosmology_closed.byn) | The closed forms for `LambdaCDM` without radiation |
+| [`crates/driver/library/cosmology_compare.byn`](crates/driver/library/cosmology_compare.byn) | `cosmology_equal`, of the comparisons of `astropy/cosmology/_src/core.py` |
 | [`crates/driver/library/cosmology_realizations.byn`](crates/driver/library/cosmology_realizations.byn) | The parameter sets `WMAP1` to `Planck18` |
 | [`crates/driver/library/cosmology_arrays.byn`](crates/driver/library/cosmology_arrays.byn) | The array forms of the distances, under `prange` |
 

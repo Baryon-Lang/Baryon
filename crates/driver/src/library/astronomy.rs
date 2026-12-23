@@ -131,6 +131,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "astrobaryon_units_equivalencies",
     "astrobaryon_units_equivalency_kinds",
     "astrobaryon_units_equivalency_names",
+    "astrobaryon_units_equivalency_scales",
     "astrobaryon_units_fits",
     "astrobaryon_units_names",
     "astrobaryon_units_parts",

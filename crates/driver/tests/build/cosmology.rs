@@ -12,6 +12,7 @@
 //! `tests/fixtures/cosmology/values.txt` holds `AstroPy`'s values, one per line, and
 //! `record.py` beside it wrote them; its `README.md` says how.
 
+use super::examples::prints;
 use super::{baryon_build, package, stderr};
 use std::io;
 use std::process::Command;
@@ -439,4 +440,26 @@ def main() -> Raises[None, ValueError | IntegrationError]:
 ";
     super::examples::prints("cosmology-recollapsing", program, &"True True\n".repeat(7))?;
     Ok(())
+}
+
+/// `cosmology_equal` of twelve cosmologies, each with each, says what `AstroPy` 8.0.3 says: equal,
+/// equal only with `allow_equivalent`, or neither (roadmap 4.2.18.4).
+#[test]
+fn equal_cosmologies_are_astropy_s() -> io::Result<()> {
+    prints(
+        "cosmology-equal",
+        include_str!("../fixtures/cosmology/equal.byn"),
+        "E..........e\n\
+         .E..........\n\
+         ..E.e.......\n\
+         ...E........\n\
+         ..e.E.......\n\
+         .....E......\n\
+         ......Ee....\n\
+         ......eE....\n\
+         ........E...\n\
+         .........E..\n\
+         ..........E.\n\
+         e..........E\n",
+    )
 }
