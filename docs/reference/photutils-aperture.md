@@ -161,6 +161,7 @@ the aperture misses the image.
 | `.shape` | `(rows, columns)` |
 | `.center` | `(y, x)`, NumPy's order, as Photutils gives it |
 | `.extent` | `(left, right, bottom, top)`, the pixel edges, for drawing |
+| `.get_overlap_slices((rows, columns))` | The pixels it shares with an image of that shape, as two `ObjectSlice`s: on the image, and counted from the box's corner. `None` when it misses the image |
 | `.union(other)` | The smallest box holding both |
 | `.intersection(other)` | The pixels both hold, or `None` |
 | `a == b` | Whether they cover the same pixels |
@@ -169,6 +170,7 @@ the aperture misses the image.
 | --- | --- |
 | `ApertureMask(data, bbox)` | Weights `data` over `bbox`; `ValueError` when their shapes differ |
 | `.data`, `.bbox`, `.shape` | The weights, the box and its shape |
+| `.get_overlap_slices(shape)` | That of its box |
 | `.to_image(shape)` | An image of `shape`, 0 but for the weights in their place, or `None` when the box misses it |
 | `.cutout(data, fill_value=0.0)` | The pixels of `data` under the box, `fill_value` where the box runs off it, or `None`; always a copy |
 | `.multiply(data, fill_value=0.0)` | The cutout times the weights, `fill_value` where a weight is 0, or `None` |
@@ -474,6 +476,7 @@ outside `"exact"`, a pass over the off-image pixels of each box the image's edge
 | `aperture.bbox` for one position | `aperture.bbox[0]` | A list, as for masks |
 | `BoundingBox.from_float(xmin, xmax, ymin, ymax)` | The same | An edge that is not finite raises `ValueError`, also where Photutils raises `OverflowError` |
 | `aperture.area_overlap(data, mask=mask)` for one position | `aperture.area_overlap(data, mask=mask)[0]` | An array, one area per position |
+| `large, small = mask.get_overlap_slices(data.shape)` | The same once it is known not to be `None`; `data[large.row_start:large.row_stop, large.column_start:large.column_stop]` | `None` in place of `(None, None)`, and `ObjectSlice`s in place of pairs of slices; as for `bbox` |
 | `mask.cutout(data, copy=False)` | `mask.cutout(data)` | Always a copy |
 | `aperture.plot(ax=ax, color="white", lw=1.5)` | `aperture.plot(ax, color="w", lw=1.5)` | `ax` is needed, as `byplot` has no current axes; only `color`, `lw` and `fill` are taken; nothing is returned, where Photutils returns the patches; color names are `byplot`'s |
 | `bbox.plot(ax=ax)` | `bbox.plot(ax)` | As for apertures |
