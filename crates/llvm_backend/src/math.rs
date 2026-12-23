@@ -87,16 +87,16 @@ impl<'db> Function<'_, '_, 'db> {
                 self.emit(&format!("call {llvm} @{intrinsic}({})", values.join(", ")))
             }
             // A call that must stay is one of the C function, since the loop vectorizer drops
-            // the attribute of an intrinsic's call (`must_stay`). `memory(none)` lets LLVM move
-            // and merge it as it does the intrinsic: no program reads C's `errno`.
+            // the attribute of an intrinsic's call (`must_stay`). `readnone` lets LLVM move and
+            // merge it as it does the intrinsic: no program reads C's `errno`. LLVM 16 and newer
+            // read it as `memory(none)`, a spelling that clang 15, the oldest `baryon build`
+            // takes (decision 0020), refuses.
             Routine::Intrinsic(name) => {
                 let symbol = library_symbol(name, suffix);
                 let parameters = vec![llvm; function.arity()].join(", ");
                 self.declare(
                     &symbol,
-                    &format!(
-                        "declare {llvm} @{symbol}({parameters}) nounwind willreturn memory(none)"
-                    ),
+                    &format!("declare {llvm} @{symbol}({parameters}) nounwind willreturn readnone"),
                 );
                 self.emit(&format!(
                     "call {llvm} @{symbol}({}) nobuiltin",

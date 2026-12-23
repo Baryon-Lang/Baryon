@@ -134,3 +134,18 @@ fn every_math_function_matches_the_c_library() {
     let executable = build("math", &text, &main_program());
     assert_eq!(run(&executable, &[]).unwrap(), "done\n");
 }
+
+/// No function's module writes an attribute that only newer versions of `clang` read, so
+/// clang 15, the oldest `baryon build` takes (decision 0020), accepts it. LLVM reads `memory(...)`
+/// from version 16 on, and `readnone` in every version (roadmap 1.9.2115).
+#[test]
+fn every_math_function_is_text_that_clang_15_reads() {
+    let database = Database::default();
+    for &(function, c) in FUNCTIONS {
+        for float in [Float::F64, Float::F32] {
+            let ty = primitive(&database, Primitive::Float(float));
+            let text = module(&database, &[("function", call(ty, function))]);
+            assert!(!text.contains("memory("), "`{c}` at {float:?}:\n{text}");
+        }
+    }
+}
