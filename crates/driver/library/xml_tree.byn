@@ -39,8 +39,10 @@ class Element(Struct):
         return self.attrib.get(key, default.copy())
 
     def findtext(self, path: str) -> str | None:
-        """The text of the first element at `path`, names divided by `/` from this one's children
-        down, or `None` when there is none. An element without text gives `""`."""
+        """The text of the first element at `path`, or `None` when there is none. A path is names
+        divided by `/`, from this element's children down; `*` stands for any name, `.` for the
+        element itself and `//` for any depth, as in `".//name"`. An element without text gives
+        `""`. Panics for a path of a form not built yet, such as `"star[2]"`."""
         return _text_at(self, _steps(path), 0)
 
     def findtext(self, path: str, default: str) -> str:
@@ -52,32 +54,73 @@ class Element(Struct):
 
 
 def _steps(path: str) -> list[str]:
-    """The names in `path`, whose `/`s inside a namespace's braces divide nothing."""
+    """The steps of `path`: its names, `*` and `.`, and `//` before a step that may be at any
+    depth. A `/` inside a namespace's braces divides nothing, and one at the end stands before
+    `*`, as in Python."""
+    assert not path.startswith("/"), "a path starts at the element: write `.//name`, not `//name`"
     steps: list[str] = []
     rest = path.copy()
-    while True:
+    if path.endswith("/"):
+        rest = path + "*"
+    while rest != "":
         start = 0
         if rest.startswith("{"):
             start = max(rest.find("}"), 0)
         slash = rest[start:].find("/")
-        if slash < 0:
-            steps.append(rest)
-            return steps
-        steps.append(rest[: start + slash].copy())
-        rest = rest[start + slash + 1 :].copy()
+        end = len(rest) if slash < 0 else start + slash
+        step = rest[:end].copy()
+        _check_step(step, start)
+        deep = len(steps) > 0 and steps[-1] == "//"
+        assert not deep or step != ".", "`//` in a path stands before a name or `*`"
+        steps.append(step)
+        rest = rest[end:].copy()
+        if rest.startswith("//"):
+            steps.append("//")
+            rest = rest[2:].copy()
+        elif rest != "":
+            rest = rest[1:].copy()
+    return steps
+
+
+def _check_step(step: str, start: int):
+    """Stops the program for a step that Python takes and this module does not, or that Python
+    refuses: found to match nothing, it would give the default in place of the document's value
+    (roadmap 1.9.2124). `start` is where the namespace's braces in it end."""
+    assert step != "", "a path has a name between two `/`"
+    name = step[start:].copy()
+    plain = step != ".." and not step.startswith("{*}") and not name.endswith("}*")
+    for mark in ["[", "]", "(", ")", "@", "=", ":"]:
+        plain = plain and mark not in name
+    assert plain, "a path takes names, `*`, `.` and `//`, not `..`, `[...]`, `{*}` or prefixes"
 
 
 def _text_at(element: Element, steps: list[str], depth: int) -> str | None:
     """The text of the first element that `steps` from the one at `depth` lead to."""
+    if depth == len(steps):
+        return None if depth == 0 else element.text.copy()
+    if steps[depth] == ".":
+        return _text_at(element, steps, depth + 1)
+    if steps[depth] == "//":
+        return _text_below(element, steps, depth + 1)
     for child in element.children:
-        if child.tag != steps[depth]:
-            continue
-        if depth + 1 < len(steps):
+        if steps[depth] == "*" or child.tag == steps[depth]:
             found = _text_at(child, steps, depth + 1)
             if found is not None:
                 return found
-            continue
-        return child.text.copy()
+    return None
+
+
+def _text_below(element: Element, steps: list[str], depth: int) -> str | None:
+    """`_text_at` for the step at `depth` when it may be at any depth in `element`: the elements
+    are tried in the order their start tags stand in the document."""
+    for child in element.children:
+        if steps[depth] == "*" or child.tag == steps[depth]:
+            found = _text_at(child, steps, depth + 1)
+            if found is not None:
+                return found
+        found = _text_below(child, steps, depth)
+        if found is not None:
+            return found
     return None
 
 

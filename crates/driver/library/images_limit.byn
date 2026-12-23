@@ -1,0 +1,16 @@
+"""Internal file of the image library (roadmap 4.6.3.5): the limit on the size of a picture from a
+file. A program cannot import this file.
+
+A small file can hold, or claim to hold, a very large picture. Each reader asks `past_limit` before
+it reserves memory, so that a file from a stranger cannot take all of a machine's.
+"""
+
+MOST_PIXELS: Final = 178956970  # as in Pillow, where `open` raises: 512 MiB of 8-bit RGB
+
+
+def past_limit(width: int, height: int, most_pixels: int) -> str:
+    """What is wrong with a picture of `width` by `height`, each from 0 to 2**32, when it has more
+    than `most_pixels`; empty when it does not."""
+    if width == 0 or height <= most_pixels // width:
+        return ""
+    return f"it is {width} by {height}, more than the limit of {most_pixels} pixels"

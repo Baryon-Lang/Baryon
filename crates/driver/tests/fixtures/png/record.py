@@ -136,6 +136,10 @@ def main():
         ("zero-width", SIGNATURE + grey(0, 1, 8, 0, 0, 0, 0) + rows(b"\0") + end),
         ("huge-side", SIGNATURE + grey(1 << 31, 1, 8, 0, 0, 0, 0) + rows(b"\0") + end),
         ("huge", SIGNATURE + grey(0x7FFFFFFF, 0x7FFFFFFF, 16, 6, 0, 0, 0) + rows(b"\0") + end),
+        ("past-limit", SIGNATURE + grey(13378, 13378, 8, 0, 0, 0, 0) + rows(b"\0") + end),
+        ("at-limit", SIGNATURE + grey(13377, 13377, 8, 0, 0, 0, 0) + rows(b"\0") + end),
+        ("at-limit-interlaced",
+         SIGNATURE + grey(13377, 13377, 8, 0, 0, 0, 1) + rows(b"\0") + end),
         ("large-claim", SIGNATURE + grey(60000, 60000, 8, 0, 0, 0, 1) + rows(b"\0") + end),
         ("bad-depth", SIGNATURE + grey(1, 1, 4, 2, 0, 0, 0) + rows(b"\0\0\0\0") + end),
         ("bad-colour", SIGNATURE + grey(1, 1, 8, 5, 0, 0, 0) + rows(b"\0\0") + end),
@@ -166,6 +170,8 @@ def main():
         ("fine-damaged-text",
          SIGNATURE + header + chunk(b"tEXt", b"a\0b")[:-1] + b"!" + rest),
         ("fine-trailing-bytes", good + b"more"),
+        ("fine-long-data",
+         SIGNATURE + grey(1, 1, 8, 0, 0, 0, 0) + rows(bytes(100000)) + end),
     ]
     with open("damaged.txt", "w") as out:
         for name, data in broken:

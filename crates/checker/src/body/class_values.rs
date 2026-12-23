@@ -12,7 +12,7 @@
 
 use super::calls::Arguments;
 use super::{Body, relations};
-use crate::outline::{Kind, outline};
+use crate::outline::{Base, Kind, outline};
 use crate::traits::{self, UserTrait};
 use database::Definition;
 use syntax::{NodeId, Role};
@@ -105,6 +105,30 @@ impl<'db> Body<'db> {
         )
     }
 
+    /// Whether `node` is the name of a class of a program or of the standard library.
+    pub(super) fn names_class(&mut self, node: NodeId) -> bool {
+        let Some(&Definition::Item(file, name)) = self.lowerer.definition(node) else {
+            return false;
+        };
+        let entry = outline(self.db, file).get(name);
+        entry.is_some_and(|entry| matches!(entry.kind, Kind::Class(_)))
+    }
+
+    /// Reports the class whose name is `node`, with the base `base`, read as a value, `gate = Gate`
+    /// for `gate = Gate()`, and returns the error type. The check once took it for a value of any
+    /// type, and the build then stopped (roadmap 1.9.2133).
+    pub(super) fn class_not_called(&mut self, node: NodeId, base: Base) -> Type<'db> {
+        let shown = self.tree.text(node, self.text).to_owned();
+        let message = format!("the class `{shown}` cannot be used as a value yet");
+        let hint = match base {
+            Base::Struct | Base::Error => format!("call it to build a value: `{shown}(...)`"),
+            Base::Enum => format!("name one of its members: `{shown}.NAME`"),
+            Base::Protocol => format!("`{shown}` is a trait: name a type that implements it"),
+        };
+        self.lowerer
+            .error(node, &message, "a class, not called", Some(&hint))
+    }
+
     /// `type[C]` for the class `C`, declared at `name` in `file`, named where a `type[...]` is
     /// expected (decision 0096): the class passed as a value, `argparse.parse_args(Options)`.
     /// `None` for anything else: a class that is not a struct or takes type parameters, or a
@@ -124,7 +148,7 @@ impl<'db> Body<'db> {
             return None;
         };
         if !crate::fields::is_class_type(self.db, expected)
-            || class.base != crate::outline::Base::Struct
+            || class.base != Base::Struct
             || !class.type_parameters.is_empty()
         {
             return None;

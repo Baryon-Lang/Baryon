@@ -132,4 +132,5 @@ What becomes easier, what becomes harder, and what we give up.
 | [0097. A struct field may have a default, as a dataclass field does](0097-struct-field-defaults.md) | Accepted |
 | [0098. A property may raise, and reading it follows a call's rules](0098-properties-that-raise.md) | Accepted |
 | [0099. A `prange` loop over device arrays runs on the GPU, under six rules](0099-parallel-loops-on-a-gpu.md) | Accepted |
+| [0101. How a class defines indexing, membership and length](0101-indexing-on-user-classes.md) | Accepted |
 | [0102. The image library is `images`, with Pillow's names](0102-image-library-named-images.md) | Accepted |

@@ -5,7 +5,10 @@ are those of [Pillow](https://pillow.readthedocs.io), the image library of Pytho
 program needs a changed import and the few changes
 [listed below](#differences-from-pillow)
 ([decision 0102](../decisions/0102-image-library-named-images.md)). It reads and writes PNG today;
-JPEG, TIFF and drawing are [roadmap](../../ROADMAP.md) 4.6.4 and later.
+JPEG and TIFF are [roadmap](../../ROADMAP.md) 4.6.4 and later.
+
+This module is a **preview**. It is complete in what it lists, but a later release may still change
+its names and forms, and will say so in the [change log](../../CHANGELOG.md).
 
 | Name | What it is |
 | --- | --- |
@@ -101,9 +104,10 @@ needed. It takes every PNG file the specification allows:
 - One colour marked transparent, a PNG file's `tRNS` chunk, becomes an alpha channel.
 - Text, colour profiles and other notes in the file are not kept.
 
-It raises `OSError` when the file cannot be read, is not PNG, or is damaged; `error.strerror` says
-how, as `PNG file: it ends before its IEND chunk`. A small damaged file cannot make it reserve much
-memory: at most about 1,000 times the file's size.
+It raises `OSError` when the file cannot be read, is not PNG, is damaged, or holds more than
+178,956,970 pixels, the size at which Pillow refuses one too; `error.strerror` says how, as `PNG
+file: it ends before its IEND chunk`. A small file can hold an enormous picture, so the limit keeps
+one from a stranger from taking all your memory. A program cannot raise it yet.
 
 ## From an array
 
@@ -203,6 +207,9 @@ centre:
   size as if neither were given, so with them a part may be lost.
 - What was outside is black, and transparent when there is alpha. `convert("RGBA")` first gives
   clean edges to paste.
+- Positions count from the corner of the picture, as in Pillow, so the middle of the first pixel is
+  at (0.5, 0.5) and the centre of a picture 100 pixels wide at 50. Star positions from Photutils
+  count from the middle of that pixel, half a pixel apart.
 - `Resampling.NEAREST`, the default, takes one old pixel for each new one and gives jagged lines.
   `BILINEAR` takes a mean of four and `BICUBIC` a cubic through sixteen. The other filters raise
   `ValueError`.
@@ -276,15 +283,66 @@ It prints:
 (100, 100) RGB 255 0
 ```
 
+## Drawing
+
+`line`, `rectangle` and `ellipse` draw on the picture itself, changing it:
+
+- `image.line(points, fill="white", width=1)` joins the points, each a column and a row, with
+  straight lines. Wide lines have square ends, and a sharp corner shows a gap.
+- `image.rectangle(box, fill, outline, width)` takes the left, upper, right and lower edge. Unlike
+  in `crop`, all four are part of the shape. `fill` colours the whole and `outline` a border
+  `width` pixels wide. With neither, the border is white.
+- `image.ellipse(box, fill, outline, width)` draws the ellipse that touches the four edges, a
+  circle when the box is square. It is at most 46340 pixels wide and high.
+
+A colour is text: one of the 148 CSS names, `"#f80"`, `"#ff8800"`, `"rgb(255, 136, 0)"`, or with
+alpha `"#ff880080"` or `"rgba(255, 136, 0, 128)"`. It is changed to the mode of the picture, so
+`"white"` is 65535 in 16 bits and 1 in float, and `"red"` a dark grey on a grey picture. The colour
+replaces the pixel, its alpha too: it is not mixed with what was there. To mix, draw on a clear
+picture and `paste` it. Edges are not smoothed; drawing at twice the size and using `resize`
+smooths them.
+
+What falls outside the picture is left out. A colour that cannot be read, a box with its edges the
+wrong way round or a negative width raises `ValueError`, and the picture stays as it was.
+
+`image.offset(xoffset, yoffset)` gives the picture moved to the right and down, or the other way
+when negative. What leaves on one side comes back on the opposite one, which shows whether a
+texture repeats without a seam.
+
+```python
+from images import Image
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    dark: Array[u8, 2] = Array.zeros((60, 100), u8)
+    image = Image.fromarray(dark).convert("RGB")
+    image.rectangle((0, 0, 99, 59), outline="#404040")
+    image.ellipse((30, 10, 70, 50), fill="navy", outline="orange", width=3)
+    image.line([(10, 50), (50, 30), (90, 50)], fill="rgb(255, 255, 255)", width=2)
+    image.save("marked.png")
+
+    pixels = image.to_array(u8)
+    print(pixels[0, 0, :], pixels[11, 50, :], pixels[20, 50, :], pixels[30, 50, :])
+    print(image.offset(50, 30).to_array(u8)[0, 0, :])
+```
+
+It prints:
+
+```text
+[64 64 64] [255 165   0] [  0   0 128] [255 255 255]
+[255 255 255]
+```
+
 ## Saving
 
 `image.save(fp, compress_level=6)` writes a PNG file, 8-bit or 16-bit as the picture is, replacing a
-file already at `fp`. The picture read back is the same to the last bit at every `compress_level`,
-from 0, stored without compression, to 9, the smallest and slowest.
+file already at `fp`, or [a GIF file](#animations) when the name ends in `.gif`. A PNG picture read
+back is the same to the last bit at every `compress_level`, from 0, stored without compression, to
+9, the smallest and slowest.
 
 | What went wrong | Error |
 | --- | --- |
-| A name that does not end in `.png`, in small letters or capitals | `ValueError`: `unknown file extension: .abc` |
+| A name that does not end in `.png` or `.gif`, in small letters or capitals | `ValueError`: `unknown file extension: .abc` |
 | A float picture, which PNG cannot hold | `OSError`: `cannot write mode RGB;F as PNG` |
 | A picture with no pixels | `ValueError`: `cannot write empty image` |
 | A `compress_level` outside 0 to 9 | `ValueError` |
@@ -292,6 +350,42 @@ from 0, stored without compression, to 9, the smallest and slowest.
 
 Convert a float picture first and say how many bits to keep:
 `image.convert("RGB;16").save("out.png")`.
+
+## Animations
+
+`Image.save_all(fp, frames, duration=100, loop=None)` writes a list of pictures as an animated GIF
+file. Each shows for `duration` thousandths of a second, cut down to whole hundredths, the unit of
+the format; browsers slow down anything under 20. `loop` is how many times it runs again, 0 for
+without end. Without it, the animation runs once.
+
+A GIF picture has at most 256 colours. A frame with no more, such as a plot or a map drawn with a
+colormap, keeps them exactly. For a photograph the 256 colours that leave the least error are
+chosen, for each frame by itself, and smooth areas may show bands. A pixel less than half opaque
+becomes transparent. The frames must all have one size, at most 65535 pixels a side.
+
+```python
+from images import Image
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    frames: list[Image] = []
+    for step in range(20):
+        dark: Array[u8, 2] = Array.zeros((120, 120), u8)
+        frame = Image.fromarray(dark).convert("RGB")
+        left = 5 * step
+        frame.ellipse((left, 50, left + 20, 70), fill="orange")
+        frames.append(frame)
+    Image.save_all("moving.gif", frames, duration=50, loop=0)
+    print(len(frames), frames[19].to_array(u8)[60, 105, :])
+```
+
+It prints:
+
+```text
+20 [255 165   0]
+```
+
+`image.save("still.gif")` writes one picture.
 
 ## Cost
 
@@ -303,10 +397,13 @@ takes 0.6 and 9 ([the benchmark](../../bench/images/README.md)). Saving uses eve
 takes about 21 seconds. `compress_level=1` is faster and gives a larger file.
 
 Shrinking it to 1500 by 1000 takes 0.12 seconds with `BICUBIC` and 0.17 with `LANCZOS` on 4 cores,
-and enlarging the result back 0.28 and 0.37. Rotating it takes 0.6 seconds with `BICUBIC`.
+and enlarging the result back 0.25 and 0.28. Rotating it takes 0.6 seconds with `BICUBIC`.
 
 ## Differences from Pillow
 
+- **An animation is saved by `Image.save_all(fp, frames, ...)`**, where Pillow has
+  `frames[0].save(fp, save_all=True, append_images=frames[1:], ...)`. Each frame keeps its own table
+  of colours and covers the whole picture.
 - **16-bit colour is kept.** Pillow opens such a file as 8-bit without saying so, and has no mode
   for it.
 - **16 bits become 8 by scaling.** Pillow cuts 16-bit grey off at 255, so 1000 of 65535 becomes
@@ -318,6 +415,11 @@ and enlarging the result back 0.28 and 0.37. Rotating it takes 0.6 seconds with 
 - **Palette pictures give colours.** `asarray` of a Pillow image gives the palette's indexes.
   Pillow's modes `"P"` and `"1"` do not exist here yet.
 - **There is no mode `"F"`**, since `"L;F"` runs from 0 to 1.
+
+- **Shapes are drawn on the image itself**, `image.line(...)`, where Pillow draws them through an
+  `ImageDraw.Draw(image)` object, which would have to keep hold of the image. Colours are text, not
+  numbers, and `"hsl(...)"` and `"hsv(...)"` are not read yet. Points are whole numbers, and `line`
+  has no `joint`. `offset` is a method, where Pillow has `ImageChops.offset`.
 
 Smaller ones: `Resampling` is imported from `images`, where Pillow has `Image.Resampling`; `resize`
 has no `box` or `reducing_gap`, and `thumbnail` weighs every pixel, as Pillow's does with
@@ -335,4 +437,7 @@ each to all 12 modes, and compares the samples with Pillow's for the 8-bit modes
 for the others. It saves each in the 8 modes PNG holds and opens it again. All 65,536 16-bit values
 are changed to the other types and back. Pictures of noise are resized with every filter, turned,
 cropped and pasted in 527 cases: Pillow's 8-bit results are met exactly, and its 16-bit and float
-ones to one step and to the rounding of `f32`. Every program on this page is run.
+ones to one step and to the rounding of `f32`. 617 lines, rectangles and ellipses,
+which reach past every side, cover exactly Pillow's pixels, and every colour name gives Pillow's
+samples. Animations are read back by a second
+decoder, exactly when a frame has at most 256 colours. Every program on this page is run.

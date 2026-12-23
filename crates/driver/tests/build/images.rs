@@ -1,4 +1,4 @@
-//! `images` (roadmap 4.6.3.3, 4.6.5.1 and 4.6.5.2), built and run: every PNG file of
+//! `images` (roadmap 4.6.3.3, 4.6.5.1, 4.6.5.2 and 4.6.5.4), built and run: every PNG file of
 //! `tests/fixtures/png` opened, converted and saved in every mode, the number types, the errors,
 //! and the reference page's programs.
 //!
@@ -15,7 +15,7 @@ use std::io;
 /// # Errors
 ///
 /// Fails when the package cannot be written or the program cannot be run.
-fn printed(name: &str, text: &str, inputs: &[(&str, &str)]) -> io::Result<String> {
+pub(crate) fn printed(name: &str, text: &str, inputs: &[(&str, &str)]) -> io::Result<String> {
     let directory = package(name, &[("main.byn", text)])?;
     for (file, contents) in inputs {
         fs::write(directory.join(file), contents)?;
@@ -121,10 +121,62 @@ fn sizes_turns_crops_and_pastes_are_pillows() -> io::Result<()> {
     Ok(())
 }
 
+/// 617 lines, rectangles and ellipses cover Pillow's pixels, 632 colours give Pillow's samples, and
+/// `offset` brings back on one side what leaves on the other. Wrong colours, boxes and widths raise
+/// an error and draw nothing.
+#[test]
+fn drawings_and_colours_are_pillows() -> io::Result<()> {
+    let found = printed(
+        "images-shapes",
+        include_str!("../fixtures/images/shapes.byn"),
+        &[
+            ("shapes.txt", include_str!("../fixtures/images/shapes.txt")),
+            ("colors.txt", include_str!("../fixtures/images/colors.txt")),
+        ],
+    )?;
+    let expected = "\
+617 shapes cover Pillow's pixels
+632 colours are Pillow's
+65535 32896 257 514
+[1.  0.2 0.2 0.2 1. ]
+[  0   0   0 255] [1 2 3 4]
+0 pixels moved wrongly; (7, 5)
+unknown color specifier: 'redd'
+unknown color specifier: ''
+unknown color specifier: '#12'
+unknown color specifier: '#12345g'
+unknown color specifier: 'rgb(1,2)'
+unknown color specifier: 'rgb(1,2,256)'
+unknown color specifier: 'rgb(1,-2,3)'
+unknown color specifier: '#é'
+x1 must be greater than or equal to x0
+y1 must be greater than or equal to y0
+an ellipse is at most 46340 pixels wide and high
+a place or a width is at most 2147483647
+width must be >= 0
+0
+";
+    assert_eq!(found, expected);
+    Ok(())
+}
+
 /// Each program of the reference page prints what the page says.
 #[test]
 fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
-    let page = include_str!("../../../../docs/reference/images.md");
+    page_holds(
+        "images",
+        include_str!("../../../../docs/reference/images.md"),
+        6,
+    )
+}
+
+/// Checks that each of the `count` programs of a reference page, called `title`, prints what the
+/// page says.
+///
+/// # Errors
+///
+/// As for `printed`.
+pub(super) fn page_holds(title: &str, page: &str, count: usize) -> io::Result<()> {
     let mut programs = 0;
     for part in page.split("```python\n").skip(1) {
         let (program, rest) = part.split_once("```").unwrap_or((part, ""));
@@ -133,9 +185,9 @@ fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
             .and_then(|(_, after)| after.split_once("```"));
         let expected = shown.map_or("", |(text, _)| text);
         programs += 1;
-        let name = format!("images-page-{programs}");
+        let name = format!("{title}-page-{programs}");
         assert_eq!(printed(&name, program, &[])?, expected);
     }
-    assert_eq!(programs, 4);
+    assert_eq!(programs, count);
     Ok(())
 }

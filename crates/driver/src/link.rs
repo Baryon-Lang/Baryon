@@ -83,7 +83,18 @@ const DROP_UNUSED: &str = if cfg!(target_os = "macos") {
 /// change the result. Results are the same to the bit; the n-body benchmark kernel ran in 0.61 s
 /// with it and 1.18 s without (roadmap 3.3). The option is LLVM's own, through `-mllvm`, and
 /// every `clang` from 15, the oldest this driver accepts, knows it.
-const OPTIMIZE: &[&str] = &["-O2", "-mllvm", "-force-ordered-reductions=true"];
+///
+/// `-hints-allow-reordering=false` keeps that order in a loop the module asks to run eight
+/// iterations to a step for its `exp`, `sin` or `cos` (roadmap 1.13.26). LLVM otherwise takes a
+/// loop's own width for leave to add its floats in any order, which would change the result.
+/// `clang` 15 knows this one too.
+const OPTIMIZE: &[&str] = &[
+    "-O2",
+    "-mllvm",
+    "-force-ordered-reductions=true",
+    "-mllvm",
+    "-hints-allow-reordering=false",
+];
 
 /// What `clang` is asked for in a debug build: no optimization, so the module becomes machine
 /// code about five times sooner, and the program runs up to an order of magnitude slower
