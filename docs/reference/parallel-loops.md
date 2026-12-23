@@ -24,6 +24,10 @@ with the rules below.
 
 The runtime splits the iterations into chunks and hands them to a thread pool sized to the
 machine's cores, started on the first parallel loop. A program with no `prange` starts no threads.
+Waking the other cores takes some 10 microseconds, so one core starts a loop of 64 iterations or more
+by itself and the others join in only when it lasts longer than that. A `prange` over a small array
+is therefore safe to write, but a plain `range` is still faster there: 1,000 square roots take 9
+microseconds with `prange` and 1 with `range`.
 
 `prange` drives only a `for` statement, never a comprehension. To build a list or array in
 parallel, make it first and fill it by index:

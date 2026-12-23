@@ -91,7 +91,9 @@ machine (the reference, "Reproducible reductions"). Compiled code keeps one part
 chunk and combines them in a fixed tree after the loop. The pool has one worker per core but one,
 started by the first loop with more than one chunk; the calling thread works too, and runs every
 chunk itself when there are no workers. 1024 chunks is eight per thread on a 128-core machine,
-for load balance, at one atomic addition per chunk. The number changes the last bits of
+for load balance, at one atomic update for each turn a thread takes; since 2026-12-23 a turn is
+several chunks while they are short, and the calling thread starts a loop of many chunks alone and
+wakes the workers only when it lasts (roadmap 1.13.34). Neither moves a boundary. The number changes the last bits of
 reductions, so it changes only with a benchmark that justifies it (roadmap 0.3).
 
 ### A new crate kind, `runtime`

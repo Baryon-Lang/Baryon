@@ -515,6 +515,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `sum` of a list of floats takes about 14% less time, with the same result bit for bit, rounding
   error included ([Everyday built-in functions](docs/reference/built-in-functions.md), roadmap
   1.7.70).
+- **Short `prange` loops no longer wait for the other cores.** A loop of 1,000 short iterations took
+  174 microseconds on four cores, most of it spent handing out the work, and takes 9; one of 10,000
+  took 176 and takes 56. Long loops are as fast as before, and every result has the same digits
+  ([Parallel loops](docs/reference/parallel-loops.md), roadmap 1.13.34).
 
 ### Fixed
 
