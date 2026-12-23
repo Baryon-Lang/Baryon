@@ -165,6 +165,7 @@ mod deprecated;
 mod destructors;
 mod elementwise;
 mod embed;
+mod enum_values;
 mod field_defaults;
 mod fields;
 mod forms;

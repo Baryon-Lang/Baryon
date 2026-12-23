@@ -1,7 +1,7 @@
-//! Plots at the edges of their arguments (roadmap 1.9.1326, 1.9.1330 to 1.9.1332 and 1.9.2027),
-//! built and run: `errorbar` with its default format, axes near the largest `f64`, text smaller
-//! than a point, marks whose size is not a length and images with no cells, which stopped the
-//! program or wrote a broken file.
+//! Plots at the edges of their arguments (roadmap 1.9.1326, 1.9.1330 to 1.9.1332, 1.9.2027
+//! and 1.9.2154), built and run: `errorbar` with its default format, axes near the largest `f64`,
+//! text smaller than a point, marks whose size is not a length, images with no cells, and lines and
+//! shapes through the corners of the axes, which stopped the program or wrote a broken file.
 //! The arguments that panic are in `plotting_figures.rs`.
 
 use super::{baryon_build, package, stderr};
@@ -265,4 +265,54 @@ fn bars_and_text_with_no_place_draw_nothing() {
     assert!(!drawn.contains("nan") && !drawn.contains("inf"));
     let bars = |drawn: &str| drawn.matches("clip-path=\"url(#axes)\" fill=").count();
     assert_eq!(bars(&drawn), 1);
+}
+
+/// Draws lines, and then filled triangles, that leave the axes near each of their four corners.
+const CORNERS: &str = r#"from math import cos, sin
+
+import byplot as plt
+
+
+def draw(filled: bool, middle_x: f64, middle_y: f64) -> Raises[None, OSError | ValueError]:
+    """Writes a PNG file of 300 lines, or triangles if `filled`, around a corner of the axes."""
+    ax = plt.axes()
+    for k in range(300):
+        x = 0.3 * cos(0.021 * k)
+        y = 0.3 * sin(0.021 * k)
+        across = Array([middle_x + x, middle_x - x, middle_x + 0.5 * y])
+        down = Array([middle_y + y, middle_y - y, middle_y - 0.5 * x])
+        if filled:
+            places = Array.zeros((3, 2))
+            places[:, 0] = across
+            places[:, 1] = down
+            ax.add_patch(plt.Polygon(places, color="k"))
+        else:
+            ax.plot(across[:2], down[:2], color="k")
+    ax.set_xlim(0.0, 1.0)
+    ax.set_ylim(0.0, 1.0)
+    ax.savefig("corner.png")
+    print(filled, middle_x, middle_y)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    for filled in [False, True]:
+        for middle_x, middle_y in [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)]:
+            draw(filled, middle_x, middle_y)
+"#;
+
+/// Lines and shapes that leave the axes through the pixel at any of their corners are drawn. At the
+/// upper left one rounding could put an edge a hair left of the axes, in a column that is not
+/// there, and the program stopped (roadmap 1.9.2154).
+#[test]
+fn lines_and_shapes_leave_the_axes_through_their_corners() {
+    let directory = package("plotting-corners", &[("main.byn", CORNERS)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable)
+        .current_dir(&directory)
+        .output()
+        .unwrap();
+    assert_eq!(stderr(&ran), "");
+    let printed = String::from_utf8_lossy(&ran.stdout).into_owned();
+    assert_eq!(printed.lines().count(), 8, "{printed}");
 }
