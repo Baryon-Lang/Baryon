@@ -18,15 +18,20 @@
 //! A counted loop is the loop lowering writes for `for i in range(start, stop)`: the counter
 //! goes from its value on entry up to `stop`, by 1, and nothing else in the loop writes it. A
 //! check in such a loop is hoisted when its index is the counter, a local the loop does not
-//! write, or a constant, plus a constant, and its length is a constant, a local the loop does
-//! not write, or the length of an array the loop does not replace. Then the check passes on
-//! every pass exactly when it passes at the two ends of the counter's range, which a few
-//! comparisons before the loop decide:
+//! write, or a constant, plus or minus up to three more such locals and a constant, and its
+//! length is a constant, a local the loop does not write, or the length of an array the loop
+//! does not replace. Then the check passes on every pass exactly when it passes at the two ends
+//! of the counter's range, which a few comparisons before the loop decide:
 //!
 //! ```text
 //! pre-check: fast = start >= 1 & stop <= len(a) - 1 & ...
 //!            branch fast -> [true: the copy, false: the loop as it was]
 //! ```
+//!
+//! `row[c + shift]` is one of them: the comparisons are `start >= -shift` and
+//! `stop <= len(row) - shift`, and one more keeps `shift` within 2⁵⁹ of 0, so that no sum in
+//! them or in the copy can overflow. Without it such a loop ran in 0.30 s, against 0.09 s when
+//! the same values came through a slice (roadmap 2.15).
 //!
 //! The copy is the loop with each hoisted check, and each overflow check on the way to its
 //! index, replaced by a jump to where it would go when it passes. The steps that computed the
