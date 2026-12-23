@@ -1,0 +1,147 @@
+# Image layers and GIMP files
+
+`images.layers` keeps the pictures of a composition apart, as GIMP's layers do, so that any of them
+can still be moved, faded or hidden before they are put together. It also opens and saves XCF
+files, GIMP's own format. To lay one picture on another once and be done, use
+[`with_layer`](image-filters.md#laying-one-picture-on-another).
+
+| Call | Gives |
+| --- | --- |
+| [`Layer(image, mode=Blend.NORMAL, opacity=1.0, *, at=(0, 0), mask=None, name="", visible=True, composite=None)`](#a-layer) | One layer |
+| [`Layer.group(layers, mode=Blend.NORMAL, opacity=1.0, *, mask=None, name="", visible=True, composite=None, pass_through=False)`](#a-group) | Several layers treated as one |
+| [`merge_layers(layers, size)`](#putting-layers-together) | The picture they make |
+| [`open_layers(path)`](#opening-an-xcf-file) | The layers, size and mode of an XCF file, and what was not read |
+| [`save_layers(path, layers, size)`](#saving-an-xcf-file) | An XCF file |
+
+A stack of layers is an ordinary list, the lowest layer first. `append`, `pop`, slices and
+loops work on it as on any list.
+
+```python
+from images import Image
+from images.layers import Blend, Layer, merge_layers, open_layers, save_layers
+from images.selections import Selection
+
+
+def plain(size: tuple[int, int], red: int, green: int, blue: int) -> Raises[Image, ValueError]:
+    """A picture of `size` in one colour."""
+    pixels: Array[u8, 3] = Array.zeros((size[1], size[0], 3), u8)
+    pixels[:, :, 0] = u8(red)
+    pixels[:, :, 1] = u8(green)
+    pixels[:, :, 2] = u8(blue)
+    return Image.fromarray(pixels)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    size = (40, 30)
+    layers = [
+        Layer(plain(size, 20, 30, 60), name="Sky"),
+        Layer(plain((20, 10), 200, 100, 0), Blend.SCREEN, 0.5, at=(10, 5), name="Glow"),
+    ]
+    print(merge_layers(layers, size).to_array(u8)[8, 15, :])
+
+    # Everything about a layer can be changed until the end.
+    layers[1].opacity = 1.0
+    layers[1].at = (0, 0)
+    layers[1].mask = Selection.ellipse((20, 10), (0, 0, 20, 10))
+    save_layers("sky.xcf", layers, size)
+
+    opened = open_layers("sky.xcf")
+    print(opened.size, opened.mode, len(opened.left_out))
+    for layer in opened.layers:
+        print(layer.name, layer.opacity, layer.at, layer.mask is not None)
+    merged = merge_layers(opened.layers, opened.size).to_array(u8)
+    print(merged[5, 10, :], merged[0, 0, :])
+
+```
+
+It prints:
+
+```text
+[150  88  60 255]
+(40, 30) RGBA 0
+Sky 1.0 (0, 0) False
+Glow 1.0 (0, 0) True
+[204 118  60 255] [ 20  30  60 255]
+```
+
+## A layer
+
+Every argument of `Layer` is also a field that can be read and changed.
+
+| Field | Meaning |
+| --- | --- |
+| `image` | The picture. It may be smaller or larger than the whole, and of any mode |
+| `mode` | One of the 33 [blend modes](image-filters.md#laying-one-picture-on-another) |
+| `opacity` | From 0, not seen, to 1 |
+| `at` | The column and row of the whole where its left upper corner lies. They may be negative; what lies outside is cut off |
+| `mask` | A [`Selection`](image-selections.md) as large as the layer: the layer shows where it selects. `None` shows all |
+| `name` | For people. It changes nothing |
+| `visible` | `False` keeps the layer but does not show it |
+| `composite` | What is kept where the layer or what lies below is clear, a `Composite`. `None` is what GIMP does for the mode: `UNION` for `NORMAL`, `BACKDROP` for the others |
+
+`Composite.UNION` keeps both, `BACKDROP` only where something lies below, `LAYER` only
+where the layer is, and `INTERSECTION` only where both are.
+
+Three more fields are set for you: `layers` and `is_group` by `Layer.group`, and `is_older` by
+`open_layers`, for a layer whose mode mixes as in GIMP 2.8 and before.
+
+## A group
+
+The layers of a group are put together first, on nothing, and the result is one layer with the
+group's own mode, opacity and mask. A blend mode inside therefore does not reach what lies below
+the group. A group's mask is as large as the whole picture.
+
+With `pass_through=True` the layers mix with what lies below the group, as if there were no group,
+and the group's opacity and mask still hold for all of them at once. One case differs from GIMP: a
+group under full opacity that holds a layer composited by `LAYER` or `INTERSECTION`. GIMP then fades
+the picture below too, until it is gone at opacity 0. Here a group at opacity 0 does nothing, which
+is the published rule for groups of the PDF standard (ISO 32000-1).
+
+## Putting layers together
+
+`merge_layers(layers, size)` returns a picture of `size`, a width and a height, that is clear where
+no layer lies. Its mode is `"RGBA"`, or `"RGBA;16"` or `"RGBA;F"` when one of the layers is that
+deep. Colours are mixed as light. The lowest layer that shows covers, whatever its mode, because
+there is nothing under it to mix with. For a picture without an alpha channel, lay it on a full
+`Layer` and `convert("RGB")`.
+
+The results were compared with GIMP 3.2's for every blend mode and way to composite.
+
+## Opening an XCF file
+
+`open_layers(path)` reads files that GIMP 2.8 to 3.2 saved, in every depth, in colour, grey or with
+a palette. It gives a `LayeredImage`:
+
+| Field | Meaning |
+| --- | --- |
+| `layers` | The layers, the lowest first |
+| `size` | The width and the height |
+| `mode` | The mode of an image that holds the picture without loss, such as `"LA"` for a grey one. `merge_layers` gives colours in any case; `convert(opened.mode)` changes that |
+| `left_out` | What else the file holds, in words, such as `the guides`. Saving the layers again loses it |
+
+Paths, saved channels, guides, metadata, colour profiles and the letters of a text layer are left
+out; the text's pixels are kept. Something whose absence would make the picture look wrong is an
+error instead: layer effects, a floating selection, and the modes Dissolve, Behind, Erase, Merge
+and Split. The message names the layer, so that you can merge it in GIMP.
+
+## Saving an XCF file
+
+`save_layers(path, layers, size)` writes a file for GIMP 2.10 and later, with everything a `Layer`
+holds. The file has colours when a layer has and is grey otherwise, in the depth of the deepest
+layer. GIMP shows saved files as `merge_layers` puts them together, apart from the case of a
+[group](#a-group) named above. A file already at `path` is replaced.
+
+## Errors
+
+| What went wrong | Error |
+| --- | --- |
+| An opacity outside 0 to 1, a mask of another size than its layer, a size that is not positive | `ValueError` |
+| A side longer than 524288 pixels, in `save_layers` | `ValueError` |
+| A file that cannot be read or written | `OSError` |
+| A file that is not XCF, is damaged, or holds something that cannot be left out | `OSError`, which says what |
+
+## Cost
+
+On 4 cores, three layers of 24 million 8-bit pixels, one of them in a group, are put together in
+3.6 seconds, saved in 1.9 and opened in 1.4. Putting together needs 16 bytes a pixel, and as much
+again for each group inside another.

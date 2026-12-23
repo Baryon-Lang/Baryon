@@ -12,8 +12,8 @@ def tell(layers: list[Layer], indent: str):
 def tell_one(layer: Layer, indent: str):
     """Prints a layer, and those in it."""
     size = "group" if layer.is_group else f"{layer.image.width}x{layer.image.height}"
-    mask = " masked" if len(layer.shares) > 0 else ""
-    shown = "" if layer.shown else " hidden"
-    place = f"{layer.left},{layer.top} {layer.opacity:.2f}"
+    mask = " masked" if layer.mask is not None else ""
+    shown = "" if layer.visible else " hidden"
+    place = f"{layer.at[0]},{layer.at[1]} {layer.opacity:.2f}"
     print(f"{indent}{layer.name}: {size} at {place}{mask}{shown}")
     tell(layer.layers, indent + "  ")

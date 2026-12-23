@@ -13,9 +13,10 @@ The spaces that GIMP mixes each mode in were read off files that GIMP 3.2.2 wrot
 from math import inf, nan
 
 from images import Image
+from images.selections import Selection
 from images_blend import Blend, Composite, usual_composite
 from images_colors import encoded
-from images_layered import Layer, group, picture_layer
+from images_layered import Layer
 from xcf_read import (
     APPLY_MASK,
     BLEND_SPACE,
@@ -119,20 +120,18 @@ def _layer(file: Xcf, given: XcfLayer, inside: Owned[list[Layer]]) -> Raises[Lay
     if not (given.is_group and given.mode == PASSES):
         mode = _mode(file, given)
     if given.is_group:
-        made = group(inside, mode)
-        made.passes = given.mode == PASSES
+        made = Layer.group(inside, mode, pass_through=given.mode == PASSES)
         if len(given.mask.data) > 0:
-            made.shares = _spread(_shares(file, given.mask), given, file.height, file.width)
+            shares = _spread(_shares(file, given.mask), given, file.height, file.width)
+            made.mask = _selection(shares)
     else:
-        made = picture_layer(_image(file, given.pixels), mode)
-        made.left = given.left
-        made.top = given.top
+        made = Layer(_image(file, given.pixels), mode, at=(given.left, given.top))
         if len(given.mask.data) > 0:
-            made.shares = _shares(file, given.mask)
+            made.mask = _selection(_shares(file, given.mask))
     made.name = given.name.copy()
     made.is_older = is_older
     made.opacity = given.opacity
-    made.shown = setting(file.data, given.properties, VISIBLE, 1) != 0
+    made.visible = setting(file.data, given.properties, VISIBLE, 1) != 0
     # A negative number is what GIMP would choose itself, written down all the same.
     kind = abs(setting(file.data, given.properties, COMPOSITE_MODE, 0))
     if kind > 4:
@@ -345,14 +344,24 @@ def _half(bits: int) -> f64:
 
 
 def _shares(file: Xcf, mask: Pixels) -> Array[f32, 2]:
-    """How much `mask` shows of each pixel, 0 to 1. Its numbers count as they are, linear or not."""
+    """How much `mask` shows of each pixel, 0 to 1. Its numbers count as they are, linear or not,
+    and one that a file of floats has outside of that as the nearer end."""
     numbers = _numbers(file.precision, mask.data)
     rows, columns = mask.height, mask.width
     shares = Array.zeros((rows, columns), f32)
     for row in prange(rows):
         for column in range(columns):
-            shares[row, column] = numbers[row * columns + column]
+            number = numbers[row * columns + column]
+            shares[row, column] = min(number, f32(1.0)) if number > 0.0 else f32(0.0)
     return shares
+
+
+def _selection(shares: Array[f32, 2]) -> Raises[Selection, OSError]:
+    """The numbers of a mask as a selection."""
+    try:
+        return Selection.from_array(shares)
+    except ValueError as error:
+        raise bad_xcf(error.message)
 
 
 def _spread(shares: Array[f32, 2], given: XcfLayer, rows: int, columns: int) -> Array[f32, 2]:

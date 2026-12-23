@@ -1,0 +1,84 @@
+"""What `images.layers` does with a list of layers: the mode of the result, a file and back, and what
+it refuses."""
+
+from images import Image
+from images.layers import Blend, Composite, Layer, merge_layers, open_layers, save_layers
+from images.selections import Selection
+
+
+def shades(size: tuple[int, int]) -> Raises[Image, ValueError]:
+    """A picture of `size` whose colours all differ."""
+    pixels: Array[f32, 3] = Array.zeros((size[1], size[0], 3), f32)
+    for row in range(size[1]):
+        for column in range(size[0]):
+            pixels[row, column, 0] = f32(column / size[0])
+            pixels[row, column, 1] = f32(row / size[1])
+            pixels[row, column, 2] = f32((row + column) % 5 / 5)
+    return Image.fromarray(pixels)
+
+
+def stack(mode: str) -> Raises[list[Layer], ValueError]:
+    """Layers of every setting, those in the group holding pictures of `mode`."""
+    lit = Layer(shades((30, 20)).convert(mode), Blend.SCREEN, 0.75, at=(-4, 6), name="Lit")
+    cut = Layer(shades((9, 9)).convert(mode), composite=Composite.LAYER, at=(12, 3), name="Cut")
+    cut.mask = Selection.ellipse((9, 9), (0, 0, 9, 9))
+    hidden = Layer(shades((40, 30)).convert(mode), name="Hidden", visible=False)
+    whole = Selection.rectangle((40, 30), (5, 5, 30, 25))
+    return [
+        Layer(shades((40, 30)).convert("L"), name="Ground"),
+        Layer.group([lit, cut], Blend.HARD_LIGHT, 0.5, mask=whole, name="Group"),
+        Layer.group([hidden], pass_through=True, name="Passing"),
+    ]
+
+
+def files() -> Raises[None, OSError | ValueError]:
+    """Saves the layers in every depth and says whether what comes back differs by at most a step."""
+    size = (40, 30)
+    for mode in ["L", "RGB", "RGBA", "I;16", "RGB;16", "RGBA;16", "RGB;F", "RGBA;F"]:
+        layers = stack(mode)
+        merged = merge_layers(layers, size)
+        save_layers("layers.xcf", layers, size)
+        opened = open_layers("layers.xcf")
+        again = merge_layers(opened.layers, opened.size)
+        away = abs(again.to_array(f32) - merged.to_array(f32)).max()
+        step = 1 / 255 if merged.mode == "RGBA" else 1 / 65535 if ";16" in merged.mode else 1e-7
+        near = f64(away) < 1.01 * step
+        print(mode, merged.mode, opened.mode, again.mode, near, len(opened.left_out))
+        if mode == "RGB":
+            tell(opened.layers)
+
+
+def tell(layers: list[Layer]) -> None:
+    """Prints the settings of `layers`."""
+    for layer in layers:
+        print(layer.name, layer.mode, layer.opacity, layer.at, layer.visible, layer.is_group)
+        tell(layer.layers)
+
+
+def refused(what: str, layers: list[Layer], size: tuple[int, int]) -> None:
+    """Prints why `layers` are neither put together nor saved."""
+    try:
+        merge_layers(layers, size)
+        print(what, "put together")
+    except ValueError as error:
+        print(f"{what}: {error.message}")
+    try:
+        save_layers("refused.xcf", layers, size)
+        print(what, "saved")
+    except ValueError as error:
+        print(f"{what}: {error.message}")
+    except OSError as error:
+        print(f"{what}: {error.strerror}")
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    files()
+    size = (40, 30)
+    refused("no size", [], (0, 30))
+    refused("opacity", [Layer(shades(size), opacity=1.5)], size)
+    refused("mask", [Layer(shades(size), mask=Selection.ellipse((9, 9), (0, 0, 9, 9)))], size)
+    try:
+        open_layers("missing.xcf")
+    except OSError as error:
+        print(error.strerror)
+    print(merge_layers([], (2, 1)).to_array(u8)[0, 0, :])

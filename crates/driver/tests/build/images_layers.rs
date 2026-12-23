@@ -1,0 +1,55 @@
+//! The layers a program keeps with `images.layers`, and the XCF files it opens and saves (roadmap
+//! 4.8.12 and 4.8.18). The maths is compared with GIMP in `gimp_layers.rs` and the files in
+//! `gimp_xcf.rs`; these check the public functions, every mode of picture and the errors.
+
+use super::images::{page_holds, printed};
+use std::io;
+
+/// Layers in every mode come back from a file as they were, the result has the depth of the
+/// deepest, and wrong settings are refused.
+#[test]
+fn layers_go_into_a_file_and_back() -> io::Result<()> {
+    let found = printed(
+        "images-layers",
+        include_str!("../fixtures/images/layers.byn"),
+        &[],
+    )?;
+    assert_eq!(found, LAYERS);
+    Ok(())
+}
+
+/// What `layers.byn` prints.
+const LAYERS: &str = "\
+L RGBA LA RGBA True 0
+RGB RGBA RGBA RGBA True 0
+Ground Blend.NORMAL 1.0 (0, 0) True False
+Group Blend.HARD_LIGHT 0.5 (0, 0) True True
+Lit Blend.SCREEN 0.75 (-4, 6) True False
+Cut Blend.NORMAL 1.0 (12, 3) True False
+Passing Blend.NORMAL 1.0 (0, 0) True True
+Hidden Blend.NORMAL 1.0 (0, 0) False False
+RGBA RGBA RGBA RGBA True 0
+I;16 RGBA;16 LA;16 RGBA;16 True 0
+RGB;16 RGBA;16 RGBA;16 RGBA;16 True 0
+RGBA;16 RGBA;16 RGBA;16 RGBA;16 True 0
+RGB;F RGBA;F RGBA;F RGBA;F True 0
+RGBA;F RGBA;F RGBA;F RGBA;F True 0
+no size: a picture is at least 1 by 1
+no size: a picture is at least 1 by 1
+opacity: opacity is 0 to 1, not 1.5
+opacity: opacity is 0 to 1, not 1.5
+mask: a mask is 9 by 9 and its layer 40 by 30
+mask: a mask is 9 by 9 and its layer 40 by 30
+No such file or directory
+[0 0 0 0]
+";
+
+/// The program of the page on layers prints what the page says.
+#[test]
+fn the_page_on_layers_prints_what_it_says() -> io::Result<()> {
+    page_holds(
+        "image-layers",
+        include_str!("../../../../docs/reference/image-layers.md"),
+        1,
+    )
+}

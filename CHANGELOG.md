@@ -22,6 +22,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   area filters and 20 filters for detail, edges and noise; `images.layers` lays pictures on each
   other through 33 blend modes; and [`images.selections`](docs/reference/image-selections.md)
   limits both to a part of a picture (roadmap 4.8.5, 4.8.7, 4.8.8, 4.8.10, 4.8.12, 4.8.13).
+- **Layers, and GIMP's own files.** [`images.layers`](docs/reference/image-layers.md) keeps pictures
+  apart as a list of `Layer` values with places, masks, groups and opacities. `merge_layers` puts
+  them together, `open_layers` reads the XCF files of GIMP 2.8 to 3.2, and `save_layers` writes one
+  that GIMP opens (roadmap 4.8.12, 4.8.18).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

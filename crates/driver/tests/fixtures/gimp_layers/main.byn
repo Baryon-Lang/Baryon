@@ -3,9 +3,10 @@ GIMP 3.2.2 made of the same ones. Prints one line for each case.
 """
 
 from images import Image
+from images.selections import Selection
 from images_blend import Blend, Composite
 from images_colors import encoded, linear
-from images_layered import Layer, group, layered, pass_through, picture_layer
+from images_layered import Layer, layered
 
 MARK: Final = 1e-5  # the largest difference allowed, in light from 0 to 1
 
@@ -21,19 +22,19 @@ class Pictures(Struct):
 
     def low(self) -> Layer:
         """The lowest layer of most cases."""
-        return picture_layer(self.below)
+        return Layer(self.below)
 
     def upper(self, opacity: f64, mode: Blend = Blend.NORMAL) -> Layer:
         """The one above it."""
-        return faded(picture_layer(self.above, mode), opacity)
+        return faded(Layer(self.above, mode), opacity)
 
     def half(self) -> Layer:
         """A layer at 50%."""
-        return faded(picture_layer(self.third), 0.5)
+        return faded(Layer(self.third), 0.5)
 
     def pair(self) -> list[Layer]:
         """The two layers that most of the groups hold."""
-        return [self.upper(0.7), picture_layer(self.third, Blend.MULTIPLY)]
+        return [self.upper(0.7), Layer(self.third, Blend.MULTIPLY)]
 
     def multiplied(self) -> list[Layer]:
         """Two layers of which the lowest multiplies."""
@@ -48,13 +49,13 @@ def faded(layer: Owned[Layer], opacity: f64) -> Layer:
 
 def hidden(layer: Owned[Layer]) -> Layer:
     """`layer`, not shown."""
-    layer.shown = False
+    layer.visible = False
     return layer
 
 
-def masked(layer: Owned[Layer], mask: Array[f32, 2]) -> Layer:
+def masked(layer: Owned[Layer], mask: Array[f32, 2]) -> Raises[Layer, ValueError]:
     """`layer` with `mask`."""
-    layer.shares = mask.copy()
+    layer.mask = Selection.from_array(mask)
     return layer
 
 
@@ -66,7 +67,7 @@ def composed(layer: Owned[Layer], composite: Composite) -> Layer:
 
 def moved(layer: Owned[Layer]) -> Layer:
     """`layer`, 4 to the right and partly over the upper edge."""
-    layer.left, layer.top = 4, -3
+    layer.at = (4, -3)
     return layer
 
 
@@ -98,43 +99,48 @@ class Checks(Struct):
         print(f"{name}: within {MARK}" if worst <= MARK else f"{name}: {worst}, past {MARK}")
 
 
+def passing(layers: Owned[list[Layer]]) -> Layer:
+    """A group whose `layers` mix with what lies below it."""
+    return Layer.group(layers, pass_through=True)
+
+
 def groups(checks: InOut[Checks], use: Pictures) -> Raises[None, ValueError]:
     """Each kind of group, plain, at 60% and with a mask."""
     for kind in range(3):
         name = ["normal group", "multiplying group", "passing group"][kind].copy()
         for change in range(3):
             if kind == 2:
-                made = pass_through(use.pair())
+                made = passing(use.pair())
             else:
-                made = group(use.pair(), Blend.NORMAL if kind == 0 else Blend.MULTIPLY)
+                made = Layer.group(use.pair(), Blend.NORMAL if kind == 0 else Blend.MULTIPLY)
             if change > 0:
                 made.opacity = 0.6
             if change == 2:
-                made.shares = use.mask.copy()
+                made.mask = Selection.from_array(use.mask)
             label = ["", " at 60%", " with a mask"][change].copy()
             checks.judge(name + label, [use.low(), made, use.half()])
 
 
 def nested(checks: InOut[Checks], use: Pictures) -> Raises[None, ValueError]:
     """Groups in groups, and what the lowest layer does."""
-    checks.judge("hidden group", [use.low(), hidden(group(use.pair())), use.half()])
-    inner = group([use.half(), pass_through(use.pair())], Blend.MULTIPLY)
+    checks.judge("hidden group", [use.low(), hidden(Layer.group(use.pair())), use.half()])
+    inner = Layer.group([use.half(), passing(use.pair())], Blend.MULTIPLY)
     checks.judge("passing in a group", [use.low(), faded(inner, 0.8)])
-    inner = pass_through([use.half(), faded(pass_through(use.pair()), 0.6)])
+    inner = passing([use.half(), faded(passing(use.pair()), 0.6)])
     checks.judge("passing in passing", [use.low(), faded(inner, 0.8)])
-    inner = pass_through([use.half(), faded(group(use.pair(), Blend.MULTIPLY), 0.6)])
+    inner = passing([use.half(), faded(Layer.group(use.pair(), Blend.MULTIPLY), 0.6)])
     checks.judge("group in passing", [use.low(), faded(inner, 0.8)])
     checks.judge("lowest multiplies", [use.upper(0.6, Blend.MULTIPLY), use.half()])
     checks.judge(
         "lowest is hidden", [hidden(use.low()), use.upper(0.7, Blend.MULTIPLY), use.half()]
     )
-    checks.judge("lowest in a group", [use.low(), group(use.multiplied())])
-    checks.judge("lowest in passing", [use.low(), pass_through(use.multiplied())])
-    checks.judge("passing is lowest", [faded(pass_through(use.multiplied()), 0.6)])
+    checks.judge("lowest in a group", [use.low(), Layer.group(use.multiplied())])
+    checks.judge("lowest in passing", [use.low(), passing(use.multiplied())])
+    checks.judge("passing is lowest", [faded(passing(use.multiplied()), 0.6)])
     checks.judge(
-        "group is lowest", [faded(group(use.pair(), Blend.MULTIPLY), 0.7), use.half()]
+        "group is lowest", [faded(Layer.group(use.pair(), Blend.MULTIPLY), 0.7), use.half()]
     )
-    checks.judge("above an empty one", [pass_through([]), use.upper(0.7, Blend.MULTIPLY)])
+    checks.judge("above an empty one", [passing([]), use.upper(0.7, Blend.MULTIPLY)])
 
 
 def older(layer: Owned[Layer]) -> Layer:
@@ -156,10 +162,10 @@ def older_modes(checks: InOut[Checks], use: Pictures) -> Raises[None, ValueError
     for mode in [Blend.NORMAL, Blend.MULTIPLY]:
         part = composed(masked(older(use.upper(0.6, mode)), use.mask), Composite.LAYER)
         checks.judge(f"masked older {mode}", [use.low(), part])
-        small = faded(older(moved(picture_layer(use.small, mode))), 0.8)
+        small = faded(older(moved(Layer(use.small, mode))), 0.8)
         small.composite = Composite.INTERSECTION
         checks.judge(f"small older {mode}", [use.low(), small, use.half()])
-        held = older(group([older(use.upper(0.6, mode)), use.half()], mode))
+        held = older(Layer.group([older(use.upper(0.6, mode)), use.half()], mode))
         checks.judge(f"group older {mode}", [use.low(), faded(held, 0.7)])
 
 
@@ -171,15 +177,15 @@ def changes(use: Pictures) -> Raises[None, OSError | ValueError]:
     for channel, value in enumerate([0.2, 0.5, 0.8]):
         paint[:, :, channel] = f32(encoded(value))
     for mode in [Blend.NORMAL, Blend.MULTIPLY]:
-        fill = faded(picture_layer(Image.fromarray(paint), mode), 0.6)
+        fill = faded(Layer(Image.fromarray(paint), mode), 0.6)
         after = layered([use.low(), composed(fill, Composite.UNION)], 20, 20, "RGBA;F")
         after.putalpha(use.below.getchannel("A"))
         checks.compare(f"alpha locked, {mode}", after)
-    upper = faded(picture_layer(use.third, Blend.SCREEN), 0.6)
+    upper = faded(Layer(use.third, Blend.SCREEN), 0.6)
     checks.judge("merged down", [use.upper(0.7, Blend.MULTIPLY), upper])
     paper: Array[u8, 2] = Array.fill((20, 20), u8(255))
-    white = picture_layer(Image.fromarray(paper))
-    seen = group([use.low(), use.upper(0.7, Blend.MULTIPLY)])
+    white = Layer(Image.fromarray(paper))
+    seen = Layer.group([use.low(), use.upper(0.7, Blend.MULTIPLY)])
     checks.judge("flattened", [white, seen])
     assert checks.next == checks.given.shape[0], "every change is compared"
 
@@ -205,17 +211,17 @@ def main() -> Raises[None, OSError | ValueError]:
     checks.judge("mask", [use.low(), masked(use.upper(0.7), use.mask)])
     multiplied = masked(use.upper(1.0, Blend.MULTIPLY), use.mask)
     checks.judge("mask, multiply", [use.low(), multiplied])
-    screen = picture_layer(use.third, Blend.SCREEN)
+    screen = Layer(use.third, Blend.SCREEN)
     checks.judge("hidden", [use.low(), hidden(use.upper(1.0)), screen])
     kinds = [Composite.UNION, Composite.BACKDROP, Composite.LAYER, Composite.INTERSECTION]
     for index, kind in enumerate(kinds):
         name = ["union", "to backdrop", "to layer", "intersection"][index].copy()
         for mode in [Blend.NORMAL, Blend.MULTIPLY]:
-            small = faded(moved(picture_layer(use.small, mode)), 0.8)
+            small = faded(moved(Layer(use.small, mode)), 0.8)
             label = "small" if mode == Blend.NORMAL else "small multiply"
             checks.judge(f"{label}, {name}", [use.low(), composed(small, kind)])
         checks.judge(
-            f"group, {name}", [use.low(), composed(faded(group(use.pair()), 0.8), kind)]
+            f"group, {name}", [use.low(), composed(faded(Layer.group(use.pair()), 0.8), kind)]
         )
     groups(checks, use)
     nested(checks, use)
@@ -224,8 +230,8 @@ def main() -> Raises[None, OSError | ValueError]:
     assert checks.next == checks.given.shape[0], "every case is compared"
 
     refused("opacity", [use.upper(1.5)], 20)
-    refused("in a group", [group([use.upper(-0.5)])], 20)
-    refused("mask", [masked(picture_layer(use.small), use.mask)], 20)
+    refused("in a group", [Layer.group([use.upper(-0.5)])], 20)
+    refused("mask", [masked(Layer(use.small), use.mask)], 20)
     refused("mode", [older(use.upper(1.0, Blend.PIN_LIGHT))], 20)
     refused("size", [use.low()], 0)
     plain = layered([], 2, 1, "RGB").to_array(u8)

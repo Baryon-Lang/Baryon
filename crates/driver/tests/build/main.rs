@@ -164,6 +164,7 @@ mod image_colors;
 mod images;
 mod images_filters;
 mod images_gif;
+mod images_layers;
 mod images_maths;
 mod images_selections;
 mod inflate;
