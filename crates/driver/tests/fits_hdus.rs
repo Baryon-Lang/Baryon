@@ -278,14 +278,14 @@ error: `fits.update` can fail with `KeyError`, which is not handled here
    |
 12 |     fits.update("a.fits", image, header, "SCI")
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `KeyError`
-   = note: catch it with `try:` and `except KeyError:`, or let it pass on by declaring `-> Raises[None, OSError | VerifyError | KeyError]`
+   = note: catch it with `try:` and `except KeyError:`, or let it pass on by declaring `-> Raises[None, OSError | VerifyError | KeyError | IndexError | ValueError]`
 
 error: `fits.update` can fail with `IndexError`, which is not handled here
   --> main.byn:13:5
    |
 13 |     fits.update("a.fits", image, ext=1)
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `IndexError`
-   = note: catch it with `try:` and `except IndexError:`, or let it pass on by declaring `-> Raises[None, OSError | VerifyError | IndexError]`
+   = note: catch it with `try:` and `except IndexError:`, or let it pass on by declaring `-> Raises[None, OSError | VerifyError | KeyError | IndexError | ValueError]`
 
 error: an HDU's `data` takes an `Array` of integers or floats, found `list[f64]`
   --> main.byn:15:20
@@ -299,6 +299,6 @@ error: setting an HDU's `data` can fail with `ValueError`, which is not handled 
    |
 16 |     hdul[0].data = image
    |     ^^^^^^^^^^^^ can fail with `ValueError`
-   = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, OSError | VerifyError | ValueError]`"#
+   = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, OSError | VerifyError | KeyError | IndexError | ValueError]`"#
     );
 }

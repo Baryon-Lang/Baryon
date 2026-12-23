@@ -873,6 +873,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   1.9.1442).
 - A whole number fits an `f64 | None` parameter of an overloaded function or method,
   `ax.imshow(z, vmin=-1)`, as it does where there is one definition ([#2578](https://github.com/Baryon-Lang/Baryon/issues/2578)).
+- `d.update(other)` takes dicts of lists, structs and any other value with a copy. `d | e`, `==` of
+  optional structs without an `__eq__`, `len` of a function or of one number with a unit, `sum` of
+  complex numbers and `Fixed([1.0, 2.0])` are errors of the check, which says what to write; each
+  passed it and stopped the build
+  ([#2582](https://github.com/Baryon-Lang/Baryon/issues/2582), found by Claude, roadmap 1.9.2164).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

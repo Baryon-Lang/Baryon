@@ -394,6 +394,15 @@ impl<'db> Builder<'db> {
         Operand::Move(Place::from(local))
     }
 
+    /// As [`Self::copied`], for an entry of any type with a copy: a list, a struct or another
+    /// value that owns memory is copied whole, as `d.copy()` copies it.
+    fn entry_copy(&mut self, source: Place, ty: Type<'db>, node: NodeId) -> Place {
+        if self.is_copy(ty) || matches!(ty.kind(self.db), TypeKind::Str) {
+            return self.copied(source, ty, node);
+        }
+        self.built_copy_of(source, ty, node)
+    }
+
     /// A place holding a copy of the value at `source`, of type `ty`: the place itself for a
     /// copy type, which is copied when read, or a new `str` for a `str`.
     fn copied(&mut self, source: Place, ty: Type<'db>, node: NodeId) -> Place {
