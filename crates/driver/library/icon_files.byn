@@ -1,0 +1,262 @@
+"""Internal file of the image library (roadmap 4.8.19.5): reads and writes icon and cursor files,
+ICO and CUR, as Microsoft's "Icons" article (1995) and its later notes describe them. A program
+cannot import this file.
+
+A file is a list of pictures of one thing in several sizes. Each is a whole PNG file, or a BMP file
+without its first 14 bytes, with rows of one bit after its own that say which pixels are clear. A
+cursor also has the pixel that points.
+"""
+
+from os import ErrorKind
+
+from bmp_read import read_bmp
+from images_limit import MOST_PIXELS
+from png_read import RGBA, PngImage, is_png, read_png
+from png_samples import expanded8, expanded16
+from png_write import packed8, write_png
+
+
+class Icon(Struct):
+    """One picture of a file, as the list at its start tells it."""
+
+    width: int
+    height: int
+    bits: int  # a pixel, as far as the file says; 0 for a cursor
+    hot_x: int  # the pixel that points, from the left and from the top; 0 for an icon
+    hot_y: int
+    start: int  # where the picture is in the file
+    size: int  # and how many bytes it takes
+
+
+def bad_icon(problem: str) -> OSError:
+    """The error for a file that breaks the description, or uses what is not supported, as `problem`
+    says."""
+    return OSError(ErrorKind.INVALID_DATA, i32(0), "icon file: " + problem, "")
+
+
+def is_icon(data: Array[u8, 1]) -> bool:
+    """Whether `data` starts as an ICO or CUR file does: 0, 1 for icons or 2 for cursors, and how
+    many there are."""
+    if len(data) < 6:
+        return False
+    kind, count = _number(data, 2, 2), _number(data, 4, 2)
+    return _number(data, 0, 2) == 0 and (kind == 1 or kind == 2) and count > 0
+
+
+def icons_in(data: Array[u8, 1]) -> Raises[list[Icon], OSError]:
+    """The pictures in `data`, the bytes of a whole ICO or CUR file, in the file's order. Give one
+    to `read_icon`; `largest_icon` chooses.
+
+    # Errors
+
+    `OSError` with the kind `INVALID_DATA` for a file that is not one of these, or a picture that
+    lies outside it.
+    """
+    if not is_icon(data):
+        raise bad_icon("the first bytes are not an icon file's")
+    count = _number(data, 4, 2)
+    if len(data) < 6 + 16 * count:
+        raise bad_icon("it ends inside its list of pictures")
+    is_cursor = data[2] == 2
+    icons: list[Icon] = []
+    for i in range(count):
+        at = 6 + 16 * i
+        sides = [int(data[at + j]) if data[at + j] > 0 else 256 for j in range(2)]
+        first, second = _number(data, at + 4, 2), _number(data, at + 6, 2)
+        size, start = _number(data, at + 8, 4), _number(data, at + 12, 4)
+        if start < 6 + 16 * count or size > len(data) - start:
+            raise bad_icon("a picture lies outside the file")
+        x, y = (first, second) if is_cursor else (0, 0)
+        icons.append(Icon(sides[0], sides[1], 0 if is_cursor else second, x, y, start, size))
+    return icons
+
+
+def largest_icon(icons: list[Icon]) -> int:
+    """Which of `icons` has the most pixels, and among those the most bits a pixel."""
+    best = 0
+    for i in range(1, len(icons)):
+        area = icons[i].width * icons[i].height
+        most = icons[best].width * icons[best].height
+        if area > most or area == most and icons[i].bits > icons[best].bits:
+            best = i
+    return best
+
+
+def read_icon(
+    data: Array[u8, 1], icon: Icon, most_pixels: int = MOST_PIXELS
+) -> Raises[Array[u8, 3], OSError]:
+    """The picture `icon` of the file `data`, as rows by columns by red, green, blue and alpha. A
+    picture of 32 bits has its own alpha. Where that is 0 everywhere, and for one of fewer bits, the
+    rows of one bit decide. A pixel that they make invert the screen, which a picture cannot say, is
+    clear.
+
+    # Errors
+
+    `OSError` with the kind `INVALID_DATA` for a picture that is damaged or cut short, uses what is
+    not supported, or has more than `most_pixels` pixels.
+    """
+    piece = data[icon.start : icon.start + icon.size].copy()
+    if is_png(piece):
+        held = read_png(piece, most_pixels)
+        if held.depth < 16:
+            return _with_alpha(expanded8(held))
+        words = expanded16(held)
+        return _with_alpha(((words.astype(f32) + f32(128)) / f32(257)).astype(u8))
+    if len(piece) < 40 or not 40 <= _number(piece, 0, 4) <= 124:
+        raise bad_icon("a picture has a header of an unknown kind")
+    width, both = _number(piece, 4, 4), _number(piece, 8, 4)
+    bits, kind = _number(piece, 14, 2), _number(piece, 16, 4)
+    height = both // 2  # the header counts the rows of one bit too
+    if width >= 1 << 31 or both >= 1 << 31 or height == 0:
+        raise bad_icon("the width or height of a picture is 0 or less")
+    if kind != 0 and kind != 3:
+        raise bad_icon(f"compression {kind} is not supported")
+    colours = 0
+    if bits <= 8:
+        said = _number(piece, 32, 4)
+        colours = min(said, 256) if said > 0 else 1 << bits
+    start = _number(piece, 0, 4) + 4 * colours
+    if kind == 3 and _number(piece, 0, 4) == 40:
+        start += 12
+    whole: Array[u8, 1] = Array.zeros(14 + len(piece), u8)
+    whole[14:] = piece
+    whole[0], whole[1] = u8(66), u8(77)
+    for i in range(4):
+        whole[10 + i] = u8((14 + start) >> (8 * i) & 255)
+        whole[22 + i] = u8(height >> (8 * i) & 255)
+    out = _with_alpha(read_bmp(whole, most_pixels))
+
+    at = start + (width * bits + 31) // 32 * 4 * height
+    if bits == 32 and _take_alpha(piece, start, out):
+        return out
+    size = (width + 31) // 32 * 4
+    if at + size * height > len(piece):
+        if bits == 32:
+            return out
+        raise bad_icon("the rows that say which pixels are clear are cut short")
+    for row in range(height):
+        line = at + size * (height - 1 - row)
+        for column in range(width):
+            is_clear = int(piece[line + column // 8]) >> (7 - column % 8) & 1 == 1
+            out[row, column, 3] = u8(0 if is_clear else 255)
+    return out
+
+
+def _number(data: Array[u8, 1], at: int, size: int) -> int:
+    """The number in the `size` bytes of `data` from `at`, the lowest first."""
+    value = 0
+    for i in range(size):
+        value |= int(data[at + i]) << (8 * i)
+    return value
+
+
+def _with_alpha(samples: Array[u8, 3]) -> Array[u8, 3]:
+    """`samples` of 1 to 4 channels as red, green, blue and alpha."""
+    height, width, channels = samples.shape
+    out: Array[u8, 3] = Array.fill((height, width, 4), u8(255))
+    for row in range(height):
+        for column in range(width):
+            for channel in range(3):
+                out[row, column, channel] = samples[row, column, channel if channels >= 3 else 0]
+            if channels % 2 == 0:
+                out[row, column, 3] = samples[row, column, channels - 1]
+    return out
+
+
+def _take_alpha(piece: Array[u8, 1], start: int, out: InOut[Array[u8, 3]]) -> bool:
+    """Gives `out` the last byte of each pixel of 32 bits, from byte `start`, as its alpha. Says no,
+    and changes nothing, when all of them are 0."""
+    height, width, channels = out.shape
+    most = u8(0)
+    for i in range(width * height):
+        most = max(most, piece[start + 4 * i + 3])
+    if most == 0:
+        return False
+    for row in range(height):
+        for column in range(width):
+            at = start + 4 * ((height - 1 - row) * width + column)
+            out[row, column, channels - 1] = piece[at + 3]
+    return True
+
+
+def write_icons(
+    pictures: list[Array[u8, 3]], hot_spots: list[tuple[int, int]]
+) -> Raises[Array[u8, 1], ValueError]:
+    """The bytes of an ICO file with `pictures`, each rows by columns by 1 to 4 channels; or, with
+    `hot_spots`, the column and the row of the pixel that points in each, of a CUR file. `read_icon`
+    gives the same back, with alpha. A picture 256 pixels wide or high is stored as PNG, which
+    Windows reads since Vista, and a smaller one in 32 bits, which it reads since XP.
+
+    # Errors
+
+    `ValueError` for no pictures or more than 65535, one that is not 1 to 256 pixels wide and high,
+    or hot spots that are not one for each picture and inside it.
+    """
+    count = len(pictures)
+    if not 1 <= count <= 65535:
+        raise ValueError(f"an icon file holds 1 to 65535 pictures, not {count}")
+    if len(hot_spots) > 0 and len(hot_spots) != count:
+        raise ValueError(f"{count} pictures need {count} hot spots, not {len(hot_spots)}")
+    pieces: list[Array[u8, 1]] = []
+    total = 6 + 16 * count
+    for i in range(count):
+        height, width, _ = pictures[i].shape
+        if not 1 <= width <= 256 or not 1 <= height <= 256:
+            raise ValueError(f"an icon is 1 to 256 pixels wide and high, not {width} by {height}")
+        if len(hot_spots) > 0:
+            x, y = hot_spots[i]
+            if not 0 <= x < width or not 0 <= y < height:
+                raise ValueError(f"the hot spot {x}, {y} is outside its picture")
+        pieces.append(_piece(_with_alpha(pictures[i])))
+        total += len(pieces[i])
+    out: Array[u8, 1] = Array.zeros(total, u8)
+    _put(out, 2, 1 if len(hot_spots) == 0 else 2, 2)
+    _put(out, 4, count, 2)
+    start = 6 + 16 * count
+    for i in range(count):
+        height, width, _ = pictures[i].shape
+        first, second = (1, 32) if len(hot_spots) == 0 else hot_spots[i]
+        at = 6 + 16 * i
+        out[at], out[at + 1] = u8(width & 255), u8(height & 255)
+        _put(out, at + 4, first, 2)
+        _put(out, at + 6, second, 2)
+        _put(out, at + 8, len(pieces[i]), 4)
+        _put(out, at + 12, start, 4)
+        out[start : start + len(pieces[i])] = pieces[i]
+        start += len(pieces[i])
+    return out
+
+
+def _piece(picture: Array[u8, 3]) -> Array[u8, 1]:
+    """One `picture` of red, green, blue and alpha as an icon file holds it."""
+    height, width, _ = picture.shape
+    if height == 256 or width == 256:
+        none: Array[u8, 1] = Array.zeros(0, u8)
+        rows = packed8(picture, 8)
+        return write_png(PngImage(rows, none.copy(), none, [], width, height, 8, RGBA))
+    size = (width + 31) // 32 * 4
+    out: Array[u8, 1] = Array.zeros(40 + 4 * width * height + size * height, u8)
+    _put(out, 0, 40, 4)
+    _put(out, 4, width, 4)
+    _put(out, 8, 2 * height, 4)
+    _put(out, 12, 1, 2)
+    _put(out, 14, 32, 2)
+    _put(out, 20, len(out) - 40, 4)
+    for row in range(height):
+        line = height - 1 - row
+        clear = 40 + 4 * width * height + size * line
+        for column in range(width):
+            at = 40 + 4 * (line * width + column)
+            for channel in range(4):
+                source = 3 if channel == 3 else 2 - channel
+                out[at + channel] = picture[row, column, source]
+            if picture[row, column, 3] == 0:
+                place = clear + column // 8
+                out[place] = out[place] | u8(128 >> (column % 8))
+    return out
+
+
+def _put(out: InOut[Array[u8, 1]], at: int, value: int, size: int) -> None:
+    """Writes `value` into the `size` bytes of `out` from `at`, the lowest first."""
+    for i in range(size):
+        out[at + i] = u8((value >> (8 * i)) & 255)

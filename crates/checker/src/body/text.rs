@@ -1,11 +1,12 @@
 //! The methods of `str` (roadmap 1.13.12): `split`, `strip`, `lstrip`, `rstrip`, `join`,
-//! `startswith`, `endswith`, `find`, `replace`, `lower`, `upper`, `copy` and `encode`
-//! (decision 0064), each checked against its signature like any other call and recorded as the
-//! built-in `str.<name>`.
+//! `startswith`, `endswith`, `find`, `count`, `replace`, `lower`, `upper`, `title`, `isdigit`,
+//! `splitlines`, `ljust`, `rjust`, `center` (roadmap 1.7.74), `copy` and `encode` (decision
+//! 0064), each checked against its signature like any other call and recorded as the built-in
+//! `str.<name>`.
 //!
-//! Each method reads its text and returns a new value, so the receiver is borrowed. `split` and
-//! the three strips take their one argument or none, as in Python, where leaving it out means
-//! "whitespace"; the call records the form it was written in, so no default is passed.
+//! Each method reads its text and returns a new value, so the receiver is borrowed. An argument
+//! Python lets a call leave out, such as the separator of `split` or the fill of `ljust`, may be
+//! left out here too; the call records the form it was written in, so no default is passed.
 
 use super::Body;
 use super::calls::Arguments;
@@ -16,7 +17,8 @@ use types::{Callee, Integer, Mode, Parameter, Primitive, Signature, Type, TypeKi
 
 /// The methods of `str` a program can call, for the hint of an unknown one.
 const METHODS: &str = "`split`, `strip`, `lstrip`, `rstrip`, `join`, `startswith`, `endswith`, \
-                       `find`, `replace`, `lower`, `upper`, `encode` and `copy`";
+                       `find`, `count`, `replace`, `lower`, `upper`, `title`, `isdigit`, \
+                       `splitlines`, `ljust`, `rjust`, `center`, `encode` and `copy`";
 
 impl<'db> Body<'db> {
     /// The call `text.name(arguments)` on a `str`, `function` being `text.name` and `receiver`
@@ -37,6 +39,8 @@ impl<'db> Body<'db> {
         );
         let bool = Type::new(self.db, TypeKind::Primitive(Primitive::Bool));
         let words = Type::new(self.db, TypeKind::List(text));
+        let counted = [("sub", text), ("start", int), ("end", int)];
+        let (lines, padded) = ([("keepends", bool)], [("width", int), ("fillchar", text)]);
         let (parameters, returns): (&[(&str, Type<'db>)], Type<'db>) = match name {
             "copy" => {
                 let signature = copy_signature(text);
@@ -53,7 +57,11 @@ impl<'db> Body<'db> {
             "endswith" => (&[("suffix", text)], bool),
             "find" => (&[("sub", text)], int),
             "replace" => (&[("old", text), ("new", text)], text),
-            "lower" | "upper" => (&[], text),
+            "lower" | "upper" | "title" => (&[], text),
+            "isdigit" => (&[], bool),
+            "count" => (optional(&counted, 1, given), int),
+            "splitlines" => (optional(&lines, 0, given), words),
+            "ljust" | "rjust" | "center" => (optional(&padded, 1, given), text),
             _ => {
                 self.untyped(arguments);
                 let message = format!("`str` has no method `{name}`");
@@ -75,6 +83,7 @@ impl<'db> Body<'db> {
                 })
                 .collect(),
             returns,
+            borrows: false,
         };
         let builtin = Callee::Builtin(format!("str.{name}"));
         self.check_call(node, name, &signature, Some(receiver), builtin, arguments)
@@ -126,6 +135,7 @@ impl<'db> Body<'db> {
                 default: false,
             }],
             returns: bytes,
+            borrows: false,
         };
         let builtin = Callee::Builtin("str.encode".to_owned());
         let only_text = Arguments {
@@ -191,4 +201,14 @@ impl<'db> Body<'db> {
         let text = Type::new(self.db, TypeKind::Str);
         self.raises_library_error(node, text, "ValueError")
     }
+}
+
+/// The first `given` of `parameters`, at least `needed` of them: the form of a method that lets
+/// the rest be left out which a call of `given` arguments is checked against.
+fn optional<'p, 'db>(
+    parameters: &'p [(&'p str, Type<'db>)],
+    needed: usize,
+    given: usize,
+) -> &'p [(&'p str, Type<'db>)] {
+    &parameters[..given.clamp(needed, parameters.len())]
 }

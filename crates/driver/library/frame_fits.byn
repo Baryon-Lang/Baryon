@@ -39,7 +39,7 @@ def fits_codes() -> str:
     return "LXBIJKAEDCMPQ"
 
 
-def _value(cards: list[str], key: str) -> str:
+def card_value(cards: list[str], key: str) -> str:
     """The text after `= ` of the first card of `cards` whose keyword is `key`, holding its
     value and any comment, or `""` when no card has it."""
     for card in cards:
@@ -48,7 +48,7 @@ def _value(cards: list[str], key: str) -> str:
     return ""
 
 
-def _text(field: str) -> str:
+def card_text(field: str) -> str:
     """The string a card's `field` holds: the text between its quotes, each doubled quote
     read as one, without the spaces at its end, as the FITS standard defines a string."""
     text = ""
@@ -69,7 +69,7 @@ def _text(field: str) -> str:
     return text.rstrip()
 
 
-def _plain(field: str) -> str:
+def card_plain(field: str) -> str:
     """The value of a card's `field` that is not a string: the text before any comment,
     without the spaces around it."""
     found = field.find("/")
@@ -82,25 +82,25 @@ def _damaged(path: str, why: str) -> OSError:
     return OSError(ErrorKind.INVALID_DATA, i32(0), f"{path}: {why}", path.copy())
 
 
-def _whole(cards: list[str], key: str, default: int, path: str) -> Raises[int, OSError]:
+def card_whole(cards: list[str], key: str, default: int, path: str) -> Raises[int, OSError]:
     """The whole number of the card `key`, or `default` when no card has it."""
-    field = _value(cards, key)
+    field = card_value(cards, key)
     if field == "":
         return default
     try:
-        return int(_plain(field))
+        return int(card_plain(field))
     except ValueError:
         raise _damaged(path, f"the card {key} does not hold a whole number")
 
 
-def _real(cards: list[str], key: str, default: float, path: str) -> Raises[float, OSError]:
+def card_real(cards: list[str], key: str, default: float, path: str) -> Raises[float, OSError]:
     """The number of the card `key`, its exponent marked `E` or `D`, or `default` when no
     card has it."""
-    field = _value(cards, key)
+    field = card_value(cards, key)
     if field == "":
         return default
     try:
-        return float(_plain(field).replace("D", "E"))
+        return float(card_plain(field).replace("D", "E"))
     except ValueError:
         raise _damaged(path, f"the card {key} does not hold a number")
 
@@ -113,6 +113,11 @@ def _header(path: str, start: int, size: int) -> Raises[tuple[list[str], int], O
     while at + 2880 <= size:
         block = Array.fromfile(path, u8, count=2880, offset=at)
         at += 2880
+        # A byte past ASCII reads as `?`, as AstroPy reads it, so each card stays 80 characters;
+        # a character of several bytes made the last card shorter than its slice.
+        for index in range(2880):
+            if block[index] > u8(127):
+                block[index] = u8(63)
         text = ""
         try:
             text = block.decode()
@@ -131,30 +136,30 @@ def _data_bytes(cards: list[str], primary: bool, path: str) -> Raises[int, OSErr
     over 8, times `GCOUNT`, times `PCOUNT` and the product of the axes, as the FITS standard
     counts them. A primary HDU of random groups (`NAXIS1 = 0`, `GROUPS = T`) leaves its first
     axis out of the product."""
-    axes = _whole(cards, "NAXIS", 0, path)
+    axes = card_whole(cards, "NAXIS", 0, path)
     if axes < 0 or axes > 999:
         raise _damaged(path, "the card NAXIS must be between 0 and 999")
     count = 0
     if axes > 0:
         count = 1
         first = 1
-        groups = _plain(_value(cards, "GROUPS")) == "T"
-        if primary and groups and _whole(cards, "NAXIS1", 0, path) == 0:
+        groups = card_plain(card_value(cards, "GROUPS")) == "T"
+        if primary and groups and card_whole(cards, "NAXIS1", 0, path) == 0:
             first = 2
         for axis in range(first, axes + 1):
-            count = _times(count, _whole(cards, f"NAXIS{axis}", 0, path), path)
-    pcount = _whole(cards, "PCOUNT", 0, path)
+            count = _times(count, card_whole(cards, f"NAXIS{axis}", 0, path), path)
+    pcount = card_whole(cards, "PCOUNT", 0, path)
     if pcount < 0 or pcount > LARGEST_COUNT - count:
         raise _damaged(path, "the data's size does not fit in 2**63 - 1 bytes")
     elements = pcount + count
     if count == 0 and elements == 0:
         return 0
-    bits = _whole(cards, "BITPIX", 8, path)
+    bits = card_whole(cards, "BITPIX", 8, path)
     # The one number whose sign cannot be turned (roadmap 1.9.1339, Neon's issue #1907).
     if bits < -LARGEST_COUNT:
         raise _damaged(path, f"BITPIX = {bits}, which the standard does not allow")
     width = bits // 8 if bits > 0 else -bits // 8
-    return _times(_times(width, _whole(cards, "GCOUNT", 1, path), path), elements, path)
+    return _times(_times(width, card_whole(cards, "GCOUNT", 1, path), path), elements, path)
 
 
 def _times(left: int, right: int, path: str) -> Raises[int, OSError]:
@@ -184,7 +189,7 @@ def _width(code: str, repeat: int) -> int:
     return -1
 
 
-def _form(form: str) -> tuple[int, str]:
+def column_form(form: str) -> tuple[int, str]:
     """The repeat count and the type code of the `TFORM` value `form`, such as `(12, "A")`
     for `12A`; the count is 1 when it is left out, and -1 when it is not a number."""
     digits = ""
@@ -227,7 +232,7 @@ def _find(names: list[str], wanted: str) -> int:
 
 def _kind(cards: list[str], path: str) -> str:
     """What the HDU whose header is `cards` holds, as an error names it."""
-    extension = _text(_value(cards, "XTENSION"))
+    extension = card_text(card_value(cards, "XTENSION"))
     if extension == "":
         return "the primary HDU, an image"
     if extension == "IMAGE":
@@ -237,7 +242,7 @@ def _kind(cards: list[str], path: str) -> str:
     return f"an extension of the type {extension}"
 
 
-def _refused(code: str, repeat: int, cards: list[str], number: int, path: str) -> str:
+def column_refused(code: str, repeat: int, cards: list[str], number: int, path: str) -> str:
     """Why a frame's column cannot hold the table's column `number`, of the type `code` and
     the count `repeat`, or `""` when it can."""
     if code == "P" or code == "Q":
@@ -245,7 +250,7 @@ def _refused(code: str, repeat: int, cards: list[str], number: int, path: str) -
     if code == "C" or code == "M":
         return "complex numbers, which a frame's column does not hold yet"
     if code == "A":
-        shape = _text(_value(cards, f"TDIM{number}"))
+        shape = card_text(card_value(cards, f"TDIM{number}"))
         one = shape.startswith(f"({repeat})") or shape.startswith(f"({repeat},")
         if shape != "" and not one:
             return f"an array of strings, shaped {shape}, and a frame's column holds one string"
@@ -261,8 +266,8 @@ def _scaling(
     """Adds to `plan` how the column `number`, of the type `code`, is scaled: its kind, its
     whole offset, and the bits of `TSCAL` and `TZERO`, as this file's documentation lays
     them out."""
-    scale = _real(cards, f"TSCAL{number}", 1.0, path)
-    zero = _real(cards, f"TZERO{number}", 0.0, path)
+    scale = card_real(cards, f"TSCAL{number}", 1.0, path)
+    zero = card_real(cards, f"TZERO{number}", 0.0, path)
     kind = 3
     offset = 0
     if scale == 1.0 and zero == 0.0:
@@ -289,7 +294,7 @@ def fits_table_hdu(path: str) -> Raises[int, OSError]:
     if size < 2880:
         raise _damaged(path, "the file is too short to be FITS")
     found = _header(path, 0, size)
-    if len(found[0]) == 0 or _plain(_value(found[0], "SIMPLE")) != "T":
+    if len(found[0]) == 0 or card_plain(card_value(found[0], "SIMPLE")) != "T":
         raise _damaged(path, "the file is not FITS: it does not start with SIMPLE = T")
     return 1 if _data_bytes(found[0], True, path) == 0 else 0
 
@@ -307,7 +312,7 @@ def fits_first_table(path: str) -> Raises[int, OSError | ValueError]:
     index = 0
     while at < size:
         found = _header(path, at, size)
-        extension = _text(_value(found[0], "XTENSION"))
+        extension = card_text(card_value(found[0], "XTENSION"))
         if index > 0 and (extension == "BINTABLE" or extension == "A3DTABLE"):
             return index
         at = _next_hdu(at + found[1], _data_bytes(found[0], index == 0, path), size)
@@ -322,20 +327,13 @@ def _next_hdu(start: int, data: int, size: int) -> int:
     return size if data > size - start else start + (data + 2879) // 2880 * 2880
 
 
-def fits_table_plan(
-    path: str, ext: int, names: list[str]
-) -> Raises[list[int], OSError | ValueError]:
-    """Reads the headers of the FITS file `path` and plans the reading of the columns `names`
-    of its binary table in the HDU `ext`: gives the plan this file's documentation lays out.
-    An `ext` below 0 counts from the last HDU, -1, as AstroPy's does. A column is found by its
-    name, in any case when no column has the exact name.
+def fits_table_cards(path: str, ext: int) -> Raises[tuple[list[str], int], OSError | ValueError]:
+    """The header cards of the binary table in the HDU `ext` of the FITS file `path`, and the byte
+    where its rows start. An `ext` below 0 counts from the last HDU, -1, as AstroPy's does.
 
     Raises `OSError` when the file cannot be read, is not FITS, is cut short, or has a header
     that does not say what the standard requires, and `ValueError` when the HDU is not a
-    binary table, has no column of one of `names`, or that column holds values a frame's
-    column does not: variable-length arrays, complex numbers, or more than one value in a
-    row.
-    """
+    binary table."""
     size = os.path.getsize(path)
     if size < 2880:
         raise _damaged(path, "the file is too short to be FITS")
@@ -344,34 +342,59 @@ def fits_table_plan(
     wanted = ext
     while True:
         if at >= size and wanted < 0 and wanted + index >= 0:
-            return fits_table_plan(path, wanted + index, names)
+            return fits_table_cards(path, wanted + index)
         if at >= size:
             raise _damaged(path, f"the file has no HDU {wanted}")
         found = _header(path, at, size)
         cards = found[0].copy()
-        if index == 0 and (len(cards) == 0 or _plain(_value(cards, "SIMPLE")) != "T"):
+        if index == 0 and (len(cards) == 0 or card_plain(card_value(cards, "SIMPLE")) != "T"):
             raise _damaged(path, "the file is not FITS: it does not start with SIMPLE = T")
         data = _data_bytes(cards, index == 0, path)
         start = at + found[1]
         if index == wanted:
-            extension = _text(_value(cards, "XTENSION"))
+            extension = card_text(card_value(cards, "XTENSION"))
             if extension != "BINTABLE" and extension != "A3DTABLE":
                 what = _kind(cards, path)
                 raise ValueError(f"{path}: HDU {wanted} is {what}, not a binary table")
-            return _columns(cards, path, start, size, names)
+            return (cards, start)
         at = _next_hdu(start, data, size)
         index += 1
 
 
-def _columns(
-    cards: list[str], path: str, start: int, size: int, names: list[str]
+def fits_table_plan(
+    path: str, ext: int, names: list[str]
 ) -> Raises[list[int], OSError | ValueError]:
-    """The plan for the columns `names` of the binary table whose header is `cards` and
-    whose data starts at byte `start` of the file `path`, of `size` bytes."""
-    row = _whole(cards, "NAXIS1", -1, path)
-    rows = _whole(cards, "NAXIS2", -1, path)
-    fields = _whole(cards, "TFIELDS", -1, path)
-    if row < 0 or rows < 0 or fields < 0 or _whole(cards, "BITPIX", 0, path) != 8:
+    """Reads the headers of the FITS file `path` and plans the reading of the columns `names`
+    of its binary table in the HDU `ext`: gives the plan this file's documentation lays out.
+    A column is found by its name, in any case when no column has the exact name.
+
+    Raises what `fits_table_cards` raises, and `ValueError` when the table has no column of one
+    of `names`, or that column holds values a frame's column does not: variable-length arrays,
+    complex numbers, or more than one value in a row."""
+    return fits_table_plan_pairs(path, ext, names, [])
+
+
+def fits_table_plan_pairs(
+    path: str, ext: int, names: list[str], pairs: list[bool]
+) -> Raises[list[int], OSError | ValueError]:
+    """`fits_table_plan` for columns of which `pairs`, when it is not empty, marks those that hold
+    two `f64`s in each row, as a time is stored (`<std>/astrobaryon_table_fits_times.byn`). The plan
+    has such a column as one whole number of 16 bytes, so its bytes are turned around as one: the
+    second `f64` then comes first."""
+    cards, start = fits_table_cards(path, ext)
+    return _columns(cards, path, start, os.path.getsize(path), names, pairs)
+
+
+def _columns(
+    cards: list[str], path: str, start: int, size: int, names: list[str], pairs: list[bool]
+) -> Raises[list[int], OSError | ValueError]:
+    """The plan for the columns `names`, with `pairs` as `fits_table_plan_pairs` takes them, of the
+    binary table whose header is `cards` and whose data starts at byte `start` of the file `path`,
+    of `size` bytes."""
+    row = card_whole(cards, "NAXIS1", -1, path)
+    rows = card_whole(cards, "NAXIS2", -1, path)
+    fields = card_whole(cards, "TFIELDS", -1, path)
+    if row < 0 or rows < 0 or fields < 0 or card_whole(cards, "BITPIX", 0, path) != 8:
         raise _damaged(path, "the table's header lacks BITPIX = 8, NAXIS1, NAXIS2 or TFIELDS")
     if fields > 999:
         raise _damaged(path, "the card TFIELDS must be between 0 and 999")
@@ -385,13 +408,13 @@ def _columns(
     places: list[int] = []
     place = 0
     for number in range(1, fields + 1):
-        form = _form(_text(_value(cards, f"TFORM{number}")))
+        form = column_form(card_text(card_value(cards, f"TFORM{number}")))
         width = _width(form[1], form[0])
         if form[0] < 0 or width < 0 or width > row - place:
             if form[0] >= 0 and width >= 0:
                 raise _damaged(path, "the columns' widths do not add up to NAXIS1")
             raise _damaged(path, f"the card TFORM{number} does not hold a column's type")
-        titles.append(_text(_value(cards, f"TTYPE{number}")))
+        titles.append(card_text(card_value(cards, f"TTYPE{number}")))
         codes.append(form[1].copy())
         repeats.append(form[0])
         places.append(place)
@@ -399,24 +422,29 @@ def _columns(
     if place != row:
         raise _damaged(path, "the columns' widths do not add up to NAXIS1")
     plan = [rows, row, start, len(names)]
-    for name in names:
+    for index in range(len(names)):
+        name = names[index].copy()
         column = _find(titles, name)
         if column < 0:
             listed = ", ".join(titles)
             raise ValueError(f"{path}: the table has no column '{name}'; it has {listed}")
         code = codes[column].copy()
         number = column + 1
-        why = _refused(code, repeats[column], cards, number, path)
+        if len(pairs) > 0 and pairs[index] and code == "D" and repeats[column] == 2:
+            for item in [fits_codes().find("K"), 1, places[column], 16, 0, 0, 0, 0, 0, 0]:
+                plan.append(item)
+            continue
+        why = column_refused(code, repeats[column], cards, number, path)
         if why != "":
             raise ValueError(f"{path}: the column '{name}' holds {why}")
         plan.append(fits_codes().find(code))
         plan.append(repeats[column])
         plan.append(places[column])
         plan.append(_width(code, repeats[column]))
-        null = _value(cards, f"TNULL{number}")
+        null = card_value(cards, f"TNULL{number}")
         if null != "" and "BIJK".find(code) >= 0:
             plan.append(1)
-            plan.append(_whole(cards, f"TNULL{number}", 0, path))
+            plan.append(card_whole(cards, f"TNULL{number}", 0, path))
         else:
             plan.append(0)
             plan.append(0)

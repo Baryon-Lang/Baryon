@@ -23,6 +23,7 @@ on:
     tags: ["v*"]
   workflow_dispatch:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - .github/workflows/release.yml
       - .github/release/**
@@ -40,6 +41,8 @@ env:
 jobs:
   build:
     name: build (${{ matrix.target }})
+    # A draft runs nothing until it is marked ready for review (roadmap 0.9.4).
+    if: ${{ !github.event.pull_request.draft }}
     strategy:
       fail-fast: false
       matrix:
@@ -129,6 +132,7 @@ jobs:
 
   extension:
     name: package the VS Code extension
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5

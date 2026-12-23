@@ -2,8 +2,8 @@
 
 How functions meet the type system, continuing [Types](types.md): default parameter values,
 functions passed as arguments, and library functions with more than one signature.
-[What builds today](status.md#types) says which parts of this page the compiler builds into
-programs yet.
+[What works and what is coming](status.md#types) says which parts of this page the compiler builds
+into programs yet.
 
 ## Default parameter values
 
@@ -85,7 +85,7 @@ declares the error in its `Raises[...]` and the caller handles it as one the cal
 ## Functions as arguments
 
 A parameter of type `Callable[[f64, Vec3], Vec3]` takes a function with that signature. In version
-0, the argument must be the name of a module-level function, not a closure. The compiler generates
+0, the argument must be the name of a module-level function or a function of `math`, not a closure. The compiler generates
 one copy of the receiving function per function passed to it, so the passed function is inlined
 and the call costs nothing ([decision 0026](../decisions/0026-functions-as-arguments.md)).
 
@@ -94,6 +94,12 @@ and the call costs nothing ([decision 0026](../decisions/0026-functions-as-argum
 - **A local may hold a module-level function too**, `f = sq`, with or without an annotation:
   `f: Callable[[f64], f64] = sq` checks `sq`'s signature, and `f` is still `sq`, so `f(2.0)` is
   a direct call of `sq`, and a function that raises raises through it.
+- **The functions of `math` are values too**: `applied(math.cos)`, `f = math.sqrt`, or a default
+  `f: Callable[[f64], f64] = math.exp`. Each takes and gives `f64`, or `f32` where the `Callable`
+  takes `f32`; `floor`, `ceil` and `trunc` give an `int`, and `isnan`, `isinf` and `isfinite` a
+  `bool`, as their calls do. `math.log` takes one number here, without Python's optional base, and
+  `math.fsum` is not a value yet. The other built-in functions, such as `abs`, are not values
+  either: write a function around the call.
 - **Which function a name holds must be known when compiling.** A conditional expression that
   chooses between two, `applied(sq if k > 0 else cube)`, is an error; call each in its own branch,
   `applied(sq) if k > 0 else applied(cube)`. So is a variable declared `f: Callable[...]` without
@@ -147,10 +153,12 @@ A left-out parameter that is itself a `Callable` passes the function it defaults
 that holds a function keeps its defaults too: after `f = com`, whether or not `f` is annotated
 with such a `Callable`, the call `f(a)` is `com(a)`.
 
-The parameters left out must not be `InOut`, since the caller could never see the change, and the
-function must not raise; a generic function passed with its type arguments written (decision
-0092) must take exactly the `Callable`'s parameters. Each of these is the usual error that shows
-both signatures.
+A function that can raise fits a `Callable` that raises the same, `Callable[[f64], Raises[f64,
+ValueError]]`, and an error in one of the defaults reaches the caller as the function's own do.
+
+The parameters left out must not be `InOut`, since the caller could never see the change, and a
+generic function passed with its type arguments written (decision 0092) must take exactly the
+`Callable`'s parameters. Each of these is the usual error that shows both signatures.
 
 ### Modes in a `Callable`
 

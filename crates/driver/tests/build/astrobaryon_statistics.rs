@@ -9,20 +9,13 @@ use std::io;
 use std::path::Path;
 use std::process::Command;
 
-/// How far the circular statistics may stray from `AstroPy`'s where the C library is not glibc,
-/// as `AstroPy`'s was when it recorded them: 1e-14 of the value, or of 1 when it is smaller, the
-/// bound the chief designer approved for the platform's last-bit differences in its maths
-/// functions (2026-12-13). On Linux it is 0, every bit.
-fn tolerance() -> &'static str {
-    if cfg!(target_os = "linux") {
-        "0"
-    } else {
-        "1e-14"
-    }
-}
+/// How far the circular statistics may stray from `AstroPy`'s, relative to the value, or to 1 when
+/// it is smaller: 0, every bit, on every platform, since Baryon's maths functions are correctly
+/// rounded (roadmap 3.31.3).
+const TOLERANCE: &str = "0";
 
 /// Every statistic, test and interval gives `AstroPy`'s results in 435 recorded cases, to the
-/// bit, to [`tolerance`] for the circular statistics, or within the bound `statistics.byn` names
+/// bit, to [`TOLERANCE`] for the circular statistics, or within the bound `statistics.byn` names
 /// for each other kind.
 #[test]
 fn statistics_match_astropy() -> io::Result<()> {
@@ -33,7 +26,7 @@ fn statistics_match_astropy() -> io::Result<()> {
         fixtures.join("statistics.txt"),
         directory.join("statistics.txt"),
     )?;
-    fs::write(directory.join("tolerance.txt"), tolerance())?;
+    fs::write(directory.join("tolerance.txt"), TOLERANCE)?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).current_dir(&directory).output()?;

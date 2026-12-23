@@ -220,3 +220,47 @@ def main():
    = note: catch it with `try:` and `except Bad:`, or let it pass on by declaring `-> Raises[None, Bad]`"
     );
 }
+
+/// A function of a class counts its first parameter, having no `self` (issue #2186, roadmap
+/// 1.9.2121), so only two with every type the same clash; and a value has no function of its
+/// class to call.
+#[test]
+fn class_functions_clash_with_every_parameter_the_same() {
+    let program = r"
+class Image(Struct):
+    width: int
+
+    def make(width: int) -> Image:
+        return Image(width)
+
+    def make(name: str) -> Image:
+        return Image(len(name))
+
+    def make(other: int) -> Image:
+        return Image(-other)
+
+
+def main():
+    print(Image(1).make(2).width)
+";
+    assert_eq!(
+        check(program),
+        r"error: `make` cannot be called on a `Image`
+  --> main.byn:15:11
+   |
+15 |     print(Image(1).make(2).width)
+   |           ^^^^^^^^^^^^^ `width` takes a `i64`
+   = note: a method called through a value takes it as its first parameter; call this one through the class, `Image.make(...)`, or make its first parameter `self`
+
+error: `Image` defines `make` twice with the same parameter types
+  --> main.byn:10:9
+   |
+10 |     def make(other: int) -> Image:
+   |         ^^^^ defined again
+  ::: main.byn:4:9
+   |
+ 4 |     def make(width: int) -> Image:
+   |         ---- first here
+   = note: each definition of a method takes different parameter types, so the compiler can pick one by its arguments (decision 0086)"
+    );
+}

@@ -25,6 +25,10 @@ pub(crate) const BLOCK: usize = 2880;
 /// The size of a header card.
 pub(crate) const CARD: usize = 80;
 
+/// The bytes of pixels read or written at once: enough that the system calls cost little, few
+/// enough that a chunk stays in the processor's cache while its numbers are turned.
+pub(crate) const CHUNK: usize = 256 * 1024;
+
 /// What one HDU's header says about its data, and its cards.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Hdu {
@@ -231,11 +235,17 @@ fn header(file: &mut impl Read, offset: u64, index: usize) -> Result<Hdu, Failur
         }
         blocks += 1;
         for card in block.chunks_exact(CARD) {
-            let Ok(card) = std::str::from_utf8(card) else {
-                return Err(Failure::Invalid(
-                    "a FITS header card is not ASCII text".to_owned(),
-                ));
-            };
+            // A byte past ASCII, which the standard does not allow, reads as `?`, as in `AstroPy`.
+            let card: String = card
+                .iter()
+                .map(|&byte| {
+                    if byte.is_ascii() {
+                        char::from(byte)
+                    } else {
+                        '?'
+                    }
+                })
+                .collect();
             if cards.is_empty() && blocks == 1 {
                 let first = if index == 0 { "SIMPLE  =" } else { "XTENSION=" };
                 if !card.starts_with(first) {
@@ -249,7 +259,7 @@ fn header(file: &mut impl Read, offset: u64, index: usize) -> Result<Hdu, Failur
             if card.trim_end() == "END" {
                 break 'blocks;
             }
-            cards.push(card.to_owned());
+            cards.push(card);
         }
     }
     let hdu_offset = offset + blocks * BLOCK as u64;
@@ -378,12 +388,14 @@ fn padded(size: u64) -> u64 {
 
 mod checksum;
 mod image;
+mod numbers;
 mod tiled;
 mod writing;
 
 pub(crate) use checksum::verify;
 use image::{converted, fitting};
 pub(crate) use image::{image_in_file, read_image};
+pub(crate) use numbers::store;
 pub(crate) use tiled::read_decoded;
 pub(crate) use writing::write;
 #[cfg(test)]

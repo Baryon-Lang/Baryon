@@ -1,0 +1,58 @@
+"""The functions of `images_motion.byn` and `images_areas.byn` (roadmap 4.8.7.9 and 4.8.7.10): Zoom
+and Circular Motion Blur against `motion.py`, which adds up thousands of samples, and for these and
+for Box and Selective Blur what must hold whatever the picture: one of one colour stays so up to its
+edges, at any reach, and an alpha of 1 changes nothing. What Box and Selective Blur give is compared
+with GIMP in `../gimp`.
+"""
+
+from images_areas import boxed, selected
+from images_motion import turned, zoomed
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    picture: Array[f32, 3] = Array.load("motion_in.npy")
+    wanted: Array[f32, 4] = Array.load("motion_out.npy")
+    names = ["zoom", "zoom outwards, off centre", "a quarter turn", "a whole turn, off centre"]
+    for case, name in enumerate(names):
+        made = moved(case, picture)
+        apart = abs(made - wanted[case, :, :, :])
+        print(f"{name}: {apart.max():.3f} at most, {apart.astype(f64).mean():.4f} on average")
+
+    solid = picture[:, :, :3].copy()
+    covered: Array[f32, 3] = Array.ones((40, 56, 4), f32)
+    covered[:, :, :3] = solid
+    for case in range(10):
+        plain = changed(case, solid)
+        most = abs(changed(case, covered)[:, :, :3] - plain).max()
+        if most > 1e-6:
+            print(f"case {case}: an alpha of 1 changes it by {most}")
+        flat = changed(case, Array.fill((9, 13, 3), f32(0.3)))
+        most = abs(flat - f32(0.3)).max()
+        if most > 1e-6:
+            print(f"case {case}: a flat picture changes by {most}")
+    print("far to one side:", zoomed(solid, (9.0, 0.5), 0.5) is None, end=" ")
+    print(turned(Array.zeros((2000, 1, 3), f32), (900.0, 0.5), 5.0) is None)
+
+
+def moved(case: int, picture: Array[f32, 3]) -> Array[f32, 3]:
+    """The case numbered `case` of `motion.py`."""
+    made: Array[f32, 3] | None = None
+    if case == 0:
+        made = zoomed(picture, (0.5, 0.5), 0.6)
+    elif case == 1:
+        made = zoomed(picture, (0.3, 0.6), -0.8)
+    elif case == 2:
+        made = turned(picture, (0.5, 0.5), 90.0)
+    else:
+        made = turned(picture, (0.4, 0.7), 360.0)
+    return Array.zeros((1, 1, 1), f32) if made is None else made
+
+
+def changed(case: int, picture: Array[f32, 3]) -> Array[f32, 3]:
+    """`picture` after a blur: the four of `moved`, and Box and Selective Blur at a short reach and
+    at some that go past the picture."""
+    if case < 4:
+        return moved(case, picture)
+    if case < 7:
+        return boxed(picture, [2, 30, 1000000][case - 4])
+    return selected(picture, [2.0, 60.0, 900.0][case - 7], 0.4)

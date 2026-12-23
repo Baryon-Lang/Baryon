@@ -1,0 +1,162 @@
+"""Internal file of `images.filters` (roadmap 4.8.10.3): the filters that make something else of the
+area around each pixel than a soft mean. A program imports the functions from `images.filters`.
+
+The maths is in `images_blur` and `images_smooth`, which name their sources, and is compared there
+with what GIMP gives.
+"""
+
+from images import Image
+from images_areas import boxed, selected
+from images_blur import Block, Border, balance, convolved, pixelized
+from images_checks import check_count, check_finite, check_radius, check_share
+from images_colors import linear
+from images_light import image_of, light_of
+from images_named import color_of
+from images_smooth import curvature_blurred
+from images_whole import closed, opened
+
+
+def box_blur(image: Image, radius: int = 2) -> Raises[Image, ValueError]:
+    """The picture with each pixel replaced by the plain mean of the square that reaches `radius`
+    pixels to each side. The edge pixels repeat outwards. The time does not grow with the radius.
+    `gaussian_blur` looks softer.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        box_blur(Image.open("moon.png"), 3).save("soft.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `radius` is not from 0 to 1000000.
+    """
+    check_count("radius", radius, 0, 1000000)
+    return image_of(boxed(light_of(image), radius), image.mode)
+
+
+def selective_blur(
+    image: Image, radius: f64 = 5.0, threshold: f64 = 0.2
+) -> Raises[Image, ValueError]:
+    """`gaussian_blur` that leaves edges sharp: a pixel is mixed only with those around it whose
+    numbers differ from its own by `threshold` at most, 0 to 1. It smooths skin and sky, and film
+    grain. The area reaches `radius` pixels, and the time grows with the square of that.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        selective_blur(Image.open("face.png"), 4.0, 0.1).save("smooth.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `radius` is not from 0 to 1000000 or `threshold` is outside 0 to 1.
+    """
+    check_radius(radius)
+    check_share("threshold", threshold)
+    numbers = selected(image.to_array(f32), radius, threshold)
+    return Image.fromarray(numbers).convert(image.mode)
+
+
+def mean_curvature_blur(image: Image, steps: int = 20) -> Raises[Image, ValueError]:
+    """The picture with its outlines made smooth and kept sharp: in each of `steps` steps every line
+    of equal brightness moves inwards the more, the tighter it bends. Small specks shrink away. The
+    time grows with the steps.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        mean_curvature_blur(Image.open("scan.png"), 10).save("smooth.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `steps` is not from 0 to 10000.
+    """
+    check_count("steps", steps, 0, 10000)
+    return closed(image, curvature_blurred(opened(image, True, 4), steps), True)
+
+
+def pixelize(
+    image: Image,
+    size: tuple[int, int] = (16, 16),
+    offset: tuple[int, int] = (0, 0),
+    ratio: tuple[f64, f64] = (1.0, 1.0),
+    block: Block = Block.SQUARE,
+    background: str = "white",
+) -> Raises[Image, ValueError]:
+    """The picture in tiles of one colour each, the mean of what was there. `size` is how wide and
+    how high a tile is, and `offset` is where the first one begins. With a `ratio` below 1 the block
+    in each tile takes up only that share of its width and height, on `background`; `block` is its
+    shape.
+
+    Large tiles hide a face or a number plate. Take them much larger than the letters: small ones
+    can be read again by trying which letters give them.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        pixelize(Image.open("face.png"), (24, 24)).save("hidden.png")
+    ```
+
+    # Errors
+
+    `ValueError` when a tile is not at least one pixel wide and high, a `ratio` is outside 0 to 1,
+    `offset` is outside -1000000 to 1000000, or `background` is not a colour that
+    `Image.rectangle` takes.
+    """
+    for side in [size[0], size[1]]:
+        check_count("size", side, 1, 1000000)
+    for start in [offset[0], offset[1]]:
+        check_count("offset", start, -1000000, 1000000)
+    check_share("ratio", ratio[0])
+    check_share("ratio", ratio[1])
+    color = color_of(background)
+    around = (
+        linear(f64(color[0]) / 255.0), linear(f64(color[1]) / 255.0),
+        linear(f64(color[2]) / 255.0), f64(color[3]) / 255.0,
+    )
+    tiles = pixelized(opened(image, True, 4), size, offset, ratio, block, around)
+    return closed(image, tiles, True)
+
+
+def convolve(
+    image: Image,
+    weights: Array[f64, 2],
+    divisor: f64 | None = None,
+    offset: f64 | None = None,
+    border: Border = Border.CLAMP,
+) -> Raises[Image, ValueError]:
+    """The picture with each pixel replaced by the sum of those around it, each times its place in
+    `weights`, divided by `divisor`, plus `offset`. The weights lie over the picture as they are
+    written, their middle on the pixel. Works on light. `border` says what is past the edges.
+
+    Without a `divisor` and an `offset`, those are chosen so that the brightness stays: the sum of
+    the weights and 0. For weights whose sum is 0, which find edges, they are 1 and 0.5, so that
+    a flat area becomes a middling grey; for a negative sum its size and 1, which gives a negative.
+
+    This presses the picture into relief:
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        relief = Array([[-2.0, -1.0, 0.0], [-1.0, 1.0, 1.0], [0.0, 1.0, 2.0]])
+        convolve(Image.open("coin.png"), relief).save("relief.png")
+    ```
+
+    # Errors
+
+    `ValueError` when the sides of `weights` are not odd, `divisor` is 0, or a number is not finite.
+    """
+    rows, columns = weights.shape
+    if rows % 2 == 0 or columns % 2 == 0:
+        raise ValueError("weights must have an odd number of rows and columns")
+    for row in range(rows):
+        for column in range(columns):
+            check_finite(weights[row, column])
+    share, base = balance(weights)
+    if divisor is not None:
+        share = divisor
+    if offset is not None:
+        base = offset
+    check_finite(share)
+    check_finite(base)
+    if share == 0.0:
+        raise ValueError("divisor must not be 0")
+    changed = convolved(opened(image, True, 4), weights, share, base, border, True)
+    return closed(image, changed, True)

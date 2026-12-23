@@ -19,7 +19,7 @@ use crate::builder::Builder;
 use crate::frames::erase;
 use crate::loops::Pass;
 use database::modules;
-use mir::{Argument, Place, TerminatorKind};
+use mir::{Argument, Local, Place, TerminatorKind};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Item, Nominal, Signature, Type, TypeKind};
 
@@ -35,6 +35,9 @@ impl<'db> Builder<'db> {
         pass: Pass<'_, 'db>,
     ) -> bool {
         let ty = self.ty(iterator);
+        if self.class_loop(statement, target, iterator, &mut *pass) {
+            return true;
+        }
         let iterable = matches!(
             self.typed.call(statement).map(|call| &call.callee),
             Some(types::Callee::Method(_))
@@ -73,14 +76,7 @@ impl<'db> Builder<'db> {
             self.unsupported(iterator, "this iterator");
             return true;
         };
-        let type_arguments = match iterated.kind(self.db) {
-            TypeKind::Struct(nominal) => nominal
-                .arguments
-                .iter()
-                .map(|&argument| erase(self.db, argument))
-                .collect(),
-            _ => Vec::new(),
-        };
+        let type_arguments = self.class_type_arguments(iterated);
         let header = self.new_block();
         self.terminate(TerminatorKind::Goto(header), statement);
         self.start(header);
@@ -104,25 +100,41 @@ impl<'db> Builder<'db> {
             self.dispatch_except(&edge, &errors, statement, Some((stop, end)));
         }
         self.start(body);
-        // A target that can raise, `for xs[i()] in it:` or a tuple holding one, is assigned
-        // with the value marked for dropping, so its error drops what `__next__` gave and the
-        // targets have not taken (roadmap 1.9.855, Neon's issue #1308), as unpacking does.
-        if self.raises_while_built(target) {
-            self.enter();
-            self.drop_later(value);
-            self.assign_part(target, Place::from(value), element);
-            self.leave(target);
-        } else {
-            self.assign_part(target, Place::from(value), element);
-        }
+        self.take_element(target, value, element);
         pass(self, header, end);
         self.start(end);
         true
     }
 
+    /// Moves `value`, of type `element`, which a loop over a class's value got for this pass,
+    /// into the loop target `target`.
+    ///
+    /// The value is marked for dropping before the target takes it. So a target that raises,
+    /// `for xs[i()] in it:`, drops what `__next__` gave and the targets have not taken (roadmap
+    /// 1.9.855, Neon's issue #1308), and a list unpacked into names is freed (roadmap 1.9.428),
+    /// as unpacking in an assignment does.
+    pub(crate) fn take_element(&mut self, target: NodeId, value: Local, element: Type<'db>) {
+        self.enter();
+        self.drop_later(value);
+        self.assign_part(target, Place::from(value), element);
+        self.leave(target);
+    }
+
+    /// The type arguments of the struct type `ty`, as a call of one of its methods takes them.
+    pub(crate) fn class_type_arguments(&self, ty: Type<'db>) -> Vec<Type<'db>> {
+        match ty.kind(self.db) {
+            TypeKind::Struct(nominal) => nominal
+                .arguments
+                .iter()
+                .map(|&argument| erase(self.db, argument))
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
     /// `ty`, a type in the signature `signature` of `method`, a method of the class of
     /// `receiver`, with the class's type arguments in place of its type parameters.
-    fn instantiated(
+    pub(crate) fn instantiated(
         &self,
         ty: Type<'db>,
         receiver: Type<'db>,

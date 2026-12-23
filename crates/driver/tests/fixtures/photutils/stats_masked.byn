@@ -1,0 +1,248 @@
+"""`ApertureStats` with a segmentation image against the table and the cutouts Photutils 3.1.1
+recorded in `stats_masked.txt` (see `stats_masked.py`): an ellipse, a circle and a rectangle, with
+every `mask_method`, sigma clipping, a mask and a local background. Flags, masks and cutout
+shapes must be Photutils' and values within the relative bound in `tolerance.txt`. Each call's
+fourth, first and fourth apertures are also selected by id, and must keep their values and
+cutouts. Then prints the selected ids and flags, a bounding box, the errors for labels, methods
+and ids that do not fit, and `done`, or each value that differs."""
+
+from math import isnan, nan
+
+from astrobaryon.stats import SigmaClip
+from photutils.aperture import (
+    ApertureStats, CircularAperture, EllipticalAperture, RectangularAperture,
+)
+from photutils.segmentation import SegmentationImage
+
+
+class Images(Struct):
+    """What the recorded calls measured."""
+
+    data: Array[f64, 2]
+    error: Array[f64, 2]
+    mask: Array[bool, 2]
+    labels: Array[int, 2]
+
+
+def _images() -> Images:
+    """The images of `stats_masked.py`."""
+    data: Array[f64, 2] = Array.zeros((37, 53))
+    error: Array[f64, 2] = Array.zeros((37, 53))
+    mask: Array[bool, 2] = Array.zeros((37, 53), bool)
+    labels: Array[int, 2] = Array.zeros((37, 53), int)
+    for i in range(37):
+        for j in range(53):
+            data[i, j] = float((31 * i + 17 * j) % 101) / 4.0
+            if (7 * i + 5 * j) % 41 == 0:
+                data[i, j] = nan
+            error[i, j] = 0.5 + float((7 * i + 3 * j) % 13) / 8.0
+            mask[i, j] = (5 * i + 11 * j) % 23 == 0
+            if i % 12 < 8 and j % 13 < 9:
+                labels[i, j] = 1 + 5 * (i // 12) + j // 13
+    return Images(data=data, error=error, mask=mask, labels=labels)
+
+
+def _stats(
+    images: Images, segm: SegmentationImage, words: list[str],
+) -> Raises[ApertureStats, ValueError]:
+    """The statistics of the call an arguments line describes."""
+    r = float(words[1])
+    error: Array[f64, 2] | None = None
+    if words[4] == "1":
+        error = images.error.copy()
+    mask: Array[bool, 2] | None = None
+    if words[5] == "1":
+        mask = images.mask.copy()
+    clip: SigmaClip | None = None
+    if words[6] == "1":
+        clip = SigmaClip(1.5)
+    background = Array([float(words[8])])
+    labels = [int(words[10 + k]) for k in range(5)]
+    at = [(float(words[15 + 2 * k]), float(words[16 + 2 * k])) for k in range(5)]
+    if words[0] == "0":
+        return ApertureStats(
+            images.data, EllipticalAperture(at, 1.5 * r, 0.5 * r, theta=0.25), error=error,
+            mask=mask, sigma_clip=clip, sum_method=words[2], subpixels=int(words[3]),
+            ddof=int(words[7]), local_bkg=background, segmentation_image=segm, labels=labels,
+            mask_method=words[9],
+        )
+    if words[0] == "1":
+        return ApertureStats(
+            images.data, CircularAperture(at, r), error=error, mask=mask, sigma_clip=clip,
+            sum_method=words[2], subpixels=int(words[3]), ddof=int(words[7]),
+            local_bkg=background, segmentation_image=segm, labels=labels, mask_method=words[9],
+        )
+    return ApertureStats(
+        images.data, RectangularAperture(at, 2.0 * r, r, theta=0.5), error=error, mask=mask,
+        sigma_clip=clip, sum_method=words[2], subpixels=int(words[3]), ddof=int(words[7]),
+        local_bkg=background, segmentation_image=segm, labels=labels, mask_method=words[9],
+    )
+
+
+def _same(got: f64, want: f64, bound: f64) -> bool:
+    """Whether `got` is `want`, NaN matching NaN, to within `bound` relative to `max(|want|, 1)`."""
+    if isnan(want):
+        return isnan(got)
+    return abs(got - want) <= bound * max(abs(want), 1.0)
+
+
+def _columns(stats: ApertureStats) -> list[Array[f64, 1]]:
+    """The columns of `to_table()` between `id` and `flags`, read from the table."""
+    table = stats.to_table()
+    return [
+        table["x_centroid"].copy(), table["y_centroid"].copy(), table["sum"].copy(),
+        table["sum_err"].copy(), table["sum_aper_area"].copy(), table["center_aper_area"].copy(),
+        table["min"].copy(), table["max"].copy(), table["mean"].copy(), table["median"].copy(),
+        table["mode"].copy(), table["std"].copy(), table["mad_std"].copy(), table["var"].copy(),
+        table["biweight_location"].copy(), table["biweight_midvariance"].copy(),
+        table["fwhm"].copy(), table["semimajor_axis"].copy(), table["semiminor_axis"].copy(),
+        table["orientation"].copy(), table["eccentricity"].copy(),
+    ]
+
+
+def _table_differs(stats: ApertureStats, line: str, bound: f64) -> Raises[int, ValueError]:
+    """How many values of the table are not the recorded line's."""
+    words = line.split(" ")
+    columns = _columns(stats)
+    differing = abs(len(words) - 5 * len(columns))
+    for k in range(5):
+        for j in range(len(columns)):
+            if not _same(columns[j][k], float(words[len(columns) * k + j]), bound):
+                differing += 1
+    return differing
+
+
+def _cutouts_differ(
+    cutouts: list[Array[f64, 2]], line: str, bound: f64,
+) -> Raises[int, ValueError]:
+    """How many pixels of `cutouts` are not the recorded line's."""
+    words = line.split(" ")
+    at = 0
+    differing = 0
+    for cutout in cutouts:
+        rows, columns = cutout.shape
+        if int(words[at]) != rows or int(words[at + 1]) != columns:
+            return differing + 1
+        at += 2
+        for i in range(rows):
+            for j in range(columns):
+                if not _same(cutout[i, j], float(words[at]), bound):
+                    differing += 1
+                at += 1
+    return differing + len(words) - at
+
+
+def _numbers(masks: list[Array[bool, 2]]) -> list[Array[f64, 2]]:
+    """The masks as 1 for True and 0 for False."""
+    numbers: list[Array[f64, 2]] = []
+    for mask in masks:
+        number: Array[f64, 2] = Array.zeros((mask.shape[0], mask.shape[1]))
+        for i in range(mask.shape[0]):
+            for j in range(mask.shape[1]):
+                if mask[i, j]:
+                    number[i, j] = 1.0
+        numbers.append(number)
+    return numbers
+
+
+def _equal(got: Array[f64, 2], want: Array[f64, 2]) -> bool:
+    """Whether two cutouts have the same shape and bits, NaN matching NaN."""
+    if got.shape[0] != want.shape[0] or got.shape[1] != want.shape[1]:
+        return False
+    for i in range(got.shape[0]):
+        for j in range(got.shape[1]):
+            if not _same(got[i, j], want[i, j], 0.0):
+                return False
+    return True
+
+
+def _selected_differ(stats: ApertureStats) -> Raises[int, ValueError]:
+    """How many values and cutouts change when apertures 4, 1 and 4 are selected, and then 1 of
+    those."""
+    chosen = stats.select_ids([4, 1, 4])
+    again = chosen.select_id(1)
+    before = _columns(stats)
+    after = _columns(chosen)
+    last = _columns(again)
+    at = [3, 0, 3]
+    differing = 0
+    for j in range(len(before)):
+        for k in range(3):
+            if not _same(after[j][k], before[j][at[k]], 0.0):
+                differing += 1
+        if not _same(last[j][0], before[j][0], 0.0):
+            differing += 1
+    cutouts = stats.data_sum_cutout
+    moved = chosen.data_sum_cutout
+    for k in range(3):
+        if not _equal(moved[k], cutouts[at[k]]) or chosen.flags[k] != stats.flags[at[k]]:
+            differing += 1
+    return differing
+
+
+def _recorded() -> Raises[None, OSError | ValueError]:
+    """Checks every recorded call."""
+    bound = float(open("tolerance.txt").read().strip())
+    lines = open("stats_masked.txt").read().strip().split("\n")
+    images = _images()
+    segm = SegmentationImage(images.labels.copy())
+    at = 0
+    for case in range(50):
+        stats = _stats(images, segm, lines[at].split(" "))
+        differing = _table_differs(stats, lines[at + 1], bound)
+        flags = lines[at + 2].split(" ")
+        for k in range(5):
+            if stats.flags[k] != int(flags[k]):
+                differing += 1
+        differing += _selected_differ(stats)
+        at += 3
+        if case < 20:
+            differing += _cutouts_differ(stats.data_cutout, lines[at], bound)
+            differing += _cutouts_differ(stats.data_sum_cutout, lines[at + 1], bound)
+            errors = stats.error_sum_cutout
+            if errors is not None:
+                differing += _cutouts_differ(errors, lines[at + 2], bound)
+            elif lines[at + 2] != "None":
+                differing += 1
+            differing += _cutouts_differ(_numbers(stats.cutout_mask), lines[at + 3], 0.0)
+            differing += _cutouts_differ(_numbers(stats.sum_cutout_mask), lines[at + 4], 0.0)
+            at += 5
+        if differing > 0:
+            print(f"call {case}: {differing} values differ")
+    if at != len(lines):
+        print(f"{len(lines) - at} lines not read")
+
+
+def _refused(
+    images: Images, segm: SegmentationImage | None, labels: list[int] | None, method: str,
+) -> None:
+    """Prints the message `ApertureStats` raises for segmentation arguments that do not fit."""
+    try:
+        circles = CircularAperture([(20.0, 15.0), (52.0, 20.0)], 3.0)
+        ApertureStats(
+            images.data, circles, segmentation_image=segm, labels=labels, mask_method=method,
+        )
+        print("nothing raised")
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    _recorded()
+    images = _images()
+    segm = SegmentationImage(images.labels.copy())
+    stats = ApertureStats(images.data, CircularAperture([(20.0, 15.0), (52.0, 20.0)], 3.0))
+    bright = stats.select_ids(stats.id[stats.sum < 210.0])
+    print(bright.id, bright.n_positions, bright.decode_flags())
+    print(bright.bbox[0])
+    try:
+        stats.select_ids([1, 7])
+        print("nothing raised")
+    except ValueError as error:
+        print(error.message)
+    _refused(images, segm, [1, 2], "all")
+    _refused(images, None, [1, 2], "mask")
+    _refused(images, segm, None, "mask")
+    _refused(images, segm, [1, 21], "mask")
+    _refused(images, segm, [1], "none")
+    print("done")

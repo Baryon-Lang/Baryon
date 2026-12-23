@@ -3,19 +3,19 @@
 
 use super::{Body, numbers, relations};
 use crate::traits::Trait;
-use syntax::{NodeId, Operator, Role, SyntaxKind};
+use syntax::{NodeId, Operator, Role};
 use types::{Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// `left op right`.
-    pub(super) fn binary(&mut self, node: NodeId) -> Type<'db> {
+    pub(super) fn binary(&mut self, node: NodeId, expected: Option<Type<'db>>) -> Type<'db> {
         let (Some(left), Some(right)) = (
             self.tree.child(node, Role::Left),
             self.tree.child(node, Role::Right),
         ) else {
             return self.lowerer.unknown();
         };
-        let (left_type, right_type) = self.operands(left, right);
+        let (left_type, right_type) = self.operands((left, right), expected);
         if self.maybe_none(left, left_type) | self.maybe_none(right, right_type) {
             return self.lowerer.unknown();
         }
@@ -41,18 +41,28 @@ impl<'db> Body<'db> {
         {
             return path;
         }
-        self.combine(node, operator, left_type, right_type)
+        let result = self.combine(node, operator, left_type, right_type);
+        self.list_joined(node, operator, (left, right), result);
+        result
     }
 
-    /// The types of two operands. A number literal takes the other side's type.
-    pub(super) fn operands(&mut self, left: NodeId, right: NodeId) -> (Type<'db>, Type<'db>) {
+    /// The types of two operands. A number literal takes the other side's type, and a list written
+    /// out the type of the list beside it, or the one `expected` of a result that is a list.
+    pub(super) fn operands(
+        &mut self,
+        (left, right): (NodeId, NodeId),
+        expected: Option<Type<'db>>,
+    ) -> (Type<'db>, Type<'db>) {
         if self.is_number_literal(left) && !self.is_number_literal(right) {
-            let right = self.expression(right, None);
+            let context = self.display_context(right, expected);
+            let right = self.expression(right, context);
             let left = self.expression(left, self.number_context(right));
             (left, right)
         } else {
-            let left = self.expression(left, None);
-            let right = self.expression(right, self.number_context(left));
+            let context = self.display_context(left, expected);
+            let left = self.expression(left, context);
+            let context = self.display_context(right, Some(left));
+            let right = self.expression(right, context.or_else(|| self.number_context(left)));
             (left, right)
         }
     }
@@ -66,6 +76,9 @@ impl<'db> Body<'db> {
         right: Type<'db>,
     ) -> Type<'db> {
         if let Some(result) = self.generic_arithmetic(node, operator, left, right) {
+            return result;
+        }
+        if let Some(result) = self.joined_or_repeated(operator, left, right) {
             return result;
         }
         let unknown = self.lowerer.unknown();
@@ -130,12 +143,6 @@ impl<'db> Body<'db> {
                     Some(result) => Type::new(self.db, TypeKind::Primitive(result)),
                     None => self.mixing_error(node, symbol, *a, *b),
                 }
-            }
-            (TypeKind::Str, TypeKind::Str) if operator == Operator::Add => left,
-            (TypeKind::List(_), TypeKind::List(_))
-                if operator == Operator::Add && left == right =>
-            {
-                left
             }
             _ if self.uncombinable(node, operator, left, right) => unknown,
             _ if let Some(result) = self.array_arithmetic(node, operator, left, right) => result,
@@ -345,7 +352,6 @@ impl<'db> Body<'db> {
         };
         let comparators: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
         let count = comparators.len();
-        self.computed_twice(&comparators);
         let mut left: Option<Type<'db>> = None;
         for comparator in comparators {
             let operator = self.tree.node(comparator).operator();
@@ -363,20 +369,22 @@ impl<'db> Body<'db> {
             }
             let (left_type, right_type) = match left {
                 Some(left_type) => {
-                    let right = self.expression(right_node, self.number_context(left_type));
+                    let context = self.compared_context(right_node, left_type);
+                    let right = self.expression(right_node, context);
                     (left_type, right)
                 }
                 None if matches!(operator, Operator::In | Operator::NotIn) => {
                     self.membership_operands(left_node, right_node)
                 }
-                None => self.operands(left_node, right_node),
+                None => self.compared_operands(left_node, right_node),
             };
             let sides = ((left_node, left_type), (right_node, right_type));
-            if let Some(contains) = self.header_contains((node, count), operator, sides.0, sides.1)
+            if let Some(given) =
+                self.struct_comparison((node, comparator), operator, sides.0, sides.1)
             {
-                return contains;
-            }
-            if self.struct_comparison((node, comparator), operator, sides.0, sides.1) {
+                if count == 1 {
+                    return given;
+                }
                 (left, left_node) = (Some(right_type), right_node);
                 continue;
             }
@@ -434,52 +442,5 @@ impl<'db> Body<'db> {
             left_node = right_node;
         }
         boolean
-    }
-
-    /// Reports each operand two links of a chain share, `b` in `a < b in c`, when a link with
-    /// `is`, `is not`, `in` or `not in` would compute it again and it is more than a name, a
-    /// field of one or a constant (roadmap 1.9.873). Python computes it once, and so does each
-    /// other link, but those links are built from the operand's syntax: a call there ran twice,
-    /// and an `Owned` argument it moved was freed twice.
-    fn computed_twice(&mut self, comparators: &[NodeId]) {
-        let tested = |body: &Self, comparator: NodeId| {
-            matches!(
-                body.tree.node(comparator).operator(),
-                Operator::Is | Operator::IsNot | Operator::In | Operator::NotIn
-            )
-        };
-        let comparators = comparators.to_vec();
-        for pair in comparators.windows(2) {
-            let Some(shared) = self.tree.child(pair[0], Role::Right) else {
-                continue;
-            };
-            if !(tested(self, pair[0]) || tested(self, pair[1])) || self.read_again(shared) {
-                continue;
-            }
-            let hint = format!(
-                "compute it once into a variable first: `value = {}`",
-                self.tree.text(shared, self.text)
-            );
-            self.lowerer.error(
-                shared,
-                "a chain with `in` or `is` would compute this operand twice",
-                "shared by two comparisons",
-                Some(&hint),
-            );
-        }
-    }
-
-    /// Whether reading `node` again gives the same value and does nothing else: a name, a field
-    /// of one, a constant or `None`, which was refused as computed twice in `a is not None ==
-    /// b` instead of reaching the rule for a chain with a struct (roadmap 1.9.877).
-    fn read_again(&mut self, node: NodeId) -> bool {
-        match self.tree.kind(node) {
-            SyntaxKind::Name | SyntaxKind::None => true,
-            SyntaxKind::Attribute => match self.tree.child(node, Role::Value) {
-                Some(value) => self.read_again(value),
-                None => false,
-            },
-            _ => self.lowerer.evaluate_quietly(node).is_some(),
-        }
     }
 }

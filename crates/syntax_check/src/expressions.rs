@@ -11,7 +11,7 @@ impl Checker<'_> {
     pub(crate) fn expression(&mut self, id: NodeId, parent: NodeId, context: Context) -> bool {
         let kind = self.tree.kind(id);
         let parent_kind = self.tree.kind(parent);
-        if Self::is_rejected_expression(kind) {
+        if Self::is_rejected_expression(kind) && self.taken_generator != Some(id) {
             self.rejected_expression(id, parent_kind, context);
             return false;
         }
@@ -52,6 +52,7 @@ impl Checker<'_> {
                     source::Span::new(self.tree.file(), start, start + 5),
                 );
             }
+            SyntaxKind::Call => self.taken_generator = self.generator_taken(id),
             SyntaxKind::Compare => self.identity(id),
             SyntaxKind::Arguments => self.repeated_keywords(id),
             _ => {}
@@ -87,7 +88,22 @@ impl Checker<'_> {
         }
     }
 
-    /// Whether every node of this kind is rejected, wherever it appears.
+    /// The generator expression that `call` may take: the first argument of a call of `sum`,
+    /// `any` or `all`, which reads the values one by one and keeps none, so no generator has to
+    /// exist as a value (roadmap 1.7.70). The type checker reports one given to a program's own
+    /// function of such a name, which this check cannot tell apart.
+    fn generator_taken(&self, call: NodeId) -> Option<NodeId> {
+        let function = self.tree.child(call, Role::Function)?;
+        let named = self.tree.kind(function) == SyntaxKind::Name
+            && matches!(self.text(function), "sum" | "any" | "all");
+        let arguments = (self.tree.children(call))
+            .find(|&child| self.tree.kind(child) == SyntaxKind::Arguments)?;
+        let first = self.tree.children(arguments).next()?;
+        (named && self.tree.kind(first) == SyntaxKind::Generator).then_some(first)
+    }
+
+    /// Whether every node of this kind is rejected, wherever it appears, but for a generator
+    /// expression that [`generator_taken`](Self::generator_taken) allows.
     pub(crate) fn is_rejected_expression(kind: SyntaxKind) -> bool {
         matches!(
             kind,
@@ -125,7 +141,10 @@ impl Checker<'_> {
                     "generator expressions are not supported",
                     span,
                     "",
-                    &["generators are not in version 0", &suggestion],
+                    &[
+                        "only `sum`, `any` and `all` take one, as their first argument",
+                        &suggestion,
+                    ],
                 );
             }
             SyntaxKind::NamedExpression => {

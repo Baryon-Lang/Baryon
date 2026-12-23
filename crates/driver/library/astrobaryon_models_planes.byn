@@ -11,12 +11,12 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 from astrobaryon_models_compound_2d import CompoundModel2D, joined_2d, piped_2d
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_compound_leaves_2d import Operand2D
-from astrobaryon_models_fittable import Fittable2DModel, Linear2DModel, copied, holding
+from astrobaryon_models_fittable import Bounded2DModel, Linear2DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
 
-class Box2D(Struct, Fittable2DModel):
+class Box2D(Struct, Bounded2DModel):
     """A rectangle, `amplitude` where `x` is within `x_width / 2` of `x_0` and `y` within
     `y_width / 2` of `y_0`, the edges included, and 0 elsewhere, as `AstroPy`'s `Box2D`: a
     detector's pixel or a square aperture.
@@ -138,6 +138,18 @@ class Box2D(Struct, Fittable2DModel):
         model.x_width = holding(self.x_width, values[3])
         model.y_width = holding(self.y_width, values[4])
         return model
+
+    @property
+    def bounding_box(self) -> tuple[tuple[f64, f64], tuple[f64, f64]]:
+        """The rectangle, `((y_low, y_high), (x_low, x_high))`, as `AstroPy`'s."""
+        return self.fit_bounding_box(self.parameters)
+
+    def fit_bounding_box(self, values: Array[f64, 1]) -> tuple[tuple[f64, f64], tuple[f64, f64]]:
+        """`bounding_box` of the box of the parameter `values`, for a function that draws any
+        model."""
+        dx = values[3] / 2.0
+        dy = values[4] / 2.0
+        return ((values[2] - dy, values[2] + dy), (values[1] - dx, values[1] + dx))
 
     def fit_evaluate(
         self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]

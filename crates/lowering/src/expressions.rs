@@ -24,7 +24,7 @@ impl<'db> Builder<'db> {
         let ty = self.ty(node);
         let kind = self.tree.kind(node);
         if kind == SyntaxKind::Conditional {
-            return self.conditional(place, to, node);
+            return self.conditional(&place, to, node);
         }
         if ty != to {
             let operand = self.operand(node);
@@ -32,9 +32,13 @@ impl<'db> Builder<'db> {
             let rvalue = self.coerce(operand, ty, to);
             return self.assign(place, rvalue, node);
         }
+        if let Some(stream) = self.standard_stream(node) {
+            return self.stream(place, stream, node);
+        }
         match kind {
             _ if self.is_struct_operator(node) => self.struct_operator(place, node),
             _ if self.is_library_access(node) => self.call(place, node),
+            SyntaxKind::Call if self.is_class_length(node) => self.class_length(place, node),
             _ if self.is_literal(node) => {
                 let operand = self.operand(node);
                 self.assign(place, Rvalue::Use(operand), node);
@@ -42,20 +46,17 @@ impl<'db> Builder<'db> {
             SyntaxKind::Attribute | SyntaxKind::Subscript if self.is_array_attribute(node) => {
                 self.array_attribute(place, node);
             }
+            SyntaxKind::Slice => self.slice_value(place, node),
             SyntaxKind::Subscript if self.is_list_slice(node) => self.list_slice(&place, node),
             SyntaxKind::Subscript if self.is_selection(node) => self.selection(place, node),
             SyntaxKind::Name if self.is_class_value(node) => {
-                let ty = self.ty(node);
                 self.assign(place, Rvalue::Aggregate(ty, Vec::new()), node);
             }
             SyntaxKind::Name | SyntaxKind::Attribute if self.is_argv(node) => {
                 self.argv(&place, node);
             }
-            SyntaxKind::Name | SyntaxKind::Attribute if self.standard_stream(node).is_some() => {
-                let stream = self.standard_stream(node).unwrap_or_default();
-                self.stream(place, stream, node);
-            }
             SyntaxKind::Attribute if self.is_path_part(node) => self.path_part(place, node),
+            SyntaxKind::Attribute if self.is_member_read(node) => self.member_read(&place, node),
             SyntaxKind::Attribute if self.is_frame_attribute(node) => {
                 self.frame_attribute(place, node);
             }
@@ -99,9 +100,7 @@ impl<'db> Builder<'db> {
             SyntaxKind::UnaryOperation => self.unary(place, node),
             SyntaxKind::Compare => self.compare(&place, node),
             SyntaxKind::BooleanOperation => self.boolean(&place, node),
-            SyntaxKind::Call if self.is_element_call(node) => {
-                self.elementwise(place, node);
-            }
+            SyntaxKind::Call if self.is_element_call(node) => self.elementwise(place, node),
             SyntaxKind::Call => self.call(place, node),
             SyntaxKind::Tuple => self.tuple_display(place, ty, node),
             SyntaxKind::List => self.list_display(place, node),
@@ -137,6 +136,9 @@ impl<'db> Builder<'db> {
                 // A view is a borrow: where a value is needed, its elements are copied.
                 let copy = self.copy_view(place, ty, node);
                 return Operand::Move(Place::from(copy));
+            }
+            if !self.is_copy(ty) && self.body.lent.contains(&place.local) {
+                self.unsupported(node, "lending a conditional expression here");
             }
             if !self.is_copy(ty)
                 && let Some(place) = self.unwrapped_field(node, &place)
@@ -421,7 +423,7 @@ impl<'db> Builder<'db> {
         if self.reported() > reported {
             return Place::from(temporary);
         }
-        self.build_temporary(temporary, ty, node);
+        self.lend_temporary(temporary, ty, node);
         Place::from(temporary)
     }
 
@@ -448,7 +450,7 @@ impl<'db> Builder<'db> {
     /// holds: the embedded fields the checker found the name through (decision 0031), then the
     /// field itself, so `ion.m` is `ion.particle.m`; or the part `attribute` names of a complex
     /// number. `None` with an error when `value` is neither.
-    fn field(&mut self, value: NodeId, attribute: NodeId) -> Option<Vec<u32>> {
+    pub(crate) fn field(&mut self, value: NodeId, attribute: NodeId) -> Option<Vec<u32>> {
         let name = self.tree.child(attribute, Role::Attribute)?;
         if self.is_complex(self.ty(value)) {
             return Self::complex_part(self.text_of(name)).map(|part| vec![part]);

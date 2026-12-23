@@ -1,0 +1,182 @@
+"""Checks AstroBaryon's colour images against AstroPy 8.0.3's in `colour.txt` (see `record.py`).
+`tolerance.txt` holds the largest difference allowed between two bytes, and between two stretched
+values relative to AstroPy's. What zscale's limits decide may differ by 1 byte, and its stretch by
+1e-14: NumPy fits zscale's line through LAPACK, whose roundings are its own. Prints each case that
+differs, then how many it checked."""
+
+from math import fabs, inf, isnan
+
+from astrobaryon.visualization import (
+    AsinhMapping,
+    AsinhZScaleMapping,
+    LinearMapping,
+    LogStretch,
+    LuptonAsinhStretch,
+    LuptonAsinhZscaleStretch,
+    ManualInterval,
+    MinMaxInterval,
+    PercentileInterval,
+    SqrtStretch,
+    ZScaleInterval,
+    make_lupton_rgb,
+    make_rgb,
+)
+
+
+def line(text: str) -> Raises[Array[f64, 1], ValueError]:
+    """The numbers of `text`, split at spaces."""
+    parts = text.strip().split(" ")
+    found = Array.zeros(len(parts))
+    for k in range(len(parts)):
+        found[k] = float(parts[k])
+    return found
+
+
+def image(text: str) -> Raises[Array[f64, 2], ValueError]:
+    """The image `text` holds: its number of rows, then its pixels."""
+    values = line(text)
+    rows = int(values[0])
+    columns = (len(values) - 1) // rows
+    pixels = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            pixels[i, j] = values[1 + i * columns + j]
+    return pixels
+
+
+def apart(found: Array[u8, 3], wanted: str) -> Raises[f64, ValueError]:
+    """The largest difference between the bytes of an image and those `wanted` holds."""
+    bytes = line(wanted)
+    if found.shape[0] * found.shape[1] * 3 != len(bytes):
+        return inf
+    largest = 0.0
+    for i in range(found.shape[0]):
+        for j in range(found.shape[1]):
+            for k in range(3):
+                byte = bytes[(i * found.shape[1] + j) * 3 + k]
+                largest = max(largest, fabs(float(found[i, j, k]) - byte))
+    return largest
+
+
+def relative(found: f64, wanted: f64) -> f64:
+    """The difference of two numbers relative to `wanted`: 0 when both are NaN."""
+    if found == wanted or (isnan(found) and isnan(wanted)):
+        return 0.0
+    if isnan(found) or isnan(wanted) or wanted == 0.0:
+        return inf
+    return fabs((found - wanted) / wanted)
+
+
+def by_zscale(difference: f64) -> f64:
+    """0 for bytes zscale's limits decide that differ by 1 at most, else `difference`."""
+    if difference <= 1.0:
+        return 0.0
+    return difference
+
+
+def basic(parts: list[str]) -> Raises[tuple[f64, f64], ValueError | OSError]:
+    """The largest differences of `make_rgb`."""
+    r = image(parts[1])
+    g = image(parts[2])
+    b = image(parts[3])
+    limits = line(parts[4])
+    middle = PercentileInterval(90.0)
+    given = ManualInterval(limits[0], limits[1])
+    worst = apart(make_rgb(r, g, b), parts[5])
+    worst = max(worst, apart(make_rgb(r, g, b, given, SqrtStretch()), parts[6]))
+    worst = max(worst, apart(make_rgb(r, g, b, middle), parts[8]))
+    three = [
+        ManualInterval(limits[0], limits[1]), ManualInterval(), ManualInterval(vmax=limits[1]),
+    ]
+    return (max(worst, apart(make_rgb(r, g, b, three, LogStretch()), parts[7])), 0.0)
+
+
+def lupton(parts: list[str]) -> Raises[tuple[f64, f64], ValueError | OSError]:
+    """The largest differences of `make_lupton_rgb`, and of `LuptonAsinhStretch`."""
+    r = image(parts[1])
+    g = image(parts[2])
+    b = image(parts[3])
+    m = line(parts[4])
+    s = line(parts[5])
+    low = m[0]
+    worst = apart(make_lupton_rgb(r, g, b), parts[6])
+    worst = max(worst, apart(
+        make_lupton_rgb(r, g, b, minimum=low, stretch=s[0], Q=s[1]), parts[7],
+    ))
+    worst = max(worst, apart(
+        make_lupton_rgb(r, g, b, minimum=[m[0], m[1], m[2]], stretch=s[0], Q=s[1]), parts[8],
+    ))
+    worst = max(worst, apart(
+        make_lupton_rgb(r, g, b, interval=MinMaxInterval(), stretch_object=SqrtStretch()),
+        parts[9],
+    ))
+    fitted = ZScaleInterval()
+    worst = max(worst, by_zscale(apart(
+        make_lupton_rgb(r, g, b, interval=fitted, stretch=s[0], Q=s[1]), parts[12],
+    )))
+    three = [ManualInterval(), ManualInterval(m[1]), ManualInterval(m[2])]
+    worst = max(worst, apart(make_lupton_rgb(r, g, b, three, stretch=s[0], Q=s[1]), parts[10]))
+    curve = LuptonAsinhStretch(s[0], s[1])(r)
+    wanted = image(parts[11])
+    off = 0.0
+    for i in range(curve.shape[0]):
+        for j in range(curve.shape[1]):
+            off = max(off, relative(curve[i, j], wanted[i, j]))
+    return (worst, off)
+
+
+def mapping(parts: list[str]) -> Raises[tuple[f64, f64], ValueError]:
+    """The largest differences of the older mappings, and of the stretches zscale fits."""
+    r = image(parts[1])
+    g = image(parts[2])
+    b = image(parts[3])
+    m = line(parts[4])
+    s = line(parts[5])
+    three = [m[0], m[1], m[2]]
+    low = m[0]
+    level = m[1]
+    worst = apart(LinearMapping(image=r).make_rgb_image(r, g, b), parts[6])
+    linear = LinearMapping(low, s[0] + 1.0)
+    worst = max(worst, apart(linear.make_rgb_image(r, g, b), parts[7]))
+    one = AsinhMapping(low, s[0], s[1])
+    worst = max(worst, apart(one.make_rgb_image(r, g, b), parts[8]))
+    each = AsinhMapping(three.copy(), s[0], s[1])
+    worst = max(worst, apart(each.make_rgb_image(r, g, b), parts[9]))
+    fitted = AsinhZScaleMapping(r, Q=s[1])
+    worst = max(worst, by_zscale(apart(fitted.make_rgb_image(r, g, b), parts[10])))
+    raised = AsinhZScaleMapping(r, Q=s[1], pedestal=level)
+    worst = max(worst, by_zscale(apart(raised.make_rgb_image(r, g, b), parts[11])))
+    mean = AsinhZScaleMapping(r, g, b, Q=s[1], pedestal=three.copy())
+    worst = max(worst, by_zscale(apart(mean.make_rgb_image(r, g, b), parts[12])))
+    stack = Array.zeros((3, r.shape[0], r.shape[1]))
+    for i in range(r.shape[0]):
+        for j in range(r.shape[1]):
+            stack[0, i, j] = r[i, j]
+            stack[1, i, j] = g[i, j]
+            stack[2, i, j] = b[i, j]
+    wanted = line(parts[13])
+    off = relative(LuptonAsinhZscaleStretch(r, Q=s[1], pedestal=low).stretch, wanted[0])
+    whole = LuptonAsinhZscaleStretch(stack, Q=s[1], pedestal=three.copy())
+    off = max(off, relative(whole.stretch, wanted[1]))
+    if off <= 1e-14:
+        return (worst, 0.0)
+    return (worst, off)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Reads every case and prints the ones that differ."""
+    bounds = line(open("tolerance.txt").read())
+    cases = 0
+    for text in open("colour.txt").read().strip().split("\n"):
+        parts = text.split(" ; ")
+        found = (inf, inf)
+        if parts[0] == "rgb":
+            found = basic(parts)
+        elif parts[0] == "lupton":
+            found = lupton(parts)
+        elif parts[0] == "mapping":
+            found = mapping(parts)
+        if found[0] > bounds[0] or found[1] > bounds[1]:
+            print("differs:", cases, parts[0], found)
+        cases += 1
+    print(cases, "cases done")

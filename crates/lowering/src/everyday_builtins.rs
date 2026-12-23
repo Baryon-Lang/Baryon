@@ -1,0 +1,47 @@
+//! Python's everyday built-in functions (roadmap 1.7.69 and 1.7.71). `any` and `all`
+//! are the `generators` module's, and `divmod` and `pow` the `number_builtins` module's.
+//! `chr(code)` and `ord(character)` are
+//! [`TextMethod::FromCode`] and [`TextMethod::CodeOf`] calls, which panic for a number that is
+//! no character and for text that is not one character.
+
+use crate::builder::Builder;
+use mir::{Argument, Builtin, Place, TextMethod};
+use syntax::NodeId;
+
+impl Builder<'_> {
+    /// Writes the call `node` of the built-in `name` with `arguments` into `place`, and returns
+    /// whether it is one of this module's.
+    pub(crate) fn everyday_builtin(
+        &mut self,
+        place: &Place,
+        name: &str,
+        arguments: &[NodeId],
+        node: NodeId,
+    ) -> bool {
+        let (method, argument) = match (name, arguments) {
+            ("any" | "all", &[values]) => {
+                self.truth_of_values(place.clone(), name == "all", values, node);
+                return true;
+            }
+            ("divmod", &[left, right]) => {
+                self.quotient_and_remainder(place.clone(), (left, right), node);
+                return true;
+            }
+            ("pow", &[base, exponent]) => {
+                self.power_call(place.clone(), (base, exponent), node);
+                return true;
+            }
+            ("chr", &[code]) => {
+                let code = self.operand_as(code, self.int_type());
+                (TextMethod::FromCode, Argument::Owned(code))
+            }
+            ("ord", &[character]) => {
+                let character = self.borrow(character);
+                (TextMethod::CodeOf, Argument::Borrow(character))
+            }
+            _ => return false,
+        };
+        self.text_call(place.clone(), Builtin::Text(method), vec![argument], node);
+        true
+    }
+}

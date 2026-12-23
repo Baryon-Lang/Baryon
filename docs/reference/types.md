@@ -1,7 +1,7 @@
 # Types
 
-[What builds today](status.md#types) says which parts of this chapter the compiler builds into
-programs yet.
+[What works and what is coming](status.md#types) says which parts of this chapter the compiler
+builds into programs yet.
 
 Every value has a type the compiler knows before the program runs. Function signatures say their
 types; inside a function body, the compiler works them out.
@@ -79,6 +79,36 @@ a number's width or kind.
 
 A conversion that would lose a value panics rather than wraps, because a silently wrapped number in
 a simulation is a wrong answer with no error.
+
+**In loops.** The check costs little in a release build when a `for i in range(...)` loop only
+computes, converts, reads and stores numbers, as this one does:
+
+```python
+def to_bytes(x: Array[f32, 1]) -> Array[u8, 1]:
+    out = Array.zeros(len(x), u8)
+    for i in range(len(x)):
+        out[i] = u8(x[i])
+    return out
+```
+
+Such a loop converts several elements at once and checks them all after its last one: 0.21
+nanoseconds an element on one core of a 2.1 GHz Xeon, against 1.06 when each check may stop the
+loop. A value that does not fit stops the program with the same message at the same line, that of
+the first to fail where a loop converts several. [`astype`](array-ranges.md#converting-elements) is
+always one of these loops. `u8(int(x[i] + 0.5))` takes no longer than `u8(x[i] + 0.5)`. Any of the
+following makes a loop check each value at once instead:
+
+- it uses the result as an index or in an `if`, prints, or calls a function that is not a
+  mathematical one;
+- it ends early, or `range` is given a number so small that it converts fewer than eight times in
+  all, as `for c in range(3)` with one conversion does;
+- it converts more than once each time round and reads an array it also stores into.
+
+Elements that lie next to each other gain most: a loop that writes three `u8`s each time round to
+three arrays takes 0.6 nanoseconds instead of 3.1. The colors of an image, shape `(height, width,
+3)`, do as well as they can when the loop names each, `out[y, x, 0]`, `out[y, x, 1]` and
+`out[y, x, 2]`: from `f32` to `u8` a pixel takes 1.5 nanoseconds instead of 3.1. A loop
+`for c in range(3)` inside the one over the pixels takes 2.8.
 
 ### Rounding
 
@@ -212,10 +242,10 @@ on a rule the reader has to remember.
 ## Strings
 
 `str` is immutable UTF-8 text. Version 0 supports string literals, f-strings, `+` to concatenate,
-`==` and `!=`, `in`, `len`, which counts characters as Python does, and `print`. `<`, `<=`, `>` and
-`>=` order strings as Python does, character by character by code point, with a string before any
-longer string it starts: `"Z" < "a"`, `"ab" < "abc"`. Comparing, `in` and `len` each read the
-string, so they take time in proportion to its length.
+`*` to repeat, as in `"-" * 40`, `==` and `!=`, `in`, `len`, which counts characters as Python does,
+and `print`. `<`, `<=`, `>` and `>=` order strings as Python does, character by character by code
+point, with a string before any longer string it starts: `"Z" < "a"`, `"ab" < "abc"`. Comparing,
+`in` and `len` each read the string, so they take time in proportion to its length.
 
 ```python
 def is_noble(element: str) -> bool:
@@ -245,8 +275,14 @@ These methods work as Python's do. Each reads the text and returns a new value; 
 | `sep.join(pieces)` | The `str`s of the `list[str]` `pieces` with `sep` between each two |
 | `text.startswith(prefix)`, `text.endswith(suffix)` | A `bool` |
 | `text.find(sub)` | The position of the first `sub`, in characters, or -1 |
+| `text.count(sub)`, `text.count(sub, start, end)` | How many times `sub` occurs without overlapping, in the whole text or between two positions, which follow the rules of a Python slice: a negative one counts from the end, and one outside the text stops at its end |
 | `text.replace(old, new)` | The text with every `old` replaced by `new` |
 | `text.lower()`, `text.upper()` | The text in lower or upper case, by Unicode's full case mapping, so `"ß".upper()` is `"SS"` |
+| `text.title()` | The text with a capital at the start of each word and small letters after it. A word starts after anything that is not a letter, so `"they're"` becomes `"They'Re"`, as in Python |
+| `text.isdigit()` | A `bool`: whether the text has a character and every one is a digit of any script, so `"42"` and `"²"` are and `"-1"`, `"1.5"` and `""` are not |
+| `text.splitlines()`, `text.splitlines(keepends)` | A `list[str]` of the lines, with their line ends when `keepends` is `True`. `"\r\n"` is one line end, and text that ends with one has no empty last line |
+| `text.ljust(width)`, `rjust(width)`, `center(width)` | The text padded with spaces to `width` characters, after it, before it or on both sides; longer text is unchanged |
+| `text.ljust(width, fill)`, `rjust(width, fill)`, `center(width, fill)` | The same, padded with the character `fill`; one that is not a single character panics |
 | `text.copy()` | A new `str` with the same text |
 
 Whitespace is what Python's `str.isspace` accepts: spaces, tabs, line ends and the other Unicode
@@ -258,6 +294,22 @@ def symbols(line: str) -> list[str]:
     """`" ar, he ,NE"` gives `['AR', 'HE', 'NE']`."""
     return [entry.strip().upper() for entry in line.split(",")]
 ```
+
+```python
+def table(names: list[str], masses: list[f64]) -> str:
+    """`(["ar", "neon"], [39.95, 20.18])` gives two lines, `Ar......  39.95` and
+    `Neon....  20.18`."""
+    lines = [
+        name.title().ljust(8, ".") + f"{mass}".rjust(7) for name, mass in zip(names, masses)
+    ]
+    return "\n".join(lines)
+```
+
+`ord(c)` is the code point of the one-character text `c`, the number Unicode gives it, and
+`chr(i)` is the character of the code point `i`: `ord("A")` is 65 and `chr(8364)` is `"€"`. Text
+of any other length panics in `ord`, where Python raises `TypeError`, and so does a number
+outside 0 to 0x10ffff in `chr`, where Python raises `ValueError`. Python's `chr` also gives the
+surrogates, 0xd800 to 0xdfff, halves of a character that UTF-8 text cannot hold; here they panic.
 
 `int(text)` and `float(text)` read a number from text as Python's do: whitespace around it (but
 not the separators `"\x1c"` to `"\x1f"`, which count as whitespace only in `strip` and `split`), a
@@ -309,11 +361,29 @@ def report(step: i64, name: str, energy: f64) -> str:
   `f"{xs}"` of a list is `[1, 2, 3]` and `f"{p}"` of a struct is `Point(x=1.5, y=2.0)`.
 - **Checked when compiling:** each specification is checked against its value's type, so
   `{name:+}` on a `str` is a compile error rather than a run-time one.
+- **Made from other values:** `f"{x:{width}.{digits}f}"` takes the width and the digits from
+  variables, and `f"{name:{fill}^{width}}"` any part of the specification. When the values are
+  whole numbers, the compiler checks the specification as it does one written out, and a width or
+  precision from a variable costs no more time than one written out. A specification whose text
+  only the running program knows panics when it does not fit the value, with the message the
+  compiler gives; Python raises `ValueError`.
+- **`{x=}`** writes the expression as you typed it, `=`, and the value as `repr` writes it, which
+  is quick for looking at a variable: `f"{name=} {2 * n = }"` is `name='argon' 2 * n = 14`. With a
+  specification, `{energy=:.2f}`, the value is written as that says.
+- **`!r`** writes the value as Python's `repr` does, so a `str` has its quotes, and **`!s`** as
+  `print` does. A specification after either is one for text: `f"{xs!r:>12}"`.
+- **What `repr` writes** is what `print` writes inside a list. So an array is `[1. 2.]` where Python
+  writes `array([1., 2.])`, an enum member is `Color.RED` where Python writes `<Color.RED: 1>`, and
+  a quantity is `3.0 km`.
 - **Not built yet:** a specification on a value other than a number, `bool` or `str`, such as
-  `{xs:>10}`; the `z` flag; the `n` and `c` type letters; `!r`, `!a` and `{value=}`, which the
-  compiler reports where they are written; `\N{name}` escapes; and a specification built from
-  other values, such as `{x:{width}}`. `!s` is allowed, since it is what an interpolation does
-  anyway.
+  `{xs:>10}`, for which you write `{xs!s:>10}`; the `z` flag; the `n` and `c` type letters; `!a`;
+  and `\N{name}` escapes.
+
+```python
+def table(names: list[str], masses: list[f64], width: i64):
+    for name, mass in zip(names, masses):
+        print(f"{name:<{width}}{mass:{width}.2f}")
+```
 
 A `str` is a pointer and a length. A literal points at the program's own copy of its text and is
 never copied ([decision 0022](../decisions/0022-str-values.md)); an f-string, `+` and `s.copy()`
@@ -375,8 +445,24 @@ def classify(energy: f64) -> str:
 
 After a `try` statement, a variable assigned in the `try` body is assigned only if every `except`
 branch also assigns it or leaves the function. A loop body may run zero times, so a variable first
-assigned inside a loop is not assigned after it. A `match` that handles every value counts like an
-`if` with an `else`.
+assigned inside a loop is not assigned after it. `while True:` is the exception, because it ends
+only through a `break`: after it, a variable is assigned when every `break` is reached with it
+assigned. A `match` that handles every value counts like an `if` with an `else`.
+
+```python
+def first_square_above(limit: int) -> int:
+    n = 0
+    while True:
+        n += 1
+        square = n * n
+        if square > limit:
+            break
+    return square  # assigned before the only `break`
+
+
+def main():
+    print(first_square_above(50))  # 64
+```
 
 A function that returns a value must not reach its end: every path ends in `return` or `raise`.
 `while True:` with no `break` counts as never ending, so a search loop that returns from inside
@@ -393,9 +479,25 @@ VERBOSE: Final = False
 ```
 
 A module-level name annotated `Final` is a constant. Its value is computed by the compiler, so it
-must be built from literals, other constants, arithmetic and the `math` functions. Its type is the
-literal's default (`int`, `float`) unless written as `Final[T]`. Constants can be used where the
-compiler needs a compile-time value, such as the shape of a `Fixed` array.
+must be built from literals, other constants, those of `math` such as `math.pi`, arithmetic and
+`math.sqrt`. Its type is the literal's default (`int`, `float`) unless written as `Final[T]`.
+Constants can be used where the compiler needs a compile-time value, such as the shape of a `Fixed`
+array.
+
+```python
+from math import pi, sqrt
+
+G: Final = 4.0 * pi * pi  # the gravitational constant in au, years and solar masses
+HALF_WIDTH: Final = sqrt(2.0) / 2.0
+
+
+def period(axis: float, mass: float) -> float:
+    return 2.0 * pi * sqrt(axis**3 / (G * mass))
+
+
+def main():
+    print(period(5.2, 1.0))  # 11.857824421031035
+```
 
 A constant of text or of a truth value is one literal: `"median"`, `True` or `False`. It is read as
 that literal would be, so a function that changes its text changes a copy. An argument that must be

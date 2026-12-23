@@ -283,16 +283,71 @@ def _sources(
 
 
 def _consecutive(
-    data: Owned[Array[int, 2]], record: Owned[DeblendRecord],
+    data: Owned[Array[int, 2]], stats: LabelStats, record: Owned[DeblendRecord],
 ) -> SegmentationImage:
-    """The image `data` with its labels numbered 1, 2, 3 and on in increasing order, and
-    `record` renumbered to match."""
-    stats = label_stats(data)
+    """The image `data`, measured as `stats`, with its labels numbered 1, 2, 3 and on in
+    increasing order, and `record` renumbered to match."""
     numbers = Array([k + 1 for k in range(len(stats.labels))])
     apply_numbers(data, stats.labels, numbers)
     renumbered = remapped(record, stats.labels, numbers)
     measured = LabelStats(numbers, stats.areas.copy(), stats.bounds.copy())
     return SegmentationImage(data, measured, renumbered)
+
+
+def _split_stats(
+    whole: LabelStats, sources: list[_Source], outcomes: list[_Outcome | None],
+) -> LabelStats:
+    """What `label_stats` measures of the image once every source is replaced by its basins,
+    numbered from the largest label on, found from the basins alone: `whole` measures the image
+    before, and `sources`, in increasing order of label, are some of its own. Cost: the boxes of
+    the sources, not the image. Every pixel of a split source is in a basin, and no basin is
+    empty."""
+    split = Array.zeros(len(whole.labels), bool)
+    areas: list[int] = []
+    bounds: list[tuple[int, int, int, int]] = []
+    for s, outcome in enumerate(outcomes):
+        if outcome is None:
+            continue
+        first = len(areas)
+        source = sources[s]
+        columns = source.column_stop - source.column_start
+        for p in range(len(outcome.basins)):
+            basin = outcome.basins[p]
+            if basin == 0:
+                continue
+            while len(areas) < first + basin:
+                areas.append(0)
+                bounds.append((source.row_stop, 0, source.column_stop, 0))
+            at = first + basin - 1
+            row = source.row_start + p // columns
+            column = source.column_start + p % columns
+            top, bottom, left, right = bounds[at]
+            areas[at] += 1
+            bounds[at] = (
+                min(top, row), max(bottom, row + 1), min(left, column), max(right, column + 1),
+            )
+        if len(areas) > first:
+            split[index_of(whole.labels, source.label)] = True
+    kept = [k for k in range(len(whole.labels)) if not split[k]]
+    n = len(kept)
+    offset = whole.labels[len(whole.labels) - 1]
+    found = LabelStats(
+        labels=Array.zeros(n + len(areas), dtype=int), areas=Array.zeros(n + len(areas), dtype=int),
+        bounds=Array.zeros((n + len(areas), 4), dtype=int),
+    )
+    for k in range(n):
+        found.labels[k] = whole.labels[kept[k]]
+        found.areas[k] = whole.areas[kept[k]]
+        found.bounds[k, :] = whole.bounds[kept[k], :]
+    for k in range(len(areas)):
+        top, bottom, left, right = bounds[k]
+        found.labels[n + k] = offset + k + 1
+        found.areas[n + k] = areas[k]
+        found.bounds[n + k, 0] = top
+        found.bounds[n + k, 1] = bottom
+        found.bounds[n + k, 2] = left
+        found.bounds[n + k, 3] = right
+    return found
 
 
 def _recorded(
@@ -344,7 +399,9 @@ def deblend_sources(
     )
     if contrast == 1.0:
         if relabel:
-            return _consecutive(segmentation_image.data, empty_record())
+            return _consecutive(
+                segmentation_image.data, segmentation_image._stats, empty_record(),
+            )
         return SegmentationImage(segmentation_image.data)
     settings = _Settings(
         n_pixels=n_pixels, n_levels=n_levels, contrast=contrast, contrast_method=method,
@@ -385,7 +442,11 @@ def deblend_sources(
             + "returned segmentation image for the affected input labels and the "
             + '"mode" documentation for the fallback rules.', DeblendWarning,
         )
+    # A source named twice in `labels` is split twice, the later basins over the earlier.
+    if labels is None:
+        stats = _split_stats(segmentation_image._stats, sources, outcomes)
+    else:
+        stats = label_stats(result)
     if relabel:
-        return _consecutive(result, record)
-    stats = label_stats(result)
+        return _consecutive(result, stats, record)
     return SegmentationImage(result, stats, record)

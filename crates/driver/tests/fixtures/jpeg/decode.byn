@@ -1,0 +1,87 @@
+"""Reads every JPEG file of `images.txt` and compares its picture with the pixels beside it: exact
+ones by NumPy, or Pillow's. Then prints what each broken file of `damaged.txt` gives, and cuts and
+changes two small files at every byte, each of which must give a picture or an error. A line is a
+name and a file's bytes in hexadecimal; `record.py` writes both lists.
+"""
+
+from jpeg_read import read_jpeg
+
+
+def main() -> Raises[None, OSError]:
+    exact, near = 0, 0
+    with open("images.txt") as file:
+        for line in file:
+            words = line.split()
+            found = read_jpeg(from_hex(words[1]))
+            wanted = from_hex(words[5])
+            shape = f"{found.shape[0]} {found.shape[1]} {found.shape[2]}"
+            if shape != f"{words[2]} {words[3]} {words[4]}":
+                print(f"{words[0]}: {shape}")
+                continue
+            most, mean = differences(found, wanted)
+            if words[0].startswith("pillow"):
+                near += 1
+                if most > 4 or mean > 0.45:
+                    print(f"{words[0]}: off Pillow by {most}, {mean:.2f} on average")
+            else:
+                exact += 1
+                if most > 1 or mean > 0.001:
+                    print(f"{words[0]}: off by {most}, {mean:.4f} on average")
+    print(f"{exact} exact pictures and {near} of Pillow's read")
+    with open("damaged.txt") as file:
+        for line in file:
+            words = line.split()
+            data = from_hex("" if words[1] == "-" else words[1].copy())
+            print(f"{words[0]}: {told(data)}")
+            if words[0] == "fine-trailing-bytes":
+                swept("sequential", data)
+            elif words[0] == "progressive":
+                swept("progressive", data)
+
+
+def told(data: Array[u8, 1]) -> str:
+    """The shape of the picture in `data`, or what is wrong with it."""
+    try:
+        picture = read_jpeg(data)
+        return f"{picture.shape[0]} {picture.shape[1]} {picture.shape[2]}"
+    except OSError as error:
+        return error.strerror
+
+
+def swept(name: str, data: Array[u8, 1]) -> None:
+    """Prints how many of the files cut at each byte of `data`, and of those with a byte changed to
+    each of three others, still give a picture."""
+    cut, changed = 0, 0
+    for size in range(len(data)):
+        cut += 1 if told(data[:size].copy()).startswith("12 ") else 0
+        for value in (0, 127, 255):
+            damaged = data.copy()
+            damaged[size] = u8(value)
+            changed += 0 if told(damaged).startswith("JPEG file") else 1
+    print(f"{name}, {len(data)} bytes: {cut} cuts and {changed} changes still give a picture")
+
+
+def differences(found: Array[u8, 3], wanted: Array[u8, 1]) -> tuple[int, f64]:
+    """The largest difference between the samples of two pictures, and the mean one."""
+    most, total = 0, 0
+    channels = found.shape[2]
+    for place in range(len(wanted)):
+        row, column = place // channels // found.shape[1], place // channels % found.shape[1]
+        off = abs(int(found[row, column, place % channels]) - int(wanted[place]))
+        most = max(most, off)
+        total += off
+    return (most, float(total) / float(len(wanted)))
+
+
+def digit(code: u8) -> int:
+    """The value of a hexadecimal digit given as its byte."""
+    return int(code) - 48 if code < 58 else int(code) - 87
+
+
+def from_hex(text: str) -> Array[u8, 1]:
+    """The bytes `text` spells, two digits each."""
+    codes = text.encode()
+    data: Array[u8, 1] = Array.zeros(len(codes) // 2, u8)
+    for i in range(len(data)):
+        data[i] = u8(16 * digit(codes[2 * i]) + digit(codes[2 * i + 1]))
+    return data

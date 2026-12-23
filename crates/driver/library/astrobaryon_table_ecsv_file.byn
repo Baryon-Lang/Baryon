@@ -1,0 +1,283 @@
+"""An ECSV table's header and rows, read as AstroPy reads them (roadmap 4.2.6.2, decision 0100).
+
+`<std>/astrobaryon_table_ecsv.byn` builds the columns of a `DataFrame` from a file opened here, and
+`<std>/astrobaryon_table_info.byn` says what is in one. A program cannot import these files. An
+ECSV file is a CSV file with a header above it, lines that start with `#` and hold YAML, which
+gives each column's name, type and unit.
+
+The rows are read as AstroPy reads them: fields split by spaces, or by commas when the header says
+`delimiter: ','`; a field in double quotes may hold separators, line ends and, written twice, a
+double quote; blank lines and lines that start with `#` are skipped; every row has a field for
+each column. An empty field, `""`, is a missing value: `None` in a field that may be, NaN in a
+column of floats, and an empty text in a column of `str`. Two things differ from AstroPy, so that
+no text changes: spaces inside the quotes of a field are kept, and so is a carriage return.
+"""
+
+from astrobaryon_table_columns import TableColumns, take_notes
+from yaml_nodes import MAPPING, SCALAR, SEQUENCE, YamlNode
+from yaml_reader import read_yaml
+
+# The bytes that shape a row.
+_TAB: Final = 9
+_LINE: Final = 10
+_RETURN: Final = 13
+_SPACE: Final = 32
+_QUOTE: Final = 34
+_HASH: Final = 35
+_COMMA: Final = 44
+
+
+class EcsvFile(Struct):
+    """An ECSV file whose header is read, and how far its rows are."""
+
+    columns: TableColumns
+    """What the header says about the columns."""
+    split: int
+    """The byte that separates the fields of a row, a space or a comma."""
+    data: Array[u8, 1]
+    """The file's bytes. `ecsv_row` takes the quotes out of each row it reads."""
+    at: int
+    """The byte where the next row starts."""
+    row: int
+    """How many rows have been read."""
+
+
+def ecsv_format(path: str, format: str) -> Raises[None, ValueError]:
+    """Checks that `Table` reads and writes the file `path`, neither FITS, a VOTable nor a table of
+    text, as ECSV: `format`, what the program wrote as `format=`, is one of AstroPy's two names for
+    it, or is empty and the path ends in `.ecsv`. Raises `ValueError` otherwise."""
+    if format == "ascii.ecsv" or format == "ecsv":
+        return
+    if format != "":
+        message = f"{path}: `Table` has no format '{format}' yet"
+        message += "; it has 'ascii.ecsv', 'fits', 'votable', 'ascii.ipac', 'ascii.cds',"
+        message += " 'ascii.mrt', 'ascii.fixed_width', 'ascii.fixed_width_two_line' and"
+        message += " 'ascii.fixed_width_no_header'"
+        raise ValueError(message)
+    if not path.lower().endswith(".ecsv"):
+        message = f"{path}: the file's name does not say its format"
+        raise ValueError(message + "; end it in .ecsv, .fits or .vot, or give `format=`")
+
+
+def _line_end(data: Array[u8, 1], start: int) -> int:
+    """Where the line that starts at byte `start` ends: at its line end or the end of `data`."""
+    at = start
+    while at < len(data) and int(data[at]) != _LINE and int(data[at]) != _RETURN:
+        at += 1
+    return at
+
+
+def _after_blanks(data: Array[u8, 1], start: int) -> int:
+    """The first byte from `start` on that is neither a space nor a tab."""
+    at = start
+    while at < len(data) and (int(data[at]) == _SPACE or int(data[at]) == _TAB):
+        at += 1
+    return at
+
+
+def _header_lines(data: Array[u8, 1]) -> Raises[tuple[list[str], int], ValueError]:
+    """The header's lines, each without its `#` and the space after it, and where the first line
+    after them that is not blank starts. Raises `ValueError` for bytes that are not UTF-8."""
+    lines: list[str] = []
+    start = 0
+    while start < len(data):
+        first = _after_blanks(data, start)
+        end = _line_end(data, first)
+        if first < end:
+            if int(data[first]) != _HASH:
+                return (lines, start)
+            text = data[first + 1 : end].decode()
+            lines.append(text[1:] if text.startswith(" ") else text.copy())
+        start = end + 1
+    return (lines, len(data))
+
+
+def _is_version(line: str) -> bool:
+    """Whether `line` is the first line of an ECSV header, `%ECSV 1.0`."""
+    text = line.strip()
+    if not text.startswith("%ECSV "):
+        return False
+    parts = text[6:].split(".")
+    if len(parts) < 2 or len(parts) > 3:
+        return False
+    for part in parts:
+        for one in part:
+            if "0123456789".find(one) < 0:
+                return False
+    return parts[0] != "" and parts[1] != ""
+
+
+def _text_of(path: str, column: YamlNode, key: str) -> Raises[str | None, ValueError]:
+    """The text that the header gives `column` as `key`, `None` when it gives none."""
+    at = column.find(key)
+    if at < 0:
+        return None
+    if column.items[at].kind != SCALAR:
+        raise ValueError(f"{path}: the header gives a column a {key} that is not a text")
+    return column.items[at].text.copy()
+
+
+def _read_header(
+    path: str, lines: list[str], data: Owned[Array[u8, 1]], start: int
+) -> Raises[EcsvFile, ValueError]:
+    """The file `path`, whose bytes are `data`, whose header is `lines` and whose first line after
+    it starts at byte `start`. Raises `ValueError` for a file that is not ECSV and for a header
+    that lists no columns."""
+    if len(lines) == 0 or not _is_version(lines[0]):
+        message = f"{path}: not an ECSV file, whose first line is '# %ECSV' and a version"
+        raise ValueError(message + "; `DataFrame.read_csv` reads a CSV file")
+    try:
+        root = read_yaml([lines[at].copy() for at in range(1, len(lines))])
+    except ValueError as error:
+        raise ValueError(f"{path}: the header cannot be read: {error.message}")
+    split = _SPACE
+    at = root.find("delimiter")
+    if at >= 0:
+        if root.items[at].text == ",":
+            split = _COMMA
+        elif root.items[at].text != " ":
+            raise ValueError(f"{path}: only a space or a comma may separate the fields of ECSV")
+    header = TableColumns([], [], [], [], [], [], [], [], [])
+    at = root.find("datatype")
+    if at < 0 or root.items[at].kind != SEQUENCE:
+        raise ValueError(f"{path}: the header does not list the columns, as `datatype`")
+    for column in root.items[at].items:
+        if column.kind != MAPPING:
+            raise ValueError(f"{path}: the header lists a column without its name and type")
+        name = _text_of(path, column, "name")
+        kind = _text_of(path, column, "datatype")
+        if name is None or kind is None:
+            raise ValueError(f"{path}: the header lists a column without its name and type")
+        header.names.append(name.copy())
+        header.whole.append("")
+        header.times.append("")
+        subtype = _text_of(path, column, "subtype")
+        if subtype is None:
+            header.types.append(kind.copy())
+        else:
+            header.types.append(f"{kind} {subtype}")
+        description = _text_of(path, column, "description")
+        header.descriptions.append("" if description is None else description.copy())
+        unit = _text_of(path, column, "unit")
+        if unit is None:
+            header.units.append("")
+            header.marked.append(False)
+        else:
+            header.units.append(unit.copy())
+            header.marked.append(True)
+    take_notes(header, root)
+    return EcsvFile(header, split, data, start, 0)
+
+
+def _next_row(data: Array[u8, 1], start: int) -> int:
+    """Where the first line from byte `start` on that holds a row starts: blank lines, and lines
+    whose first character is `#`, are skipped. The end of `data` when none is left."""
+    at = start
+    while at < len(data):
+        first = _after_blanks(data, at)
+        if first < len(data):
+            byte = int(data[first])
+            if byte != _HASH and byte != _LINE and byte != _RETURN:
+                return at
+        at = _line_end(data, first) + 1
+    return len(data)
+
+
+def _row(data: InOut[Array[u8, 1]], start: int, fields: InOut[list[int]], split: int) -> int:
+    """Reads the row that starts at byte `start` of `data` and gives where the line after it
+    starts, or -1 when a quote is never closed. For each field it appends where the field's bytes
+    start and where they end to `fields`. A quoted field is rewritten in place without its quotes,
+    so every field is a plain run of bytes afterwards.
+
+    Spaces around a field are not part of it, so fields split by spaces may stand in columns."""
+    count = len(data)
+    at = start
+    while True:
+        at = _after_blanks(data, at)
+        if split == _SPACE and (at >= count or int(data[at]) == _LINE or int(data[at]) == _RETURN):
+            break
+        begin = at
+        write = at
+        kept = at
+        if at < count and int(data[at]) == _QUOTE:
+            at += 1
+            closed = False
+            while at < count:
+                if int(data[at]) == _QUOTE:
+                    if at + 1 >= count or int(data[at + 1]) != _QUOTE:
+                        at += 1
+                        closed = True
+                        break
+                    at += 1
+                data[write] = data[at]
+                write += 1
+                at += 1
+            if not closed:
+                return -1
+            kept = write
+        while at < count:
+            byte = int(data[at])
+            if byte == split or byte == _LINE or byte == _RETURN:
+                break
+            if write != at:
+                data[write] = data[at]
+            write += 1
+            at += 1
+            if byte != _SPACE and byte != _TAB:
+                kept = write
+        fields.append(begin)
+        fields.append(kept)
+        if at >= count or int(data[at]) != split:
+            break
+        at += 1
+    if at + 1 < count and int(data[at]) == _RETURN and int(data[at + 1]) == _LINE:
+        at += 1
+    return at + 1
+
+
+def ecsv_open(path: str, format: str) -> Raises[EcsvFile, OSError | ValueError]:
+    """Reads the file `path` and its header, up to its first row. Raises `OSError` when the file
+    cannot be read, and `ValueError`, naming the file, when it is not UTF-8 or not ECSV, or when the
+    line of names above the rows is not the header's."""
+    ecsv_format(path, format)
+    data = Array.fromfile(path, u8)
+    # The columns of text are built from these bytes, so they must be UTF-8 as a whole.
+    data.decode()
+    lines, start = _header_lines(data)
+    file = _read_header(path, lines, data, start)
+    fields: list[int] = []
+    file.at = _next_row(file.data, file.at)
+    if file.at < len(file.data):
+        file.at = _row(file.data, file.at, fields, file.split)
+    same = len(fields) == 2 * len(file.columns.names)
+    for index in range(len(fields) // 2):
+        if same:
+            name = file.data[fields[2 * index] : fields[2 * index + 1]].decode()
+            same = name == file.columns.names[index]
+    if not same:
+        message = f"{path}: the line of names above the rows does not name the header's columns"
+        raise ValueError(message + ", " + ", ".join(file.columns.names))
+    return file
+
+
+def ecsv_row(
+    path: str, file: InOut[EcsvFile], fields: InOut[list[int]]
+) -> Raises[bool, ValueError]:
+    """Reads the next row of `file` into `fields`, where each field's bytes start and end in
+    `file.data`, in place of what was there. False when no row is left. Raises `ValueError`, naming
+    `path` and the row, for a quote that is never closed and for a row with another number of fields
+    than the table has columns."""
+    while len(fields) > 0:
+        fields.pop()
+    file.at = _next_row(file.data, file.at)
+    if file.at >= len(file.data):
+        return False
+    file.at = _row(file.data, file.at, fields, file.split)
+    file.row += 1
+    if file.at < 0:
+        raise ValueError(f"{path}: a quote opened in row {file.row} is never closed")
+    width = len(file.columns.names)
+    if len(fields) != 2 * width:
+        message = f"{path}: row {file.row} has {len(fields) // 2} fields"
+        raise ValueError(message + f", and the table has {width} columns")
+    return True

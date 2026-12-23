@@ -10,24 +10,16 @@ use std::io;
 use std::path::Path;
 use std::process::Command;
 
-/// How far, relative to the value, a result may stray from Photutils' where the C library is
-/// not glibc, as Photutils' was when it recorded them: 1e-14, the bound the chief designer
-/// approved for the platform's last-bit differences in its maths functions (2026-12-13). On
-/// Linux it is 0, every bit.
-fn tolerance() -> &'static str {
-    if cfg!(target_os = "linux") {
-        "0"
-    } else {
-        "1e-14"
-    }
-}
+/// How far, relative to the value, a result may stray from Photutils': 0, every bit, on every
+/// platform, since Baryon's maths functions are correctly rounded (roadmap 3.31.3).
+const TOLERANCE: &str = "0";
 
 /// `RadialProfile`, `CurveOfGrowth`, `EllipticalCurveOfGrowth` and `EnsquaredCurveOfGrowth` give
 /// Photutils' values in 180 recorded cases, 40 of them `RadialProfile`'s two fits: sources on and
 /// off the image, non-finite pixels, error images, masks, every method, both normalizations, and
-/// the curves read at sizes and enclosed fluxes. Every value has Photutils' bits on Linux and is
-/// within [`tolerance`] elsewhere, but the sizes found from an enclosed flux, which `SciPy` finds
-/// through LAPACK, to 1e-14 relative, and the fits to 1e-12.
+/// the curves read at sizes and enclosed fluxes. Every value has Photutils' bits, but the sizes
+/// found from an enclosed flux, which `SciPy` finds through LAPACK, to 1e-14 relative, and the
+/// fits to 1e-12.
 #[test]
 fn profiles_match_photutils() -> io::Result<()> {
     let program = include_str!("../fixtures/profiles/profiles.byn");
@@ -37,7 +29,7 @@ fn profiles_match_photutils() -> io::Result<()> {
         fixtures.join("profiles.txt"),
         directory.join("profiles.txt"),
     )?;
-    fs::write(directory.join("tolerance.txt"), tolerance())?;
+    fs::write(directory.join("tolerance.txt"), TOLERANCE)?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).current_dir(&directory).output()?;
@@ -89,6 +81,37 @@ fn profiles_draw_themselves_and_hold_their_apertures() -> io::Result<()> {
          [(2.0, 2.0), (4.0, 4.0), (8.0, 8.0), (16.0, 16.0)]\n\
          no errors True\n",
         "AstropyUserWarning: Errors were not input\n",
+    )
+}
+
+/// One size or one enclosed flux gives the number that an array holding it gives, for each of the
+/// three curves of growth.
+#[test]
+fn a_curve_reads_one_size_as_it_reads_an_array() -> io::Result<()> {
+    prints(
+        "photutils-profiles-one",
+        r"from photutils.profiles import (
+    CurveOfGrowth, EllipticalCurveOfGrowth, EnsquaredCurveOfGrowth,
+)
+
+
+def main() -> Raises[None, ValueError]:
+    image = Array.fill((21, 21), 2.0)
+    sizes = Array([1.0, 2.0, 4.0, 8.0])
+    centre = (10.0, 10.0)
+    circle = CurveOfGrowth(image, centre, sizes)
+    ellipse = EllipticalCurveOfGrowth(image, centre, sizes, 0.5)
+    square = EnsquaredCurveOfGrowth(image, centre, sizes)
+    at = Array([3.0])
+    print(circle.calc_ee_at_radius(3.0) == circle.calc_ee_at_radius(at)[0])
+    print(ellipse.calc_ee_at_radius(3.0) == ellipse.calc_ee_at_radius(at)[0])
+    print(square.calc_ee_at_half_size(3.0) == square.calc_ee_at_half_size(at)[0])
+    light = Array([50.0])
+    print(circle.calc_radius_at_ee(50.0) == circle.calc_radius_at_ee(light)[0])
+    print(ellipse.calc_radius_at_ee(50.0) == ellipse.calc_radius_at_ee(light)[0])
+    print(square.calc_half_size_at_ee(50.0) == square.calc_half_size_at_ee(light)[0])
+",
+        "True\nTrue\nTrue\nTrue\nTrue\nTrue\n",
     )
 }
 
