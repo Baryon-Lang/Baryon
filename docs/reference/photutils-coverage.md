@@ -63,7 +63,7 @@ Baryon and in what order the rows are built.
 | `SkyCoordPositions` | Not provided | A descriptor that checks positions: a sky aperture takes one `SkyCoord`, of one position or many, or a list of them |
 | `SkyEllipticalAnnulus` | Mapped | [`SkyEllipticalAnnulus`](photutils-sky-apertures.md) |
 | `SkyEllipticalAperture` | Mapped | [`SkyEllipticalAperture`](photutils-sky-apertures.md) |
-| `SkyPolygonAperture` | Mapped | [Sky apertures](photutils-sky-apertures.md); offsets in arcseconds; `from_vertices`, `from_regular_polygon` and the regular-polygon properties are 4.7.29 |
+| `SkyPolygonAperture` | Mapped | [Sky apertures](photutils-sky-apertures.md); offsets in arcseconds |
 | `SkyRectangularAnnulus` | Mapped | [`SkyRectangularAnnulus`](photutils-sky-apertures.md) |
 | `SkyRectangularAperture` | Mapped | [`SkyRectangularAperture`](photutils-sky-apertures.md) |
 | `aperture_photometry` | Mapped | [`aperture_photometry`](photutils-aperture.md); one aperture a call, [`AperturePhotometry`](photutils-aperture.md#several-apertures-at-once) for several |
@@ -155,7 +155,7 @@ Baryon and in what order the rows are built.
 | `DAOStarFinder` | Mapped | [`DAOStarFinder`](photutils-detection.md#daostarfinder) |
 | `IRAFStarFinder` | Mapped | [`IRAFStarFinder`](photutils-detection.md#irafstarfinder) |
 | `StarFinder` | Mapped | [`StarFinder`](photutils-detection.md#starfinder) |
-| `StarFinderBase` | Not provided | Each finder is its own struct with `find_stars` and `__call__`; a finder of your own is not taken |
+| `StarFinderBase` | Not provided | Each finder is its own struct with `find_stars` and `__call__`; a finder of your own for PSF photometry has the trait [`PSFFinder`](photutils-psf-photometry.md#a-fitter-or-a-finder-of-your-own-choice) |
 | `StarFinderCatalogBase` | Not provided | Each finder returns its table; the catalog object is not exposed |
 | `find_peaks` | Mapped | [`find_peaks`](photutils-detection.md#find_peaks); with `centroid_func` and `error`; `wcs` is not built: [`w.pixel_to_world`](photutils-detection.md#find_peaks) of the peaks gives the positions |
 
@@ -215,14 +215,14 @@ Baryon and in what order the rows are built.
 | `GriddedPSFModel` | Mapped | [`GriddedPSFModel`](photutils-psf.md#models-from-images); images and places as arguments, not an `NDData`; no `read` |
 | `GriddedPSFModelRead` | Not provided | The class behind `GriddedPSFModel.read`; call `stdpsf_reader` or `webbpsf_reader` |
 | `ImagePSF` | Mapped | [`ImagePSF`](photutils-psf.md#models-from-images); no `interpolator` |
-| `IterativePSFPhotometry` | Mapped | [`IterativePSFPhotometry`](photutils-psf-photometry.md#stars-that-overlap); no `fit_results`, units or `fitter` |
+| `IterativePSFPhotometry` | Mapped | [`IterativePSFPhotometry`](photutils-psf-photometry.md#stars-that-overlap); no `fit_results` or units |
 | `LinkedEPSFStar` | Not provided | [`EPSFStars.linked`](photutils-epsf.md#choosing-the-stars) says which images are of one star |
 | `MoffatPRF` | Mapped | [`MoffatPRF`](photutils-psf.md#the-functional-models); numbers without units |
 | `MoffatPSF` | Mapped | [`MoffatPSF`](photutils-psf.md#the-functional-models); numbers without units |
 | `ONE_PLANE` | Not provided | A constant inside `GriddedPSFModel` |
 | `PSFDataProcessor` | Not provided | A part of `PSFPhotometry` that Photutils lets show; Baryon has its own |
 | `PSFFitter` | Not provided | A part of `PSFPhotometry` that Photutils lets show; Baryon has its own |
-| `PSFPhotometry` | Mapped | [`PSFPhotometry`](photutils-psf-photometry.md#fitting-the-stars-of-an-image); starts from a `PSFInitParams`, no `fitter`, units or `NDData` |
+| `PSFPhotometry` | Mapped | [`PSFPhotometry`](photutils-psf-photometry.md#fitting-the-stars-of-an-image); starts from a `PSFInitParams`; no units or `NDData` |
 | `PSFResultsAssembler` | Not provided | A part of `PSFPhotometry` that Photutils lets show; Baryon has its own |
 | `PSF_FLAGS` | Mapped | [The bits](photutils-psf-photometry.md#the-table) and `decode_psf_flags`; no object of constants |
 | `STDPSFGrid` | Mapped | [`STDPSFGrid`](photutils-psf.md#looking-at-a-grid-of-models) |
