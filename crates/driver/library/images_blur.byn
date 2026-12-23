@@ -10,7 +10,8 @@ inside.
 Sources: Young and van Vliet, "Recursive implementation of the Gaussian filter" (Signal Processing
 44, 1995), for the fast Gaussian; GIMP 3.2's manual, <https://docs.gimp.org/3.2/en/>, for what each
 filter does. What it leaves open was settled by measuring what GIMP 3.2.2 gives for small pictures,
-which `crates/driver/tests/fixtures/gimp` holds. GIMP's source was not read.
+which `crates/driver/tests/fixtures/gimp` holds. `sources.md` there says for each function where it
+comes from. GIMP's source was not read.
 """
 
 from math import ceil, cos, floor, radians, sin, sqrt

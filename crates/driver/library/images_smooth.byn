@@ -8,7 +8,8 @@ The edge pixels repeat outwards. The channels are treated apart, so new colours 
 Sources: GIMP 3.2's manual, <https://docs.gimp.org/3.2/en/>, for what each filter does; Osher and
 Sethian, "Fronts propagating with curvature-dependent speed" (Journal of Computational Physics 79,
 1988), for motion by curvature. What they leave open was settled by measuring what GIMP 3.2.2 gives
-for small pictures, which `crates/driver/tests/fixtures/gimp` holds. GIMP's source was not read.
+for small pictures, which `crates/driver/tests/fixtures/gimp` holds. `sources.md` there says for
+each function where it comes from. GIMP's source was not read.
 """
 
 from math import exp, floor

@@ -1,0 +1,90 @@
+# Where each filter comes from
+
+GIMP is GPL, so nothing in the image library may be taken from its code. This page says, filter by
+filter, where the steps and the numbers come from. A new filter adds its row here in the pull
+request that adds it.
+
+Nobody read the source of GIMP, GEGL or babl for this work. But the author is an AI model, and such
+a model can remember code it once learned from. So a match with GIMP's output is not enough: it
+shows that a formula is right, not where it came from. Each row therefore names one of these:
+
+- **Published:** a paper, a standard, a textbook or GIMP's manual gives it.
+- **Read off:** the number can be read from GIMP's output with no formula assumed. The row says how.
+- **Tried:** several candidates were compared with GIMP's output, and one fitted.
+- **Guessed, then read off:** the first guess matched something remembered of GIMP. It stays only
+  because the output gives the same rule and numbers by itself, as the row shows.
+
+A filter that fits none of these is left out. Two are: **Shadows-Highlights**, whose many steps
+cannot be read from the output, and **Red Eye Removal**. Each waits for a published method.
+
+"The greys" below are the 33 greys at the start of `chart.png`.
+
+## Colours, one pixel at a time (`images_tones`, `images_hues`)
+
+| Function | Source |
+| --- | --- |
+| `levels` | Published: the manual describes the stretch and the gamma. Tried: in which light, and what happens below the range |
+| `curve_through` | Published: Catmull and Rom (1974). Tried: the slopes at the two ends |
+| `brightness_contrast` | Guessed, then read off. At nine brightnesses the greys lie on straight lines through 0 or 1, whose slope falls evenly from 1 to 0.5. At 17 contrasts they lie on lines through the middle, whose angle grows evenly, 45 degrees for each 1, to within 0.00001 degrees |
+| `exposure` | Published: a stop doubles the light. Tried: what the black level moves |
+| `posterized`, `is_between` | Published: the manual |
+| `luminance` | Published: the weights of red, green and blue in the ICC's sRGB profile |
+| `hsl_lightness`, `average`, `value_inverted` | Published: the manual's formulas of Desaturate, and HSV |
+| `saturated`, `mixed` | Published: the manual describes the mix. Tried: in which light |
+| `sepia` | Published: the nine weights in common use, printed in many programming guides |
+| `hue_weight`, `hue_saturated` | Read off: how far each hue of the chart turns, against its hue |
+| `color_balanced` | Guessed, then read off. What each grey gains is a flat top of 0.7 with straight sides. Lines through the sides meet the floor and the top at 0.208, 0.458, 0.542 and 0.792, to 0.000001 |
+| `colorized` | Published: HSL. Read off: the greys give the lightness |
+| `hue_chroma` | Published: LCh, CIE 015:2018 |
+| `temperature_gains` | Published: Krystek (1985). It differs a little from GIMP's |
+| `color_to_alpha` | Published: the manual says what the two thresholds do. Tried: how they act on each channel |
+
+## The whole picture first (`images_spread`)
+
+| Function | Source |
+| --- | --- |
+| `stretched`, `hsv_stretched`, `enhanced` | Published: the manual. Tried: in which light |
+| `white_balanced` | Guessed, then read off. The straight line from input to output gives the two ends of the range. With the end put where the share is nearest to a fixed one, the ends of a picture's channels, in 16 and in 8 bits, allow only shares from 0.5993% to 0.6033%. A plain cut at a fixed share fits none |
+| `equalized` | Published: the share of the pixels no brighter. Tried: the number of places |
+
+## Blend modes and compositing (`images_blend`)
+
+| Function | Source |
+| --- | --- |
+| `laid_over` | Published: Porter and Duff (1984) |
+| Normal, Multiply, Screen, Overlay, Darken, Lighten, Dodge, Burn, Hard Light, Difference, Exclusion | Published: W3C, "Compositing and Blending Level 1" |
+| Soft Light | Published: the curve known as Pegtop's, `(1 - 2t) b² + 2tb`. GIMP does not use the W3C's |
+| Addition, Subtract, Divide, Linear Burn, Linear, Vivid and Pin Light, Hard Mix, Grain Extract and Merge | Published: the usual definitions, which the manual gives for several |
+| Luma, Luminance, HSV, HSL and LCh modes | Published: what the name says, in a standard colour space. Read off: what a grey does |
+| In which light each works | Tried: both, for every mode |
+
+## Blurs (`images_blur`, `images_smooth`, `images_lens`)
+
+| Function | Source |
+| --- | --- |
+| `gaussian_blurred` | Published: the Gaussian, and Young and van Vliet (1995). Read off: how far the exact one reaches, from a single bright pixel at 28 deviations |
+| `box_blurred`, `motion_blurred` | Published: a mean. Read off: its reach, from a single bright pixel |
+| `convolved` | Published: the definition. Tried: how alpha counts |
+| `balance` | Guessed, then read off: a matrix with a positive, a negative and a zero sum, one case each |
+| `pixelized` | Published: the manual. Read off: where the blocks lie |
+| `median_blurred` | Published: the median. Read off: the shape of the area. Tried: 18 numbers of steps for the alpha |
+| `selectively_blurred` | Published: the manual. Read off: the deviation, from a single bright pixel. Tried: which pixels are compared |
+| `curvature_blurred` | Published: Osher and Sethian (1988). Read off: the size of a step |
+| `lens_blurred` | Published: a mean over a disc. Read off: the disc, and the weight of a pixel against its brightness |
+| `zoom_blurred`, `circle_blurred` | Published: a mean along a line or an arc |
+| `sample_count` and the 1.41 in `circle_blurred` | Guessed, then read off. For each pixel, every number of samples was tried, and one alone gives GIMP's value. Up to 100 samples these allow only 1.4100 to 1.4103 for each pixel of arc. Of the 15 longer blurs that were measured, 11 took more than 100, and each took 100 and the root of the rest |
+
+## Edges, thresholds and maps (`images_edges`, `images_local`, `images_maps`)
+
+| Function | Source |
+| --- | --- |
+| `sharpened` | Published: unsharp masking. Read off: the threshold, from 20 dots of rising contrast |
+| `high_passed` | Published: the picture less its blur. Tried: the order of the steps, and 1 / 2.2 against 0.4545 |
+| `edges` | Published: the masks of Sobel, Prewitt's eight directions, Roberts and Laplace, in Gonzalez and Woods. Guessed, then read off: the factor in front of each, and the blocks of `DIFFERENTIAL`. A single bright pixel, 0.6104 above the rest, gives each mask itself: 4 times that beside it for `GRADIENT` and `ROBERTS`, and 2.83 times in each of the four for `DIFFERENTIAL` |
+| `sobel`, `gradient` | Published: the same masks. Tried: factors, borders and which channel counts |
+| `gaussian_difference` | Published: Marr and Hildreth (1980) |
+| `laplace_lines` | Published: zero crossings, Marr and Hildreth (1980). Guessed, then read off: beside the same pixel the line has half its height. Tried: which neighbours make a crossing |
+| `locally_thresholded` | Tried: 16 scales |
+| `spread_by_one` | Published: the manual. Tried: which measure of light picks the pixel, over 4,000 pairs of colours |
+| `distance_map`, `scaled_to` | Published: Felzenszwalb and Huttenlocher (2012), Rosenfeld and Pfaltz (1966) |
+| `normal_map` | Published: the normal of a surface by central differences |

@@ -9,7 +9,7 @@ Sources: GIMP 3.2's manual, <https://docs.gimp.org/3.2/en/>, for what each adjus
 015:2018 for LCh; Krystek, "An algorithm to calculate correlated colour temperature" (Color Research
 & Application 10, 1985) for the colour of a glowing body. What the manual leaves open was settled by
 measuring what GIMP 3.2.2 gives for a chart of colours, which `crates/driver/tests/fixtures/gimp`
-holds. GIMP's source was not read.
+holds. `sources.md` there says for each function where it comes from. GIMP's source was not read.
 """
 
 from images_colors import (
