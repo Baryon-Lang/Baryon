@@ -334,7 +334,7 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
   | 0.5.0 | Now |
   | --- | --- |
-  | `if table.aperture_sum_err is not None:` | leave it out: the column is NaN without `error=` |
+  | `if table.aperture_sum_err is not None:` | leave it out, or test the values with `isnan`: the column is NaN without `error=` |
   | `sums = table.aperture_sum` | `sums = table.aperture_sum.copy()` |
   | `aperture_photometry(image, aperture, None, None, "exact", 5, wcs)` | `aperture_photometry(image, aperture, wcs=wcs)` |
   | `table.sky_center` of a call without a `wcs`, which was `None` | the column is there only with `wcs=` |
