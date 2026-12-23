@@ -11,11 +11,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Changed
 
-- Faster: a loop that takes `exp`, `sin` or `cos` behind a test and calls nothing but mathematical
-  functions computes eight elements at a time where they pass, and still nothing where none of the
-  eight does, with the same bits. When every element passes, `exp` takes 2.3 to 2.7 nanoseconds an
-  element where 0.4.2 took 3.3 to 4.4; when 2% do, 0.5 to 0.9 where it took 0.5 to 0.8. It needs
-  `clang` 17 or newer ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.30).
+- Faster: a loop that takes `exp`, `sin` or `cos` behind a test, calls nothing but mathematical
+  functions and reads no array element but those it tests computes eight elements at a time where
+  they pass, and still nothing where none of the eight does, with the same bits. In random order
+  an `exp` takes 2.6 nanoseconds an element where half pass, 5.7 in 0.5.0, and 2.7 where nearly
+  all do, 4.7 in 0.5.0; where one in fifty does, 0.9 instead of 0.7. It needs `clang` 17 or newer
+  ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.30).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

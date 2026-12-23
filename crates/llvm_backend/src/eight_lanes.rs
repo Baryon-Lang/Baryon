@@ -18,7 +18,9 @@
 //! of one number when only one does. `clang` before version 17 calls it without that answer, for
 //! every element, so [`without_masks`] takes its name out of a module for them, and the calls stay
 //! one at a time. So do they in a loop with both a sine and a cosine behind a test: one call gives
-//! both there, for less than two calls of eight when half the elements need them.
+//! both there, for less than two calls of eight when half the elements need them. And so do they
+//! where the test also guards an element that LLVM could [reach](crate::tested_memory) only one
+//! iteration at a time.
 //!
 //! A call behind a test whose argument the loop does not change, `cos(angle)`, is left to LLVM,
 //! which makes it once before the loop.
@@ -29,6 +31,7 @@
 
 use crate::function::Function;
 use crate::math::is_intrinsic;
+use crate::tested_memory::reached_by_some;
 use crate::unchanging::Unchanging;
 use mir::{BlockId, Body, Builtin, Callee, MathFunction, TerminatorKind};
 use std::collections::BTreeSet;
@@ -60,7 +63,9 @@ pub(crate) struct Loop {
     /// eight numbers; empty when every iteration makes every such call.
     pub(crate) skipped: BTreeSet<usize>,
     /// Whether the calls an iteration may pass by include one that stops eight iterations from
-    /// sharing the rest: a function with no form for eight numbers, or both a sine and a cosine.
+    /// sharing the rest: a function with no form for eight numbers, or both a sine and a cosine;
+    /// or whether they come with an element that LLVM could [reach](reached_by_some) only one
+    /// iteration at a time.
     mixed: bool,
     /// The blocks that may be passed by and call a function of arguments no iteration changes.
     unchanging: BTreeSet<usize>,
@@ -134,8 +139,9 @@ impl Lanes {
                     last: index,
                     vectorizable,
                     whole: !leaves_early(body, &blocks, header.index()),
-                    mixed: tested.contains(MathFunction::Sin.name())
-                        && tested.contains(MathFunction::Cos.name())
+                    mixed: reached_by_some(body, &blocks, &skipped)
+                        || tested.contains(MathFunction::Sin.name())
+                            && tested.contains(MathFunction::Cos.name())
                         || !tested
                             .iter()
                             .all(|name| EIGHT.iter().any(|one| one.name() == *name)),
