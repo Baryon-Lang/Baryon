@@ -702,6 +702,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `x.copy()` of an array of two or more dimensions held in a field or a parameter is faster: a
   24-megapixel photograph takes 0.023 s, where it took 0.080 s, and a part cut out of it 0.014 s,
   where it took 0.051 s (roadmap 2.29).
+- Faster: a loop that indexes with an offset, `row[c + shift]`, makes its index checks once before
+  it starts too, and so can compute several elements at once: 0.07 s where a loop over 2,048
+  values took 0.20 s. An index out of range stops the program at the same element as before
+  ([Bounds checks](docs/reference/arrays.md#bounds-checks), roadmap 2.15).
 
 ### Fixed
 
