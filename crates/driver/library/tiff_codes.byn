@@ -1,0 +1,204 @@
+"""Internal file of the image library (roadmap 4.6.13.1): decodes one strip or tile of a TIFF file.
+A program cannot import this file.
+
+`unpacked` undoes the compression: PackBits (TIFF 6.0, section 9), LZW (section 13) and deflate
+(Adobe's TIFF Technical Note 2). `ordered` then puts the bytes of each sample in this machine's
+order and undoes the predictor: differences between neighbours (section 14), or between the bytes of
+floats (Adobe's Technical Note 3).
+"""
+
+from zlib_streams import first_bytes, message
+
+RAW: Final = 1  # the numbers of the compressions that `unpacked` knows
+LZW: Final = 5
+DEFLATE: Final = 8
+OLD_DEFLATE: Final = 32946  # the same streams under the number they had before Adobe's note
+PACKBITS: Final = 32773
+
+DIFFERENCES: Final = 2  # the predictors that `ordered` knows
+FLOAT_DIFFERENCES: Final = 3
+
+
+def most_growth(compression: int) -> int:
+    """The most bytes that one byte in `compression` can hold, or 0 for one not known here."""
+    if compression == RAW:
+        return 1
+    if compression == PACKBITS:
+        return 64
+    if compression == LZW:
+        return 4096  # a string is no longer than the table, and a code takes more than a byte
+    return 1032 if compression == DEFLATE or compression == OLD_DEFLATE else 0
+
+
+def unpacked(data: Array[u8, 1], compression: int, size: int) -> tuple[Array[u8, 1], int]:
+    """The first `size` bytes that `data`, a strip or tile, holds, and a code that `problem_in`
+    turns into words, 0 for no problem. What follows them is ignored."""
+    if compression == DEFLATE or compression == OLD_DEFLATE:
+        out, error = first_bytes(data, size)
+        if error == 0 and len(out) < size:
+            error = _CUT
+        return (out, error)
+    out = Array.zeros(size, u8)
+    if compression == RAW:
+        if len(data) < size:
+            return (out, _CUT)
+        out[:] = data[:size]
+        return (out, 0)
+    length = _packbits(data, out) if compression == PACKBITS else _lzw(data, out)
+    if length < 0:
+        return (out, length)
+    return (out, 0 if length == size else _CUT)
+
+
+_NO_SUCH_CODE: Final = -1  # the codes of `unpacked` below 0; those above are `zlib`'s
+_OLD_LZW: Final = -2
+_CUT: Final = -3
+
+
+def problem_in(code: int) -> str:
+    """What `code`, which `unpacked` gave and is not 0, says is wrong with the file."""
+    if code == _CUT:
+        return "its image data is cut short"
+    if code == _OLD_LZW:
+        return "its image data uses the LZW of before TIFF 5.0, which is not supported"
+    if code == _NO_SUCH_CODE:
+        return "its image data is damaged: a code that does not exist"
+    return "its image data is damaged: " + message(code)
+
+
+def _packbits(data: Array[u8, 1], out: InOut[Array[u8, 1]]) -> int:
+    """Decodes PackBits `data` into `out` until either ends, and gives how many bytes it wrote. A
+    first byte below 128 is a count, less one, of bytes that follow as they are; one above it is 257
+    less the times that the next byte is repeated."""
+    at = 0
+    length = 0
+    while at + 1 < len(data) and length < len(out):
+        head = int(data[at])
+        at += 1
+        if head < 128:
+            count = min(head + 1, len(out) - length, len(data) - at)
+            out[length : length + count] = data[at : at + count]
+            length += count
+            at += count
+        elif head > 128:
+            count = min(257 - head, len(out) - length)
+            for i in range(length, length + count):
+                out[i] = data[at]
+            length += count
+            at += 1
+    return length
+
+
+def _lzw(data: Array[u8, 1], out: InOut[Array[u8, 1]]) -> int:
+    """Decodes LZW `data` into `out` until either ends, and gives how many bytes it wrote, or
+    `_NO_SUCH_CODE` or `_OLD_LZW`.
+
+    A code from 258 on stands for the string of the code before it and one byte more. Those bytes
+    lie side by side in `out`, so the table holds only where each string starts and its length. A
+    code grows by a bit one code before the table needs it, as every TIFF writer has it.
+    """
+    if len(data) >= 2 and data[0] == 0 and data[1] & 1 == 1:
+        return _OLD_LZW  # the clear code that starts every strip, with its bits in the other order
+    starts: Array[i32, 1] = Array.zeros(4096, i32)
+    sizes: Array[i32, 1] = Array.zeros(4096, i32)
+    used = 258
+    width = 9
+    before = -1  # where the string of the last code starts, or -1 after a clear code
+    length = 0
+    buffer = 0
+    count = 0
+    at = 0
+    while length < len(out):
+        while count < width and at < len(data):
+            buffer = ((buffer << 8) | int(data[at])) & 0xFFFFFF
+            count += 8
+            at += 1
+        if count < width:
+            break
+        count -= width
+        code = (buffer >> count) & ((1 << width) - 1)
+        if code == 257:
+            break
+        if code == 256:
+            used = 258
+            width = 9
+            before = -1
+            continue
+        if before >= 0 and used < 4096:
+            starts[used] = i32(before)
+            sizes[used] = i32(length - before + 1)
+            used += 1
+            if used == (1 << width) - 1 and width < 12:
+                width += 1
+        before = length
+        if code < 256:
+            out[length] = u8(code)
+            length += 1
+            continue
+        if code >= used:
+            return _NO_SUCH_CODE
+        start = int(starts[code])
+        size = min(int(sizes[code]), len(out) - length)
+        for i in range(size):
+            out[length + i] = out[start + i]
+        length += size
+    return length
+
+
+def ordered(
+    unit: Owned[Array[u8, 1]],
+    predictor: int,
+    size: int,
+    row_size: int,
+    step: int,
+    is_big: bool,
+) -> Array[u8, 1]:
+    """`unit`, rows of `row_size` bytes, with the bytes of each sample, `size` of them, lowest
+    first, and the `predictor` undone. `step` is how many samples lie between one and the next of
+    its colour, and `is_big` whether the file has the highest byte first."""
+    if predictor == FLOAT_DIFFERENCES:
+        return _joined_floats(unit, size, row_size, step)
+    out = unit
+    if is_big and size == 2:
+        out = Array.frombuffer(out, u16, byteorder=">").tobytes()
+    elif is_big and size == 4:
+        out = Array.frombuffer(out, u32, byteorder=">").tobytes()
+    if predictor != DIFFERENCES:
+        return out
+    if size == 2:
+        words = Array.frombuffer(out, u16)
+        _add_up_words(words, row_size // 2, step)
+        return words.tobytes()
+    _add_up_bytes(out, row_size, step)
+    return out
+
+
+def _add_up_bytes(samples: InOut[Array[u8, 1]], row_size: int, step: int):
+    """Adds to each of the `samples`, in rows of `row_size`, the one `step` before it in its row,
+    dropping what passes the type's range."""
+    for start in range(0, len(samples), row_size):
+        for i in range(start + step, start + row_size):
+            samples[i] = u8((int(samples[i]) + int(samples[i - step])) & 0xFF)
+
+
+def _add_up_words(samples: InOut[Array[u16, 1]], row_size: int, step: int):
+    """The same for 16-bit samples."""
+    for start in range(0, len(samples), row_size):
+        for i in range(start + step, start + row_size):
+            samples[i] = u16((int(samples[i]) + int(samples[i - step])) & 0xFFFF)
+
+
+def _joined_floats(
+    unit: Owned[Array[u8, 1]], size: int, row_size: int, step: int
+) -> Array[u8, 1]:
+    """`unit` with the predictor for floats undone. Each row holds the highest byte of every sample,
+    then the next byte of every sample, and so on, whatever the file's byte order; and each byte is
+    its difference from the one `step` before."""
+    _add_up_bytes(unit, row_size, step)
+    out: Array[u8, 1] = Array.zeros(len(unit), u8)
+    across = row_size // size
+    for start in range(0, len(unit), row_size):
+        for part in range(size):
+            for i in range(across):
+                out[start + i * size + size - 1 - part] = unit[start + part * across + i]
+    return out
