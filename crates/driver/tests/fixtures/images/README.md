@@ -1,7 +1,7 @@
 # What images hold in every mode
 
 The list [`../../build/images.rs`](../../build/images.rs) checks `images` against (roadmap 4.6.3.3,
-4.6.4.4, 4.6.5.1, 4.6.5.2, 4.6.5.4 and 4.6.13.3).
+4.6.4.4, 4.6.5.1, 4.6.5.2, 4.6.5.4, 4.6.13.3 and 4.8.19.7).
 
 | File | What it is |
 | --- | --- |
@@ -12,6 +12,8 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `turns.txt` | 19 small JPEG and TIFF files with a note that says how the camera was held, a damaged one among them, and what Pillow makes of each |
 | `pages.txt` | A TIFF file of two pages that Pillow wrote |
 | `files.byn` | The program that opens these, saves every mode as TIFF and two as JPEG, and tries the size limit and each error |
+| `classic.byn` | The program that opens the files of [`../classic`](../classic/README.md), and saves and opens every mode in each older format |
+| `classic_printed.txt` | What it prints: for each format the modes it takes, `=` when mode and samples come back the same |
 | `sizes.txt` | What Pillow makes of 565 resizes, crops, pastes and turns of small pictures of noise: a CRC-32 for 8 bits, the samples for 16-bit and float |
 | `sizes.byn` | The program that does the same and compares |
 | `shapes.txt` | 617 lines, rectangles and ellipses, and the CRC-32 of a small picture on which Pillow drew each |

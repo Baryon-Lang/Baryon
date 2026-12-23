@@ -5,7 +5,7 @@ are those of [Pillow](https://pillow.readthedocs.io), the image library of Pytho
 program needs a changed import and the few changes
 [listed below](#differences-from-pillow)
 ([decision 0102](../decisions/0102-image-library-named-images.md)). It reads and writes PNG,
-JPEG and TIFF files, and writes GIF. [Image filters and
+JPEG and TIFF files and a dozen older formats, and writes GIF. [Image filters and
 layers](image-filters.md) has the adjustments, blurs and blend modes, and
 [Image selections](image-selections.md) limits them to a part of a picture.
 
@@ -14,7 +14,7 @@ its names and forms, and will say so in the [change log](../../CHANGELOG.md).
 
 | Name | What it is |
 | --- | --- |
-| [`Image.open(fp, upright=True, max_pixels=178956970, page=0)`](#opening-a-file) | The picture in the PNG, JPEG or TIFF file at `fp` |
+| [`Image.open(fp, upright=True, max_pixels=178956970, page=0)`](#opening-a-file) | The picture in the file at `fp`: PNG, JPEG, TIFF or an older format |
 | [`Image.fromarray(obj)`](#from-an-array) | A picture from an array of `u8`, `u16` or `f32` |
 | [`image.to_array(dtype)`](#pixels-as-numbers) | The pixels as an array of `u8`, `u16` or `f32` |
 | [`image.size`, `image.width`, `image.height`](#pixels-as-numbers) | The size in pixels; `size` is `(width, height)` |
@@ -27,7 +27,7 @@ its names and forms, and will say so in the [change log](../../CHANGELOG.md).
 | [`image.transpose(method)`](#turning) | The picture turned by quarters or mirrored |
 | [`image.crop(box)`](#cropping-and-pasting) | A rectangle of it |
 | [`image.paste(im, box=(0, 0), mask=None)`](#cropping-and-pasting) | Puts another picture into this one |
-| [`image.save(fp, compress_level=6, quality=75)`](#saving) | Writes a PNG, JPEG, TIFF or GIF file, as the name says |
+| [`image.save(fp, compress_level=6, quality=75)`](#saving) | Writes a file of the kind the name says: `.png`, `.jpg`, `.tif`, `.bmp` and more |
 
 ## A first picture
 
@@ -105,6 +105,14 @@ needed. The first bytes of the file say what it is, so a wrong extension does no
 | PNG | Every file the specification allows |
 | JPEG | Grey and colour, baseline and progressive: what cameras, phones and web pages use. Files in four inks (CMYK), of 12 bits or without loss are an `OSError` that says so |
 | TIFF | Grey, RGB and palettes, with alpha, of 1 to 16 bits or in floats of 16 and 32; stored plainly or as PackBits, LZW or deflate; strips or tiles; BigTIFF too. Other kinds, such as JPEG inside TIFF or 32-bit whole numbers, are an `OSError` that names them |
+| BMP | Every kind Windows and OS/2 wrote, but not those with a JPEG or PNG inside |
+| PBM, PGM, PPM, PAM, PFM | Netpbm's files, as text or as bytes, of 8 or 16 bits; PFM has floats |
+| TGA, QOI, Sun raster | 8 bits, compressed or not |
+| PCX | The same, but not the colours of the old CGA screens |
+| farbfeld, SGI | 16 bits, for SGI 8 too |
+| ICO, CUR | The largest picture of the icon or cursor |
+| XPM, XBM | X11's icons and bitmaps |
+| Radiance HDR | Red, green and blue in floats, as stored: the file's `EXPOSURE` is not divided out, and is not kept |
 
 - 16-bit samples stay 16-bit, in colour too, and floats stay floats. Samples of 1, 2 or 4 bits
   become 8-bit, 0 to 255.
@@ -380,6 +388,19 @@ or capitals, says what kind:
 | `.png` | 8 and 16 bits, with or without alpha | The same to the last bit |
 | `.tif`, `.tiff` | Every mode, floats too | The same to the last bit |
 | `.jpg`, `.jpeg` | `"L"` and `"RGB"` | Nearly the same, in a much smaller file |
+| `.bmp`, `.dib` | 8 bits | The same, but `"LA"` as `"RGBA"` |
+| `.pgm`, `.ppm`, `.pnm` | 8 and 16 bits without alpha | The same |
+| `.pam` | 8 and 16 bits, with or without alpha | The same |
+| `.pfm` | `"L;F"` and `"RGB;F"` | The same |
+| `.hdr` | `"L;F"` and `"RGB;F"`, none below 0 | As `"RGB;F"`, within 1% of the brightest channel |
+| `.tga` | 8 bits | The same |
+| `.qoi` | `"RGB"` and `"RGBA"` | The same |
+| `.ff` | 16 bits | The same colours, as `"RGBA;16"` |
+| `.sgi`, `.rgb`, `.rgba`, `.bw` | 8 and 16 bits | The same |
+| `.pcx`, `.ras` | `"L"` and `"RGB"` | The same |
+| `.ico` | 8 bits, up to 256 by 256 pixels | The same colours, as `"RGBA"` |
+| `.xpm` | 8 bits, each pixel clear or solid | The same colours, as `"RGB"` or `"RGBA"` |
+| `.xbm` | `"L"`, 0 and 255 only | The same |
 | `.gif` | 256 colours | [One picture of an animation](#animations) |
 
 - `compress_level` is for PNG and TIFF: from 0, stored without compression, to 9, the smallest and
@@ -420,7 +441,8 @@ sky.jpg L True
 | What went wrong | Error |
 | --- | --- |
 | Another extension, or none | `ValueError`: `unknown file extension: .abc` |
-| A mode the format cannot hold: floats in PNG; alpha, 16 bits or floats in JPEG | `OSError`: `cannot write mode RGBA as JPEG` |
+| A mode the format cannot hold, as in the table above | `OSError`: `cannot write mode RGBA as JPEG` |
+| Samples the format has no room for: greys in XBM, half-clear pixels in XPM, an icon over 256 pixels | `ValueError` that says so |
 | A picture with no pixels | `ValueError`: `cannot write empty image` |
 | A `compress_level` outside 0 to 9, or a `quality` outside 1 to 100 | `ValueError` |
 | A folder that does not exist, a full disk | `OSError` |
@@ -492,6 +514,9 @@ and enlarging the result back 0.25 and 0.28. Rotating it takes 0.6 seconds with 
   as the standard allows. Files with a quarter of the colour samples (4:1:1, rare), and pictures up
   to 4 pixels wide with half of them, can differ by up to 60 steps at sharp colour edges, where
   Pillow repeats a sample and `images` draws a line between two.
+- **An icon file holds one picture**, the one saved, where Pillow adds smaller copies.
+- **XBM draws its set bits in black**, X11's foreground, as web browsers do. Pillow shows them white,
+  so the same file is the other way round there.
 - **16-bit colour is kept.** Pillow opens such a file as 8-bit without saying so, and has no mode
   for it.
 - **16 bits become 8 by scaling.** Pillow cuts 16-bit grey off at 255, so 1000 of 65535 becomes
@@ -526,5 +551,6 @@ cropped and pasted in 565 cases: Pillow's 8-bit results are met exactly, and its
 ones to one step and to the rounding of `f32`. 617 lines, rectangles and ellipses,
 which reach past every side, cover exactly Pillow's pixels, and every colour name gives Pillow's
 samples. JPEG and TIFF files with each of the eight notes are turned as Pillow turns them, and TIFF
-gives all 12 modes back exactly. Animations are read back by a second
+gives all 12 modes back exactly. 424 files of the older formats, written byte by byte from their
+specifications, open as the pictures they were made from. Animations are read back by a second
 decoder, exactly when a frame has at most 256 colours. Every program on this page is run.

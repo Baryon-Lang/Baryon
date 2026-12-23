@@ -147,6 +147,35 @@ ValueError ValueError(message='unknown file extension: .webp')
 ValueError ValueError(message='cannot write empty image')
 ";
 
+/// The 424 files of the older formats that `classic.rs` tries on their readers open by
+/// `Image.open`, every mode is saved in every format that has room for it and comes back, and the
+/// rest is refused.
+///
+/// # Errors
+///
+/// Fails when the package cannot be written or the program cannot be run.
+#[test]
+fn classic_formats_open_and_save() -> io::Result<()> {
+    let found = printed(
+        "images-classic",
+        include_str!("../fixtures/images/classic.byn"),
+        &[
+            ("bmp.txt", include_str!("../fixtures/classic/bmp.txt")),
+            ("pnm.txt", include_str!("../fixtures/classic/pnm.txt")),
+            ("tga.txt", include_str!("../fixtures/classic/tga.txt")),
+            ("qoi.txt", include_str!("../fixtures/classic/qoi.txt")),
+            ("icons.txt", include_str!("../fixtures/classic/icons.txt")),
+            ("raster.txt", include_str!("../fixtures/classic/raster.txt")),
+            ("hdr.txt", include_str!("../fixtures/classic/hdr.txt")),
+        ],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/classic_printed.txt")
+    );
+    Ok(())
+}
+
 /// Pictures of noise resized with every filter, turned, cropped and pasted are Pillow's: exactly in
 /// 8 bits, to one step in 16, and to the rounding of `f32` in float.
 #[test]
