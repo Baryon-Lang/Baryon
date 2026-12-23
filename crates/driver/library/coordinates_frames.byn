@@ -38,6 +38,7 @@ GEO_TRUE_FRAME: Final = 16  # the geocentric true ecliptic of an equinox, at a t
 PRECESSED_FRAME: Final = 17  # GCRS precessed to the mean equator of an equinox, at a time
 GALACTOCENTRIC_FRAME: Final = 18  # x, y and z from the Galactic centre, `coordinates_dated_more`
 OFFSET_FRAME: Final = 19  # another frame turned about a position, `coordinates_offset`
+HADEC_FRAME: Final = 20  # hour angle and declination at a place and time, `coordinates_hadec`
 
 
 def frame_names() -> list[str]:
@@ -80,12 +81,15 @@ def frame_code(name: str) -> Raises[int, ValueError]:
 
 
 def frame_name(code: int) -> str:
-    """AstroPy's name of the frame numbered `code`. `"altaz"`, `"gcrs"`, `"cirs"` and `"itrs"`
-    are not among `frame_names`, which a frame given by text is matched against: those dated
-    frames need their time, and `AltAz` its place. The frames of `coordinates_dated_more` are,
-    as their time defaults to J2000, and so is Galactocentric, at AstroPy's defaults."""
+    """AstroPy's name of the frame numbered `code`. `"altaz"`, `"hadec"`, `"gcrs"`, `"cirs"` and
+    `"itrs"` are not among `frame_names`, which a frame given by text is matched against: those
+    dated frames need their time, and `AltAz` and `HADec` their place. The frames of
+    `coordinates_dated_more` are, as their time defaults to J2000, and so is Galactocentric, at
+    AstroPy's defaults."""
     if code == ALTAZ_FRAME:
         return "altaz"
+    if code == HADEC_FRAME:
+        return "hadec"
     if code == GCRS_FRAME:
         return "gcrs"
     if code == CIRS_FRAME:
@@ -104,6 +108,12 @@ def frame_has_equinox(code: int) -> bool:
     """Whether the frame numbered `code` is set by an equinox: FK5, FK4, FK4NoETerms and the
     two barycentric ecliptics."""
     return code in [FK5_FRAME, ECLIPTIC_FRAME, TRUE_ECLIPTIC_FRAME, FK4_FRAME, FK4_NO_E_FRAME]
+
+
+def is_observed(code: int) -> bool:
+    """Whether the frame numbered `code` is `AltAz` or `HADec`, the sky as a place on the Earth
+    sees it, through the air when its pressure is given."""
+    return code == ALTAZ_FRAME or code == HADEC_FRAME
 
 
 def is_heliocentric(code: int) -> bool:
