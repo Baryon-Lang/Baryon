@@ -5,8 +5,8 @@
 //! - A value of type `slice` indexes a list, a `str` or an array, `self.items[index]`, and gives
 //!   what the range written in its place would.
 //!
-//! [`Body::takes_range`] answers for both, so every rule about a range, such as that it gives a view
-//! of an array and a new list, holds for a `slice` value too.
+//! [`Body::takes_range`] answers for both, so every rule about a range, such as that it gives a
+//! view of an array and a new list, holds for a `slice` value too.
 
 use super::Body;
 use syntax::{NodeId, SyntaxKind};
