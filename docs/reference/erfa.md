@@ -145,12 +145,12 @@ too, so it can differ from Linux `pyerfa` the same way; that has not been measur
   `leap_seconds` are not ported, since they change a table every caller shares; the Earth
   orientation data of roadmap 4.2.2.1 brings a newer table.
 - **No warnings.** A positive status is not reported, as the section above says.
-- **The coefficient tables are read in place.** `nut00a` (and the routines that call it, such as
-  `pnm06a`, `apco13` and `apci13`), `epv00`, `moon98`, `s06`, `xy06` and `dtdb` hold their
-  coefficient tables as list displays of ERFA's C literals, which the compiler keeps as constant
-  data, the same bits as ERFA's, and no call copies them (roadmap 2.10). On one core of a 2.3 GHz
-  Xeon, in a release build, `nut00a` takes 40 µs, `epv00` 31 µs and `dtdb` 7.4 µs, where copying
-  took 59, 34 and 9.6. `fairhead()` still gives `dtdb`'s table as an array and `dtdb_with(table,
+- **The coefficient tables are read in place.** `epv00`, `moon98`, `s06`, `xy06` and `dtdb` hold
+  their coefficient tables as list displays of ERFA's C literals, which the compiler keeps as
+  constant data, the same bits as ERFA's, and no call copies them (roadmap 2.10). `nut00a` (and
+  the routines that call it, such as `pnm06a`, `apco13` and `apci13`) still copies its two tables
+  once a call. On one core of a 2.3 GHz Xeon, in a release build, `nut00a` takes 42 µs, `epv00`
+  31 µs and `dtdb` 7.4 µs, where they took 59, 34 and 9.6. `fairhead()` still gives `dtdb`'s table as an array and `dtdb_with(table,
   ...)` still takes one, for programs that use them; `dtdb` now costs the same.
 
 ## For AstroPy users

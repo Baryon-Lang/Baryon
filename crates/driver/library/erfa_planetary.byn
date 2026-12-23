@@ -3,7 +3,7 @@ holds them, for `erfa_nutation` (roadmap 3.31.1). Each row is the multiples of l
 longitudes of Mercury to Neptune and the general precession, then the longitude's sine and cosine
 coefficients and the obliquity's sine and cosine coefficients, in units of 0.1 microarcsecond. The
 table is a list display of ERFA's C literals, whole numbers as ERFA declares them, which the
-compiler keeps as constant data and reads in place (roadmap 2.10).
+compiler keeps as constant data.
 
 The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
 
@@ -16,8 +16,8 @@ ROWS: Final = 687  # the table's rows
 COLUMNS: Final = 17  # the numbers in each row
 
 
-def planetary(at: int) -> int:
-    """Number `at` of the table, row after row: row `i`, column `j` is number `COLUMNS * i + j`."""
+def planetary() -> Array[int, 1]:
+    """The table, row after row: row `i`, column `j` is element `COLUMNS * i + j`."""
     values: list[int] = [
         0, 0, 0, 0, 0, 0, 8, -16, 4, 5, 0, 0, 0, 1440, 0, 0, 0, 0, 0, 0, 0, 0, 0, -8, 16, -4, -5, 0,
         0, 2, 56, -117, -42, -40, 0, 0, 0, 0, 0, 0, 8, -16, 4, 5, 0, 0, 2, 125, -43, 0, -54, 0, 0,
@@ -429,4 +429,4 @@ def planetary(at: int) -> int:
         0, 13, 0, 0, -6, -1, 2, 2, 2, 0, 3, -3, 0, 0, 0, 0, 0, 0, 7, 0, 0, -3, 1, 2, 0, 2, 0, 1, -1,
         0, 0, 0, 0, 0, 0, 3, 0, 0, -1, 0, 2, 2, 2, 0, 0, 2, 0, -2, 0, 0, 0, 0, 3, 0, 0, -1,
     ]
-    return values[at]
+    return Array(values)

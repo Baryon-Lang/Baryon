@@ -29,20 +29,21 @@ _Arguments = Fixed[f64, (13,)]  # the arguments the planetary terms combine, in 
 def _lunisolar(t: f64, el: f64, elp: f64, f: f64, d: f64, om: f64) -> tuple[f64, f64]:
     """The luni-solar sums for longitude and obliquity, in 0.1 microarcsecond, from the table's
     last row to its first, as `eraNut00a` adds them; `t` is in Julian centuries."""
+    table = lunisolar()
     dp = 0.0
     de = 0.0
     i = 677
     while i >= 0:
         r = 11 * i
         arg = fmod(
-            lunisolar(r) * el + lunisolar(r + 1) * elp + lunisolar(r + 2) * f + lunisolar(r + 3) * d
-            + lunisolar(r + 4) * om,
+            table[r] * el + table[r + 1] * elp + table[r + 2] * f + table[r + 3] * d
+            + table[r + 4] * om,
             D2PI,
         )
         sarg = sin(arg)
         carg = cos(arg)
-        dp += (lunisolar(r + 5) + lunisolar(r + 6) * t) * sarg + lunisolar(r + 7) * carg
-        de += (lunisolar(r + 8) + lunisolar(r + 9) * t) * carg + lunisolar(r + 10) * sarg
+        dp += (table[r + 5] + table[r + 6] * t) * sarg + table[r + 7] * carg
+        de += (table[r + 8] + table[r + 9] * t) * carg + table[r + 10] * sarg
         i -= 1
     return (dp, de)
 
@@ -51,19 +52,20 @@ def _planetary(arguments: _Arguments) -> tuple[f64, f64]:
     """The planetary sums for longitude and obliquity, in 0.1 microarcsecond, from the table's
     last row to its first, as `eraNut00a` adds them; `arguments` are l, F, D, Ω, the eight
     planetary longitudes and the precession."""
+    table = planetary()
     dp = 0.0
     de = 0.0
     i = 686
     while i >= 0:
         r = 17 * i
-        combined = float(planetary(r)) * arguments[0]
+        combined = float(table[r]) * arguments[0]
         for k in range(1, 13):
-            combined += float(planetary(r + k)) * arguments[k]
+            combined += float(table[r + k]) * arguments[k]
         arg = fmod(combined, D2PI)
         sarg = sin(arg)
         carg = cos(arg)
-        dp += float(planetary(r + 13)) * sarg + float(planetary(r + 14)) * carg
-        de += float(planetary(r + 15)) * sarg + float(planetary(r + 16)) * carg
+        dp += float(table[r + 13]) * sarg + float(table[r + 14]) * carg
+        de += float(table[r + 15]) * sarg + float(table[r + 16]) * carg
         i -= 1
     return (dp, de)
 
