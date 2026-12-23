@@ -74,9 +74,9 @@ def discretize_model[M: Fittable1DModel](
 
     `mode` is `"center"`, the value at the pixel's centre; `"linear_interp"`, the mean of the
     values at its edges; `"oversample"`, the mean of `factor` values across it; or
-    `"integrate"`, the integral over it. Raises `ValueError` with `AstroPy`'s message for a range whose
-    ends are not a whole number apart, and for another mode. Cost: one evaluation of the model
-    a sample."""
+    `"integrate"`, the integral over it. Raises `ValueError` with `AstroPy`'s message for a range
+    whose ends are not a whole number apart, and for another mode. Cost: one evaluation of the
+    model a sample."""
     _whole(x_range, "x_range")
     return _line(model, x_range, mode, factor)
 
