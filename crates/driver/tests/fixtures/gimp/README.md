@@ -43,7 +43,7 @@ reads its source, nor the plug-ins and scripts inside its packages.
 | Colour enhance | 0.01 in CIEDE2000 | 0.0005 |
 | The layer modes: 29 of the 33, and 8 cases of compositing at 60% | 1e-5 | 9.2e-6 in Dodge, 7.4e-6 in the rest |
 | The four layer modes that work in LCh | 0.01 in CIEDE2000 | 0.0043 |
-| Gaussian, box and motion blur, the convolution matrix and Pixelize: 20 cases | 1e-5 | 7.5e-6 |
+| Gaussian, box and motion blur, the convolution matrix and Pixelize: 21 cases | 1e-5 | 7.5e-6 |
 | Median, selective Gaussian and mean curvature blur: 9 cases | 1e-5 | 1.1e-6 |
 | The seven files | Equal | None |
 

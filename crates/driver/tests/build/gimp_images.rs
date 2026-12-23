@@ -139,6 +139,7 @@ pixelize, offset: within 1e-05
 pixelize, square: within 1e-05
 pixelize, diamond: within 1e-05
 pixelize, round: within 1e-05
+gaussian blur, exact: within 1e-05
 median: within 1e-05
 median, other places: within 1e-05
 median, circle: within 1e-05

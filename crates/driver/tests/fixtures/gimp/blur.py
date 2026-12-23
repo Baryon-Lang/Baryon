@@ -47,6 +47,7 @@ BLURS += [
     )
     for norm in ["square", "diamond", "round"]
 ]
+BLURS += [(GAUSSIAN, {"std-dev-x": 0.8, "std-dev-y": 3.0, "filter": "fir"})]
 SMOOTHS = [
     (MEDIAN, {"high-precision": True, "neighborhood": shape, "radius": radius} | more)
     for shape, radius, more in [
