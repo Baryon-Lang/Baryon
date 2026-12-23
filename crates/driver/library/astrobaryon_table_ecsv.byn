@@ -60,6 +60,17 @@ def ecsv_cells(
     return (file.data, bounds, factors, kinds, len(positions))
 
 
+def ecsv_widened(values: InOut[Array[f64, 1]], kinds: list[str], column: int) -> None:
+    """Makes the values of column `column`, read as `f64`s, those of the file's `f32`s when
+    `kinds`, as `ecsv_cells` gives it, says that it holds them. The text of an `f32`, `0.1`, is the
+    shortest that reads back as it, and is not the number that the file's writer held:
+    `0.10000000149011612`, which a FITS file gives and AstroPy too. Does nothing for any other
+    column."""
+    if kinds[column] == "float32":
+        for row in range(len(values)):
+            values[row] = f64(f32(values[row]))
+
+
 def ecsv_converted(values: InOut[Array[f64, 1]], factors: list[float], column: int) -> None:
     """Multiplies the values of column `column` by the number that converts them to the unit of
     their field, in place. Does nothing where the units are the same."""

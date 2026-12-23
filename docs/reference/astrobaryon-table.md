@@ -291,6 +291,10 @@ the file cannot be read, and `ValueError` when it does not fit the struct.
 | `SkyCoord` | Positions AstroPy or Baryon wrote, in the frame the header gives: [the columns of one name](#columns-of-positions), `place.ra`, `place.dec` and the rest |
 | any of the four rows before `Time` with `\| None` | The same, where an empty cell, `""`, is `None` |
 
+A column of `float32` read into a field of `f64` holds the very numbers of the file's `f32`s, as
+AstroPy has them, whatever the format: a cell written `0.1` gives `0.10000000149011612`. Read it into
+an `f32` to see `0.1`.
+
 A missing number is NaN in a `Quantity` column and an error in a plain column that cannot hold
 `None`. A missing time or position is an error that names its row. An empty text in a `str` column is
 the empty text; ECSV writes a missing text the same way, so a `str | None` column reads both as
