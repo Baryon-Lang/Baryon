@@ -19,10 +19,28 @@ mod library;
 use super::picture::Canvas;
 use super::{Event, EventKind, Fault, Picture};
 use library::{Calls, Handle, Point, Rectangle, Selector, send};
+use std::cell::RefCell;
 use std::collections::VecDeque;
-use std::ffi::CStr;
+use std::ffi::{CStr, c_int};
 use std::ptr::null_mut;
 use std::time::{Duration, Instant};
+
+unsafe extern "C" {
+    /// `pthread_main_np(3)`: 1 on the thread the program started on.
+    fn pthread_main_np() -> c_int;
+}
+
+thread_local! {
+    /// Events that one window read from the system but that are for another of the program's: the
+    /// window, the event's type and the event. Only the main thread has any.
+    static KEPT: RefCell<Vec<(Handle, usize, Handle)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Whether this is the thread the program started on, the only one a Mac allows windows on.
+pub(crate) fn may_use_windows() -> bool {
+    // SAFETY: the function takes nothing and only reads which thread this is.
+    unsafe { pthread_main_np() == 1 }
+}
 
 /// The class that hears the close button.
 const LISTENER: &CStr = c"BaryonWindowListener";
@@ -78,11 +96,15 @@ impl Window {
     ///
     /// # Errors
     ///
-    /// A [`Fault`] when no one is logged in to a screen.
+    /// A [`Fault`] when no one is logged in to a screen, the system makes no window, or this is
+    /// not the main thread.
     pub(crate) fn open(title: &str, width: u32, height: u32) -> Result<Self, Fault> {
+        if !may_use_windows() {
+            return Err(Fault::WrongThread);
+        }
         let calls = Calls::open()?;
         let pool = &calls;
-        let (application, handle, listener, colours) = pool.pooled(|| {
+        let made = pool.pooled(|| {
             let application =
                 send!(&calls, calls.class(c"NSApplication"), c"sharedApplication"; Handle);
             // 0 is a program with a place in the Dock and a menu bar.
@@ -101,6 +123,9 @@ impl Window {
                 &calls, new, c"initWithContentRect:styleMask:backing:defer:",
                 inside => Rectangle, 15 => usize, 2 => usize, false => bool; Handle
             );
+            if handle.is_null() {
+                return None;
+            }
             send!(&calls, handle, c"setReleasedWhenClosed:", false => bool; ());
             send!(&calls, handle, c"setAcceptsMouseMovedEvents:", true => bool; ());
             let listener = listener(&calls);
@@ -112,8 +137,9 @@ impl Window {
             let space = send!(&calls, calls.class(c"NSColorSpace"), c"sRGBColorSpace"; Handle);
             // The colour space object lives as long as the program.
             let colours = send!(&calls, space, c"CGColorSpace"; Handle);
-            (application, handle, listener, colours)
+            Some((application, handle, listener, colours))
         });
+        let (application, handle, listener, colours) = made.ok_or(Fault::NoScreen)?;
         let mut window = Self {
             calls,
             application,
@@ -158,7 +184,8 @@ impl Window {
         }
     }
 
-    /// Gives the canvas to the system, which copies it and draws it at its next frame.
+    /// Gives the canvas to the system, which copies it and draws it at its next frame. Without
+    /// memory for the copy, the window goes on showing what it did.
     fn present(&self) {
         let (width, height) = (self.canvas.width, self.canvas.height);
         let (calls, graphics) = (&self.calls, &self.calls.graphics);
@@ -169,8 +196,16 @@ impl Window {
         let bytes = self.canvas.pixels.as_ptr().cast();
         // SAFETY: the pixels are `length` bytes, which the call copies.
         let data = unsafe { (graphics.data)(null_mut(), bytes, length) };
+        if data.is_null() {
+            return;
+        }
         // SAFETY: the bytes were just made, and the provider keeps them for itself.
         let provider = unsafe { (graphics.provider)(data) };
+        // SAFETY: the bytes were made above, and a provider that needs them has kept them.
+        unsafe { (graphics.release)(data) };
+        if provider.is_null() {
+            return;
+        }
         // Four bytes a pixel, the lowest first, whose highest byte holds nothing.
         let layout = 2 << 12 | 6;
         // SAFETY: the provider holds `height` rows of `width` pixels of four bytes, and the image
@@ -190,6 +225,11 @@ impl Window {
                 0,
             )
         };
+        // SAFETY: the provider was made above, and an image that needs it has kept it.
+        unsafe { (graphics.release)(provider) };
+        if image.is_null() {
+            return;
+        }
         calls.pooled(|| {
             let view = send!(calls, self.handle, c"contentView"; Handle);
             let layer = send!(calls, view, c"layer"; Handle);
@@ -197,12 +237,8 @@ impl Window {
             send!(calls, layer, c"setContents:", image => Handle; ());
             send!(calls, calls.class(c"CATransaction"), c"flush"; ());
         });
-        for made in [image, provider, data] {
-            if !made.is_null() {
-                // SAFETY: each was made above, and whatever still needs it has kept it.
-                unsafe { (graphics.release)(made) };
-            }
-        }
+        // SAFETY: the image was made above, and the layer has kept it.
+        unsafe { (graphics.release)(image) };
     }
 
     /// The next event, waiting at most `seconds` for one: not at all for 0, and without end for
@@ -213,6 +249,7 @@ impl Window {
             .ok()
             .and_then(|wait| Instant::now().checked_add(wait));
         loop {
+            self.take_kept();
             while self.read(Some(Duration::ZERO)) {}
             if let Some(event) = self.waiting.pop_front() {
                 return event;
@@ -244,14 +281,17 @@ impl Window {
         );
         if !event.is_null() {
             let kind = send!(calls, event, c"type"; usize);
-            let mine = send!(calls, event, c"window"; Handle) == self.handle;
+            let window = send!(calls, event, c"window"; Handle);
             // `AppKit` would beep at a key that no view of its own takes.
             if !(10..=12).contains(&kind) {
                 // A resize or a drag of the title runs inside this call until it ends.
                 send!(calls, self.application, c"sendEvent:", event => Handle; ());
             }
-            if mine {
+            if window == self.handle {
                 self.add(kind, event);
+            } else if self.is_ours(window) {
+                let event = send!(calls, event, c"retain"; Handle);
+                KEPT.with_borrow_mut(|kept| kept.push((window, kind, event)));
             }
         }
         self.compare();
@@ -259,11 +299,41 @@ impl Window {
         unsafe { (self.calls.runtime.pop)(pool) };
         !event.is_null()
     }
+
+    /// Whether `window` is one that Baryon opened and not a menu or a panel of the system's.
+    fn is_ours(&self, window: Handle) -> bool {
+        let calls = &self.calls;
+        let listener = send!(calls, window, c"delegate"; Handle);
+        !listener.is_null() && send!(calls, listener, c"class"; Handle) == calls.class(LISTENER)
+    }
+
+    /// Takes the events that other windows read for this one, in order, out of [`KEPT`].
+    fn taken(&self) -> Vec<(usize, Handle)> {
+        KEPT.with_borrow_mut(|kept| {
+            let mine = kept.extract_if(.., |(window, ..)| *window == self.handle);
+            mine.map(|(_, kind, event)| (kind, event)).collect()
+        })
+    }
+
+    /// Adds what the events that other windows read for this one mean.
+    fn take_kept(&mut self) {
+        for (kind, event) in self.taken() {
+            // SAFETY: the pool is ended below, once the event has been read.
+            let pool = unsafe { (self.calls.runtime.push)() };
+            self.add(kind, event);
+            send!(&self.calls, event, c"release"; ());
+            // SAFETY: the pool is the last one started, and nothing it frees is kept.
+            unsafe { (self.calls.runtime.pop)(pool) };
+        }
+    }
 }
 
 impl Drop for Window {
     fn drop(&mut self) {
         let (calls, none) = (&self.calls, null_mut());
+        for (_, event) in self.taken() {
+            send!(calls, event, c"release"; ());
+        }
         calls.pooled(|| {
             send!(calls, self.handle, c"setDelegate:", none => Handle; ());
             send!(calls, self.handle, c"close"; ());

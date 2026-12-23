@@ -134,11 +134,14 @@ it takes tens of milliseconds and building a kernel takes several, so neither ca
 loop. It holds nothing more than that and the memory it copies through, and
 `crates/runtime/src/gpu/open.rs` documents it.
 
-**Proposed 2026-12-23** (D.30, roadmap 4.6.6). Windows add no state of the runtime's own: each
-belongs to the `Window` value that opened it. Opening the first one changes two settings that Xlib
-and C keep for the whole process: a request the X server refuses no longer ends the program, and
-`LC_CTYPE`, the language of typed text, is the person's. `crates/runtime/src/window/x11.rs`
-documents both.
+**Accepted 2026-12-23** by the chief designer, for the preview in 1.0.0 (D.30, roadmap 4.6.6).
+Windows add one shared state: the table of open windows by number, behind a lock, in
+`crates/runtime/src/window/open.rs`. A `Window` in Baryon holds only its number, because a program
+can write any number into one, and an address there would be memory unsafety. (The table came from
+the review of the same day; the accepted text had no shared state.) Opening the first one changes
+two settings that Xlib and C keep for the whole process: a request the X server refuses no longer
+ends the program, and `LC_CTYPE`, the language of typed text, is the person's.
+`crates/runtime/src/window/x11.rs` documents both.
 
 ## Consequences
 

@@ -104,8 +104,13 @@ forgets them all then.
 
 ## Limits
 
+- A Mac opens windows on the program's first thread only, so `window.open` inside `prange` raises
+  `WindowError` there.
 - `events` on one window does not wake for another. A program with several windows calls it on each
   with a short `wait`.
 - Pressure and tilt of a tablet's pen, the clipboard, files dropped on a window and mouse cursors of
   the program's own are not there yet.
+- On Linux, a program whose screen goes away, such as when the desktop session ends, ends at once
+  with the exit status 1. Nothing is raised and no `__del__` runs, so save work as it is done, not
+  only when the window closes.
 - `print` and errors go to the terminal that started the program, as always.

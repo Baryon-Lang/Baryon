@@ -1,8 +1,9 @@
 //! The functions `crates/driver/library/window.byn` declares with `@builtin` (decision 0072):
 //! windows, what they show and what happens in them (roadmap 4.6.6).
 //!
-//! A window is an `int` to Baryon: the address of the runtime's window, which only the private
-//! field of a `Window` holds. No type of Xlib or `AppKit` appears here.
+//! A window is an `int` to Baryon: its number among the open windows, 1 or more. A call with any
+//! other number does nothing, because a program can write one into a `Window` of its own. No type
+//! of Xlib or `AppKit` appears here.
 //!
 //! # Example
 //!
@@ -11,21 +12,21 @@
 //!     baryon_rt_window_scale};
 //!
 //! let title = WindowTitle { bytes: b"Orbit".as_ptr(), length: 5 };
-//! // SAFETY: the title's bytes are readable, and the window is closed once.
-//! unsafe {
-//!     let window = baryon_rt_window_open(&title, 640, 480);
-//!     // Below 0 on a machine with no screen.
-//!     if window > 0 {
-//!         assert!(baryon_rt_window_scale(window) > 0.0);
-//!         baryon_rt_window_close(window);
-//!     }
+//! // SAFETY: the title's bytes are readable.
+//! let window = unsafe { baryon_rt_window_open(&title, 640, 480) };
+//! // Below 0 on a machine with no screen.
+//! if window > 0 {
+//!     assert!(baryon_rt_window_scale(window) > 0.0);
+//!     baryon_rt_window_close(window);
 //! }
+//! // Closed, or never open: nothing happens.
+//! baryon_rt_window_close(window);
 //! ```
 
 #![allow(unsafe_code, reason = "exported to compiled code")]
 
 use super::strings::text;
-use crate::window::{Event, Fault, Picture, Window};
+use crate::window::{Event, EventKind, Picture, open};
 
 /// The most pixels on a side of a window, as X11 has it.
 const LARGEST: i64 = 32767;
@@ -67,18 +68,6 @@ pub struct WindowNumbers {
     pub stride: i64,
 }
 
-/// The window a program calls `window`.
-///
-/// # Safety
-///
-/// [`baryon_rt_window_open`] gave `window`, it has not been closed, and nothing else borrows it.
-unsafe fn borrowed<'a>(window: i64) -> &'a mut Window {
-    let address = usize::try_from(window).unwrap_or(0);
-    // SAFETY: the caller guarantees that it is a window's address and that the borrow is the
-    // only one.
-    unsafe { &mut *std::ptr::with_exposed_provenance_mut(address) }
-}
-
 /// The text of `title`.
 ///
 /// # Safety
@@ -94,7 +83,8 @@ unsafe fn written<'a>(title: *const WindowTitle) -> &'a str {
 
 /// Opens a window named `title` with `width` by `height` pixels inside, each brought into 1 to
 /// 32767. Gives the window, or a number below 0 that says what failed: -1 no library for
-/// windows, -2 no screen, -3 a screen without 8-bit colours.
+/// windows, -2 no screen, -3 a screen without 8-bit colours, -4 a Mac's thread other than the
+/// first.
 ///
 /// Cost: a few milliseconds.
 ///
@@ -110,51 +100,32 @@ pub unsafe extern "C" fn baryon_rt_window_open(
     // SAFETY: the caller guarantees the title.
     let title = unsafe { written(title) };
     let side = |length: i64| u32::try_from(length.clamp(1, LARGEST)).unwrap_or(1);
-    match Window::open(title, side(width), side(height)) {
-        Ok(window) => {
-            let address = Box::into_raw(Box::new(window)).expose_provenance();
-            // No system gives a program an address this large.
-            i64::try_from(address).unwrap_or(Fault::NotSupported as i64)
-        }
-        Err(fault) => fault as i64,
-    }
+    open::open(title, side(width), side(height)).unwrap_or_else(|fault| fault as i64)
 }
 
 /// Closes `window` and frees what it held.
-///
-/// # Safety
-///
-/// [`baryon_rt_window_open`] gave `window`, and it is not used again.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn baryon_rt_window_close(window: i64) {
-    // SAFETY: the caller guarantees an open window that nothing else uses.
-    let window: *mut Window = unsafe { borrowed(window) };
-    // SAFETY: `open` made it with a `Box`, and the caller guarantees that this happens once.
-    drop(unsafe { Box::from_raw(window) });
+pub extern "C" fn baryon_rt_window_close(window: i64) {
+    open::close(window);
 }
 
 /// Names `window` `title`.
 ///
 /// # Safety
 ///
-/// `window` is open, and `title` points to a [`WindowTitle`] with readable bytes.
+/// `title` points to a [`WindowTitle`] with readable bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn baryon_rt_window_set_title(window: i64, title: *const WindowTitle) {
     // SAFETY: the caller guarantees the title.
     let title = unsafe { written(title) };
-    // SAFETY: the caller guarantees an open window.
-    unsafe { borrowed(window) }.set_title(title);
+    open::with(window, |window| window.set_title(title));
 }
 
-/// How many pixels the desktop wants for each unit of a design in `window`.
-///
-/// # Safety
-///
-/// `window` is open.
+/// How many pixels the desktop wants for each unit of a design in `window`,
+/// 1 for a window that is not open.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn baryon_rt_window_scale(window: i64) -> f64 {
-    // SAFETY: the caller guarantees an open window.
-    unsafe { borrowed(window) }.scale()
+pub extern "C" fn baryon_rt_window_scale(window: i64) -> f64 {
+    open::with(window, |window| window.scale()).unwrap_or(1.0)
 }
 
 /// Draws `picture`, rows of columns of 3 or more channels, in `window` with its top-left pixel
@@ -165,7 +136,7 @@ pub unsafe extern "C" fn baryon_rt_window_scale(window: i64) -> f64 {
 ///
 /// # Safety
 ///
-/// `window` is open, and `picture` points to the header of an `Array[u8, 3]` whose elements are
+/// `picture` points to the header of an `Array[u8, 3]` whose elements are
 /// readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn baryon_rt_window_show(
@@ -193,13 +164,13 @@ pub unsafe extern "C" fn baryon_rt_window_show(
     let Some(picture) = Picture::new(bytes, lengths, strides) else {
         return 0;
     };
-    // SAFETY: the caller guarantees an open window.
-    unsafe { borrowed(window) }.show(&picture, left, top);
+    open::with(window, |window| window.show(&picture, left, top));
     1
 }
 
 /// Waits at most `seconds` for the next event of `window`, writes it to `numbers` and gives its
-/// kind, the position of a member of `EventKind`; 0 is that nothing happened. The numbers are
+/// kind, the position of a member of `EventKind`; 0 is that nothing happened, at once for a window
+/// that is not open. The numbers are
 /// the mouse's x and y, a width or horizontal scroll, a height or vertical scroll, a button, key
 /// or character, and the modifier keys.
 ///
@@ -211,7 +182,7 @@ pub unsafe extern "C" fn baryon_rt_window_show(
 ///
 /// # Safety
 ///
-/// `window` is open, and `numbers` points to the header of an `Array[f64, 1]` that nothing else
+/// `numbers` points to the header of an `Array[f64, 1]` that nothing else
 /// uses.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn baryon_rt_window_next(
@@ -222,8 +193,8 @@ pub unsafe extern "C" fn baryon_rt_window_next(
     // SAFETY: the caller guarantees the header.
     let header = unsafe { &*numbers };
     assert!(header.length >= NUMBERS && header.stride == 1);
-    // SAFETY: the caller guarantees an open window.
-    let event = unsafe { borrowed(window) }.next(seconds);
+    let event =
+        open::with(window, |window| window.next(seconds)).unwrap_or(Event::new(EventKind::Nothing));
     // SAFETY: the array has at least as many numbers, side by side.
     unsafe { header.data.cast::<[f64; 6]>().write(described(event)) };
     event.kind as i64

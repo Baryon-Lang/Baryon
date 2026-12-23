@@ -10,6 +10,8 @@
 //! - `appkit` is macOS;
 //! - `none` is any other system, where opening a window says that it cannot.
 //!
+//! `open` keeps the open windows, each under the number that compiled code knows it by.
+//!
 //! Nothing is linked. The system's library is opened with the first window, so a program that
 //! opens none starts on a machine with no screen.
 
@@ -23,6 +25,7 @@ mod appkit;
 mod keys;
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 mod none;
+pub(crate) mod open;
 mod picture;
 #[cfg(target_os = "linux")]
 mod x11;
@@ -38,6 +41,7 @@ pub(crate) use x11::Window;
 /// Why a window could not be opened. `window.byn` says each in words, by its number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i64)]
+#[allow(dead_code, reason = "each system has faults of its own")]
 pub(crate) enum Fault {
     /// The machine has no library for windows, or one without a function every version has.
     NoLibrary = -1,
@@ -45,6 +49,8 @@ pub(crate) enum Fault {
     NoScreen = -2,
     /// The screen does not store a pixel as 8 bits each of red, green and blue.
     NotSupported = -3,
+    /// A Mac opens windows only on the thread the program started on.
+    WrongThread = -4,
 }
 
 /// What happened. The numbers are the positions of the members of `EventKind` in

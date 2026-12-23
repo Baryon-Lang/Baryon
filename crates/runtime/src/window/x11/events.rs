@@ -4,13 +4,9 @@
 
 use super::super::picture::Area;
 use super::super::{ALT, COMMAND, CONTROL, Event, EventKind};
-use super::library::{Exposed, Id, Pointer, Report};
+use super::library::{Exposed, Pointer, Report};
 use super::{Window, keys};
 use std::ffi::{c_int, c_long};
-
-/// The most bytes of text read from one key press. An input method that finishes a longer text
-/// at once loses its end.
-const TEXT_ROOM: usize = 256;
 
 impl Window {
     /// Takes the next event from the server and adds what it means to the events waiting.
@@ -19,7 +15,10 @@ impl Window {
         // SAFETY: the connection is open and has an event, and the report has room for any.
         unsafe { (self.calls.next)(self.display, &raw mut report) };
         // SAFETY: Xlib filled in the report. 0 takes the event's own window.
-        if unsafe { (self.calls.filter)(&raw mut report, 0) } != 0 {
+        let filtered = unsafe { (self.calls.filter)(&raw mut report, 0) } != 0;
+        self.typing
+            .replace_ended(&self.calls, self.display, self.window);
+        if filtered {
             return;
         }
         // SAFETY: every event starts with these fields.
@@ -110,30 +109,10 @@ impl Window {
     /// A key pressed with Control, Alt or the Windows key is a shortcut and types nothing, and
     /// control characters are left out: the keys that type them are events already.
     fn typed(&mut self, press: Event, report: &mut Report) {
-        if self.typing.is_null() || press.modifiers & (CONTROL | ALT | COMMAND) != 0 {
+        if press.modifiers & (CONTROL | ALT | COMMAND) != 0 {
             return;
         }
-        let mut room = [0_u8; TEXT_ROOM];
-        let (mut symbol, mut status): (Id, c_int) = (0, 0);
-        let size = c_int::try_from(TEXT_ROOM).unwrap_or(0);
-        // SAFETY: the context is open, the report is a key press, and the text has `size` bytes
-        // of room.
-        let length = unsafe {
-            (self.calls.text)(
-                self.typing,
-                &raw mut *report,
-                room.as_mut_ptr(),
-                size,
-                &raw mut symbol,
-                &raw mut status,
-            )
-        };
-        // 2 and 4 are the answers with text; -1 says that it did not fit.
-        let length = usize::try_from(length).unwrap_or(0).min(TEXT_ROOM);
-        if status != 2 && status != 4 {
-            return;
-        }
-        let text = String::from_utf8_lossy(&room[..length]);
+        let text = self.typing.text(&self.calls, report);
         for character in text.chars().filter(|character| !character.is_control()) {
             self.waiting.push_back(Event {
                 kind: EventKind::Text,
@@ -145,15 +124,12 @@ impl Window {
 
     /// Adds that the window received the keyboard, or lost it.
     fn focus(&mut self, gained: bool) {
-        let (kind, tell) = if gained {
-            (EventKind::Focus, self.calls.focus_context)
+        let kind = if gained {
+            EventKind::Focus
         } else {
-            (EventKind::Blur, self.calls.blur_context)
+            EventKind::Blur
         };
-        if !self.typing.is_null() {
-            // SAFETY: the context is open.
-            unsafe { tell(self.typing) };
-        }
+        self.typing.focus(&self.calls, gained);
         self.waiting.push_back(Event::new(kind));
     }
 

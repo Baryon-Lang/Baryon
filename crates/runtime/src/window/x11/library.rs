@@ -192,9 +192,21 @@ pub(super) union Report {
     pub(super) room: [c_long; 24],
 }
 
+/// What Xlib calls when an input method ends by itself: `XIMCallback`.
+#[repr(C)]
+#[derive(Debug)]
+pub(super) struct DestroyCallback {
+    /// Given to `call` as its second value.
+    pub(super) data: Handle,
+    /// Takes the method, `data`, and null.
+    pub(super) call: unsafe extern "C" fn(Handle, Handle, Handle),
+}
+
 functions! {
     /// The functions of Xlib the windows call.
     Calls {
+        /// Lets several threads use Xlib.
+        start_threads: c"XInitThreads" => unsafe extern "C" fn() -> c_int,
         /// Connects to the screen that `DISPLAY` names.
         open_display: c"XOpenDisplay" => unsafe extern "C" fn(*const c_char) -> Handle,
         /// Disconnects, which also closes everything the connection made.
@@ -243,6 +255,8 @@ functions! {
         /// Connects to what turns keys into text.
         open_method: c"XOpenIM" =>
             unsafe extern "C" fn(Handle, Handle, *const c_char, *const c_char) -> Handle,
+        /// Sets something about it, as names with values.
+        set_method: c"XSetIMValues" => unsafe extern "C" fn(Handle, ...) -> *const c_char,
         /// Disconnects from it.
         close_method: c"XCloseIM" => unsafe extern "C" fn(Handle) -> c_int,
         /// Makes it work for one window.
@@ -260,6 +274,9 @@ functions! {
             unsafe extern "C" fn(
                 Handle, *mut Report, *mut u8, c_int, *mut Id, *mut c_int,
             ) -> c_int,
+        /// The text and the symbol of a key by themselves, in Latin-1.
+        plain_text: c"XLookupString" =>
+            unsafe extern "C" fn(*mut Report, *mut c_char, c_int, *mut Id, Handle) -> c_int,
         /// The meaning of a key, by its place in the key's list.
         symbol: c"XLookupKeysym" => unsafe extern "C" fn(*mut Report, c_int) -> Id,
         /// Sends what was asked, and gives how many events are waiting.

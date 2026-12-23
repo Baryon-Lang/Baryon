@@ -16,24 +16,21 @@ mod events;
 mod keys;
 mod library;
 mod settings;
+mod typing;
 
 use super::picture::{Area, Canvas};
 use super::{Event, EventKind, Fault, Picture};
 use library::{Calls, Handle, Id, Image};
 use std::collections::VecDeque;
-use std::ffi::{CStr, c_char, c_int, c_long, c_uint, c_ulong};
+use std::ffi::{CStr, c_int, c_long, c_uint, c_ulong};
 use std::ptr::{null, null_mut};
 use std::time::{Duration, Instant};
+use typing::Typing;
 
 unsafe extern "C" {
     /// `poll(2)`: waits for files to have something to read.
     fn poll(files: *mut Waited, count: c_ulong, milliseconds: c_int) -> c_int;
-    /// `setlocale(3)`: chooses the language of a part of C's library.
-    fn setlocale(category: c_int, name: *const c_char) -> *const c_char;
 }
-
-/// `LC_CTYPE`, the characters of typed text.
-const TYPED_TEXT: c_int = 0;
 
 /// The events a window asks for: keys, buttons, the mouse moving and leaving, parts uncovered,
 /// a new size, and the keyboard coming and going.
@@ -64,10 +61,8 @@ pub(crate) struct Window {
     window: Id,
     /// The settings to draw with.
     context: Handle,
-    /// What turns keys into text, or null.
-    method: Handle,
-    /// The same for this window, or null.
-    typing: Handle,
+    /// What turns keys into text.
+    typing: Typing,
     /// The name of the message for a closed window.
     delete: Id,
     /// How many bits of a pixel hold colour.
@@ -94,6 +89,9 @@ impl Window {
     /// A [`Fault`] when there is no Xlib, no screen, or a screen without 8-bit colours.
     pub(crate) fn open(title: &str, width: u32, height: u32) -> Result<Self, Fault> {
         let calls = Calls::open()?;
+        // SAFETY: it takes nothing and may be called again. From here on, threads may each have
+        // a window; later versions of Xlib do this by themselves.
+        unsafe { (calls.start_threads)() };
         // SAFETY: a null name takes the screen that `DISPLAY` names.
         let display = unsafe { (calls.open_display)(null()) };
         if display.is_null() {
@@ -105,8 +103,7 @@ impl Window {
             display,
             window: 0,
             context: null_mut(),
-            method: null_mut(),
-            typing: null_mut(),
+            typing: Typing::none(),
             delete: 0,
             depth: 0,
             canvas: Canvas::new(width as usize, height as usize),
@@ -114,7 +111,7 @@ impl Window {
         };
         window.create(width, height)?;
         window.set_title(title);
-        window.start_typing();
+        window.typing = Typing::open(&window.calls, display, window.window);
         // SAFETY: the connection and the window are open.
         unsafe { (window.calls.map)(display, window.window) };
         // SAFETY: the connection is open.
@@ -156,34 +153,6 @@ impl Window {
         // SAFETY: the connection is open, and null asks for no answer.
         unsafe { (calls.repeat)(display, 1, null_mut()) };
         Ok(())
-    }
-
-    /// Connects to what turns keys into text. Without it, a key types what it says by itself.
-    fn start_typing(&mut self) {
-        let (calls, display) = (&self.calls, self.display);
-        // SAFETY: the name ends in a zero byte; an empty one takes the person's settings.
-        unsafe { setlocale(TYPED_TEXT, c"".as_ptr()) };
-        // SAFETY: as above.
-        unsafe { (calls.modifiers)(c"".as_ptr()) };
-        // SAFETY: the connection is open, and the three nulls take the usual settings.
-        self.method = unsafe { (calls.open_method)(display, null_mut(), null(), null()) };
-        if self.method.is_null() {
-            return;
-        }
-        // The system draws what is being typed in a window of its own.
-        let style: c_ulong = 0x8 | 0x400;
-        // SAFETY: the method is open. The list is names, each ending in a zero byte, with a
-        // value of the type `Xlib.h` gives it, and ends in null.
-        self.typing = unsafe {
-            (calls.create_context)(
-                self.method,
-                c"inputStyle".as_ptr(),
-                style,
-                c"clientWindow".as_ptr(),
-                self.window,
-                null::<c_char>(),
-            )
-        };
     }
 
     /// The server's number for `name`.
@@ -333,14 +302,7 @@ impl Window {
 
 impl Drop for Window {
     fn drop(&mut self) {
-        if !self.typing.is_null() {
-            // SAFETY: the context is open, and nothing uses it after this.
-            unsafe { (self.calls.destroy_context)(self.typing) };
-        }
-        if !self.method.is_null() {
-            // SAFETY: the method is open, and nothing uses it after this.
-            unsafe { (self.calls.close_method)(self.method) };
-        }
+        self.typing.close(&self.calls);
         // SAFETY: the connection is open, and nothing uses it after this. Closing it closes the
         // window.
         unsafe { (self.calls.close_display)(self.display) };
