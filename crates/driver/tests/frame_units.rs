@@ -63,7 +63,7 @@ const FRAMES_REPORTED: &str = r#"error: a column of a `DataFrame` cannot hold `Q
    |
 19 | def changes(stars: InOut[DataFrame[Star]], kinds: DataFrame[Kind], gap: DataFrame[Gap]):
    |                                                                                   ^^^ the field `d` would be such a column
-   = note: a column holds numbers, `bool` or `str` today, any of which may be `None`, or floats with a unit, `Quantity[u.pc]`, which may not
+   = note: a column holds numbers, `bool` or `str` today, any of which may be `None`, or floats with a unit, `Quantity[u.pc]`, or `Time`s, which may not
 
 error: expected `Quantity[Array[f64, 1], pc]`, found `Array[f64, 1]`
   --> main.byn:20:15

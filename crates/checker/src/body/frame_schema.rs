@@ -386,10 +386,10 @@ impl<'db> Body<'db> {
 }
 
 /// Whether `ty` is one value that `assign` may repeat for every row of a frame: a number, a
-/// `bool`, a `str`, or a float with a unit.
+/// `bool`, a `str`, a float with a unit, or a `Time`.
 fn is_value<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> bool {
     matches!(
         ty.kind(db),
-        TypeKind::Primitive(_) | TypeKind::Str | TypeKind::Quantity { .. }
+        TypeKind::Primitive(_) | TypeKind::Str | TypeKind::Quantity { .. } | TypeKind::Struct(_)
     ) && is_column(db, ty)
 }

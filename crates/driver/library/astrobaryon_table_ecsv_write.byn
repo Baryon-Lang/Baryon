@@ -16,10 +16,10 @@ Cost: one text for each cell, all held until the file is written.
 from os import ErrorKind
 from pathlib import Path
 
-from astrobaryon_table_ecsv_file import ecsv_format
+from astrobaryon_table_ecsv_file import ecsv_format, time_cells
 from astrobaryon_units_text import unit_factor
 from frame_csv import csv_there
-from yaml_nodes import MAPPING, SEQUENCE, YamlNode, collection, scalar
+from yaml_nodes import MAPPING, SEQUENCE, YamlNode, collection, literal, scalar
 from yaml_writer import yaml_lines
 
 
@@ -64,6 +64,35 @@ def _unit_written(unit: str, scale: float, bases: str) -> Raises[str, ValueError
     return f"{scale} {bases}".strip()
 
 
+def _objects(names: list[str], kinds: list[str]) -> list[YamlNode]:
+    """The header's `__serialized_columns__`, names and what they mean in turn: for each column of
+    times, what AstroPy needs to make its `Time` again. AstroPy writes the columns in the order of
+    their names."""
+    nodes: list[YamlNode] = []
+    for name in sorted([names[index].copy() for index in range(len(names)) if kinds[index] != ""]):
+        index = 0
+        while names[index] != name:
+            index += 1
+        parts = kinds[index].split(" ")
+        column = [scalar("name"), scalar(name)]
+        entry = [scalar("__class__"), scalar("astropy.time.core.Time")]
+        entry.append(scalar("format"))
+        entry.append(scalar(parts[0]))
+        entry.append(scalar("in_subfmt"))
+        entry.append(scalar("*"))
+        entry.append(scalar("out_subfmt"))
+        entry.append(scalar("*"))
+        entry.append(scalar("precision"))
+        entry.append(literal(parts[2]))
+        entry.append(scalar("scale"))
+        entry.append(scalar(parts[1]))
+        entry.append(scalar("value"))
+        entry.append(collection(MAPPING, "!astropy.table.SerializedColumn", column))
+        nodes.append(scalar(name))
+        nodes.append(collection(MAPPING, "", entry))
+    return nodes
+
+
 def ecsv_write(
     path: str,
     format: str,
@@ -74,13 +103,15 @@ def ecsv_write(
     units: list[str],
     scales: list[float],
     bases: list[str],
+    kinds: list[str],
     columns: list[list[str]],
     rows: int,
 ) -> Raises[None, OSError | ValueError]:
     """Writes the ECSV file `path`: the header, which gives each column's name, unit and type, the
-    line of names, then `rows` lines of the cells `columns` holds, a list for each column. The
-    other lists are as `ecsv_cells` takes them. A file that is there already is replaced when
-    `overwrite`.
+    line of names, then `rows` lines of the cells `columns` holds, a list for each column. `kinds`
+    holds the format, scale and precision of each column of times, as `iso tdb 3`, and an empty text
+    for any other column. The other lists are as `ecsv_cells` takes them. A file that is there
+    already is replaced when `overwrite`.
 
     Raises `OSError` with AstroPy's message when the file is there and `overwrite` is false, and
     as the operating system does when it cannot be written, and `ValueError` for a format `Table`
@@ -105,9 +136,18 @@ def ecsv_write(
             entry.append(scalar("unit"))
             entry.append(scalar(_unit_written(units[index], scales[index], bases[index])))
         entry.append(scalar("datatype"))
-        entry.append(scalar(datatypes[index]))
+        if datatypes[index] == "Time":
+            entry.append(scalar(time_cells(kinds[index].split(" ")[0])))
+        else:
+            entry.append(scalar(datatypes[index]))
         listed.append(collection(MAPPING, "", entry))
     parts = [scalar("datatype"), collection(SEQUENCE, "", listed)]
+    objects = _objects(names, kinds)
+    if len(objects) > 0:
+        # AstroPy keeps what one column cannot say in the table's notes, an ordered mapping.
+        stored = [scalar("__serialized_columns__"), collection(MAPPING, "", objects)]
+        parts.append(scalar("meta"))
+        parts.append(collection(SEQUENCE, "!!omap", [collection(MAPPING, "", stored)]))
     parts.append(scalar("schema"))
     parts.append(scalar("astropy-2.0"))
     heading = [_quoted(name) if every else _cell(name) for name in names]

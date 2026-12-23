@@ -260,7 +260,7 @@ def group_distinct[T: Number](
     return Array(result)
 
 
-def _shown(count: int) -> list[int]:
+def shown(count: int) -> list[int]:
     """The rows of a frame of `count` rows that are printed: all of 60 rows or fewer, or else
     the first 5 and the last 5."""
     rows: list[int] = []
@@ -341,7 +341,12 @@ def _floats(values: list[f64], small: bool) -> list[str]:
 
 def float_cells(column: Array[f64, 1]) -> list[str]:
     """The cells of the `f64` column `column`: one text for each row that is printed."""
-    values = [column[row] for row in _shown(len(column))]
+    return number_cells(Array([column[row] for row in shown(len(column))]))
+
+
+def number_cells(numbers: Array[f64, 1]) -> list[str]:
+    """The cells of `numbers`, those of a column's rows that are printed."""
+    values = [value for value in numbers]
     small = False
     for value in values:
         if abs(value) > 0.0 and abs(value) < 1.0e-6:
@@ -355,7 +360,7 @@ def single_cells(column: Array[f32, 1]) -> list[str]:
     Whether a value is under 0.000001 is tested in `f32`, as pandas tests it: the `f32`
     nearest 0.000001 is a little under it, and still prints with 6 decimals.
     """
-    values = [column[row] for row in _shown(len(column))]
+    values = [column[row] for row in shown(len(column))]
     limit = f32(1.0e-6)
     small = False
     for value in values:
@@ -366,7 +371,7 @@ def single_cells(column: Array[f32, 1]) -> list[str]:
 
 def cells[T: Copy](column: Array[T, 1]) -> list[str]:
     """The cells of a column of integers or of `bool`: each value as `print` writes it."""
-    return [_signed(f"{column[row]}") for row in _shown(len(column))]
+    return [_signed(f"{column[row]}") for row in shown(len(column))]
 
 
 def _text_cell(text: str) -> str:
@@ -381,7 +386,7 @@ def _text_cell(text: str) -> str:
 def text_cells(column: Array[str, 1]) -> list[str]:
     """The cells of a column of `str`: each shown row's text, without quotes, as pandas
     writes it."""
-    return [_text_cell(column[row]) for row in _shown(len(column))]
+    return [_text_cell(column[row]) for row in shown(len(column))]
 
 
 def _pad(text: str, width: int, left: bool) -> str:
@@ -435,7 +440,7 @@ def _table(
     rows. A heading has a space in front, as a number's cell has for its sign, except over
     a column of `str`, where `text` is true: pandas gives that heading no more room than
     its name."""
-    rows = _shown(count)
+    rows = shown(count)
     cut = len(rows) < count
     table = [_column(_headings("", "", lines), [f"{row}" for row in rows], True, cut)]
     for position in range(len(picked)):

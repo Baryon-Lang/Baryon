@@ -358,6 +358,7 @@ mod text_keys;
 mod text_methods;
 mod text_rows;
 mod text_tables;
+mod time_columns;
 mod timings;
 mod traits;
 mod union_with_none;

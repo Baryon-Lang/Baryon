@@ -102,6 +102,8 @@ def _field_name(name: str, used: list[str]) -> str:
 def _field_type(file: EcsvFile, at: int, missing: int) -> str:
     """The type of the field that reads column `at`, which has `missing` empty cells; empty when
     `Table.read` reads no such column."""
+    if file.times[at] != "" and missing == 0:
+        return "Time"
     if file.whole[at] != "":
         return ""
     datatype = file.types[at].copy()

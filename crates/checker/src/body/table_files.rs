@@ -9,6 +9,7 @@
 
 use super::Body;
 use super::calls::Arguments;
+use crate::frames::is_time;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Call, Callee, Key, Primitive, Type, TypeKind};
 
@@ -235,7 +236,9 @@ impl<'db> Body<'db> {
             return false;
         };
         for column in columns {
-            if self.is_csv_element(column.element) || self.quantity_parts(column.element).is_some()
+            if self.is_csv_element(column.element)
+                || self.quantity_parts(column.element).is_some()
+                || is_time(self.db, column.element)
             {
                 continue;
             }

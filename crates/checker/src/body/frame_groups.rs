@@ -15,6 +15,7 @@
 
 use super::Body;
 use super::calls::Arguments;
+use crate::frames::TIMES_AS_NUMBERS;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Call, Callee, Column, Exponent, Float, Integer, Key, Primitive, Type, TypeKind};
 
@@ -400,24 +401,24 @@ impl<'db> Body<'db> {
     }
 
     /// Whether `column` holds values with an order, which grouping and reducing need: a
-    /// complex column has none, and is reported at `node` as something `agg` cannot `verb`.
+    /// complex column has none, and a column of times is not built. Each is reported at `node` as
+    /// something `groupby` cannot `verb`.
     fn orderable(&mut self, node: NodeId, column: &Column<'db>, verb: &str) -> bool {
         let element = match column.element.kind(self.db) {
             TypeKind::Optional(element) => *element,
             _ => column.element,
         };
-        if !matches!(
-            element.kind(self.db),
-            TypeKind::Primitive(Primitive::Complex(_))
-        ) {
-            return true;
-        }
+        let (label, hint) = match element.kind(self.db) {
+            TypeKind::Primitive(Primitive::Complex(_)) => ("complex numbers", None),
+            TypeKind::Struct(_) => ("times", Some(TIMES_AS_NUMBERS)),
+            _ => return true,
+        };
         let message = format!(
             "the column `{}` holds `{}`, which `groupby` cannot {verb}",
             column.name,
             self.show(column.element)
         );
-        self.lowerer.error(node, &message, "complex numbers", None);
+        self.lowerer.error(node, &message, label, hint);
         false
     }
 }

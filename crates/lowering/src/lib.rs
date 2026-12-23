@@ -374,6 +374,7 @@ mod named_constants;
 mod nested_arrays;
 mod netcdf;
 mod numpy_methods;
+mod object_columns;
 mod operators;
 mod optional_arithmetic;
 mod optional_arrays;
