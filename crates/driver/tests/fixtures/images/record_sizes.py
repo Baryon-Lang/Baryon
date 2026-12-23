@@ -98,6 +98,20 @@ with open("sizes.txt", "w") as out:
                     made = np.asarray(source.rotate(angle, Image.Resampling[name], expand))
                     case = f"rotate_{channels}_{name}_{angle}_{expand}"
                     print(case, check(made), made.shape[1], made.shape[0], file=out)
+    for angle, expand, center, translate in [
+        (30, 0, (10.0, 5.5), None), (30, 1, (10.0, 5.5), None), (342.5, 0, None, (7, -4)),
+        (342.5, 1, None, (7, -4)), (90, 0, (20.0, 20.0), None), (180, 0, (3.0, 30.0), (12, 2)),
+        (0, 0, None, (5, 6)), (0, 1, (4.0, 4.0), None), (-61.3, 0, (-8.25, 60.5), (20, 25)),
+    ]:
+        for name in ["NEAREST", "BILINEAR", "BICUBIC"]:
+            for channels in [1, 4]:
+                source = Image.fromarray(picture(channels, "u1").squeeze())
+                filter = Image.Resampling[name]
+                made = np.asarray(source.rotate(angle, filter, expand, center, translate))
+                about = f"{center[0]}_{center[1]}" if center else "none_none"
+                by = f"{translate[0]}_{translate[1]}" if translate else "none_none"
+                case = f"pivot_{channels}_{name}_{angle}_{expand}_{about}_{by}"
+                print(case, check(made), made.shape[1], made.shape[0], file=out)
     for size in [(20, 20), (100, 100), (53, 10), (10, 3), (7, 1000), (1, 1), (52, 37), (40, 28)]:
         made = Image.fromarray(picture(1, "u1").squeeze())
         made.thumbnail(size)

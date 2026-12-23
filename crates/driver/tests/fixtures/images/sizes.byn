@@ -119,6 +119,19 @@ def main() -> Raises[None, OSError | ValueError]:
                 made = image.rotate(float(parts[3]), filter_of(parts[2]), parts[4] == "1")
                 fine = check_of(made) == int(words[1])
                 fine = fine and made.width == int(words[2]) and made.height == int(words[3])
+            elif words[0].startswith("pivot_"):
+                parts = words[0].split("_")
+                center: tuple[f64, f64] | None = None
+                if parts[5] != "none":
+                    center = (float(parts[5]), float(parts[6]))
+                translate: tuple[int, int] | None = None
+                if parts[7] != "none":
+                    translate = (int(parts[7]), int(parts[8]))
+                image = picture("u1", int(parts[1]))
+                filter = filter_of(parts[2])
+                made = image.rotate(float(parts[3]), filter, parts[4] == "1", center, translate)
+                fine = check_of(made) == int(words[1])
+                fine = fine and made.width == int(words[2]) and made.height == int(words[3])
             elif words[0].startswith("thumbnail-"):
                 size = [int(side) for side in words[0].replace("thumbnail-", "").split(",")]
                 small_one = picture("u1", 1)

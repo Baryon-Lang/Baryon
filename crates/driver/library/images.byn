@@ -43,7 +43,7 @@ from images_paste import cut, put, put_through
 from images_resample import Resampling as Resampling
 from images_resample import resized
 from images_turn import Transpose as Transpose
-from images_turn import rotated, turned
+from images_turn import Pivot, rotated, turned
 from png_read import GREY, GREY_ALPHA, RGB, RGBA, PngImage, is_png, read_png
 from png_samples import expanded8, expanded16
 from png_write import packed8, packed16, write_png
@@ -277,18 +277,23 @@ class Image(Struct):
         return _of_floats(turned(self._floats, method))
 
     def rotate(
-        self, angle: f64, resample: Resampling = Resampling.NEAREST, expand: bool = False
+        self, angle: f64, resample: Resampling = Resampling.NEAREST, expand: bool = False,
+        center: tuple[f64, f64] | None = None, translate: tuple[int, int] | None = None,
     ) -> Raises[Image, ValueError]:
         """The picture turned `angle` degrees counterclockwise about its centre. It keeps its size,
         and loses its corners, unless `expand` makes it large enough for all of it. What was
         outside is black, and transparent when there is alpha.
+
+        `center` is another place to turn about, in pixels right and down from the upper left
+        corner. `translate` moves the picture after the turn, right and down. `expand` finds the
+        size as if neither were given, as in Pillow, so with them a part may be lost.
 
         `resample` is `NEAREST`, `BILINEAR` or `BICUBIC`: one old pixel for each new one, a mean of
         four, or a cubic through sixteen. 8-bit results are Pillow's exactly.
 
         # Errors
 
-        `ValueError` for another filter, or an angle that is not finite.
+        `ValueError` for another filter, or an angle or centre that is not finite.
         """
         if resample != Resampling.NEAREST and resample != Resampling.BILINEAR:
             if resample != Resampling.BICUBIC:
@@ -296,18 +301,24 @@ class Image(Struct):
         if not isfinite(angle):
             raise ValueError("the angle must be finite")
         turn = angle % 360.0
-        if turn == 0.0:
-            return self.copy()
-        if turn == 180.0:
-            return self.transpose(Transpose.ROTATE_180)
-        if (turn == 90.0 or turn == 270.0) and (expand or self.width == self.height):
-            quarter = Transpose.ROTATE_90 if turn == 90.0 else Transpose.ROTATE_270
-            return self.transpose(quarter)
+        if center is None and translate is None:
+            if turn == 0.0:
+                return self.copy()
+            if turn == 180.0:
+                return self.transpose(Transpose.ROTATE_180)
+            if (turn == 90.0 or turn == 270.0) and (expand or self.width == self.height):
+                quarter = Transpose.ROTATE_90 if turn == 90.0 else Transpose.ROTATE_270
+                return self.transpose(quarter)
+        x, y = (f64(self.width) / 2.0, f64(self.height) / 2.0) if center is None else center
+        if not (isfinite(x) and isfinite(y)):
+            raise ValueError("the center must be finite")
+        right, down = (0, 0) if translate is None else translate
+        pivot = Pivot(x, y, f64(right), f64(down))
         if self._depth == 8:
-            return _of_bytes(rotated(self._bytes, turn, resample, expand))
+            return _of_bytes(rotated(self._bytes, turn, resample, expand, pivot))
         if self._depth == 16:
-            return _of_words(rotated(self._words, turn, resample, expand))
-        return _of_floats(rotated(self._floats, turn, resample, expand))
+            return _of_words(rotated(self._words, turn, resample, expand, pivot))
+        return _of_floats(rotated(self._floats, turn, resample, expand, pivot))
 
     def crop(self, box: tuple[int, int, int, int]) -> Raises[Image, ValueError]:
         """A copy of the rectangle `box`: its left and upper edges and its right and lower ones,

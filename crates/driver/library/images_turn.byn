@@ -11,6 +11,16 @@ from images_depth import from_byte, from_float, from_word, nearest_byte, nearest
 from images_resample import Resampling, divided, multiplied
 
 
+class Pivot(Struct):
+    """What a rotation turns about, and how far it moves the picture after, in pixels from the upper
+    left corner."""
+
+    x: f64
+    y: f64
+    right: f64
+    down: f64
+
+
 class Transpose(Enum):
     """How `Image.transpose` turns a picture, with Pillow's names. Quarter turns are
     counterclockwise. `TRANSPOSE` swaps rows and columns, a mirror in the diagonal from the upper
@@ -62,21 +72,31 @@ def turned[T: Number](samples: Array[T, 3], method: Transpose) -> Array[T, 3]:
     return out
 
 
-def rotated(samples: Array[u8, 3], angle: f64, filter: Resampling, expand: bool) -> Array[u8, 3]:
-    """8-bit `samples` turned `angle` degrees counterclockwise about their centre, read by `filter`,
-    one of `NEAREST`, `BILINEAR` and `BICUBIC`. With `expand` the result is large enough for every
+def rotated(
+    samples: Array[u8, 3], angle: f64, filter: Resampling, expand: bool, pivot: Pivot
+) -> Array[u8, 3]:
+    """8-bit `samples` turned `angle` degrees counterclockwise about `pivot`, read by `filter`, one
+    of `NEAREST`, `BILINEAR` and `BICUBIC`. With `expand` the result is large enough for every
     corner; else it keeps its size. A mean is rounded down, as Pillow does."""
-    return _rotated(samples, angle, filter, expand, 255.0, from_byte, nearest_byte, _lower_byte)
+    return _rotated(
+        samples, angle, filter, expand, pivot, 255.0, from_byte, nearest_byte, _lower_byte
+    )
 
 
-def rotated(samples: Array[u16, 3], angle: f64, filter: Resampling, expand: bool) -> Array[u16, 3]:
+def rotated(
+    samples: Array[u16, 3], angle: f64, filter: Resampling, expand: bool, pivot: Pivot
+) -> Array[u16, 3]:
     """The same for 16-bit `samples`, to the nearest."""
-    return _rotated(samples, angle, filter, expand, 65535.0, from_word, nearest_word, nearest_word)
+    return _rotated(
+        samples, angle, filter, expand, pivot, 65535.0, from_word, nearest_word, nearest_word
+    )
 
 
-def rotated(samples: Array[f32, 3], angle: f64, filter: Resampling, expand: bool) -> Array[f32, 3]:
+def rotated(
+    samples: Array[f32, 3], angle: f64, filter: Resampling, expand: bool, pivot: Pivot
+) -> Array[f32, 3]:
     """The same for float `samples`, which are neither rounded nor clipped."""
-    return _rotated(samples, angle, filter, expand, 1.0, from_float, to_float, to_float)
+    return _rotated(samples, angle, filter, expand, pivot, 1.0, from_float, to_float, to_float)
 
 
 def _lower_byte(number: f64) -> u8:
@@ -85,31 +105,33 @@ def _lower_byte(number: f64) -> u8:
 
 
 def _rotated[T: Number](
-    samples: Array[T, 3], angle: f64, filter: Resampling, expand: bool, white: f64,
-    load: Callable[[T], f64], store: Callable[[f64], T], store_mean: Callable[[f64], T],
+    samples: Array[T, 3], angle: f64, filter: Resampling, expand: bool, pivot: Pivot,
+    white: f64, load: Callable[[T], f64], store: Callable[[f64], T],
+    store_mean: Callable[[f64], T],
 ) -> Array[T, 3]:
     """`rotated` for any number type, whose full scale is `white`; `store_mean` rounds what is read
     between samples. Colours count by their alpha, as in `resized`."""
     if filter == Resampling.NEAREST or samples.shape[2] % 2 == 1:
-        return _looked_up(samples, angle, filter, expand, load, store_mean)
+        return _looked_up(samples, angle, filter, expand, pivot, load, store_mean)
     premultiplied = multiplied(samples, white, load, store)
-    out = _looked_up(premultiplied, angle, filter, expand, load, store_mean)
+    out = _looked_up(premultiplied, angle, filter, expand, pivot, load, store_mean)
     return divided(out, white, load, store)
 
 
 def _looked_up[T: Number](
-    samples: Array[T, 3], angle: f64, filter: Resampling, expand: bool,
+    samples: Array[T, 3], angle: f64, filter: Resampling, expand: bool, pivot: Pivot,
     load: Callable[[T], f64], store: Callable[[f64], T],
 ) -> Array[T, 3]:
     """The rotation itself, each channel by itself."""
     rows, columns, channels = samples.shape
     along = _rounded(cos(radians(angle)))
     across = _rounded(-sin(radians(angle)))
-    middle = f64(columns) / 2.0
-    center = f64(rows) / 2.0
+    # The place that lands on (0, 0) lies this far from the pivot.
+    back = -pivot.x - pivot.right
+    up = -pivot.y - pivot.down
     # The old place of the new corner (0, 0): x is along * column + across * row + left.
-    left = along * -middle + across * -center + middle
-    top = -across * -middle + along * -center + center
+    left = along * back + across * up + pivot.x
+    top = -across * back + along * up + pivot.y
     height = rows
     width = columns
     if expand:
