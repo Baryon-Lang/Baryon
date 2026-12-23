@@ -3,7 +3,9 @@
 //! length the loop does not change.
 
 use crate::affine::{Affine, Factor};
-use crate::loops::{CountedLoop, statement_writes, successors, terminator_writes, writes};
+use crate::loops::{
+    CountedLoop, statement_writes, successors, terminator_writes, writes, writes_in,
+};
 use mir::{
     BinaryOperator, BlockId, Body, Check, ConstantValue, Local, Operand, Place, Projection, Rvalue,
     StatementKind, TerminatorKind, UnaryOperator,
@@ -34,16 +36,59 @@ pub(crate) struct Hoisted {
     /// The `CheckedBinary` locals the index is computed through. Their overflow checks cannot
     /// fail when the checks before the loop pass, since each step lies near the index.
     pub(crate) computed: Vec<Local>,
+    /// The tests the loop makes the check behind. Where one goes the other way, the check is
+    /// never made.
+    pub(crate) guards: Vec<Guard>,
 }
 
-/// Every index check of `counted` that can be made before the loop.
-pub(crate) fn hoistable(body: &Body<'_>, counted: &CountedLoop<'_>) -> Vec<Hoisted> {
-    let analysis = Analysis { body, counted };
-    counted
-        .blocks
+/// A test in the loop that goes the same way on every pass, such as `if colors < channels:`.
+#[derive(Clone)]
+pub(crate) struct Guard {
+    /// The comparison.
+    pub(crate) operator: BinaryOperator,
+    /// What is compared.
+    pub(crate) sides: [Length; 2],
+    /// What it must give for the loop to go on to `target`.
+    pub(crate) expected: bool,
+    /// The block that only this test leads to.
+    target: usize,
+}
+
+/// The numbers that the counter of a loop inside the loop goes through: the same on every pass.
+pub(crate) struct Range {
+    /// The counter.
+    pub(crate) counter: Local,
+    /// The first.
+    pub(crate) start: Length,
+    /// One past the last.
+    pub(crate) stop: Length,
+}
+
+/// Every index check of `counted` that can be made before the loop, and the range of each
+/// counter of the loops `inner` inside it whose range is known there. `predecessors` holds the
+/// blocks that jump to each block.
+pub(crate) fn hoistable(
+    body: &Body<'_>,
+    counted: &CountedLoop<'_>,
+    inner: &[CountedLoop<'_>],
+    predecessors: &[Vec<usize>],
+) -> (Vec<Hoisted>, Vec<Range>) {
+    let mut analysis = Analysis {
+        body,
+        counted,
+        inner: Vec::new(),
+        guards: Vec::new(),
+    };
+    analysis.guards = analysis.guards(predecessors);
+    let ranges = inner.iter().filter_map(|inner| analysis.range(inner));
+    let ranges: Vec<Range> = ranges.collect();
+    analysis.inner = inner
         .iter()
-        .filter_map(|&block| analysis.check(block))
-        .collect()
+        .filter(|inner| ranges.iter().any(|range| range.counter == inner.counter))
+        .collect();
+    let checks = counted.blocks.iter();
+    let checks = checks.filter_map(|&block| analysis.check(block)).collect();
+    (checks, ranges)
 }
 
 /// What the analysis of one loop reads.
@@ -52,6 +97,10 @@ struct Analysis<'a, 'db> {
     body: &'a Body<'db>,
     /// The loop.
     counted: &'a CountedLoop<'db>,
+    /// The loops inside it whose counter's range is known.
+    inner: Vec<&'a CountedLoop<'db>>,
+    /// The tests in it that go the same way on every pass.
+    guards: Vec<Guard>,
 }
 
 /// A position in a body: a block, and the number of its statements that run before it.
@@ -109,11 +158,122 @@ impl<'db> Analysis<'_, 'db> {
         {
             return None;
         }
+        let guards = self.guards.iter();
+        let guards: Vec<Guard> = guards
+            .filter(|guard| dominates(self.body, guard.target, block))
+            .cloned()
+            .collect();
+        // A step to the index that runs before the guard keeps its own overflow check, which the
+        // comparisons say nothing of when the guard goes the other way.
+        computed.retain(|&local| self.is_behind(&guards, local));
         Some(Hoisted {
             block,
             index: value,
-            length: self.length(length, at_below)?,
+            length: self.length(length, at_below, 0)?,
             computed,
+            guards,
+        })
+    }
+
+    /// Whether the loop sets `local` only behind each of `guards`.
+    fn is_behind(&self, guards: &[Guard], local: Local) -> bool {
+        guards.is_empty()
+            || (self.counted.blocks.iter())
+                .filter(|&&block| writes_in(self.body, block, local))
+                .all(|&block| {
+                    (guards.iter()).all(|guard| dominates(self.body, guard.target, block))
+                })
+    }
+
+    /// Both ways each test of the loop can go that goes the same way on every pass: a comparison
+    /// of two values the loop does not change.
+    fn guards(&self, predecessors: &[Vec<usize>]) -> Vec<Guard> {
+        let mut guards = Vec::new();
+        for &block in &self.counted.blocks {
+            let data = &self.body.blocks[block];
+            let TerminatorKind::Branch {
+                condition: Operand::Copy(condition),
+                then,
+                otherwise,
+            } = &data.terminator.kind
+            else {
+                continue;
+            };
+            let Some((Rvalue::Binary(operator, left, right), at)) =
+                self.last_assignment(condition, (block, data.statements.len()))
+            else {
+                continue;
+            };
+            let int = self.body.locals[self.counted.counter.index()].ty;
+            let is_int = |side: &Operand<'db>| match side {
+                Operand::Copy(place) => self.body.locals[place.local.index()].ty == int,
+                Operand::Constant(constant) => constant.ty == int,
+                Operand::Move(_) => false,
+            };
+            let compares = matches!(
+                operator,
+                BinaryOperator::Equal
+                    | BinaryOperator::NotEqual
+                    | BinaryOperator::Less
+                    | BinaryOperator::LessEqual
+                    | BinaryOperator::Greater
+                    | BinaryOperator::GreaterEqual
+            );
+            if !(compares && is_int(left) && is_int(right)) {
+                continue;
+            }
+            let sides = [left, right].map(|side| self.length(side, at, 0));
+            let [Some(left), Some(right)] = sides else {
+                continue;
+            };
+            for (target, expected) in [(then.index(), true), (otherwise.index(), false)] {
+                if predecessors[target].len() == 1 {
+                    guards.push(Guard {
+                        operator: *operator,
+                        sides: [left.clone(), right.clone()],
+                        expected,
+                        target,
+                    });
+                }
+            }
+        }
+        guards
+    }
+
+    /// The range of the counter of `inner`, a loop inside the loop, when it starts and stops at
+    /// numbers the loop does not change. One other statement of the loop sets the counter, to its
+    /// start, and every way to `inner` passes it.
+    fn range(&self, inner: &CountedLoop<'db>) -> Option<Range> {
+        let local = inner.counter;
+        let mut start = None;
+        for &block in &self.counted.blocks {
+            let data = &self.body.blocks[block];
+            if block == inner.latch {
+                continue;
+            }
+            if terminator_writes(&data.terminator.kind, local) {
+                return None;
+            }
+            for (index, statement) in data.statements.iter().enumerate() {
+                if !statement_writes(&statement.kind, local) {
+                    continue;
+                }
+                match &statement.kind {
+                    StatementKind::Assign(place, Rvalue::Use(value))
+                        if start.is_none() && *place == Place::from(local) =>
+                    {
+                        start = Some((value, (block, index)));
+                    }
+                    _ => return None,
+                }
+            }
+        }
+        let (value, at) = start?;
+        dominates(self.body, at.0, inner.header).then_some(())?;
+        Some(Range {
+            counter: local,
+            start: self.length(value, at, 0)?,
+            stop: self.length(&inner.stop, (inner.header, 0), 0)?,
         })
     }
 
@@ -140,8 +300,8 @@ impl<'db> Analysis<'_, 'db> {
         }
     }
 
-    /// Where the length `operand`, read at `at`, comes from.
-    fn length(&self, operand: &Operand<'db>, at: Position) -> Option<Length> {
+    /// Where the length `operand`, read at `at`, comes from. `depth` counts the steps followed.
+    fn length(&self, operand: &Operand<'db>, at: Position, depth: u32) -> Option<Length> {
         match operand {
             Operand::Constant(constant) => match constant.value {
                 ConstantValue::Integer(length) => Some(Length::Constant(length)),
@@ -151,7 +311,11 @@ impl<'db> Analysis<'_, 'db> {
                 if !writes(self.body, &self.counted.blocks, place.local) {
                     return Some(Length::Invariant(place.local));
                 }
-                match self.definition(place.local, at)?.0 {
+                let (definition, defined) = self.definition(place.local, at)?;
+                match definition {
+                    Rvalue::Use(operand) if depth < DEEPEST => {
+                        self.length(operand, defined, depth + 1)
+                    }
                     Rvalue::Length(array, dimension)
                         if !writes(self.body, &self.counted.blocks, array.local)
                             && array
@@ -184,6 +348,13 @@ impl<'db> Analysis<'_, 'db> {
             }
             if !writes(self.body, &self.counted.blocks, local) {
                 return Some(Affine::factor(Factor::Invariant(local)));
+            }
+            if let Some(inner) = self.inner.iter().find(|inner| inner.counter == local) {
+                // Past the test in the header the counter is below the stop, and in the latch it
+                // is on its way there.
+                let inside = at.0 != inner.header && at.0 != inner.latch;
+                return (inside && inner.blocks.contains(&at.0))
+                    .then(|| Affine::factor(Factor::Inner(local)));
             }
         }
         if depth > DEEPEST {
