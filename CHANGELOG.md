@@ -68,6 +68,10 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Changed
 
+- `astrobaryon.visualization.wcsaxes`: `WCSAxes` draws an image with right ascension and
+  declination, or any two celestial coordinates, along its edges and their grid over it, with
+  AstroPy's ticks and labels, and marks `SkyCoord` positions on it
+  ([Plots with sky axes](docs/reference/astrobaryon-sky-axes.md), roadmap 4.2.10.3).
 - A compound model holds models a program writes itself: `CompoundModel1D(MyModel(...))` puts one
   in, `CompoundModel2D` one of two inputs, and the operators join it to AstroBaryon's models on
   either side, with AstroPy's parameter names, values, derivatives and fits. A `BlackBody` joins a
