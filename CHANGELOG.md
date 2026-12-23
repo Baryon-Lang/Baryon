@@ -149,6 +149,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Changed
 
+- `baryon run main.byn` says to name the folder that holds the file, `baryon hello` says to write
+  `baryon run hello`, a command called wrongly shows how to call that command, and
+  `baryon --help` gives each command and option a line
+  ([The `baryon` command](docs/reference/commands.md#exit-status), roadmap 1.7.88).
 - **A failed `assert` prints the value of its message**, as Python does, where it printed the
   source of the condition and the message: `assert v < 0.0, f"variance {v}"` ends the program
   with `assertion failed: variance 1.25`. The message is computed only when the condition is

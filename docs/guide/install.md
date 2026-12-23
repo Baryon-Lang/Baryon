@@ -252,5 +252,5 @@ To remove Baryon, run that command and delete the `export PATH=...baryon...` lin
 | `` `clang` is version 14, and `baryon build` needs clang 15 or newer `` | The installed `clang` is too old. On Ubuntu 22.04, run `sudo apt install clang-15`; on macOS, update the Command Line Tools in **System Settings > General > Software Update** |
 | ``the runtime library `...libruntime.a` is missing`` | `baryon` was moved or copied away from `libruntime.a`. Put them in one folder again; from a download, repeat steps 3 and 4 |
 | ``error: the package has no `main` function to run`` | The folder you named has no `main.byn` with a `main` function. Run `ls` to see which folder you are in, and name the folder that holds `main.byn` |
-| `baryon: main.byn: Not a directory` | `baryon run` takes the program's folder, not a file. Write `baryon run .` inside the folder |
+| ``baryon: main.byn is a file; name the folder that holds it instead: `.` `` | `baryon run` takes the program's folder, not a file. Write `baryon run .` inside the folder |
 | `baryon: hello: No such file or directory` | No folder of that name is inside the folder you are in. Run `ls` to see what is |

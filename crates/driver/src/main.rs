@@ -13,8 +13,9 @@
 //! ```
 //!
 //! `baryon --version` (or `-V`) prints `baryon` and the release, such as `baryon 0.2.0`, and
-//! `baryon --help` (or `-h`, or `help`) prints the usage line; both to standard output, with
-//! exit status 0. Any other arguments print the usage line to standard error, with status 2.
+//! `baryon --help` (or `-h`, or `help`) prints every command and option ([`usage`]); both to
+//! standard output, with exit status 0. Any other arguments print what is wrong and how to call
+//! the command to standard error, with status 2.
 //!
 //! `baryon check` loads every `.byn` file under the directory as one package, checks it, and prints
 //! each problem to standard error. Today checking means module naming, syntax, the constructs
@@ -84,6 +85,7 @@ mod lsp;
 mod package;
 mod runner;
 mod timings;
+mod usage;
 mod watch;
 
 use arguments::{take_build_errors, take_filter, take_flag, take_warnings, with_warnings};
@@ -95,9 +97,6 @@ use std::process::{Command, ExitCode};
 use std::time::{Duration, Instant};
 use std::{env, fs};
 use timings::Timings;
-
-/// How to call the command, printed when the arguments are wrong.
-const USAGE: &str = "usage: baryon check <directory> | baryon build [--release] [--blas] [--timings] [-W error] <directory> <output> | baryon run [--release] [--blas] [--timings] [-W <filter>] <directory> | baryon test [--release] [--blas] [--timings] [-W <filter>] [-k <text>] <directory> | baryon watch [--release] [--blas] [--run] <directory> <output> | baryon doc <directory> <output> | baryon lsp";
 
 /// The flag that makes `build`, `run` and `test` compile a release build.
 const RELEASE: &str = "--release";
@@ -159,11 +158,13 @@ fn main() -> ExitCode {
             // A tester's bug report starts with this line.
             println_to_stdout(&format!("baryon {}", env!("CARGO_PKG_VERSION")))
         }
-        [flag] if flag == "--help" || flag == "-h" || flag == "help" => println_to_stdout(USAGE),
+        [flag] if flag == "--help" || flag == "-h" || flag == "help" => {
+            println_to_stdout(&usage::help())
+        }
         [command] if command == "lsp" => lsp::serve(io::stdin().lock(), io::stdout().lock())
             .map(ExitCode::from)
             .map_err(|error| format!("lsp: {error}")),
-        _ => Err(USAGE.to_owned()),
+        _ => Err(usage::wrong(&arguments)),
     };
     match outcome {
         Ok(code) => code,
@@ -206,7 +207,7 @@ pub(crate) struct BuildOptions {
 ///
 /// Fails with a message when a file cannot be read or is too large.
 fn load(root: &Path) -> Result<(Session, usize, usize), String> {
-    let paths = package::files(root).map_err(|error| format!("{}: {error}", root.display()))?;
+    let paths = package::list(root)?;
     let mut session = Session::new();
     let mut lines = 0;
     for path in &paths {

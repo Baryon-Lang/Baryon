@@ -16,7 +16,7 @@ and `--run` for `watch`.
 | [`baryon doc <directory> <output>`](#baryon-doc) | Writes the package's documentation as Markdown |
 | [`baryon lsp`](#baryon-lsp) | Runs the language server an editor talks to |
 | `baryon --version` | Prints the release, such as `baryon 0.5.0`; put it in a bug report |
-| `baryon --help` | Prints the usage line |
+| `baryon --help` | Lists every command and option, with a line on each |
 
 ## Installing
 
@@ -66,8 +66,8 @@ A program starts at the function `main` in the file `main.byn` at the package's 
 
 The directory is a path, relative to where the command is typed or absolute. Inside the package's
 own directory it is `.`, as in `baryon run .`. A file is not accepted: `baryon run main.byn`
-stops with `baryon: main.byn: Not a directory`. Every command reads the files as they are on
-disk, so save an edit in your editor before running one.
+stops with ``baryon: main.byn is a file; name the folder that holds it instead: `.` ``. Every
+command reads the files as they are on disk, so save an edit in your editor before running one.
 
 ## Exit status
 
@@ -81,11 +81,41 @@ Every command uses the same exit statuses for its own outcome:
 
 `baryon run` is the exception: once the program starts, it exits with the program's own status, as
 described under [`baryon run`](#baryon-run). `baryon --version` and `baryon --help` print to
-standard output and exit with 0. Called with no arguments or wrong ones, `baryon` prints the usage
-line to standard error and exits with 2:
+standard output and exit with 0. A command called wrongly prints how to call it to standard error
+and exits with 2:
 
 ```text
-baryon: usage: baryon check <directory> | baryon build [--release] [--blas] [--timings] [-W error] <directory> <output> | baryon run [--release] [--blas] [--timings] [-W <filter>] <directory> | baryon test [--release] [--blas] [--timings] [-W <filter>] [-k <text>] <directory> | baryon watch [--release] [--blas] [--run] <directory> <output> | baryon doc <directory> <output> | baryon lsp
+baryon: usage: baryon run [--release] [--blas] [--timings] [-W <filter>] <directory>
+```
+
+Called with no arguments, `baryon` prints what `baryon --help` does, there:
+
+```text
+usage: baryon check <directory>
+       baryon build [--release] [--blas] [--timings] [-W error] <directory> <output>
+       baryon run [--release] [--blas] [--timings] [-W <filter>] <directory>
+       baryon test [--release] [--blas] [--timings] [-W <filter>] [-k <text>] <directory>
+       baryon watch [--release] [--blas] [--run] <directory> <output>
+       baryon doc <directory> <output>
+       baryon lsp
+
+  check        report a program's errors without building it
+  build        compile a program into the executable <output>
+  run          build a program and run it
+  test         run a program's @test functions
+  watch        build a program again each time one of its files is saved
+  doc          write a program's documentation as Markdown
+  lsp          serve an editor
+
+<directory> is the folder that holds main.byn; inside it, write a dot: baryon run .
+
+  --release    optimize the program: slower to build, faster to run
+  --blas       multiply matrices with the system's BLAS library
+  --timings    print how long each stage of the build took
+  --run        run the program after each build
+  -W <filter>  add a warnings filter, as Python's -W does
+  -k <text>    run only the tests whose name contains <text>
+  --version    print the release
 ```
 
 ## `baryon check`
