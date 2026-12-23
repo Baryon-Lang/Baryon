@@ -1,0 +1,147 @@
+# The order raising properties run in, beside each other in one statement (decision 0098): each
+# prints as it runs, so the output shows it, and it is Python's.
+class Bad(Exception):
+    who: str
+
+
+class Key(Struct):
+    who: str
+    at: int
+
+    @property
+    def idx(self) -> Raises[int, Bad]:
+        print("idx", self.who)
+        if self.at < 0:
+            raise Bad(self.who + "i")
+        return self.at
+
+    @property
+    def val(self) -> Raises[str, Bad]:
+        print("val", self.who)
+        if self.at < 0:
+            raise Bad(self.who + "v")
+        return self.who + "value"
+
+    @property
+    def data(self) -> Raises[Array[f64, 1], Bad]:
+        print("data", self.who)
+        if self.at < 0:
+            raise Bad(self.who + "d")
+        return Array([1.0, 2.0, 3.0])
+
+
+class Guard(Struct):
+    name: str
+
+    def __enter__(self: Owned[Self]) -> Self:
+        return self
+
+    def __exit__(self: Owned[Self]):
+        print("exit", self.name)
+
+
+def store(xs: InOut[list[str]], a: Key, b: Key) -> Raises[None, Bad]:
+    xs[a.idx] = b.val
+
+
+def store_dict(d: InOut[dict[str, str]], a: Key, b: Key) -> Raises[None, Bad]:
+    d[a.val] = b.val
+
+
+def store_array(xs: InOut[Array[f64, 1]], a: Key, b: Key) -> Raises[None, Bad]:
+    xs[a.idx] = b.data[0]
+
+
+def add_array(xs: InOut[Array[f64, 1]], a: Key, b: Key) -> Raises[None, Bad]:
+    xs[a.idx] += b.data[1]
+
+
+def whole(a: Key, b: Key) -> Raises[f64, Bad]:
+    out = a.data * 2.0 + b.data
+    return out.sum() + (a.data + b.data * a.data).sum()
+
+
+def guarded(a: Key) -> Raises[int, Bad]:
+    with Guard("g" + a.who) as n:
+        return a.idx + len(n.name)
+
+
+def picks(a: Key, xs: list[str]) -> Raises[list[str], Bad]:
+    kept = [x + "k" for x in xs if len(x) > a.idx]
+    if len(xs) > 100 and a.idx > 0:
+        print("never")
+    return kept
+
+
+def either(a: Key, b: Key) -> Raises[bool, Bad]:
+    return a.idx > 5 or b.idx > 0
+
+
+def between(a: Key, b: Key) -> Raises[bool, Bad]:
+    return 0 < a.idx < b.idx
+
+
+def total[T: Number](xs: list[T], a: Key) -> Raises[T, Bad]:
+    return xs[a.idx]
+
+
+def tries(a: Key) -> str:
+    try:
+        return a.val
+    except Bad as error:
+        return error.who + " caught"
+
+
+def main():
+    good = Key("good", 1)
+    bad = Key("bad", -1)
+    worse = Key("worse", -2)
+    xs = ["a" + good.who, "b", "c"]
+    d = {"a": "b" + good.who}
+    ys = Array([1.0, 2.0, 3.0])
+    keys = [good, bad, worse]
+    for i in range(3):
+        for j in range(3):
+            print("--", i, j)
+            try:
+                store(xs, keys[i], keys[j])
+            except Bad as error:
+                print("store", error.who)
+            try:
+                store_dict(d, keys[i], keys[j])
+            except Bad as error:
+                print("dict", error.who)
+            try:
+                store_array(ys, keys[i], keys[j])
+            except Bad as error:
+                print("array", error.who)
+            try:
+                add_array(ys, keys[i], keys[j])
+            except Bad as error:
+                print("add", error.who)
+            try:
+                print(whole(keys[i], keys[j]))
+            except Bad as error:
+                print("whole", error.who)
+            try:
+                print(either(keys[i], keys[j]))
+            except Bad as error:
+                print("either", error.who)
+            try:
+                print(between(keys[i], keys[j]))
+            except Bad as error:
+                print("between", error.who)
+        try:
+            print(guarded(keys[i]))
+        except Bad as error:
+            print("guarded", error.who)
+        try:
+            print(picks(keys[i], xs))
+        except Bad as error:
+            print("picks", error.who)
+        try:
+            print(total([1, 2, 3], keys[i]))
+        except Bad as error:
+            print("total", error.who)
+        print(tries(keys[i]))
+    print(xs, d, ys[0], ys[1], ys[2])

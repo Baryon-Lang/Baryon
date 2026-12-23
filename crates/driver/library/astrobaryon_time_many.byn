@@ -241,10 +241,13 @@ def moved_many(
     table: Array[f64, 1] = Array.zeros(0)
     if TDB_TT in codes or TT_TDB in codes or TDB_TT in to_utc or TT_TDB in to_utc:
         table = fairhead()
-    out1: Array[f64, 1] = Array.zeros(n)
-    out2: Array[f64, 1] = Array.zeros(n)
+    head = run_heads(jd1, jd2)
+    once1: Array[f64, 1] = Array.zeros(n)
+    once2: Array[f64, 1] = Array.zeros(n)
     first = n
     for i in prange(n):
+        if head[i] != i:
+            continue
         try:
             dut1 = 0.0
             if orientation is not None:
@@ -252,15 +255,35 @@ def moved_many(
                     orientation, table, jd1[i], jd2[i], first_name, last_name, 0.0, 0.0, 0.0,
                 )
             a, b = along(table, codes, jd1[i], jd2[i], dut1, 0.0, 0.0, 0.0)
-            out1[i] = a
-            out2[i] = b
+            once1[i] = a
+            once2[i] = b
         except IERSRangeError:
             first = min(first, i)
         except ErfaError:
             first = min(first, i)
     if first < n:
         with_table(jd1[first], jd2[first], source, target, orientation)
+    out1: Array[f64, 1] = Array.zeros(n)
+    out2: Array[f64, 1] = Array.zeros(n)
+    for i in prange(n):
+        out1[i] = once1[head[i]]
+        out2[i] = once2[head[i]]
     return (out1, out2)
+
+
+def run_heads(jd1: Array[f64, 1], jd2: Array[f64, 1]) -> Array[int, 1]:
+    """For each date, the first row of the run of equal dates it belongs to: itself, or the
+    row of the same two parts just before it. A time series written one row per source and
+    exposure repeats each exposure's time in a run, and a conversion is deterministic, so
+    converting each run's first date once and copying it gives every row the bits its own
+    conversion would, for one conversion per exposure."""
+    n = jd1.shape[0]
+    head: Array[int, 1] = Array.zeros(n, dtype=int)
+    for i in range(n):
+        head[i] = i
+        if i > 0 and jd1[i] == jd1[i - 1] and jd2[i] == jd2[i - 1]:
+            head[i] = head[i - 1]
+    return head
 
 
 def at_geocentre_many(

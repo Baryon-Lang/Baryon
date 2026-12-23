@@ -21,9 +21,21 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-/// The engine's files, and the time engine file the programs use, each the name a program
-/// imports it by and the text the library holds.
-const ENGINE: [(&str, &str); 7] = [
+/// The engine's files, the ephemeris and settings files it reads, and the time engine files
+/// the programs use, each the name a program imports it by and the text the library holds.
+const ENGINE: [(&str, &str); 10] = [
+    (
+        "astrobaryon_config.byn",
+        include_str!("../../library/astrobaryon_config.byn"),
+    ),
+    (
+        "astrobaryon_ephemeris.byn",
+        include_str!("../../library/astrobaryon_ephemeris.byn"),
+    ),
+    (
+        "astrobaryon_ephemeris_earth.byn",
+        include_str!("../../library/astrobaryon_ephemeris_earth.byn"),
+    ),
     (
         "astrobaryon_frames.byn",
         include_str!("../../library/astrobaryon_frames.byn"),

@@ -28,7 +28,10 @@ macro_rules! library {
 }
 
 /// The array forms, the scalar transforms and everything they import from the library.
-const LIBRARY: [(&str, &str); 27] = library!(
+const LIBRARY: [(&str, &str); 32] = library!(
+    "astrobaryon_config.byn",
+    "astrobaryon_ephemeris.byn",
+    "astrobaryon_ephemeris_earth.byn",
     "astrobaryon_frames.byn",
     "astrobaryon_frames_bodies.byn",
     "astrobaryon_frames_dated.byn",
@@ -53,9 +56,11 @@ const LIBRARY: [(&str, &str); 27] = library!(
     "coordinates_frames.byn",
     "coordinates_frames_more.byn",
     "coordinates_galactocentric.byn",
+    "coordinates_lengths.byn",
     "coordinates_sites.byn",
     "coordinates_sky_many.byn",
     "coordinates_sky_parts.byn",
+    "coordinates_sky_paths.byn",
 );
 
 /// Builds `program` as the package `name` with [`LIBRARY`], runs it and checks it printed `done`.
@@ -97,6 +102,16 @@ fn sky_coordinate_arrays_match_single_positions_to_the_bit() -> io::Result<()> {
     passes(
         "sky_coordinates_many",
         include_str!("../fixtures/sky_many/coordinates.byn"),
+    )
+}
+
+/// `at` and `each` take one position out of an array with its distance, motion, time and frame,
+/// in frames of one time and of many, and it goes back to ICRS with the bits the array does.
+#[test]
+fn elements_of_sky_coordinate_arrays_match_the_arrays() -> io::Result<()> {
+    passes(
+        "sky_elements",
+        include_str!("../fixtures/sky_many/elements.byn"),
     )
 }
 

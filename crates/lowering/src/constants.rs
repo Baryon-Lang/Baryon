@@ -1,11 +1,10 @@
-//! Constants: literals, `Final` constants and enum members, each the value it writes at the
-//! type the checker gave it.
+//! Constants: literals and the defaults a call writes, each the value it writes at the type the
+//! checker gave it.
 
 use crate::builder::Builder;
-use database::Definition;
 use mir::{Constant, ConstantValue, Operand, Place, Rvalue};
 use syntax::{NodeId, Operator, Role, SyntaxKind, SyntaxTree};
-use types::{Declaration, Item, Primitive, Type, TypeKind, Value};
+use types::{Declaration, Item, Primitive, Type, TypeKind};
 
 /// What a call writes for an argument it leaves out.
 pub(crate) enum DefaultArgument<'db> {
@@ -17,126 +16,6 @@ pub(crate) enum DefaultArgument<'db> {
 }
 
 impl<'db> Builder<'db> {
-    /// Whether `node`, whose value is a function, only names it: a name, a module's attribute,
-    /// or either with type arguments, `residuals[Gaussian]` (decision 0092). Computing such a
-    /// node does nothing.
-    fn names_function(&self, node: NodeId) -> bool {
-        match self.tree.kind(node) {
-            SyntaxKind::Name | SyntaxKind::Attribute => true,
-            SyntaxKind::Subscript => self.tree.child(node, Role::Value).is_some_and(|value| {
-                self.typed.expression(value).is_none_or(|ty| {
-                    !matches!(
-                        ty.kind(self.db),
-                        TypeKind::Tuple(_) | TypeKind::List(_) | TypeKind::Dict { .. }
-                    )
-                }) && self.names_function(value)
-            }),
-            _ => false,
-        }
-    }
-
-    /// The constant `node` names: a `Final` constant, by its name or through its module as in
-    /// `units.G`, an enum member such as `Side.LEFT`, or a
-    /// module-level function read as a value, such as `lorenz` passed to a `Callable`
-    /// parameter. A function's value takes no bytes, since its type names the function
-    /// (decision 0026), so it is written as `None` at that type. Any other expression whose
-    /// value is a function, such as `(square, xs.pop())[0]`, is computed like any value, for
-    /// what its parts do (roadmap 1.9.495).
-    pub(crate) fn named_constant(&mut self, node: NodeId) -> Option<Constant<'db>> {
-        let ty = self.ty(node);
-        if let &TypeKind::Function { item, .. } = ty.kind(self.db)
-            && self.db.body(item).caller_location
-        {
-            self.unsupported(
-                node,
-                "a function that warns at its caller's line as a value",
-            );
-        }
-        if matches!(ty.kind(self.db), TypeKind::Function { .. }) {
-            if !self.names_function(node) {
-                return None;
-            }
-            return Some(Constant {
-                ty,
-                value: ConstantValue::None,
-            });
-        }
-        if let Some(value) = self.math_constant(node) {
-            return Some(Constant::float(ty, value));
-        }
-        match self.tree.kind(node) {
-            SyntaxKind::Name => self.final_constant(node, node, ty),
-            SyntaxKind::Attribute
-                if self.tree.child(node, Role::Attribute).is_some_and(|name| {
-                    matches!(self.definition(name), Some(Definition::Item(..)))
-                }) =>
-            {
-                // `units.G` or `physics.units.G`: a constant of another module, named
-                // through the module.
-                let name = self.tree.child(node, Role::Attribute)?;
-                self.final_constant(name, node, ty)
-            }
-            SyntaxKind::Attribute => {
-                let TypeKind::Enum(nominal) = ty.kind(self.db) else {
-                    return None;
-                };
-                let value = self.tree.child(node, Role::Value)?;
-                // `Side.LEFT`, or `units.Side.LEFT` through the enum's module.
-                let class = match self.tree.kind(value) {
-                    SyntaxKind::Name => value,
-                    SyntaxKind::Attribute => self.tree.child(value, Role::Attribute)?,
-                    _ => return None,
-                };
-                if !matches!(self.definition(class), Some(Definition::Item(..))) {
-                    return None;
-                }
-                let name = self.tree.child(node, Role::Attribute)?;
-                let item = Item::new(self.db, self.package, nominal.file, nominal.name);
-                let Declaration::Enum { variants } = &self.db.declaration(item).declaration else {
-                    return None;
-                };
-                let wanted = self.text_of(name);
-                let position = variants.iter().position(|variant| variant == wanted)?;
-                Some(Constant {
-                    ty,
-                    value: ConstantValue::Integer(i128::try_from(position).ok()?),
-                })
-            }
-            _ => None,
-        }
-    }
-
-    /// The `Final` constant the name `name` resolves to, as a constant of type `ty`, or `None`
-    /// when it names anything else. A constant whose value is not a number is reported at
-    /// `node`, the whole expression.
-    fn final_constant(
-        &mut self,
-        name: NodeId,
-        node: NodeId,
-        ty: Type<'db>,
-    ) -> Option<Constant<'db>> {
-        let &Definition::Item(file, name) = self.definition(name)? else {
-            return None;
-        };
-        let item = Item::new(self.db, self.package, file, name);
-        let Declaration::Constant { value, .. } = &self.db.declaration(item).declaration else {
-            return None;
-        };
-        let value = match value {
-            Some(Value::Integer(value)) if self.is_integer(ty) => {
-                ConstantValue::Integer(i128::from(*value))
-            }
-            #[expect(clippy::cast_precision_loss, reason = "a constant as a float")]
-            Some(Value::Integer(value)) => ConstantValue::Float((*value as f64).to_bits()),
-            Some(Value::Float(bits)) => ConstantValue::Float(*bits),
-            None => {
-                self.unsupported(node, "constants whose value is not a number");
-                ConstantValue::None
-            }
-        };
-        Some(Constant { ty, value })
-    }
-
     /// The default of parameter `position` of `item`, for the call `node` that leaves that argument
     /// out. A literal or `Final` constant has the same value whenever it is evaluated, so the call
     /// writes it itself, at the type the checker gave it in `item`'s body, which is the parameter's
@@ -445,33 +324,6 @@ pub(crate) fn integer(written: &str) -> Option<i128> {
         .find_map(|(prefix, radix)| written.strip_prefix(prefix).map(|rest| (radix, rest)))
         .unwrap_or((10, written));
     i128::from_str_radix(digits, radix).ok()
-}
-
-impl Builder<'_> {
-    /// The value of `pi`, `e`, `tau`, `inf` or `nan` from `math`, when `node` names one, as
-    /// `pi` or `math.pi`: Python's values, the `f64`s nearest the mathematical constants.
-    fn math_constant(&self, node: NodeId) -> Option<f64> {
-        let name = match self.tree.kind(node) {
-            SyntaxKind::Name => node,
-            SyntaxKind::Attribute => self.tree.child(node, Role::Attribute)?,
-            _ => return None,
-        };
-        let Some(Definition::Standard {
-            module: "math",
-            member: Some(member),
-        }) = self.definition(name)
-        else {
-            return None;
-        };
-        match member.as_str() {
-            "pi" => Some(std::f64::consts::PI),
-            "e" => Some(std::f64::consts::E),
-            "tau" => Some(std::f64::consts::TAU),
-            "inf" => Some(f64::INFINITY),
-            "nan" => Some(f64::NAN),
-            _ => None,
-        }
-    }
 }
 
 /// Whether the expression `node` names a type parameter of `class`, the class a method is

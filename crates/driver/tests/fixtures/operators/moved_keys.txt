@@ -1,0 +1,71 @@
+dict key property moved narrowed
+a-long-long-long-long-long-text! a-long-long-long-long-long-text 1
+dict key operator moved narrowed
+add
+5 a-long-long-long-long-long-text 1
+dict key neg moved narrowed
+neg
+0 a-long-long-long-long-long-text 1
+dict plain key hidden elsewhere
+1
+list index property moved narrowed
+at
+a-long-long-long-long-long-text p-long-long-long-long-long-text
+list index operator moved narrowed
+add
+q-long-long-long-long-long-text p-long-long-long-long-long-text a-long-long-long-long-long-text
+list index compare moved narrowed
+a-long-long-long-long-long-text p-long-long-long-long-long-text r-long-long-long-long-long-text
+field of narrowed moved dict
+1 True
+field of narrowed moved name
+{'a-long-long-long-long-long-text!': 'a-long-long-long-long-long-text'}
+field narrowed moved list
+at
+['x', 'a-long-long-long-long-long-text']
+unnarrowed moved property key
+a-long-long-long-long-long-text! a-long-long-long-long-long-text 1
+unnarrowed moved property index
+at
+a-long-long-long-long-long-text p-long-long-long-long-long-text
+unnarrowed moved operator index
+add
+q-long-long-long-long-long-text p-long-long-long-long-long-text a-long-long-long-long-long-text
+unnarrowed field moved index
+at
+['x', 'a-long-long-long-long-long-text']
+unnarrowed field moved tag dict
+{'a-long-long-long-long-long-text!': 'a-long-long-long-long-long-text'}
+unnarrowed field moved tag dict row
+{'a-long-long-long-long-long-text!': [1, 2, 3]}
+plain key moved name with other property in target
+val
+k-long-long-long-long-long-text
+key moved with hidden call in value
+val
+{'a-long-long-long-long-long-text': 2}
+tuple value holding moved
+val
+a-long-long-long-long-long-text a-long-long-long-long-long-text 1
+tuple value holding moved prop key
+a-long-long-long-long-long-text! a-long-long-long-long-long-text 2
+list value holding moved prop key
+a-long-long-long-long-long-text! a-long-long-long-long-long-text
+both plain
+val
+a-long-long-long-long-long-text! a-long-long-long-long-long-text 1
+both plain field
+val
+{'a-long-long-long-long-long-text!': ('a-long-long-long-long-long-text', 1)}
+both plain list
+val
+at
+a-long-long-long-long-long-text 1
+both other key
+val
+val
+a-long-long-long-long-long-text 1
+operator value and key
+neg
+add
+[0, 1, 0]

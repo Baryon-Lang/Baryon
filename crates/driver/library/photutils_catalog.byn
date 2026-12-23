@@ -21,12 +21,14 @@ from photutils_apsegment import method_code
 from photutils_catalog_core import CatalogCore
 from photutils_catalog_values import CatalogValues
 from photutils_catcutout import source_cutouts
-from photutils_catdetect import copied_centred, detected, detected_kron, same_segmentation
+from photutils_catdetect import copied_centred, detected, detected_kron
+from photutils_catdetect import same_segmentation, same_sources
 from photutils_catflags import catalog_flags
 from photutils_catkron import Kron, kron, kron_photometry, kron_radius
 from photutils_catmeasure import Inputs, Measured, check_kron_params, checked_inputs, measure
 from photutils_catquad import quadratic
 from photutils_catradius import circular_photometry, flux_radius
+from photutils_catselect import chosen, places
 from photutils_catsky import catalog_sky, copied_sky
 from photutils_cattable import CatalogRow, table_rows
 from photutils_catview import centroids, ellipses
@@ -87,6 +89,7 @@ class SourceCatalog(Struct):
         mask_method = aperture_mask_method.copy()
         if detection_catalog is not None:
             same_segmentation(segmentation_image.data, detection_catalog.inputs.segm)
+            same_sources(inputs.labels, detection_catalog.inputs.labels)
             params = detection_catalog.kron_params.copy()
             mask_method = detection_catalog.aperture_mask_method.copy()
         method = method_code(mask_method)
@@ -129,6 +132,24 @@ class SourceCatalog(Struct):
             centred_win, centred_quad, shape_counts, sky,
         )
         self.values = CatalogValues(core)
+
+    def __init__(self, core: Owned[CatalogCore]):
+        """The catalog of measurements already made. Internal: `select_labels` makes one."""
+        self.values = CatalogValues(core)
+
+    def select_label(self, label: int) -> Raises[SourceCatalog, ValueError]:
+        """The catalog of the source `label` alone, as `select_labels`."""
+        return self.select_labels([label])
+
+    def select_labels(self, labels: list[int]) -> Raises[SourceCatalog, ValueError]:
+        """A catalog of the sources `labels`, in that order, each with the measurements it has
+        here; none is made again. Raises Photutils' `ValueError` for a label this catalog
+        lacks. Cost: a copy of the catalog's images and of the sources' measurements."""
+        return SourceCatalog(chosen(self.values.core, places(self.inputs.labels, labels)))
+
+    def select_labels(self, labels: Array[int, 1]) -> Raises[SourceCatalog, ValueError]:
+        """A catalog of the sources `labels`, as `catalog.labels[flux > 1000.0]` gives them."""
+        return self.select_labels([label for label in labels])
 
     def make_cutouts(
         self, shape: tuple[int, int], *, array: Array[f64, 2] | None = None,

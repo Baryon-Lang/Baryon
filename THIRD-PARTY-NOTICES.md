@@ -238,6 +238,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/erfa_epv_earth_y.byn`](crates/driver/library/erfa_epv_earth_y.byn) | `epv00`'s Earth series for y |
 | [`crates/driver/library/erfa_epv_earth_z.byn`](crates/driver/library/erfa_epv_earth_z.byn) | `epv00`'s Earth series for z |
 | [`crates/driver/library/erfa_epv_sun.byn`](crates/driver/library/erfa_epv_sun.byn) | `epv00`'s Sun series |
+| [`crates/driver/library/erfa_epv_terms.byn`](crates/driver/library/erfa_epv_terms.byn) | The sum over one of `epv00`'s series |
 | [`crates/driver/library/erfa_fairhead.byn`](crates/driver/library/erfa_fairhead.byn) | `dtdb`'s 787 terms |
 | [`crates/driver/library/erfa_geodetic.byn`](crates/driver/library/erfa_geodetic.byn) | `eform`, `gc2gd`, `gc2gde`, `gd2gc` and `gd2gce` |
 | [`crates/driver/library/erfa_iau1980.byn`](crates/driver/library/erfa_iau1980.byn) | The IAU 1976 precession, the IAU 1980 nutation with its 106 terms, and the 1982 and 1994 sidereal times (roadmap 3.31.2) |
@@ -261,9 +262,10 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/erfa_terrestrial.byn`](crates/driver/library/erfa_terrestrial.byn) | The celestial-to-terrestrial matrices `c2t00a`, `c2t00b`, `c2t06a`, `c2txy`, `c2teqx` and `c2tpe` (roadmap 3.31.2) |
 | [`crates/driver/library/erfa_time.byn`](crates/driver/library/erfa_time.byn) | The time-scale routines and `dtdb` |
 | [`crates/driver/library/erfa_vector.byn`](crates/driver/library/erfa_vector.byn) | The vector and matrix routines |
-| [`crates/driver/library/erfa_xy06.byn`](crates/driver/library/erfa_xy06.byn) | `xy06` with its polynomials and frequency pointers (roadmap 3.31.2) |
+| [`crates/driver/library/erfa_xy06.byn`](crates/driver/library/erfa_xy06.byn) | `xy06` with its polynomials (roadmap 3.31.2) |
 | [`crates/driver/library/erfa_xy06_amplitudes.byn`](crates/driver/library/erfa_xy06_amplitudes.byn) | `xy06`'s 4755 amplitudes (roadmap 3.31.2) |
 | [`crates/driver/library/erfa_xy06_frequencies.byn`](crates/driver/library/erfa_xy06_frequencies.byn) | `xy06`'s 1309 luni-solar and planetary frequencies (roadmap 3.31.2) |
+| [`crates/driver/library/erfa_xy06_terms.byn`](crates/driver/library/erfa_xy06_terms.byn) | The sum over one of `xy06`'s frequency tables, and its frequency pointers (roadmap 3.31.2) |
 | [`crates/driver/tests/fixtures/erfa/`](crates/driver/tests/fixtures/erfa/) | The tests of `t_erfa_c.c`, translated |
 
 ## AstroPy's time, units, statistics and convolution
@@ -330,6 +332,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon.units.byn`](crates/driver/library/astrobaryon.units.byn) | Every unit `astropy.units` names, with AstroPy's names, aliases and decomposed scales, generated from AstroPy |
 | [`crates/driver/library/astrobaryon_units_names.byn`](crates/driver/library/astrobaryon_units_names.byn) | Every name AstroPy's unit registry reads in a unit's text, grouped under the name AstroPy writes the unit by, generated from AstroPy |
 | [`crates/driver/library/astrobaryon_units_text.byn`](crates/driver/library/astrobaryon_units_text.byn) | How AstroPy's `Unit(text)` reads a unit's text and how its `str(unit)` writes it back, in `astropy/units/format/generic.py` and `astropy/units/core.py` |
+| [`crates/driver/library/astrobaryon_nddata_arithmetic.byn`](crates/driver/library/astrobaryon_nddata_arithmetic.byn) | How `CCDData`'s arithmetic carries uncertainties, units and masks, in `astropy/nddata/nduncertainty.py` and `astropy/nddata/mixins/ndarithmetic.py` |
 | [`crates/driver/library/astrobaryon_nddata_ccd.byn`](crates/driver/library/astrobaryon_nddata_ccd.byn) | What `CCDData.write` and `CCDData.read` write and read, in `astropy/nddata/ccddata.py` |
 | [`crates/driver/tests/fixtures/astrobaryon_units/`](crates/driver/tests/fixtures/astrobaryon_units/) | The script that generates the table, and the program that checks it against AstroPy, with its output |
 | [`crates/driver/library/astrobaryon_units_equivalencies.byn`](crates/driver/library/astrobaryon_units_equivalencies.byn) | The pair matching of `UnitBase._apply_equivalencies` in `astropy/units/core.py`, and the pair functions of `astropy/units/equivalencies.py` |
@@ -405,7 +408,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/tests/fixtures/bls/`](crates/driver/tests/fixtures/bls/) | The script that records AstroPy's box least-squares periodograms and transit statistics, and the programs that check them, with its values |
 | [`crates/driver/tests/fixtures/blocks/`](crates/driver/tests/fixtures/blocks/) | The script that records AstroPy's Bayesian blocks, histograms and bin widths, and the programs that check them, with its values |
 | [`crates/driver/tests/fixtures/lombscargle/`](crates/driver/tests/fixtures/lombscargle/) | The script that records AstroPy's periodograms, models and false-alarm statistics, and the programs that check `astrobaryon.timeseries` against them, with its values |
-| [`crates/driver/tests/fixtures/nddata/`](crates/driver/tests/fixtures/nddata/) | The script that records AstroPy's cutouts, and the programs that check `astrobaryon.nddata` against them, with its values |
+| [`crates/driver/tests/fixtures/nddata/`](crates/driver/tests/fixtures/nddata/) | The scripts that record AstroPy's cutouts, containers and `CCDData` arithmetic, and the programs that check `astrobaryon.nddata` against them, with its values |
 | [`crates/driver/tests/fixtures/statistics/`](crates/driver/tests/fixtures/statistics/) | The script that records AstroPy's circular statistics, Kuiper tests, resampling and confidence intervals, and the programs that check them, with its values |
 
 ## Apache parquet-testing
@@ -835,10 +838,10 @@ routines and its batch photometry driver, `aperture/_batch_photometry.pyx`.
 `photutils.background` follows `background/background_2d.py`, the batch statistics of
 `aperture/_batch_stats.pyx` and the estimators of `background/core.py`. `photutils.detection`
 follows `detection/peakfinder.py`, `core.py`, `daofinder.py` and `irafstarfinder.py`,
-`photutils.centroids` follows `centroids/core.py`, and `photutils.segmentation` follows
-`segmentation/detect.py`, `core.py`, `utils.py`, `deblend.py`, `finder.py`, `_deblend_markers.pyx`
-and `_deblend_watershed.pyx`. The recorded names and values were written
-by Photutils itself.
+`photutils.centroids` follows `centroids/core.py`, `gaussian.py` and `_utils.py`, and
+`photutils.segmentation` follows `segmentation/detect.py`, `core.py`, `utils.py`, `deblend.py`,
+`finder.py`, `_deblend_markers.pyx` and `_deblend_watershed.pyx`. The recorded names and values
+were written by Photutils itself.
 
 | File | Holds |
 | --- | --- |
@@ -850,6 +853,7 @@ by Photutils itself.
 | [`crates/driver/library/photutils.isophote.byn`](crates/driver/library/photutils.isophote.byn) | The names `photutils.isophote` re-exports |
 | [`crates/driver/library/photutils.morphology.byn`](crates/driver/library/photutils.morphology.byn) | The names `photutils.morphology` re-exports |
 | [`crates/driver/library/photutils.profiles.byn`](crates/driver/library/photutils.profiles.byn) | The names `photutils.profiles` re-exports |
+| [`crates/driver/library/photutils.psf.byn`](crates/driver/library/photutils.psf.byn) | The names `photutils.psf` re-exports |
 | [`crates/driver/library/photutils.psf_matching.byn`](crates/driver/library/photutils.psf_matching.byn) | The names `photutils.psf_matching` re-exports |
 | [`crates/driver/library/photutils.segmentation.byn`](crates/driver/library/photutils.segmentation.byn) | The names `photutils.segmentation` re-exports |
 | [`crates/driver/library/photutils.utils.byn`](crates/driver/library/photutils.utils.byn) | The names `photutils.utils` re-exports |
@@ -876,6 +880,7 @@ by Photutils itself.
 | [`crates/driver/library/photutils_cattable.byn`](crates/driver/library/photutils_cattable.byn) | The catalog table's row, Photutils' default columns from `segmentation/catalog.py` |
 | [`crates/driver/library/photutils_catview.byn`](crates/driver/library/photutils_catview.byn) | The catalog's per-source views and ellipses, from `segmentation/catalog.py` |
 | [`crates/driver/library/photutils_catwin.byn`](crates/driver/library/photutils_catwin.byn) | The windowed centroids, from `segmentation/catalog.py` and `segmentation/_batch_catalog.pyx` |
+| [`crates/driver/library/photutils_centroid_gaussian.byn`](crates/driver/library/photutils_centroid_gaussian.byn) | `centroid_1dg` and `centroid_2dg`, from `centroids/gaussian.py`, and `_validate_gaussian_inputs`, `_gaussian1d_moments` and `_gaussian2d_moments`, from `centroids/_utils.py` |
 | [`crates/driver/library/photutils_centroid_sources.byn`](crates/driver/library/photutils_centroid_sources.byn) | `centroid_sources`, from `centroids/core.py` |
 | [`crates/driver/library/photutils_centroids.byn`](crates/driver/library/photutils_centroids.byn) | `centroid_com`, `centroid_quadratic`, `CentroidQuadratic` and `_process_data_mask`, from `centroids/core.py` and `centroids/_utils.py`, and `as_pair`'s checks, from `utils/_parameters.py` |
 | [`crates/driver/library/photutils_colormap.byn`](crates/driver/library/photutils_colormap.byn) | `make_random_cmap`, from `utils/colormaps.py` |
@@ -910,6 +915,8 @@ by Photutils itself.
 | [`crates/driver/library/photutils_markers.byn`](crates/driver/library/photutils_markers.byn) | `_markers_core`, the deblending markers, from `segmentation/_deblend_markers.pyx` |
 | [`crates/driver/library/photutils_masks.byn`](crates/driver/library/photutils_masks.byn) | `BoundingBox` and `ApertureMask`, from `aperture/bounding_box.py` and `aperture/mask.py` |
 | [`crates/driver/library/photutils_matching.byn`](crates/driver/library/photutils_matching.byn) | `make_kernel`, `make_wiener_kernel`, `create_matching_kernel` and `_build_penalty_array`, from `psf_matching/fourier.py`, and `resize_psf` and its helpers, from `psf_matching/utils.py` |
+| [`crates/driver/library/photutils_model_image.byn`](crates/driver/library/photutils_model_image.byn) | `make_model_image`, from `datasets/images.py` |
+| [`crates/driver/library/photutils_model_params.byn`](crates/driver/library/photutils_model_params.byn) | `make_model_params`, `make_random_models_table` and `params_table_to_models`, from `datasets/model_params.py` |
 | [`crates/driver/library/photutils_morph.byn`](crates/driver/library/photutils_morph.byn) | `gini` and `data_properties`, from `morphology/non_parametric.py` and `morphology/core.py` |
 | [`crates/driver/library/photutils_mesh.byn`](crates/driver/library/photutils_mesh.byn) | The mesh of box statistics, its median filter and its resampling to every pixel, from `background/background_2d.py` |
 | [`crates/driver/library/photutils_noise.byn`](crates/driver/library/photutils_noise.byn) | NumPy's Poisson methods, which Photutils' noise calls |
@@ -920,6 +927,28 @@ by Photutils itself.
 | [`crates/driver/library/photutils_plot.byn`](crates/driver/library/photutils_plot.byn) | The aperture outlines of each aperture's `_to_patch` and `plot` |
 | [`crates/driver/library/photutils_polygon.byn`](crates/driver/library/photutils_polygon.byn) | The exact and subpixel overlap of a polygon and a pixel, from `geometry/_polygon_overlap.pyx`, and the polygon checks of `aperture/polygon.py` |
 | [`crates/driver/library/photutils_profile.byn`](crates/driver/library/photutils_profile.byn) | `ProfileBase`'s checks, photometry and normalization, from `profiles/core.py`, and `_calc_ee` and `_calc_size`, from `profiles/curve_of_growth.py` |
+| [`crates/driver/library/photutils_psf_airy.byn`](crates/driver/library/photutils_psf_airy.byn) | `AiryDiskPSF` and `AiryDiskPRF`, from `psf/functional_models.py` |
+| [`crates/driver/library/photutils_psf_engine.byn`](crates/driver/library/photutils_psf_engine.byn) | The cutouts, group fits, errors and residual sums of `PSFPhotometry`, from `psf/_components.py` and `psf/photometry.py` |
+| [`crates/driver/library/photutils_psf_files.byn`](crates/driver/library/photutils_psf_files.byn) | `stdpsf_reader` and `webbpsf_reader`, from `psf/model_io.py` |
+| [`crates/driver/library/photutils_psf_flags.byn`](crates/driver/library/photutils_psf_flags.byn) | The quality flags and `decode_psf_flags`, from `psf/flags.py` |
+| [`crates/driver/library/photutils_psf_gaussian.byn`](crates/driver/library/photutils_psf_gaussian.byn) | `GaussianPSF` and `CircularGaussianPSF`, from `psf/functional_models.py` |
+| [`crates/driver/library/photutils_psf_gaussian_prf.byn`](crates/driver/library/photutils_psf_gaussian_prf.byn) | `GaussianPRF`, `CircularGaussianPRF` and `CircularGaussianSigmaPRF`, from `psf/functional_models.py` |
+| [`crates/driver/library/photutils_psf_gridded.byn`](crates/driver/library/photutils_psf_gridded.byn) | `GriddedPSFModel`, from `psf/gridded_models.py` |
+| [`crates/driver/library/photutils_psf_groupers.byn`](crates/driver/library/photutils_psf_groupers.byn) | `SourceGrouper` and `SourceGroups`, from `psf/groupers.py` |
+| [`crates/driver/library/photutils_psf_image.byn`](crates/driver/library/photutils_psf_image.byn) | `ImagePSF`, from `psf/image_models.py` |
+| [`crates/driver/library/photutils_psf_iterative.byn`](crates/driver/library/photutils_psf_iterative.byn) | `IterativePSFPhotometry`, from `psf/iterative.py` |
+| [`crates/driver/library/photutils_psf_moffat.byn`](crates/driver/library/photutils_psf_moffat.byn) | `MoffatPSF` and `MoffatPRF`, from `psf/functional_models.py` |
+| [`crates/driver/library/photutils_psf_normal.byn`](crates/driver/library/photutils_psf_normal.byn) | The Gaussians averaged over a pixel and their derivatives, from `psf/functional_models.py` |
+| [`crates/driver/library/photutils_psf_photometry.byn`](crates/driver/library/photutils_psf_photometry.byn) | `PSFPhotometry`, from `psf/photometry.py` |
+| [`crates/driver/library/photutils_psf_profile.byn`](crates/driver/library/photutils_psf_profile.byn) | The quadrature over a pixel and the bounding boxes, from `psf/functional_models.py` |
+| [`crates/driver/library/photutils_psf_render.byn`](crates/driver/library/photutils_psf_render.byn) | The model images, from `psf/_components.py` |
+| [`crates/driver/library/photutils_psf_results.byn`](crates/driver/library/photutils_psf_results.byn) | What a run keeps and reads back, from `psf/photometry.py` |
+| [`crates/driver/library/photutils_psf_shapes.byn`](crates/driver/library/photutils_psf_shapes.byn) | The shapes of the Gaussian, Moffat and Airy models and their derivatives, from `psf/functional_models.py` |
+| [`crates/driver/library/photutils_psf_simulation.byn`](crates/driver/library/photutils_psf_simulation.byn) | `make_psf_model_image`, from `psf/simulation.py` |
+| [`crates/driver/library/photutils_psf_spline.byn`](crates/driver/library/photutils_psf_spline.byn) | `bispline_sum` and `bispline_sum_deriv`, from `psf/_bispline.pyx` |
+| [`crates/driver/library/photutils_psf_start.byn`](crates/driver/library/photutils_psf_start.byn) | The first places, sky and fluxes, from `psf/_components.py` |
+| [`crates/driver/library/photutils_psf_table.byn`](crates/driver/library/photutils_psf_table.byn) | The table and its flags, from `psf/_components.py` |
+| [`crates/driver/library/photutils_psf_utils.byn`](crates/driver/library/photutils_psf_utils.byn) | `fit_2dgaussian` and `fit_fwhm`, from `psf/utils.py` |
 | [`crates/driver/library/photutils_radial.byn`](crates/driver/library/photutils_radial.byn) | `RadialProfile` and `_data_profile`, from `profiles/radial_profile.py` |
 | [`crates/driver/library/photutils_rectangle.byn`](crates/driver/library/photutils_rectangle.byn) | The exact and subpixel overlap of a turned rectangle and a pixel |
 | [`crates/driver/library/photutils_results.byn`](crates/driver/library/photutils_results.byn) | `AperturePhotometry` and `decode_aperture_flags`, from `aperture/photometry.py` and `aperture/flags.py`, and the segmentation inputs' checks, from `aperture/_segmentation.py` |
@@ -948,8 +977,12 @@ by Photutils itself.
 | [`crates/driver/tests/fixtures/detection/`](crates/driver/tests/fixtures/detection/) | The tables of `find_peaks` and the three star finders recorded from Photutils, and the programs that check against them |
 | [`crates/driver/tests/fixtures/photutils/`](crates/driver/tests/fixtures/photutils/) | Photutils' public names and values recorded from Photutils, and the programs that check against them |
 | [`crates/driver/tests/fixtures/isophote/`](crates/driver/tests/fixtures/isophote/) | The samples, harmonic fits, image fits, models and centres recorded from Photutils, and the programs that check against them and its messages |
+| [`crates/driver/tests/fixtures/model_images/`](crates/driver/tests/fixtures/model_images/) | The simulated images recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/profiles/`](crates/driver/tests/fixtures/profiles/) | The radial profiles and curves of growth recorded from Photutils, and the programs that check against them and its messages |
+| [`crates/driver/tests/fixtures/psf_images/`](crates/driver/tests/fixtures/psf_images/) | The image-based PSF models recorded from Photutils, seven of its own test FITS files (`psf/tests/data/`), and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/psf_matching/`](crates/driver/tests/fixtures/psf_matching/) | The windows, kernels and resized PSFs recorded from Photutils, and the programs that check against them and its messages |
+| [`crates/driver/tests/fixtures/psf_models/`](crates/driver/tests/fixtures/psf_models/) | The functional PSF models recorded from Photutils, and the program that checks against them |
+| [`crates/driver/tests/fixtures/segment_images/`](crates/driver/tests/fixtures/segment_images/) | The pixels, ticks and labels of label images drawn by Photutils with matplotlib, and the programs that check against them |
 | [`crates/driver/tests/fixtures/segmentation/`](crates/driver/tests/fixtures/segmentation/) | The thresholds, segmentation images, deblended images, kernels, finder results and segmentation-masked photometry recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/sky_apertures/`](crates/driver/tests/fixtures/sky_apertures/) | The sky apertures carried through 40 systems, circles as ellipses too, and the photometry, the polygons, the catalogs and the pixel areas through 20 of them recorded from Photutils, and the programs that check against them and its messages |
 | [`crates/driver/tests/fixtures/utils/`](crates/driver/tests/fixtures/utils/) | The Gini coefficients, one-source properties, total errors, footprints, cutouts and interpolations recorded from Photutils, and the programs that check against them and its messages |
@@ -1030,4 +1063,74 @@ LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
 DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
 THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+```
+
+## jplephem and AstroPy's solar system ephemeris
+
+The method `jplephem` uses to read a JPL ephemeris (SPK) file and evaluate its segments, by
+Brandon Rhodes, and the table and order in which AstroPy's `astropy.coordinates.solar_system`
+adds a body's segments and prepares the Earth's position for ERFA, translated to Baryon step for
+step for AstroBaryon's JPL ephemeris reader (roadmap 4.2.4.7), so that it gives their results to
+the last bit. `jplephem` is under the MIT license and AstroPy under its BSD 3-clause license.
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/astrobaryon_ephemeris.byn`](crates/driver/library/astrobaryon_ephemeris.byn) | `jplephem`'s DAF and SPK reading and its Chebyshev evaluation; AstroPy's body table, segment sums and Earth values for ERFA |
+| [`crates/driver/library/astrobaryon_ephemeris_many.byn`](crates/driver/library/astrobaryon_ephemeris_many.byn) | The same, at many times |
+| [`crates/driver/library/astrobaryon_ephemeris_earth.byn`](crates/driver/library/astrobaryon_ephemeris_earth.byn) | AstroPy's Earth values for ERFA from a file or from `epv00` |
+| [`crates/driver/library/astrobaryon_frames_bodies.byn`](crates/driver/library/astrobaryon_frames_bodies.byn) | AstroPy's light travel time for a body from a file, in km |
+
+`jplephem`'s license, from version 2.24's `LICENSE.txt`:
+
+```text
+Copyright 2012-2018 Brandon Rhodes (brandon@rhodesmill.org)
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
+AstroPy's license, from version 8.0.3's `LICENSE.rst`:
+
+```text
+Copyright (c) 2011-2026, Astropy Developers
+
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+* Redistributions in binary form must reproduce the above copyright notice, this
+  list of conditions and the following disclaimer in the documentation and/or
+  other materials provided with the distribution.
+* Neither the name of the Astropy Team nor the names of its contributors may be
+  used to endorse or promote products derived from this software without
+  specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```

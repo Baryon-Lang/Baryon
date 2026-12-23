@@ -45,6 +45,9 @@ each as written, so every program in them builds and prints what the page shows.
 13. [Measuring with AstroBaryon](guide/astronomy-measurements.md) finds, centres, measures and
     fits the stars in an image, then writes a log's times in other formats and a spectral line
     in other units, each program beside its AstroPy and Photutils version.
+14. [Photometry with Photutils-Baryon](guide/astronomy-photometry.md) takes the sky away and
+    measures every source, measures stars given by their place on the sky, follows a star's
+    light outward and fits ellipses to a galaxy, each program beside its Photutils version.
 
 To work in an editor, [Coding Baryon in VS Code](guide/vscode.md) sets up VS Code and walks
 through a first program there.
@@ -80,7 +83,9 @@ but `baryon build`, `baryon run` and `baryon test` compile only part of the lang
 | [`releasing.md`](releasing.md) | The release checklist: feature freeze, the full hunt and clean re-scans, the release pull request, the dry run and the tag |
 | [`architecture.md`](architecture.md) | Crate kinds, what may depend on what, and how stages connect |
 | [`bench/README.md`](../bench/README.md) | The baseline benchmark suite: the kernels, how to run and record them, and the numbers Baryon must match |
+| [`bench/astrobaryon/pipelines/README.md`](../bench/astrobaryon/pipelines/README.md) | Three end-to-end AstroBaryon pipelines against AstroPy 8, stage by stage, on one core and four |
 | [`bench/astrobaryon/README.md`](../bench/astrobaryon/README.md) | The AstroBaryon prototype against AstroPy 8: what is timed, how, and the recorded numbers, slower cases included |
+| [`bench/photutils/README.md`](../bench/photutils/README.md) | Photutils-Baryon against Photutils 3.1.1 on a large crowded field: backgrounds, star finding, segmentation, apertures and star fitting, on one core and four |
 | [`bench/dataframe/README.md`](../bench/dataframe/README.md) | The `DataFrame` benchmark against pandas and Polars at 10 million rows: the operations, how they are timed, and the recorded numbers |
 | [`decisions/`](decisions/README.md) | Every hard-to-reverse choice, why it was made, and what it costs |
 | [`brand/`](brand/README.md) | Baryon's logo: what it shows, and the files the README and the VS Code extension use |
@@ -91,7 +96,7 @@ but `baryon build`, `baryon run` and `baryon test` compile only part of the lang
 | [`design/image-editing-roadmap.md`](design/image-editing-roadmap.md) | GIMP remade in Baryon (row 4.8): the image library and the editor, the clean-recreation licence rule, rows in build order, validation against GIMP's output, and how the library reads in code |
 | [`design/pixinsight-roadmap.md`](design/pixinsight-roadmap.md) | PixInsight remade in Baryon: the published method behind each process, the clean-room rules, what it needs from the Photutils, GIMP, graphics and GPU rows, its library and application rows in build order, validation, and a stacking session as a Baryon program |
 | [`design/warnings-study.md`](design/warnings-study.md) | Warnings for every library port: how Python's `warnings` module is used by AstroPy, Photutils, pyerfa and SciPy, what other compiled languages do, measured loop costs, and four designs compared |
-| [`design/astrobaryon-performance-target.md`](design/astrobaryon-performance-target.md) | How much faster than AstroPy AstroBaryon can be on large telescope data, on one core and on several: three end-to-end pipelines measured stage by stage, the verdict on 5 and 3 times with the arithmetic, the rows that close the gap, and five questions for the chief designer |
+| [`design/astrobaryon-performance-target.md`](design/astrobaryon-performance-target.md) | How much faster than AstroPy AstroBaryon can be on large telescope data, on one core and on several: three end-to-end pipelines measured stage by stage, the measured verdict on 5 and 3 times, the work that closes the gap, and the chief designer's answers to five questions |
 | [`design/correctly-rounded-maths-study.md`](design/correctly-rounded-maths-study.md) | Whether Baryon's `sin`, `cos`, `exp` and the rest should return the correctly rounded result: how often glibc, NumPy and Apple differ, what it costs, which libraries could supply it under which licence, and three questions for the chief designer |
 | [`design/gpu-study.md`](design/gpu-study.md) | How GPU arrays and kernels fit Baryon: device arrays as their own type, kernels from checked `prange` loops, reductions, panics and device errors, a spike on Mesa's lavapipe, and the proposal for D.28 with five questions for the chief designer |
 | [`design/astrobaryon-modeling-design.md`](design/astrobaryon-modeling-design.md) | Study: AstroBaryon modeling design. Compound models, parameters that carry units and tied parameters: AstroPy's behaviour, the options with their costs, measured run-time dispatch, and three questions for the chief designer |

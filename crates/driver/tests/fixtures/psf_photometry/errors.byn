@@ -1,0 +1,106 @@
+"""Prints the message of each error Photutils-Baryon's PSF photometry raises, then what
+`SourceGroups` and `decode_psf_flags` give."""
+
+from astrobaryon.modeling.fitting import NonFiniteValueError
+from math import inf, nan
+from photutils.detection import DAOStarFinder
+from photutils.psf import (
+    CircularGaussianPRF, IterativePSFPhotometry, PSFInitParams, PSFPhotometry, SourceGrouper,
+    SourceGroups, decode_psf_flags, fit_2dgaussian,
+)
+
+
+def model(fixed: bool = False) -> Raises[CircularGaussianPRF, ValueError]:
+    """A star, whose place and flux are held when `fixed`."""
+    star = CircularGaussianPRF(fwhm=2.7)
+    star.x_0.fixed = fixed
+    star.y_0.fixed = fixed
+    star.flux.fixed = fixed
+    return star
+
+
+def cannot_make(
+    fit_shape: tuple[int, int] = (5, 5), reach: f64 | None = None, radius: f64 = 3.0,
+    steps: int = 100,
+):
+    """Prints why a `PSFPhotometry` cannot be made."""
+    try:
+        PSFPhotometry(
+            model(), fit_shape, xy_bounds=(None, reach), aperture_radius=radius,
+            fitter_maxiters=steps,
+        )
+    except ValueError as error:
+        print(error.message)
+
+
+def cannot_repeat(passes: int = 3, mode: str = "new", box: tuple[int, int] | None = None):
+    """Prints why an `IterativePSFPhotometry` cannot be made."""
+    try:
+        IterativePSFPhotometry(
+            model(), (5, 5), DAOStarFinder(5.0, 2.7), aperture_radius=3.0, maxiters=passes,
+            mode=mode, sub_shape=box,
+        )
+    except ValueError as error:
+        print(error.message)
+
+
+def cannot_fit(
+    radius: f64 | None, start: PSFInitParams | None, *, mask: Array[bool, 2] | None = None,
+    error: Array[f64, 2] | None = None, fixed: bool = False,
+) -> Raises[None, RuntimeError | NonFiniteValueError]:
+    """Prints why an image of ones cannot be fitted."""
+    try:
+        photometry = PSFPhotometry(model(fixed), (5, 5), aperture_radius=radius)
+        data: Array[f64, 2] = Array.zeros((20, 20)) + 1.0
+        photometry(data, mask=mask, error=error, init_params=start)
+    except ValueError as error:
+        print(error.message)
+
+
+def cannot_group(separation: f64, x: Array[f64, 1], y: Array[f64, 1]):
+    """Prints why stars cannot be grouped."""
+    try:
+        SourceGrouper(separation)(x, y)
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, RuntimeError | ValueError | NonFiniteValueError]:
+    """Prints every message, then the groups and the flags."""
+    cannot_make(fit_shape=(-1, 5))
+    cannot_make(fit_shape=(5, 4))
+    cannot_make(reach=0.0)
+    cannot_make(reach=inf)
+    cannot_make(radius=-1.0)
+    cannot_make(steps=0)
+    cannot_repeat(passes=0)
+    cannot_repeat(mode="old")
+    cannot_repeat(mode="all")
+    cannot_repeat(box=(4, 5))
+    place = PSFInitParams(Array([10.0]), Array([9.0]))
+    cannot_fit(3.0, None)
+    cannot_fit(None, place)
+    cannot_fit(3.0, place, fixed=True)
+    cannot_fit(3.0, place, mask=Array.zeros((20, 19), dtype=bool))
+    cannot_fit(3.0, place, error=Array.zeros((19, 20)))
+    cannot_fit(3.0, place, error=Array.zeros((20, 20)))
+    cannot_group(0.0, Array([1.0]), Array([1.0]))
+    cannot_group(2.0, Array([1.0, 2.0]), Array([1.0]))
+    cannot_group(2.0, Array([nan]), Array([1.0]))
+    try:
+        PSFPhotometry(model(), (5, 5)).make_model_image((5, 5))
+    except ValueError as error:
+        print(error.message)
+    try:
+        fit_2dgaussian(Array.zeros((20, 20)), xypos=Array([[1.0, 2.0], [9.0, 9.0]]))
+    except ValueError as error:
+        print(error.message)
+    try:
+        decode_psf_flags(-1)
+    except ValueError as error:
+        print(error.message)
+    x = Array([1.0, 9.0, 3.0, 5.0, 10.0])
+    y = Array([1.0, 9.0, 1.0, 2.0, 9.0])
+    groups = SourceGroups(x, y, SourceGrouper(2.5)(x, y))
+    print(groups.groups, groups.n_groups, groups.size_map)
+    print(decode_psf_flags(0), decode_psf_flags(2 + 8 + 4096))

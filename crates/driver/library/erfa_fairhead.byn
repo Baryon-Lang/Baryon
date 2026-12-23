@@ -3,7 +3,7 @@ for TDB − TT at the geocentre, as ERFA 2.0.1 holds them, for `erfa_time`. Each
 in seconds, a frequency in radians per Julian millennium since J2000.0 and a phase in radians. Rows
 0 to 473 multiply T⁰, 474 to 678 T¹, 679 to 763 T², 764 to 783 T³ and 784 to 786 T⁴, with T in
 Julian millennia. The table is a list display of ERFA's C literals, which the compiler keeps as
-constant data, so a call copies it and reads nothing.
+constant data and reads in place (roadmap 2.10); `fairhead` copies it into an array.
 
 The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
 
@@ -18,6 +18,14 @@ COLUMNS: Final = 3  # the numbers in each row
 
 def fairhead() -> Array[f64, 1]:
     """The table, row after row: row `i`, column `j` is element `COLUMNS * i + j`."""
+    table = Array.zeros(ROWS * COLUMNS)
+    for at in range(len(table)):
+        table[at] = fairhead_number(at)
+    return table
+
+
+def fairhead_number(at: int) -> f64:
+    """Number `at` of the table, in `fairhead`'s order, with no copy of it."""
     values: list[f64] = [
         1656.674564e-6, 6283.075849991, 6.240054195, 22.417471e-6, 5753.384884897, 4.296977442,
         13.839792e-6, 12566.151699983, 6.196904410, 4.770086e-6, 529.690965095, 0.444401603,
@@ -414,4 +422,4 @@ def fairhead() -> Array[f64, 1]:
         6283.075849991, 5.705257275, 0.000303e-6, 12566.151699983, 5.407132842, 0.000209e-6,
         155.420399434, 1.989815753,
     ]
-    return Array(values)
+    return values[at]

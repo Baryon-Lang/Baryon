@@ -1,0 +1,160 @@
+"""What Photutils-Baryon's models of a star share (roadmap 4.7.11): a `PointProfile`, the shape
+of one model with its constants worked out once, evaluated here at points and averaged over
+pixels, with its derivatives, and the rectangles around a model.
+
+Internal to the standard library: `photutils.psf` re-exports the public names. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
+is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import atan2, cos, sin, tan
+
+from astrobaryon_models_fittable import Fittable2DModel
+from special_quadrature import roots_legendre
+
+DEGREE: Final = 0.017453292519943295  # one degree in radians
+# A Gaussian's standard deviation over its full width at half maximum, `1 / (2 sqrt(2 ln 2))`.
+GAUSSIAN_FWHM_TO_SIGMA: Final = 0.42466090014400953
+
+# A rectangle on the image as Photutils orders it, `((y_low, y_high), (x_low, x_high))`.
+BoundingRectangle = tuple[tuple[f64, f64], tuple[f64, f64]]
+
+
+class PSFModel(Fittable2DModel, Protocol):
+    """A model of the image a star makes: a `Fittable2DModel` with parameters named `flux`, `x_0`
+    and `y_0`, and a rectangle outside which it is taken as 0. Every model of `photutils.psf`
+    has this trait, and a program's own model that has it can be fitted and drawn as they are.
+    It is Baryon's own: Photutils checks a model's parameters as the program runs."""
+
+    def fit_bounding_box(self, values: Array[f64, 1]) -> BoundingRectangle:
+        """The rectangle to draw the model of the parameter `values` in, `((y_low, y_high),
+        (x_low, x_high))`."""
+        ...
+
+
+class PointProfile(Protocol):
+    """The shape of a star for one set of parameters but its position."""
+
+    def slope_count(self) -> int:
+        """How many derivatives `slopes` gives, one per parameter of the model."""
+        ...
+
+    def value(self, dx: f64, dy: f64) -> f64:
+        """The profile at the offset `(dx, dy)` from its centre."""
+        ...
+
+    def slopes(self, dx: f64, dy: f64, out: InOut[Array[f64, 1]]) -> None:
+        """Puts in `out` the derivatives at the offset with respect to each parameter, in the
+        order of the model's `param_names`."""
+        ...
+
+
+class PixelNodes(Struct):
+    """The Gauss-Legendre points of a pixel one unit on a side, along each of its axes."""
+
+    offsets: Array[f64, 1]  # the points' offsets from the centre
+    weights: Array[f64, 1]  # their weights, which sum to 1
+
+
+def pixel_nodes(count: int) -> PixelNodes:
+    """The `count` Gauss-Legendre points along each side of a pixel. Panics when `count` is
+    below 1."""
+    assert count >= 1, "n_nodes must be a positive integer"
+    points, weights = roots_legendre(count)
+    return PixelNodes(0.5 * points, 0.5 * weights)
+
+
+def point_values[P: PointProfile](
+    profile: P, x: Array[f64, 1], y: Array[f64, 1], x_0: f64, y_0: f64,
+) -> Array[f64, 1]:
+    """`profile`, centred on `(x_0, y_0)`, at each point `(x[k], y[k])`."""
+    out: Array[f64, 1] = Array.zeros(x.shape[0])
+    for k in range(x.shape[0]):
+        out[k] = profile.value(x[k] - x_0, y[k] - y_0)
+    return out
+
+
+def point_slopes[P: PointProfile](
+    profile: P, x: Array[f64, 1], y: Array[f64, 1], x_0: f64, y_0: f64,
+) -> Array[f64, 2]:
+    """The derivatives of `profile`, centred on `(x_0, y_0)`, at each point: one row per
+    parameter, one column per point."""
+    count = profile.slope_count()
+    out: Array[f64, 2] = Array.zeros((count, x.shape[0]))
+    slopes: Array[f64, 1] = Array.zeros(count)
+    for k in range(x.shape[0]):
+        profile.slopes(x[k] - x_0, y[k] - y_0, slopes)
+        for row in range(count):
+            out[row, k] = slopes[row]
+    return out
+
+
+def pixel_values[P: PointProfile](
+    profile: P, x: Array[f64, 1], y: Array[f64, 1], x_0: f64, y_0: f64, nodes: PixelNodes,
+) -> Array[f64, 1]:
+    """`profile`, centred on `(x_0, y_0)`, averaged over the pixel around each point: the sum
+    over the pixel's `nodes`, whose number squared is what each pixel costs."""
+    out: Array[f64, 1] = Array.zeros(x.shape[0])
+    count = len(nodes.offsets)
+    for k in range(x.shape[0]):
+        total = 0.0
+        for i in range(count):
+            dy = y[k] + nodes.offsets[i] - y_0
+            for j in range(count):
+                weight = nodes.weights[i] * nodes.weights[j]
+                total += profile.value(x[k] + nodes.offsets[j] - x_0, dy) * weight
+        out[k] = total
+    return out
+
+
+def pixel_slopes[P: PointProfile](
+    profile: P, x: Array[f64, 1], y: Array[f64, 1], x_0: f64, y_0: f64, nodes: PixelNodes,
+) -> Array[f64, 2]:
+    """The derivatives of `pixel_values`: one row per parameter, one column per point."""
+    rows = profile.slope_count()
+    out: Array[f64, 2] = Array.zeros((rows, x.shape[0]))
+    slopes: Array[f64, 1] = Array.zeros(rows)
+    count = len(nodes.offsets)
+    for k in range(x.shape[0]):
+        for i in range(count):
+            dy = y[k] + nodes.offsets[i] - y_0
+            for j in range(count):
+                weight = nodes.weights[i] * nodes.weights[j]
+                profile.slopes(x[k] + nodes.offsets[j] - x_0, dy, slopes)
+                for row in range(rows):
+                    out[row, k] += slopes[row] * weight
+    return out
+
+
+def values_of[M: Fittable2DModel](model: M) -> Array[f64, 1]:
+    """The values of the model's parameters, in order."""
+    return Array([parameter.value for parameter in model.fit_parameters()])
+
+
+def at_point[M: Fittable2DModel](model: M, x: f64, y: f64) -> f64:
+    """The model at `(x, y)`."""
+    return model.fit_evaluate(Array([x]), Array([y]), values_of(model))[0]
+
+
+def on_grid[M: Fittable2DModel](model: M, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
+    """The model at each point of a grid, such as the `x` and `y` of `mgrid`."""
+    values = values_of(model)
+    out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+    for i in range(x.shape[0]):
+        out[i, :] = model.fit_evaluate(x[i, :].copy(), y[i, :].copy(), values)
+    return out
+
+
+def square(x_0: f64, y_0: f64, half: f64) -> BoundingRectangle:
+    """The square reaching `half` to each side of `(x_0, y_0)`."""
+    return ((y_0 - half, y_0 + half), (x_0 - half, x_0 + half))
+
+
+def turned_rectangle(x_0: f64, y_0: f64, a: f64, b: f64, theta: f64) -> BoundingRectangle:
+    """The smallest rectangle along the image's axes around the ellipse of half-axes `a` and `b`
+    turned `theta` radians and centred on `(x_0, y_0)`, as `AstroPy`'s `ellipse_extent`."""
+    t = atan2(-b * tan(theta), a)
+    dx = abs(a * cos(t) * cos(theta) - b * sin(t) * sin(theta))
+    t = atan2(b, a * tan(theta))
+    dy = abs(b * sin(t) * cos(theta) + a * cos(t) * sin(theta))
+    return ((y_0 - dy, y_0 + dy), (x_0 - dx, x_0 + dx))

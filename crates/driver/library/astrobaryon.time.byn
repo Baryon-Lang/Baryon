@@ -25,6 +25,7 @@ from astrobaryon_time_counts import (
     to_epoch_year as _to_epoch_year,
 )
 from astrobaryon_time_delta import TimeDelta as TimeDelta, delta as _delta
+from astrobaryon_time_delta import deltas_from_seconds as _deltas_from_seconds
 from astrobaryon_time_deltas import from_sec as _from_sec
 from astrobaryon_time_formats import to_iso as _to_iso, to_jd as _to_jd, to_mjd as _to_mjd
 from astrobaryon_time_many import (
@@ -41,6 +42,9 @@ from astrobaryon_time_rules import (
     with_table as _with_table, format_name as _format_name,
     checked_precision as _checked_precision, rescaled as _rescaled,
 )
+from coordinates_earth import EarthLocation
+from coordinates_light_time import seconds_at_times, seconds_toward, seconds_toward_many
+from coordinates_sky import SkyCoord
 from astrobaryon_time_texts import (
     to_datetime as _to_datetime, to_fits as _to_fits, to_yday as _to_yday,
 )
@@ -311,6 +315,40 @@ class Time[V](Struct, Copy):
         """`t - dt`: this time moved back by `dt`, in this time's scale."""
         return self._shifted(other, -1.0)
 
+    def __add__(self: Time[f64], other: TimeDelta[Array[f64, 1]]) -> Time[Array[f64, 1]]:
+        """`t + dts`: this time moved forward by each interval of `dts`, as AstroPy broadcasts
+        one time against many intervals; each time has the bits of `t + dts[i]`."""
+        n = other.jd1.shape[0]
+        jd1 = Array.zeros(n)
+        jd2 = Array.zeros(n)
+        for i in prange(n):
+            moved = self._shifted(_delta(other.jd1[i], other.jd2[i], other.scale_code,
+                                         other.format_code), 1.0)
+            jd1[i] = moved.jd1
+            jd2[i] = moved.jd2
+        return Time(_TimeParts(jd1, jd2, self.scale_code, self.format_code, self.precision))
+
+    def light_travel_time(
+        self: Time[f64], skycoord: SkyCoord[f64], kind: str = "barycentric",
+        location: EarthLocation | None = None,
+    ) -> Raises[TimeDelta[f64], OSError | ValueError | IERSRangeError]:
+        """The time light toward `skycoord` takes from `location` to the solar system's
+        barycentre, AstroPy's `light_travel_time`: add it to the time in TDB for BJD_TDB. A
+        `Time` here holds no place, so `location` is passed. Raises `ValueError` with AstroPy's
+        messages for no `location` and an unknown `kind`, and for `kind="heliocentric"`, not
+        built yet; `OSError` and `IERSRangeError` as a frame at this time raises them."""
+        seconds = seconds_toward(self, skycoord, kind, location)
+        jd1, jd2 = _from_sec(seconds, 0.0)
+        return _delta(jd1, jd2, 3, _JD)
+
+    def light_travel_time(
+        self: Time[f64], skycoord: SkyCoord[Array[f64, 1]], kind: str = "barycentric",
+        location: EarthLocation | None = None,
+    ) -> Raises[TimeDelta[Array[f64, 1]], OSError | ValueError | IERSRangeError]:
+        """The light travel time toward each of many positions at this one time, each as one
+        position's; the place is found once."""
+        return _deltas_from_seconds(seconds_toward_many(self, skycoord, kind, location))
+
     def __add__(self: Time[f64], other: Quantity[_second]) -> Time[f64]:
         """`t + 5.0 * u.min`: as `t + TimeDelta(other)`, an interval of no scale."""
         d1, d2 = _from_sec(other.value, 0.0)
@@ -553,6 +591,30 @@ class Time[V](Struct, Copy):
     def utc(self: Time[Array[f64, 1]]) -> Time[Array[f64, 1]]:
         """The same instants in Coordinated Universal Time."""
         return self._in(6)
+
+    def __add__(self: Time[Array[f64, 1]], other: TimeDelta[Array[f64, 1]]) -> Time[Array[f64, 1]]:
+        """`ts + dts`: each time moved forward by the interval of its row, each with the bits of
+        `ts[i] + dts[i]`. Panics, as arrays of two lengths do, when the lengths differ."""
+        n = self.jd1.shape[0]
+        assert other.jd1.shape[0] == n, "times and intervals of different lengths"
+        jd1 = Array.zeros(n)
+        jd2 = Array.zeros(n)
+        for i in prange(n):
+            moved = self.at(i)._shifted(_delta(other.jd1[i], other.jd2[i], other.scale_code,
+                                               other.format_code), 1.0)
+            jd1[i] = moved.jd1
+            jd2[i] = moved.jd2
+        return Time(_TimeParts(jd1, jd2, self.scale_code, self.format_code, self.precision))
+
+    def light_travel_time(
+        self: Time[Array[f64, 1]], skycoord: SkyCoord[Array[f64, 1]],
+        kind: str = "barycentric", location: EarthLocation | None = None,
+    ) -> Raises[TimeDelta[Array[f64, 1]], OSError | ValueError | IERSRangeError]:
+        """The light travel time of each row, its time toward its position, as AstroPy gives it
+        for a time and a position per row: the place is found once per distinct time, so a
+        time series of many sources per exposure costs one place per exposure. Raises
+        `ValueError` too when there are not as many times as positions."""
+        return _deltas_from_seconds(seconds_at_times(self, skycoord, kind, location))
 
     def to_scale(
         self: Time[Array[f64, 1]], scale: str, table: IERS_A,

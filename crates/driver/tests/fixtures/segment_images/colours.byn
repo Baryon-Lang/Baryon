@@ -1,0 +1,47 @@
+"""What colours a label image keeps: after `reset_cmap`, in a copy, after an edit, and with no
+labels."""
+
+import byplot as plt
+from photutils.segmentation import SegmentationImage
+
+
+def same(first: Array[f64, 2] | None, second: Array[f64, 2] | None) -> bool:
+    """Whether both tables are None, or have one shape and equal colours."""
+    if first is None:
+        return second is None
+    if second is None:
+        return False
+    if first.shape[0] != second.shape[0] or first.shape[1] != second.shape[1]:
+        return False
+    return (first == second).all()
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    labels = Array([[0, 2, 2], [5, 5, 0], [0, 0, 9]])
+    segm = SegmentationImage(labels)
+    fresh = SegmentationImage(labels)
+    segm.reset_cmap(seed=3)
+    print(same(segm.cmap, segm.make_cmap(seed=3)), same(segm.cmap, fresh.cmap))
+    copied = segm.copy()
+    print(same(copied.cmap, segm.cmap))
+    segm.remove_label(2)
+    print(same(segm.cmap, segm.make_cmap(seed=0)))
+    empty = SegmentationImage(labels * 0)
+    empty.reset_cmap(seed=1)
+    ax = plt.axes()
+    print(empty.cmap is None, empty.imshow_map(ax) is None)
+    whole = plt.axes()
+    fresh.imshow(whole)
+    whole.savefig("whole.svg")
+    mapped = plt.axes()
+    fresh.imshow_map(mapped, max_labels=1)
+    mapped.savefig("mapped.svg")
+    print(image_of("whole.svg") == image_of("mapped.svg"))
+
+
+def image_of(path: str) -> Raises[str, OSError | ValueError]:
+    """The image inside the SVG file `path`, as the text of its PNG."""
+    with open(path) as file:
+        text = file.read()
+    start = text.find("base64,")
+    return text[start : start + text[start : len(text)].find("\"")]

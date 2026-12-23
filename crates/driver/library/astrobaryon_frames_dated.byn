@@ -24,6 +24,7 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 from math import cos, hypot, sin, sqrt
 
 from astrobaryon_frames import DEG_TO_RAD, RAD_TO_DEG, matmul, rotation_matrix_radians
+from astrobaryon_ephemeris_earth import Ephemeris, earth_values
 from astrobaryon_frames import wrap_angle, wrap_longitude
 from astrobaryon_time_scales import convert, convert_marked, notices
 from erfa import Astrom, ErfaError, Mat3, PV, Vec3, ab, anp, apco, apcs, atioq, atoiq, bpn2xy
@@ -39,7 +40,8 @@ WGS84_FLATTENING: Final = 0.0033528106647474805  # WGS84's flattening, 1 / 298.2
 
 class Instant(Struct, Copy):
     """One UTC time in the scales the frames need, each a two-part Julian date split as AstroPy
-    splits it, and the pole's position then, in radians."""
+    splits it, the pole's position then, in radians, and the Earth's place then, from ERFA's
+    `epv00` or the JPL file the settings file names (`earth_values`)."""
 
     tt1: f64  # TT, first part
     tt2: f64  # TT, second part
@@ -49,6 +51,8 @@ class Instant(Struct, Copy):
     tdb2: f64  # TDB at the geocentre, second part
     xp: f64  # polar motion x, radians
     yp: f64  # polar motion y, radians
+    eb: PV  # the Earth's barycentric position and velocity, au and au a day
+    eh: Vec3  # the Earth's heliocentric position, au
 
 
 class Site(Struct, Copy):
@@ -93,8 +97,23 @@ def instant(
     """The UTC time `utc1 + utc2` in TT, UT1 and TDB, given UT1 − UTC `dut1` in seconds and
     polar motion `xp`, `yp` in arcseconds, as an Earth orientation table gives them for that
     time: `IERS_A.ut1_utc` and `IERS_A.pm_xy`. TDB is the geocentre's, as for an AstroPy
-    `Time` with no `location`; `instant_at` gives it for a place."""
-    return _instant(utc1, utc2, dut1, xp, yp, 0.0, 0.0, 0.0)
+    `Time` with no `location`; `instant_at` gives it for a place. The Earth's place is from
+    `epv00`; `instant_in` takes it from a JPL file."""
+    out: Instant | None = None
+    try:
+        out = _instant(utc1, utc2, dut1, xp, yp, 0.0, 0.0, 0.0, None)
+    except ValueError as error:
+        assert False, error.message
+    assert out is not None
+    return out
+
+
+def instant_in(
+    utc1: f64, utc2: f64, dut1: f64, xp: f64, yp: f64, ephemeris: Ephemeris | None,
+) -> Raises[Instant, ErfaError | ValueError]:
+    """`instant` with the Earth's place from `ephemeris`, a JPL file, or `epv00` when it is
+    `None`. Raises as `earth_values` for a time the file does not cover."""
+    return _instant(utc1, utc2, dut1, xp, yp, 0.0, 0.0, 0.0, ephemeris)
 
 
 def instant_at(
@@ -104,20 +123,44 @@ def instant_at(
     observer's longitude, distance from the Earth's axis and height above the equator, in km,
     go to `dtdb`. TDB moves by up to about 2 microseconds."""
     axis_km = hypot(place.x, place.y) * 0.001
-    return _instant(utc1, utc2, dut1, xp, yp, place.lon, axis_km, place.z * 0.001)
+    out: Instant | None = None
+    try:
+        out = _instant(utc1, utc2, dut1, xp, yp, place.lon, axis_km, place.z * 0.001, None)
+    except ValueError as error:
+        assert False, error.message
+    assert out is not None
+    return out
 
 
 def _instant(
     utc1: f64, utc2: f64, dut1: f64, xp: f64, yp: f64, elong: f64, u: f64, v: f64,
+    ephemeris: Ephemeris | None,
+) -> Raises[Instant, ErfaError | ValueError]:
+    """`instant_in` with the observer at `elong` (radians), `u` and `v` (km), as `convert`
+    takes them."""
+    when = _scales(utc1, utc2, dut1, xp, yp, elong, u, v)
+    when.eb, when.eh = earth_values(ephemeris, when.tdb1, when.tdb2)
+    return when
+
+
+def scales_in(utc1: f64, utc2: f64, dut1: f64, xp: f64, yp: f64) -> Raises[Instant, ErfaError]:
+    """`instant_in` without the Earth's place, zeros, which the caller fills in."""
+    return _scales(utc1, utc2, dut1, xp, yp, 0.0, 0.0, 0.0)
+
+
+def _scales(
+    utc1: f64, utc2: f64, dut1: f64, xp: f64, yp: f64, elong: f64, u: f64, v: f64,
 ) -> Raises[Instant, ErfaError]:
-    """`instant` with the observer at `elong` (radians), `u` and `v` (km), as `convert` takes
-    them."""
+    """`_instant` without the Earth's place, zeros."""
     table = fairhead()
     tt1, tt2, m1 = convert_marked(table, utc1, utc2, "utc", "tt", dut1, elong, u, v)
     ut11, ut12, m2 = convert_marked(table, utc1, utc2, "utc", "ut1", dut1, elong, u, v)
     tdb1, tdb2, m3 = convert_marked(table, utc1, utc2, "utc", "tdb", dut1, elong, u, v)
     notices(m1 | m2 | m3)
-    return Instant(tt1, tt2, ut11, ut12, tdb1, tdb2, xp * ARCSEC_TO_RAD, yp * ARCSEC_TO_RAD)
+    return Instant(
+        tt1, tt2, ut11, ut12, tdb1, tdb2, xp * ARCSEC_TO_RAD, yp * ARCSEC_TO_RAD, PV.zeros(),
+        Vec3.zeros(),
+    )
 
 
 def geodetic_degrees(x: f64, y: f64, z: f64) -> Raises[tuple[f64, f64, f64], ErfaError]:
@@ -156,7 +199,9 @@ def _earth_position(heliocentric: PV) -> Vec3:
 
 def gcrs_astrom(tt1: f64, tt2: f64, tdb1: f64, tdb2: f64) -> Astrom:
     """The observation parameters for ICRS to GCRS at the Earth's centre at one time, given in
-    TT and TDB, as AstroPy's `erfa_astrom.apcs` with no observer position or velocity."""
+    TT and TDB, as AstroPy's `erfa_astrom.apcs` with no observer position or velocity, the
+    Earth's place from `epv00`. The frames use `gcrs_astrom_at`, whose `Instant` carries the
+    Earth's place from the configured ephemeris."""
     heliocentric, barycentric = epv00(tdb1, tdb2)
     return apcs(tt1, tt2, PV.zeros(), barycentric, _earth_position(heliocentric))
 
@@ -167,16 +212,24 @@ def tdb_of_tt(tt1: f64, tt2: f64) -> Raises[tuple[f64, f64], ErfaError]:
     return convert(fairhead(), tt1, tt2, "tt", "tdb", 0.0, 0.0, 0.0, 0.0)
 
 
-def observer_astrom(when: Instant, place: Site, refa: f64, refb: f64) -> Astrom:
+def celestial_pole(tt1: f64, tt2: f64) -> tuple[f64, f64]:
+    """The x and y of the Earth's pole in GCRS at the TT date `tt1 + tt2`, from IAU 2006/2000A
+    precession and nutation. This is a third of the cost of a frame of date."""
+    return bpn2xy(pnm06a(tt1, tt2))
+
+
+def observer_astrom(
+    when: Instant, place: Site, refa: f64, refb: f64, pole: tuple[f64, f64] | None = None,
+) -> Astrom:
     """The observation parameters for ICRS to CIRS or AltAz at `place`, as AstroPy's
-    `erfa_astrom.apco`, with refraction constants `refa` and `refb` (0.0 for none)."""
+    `erfa_astrom.apco`, with refraction constants `refa` and `refb` (0.0 for none). `pole` is
+    `celestial_pole` at `when`, for a caller that has it already."""
     sp = sp00(when.tt1, when.tt2)
-    x, y = bpn2xy(pnm06a(when.tt1, when.tt2))
+    x, y = celestial_pole(when.tt1, when.tt2) if pole is None else pole
     s = s06(when.tt1, when.tt2, x, y)
     era = era00(when.ut11, when.ut12)
-    heliocentric, barycentric = epv00(when.tdb1, when.tdb2)
     return apco(
-        when.tt1, when.tt2, barycentric, _earth_position(heliocentric), x, y, s, era,
+        when.tt1, when.tt2, when.eb, when.eh, x, y, s, era,
         place.lon, place.lat, place.height, when.xp, when.yp, sp, refa, refb,
     )
 
