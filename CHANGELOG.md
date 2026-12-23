@@ -22,8 +22,10 @@ Changes merged since 0.4.2. They become the notes of the next release.
   NaN counts as missing, `conserve_flux=True` keeps the sums of stars, and the clamp removes the
   dark rings round them. `Transform.from_points` finds how two lists of the same places differ, and
   `match_stars` finds which stars of two frames are the same, however the frames are turned,
-  scaled or mirrored, or says that they do not match
-  ([Line up and stack a night's frames](docs/guide/astronomy-align.md), roadmap 4.8.9, 4.9.9.1).
+  scaled or mirrored, or says that they do not match. `match_frames` finds the shift between frames
+  of the Moon or a planet, which have no stars
+  ([Line up and stack a night's frames](docs/guide/astronomy-align.md), roadmap 4.8.9, 4.9.9.1,
+  4.9.9.2).
 - `Final` constants of text and of truth values, `METHOD: Final = "median"`, where the build
   stopped before ([Constants](docs/reference/types.md#constants), roadmap 1.9.3).
 - **Warnings.** The [`warnings`](docs/reference/warnings.md) module has Python's names: `warn` with

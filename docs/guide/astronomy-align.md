@@ -144,6 +144,9 @@ noise is smoother than it was, and looks smaller than it is.
 | Come from two telescopes | `SIMILAR`, the default of `match_stars`, and `conserve_flux=True` in `resample` to keep the stars' sums |
 | Come from optics that stretch one way | `AFFINE` |
 
+Frames of the Moon or a planet have no stars to match. `match_frames(first, frame)` finds their shift
+by [all that they show](../reference/images-transforms.md#frames-without-stars).
+
 When a frame has a [world coordinate system](../reference/astrobaryon-wcs.md), its header already says
 where each pixel is on the sky, and stars can be paired by that.
 

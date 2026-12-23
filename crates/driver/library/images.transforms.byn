@@ -29,6 +29,7 @@ from images import Image
 from images_depth import from_float, to_float
 from images_kernels import Kernel as Kernel
 from images_match import CHANCE, best_match
+from images_phase import frame_shift
 from images_points import Motion as Motion
 from images_points import fitted
 from images_resample import divided
@@ -301,6 +302,58 @@ def _check_places(places: Array[f64, 2]) -> Raises[None, ValueError]:
     for i in range(places.shape[0]):
         if not (isfinite(places[i, 0]) and isfinite(places[i, 1])):
             raise ValueError("every place must be finite")
+
+
+class FrameMatch(Struct):
+    """What `match_frames` found."""
+
+    transform: Transform  # from the first frame to the second, a shift
+    chance: f64  # how many matches as good unrelated frames would give; below 0.0001
+
+
+def match_frames(
+    old: Array[f64, 2], new: Array[f64, 2], *, smoothing: f64 = 2.0
+) -> Raises[FrameMatch, ValueError]:
+    """Finds how far one frame is shifted from another by what they show, for the Moon, a planet or
+    a nebula, where there are no stars for `match_stars`. It finds a shift alone, to parts of a
+    pixel, and the frames should share two thirds of what they show.
+
+    The two have one shape. One may be brighter than the other, and a pixel that is not finite
+    counts as the frame's mean. `smoothing` is how much, in pixels, the frames are smoothed while
+    the parts of a pixel are found: raise it to 3 to 5 for noisy frames.
+
+    ```python
+    from math import exp
+
+
+    def main() -> Raises[None, ValueError]:
+        old: Array[f64, 2] = Array.zeros((64, 80))
+        new: Array[f64, 2] = Array.zeros((64, 80))
+        for row in range(64):
+            for column in range(80):
+                x = f64(column)
+                y = f64(row)
+                old[row, column] = exp(-((x - 40.0) ** 2 + (y - 30.0) ** 2) / 90.0)
+                new[row, column] = exp(-((x - 43.25) ** 2 + (y - 28.5) ** 2) / 90.0)
+        x, y = match_frames(old, new).transform.apply(0.0, 0.0)
+        print(f"{x:.2f}, {y:.2f}")
+    ```
+
+    # Errors
+
+    `ValueError` when the frames do not match, or so weakly that chance explains it; when their
+    shapes differ or a side is below 16 pixels; and when `smoothing` is not from 0.5 to 20.
+    """
+    if old.shape[0] != new.shape[0] or old.shape[1] != new.shape[1]:
+        raise ValueError("both frames must have the same shape")
+    if old.shape[0] < 16 or old.shape[1] < 16:
+        raise ValueError("a frame must be at least 16 pixels on each side")
+    if not (smoothing >= 0.5 and smoothing <= 20.0):
+        raise ValueError("smoothing must be from 0.5 to 20 pixels")
+    found = frame_shift(old, new, smoothing)
+    if not found.chance < CHANCE:
+        raise ValueError("the frames do not match: chance explains what they have in common")
+    return FrameMatch(Transform.shift(found.x, found.y), found.chance)
 
 
 def resample(

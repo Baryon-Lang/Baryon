@@ -227,6 +227,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_match",
     "images_modes",
     "images_paste",
+    "images_phase",
     "images_points",
     "images_resample",
     "images_turn",

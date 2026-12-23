@@ -128,6 +128,35 @@ on one line: ValueError(message='the frames do not match: no three stars lie as 
 one place: ValueError(message='the frames do not match: no three stars lie as three of the other do')
 ";
 
+/// Drawn planets and ground are lined up across shifts, noise and holes; unrelated ground is refused,
+/// and so is each misuse.
+#[test]
+fn frames_without_stars_are_lined_up_or_refused() -> io::Result<()> {
+    let found = printed(
+        "image-transforms-phase",
+        include_str!("../fixtures/image_transforms/phase.byn"),
+    )?;
+    assert_eq!(found, SHIFTS);
+    Ok(())
+}
+
+/// What `phase.byn` prints: how many shifts of each kind are right, wrong and refused, and the
+/// errors.
+const SHIFTS: &str = "\
+a planet: 8 right, 0 wrong, 0 refused
+a noisy planet: 8 right, 0 wrong, 0 refused
+ground: 8 right, 0 wrong, 0 refused
+noisy ground: 8 right, 0 wrong, 0 refused
+unrelated ground: 0 of 20 matched
+with holes: True
+flat: the frames do not match: chance explains what they have in common
+nothing finite: the frames do not match: chance explains what they have in common
+other shapes: both frames must have the same shape
+small: a frame must be at least 16 pixels on each side
+no smoothing: smoothing must be from 0.5 to 20 pixels
+not a number: smoothing must be from 0.5 to 20 pixels
+";
+
 /// What moving does to stars, their sums and noise is what the reference page's tables say.
 #[test]
 fn stars_and_noise_change_as_the_page_says() -> io::Result<()> {
@@ -194,6 +223,6 @@ fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
         let name = format!("image-transforms-page-{programs}");
         assert_eq!(printed(&name, program)?, expected);
     }
-    assert_eq!(programs, 6);
+    assert_eq!(programs, 7);
     Ok(())
 }

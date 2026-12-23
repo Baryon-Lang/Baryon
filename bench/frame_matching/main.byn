@@ -1,0 +1,26 @@
+"""Matches every pair of frames of two files and writes the shifts it finds, NaN where it refuses.
+It prints the seconds the matching took, without reading and writing.
+"""
+
+from math import nan
+from sys import argv
+from time import perf_counter
+
+from images.transforms import match_frames
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    first: Array[f64, 3] = Array.load(argv[1])
+    second: Array[f64, 3] = Array.load(argv[2])
+    shifts: Array[f64, 2] = Array.fill((first.shape[0], 2), nan)
+    start = perf_counter()
+    for i in range(first.shape[0]):
+        try:
+            found = match_frames(first[i, :, :], second[i, :, :])
+            x, y = found.transform.apply(0.0, 0.0)
+            shifts[i, 0] = x
+            shifts[i, 1] = y
+        except ValueError as error:
+            shifts[i, 0] = nan
+    print(f"{perf_counter() - start:.6f}")
+    shifts.tofile(argv[3])

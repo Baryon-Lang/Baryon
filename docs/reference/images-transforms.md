@@ -15,6 +15,7 @@ file.
 | [`Transform.from_matrix(matrix)`](#transforms) | Any 3 by 3 matrix, perspective included |
 | [`Transform.from_points(old, new, motion=Motion.SIMILAR)`](#a-transform-from-points) | The best transform between two lists of places |
 | [`match_stars(old, new, motion=Motion.SIMILAR, tolerance=3.0, brightest=50)`](#stars-without-a-first-guess) | Which stars of two frames are the same, and the transform between them |
+| [`match_frames(old, new, smoothing=2.0)`](#frames-without-stars) | The shift between two frames of the Moon, a planet or a nebula |
 | [`move.then(other)`, `move.inverse()`](#transforms) | Two transforms as one, and the way back |
 | [`move.apply(x, y)`, `move.apply(places)`, `move.matrix`](#transforms) | Where a place goes, or each row of an array, and the matrix |
 | [`resample(image, move, size=None, kernel=Kernel.CUBIC, clamp=Clamp.NONE)`](#resampling) | An `Image` moved |
@@ -177,6 +178,61 @@ measured to 0.2 pixels. With 4 or more stars in both frames it rarely happens.
 
 [Line up and stack a night's frames](../guide/astronomy-align.md) is the whole way from frames to a stack.
 [`bench/star_matching`](../../bench/star_matching/README.md) compares it with astroalign.
+
+## Frames without stars
+
+`match_frames(old, new)` finds how far one frame is shifted from another by all that they show. It is
+for the Moon, planets, the Sun and nebulae, where a star finder finds nothing:
+
+```python
+from math import exp
+
+from images.transforms import match_frames
+
+
+def planet(x: f64, y: f64) -> Array[f64, 2]:
+    """A disc with one dark belt, its middle at (`x`, `y`)."""
+    out: Array[f64, 2] = Array.zeros((120, 150))
+    for row in range(120):
+        for column in range(150):
+            away = ((f64(column) - x) ** 2 + (f64(row) - y) ** 2) ** 0.5
+            belt = 0.3 * exp(-((f64(row) - y - 8.0) / 4.0) ** 2)
+            out[row, column] = (1.0 - belt) / (1.0 + exp(away - 30.0))
+    return out
+
+
+def main() -> Raises[None, ValueError]:
+    first = planet(70.0, 60.0)
+    second = 3.0 * planet(81.4, 52.7)
+    found = match_frames(first, second)
+    x, y = found.transform.apply(0.0, 0.0)
+    print(f"shifted by {x:.2f}, {y:.2f}")
+```
+
+It prints:
+
+```text
+shifted by 11.40, -7.30
+```
+
+The answer has the `transform`, a shift, and `chance`, as in `match_stars`. `resample` takes the
+transform, or its `inverse()` to move the second frame onto the first.
+
+- **It finds a shift alone.** A turn of a degree or a change of scale spoils it.
+- The frames have one shape and should share at least two thirds of what they show. One may be
+  brighter than the other. A pixel that is not finite counts as the frame's mean.
+- `smoothing` is how much the frames are smoothed, in pixels, while the parts of a pixel are found. Raise
+  it to 3 to 5 when noise is a third of the brightness.
+- **Frames that do not match raise `ValueError`**, by the same limit as in `match_stars`. Two different
+  planets of one size do match: their discs are alike. What stays in place in every frame, such as
+  dust or a bright corner, pulls the answer to no shift, so calibrate the frames first.
+
+On drawn frames of 240 by 200 pixels shifted by up to 40, the median error was 0.02 pixels for a planet
+with noise of 2% of its brightness, 0.08 with 10% and 0.24 with 30%, and for ground that fills
+the frame 0.01, 0.02 and 0.06. No answer was wrong, where scikit-image's `phase_cross_correlation` is
+off by more than 2 pixels on most of the frames of ground
+([the benchmark](../../bench/frame_matching/README.md)). A pair of 2048 by 2048 frames takes about 2.5
+seconds on 4 cores, so cut a planet out of a large frame first.
 
 ## Resampling
 
@@ -384,6 +440,10 @@ Two-Dimensional Coordinate Lists*, 1986; Valdes and others, *FOCAS Automatic Cat
 Algorithms*, 1995). It tries each candidate on all the stars, and accepts by the count of false alarms
 of Moisan and Stival (*A Probabilistic Criterion to Detect Rigid Point Matches Between Two Images*,
 2004).
+`match_frames` finds the shift by phase correlation (Kuglin and Hines, *The Phase Correlation Image
+Alignment Method*, 1975) under Hann's window, and its parts of a pixel by climbing the correlation
+(Guizar-Sicairos, Thurman and Fienup, *Efficient Subpixel Image Registration Algorithms*, 2008).
+Repeating both on the part the frames share, and the limit on chance, are Baryon's own.
 The rules for NaN, for the edge and for the clamps are Baryon's own.
 
 ## How it is checked
@@ -395,5 +455,6 @@ to 1 part in a billion. `Transform.resizing` gives `Image.resize`'s pixels, whic
 3 parts in a million of white in `f32`. 45 transforms from points, exact and with scatter, are
 SciPy's `least_squares` to 1e-5 pixels at the corners of a frame of 2000 by 1500. `match_stars` pairs drawn frames that are turned,
 scaled, mirrored, half and a quarter shared, with missing and false stars and with 3 to 12 stars: no
-match is wrong, and frames that share no star are all refused. A flat field with holes stays flat to 13 digits. The tables
+match is wrong, and frames that share no star are all refused. `match_frames` finds drawn planets and ground to 0.05 to 1 pixel by their noise, and refuses 20 pairs of
+unrelated ground. A flat field with holes stays flat to 13 digits. The tables
 above are printed again and compared, and every program on this page is run.
