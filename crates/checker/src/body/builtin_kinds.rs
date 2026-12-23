@@ -225,10 +225,10 @@ impl<'db> Body<'db> {
     }
 
     /// Reports `name`, an iterator such as `range` or `zip`, called at `node` anywhere but as
-    /// what a `for` loop or comprehension walks, which is not built yet (roadmap 1.9.428).
+    /// what a `for` loop or comprehension walks, which is not built yet (roadmap I.103).
     pub(super) fn iterator_value(&mut self, node: NodeId, name: &str) -> Type<'db> {
         let message = format!("`{name}` outside a `for` loop is not built yet");
-        let hint = "loop over it, or make a list: `[i for i in range(n)]` (roadmap 1.9.428)";
+        let hint = "loop over it, or make a list: `[i for i in range(n)]` (roadmap I.103)";
         self.lowerer
             .error(node, &message, "not built yet", Some(hint))
     }

@@ -46,7 +46,10 @@ impl<'db> Body<'db> {
                 );
                 item
             }
-            ("copy", []) => base,
+            ("copy", []) => {
+                self.refuse_no_copy(node, base);
+                base
+            }
             ("sort", []) => self.list_sort(node, base, item, arguments),
             ("reverse", []) => nothing,
             ("count", &[value]) => {
