@@ -99,7 +99,8 @@ radius of the circle looked at. The edge pixels repeat outwards.
 
 - `gaussian_blur` takes about the same time at any radius. From a radius of 1 it uses a fast filter
   in place of the Gaussian, as GIMP does. In a test photograph the two differed by 0.04 of 255 steps
-  on average at a radius of 1, 0.16 at 5 and 0.4 at 50, and by 1.5, 5 and 11 at most, at sharp edges.
+  on average at a radius of 1, 0.16 at 5 and 0.4 at 50, and by 1.5, 5 and 11 at most, at sharp
+  edges.
 - With `exact=True` it uses the Gaussian itself, cut at 5 deviations, where what is left out is less
   than one step of a 16-bit picture. Use it to measure in a picture. The time grows with the radius.
 - `median_blur` replaces each sample by the middle one of its circle. Its time grows with the
@@ -171,9 +172,11 @@ It prints:
 
 On 4 cores, a photograph of 24 million 8-bit pixels takes 0.4 seconds for `levels` and
 `brightness_contrast`, 1.0 for `gaussian_blur` at any radius with 0.6 GB of memory, 1.9 for
-`unsharp_mask` with 1.2 GB, 2.1 for `hue_saturation`, and 4.4 for `with_layer`, which is not yet
-tuned. A 16-bit picture takes somewhat longer. A float one takes several times as long for the first
-two, since it has too many samples for a table. Seconds of a Gaussian blur on one core, for standard deviations of 1, 5 and 50 pixels:
+`unsharp_mask` with 1.2 GB, 2.1 for `hue_saturation`, and 0.7 for `with_layer` with 0.6 GB. A 16-bit
+picture takes somewhat longer. A float one takes several times as long for the first two, since it
+has too many samples for a table.
+
+Seconds of a Gaussian blur on one core, for standard deviations of 1, 5 and 50 pixels:
 
 | | 1 | 5 | 50 |
 | --- | --- | --- | --- |

@@ -19,8 +19,8 @@ The maths of the modes, and where each comes from, is in the file `images_blend`
 from images import Image
 from images.selections import Selection
 from images_blend import Blend as Blend
-from images_blend import laid_over, usual_composite
-from images_colors import encoded, linear
+from images_blend import usual_composite
+from images_mixed import How, mixed
 
 
 def with_layer(
@@ -55,38 +55,10 @@ def with_layer(
         raise ValueError("images do not match")
     if not (opacity >= 0.0 and opacity <= 1.0):
         raise ValueError(f"opacity is 0 to 1, not {opacity}")
-    shares: Array[f32, 2] = Array.ones((image.height, image.width), f32)
+    shares: Array[f32, 2] = Array.zeros((0, 0), f32)
     if selection is not None:
         width, height = selection.size
         if width != image.width or height != image.height:
             raise ValueError("images and selection do not match")
         shares = selection.to_array()
-    composite = usual_composite(mode)
-    below = image.convert("RGBA;F").to_array(f32)
-    above = layer.convert("RGBA;F").to_array(f32)
-    made = Array.zeros((below.shape[0], below.shape[1], 4), f32)
-    for row in prange(below.shape[0]):
-        for column in range(below.shape[1]):
-            share = opacity * f64(shares[row, column])
-            if share <= 0.0:
-                for channel in range(4):
-                    made[row, column, channel] = below[row, column, channel]
-                continue
-            mixed = laid_over(
-                _light(below, row, column), _light(above, row, column), mode, share, composite
-            )
-            made[row, column, 0] = f32(encoded(mixed[0]))
-            made[row, column, 1] = f32(encoded(mixed[1]))
-            made[row, column, 2] = f32(encoded(mixed[2]))
-            made[row, column, 3] = f32(mixed[3])
-    return Image.fromarray(made).convert(image.mode)
-
-
-def _light(pixels: Array[f32, 3], row: int, column: int) -> tuple[f64, f64, f64, f64]:
-    """The linear light of a pixel's red, green and blue, and its alpha."""
-    return (
-        linear(f64(pixels[row, column, 0])),
-        linear(f64(pixels[row, column, 1])),
-        linear(f64(pixels[row, column, 2])),
-        f64(pixels[row, column, 3]),
-    )
+    return mixed(image, layer, shares, How(False, mode, usual_composite(mode), opacity))

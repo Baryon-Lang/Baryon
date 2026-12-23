@@ -1,6 +1,6 @@
 """`gaussian_blur` against slower ways to the same numbers: the paper's filter run far past the
 edges of the picture, `ndimage`, the picture on its side, and each depth against floats, which the
-other filters that use tables are compared with too. The
+other filters and the layers that use tables are compared with too. The
 sizes go past the width of the strips that the fast one works in.
 """
 
@@ -8,6 +8,8 @@ from math import ceil, sqrt
 
 from images import Image, Transpose
 from images.filters import brightness_contrast, gaussian_blur, levels, unsharp_mask
+from images.layers import Blend, with_layer
+from images.selections import Selection
 from ndimage import gaussian_filter
 from random import Philox
 
@@ -49,7 +51,7 @@ def main() -> Raises[None, RuntimeError | ValueError]:
             fine = gaussian_blur(sixteen.convert("RGBA;F"), radius).convert("RGBA;16")
             step = farthest(gaussian_blur(sixteen, radius), fine, 65535.0)
             words_apart = max(words_apart, step)
-    print("other filters, 8 and 16 bits against floats: at most 1 step", agree)
+    print("filters and layers, 8 and 16 bits against floats: at most 1 step", agree)
     print("the paper's filter:", told(recursive))
     print("ndimage:", told(small))
     print("exact, ndimage up to 8 deviations:", told(exact))
@@ -59,8 +61,8 @@ def main() -> Raises[None, RuntimeError | ValueError]:
 
 
 def tables_agree(picture: Image) -> Raises[bool, ValueError]:
-    """Whether the filters that look samples up in tables give `picture`, in 8 and in 16 bits, what
-    they give it in floats, where they work by the formulas."""
+    """Whether the filters and layers that look samples up in tables give `picture`, in 8 and in 16
+    bits, what they give it in floats, where they work by the formulas."""
     for mode in ["LA", "RGB", "RGBA", "I;16", "RGBA;16"]:
         fixed = picture.convert(mode)
         fine = fixed.convert("L;F" if mode == "I;16" else mode.split(";")[0] + ";F")
@@ -75,6 +77,13 @@ def tables_agree(picture: Image) -> Raises[bool, ValueError]:
             farthest(unsharp_mask(fixed, 2.0, 0.7), sharp, white),
             farthest(unsharp_mask(fixed, 0.7, 1.7, 0.2), partly, white),
         ]
+        above = fine.transpose(Transpose.ROTATE_180)
+        left = (0.0, 0.0, fine.width / 2, f64(fine.height))
+        half = Selection.rectangle(fine.size, left).feather(3.0)
+        lit = with_layer(fine, above, Blend.SCREEN, 0.7, half).convert(mode)
+        steps.append(farthest(with_layer(fixed, above, Blend.SCREEN, 0.7, half), lit, white))
+        exchanged = half.apply(fine, above).convert(mode)
+        steps.append(farthest(half.apply(fixed, above), exchanged, white))
         if max(steps) > 1:
             return False
     return True

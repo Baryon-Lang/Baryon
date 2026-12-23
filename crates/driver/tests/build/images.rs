@@ -295,7 +295,7 @@ fn the_fast_blur_gives_what_slower_ways_give() -> io::Result<()> {
 
 /// What `gauss.byn` prints.
 const GAUSS: &str = "\
-other filters, 8 and 16 bits against floats: at most 1 step True
+filters and layers, 8 and 16 bits against floats: at most 1 step True
 the paper's filter: equal to 1e-6
 ndimage: equal to 1e-6
 exact, ndimage up to 8 deviations: equal to 1e-6

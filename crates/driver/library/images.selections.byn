@@ -23,11 +23,12 @@ The maths, and where each part comes from, is in the files `images_select` and `
 from math import isfinite
 
 from images import Image
-from images_colors import encoded, linear
+from images_blend import Blend, Composite
 from images_masks import Join, feathered, grown, inverted, joined, sharpened_mask, shrunk
 from images_masks import border as _border
 from images_masks import without_holes
 from images_matting import cut_out
+from images_mixed import How, mixed
 from images_named import color_of
 from images_scissors import traced
 from images_select import alike, color_at, connected, filled, round_box
@@ -420,25 +421,9 @@ class Selection(Struct):
         rows, columns = self._mask.shape[0], self._mask.shape[1]
         if not (_fits(image, rows, columns) and _fits(changed, rows, columns)):
             raise ValueError("images and selection do not match")
-        old = _samples(image)
-        new = _samples(changed)
-        mask = self._mask.copy()
-        for row in prange(rows):
-            for column in range(columns):
-                share = f64(mask[row, column])
-                if share <= 0.0:
-                    continue
-                before = (1.0 - share) * f64(old[row, column, 3])
-                after = share * f64(new[row, column, 3])
-                for channel in range(3):
-                    if before == 0.0:
-                        old[row, column, channel] = new[row, column, channel]
-                    elif after > 0.0:
-                        light = before * linear(f64(old[row, column, channel]))
-                        light += after * linear(f64(new[row, column, channel]))
-                        old[row, column, channel] = f32(encoded(light / (before + after)))
-                old[row, column, 3] = f32(before + after)
-        return Image.fromarray(old).convert(image.mode)
+        # Only the first of the settings counts here.
+        how = How(True, Blend.NORMAL, Composite.UNION, 1.0)
+        return mixed(image, changed, self._mask, how)
 
     def _joined(self, other: Selection, how: Join) -> Raises[Selection, ValueError]:
         """This one and `other` as one, by `how`."""
