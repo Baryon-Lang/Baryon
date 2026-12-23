@@ -1,58 +1,96 @@
-"""Written by generate.py: positions with a time each through frames interpolated at
-300 s, compared with AstroPy 8.0.2's `ErfaAstromInterpolator`."""
+"""Written by generate.py: transforms with `erfa_astrom=` beside AstroPy 8.0.3's under
+its `ErfaAstromInterpolator`."""
 
 from astrobaryon import units as u
+from astrobaryon.coordinates import AltAz, CIRS, EarthLocation, FK5, GCRS, ICRS, ITRS, SkyCoord
+from astrobaryon.coordinates import get_body
+from astrobaryon.coordinates.erfa_astrom import ErfaAstromInterpolator
 from astrobaryon.time import Time
-from astrobaryon.utils.iers import IERS_A, IERSRangeError
-from coordinates_angles import angle_to
-from coordinates_dated import altaz_frame, cirs_frame, gcrs_frame
-from coordinates_dated_interpolated import from_icrs_interpolated, to_icrs_interpolated
-from coordinates_dated_many import HeldMany, held_many
-from coordinates_lengths import LENGTH_PC
-from coordinates_earth import EarthLocation
-from coordinates_frames import CIRS_FRAME, ITRS_FRAME
-from math import nan
+from astrobaryon.utils.iers import IERSRangeError
+from math import isnan
 
 
-def shown(name: str, h: HeldMany, with_distance: bool) -> None:
-    """Prints `name`, then each row's longitude and latitude in degrees, as `SkyCoord` gives
-    them, and its distance when it has one."""
+def shown(
+    name: str, lon: Array[f64, 1], lat: Array[f64, 1], distance: Array[f64, 1],
+) -> None:
+    """Prints `name`, then each position in degrees, with its distance when it has one."""
     print(name)
-    for i in range(h.lon.shape[0]):
-        lon = angle_to(h.lon[i], "rad", "deg")
-        lat = angle_to(h.lat[i], "rad", "deg")
-        if with_distance:
-            print(lon, lat, h.distance[i], "pc")
+    for i in range(lon.shape[0]):
+        if isnan(distance[i]):
+            print(lon[i], lat[i])
         else:
-            print(lon, lat)
+            print(lon[i], lat[i], distance[i], "pc")
+
+
+def equatorial(name: str, c: SkyCoord[Array[f64, 1]]) -> None:
+    """Prints positions in a frame of right ascensions and declinations."""
+    shown(name, c.ra.degree, c.dec.degree, c.distance.value)
+
+
+def horizontal(name: str, c: SkyCoord[Array[f64, 1]]) -> None:
+    """Prints positions in `AltAz`."""
+    shown(name, c.az.degree, c.alt.degree, c.distance.value)
+
+
+def each_frame(
+    label: str, start: SkyCoord[Array[f64, 1]], times: Time[Array[f64, 1]],
+    observed: AltAz[Array[f64, 1]], by: ErfaAstromInterpolator,
+) -> Raises[None, OSError | ValueError | IERSRangeError]:
+    """Moves `start` into each frame at `times` and back, and prints both."""
+    gcrs = start.transform_to(GCRS(obstime=times), erfa_astrom=by)
+    equatorial("gcrs " + label, gcrs)
+    equatorial("gcrs back", gcrs.transform_to(ICRS(), erfa_astrom=by))
+    cirs = start.transform_to(CIRS(obstime=times), erfa_astrom=by)
+    equatorial("cirs " + label, cirs)
+    equatorial("cirs back", cirs.transform_to(ICRS(), erfa_astrom=by))
+    if label == "distance":
+        itrs = start.transform_to(ITRS(obstime=times), erfa_astrom=by)
+        print("itrs x, y and z")
+        x = itrs.x.value
+        y = itrs.y.value
+        z = itrs.z.value
+        for i in range(x.shape[0]):
+            print(x[i], y[i], z[i], "pc")
+        equatorial("itrs back", itrs.transform_to(ICRS(), erfa_astrom=by))
+    altaz = start.transform_to(observed, erfa_astrom=by)
+    horizontal("altaz " + label, altaz)
+    equatorial("altaz back", altaz.transform_to(ICRS(), erfa_astrom=by))
 
 
 def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     """Moves the positions through each frame and prints them."""
-    table = IERS_A.open()
-    when = Time("2025-03-01 01:00:00")
     site = EarthLocation.from_geodetic(-70.73 * u.deg, -29.257 * u.deg, 2400.0 * u.m)
     jd1 = Array([2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0, 2460736.0])
     jd2 = Array([-0.4538734478293187, -0.45174247851576266, -0.4510347152264017, -0.4493175205979608, -0.4461694634165302, -0.4433711291438812, -0.43729466312593834, -0.4303225029652956, -0.4220337674598049, -0.422007077463849, -0.42135011788512156, -0.4203210746181556, -0.41445445900069877, -0.4066134422409413, -0.40615870862728576, -0.4030250288365427, -0.40195258999929007, -0.3941604773150934, -0.3913356604123217, -0.3902666990153526, -0.38859763171501827, -0.38748377162591674, -0.38539342551280664, -0.3848296414678387, -0.3844507752349725, -0.38410283460884886, -0.37254577894365004, -0.3689097332123169, -0.3671218016660863, -0.3627734555173111, -0.36210604025567017, -0.35697589883236314, -0.3504483117641932, -0.3489292917032739, -0.3475563994041897, -0.3458899986684453, -0.3448406856623867, -0.3435781906820974, -0.3428103483045768, -0.3424353649796872, -0.34043853268253466, -0.333342701190274, -0.33170503811207663, -0.32534643937557783, -0.3208069334335797, -0.31649277057953984, -0.3133733511014407, -0.3115906342929532, -0.3066585365186354, -0.3055794966750043, -0.3018615547276092, -0.2956953203456999, -0.29154662883281657, -0.29060772127181644, -0.285925647516442, -0.28402294871658285, -0.2712249975855051, -0.27001508040173394, -0.26058587722779913, -0.25128692821305554])
     lon = Array([128.16483516045272, 57.96940453684081, 278.33307810153275, 184.74310700083925, 186.29995615085906, 284.9314518797613, 17.36913589160185, 157.16085698996181, 225.71179122437073, 97.62415002009782, 243.93144421594843, 127.9354268661915, 306.32680452589034, 215.3034464302813, 45.24666340651266, 25.34057067591131, 32.14756448532241, 281.2869286550063, 227.1131149429252, 300.0034988562541, 258.14580242065057, 255.7022208086594, 245.78320217334573, 227.3820755101884, 7.1135127963879885, 184.73315832078842, 311.42567818125553, 117.10117527668505, 356.8885539686945, 234.37841456417485, 120.68088364269241, 234.0157212786168, 148.70466928186707, 99.39835826008317, 299.34688812406165, 294.04124567225296, 4.161758345528175, 179.36500042602, 159.56900869647066, 83.81903500904139, 54.973829126187375, 294.5606039962829, 164.1488566785011, 156.6442111749774, 233.0427304102375, 190.37532797787165, 283.3304274839597, 147.38635257125333, 137.23412500603254, 318.9091890796682, 134.56768170281552, 324.95602475732665, 94.68995820923614, 96.49981257317256, 34.96445203625531, 21.86355250008023, 341.5275908762211, 291.0658230924689, 217.59114343974358, 222.39289680690456])
     lat = Array([-67.43518796998018, 43.30119060776491, -25.100212256194908, 58.88638442357092, -57.55874461566157, -76.32119725210339, -41.198989330823736, -73.74496222202569, -27.99574399964102, -53.10999694548699, 3.2886157141720673, -35.978048014519366, 89.6207227122768, -12.421528543098205, 31.796974702171, -21.02147317076337, -54.731449126280346, 81.71918403970679, -43.106020282374224, -53.23100818784315, 22.715310016172182, -32.8280835646376, -88.91884639752949, 80.24108475985938, -48.844382246902754, 63.66485384658512, -3.9330220817927994, 13.499365704563871, 32.86793384171126, -12.129200083391595, -19.11183857869618, 84.71214143705046, -18.102952879063565, -43.29277249136757, 12.122738918928121, -18.787525896087615, 86.25554230284277, 43.49002926099487, -60.2015841239643, 26.309414076895663, 81.08956255635277, 57.237494689556314, 26.88289565409012, 12.016767303374706, 66.38881319547639, 59.89108618077336, 82.92420695489264, 21.455418043045313, -18.91551783245785, -6.067092925158391, 63.67625096406047, -57.33487339365145, 26.691303338297573, 13.874867073628536, -28.778261618924248, 10.638000155483454, 76.09708581769456, 25.46500702866301, 23.19874969169649, 22.929222654101693])
-    far = Array([1356.5462381840036, 3011.7677018447034, 1129.9107583805237, 4274.7481655232505, 1528.6091940451518, 462.4462385830221, 1944.9081867163586, 2046.6301821577495, 4407.565114542957, 2751.6785869426403, 4205.281821620075, 315.4280802601874, 3042.552703329684, 1058.5287430688213, 3470.3458912800616, 3921.9398099748355, 1649.8889084997627, 3116.8576614780422, 4958.982781143436, 4313.914422569892, 1458.9438850744948, 1269.2505764542825, 2477.7532962281875, 1620.4753947978434, 1831.290553237399, 2091.665578543397, 474.81264727759833, 4513.573669544289, 4730.770504630156, 4530.407469825399, 249.44059379181576, 538.3803772162455, 3750.1296853614886, 2095.927159102374, 2564.8386909197684, 2710.517471236279, 384.8975153699667, 3046.1467166543075, 4601.587590945374, 2868.0014923374683, 3115.147927496054, 1025.1973940662497, 1451.448478784422, 1683.760867326975, 2558.8727398057613, 4262.4048631802525, 4491.4279392208155, 3838.416780637102, 652.348004559292, 4169.598105110024, 2417.0923638898394, 1364.8403041251086, 3818.3469380437823, 2271.658316089908, 4011.7787352342893, 3079.6383826927554, 3865.367216431554, 3501.0425977277664, 2750.354716878945, 1684.081108206475])
-    near = Array.zeros(60) * nan
-    resolution = 300.0 / 86400.0
-    frames = [gcrs_frame(when), cirs_frame(when, table, CIRS_FRAME),
-              cirs_frame(when, table, ITRS_FRAME),
-              altaz_frame(when, site, table, 1013.25 * u.hPa, 10.0 * u.deg_C, None, None)]
-    names = ["gcrs", "cirs", "itrs", "altaz"]
-    for k in range(4):
-        for with_distance in [False, True]:
-            if k == 2 and with_distance:
-                continue
-            start = held_many(lon, lat, 0, near, LENGTH_PC)
-            if with_distance:
-                start = held_many(lon, lat, 0, far, LENGTH_PC)
-            label = "distance" if with_distance else "direction"
-            moved = from_icrs_interpolated(start, frames[k], jd1, jd2, table, resolution)
-            shown(names[k] + " " + label, moved, with_distance)
-            if k == 3:
-                back = to_icrs_interpolated(moved, frames[k], jd1, jd2, table, resolution)
-                shown("back " + label, back, with_distance)
+    distance = Array([1356.5462381840036, 3011.7677018447034, 1129.9107583805237, 4274.7481655232505, 1528.6091940451518, 462.4462385830221, 1944.9081867163586, 2046.6301821577495, 4407.565114542957, 2751.6785869426403, 4205.281821620075, 315.4280802601874, 3042.552703329684, 1058.5287430688213, 3470.3458912800616, 3921.9398099748355, 1649.8889084997627, 3116.8576614780422, 4958.982781143436, 4313.914422569892, 1458.9438850744948, 1269.2505764542825, 2477.7532962281875, 1620.4753947978434, 1831.290553237399, 2091.665578543397, 474.81264727759833, 4513.573669544289, 4730.770504630156, 4530.407469825399, 249.44059379181576, 538.3803772162455, 3750.1296853614886, 2095.927159102374, 2564.8386909197684, 2710.517471236279, 384.8975153699667, 3046.1467166543075, 4601.587590945374, 2868.0014923374683, 3115.147927496054, 1025.1973940662497, 1451.448478784422, 1683.760867326975, 2558.8727398057613, 4262.4048631802525, 4491.4279392208155, 3838.416780637102, 652.348004559292, 4169.598105110024, 2417.0923638898394, 1364.8403041251086, 3818.3469380437823, 2271.658316089908, 4011.7787352342893, 3079.6383826927554, 3865.367216431554, 3501.0425977277664, 2750.354716878945, 1684.081108206475])
+    times = Time(jd1, jd2, format="jd", scale="utc")
+    when = Time("2025-03-01 01:02:03")
+    stars = SkyCoord(ra=lon * u.deg, dec=lat * u.deg)
+    far = SkyCoord(ra=lon * u.deg, dec=lat * u.deg, distance=distance * u.pc)
+    by = ErfaAstromInterpolator(300 * u.s)
+    pressure = 1013.25 * u.hPa
+    warmth = 10.0 * u.deg_C
+    observed = AltAz(obstime=times, location=site, pressure=pressure, temperature=warmth)
+    each_frame("direction", stars, times, observed, by)
+    each_frame("distance", far, times, observed, by)
+    in_tt = AltAz(obstime=times.tt, location=site, pressure=pressure, temperature=warmth)
+    horizontal("altaz at times in tt", stars.transform_to(in_tt, erfa_astrom=by))
+    gcrs = far.transform_to(GCRS(obstime=times), erfa_astrom=by)
+    horizontal("gcrs to altaz", gcrs.transform_to(observed, erfa_astrom=by))
+    seen = stars.transform_to(observed, erfa_astrom=by)
+    equatorial("altaz to fk5", seen.transform_to(FK5(), erfa_astrom=by))
+    at_once = AltAz(obstime=when, location=site, pressure=pressure, temperature=warmth)
+    together = stars.transform_to(at_once, erfa_astrom=by)
+    horizontal("altaz at one time", together)
+    equatorial("back from one time", together.transform_to(ICRS(), erfa_astrom=by))
+    alone = SkyCoord(ra=lon[0] * u.deg, dec=lat[0] * u.deg).transform_to(at_once, erfa_astrom=by)
+    print("one position")
+    print(alone.az.degree, alone.alt.degree)
+    back = alone.transform_to(ICRS(), erfa_astrom=by)
+    print("one position back")
+    print(back.ra.degree, back.dec.degree)
+    moon = get_body("moon", when, site).transform_to(at_once, erfa_astrom=by)
+    print("moon to altaz")
+    print(moon.az.degree, moon.alt.degree, moon.distance.value, "pc")

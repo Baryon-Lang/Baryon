@@ -1,38 +1,23 @@
-"""Checks that the frames at a time each refuse what AstroPy cannot use: a resolution that is
-zero, negative, NaN or infinite, and times whose count differs from the positions' or from each
-other. Each must raise `ValueError` with its message; none may panic or move only some rows.
-Prints `done`, or the first message that differs."""
+"""Checks that the frames at a time each refuse times whose count differs from the positions'
+or from each other, as AstroPy cannot use them: each must raise `ValueError` with its message;
+none may panic or move only some rows. Prints `done`, or the first message that differs."""
 
 from astrobaryon.time import Time
 from astrobaryon.utils.iers import IERS_A, IERSRangeError
 from coordinates_dated import gcrs_frame
-from coordinates_dated_interpolated import from_icrs_interpolated, support_times
 from coordinates_dated_many import HeldMany, held_many
 from coordinates_dated_times import from_icrs_at_times
 from coordinates_lengths import LENGTH_PC
-from math import inf, nan
-
-
-def resolution_refused(jd1: Array[f64, 1], jd2: Array[f64, 1], resolution: f64) -> str:
-    """The message `support_times` raises for `resolution`, or `""` when it raises none."""
-    try:
-        support_times(jd1, jd2, resolution)
-    except ValueError as error:
-        return error.message
-    return ""
+from math import nan
 
 
 def moved_refused(
-    h: HeldMany, jd1: Array[f64, 1], jd2: Array[f64, 1], table: IERS_A, interpolated: bool,
+    h: HeldMany, jd1: Array[f64, 1], jd2: Array[f64, 1], table: IERS_A,
 ) -> Raises[str, IERSRangeError]:
-    """The message moving `h` to `GCRS` at the times `jd1 + jd2` raises, exactly or through
-    interpolated frames, or `""` when it raises none."""
+    """The message moving `h` to `GCRS` at the times `jd1 + jd2` raises, or `""` when it
+    raises none."""
     try:
-        frame = gcrs_frame(Time("2025-03-01 01:00:00"))
-        if interpolated:
-            from_icrs_interpolated(h, frame, jd1, jd2, table, 0.01)
-        else:
-            from_icrs_at_times(h, frame, jd1, jd2, table)
+        from_icrs_at_times(h, gcrs_frame(Time("2025-03-01 01:00:00")), jd1, jd2, table)
     except ValueError as error:
         return error.message
     return ""
@@ -43,29 +28,17 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     jd1 = Array([2460736.0, 2460736.1, 2460736.2])
     jd2 = Array([0.0, 0.0, 0.0])
     wrong: list[str] = []
-    for resolution in [0.0, -30.0, nan, inf]:
-        got = resolution_refused(jd1, jd2, resolution)
-        want = f"the resolution must be a positive, finite number of days, got {resolution}"
-        if got != want:
-            wrong.append(got)
-    if support_times(jd1, jd2, 1.0e-15).shape[0] != 3:
-        wrong.append("a tiny resolution lost support times")
     two = held_many(Array([10.0, 20.0]), Array([5.0, -5.0]), 0, Array([nan, 10.0]), LENGTH_PC)
     three = held_many(
         Array([10.0, 20.0, 30.0]), Array([5.0, -5.0, 15.0]), 0, Array([nan, 10.0, 20.0]), LENGTH_PC
     )
     shorter = Array([2460736.0, 2460736.1])
-    for interpolated in [False, True]:
-        got = moved_refused(two, jd1, jd2, table, interpolated)
-        if got != "shape mismatch: objects cannot be broadcast to a single shape (2,) (3,) (3,)":
-            wrong.append(got)
-        got = moved_refused(three, shorter, jd2, table, interpolated)
-        if got != "shape mismatch: objects cannot be broadcast to a single shape (3,) (2,) (3,)":
-            wrong.append(got)
-    if resolution_refused(shorter, jd2, 0.01) != (
-        "shape mismatch: objects cannot be broadcast to a single shape (2,) (3,)"
-    ):
-        wrong.append("support_times took times of different lengths")
+    got = moved_refused(two, jd1, jd2, table)
+    if got != "shape mismatch: objects cannot be broadcast to a single shape (2,) (3,) (3,)":
+        wrong.append(got)
+    got = moved_refused(three, shorter, jd2, table)
+    if got != "shape mismatch: objects cannot be broadcast to a single shape (3,) (2,) (3,)":
+        wrong.append(got)
     if len(wrong) == 0:
         print("done")
     else:

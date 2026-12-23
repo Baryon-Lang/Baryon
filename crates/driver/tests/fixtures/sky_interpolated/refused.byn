@@ -1,0 +1,58 @@
+"""Prints the message each misuse of `erfa_astrom=` raises, and shows that a transform which
+interpolates nothing, or to the frame a position is in already, gives the exact position."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import AltAz, CIRS, EarthLocation, GCRS, Galactic, HCRS, ITRS
+from astrobaryon.coordinates import GeocentricMeanEcliptic, SkyCoord
+from astrobaryon.coordinates.erfa_astrom import ErfaAstromInterpolator
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERSRangeError
+from math import inf, nan
+
+
+def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
+    """Tries each and prints what it says."""
+    for seconds in [0.0, -300.0, nan, inf]:
+        try:
+            ErfaAstromInterpolator(seconds * u.s)
+            print("taken")
+        except ValueError as error:
+            print(error.message)
+    by = ErfaAstromInterpolator(5 * u.min)
+    when = Time("2025-03-01 01:02:00")
+    site = EarthLocation.from_geodetic(-70.73 * u.deg, -29.257 * u.deg, 2400.0 * u.m)
+    star = SkyCoord(ra=10.0 * u.deg, dec=-20.0 * u.deg)
+    seen = star.transform_to(AltAz(obstime=when, location=site), erfa_astrom=by)
+    gcrs = star.transform_to(GCRS(obstime=when), erfa_astrom=by)
+    try:
+        seen.transform_to(CIRS(obstime=when), erfa_astrom=by)
+    except ValueError as error:
+        print(error.message)
+    try:
+        gcrs.transform_to(ITRS(obstime=when), erfa_astrom=by)
+    except ValueError as error:
+        print(error.message)
+    try:
+        gcrs.transform_to(HCRS(obstime=when), erfa_astrom=by)
+    except ValueError as error:
+        print(error.message)
+    try:
+        star.transform_to(GeocentricMeanEcliptic(obstime=when), erfa_astrom=by)
+    except ValueError as error:
+        print(error.message)
+    times = Time(Array([2460736.0, 2460736.0, 2460736.0]), Array([-0.4, -0.3, -0.2]),
+                 format="jd", scale="utc")
+    stars = SkyCoord(ra=Array([10.0, 20.0]) * u.deg, dec=Array([-20.0, 5.0]) * u.deg)
+    try:
+        stars.transform_to(GCRS(obstime=times), erfa_astrom=by)
+    except ValueError as error:
+        print(error.message)
+    exact = star.transform_to(Galactic())
+    same = star.transform_to(Galactic(), erfa_astrom=by)
+    print(exact.l.degree == same.l.degree, exact.b.degree == same.b.degree)
+    named = star.transform_to("galactic", erfa_astrom=by)
+    print(named.l.degree == same.l.degree, named.b.degree == same.b.degree)
+    again = seen.transform_to(AltAz(obstime=when, location=site), erfa_astrom=by)
+    print(again.az.degree == seen.az.degree, again.alt.degree == seen.alt.degree)
+    back = seen.transform_to("icrs")
+    print(back.ra.degree == 10.0, abs(back.ra.degree - 10.0) < 1e-9)

@@ -1,0 +1,116 @@
+"""`SkyCoord`'s transforms with `erfa_astrom=` (roadmap 4.2.4.6), one position and many: into and
+out of ICRS with the frames `coordinates_dated_interpolated` makes, and every other step exact.
+
+Each result holds the frame as the program made it, not the interpolated one, so a later
+transform without `erfa_astrom` is exact, as AstroPy's is outside its `with` block.
+"""
+
+from astrobaryon.time import Time
+from coordinates_dated import DatedFrame, same_frame
+from coordinates_dated_interpolated import interpolated_frame, rows_interpolated
+from coordinates_dated_interpolator import ErfaAstromInterpolator, check_path, is_interpolated
+from coordinates_dated_many import FROM_ICRS, TO_ICRS, to_icrs_many
+from coordinates_dated_more import to_icrs_any
+from coordinates_dated_rows import Rows
+from coordinates_frames import ICRS_FRAME
+from coordinates_sky import SkyCoord
+from coordinates_sky_many import rows_copy, times_copy
+from coordinates_sky_steps import many_dated_to, many_holding, many_icrs_at, many_placed_rows
+from coordinates_sky_steps import many_rows_to, sky_dated_to, sky_holding
+
+
+def sky_start(
+    c: SkyCoord[f64], target: int, by: ErfaAstromInterpolator,
+) -> Raises[SkyCoord[f64], ValueError]:
+    """`c` where its transform into the frame numbered `target` starts: in ICRS, through the
+    interpolated frame, when it is in one of the interpolator's frames, else as it is. Raises
+    `ValueError` for a path `check_path` refuses."""
+    check_path(c.frame_code, target)
+    here = c.attributes.dated
+    if here is None or not is_interpolated(here.code):
+        return c
+    frame = interpolated_frame(here, c.attributes.observer, by.mjd_resolution)
+    return sky_holding(c, to_icrs_any(c.position, frame), None, ICRS_FRAME)
+
+
+def sky_interpolated_to(
+    c: SkyCoord[f64], frame: DatedFrame, by: ErfaAstromInterpolator,
+) -> Raises[SkyCoord[f64], ValueError]:
+    """`sky_dated_to` with `frame`, one of the interpolator's, interpolated; a position in
+    `frame` already stays as it is."""
+    here = c.attributes.dated
+    if here is not None and same_frame(here, frame):
+        return sky_dated_to(c, frame)
+    start = sky_start(c, frame.code, by)
+    made = interpolated_frame(frame, c.attributes.observer, by.mjd_resolution)
+    out = sky_dated_to(start, made)
+    out.attributes.dated = frame
+    return out
+
+
+def many_start(
+    c: SkyCoord[Array[f64, 1]], target: int, by: ErfaAstromInterpolator,
+) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+    """The positions `c` where their transform into the frame numbered `target` starts, as
+    `sky_start` says for one."""
+    check_path(c.frame_code, target)
+    here = c.attributes.dated
+    if here is None or not is_interpolated(here.code):
+        return SkyCoord(c)
+    observer = c.attributes.observer
+    obstime = times_copy(c.obstime)
+    rows = rows_copy(c.rows)
+    if obstime is not None and rows is not None:
+        moved = rows_interpolated(c.position, TO_ICRS, here, obstime, rows, observer,
+                                  by.mjd_resolution)
+    else:
+        moved = to_icrs_many(c.position, interpolated_frame(here, observer, by.mjd_resolution))
+    out = many_holding(c, moved, None, ICRS_FRAME)
+    out.rows = None
+    return out
+
+
+def many_interpolated_to(
+    c: SkyCoord[Array[f64, 1]], frame: DatedFrame, by: ErfaAstromInterpolator,
+) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+    """`many_dated_to` with `frame`, one of the interpolator's, interpolated."""
+    here = c.attributes.dated
+    if here is not None and c.rows is None and same_frame(here, frame):
+        return many_dated_to(c, frame)
+    start = many_start(c, frame.code, by)
+    made = interpolated_frame(frame, c.attributes.observer, by.mjd_resolution)
+    out = many_dated_to(start, made)
+    out.attributes.dated = frame
+    return out
+
+
+def _same_rows(
+    c: SkyCoord[Array[f64, 1]], frame: DatedFrame, obstime: Time[Array[f64, 1]],
+) -> bool:
+    """Whether the positions `c` are in `frame` at the times `obstime` already, each at its
+    own, as AstroPy compares whole frames."""
+    here = c.attributes.dated
+    times = times_copy(c.obstime)
+    if here is None or times is None or c.rows is None or not same_frame(here, frame):
+        return False
+    if times.jd1.shape[0] != obstime.jd1.shape[0]:
+        return False
+    for i in range(times.jd1.shape[0]):
+        if times.jd1[i] != obstime.jd1[i] or times.jd2[i] != obstime.jd2[i]:
+            return False
+    return True
+
+
+def rows_interpolated_to(
+    c: SkyCoord[Array[f64, 1]], frame: DatedFrame, obstime: Time[Array[f64, 1]],
+    rows: Rows[Array[f64, 1]], by: ErfaAstromInterpolator,
+) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+    """`many_rows_to` with each time's `frame` interpolated; positions in it already stay as
+    they are."""
+    if _same_rows(c, frame, obstime):
+        return many_rows_to(c, frame, obstime, rows)
+    start = many_start(c, frame.code, by)
+    there = many_icrs_at(start, obstime)
+    moved = rows_interpolated(there.position, FROM_ICRS, frame, obstime, rows,
+                              c.attributes.observer, by.mjd_resolution)
+    return many_placed_rows(there, moved, frame, obstime, rows)

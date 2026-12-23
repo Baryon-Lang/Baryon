@@ -120,7 +120,9 @@ pub const BUILTINS: [&str; 66] = [
 /// 3.31's ERFA astronomy routines, named as `pyerfa`'s
 /// `erfa` is (decision 0039). `astrobaryon.utils.iers` is roadmap 4.2.2.1's Earth orientation
 /// data and `astrobaryon.coordinates` roadmap 4.2.4's celestial coordinates, its offline catalog
-/// lookup first (decision 0080). `astrobaryon.time` is roadmap 4.2.2.2's `Time` and `TimeDelta`,
+/// lookup first (decision 0080); `astrobaryon.coordinates.erfa_astrom` its interpolator for
+/// transforms at many times (roadmap 4.2.4.6). `astrobaryon.time` is roadmap 4.2.2.2's `Time`
+/// and `TimeDelta`,
 /// named as `AstroPy`'s `astropy.time` is, and `astrobaryon.units` and `astrobaryon.constants`
 /// roadmap 4.2.3.1's table of units and its physical and astronomical constants, named as
 /// `astropy.units` and `astropy.constants` are. `astrobaryon.stats` is roadmap 4.2.9.1's sigma
@@ -147,7 +149,7 @@ pub const BUILTINS: [&str; 66] = [
 /// `photutils.morphology`, `photutils.profiles`, `photutils.psf_matching` and `photutils.utils`
 /// roadmap 4.7.14's morphology, radial profiles and curves of growth, PSF matching kernels and
 /// utilities, and `photutils.isophote` roadmap 4.7.13's elliptical isophote fitting.
-pub const STANDARD_MODULES: [&str; 54] = [
+pub const STANDARD_MODULES: [&str; 55] = [
     "math",
     "random",
     "sys",
@@ -178,6 +180,7 @@ pub const STANDARD_MODULES: [&str; 54] = [
     "erfa",
     "astrobaryon.utils.iers",
     "astrobaryon.coordinates",
+    "astrobaryon.coordinates.erfa_astrom",
     "astrobaryon.cosmology",
     "astrobaryon.time",
     "astrobaryon.units",
