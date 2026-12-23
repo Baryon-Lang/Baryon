@@ -12,6 +12,10 @@
 //!   program runs on, but a call that computes eight picks the registers of the processor it
 //!   finds.
 //!
+//! A loop is left alone when one of those calls is behind a test, as in `if r < cutoff: total +=
+//! exp(-r)`. Eight iterations at once compute both sides of a test and keep one, so a loop that
+//! rarely needs its `exp` would pay for all of them.
+//!
 //! LLVM still decides whether the loop may be vectorized, and leaves one that may not as it is.
 //! Asking for a width also tells LLVM that it may add floats in another order, so the driver
 //! passes the `-hints-allow-reordering=false` that takes that back: a sum adds in index order.
@@ -39,6 +43,9 @@ struct Loop {
     /// Whether LLVM can likely vectorize it: every call is of a mathematical function, and no
     /// check in it can stop the program, which would leave the loop from its middle.
     vectorizable: bool,
+    /// Whether every iteration makes every call in it of a function with a form for eight
+    /// numbers: none is behind a test, and no iteration ends the loop early.
+    every_time: bool,
 }
 
 impl Lanes {
@@ -47,14 +54,7 @@ impl Lanes {
     /// Cost: a look at each call, and a walk over each loop's blocks where one is of a function
     /// of eight numbers.
     pub(crate) fn new(body: &Body<'_>) -> Self {
-        let calls = body.blocks.iter().any(|block| {
-            mathematics(&block.terminator.kind).is_some_and(|function| {
-                matches!(
-                    function,
-                    MathFunction::Exp | MathFunction::Sin | MathFunction::Cos
-                )
-            })
-        });
+        let calls = (body.blocks.iter()).any(|block| has_eight(&block.terminator.kind));
         if !calls {
             return Self::default();
         }
@@ -80,10 +80,20 @@ impl Lanes {
                 });
                 loops.push(Loop {
                     header,
+                    every_time: runs_every_time(body, &predecessors, &blocks, index, header),
                     blocks,
                     vectorizable,
                 });
             }
+        }
+        // A `while` loop with a `continue` jumps back from two places, and is held once for each.
+        let sometimes: BTreeSet<BlockId> = loops
+            .iter()
+            .filter(|held| !held.every_time)
+            .map(|held| held.header)
+            .collect();
+        for held in &mut loops {
+            held.every_time = !sometimes.contains(&held.header);
         }
         Self {
             loops,
@@ -103,7 +113,8 @@ impl Lanes {
     /// likely compute eight of each at once, for half the time of both together one at a time.
     /// It cannot vectorize a call that returns the two.
     pub(crate) fn apart(&self, block: BlockId) -> bool {
-        self.innermost(block).is_some_and(|held| held.vectorizable)
+        self.innermost(block)
+            .is_some_and(|held| held.vectorizable && held.every_time)
     }
 
     /// Whether the innermost loop around `first` is the one around `second`, or neither is in one.
@@ -115,7 +126,10 @@ impl Lanes {
     /// Notes that the loop around `block` holds a call that eight iterations can share, and
     /// returns whether there is such a loop.
     fn want(&mut self, block: BlockId) -> bool {
-        let header = self.innermost(block).map(|held| held.header);
+        let header = self
+            .innermost(block)
+            .filter(|held| held.every_time)
+            .map(|held| held.header);
         self.wanted.extend(header);
         header.is_some()
     }
@@ -167,6 +181,53 @@ pub(crate) fn mathematics(terminator: &TerminatorKind<'_>) -> Option<MathFunctio
         } => Some(*function),
         _ => None,
     }
+}
+
+/// Whether `terminator` calls a function that has a form for eight numbers.
+fn has_eight(terminator: &TerminatorKind<'_>) -> bool {
+    matches!(
+        mathematics(terminator),
+        Some(MathFunction::Exp | MathFunction::Sin | MathFunction::Cos)
+    )
+}
+
+/// Whether each iteration of the loop of `blocks`, which the jump from block `from` back to
+/// `header` closes, makes every call in it that [`has_eight`]: no way from the header to `from`
+/// passes one by, and only the header leaves the loop.
+///
+/// Cost: a walk over the loop's blocks for each such call.
+fn runs_every_time(
+    body: &Body<'_>,
+    predecessors: &[Vec<usize>],
+    blocks: &BTreeSet<usize>,
+    from: usize,
+    header: BlockId,
+) -> bool {
+    let kind = |block: usize| &body.blocks[block].terminator.kind;
+    let leaves = |&block: &usize| {
+        block != header.index()
+            && successors(kind(block)).iter().any(|target| {
+                !blocks.contains(&target.index())
+                    && !matches!(kind(target.index()), TerminatorKind::Unreachable)
+            })
+    };
+    let passed_by = |call: usize| {
+        let mut seen = BTreeSet::from([call]);
+        let mut waiting = vec![from];
+        while let Some(block) = waiting.pop() {
+            if seen.insert(block) {
+                if block == header.index() {
+                    return true;
+                }
+                waiting.extend(&predecessors[block]);
+            }
+        }
+        false
+    };
+    !blocks.iter().any(leaves)
+        && !blocks
+            .iter()
+            .any(|&block| has_eight(kind(block)) && passed_by(block))
 }
 
 /// The blocks of the loop that the jump from block `from` back to block `header` closes: those

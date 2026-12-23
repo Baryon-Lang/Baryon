@@ -62,6 +62,9 @@
 //!   in [`vectorized`](mir::Body::vectorized) carries `llvm.loop.vectorize.enable` metadata,
 //!   which overrides LLVM's cost model. A loop LLVM still declines, such as one whose bounds
 //!   checks it cannot hoist, runs unvectorized for now; reporting it is roadmap 3.7.
+//! - **A function that can call itself is `weak_odr hidden`**, directly or through others, so LLVM
+//!   does not work out what memory it touches, which `clang` 15 to 17 get wrong (the `cycles`
+//!   module, roadmap 1.9.1437).
 //! - **`print` calls the runtime once per argument**, which writes the value as Python does.
 //!   Lowering passes the space between arguments and the line end as `str` constants, which
 //!   become byte constants. A tuple or a struct is taken apart into those calls when the program
@@ -163,6 +166,7 @@ mod constant_lists;
 mod constants;
 mod convert;
 mod copies;
+mod cycles;
 mod debug;
 mod destructors;
 mod device;
