@@ -1,0 +1,131 @@
+"""`find_peaks` with a `wcs`, every form of the call, on the image and the world coordinate systems
+of `record_sky.py`, which prints the same lines from Photutils 3.1.1. A position is NaN outside a
+projection and where the centroid is."""
+
+from math import exp, nan
+
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.wcs import WCS
+from photutils.centroids import centroid_2dg, centroid_com
+from photutils.detection import CentroidedSkyPeak, SkyPeak, find_peaks
+
+
+def image() -> Array[f64, 2]:
+    """Round stars of 2 pixels' sigma on nothing, and one bright pixel in the corner."""
+    stars = [(9.3, 8.8, 90.0), (30.6, 12.45, 50.0), (22.0, 27.2, 70.0), (41.4, 30.9, 40.0)]
+    data: Array[f64, 2] = Array.zeros((40, 52))
+    for y in range(40):
+        for x in range(52):
+            for (left, up, height) in stars:
+                squared = (float(x) - left) ** 2 + (float(y) - up) ** 2
+                data[y, x] += height * exp(-squared / 8.0)
+    data[1, 1] += 25.0
+    return data
+
+
+def system(first: str, second: str, centre: tuple[f64, f64], step: f64) -> Raises[WCS, ValueError]:
+    """`system` of the recorder, without its frame."""
+    wcs = WCS(naxis=2)
+    wcs.wcs.ctype = [first.copy(), second.copy()]
+    wcs.wcs.crpix = Array([25.5, 20.5])
+    wcs.wcs.crval = Array([centre[0], centre[1]])
+    wcs.wcs.cdelt = Array([-step, step])
+    return wcs
+
+
+def place(position: SkyCoord) -> str:
+    """The name of a position's frame and its two angles, degrees to 11 decimals."""
+    if position.frame_name == "galactic":
+        return f"galactic {position.l.degree:.11f} {position.b.degree:.11f}"
+    return f"{position.frame_name} {position.ra.degree:.11f} {position.dec.degree:.11f}"
+
+
+def rounded(position: SkyCoord) -> str:
+    """`place` to 9 decimals, for the position of a fit."""
+    if position.frame_name == "galactic":
+        return f"galactic {position.l.degree:.9f} {position.b.degree:.9f}"
+    return f"{position.frame_name} {position.ra.degree:.9f} {position.dec.degree:.9f}"
+
+
+def show(name: str, peaks: DataFrame[SkyPeak] | None):
+    """Prints the table of one call."""
+    print(name)
+    if peaks is None:
+        print("none")
+        return
+    print("id x_peak y_peak skycoord_peak peak_value")
+    for row in peaks.itertuples():
+        print(row.x_peak, row.y_peak, row.peak_value, place(row.skycoord_peak))
+
+
+def show_centroids(name: str, peaks: DataFrame[CentroidedSkyPeak] | None):
+    """Prints the table of one call with centroids."""
+    print(name)
+    if peaks is None:
+        print("none")
+        return
+    print("id x_peak y_peak skycoord_peak peak_value x_centroid y_centroid skycoord_centroid")
+    for row in peaks.itertuples():
+        print(
+            row.x_peak, row.y_peak, row.peak_value, place(row.skycoord_peak),
+            f"{row.x_centroid:.9f}", f"{row.y_centroid:.9f}", rounded(row.skycoord_centroid),
+        )
+
+
+def failing(
+    data: Array[f64, 2], mask: Array[bool, 2] | None,
+) -> Raises[Array[f64, 1], ValueError]:
+    """A centroid that is NaN about the bright pixel in the corner."""
+    if data.max() < 27.0:
+        return Array([nan, nan])
+    return centroid_com(data, mask)
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    """Prints the recorder's calls."""
+    data = image()
+    levels: Array[f64, 2] = Array.zeros((40, 52)) + 20.0
+    levels[:, 35:] = 60.0
+    error: Array[f64, 2] = Array.zeros((40, 52)) + 0.5
+    mask: Array[bool, 2] = Array.zeros((40, 52), dtype=bool)
+    mask[27, 22] = True
+    icrs = system("RA---TAN", "DEC--TAN", (10.68, 41.27), 0.001)
+    galactic = system("GLON-SIN", "GLAT-SIN", (359.999, -0.5), 0.01)
+    swapped = system("DEC--TAN", "RA---TAN", (-30.0, 200.0), 0.02)
+    swapped.wcs.radesys = "FK5"
+    swapped.wcs.equinox = 1987.5
+    whole = system("RA---AIT", "DEC--AIT", (0.0, 0.0), 9.0)
+    whole.wcs.radesys = "ICRS"
+    whole.wcs.equinox = 2000.0
+    show("icrs", find_peaks(data, 20.0, box_size=5, wcs=icrs))
+    show("oblong", find_peaks(data, 20.0, box_size=(5, 9), wcs=galactic))
+    show("levels", find_peaks(data, levels, box_size=5, wcs=swapped))
+    show("levels, oblong", find_peaks(data, levels, box_size=(5, 9), mask=mask, wcs=whole))
+    show("nothing", find_peaks(data, 200.0, box_size=5, wcs=icrs))
+    show_centroids(
+        "centroid", find_peaks(data, 20.0, box_size=9, wcs=galactic, centroid_func=failing),
+    )
+    show_centroids(
+        "errors",
+        find_peaks(
+            data, 20.0, box_size=9, mask=mask, n_peaks=2, wcs=swapped,
+            centroid_func=centroid_2dg, error=error,
+        ),
+    )
+    show_centroids(
+        "levels, centroid",
+        find_peaks(
+            data, levels, box_size=9, min_separation=6.0, wcs=icrs, centroid_func=centroid_com,
+        ),
+    )
+    show_centroids(
+        "levels, errors",
+        find_peaks(
+            data, levels, box_size=9, border_width=3, wcs=whole, centroid_func=centroid_2dg,
+            error=error,
+        ),
+    )
+    try:
+        find_peaks(data, 20.0, box_size=5, wcs=WCS(naxis=2))
+    except ValueError as problem:
+        print(problem.message)

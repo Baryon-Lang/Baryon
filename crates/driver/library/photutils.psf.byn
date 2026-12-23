@@ -39,7 +39,7 @@ from photutils_psf_moffat import MoffatPRF as MoffatPRF, MoffatPSF as MoffatPSF
 from photutils_psf_photometry import PSFPhotometry as PSFPhotometry
 from photutils_psf_profile import PSFModel as PSFModel
 from photutils_psf_simulation import make_psf_model_image as make_psf_model_image
-from photutils_psf_start import PSFInitParams as PSFInitParams
+from photutils_psf_start import PSFFinder as PSFFinder, PSFInitParams as PSFInitParams
 from photutils_psf_stdpsf import STDPSFGrid as STDPSFGrid
 from photutils_psf_table import PSFSource as PSFSource
 from photutils_psf_utils import fit_2dgaussian as fit_2dgaussian, fit_fwhm as fit_fwhm

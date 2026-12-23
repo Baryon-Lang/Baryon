@@ -1,0 +1,54 @@
+"""Internal file of `images` (roadmap 4.6.5.1): cuts a rectangle out of samples, and puts samples
+into others, whole or through a mask. A program cannot import this file.
+"""
+
+
+def cut[T: Number](
+    samples: Array[T, 3], left: int, top: int, right: int, bottom: int
+) -> Array[T, 3]:
+    """The samples from column `left` to `right` and row `top` to `bottom`, the ends left out. A
+    part outside `samples` is 0 in every channel."""
+    height = bottom - top
+    width = right - left
+    out: Array[T, 3] = Array.zeros((height, width, samples.shape[2]), T)
+    first = max(-left, 0)
+    last = min(width, samples.shape[1] - left)
+    channels = samples.shape[2]
+    for row in prange(max(-top, 0), min(height, samples.shape[0] - top)):
+        for column in range(first, last):
+            for channel in range(channels):
+                out[row, column, channel] = samples[top + row, left + column, channel]
+    return out
+
+
+def put[T: Number](
+    samples: InOut[Array[T, 3]], added: Array[T, 3], left: int, top: int
+) -> None:
+    """Writes `added` over `samples`, its first pixel at column `left` and row `top`. What falls
+    outside is left out."""
+    first = max(-left, 0)
+    last = min(added.shape[1], samples.shape[1] - left)
+    channels = added.shape[2]
+    for row in prange(max(top, 0), min(top + added.shape[0], samples.shape[0])):
+        for column in range(first, last):
+            for channel in range(channels):
+                samples[row, left + column, channel] = added[row - top, column, channel]
+
+
+def put_through[T: Number](
+    samples: InOut[Array[T, 3]], added: Array[T, 3], mask: Array[T, 3], left: int, top: int,
+    whole: f64, load: Callable[[T], f64], store: Callable[[f64], T],
+) -> None:
+    """`put` through `mask`, as high and wide as `added`: 0 in its last channel keeps the old
+    pixel, `whole` takes the new one, and between them is a mix of both."""
+    held = mask.shape[2] - 1
+    first = max(-left, 0)
+    last = min(added.shape[1], samples.shape[1] - left)
+    for row in range(max(-top, 0), min(added.shape[0], samples.shape[0] - top)):
+        for column in range(first, last):
+            share = load(mask[row, column, held])
+            for channel in range(added.shape[2]):
+                old = load(samples[top + row, left + column, channel])
+                new = load(added[row, column, channel])
+                mixed = (old * (whole - share) + new * share) / whole
+                samples[top + row, left + column, channel] = store(mixed)

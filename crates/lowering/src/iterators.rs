@@ -12,11 +12,12 @@
 //!
 //! The sequences are what a plain `for` loops over (the `collections` module): rank-1 arrays,
 //! lists, tuples whose items have one type, `str`s and structs with a length and an index, plus
-//! `range` with a constant step. Each
-//! is computed once, before the loop, in the order written, and borrowed for the loop. An
-//! element that is not copied, such as a `str` in a list, is borrowed in place as in a plain
-//! loop, so the same rule holds: its variable may be used only inside the loops that bind it.
-//! A `str` is read forward one character at a time, so `reversed` of a `str` is not lowered yet.
+//! `range`. Each is computed once, before the loop, in the order written, and borrowed for the
+//! loop. An element that is not copied, such as a `str` in a list, is borrowed in place as in a
+//! plain loop, so the same rule holds: its variable may be used only inside the loops that bind
+//! it.
+//! A `str` is read forward one character at a time, so `reversed` of a `str` reads the turned
+//! text `text[::-1]`, built once before the loop.
 //! The walk of `range` is built in the `range_walks` module.
 
 use crate::builder::Builder;
@@ -25,10 +26,11 @@ use crate::collections::Elements;
 use crate::frame_group_loops::GroupWalk;
 use crate::frame_rows::Rows;
 use crate::loops::Pass;
+use crate::range_walks::Stride;
 use database::Definition;
 use mir::{Argument, BinaryOperator, Builtin, Constant, Local, Operand, Place, Projection, Rvalue};
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Primitive, Type, TypeKind};
+use types::{Type, TypeKind};
 
 /// What one sequence of a loop reads on each pass.
 pub(crate) enum Walk<'db> {
@@ -52,8 +54,8 @@ pub(crate) enum Walk<'db> {
     Range {
         /// The first number.
         first: Local,
-        /// The constant step between numbers.
-        step: i128,
+        /// The step between numbers.
+        step: Stride,
         /// The local holding how many numbers the range has.
         length: Local,
         /// Whether the walk runs from the last number to the first.
@@ -101,10 +103,34 @@ impl<'db> Builder<'db> {
         let Some(walk) = self.walk(iterator, false) else {
             return;
         };
-        let ty = self.walk_type(&walk);
+        // A row of `df.itertuples()` is a new value on each pass, which the checker lets the
+        // variable own, change, move and assign (roadmap 1.9.1072), so it moves in; any other
+        // element that is not copied is borrowed in place.
+        let owned = matches!(walk, Walk::Rows(..));
+        let bind = &mut |builder: &mut Self, place, ty| {
+            if owned {
+                builder.assign_part(target, place, ty);
+            } else {
+                builder.bind_element(target, place, ty);
+            }
+        };
+        self.walk_loop((statement, target, iterator), &walk, bind, pass);
+    }
+
+    /// A loop for `statement` over what `walk`, built from `iterator`, reads: each pass runs
+    /// `bind` with the place of the element and its type, then `pass`. `target` is the node an
+    /// error in reading an element points at.
+    pub(crate) fn walk_loop(
+        &mut self,
+        (statement, target, iterator): (NodeId, NodeId, NodeId),
+        walk: &Walk<'db>,
+        bind: &mut dyn FnMut(&mut Self, Place, Type<'db>),
+        pass: Pass<'_, 'db>,
+    ) {
+        let ty = self.walk_type(walk);
         let int = self.int_type();
         let mut lengths = Vec::new();
-        Self::walk_lengths(&walk, &mut lengths);
+        Self::walk_lengths(walk, &mut lengths);
         let limit = self.temporary(int, iterator);
         let Some((&first, rest)) = lengths.split_first() else {
             return;
@@ -117,17 +143,9 @@ impl<'db> Builder<'db> {
         for &length in rest {
             self.lower_limit(limit, length, iterator);
         }
-        // A row of `df.itertuples()` is a new value on each pass, which the checker lets the
-        // variable own, change, move and assign (roadmap 1.9.1072), so it moves in; any other
-        // element that is not copied is borrowed in place.
-        let owned = matches!(walk, Walk::Rows(..));
         let bind = &mut |builder: &mut Self, counter| {
-            let place = builder.walk_element(&walk, counter, target);
-            if owned {
-                builder.assign_part(target, place, ty);
-            } else {
-                builder.bind_element(target, place, ty);
-            }
+            let place = builder.walk_element(walk, counter, target);
+            bind(builder, place, ty);
         };
         self.counted_loop(statement, (iterator, limit), bind, pass);
     }
@@ -167,7 +185,7 @@ impl<'db> Builder<'db> {
 
     /// The walk of the sequence `node`, read backward when `reversed`, after computing and
     /// borrowing what it reads. `None` after an error.
-    fn walk(&mut self, node: NodeId, reversed: bool) -> Option<Walk<'db>> {
+    pub(crate) fn walk(&mut self, node: NodeId, reversed: bool) -> Option<Walk<'db>> {
         if let Some(rows) = self.rows(node) {
             return Some(Walk::Rows(rows, reversed));
         }
@@ -252,17 +270,19 @@ impl<'db> Builder<'db> {
             TypeKind::Array { element, rank: 1 } | TypeKind::List(element) => *element,
             TypeKind::Fixed { element, shape } if shape.rank() == 1 => *element,
             TypeKind::Tuple(items) if !items.is_empty() => items[0],
-            TypeKind::Str if !reversed => ty,
-            TypeKind::Str => {
-                self.unsupported(node, "`reversed` of a `str`");
-                return None;
-            }
+            TypeKind::Str => ty,
             _ => {
                 self.unsupported(node, "`for` loops over values of this type");
                 return None;
             }
         };
-        let collection = self.borrow(node);
+        let mut collection = self.borrow(node);
+        // The characters of a `str` are found one after another, so its last cannot be read
+        // first: the loop reads a turned copy forward instead.
+        let turned = reversed && matches!(ty.kind(self.db), TypeKind::Str);
+        if turned {
+            collection = self.turned_text(&collection, node);
+        }
         let (length, elements) = self.loop_elements(&collection, ty, node);
         let count = self.temporary(self.int_type(), node);
         self.assign(Place::from(count), Rvalue::Use(length), node);
@@ -271,7 +291,7 @@ impl<'db> Builder<'db> {
             elements,
             element,
             length: count,
-            reversed,
+            reversed: reversed && !turned,
         })
     }
 
@@ -444,60 +464,5 @@ impl<'db> Builder<'db> {
                 Place::from(tuple)
             }
         }
-    }
-
-    /// The number at position `at` of a range that starts at `first`, of type `ty`, and goes by
-    /// `step`.
-    fn range_element(
-        &mut self,
-        at: Local,
-        first: Local,
-        step: i128,
-        ty: Type<'db>,
-        target: NodeId,
-    ) -> Place {
-        // A signed range is walked in `int`, whose position always fits, and only the
-        // element is converted back: a range of `i8` holds up to 255 numbers, so its
-        // position passed `i8`'s largest value and the conversion panicked (roadmap
-        // 1.9.490, issue #1774). An unsigned range's position fits its own type.
-        let wide = match ty.kind(self.db) {
-            TypeKind::Primitive(Primitive::Integer(integer)) if integer.is_signed() => {
-                self.int_type()
-            }
-            _ => ty,
-        };
-        let offset = self.convert(
-            Operand::Copy(Place::from(at)),
-            self.int_type(),
-            wide,
-            target,
-        );
-        let start = self.convert(Operand::Copy(Place::from(first)), ty, wide, target);
-        let value = self.temporary(wide, target);
-        self.assign(
-            Place::from(value),
-            Rvalue::Binary(
-                BinaryOperator::Multiply,
-                offset,
-                Operand::Constant(Constant::integer(wide, step)),
-            ),
-            target,
-        );
-        self.assign(
-            Place::from(value),
-            Rvalue::Binary(
-                BinaryOperator::Add,
-                start,
-                Operand::Copy(Place::from(value)),
-            ),
-            target,
-        );
-        if wide == ty {
-            return Place::from(value);
-        }
-        let element = self.temporary(ty, target);
-        let narrowed = self.convert(Operand::Copy(Place::from(value)), wide, ty, target);
-        self.assign(Place::from(element), Rvalue::Use(narrowed), target);
-        Place::from(element)
     }
 }

@@ -14,5 +14,5 @@ True
 skyoffsetaltaz True True
 True
 skyoffsetfk5 True
-positions in the frame 'skyoffsetfk5' cannot be written to an ECSV file yet; transform them first, with `place.icrs`
+positions in the frame 'skyoffsetfk5' cannot be written to a file yet; transform them first, with `place.icrs`
 True

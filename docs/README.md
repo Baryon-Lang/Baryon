@@ -48,10 +48,20 @@ each as written, so every program in them builds and prints what the page shows.
 14. [Photometry with Photutils-Baryon](guide/astronomy-photometry.md) takes the sky away and
     measures every source, measures stars given by their place on the sky, follows a star's
     light outward and fits ellipses to a galaxy, each program beside its Photutils version.
-15. [Calibrated frames, crowded stars and spectra](guide/astronomy-calibration.md) turns a raw
+15. [Choosing how to measure](guide/astronomy-choices.md) compares the ways to estimate the sky,
+    centre a star, measure its width, match images of different sharpness and group crowded
+    stars, each program beside its Photutils version.
+16. [Calibrated frames, crowded stars and spectra](guide/astronomy-calibration.md) turns a raw
     camera frame into light with an error for every pixel, measures stars that overlap, fits a
     galaxy's emission lines and draws a finding chart, each program beside its AstroPy and
     Photutils version.
+17. [From a raw frame to a catalog](guide/astronomy-survey.md) measures one image from start to
+    finish for an astronomer who knows Photutils: the sky, the sources, the stars and a check of
+    the answer, beside the Photutils program that prints the same lines.
+18. [Line up and stack a night's frames](guide/astronomy-align.md) finds the stars in five
+    exposures, matches them, moves each frame onto the first and stacks them.
+16. [Coming from GIMP](guide/coming-from-gimp.md) lists which call does the work of each entry in
+    GIMP's menus, what is not here, and brightens the dark part of a picture.
 
 To work in an editor, [Coding Baryon in VS Code](guide/vscode.md) sets up VS Code and walks
 through a first program there.
@@ -89,7 +99,11 @@ but `baryon build`, `baryon run` and `baryon test` compile only part of the lang
 | [`bench/README.md`](../bench/README.md) | The baseline benchmark suite: the kernels, how to run and record them, and the numbers Baryon must match |
 | [`bench/astrobaryon/pipelines/README.md`](../bench/astrobaryon/pipelines/README.md) | Three end-to-end AstroBaryon pipelines against AstroPy 8, stage by stage, on one core and four |
 | [`bench/astrobaryon/README.md`](../bench/astrobaryon/README.md) | The AstroBaryon prototype against AstroPy 8: what is timed, how, and the recorded numbers, slower cases included |
+| [`bench/frame_matching/README.md`](../bench/frame_matching/README.md) | `match_frames` against scikit-image on drawn planets and ground: how often each finds the shift, how accurate it is and how long it takes |
+| [`bench/star_matching/README.md`](../bench/star_matching/README.md) | `match_stars` against astroalign on the same pairs of star lists: how often each is right, wrong or gives up, how accurate it is and how long it takes |
 | [`bench/photutils/README.md`](../bench/photutils/README.md) | Photutils-Baryon against Photutils 3.1.1 on a large crowded field: backgrounds, star finding, segmentation, apertures and star fitting, on one core and four |
+| [`bench/photutils/survey/README.md`](../bench/photutils/survey/README.md) | A realistic survey field measured end to end in Photutils-Baryon and Photutils 3.1.1: the results compared value by value, and the time of each step |
+| [`bench/photutils/galaxies/README.md`](../bench/photutils/galaxies/README.md) | Nine galaxies measured in Photutils-Baryon and Photutils, value by value: isophotes, profiles, curves of growth and Sérsic fits, with times |
 | [`bench/dataframe/README.md`](../bench/dataframe/README.md) | The `DataFrame` benchmark against pandas and Polars at 10 million rows: the operations, how they are timed, and the recorded numbers |
 | [`decisions/`](decisions/README.md) | Every hard-to-reverse choice, why it was made, and what it costs |
 | [`brand/`](brand/README.md) | Baryon's logo: what it shows, and the files the README and the VS Code extension use |

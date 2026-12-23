@@ -15,6 +15,7 @@ on:
       - Cargo.lock
       - rust-toolchain.toml
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths: *kernel-inputs
 
 permissions:
@@ -30,6 +31,8 @@ env:
 jobs:
   kernels:
     name: cargo kernels --size smoke (${{ matrix.os }})
+    # A draft runs nothing until it is marked ready for review (roadmap 0.9.4).
+    if: ${{ !github.event.pull_request.draft }}
     strategy:
       fail-fast: false
       matrix:

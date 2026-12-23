@@ -317,7 +317,7 @@ def main() -> Raises[None, OSError | ValueError]:
     attempt("delimiter:", good.replace("# schema", "# delimiter: ';'\n# schema") + "1 2\n")
     attempt("no file:", "", "absent.ecsv")
     attempt("ending:", "", "stars.txt")
-    attempt("format:", "", "bad.ecsv", "votable")
+    attempt("format:", "", "bad.ecsv", "ascii.latex")
     stars = DataFrame([Star(1, 2.0 * u.pc)])
     try:
         Table.write(stars, "bad.ecsv")
@@ -328,7 +328,7 @@ def main() -> Raises[None, OSError | ValueError]:
     except ValueError as error:
         print(error.message)
     try:
-        Table.write(stars, "new.vot")
+        Table.write(stars, "new.txt")
     except ValueError as error:
         print(error.message)
 "##;
@@ -353,11 +353,11 @@ number: column 'd', row 2: could not read 'two' as f64
 quote: bad.ecsv: a quote opened in row 1 is never closed
 delimiter: bad.ecsv: only a space or a comma may separate the fields of ECSV
 no file: No such file or directory absent.ecsv
-ending: stars.txt: the file's name does not say its format; end it in .ecsv or .fits, or give `format=`
-format: bad.ecsv: `Table` has no format 'votable' yet; it has 'ascii.ecsv' and 'fits'
+ending: stars.txt: the file's name does not say its format; end it in .ecsv, .fits or .vot, or give `format=`
+format: bad.ecsv: `Table` has no format 'ascii.latex' yet; it has 'ascii.ecsv', 'fits', 'votable', 'ascii.ipac', 'ascii.cds', 'ascii.mrt', 'ascii.fixed_width', 'ascii.fixed_width_two_line' and 'ascii.fixed_width_no_header'
 True File bad.ecsv already exists. If you mean to replace it then use the argument "overwrite=True".
 new.ecsv: two columns would be named 'd'
-new.vot: the file's name does not say its format; end it in .ecsv or .fits, or give `format=`
+new.txt: the file's name does not say its format; end it in .ecsv, .fits or .vot, or give `format=`
 "#;
 
 /// Each error says what is wrong and where; blank lines, notes and runs of spaces are read.
@@ -436,8 +436,8 @@ comments = [first, second]
     faint: Quantity[f32, u.mJy]
 
 
-table: DataFrame[Row] = Table.read("empty.ecsv", columns={"B_V": "B-V"})]
-catalog.txt: the file's name does not say its format; end it in .ecsv or .fits, or give `format=`
+table: DataFrame[Row] = Table.read("empty.ecsv", format="ascii.ecsv", columns={"B_V": "B-V"})]
+catalog.txt: the file's name does not say its format; end it in .ecsv, .fits or .vot, or give `format=`
 No such file or directory none.ecsv
 "#;
 

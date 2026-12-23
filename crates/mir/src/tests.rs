@@ -412,20 +412,16 @@ fn new_array_names_its_type_and_lengths() {
     let rows = body.push_local(i64, LocalKind::Temporary, span());
     let columns = body.push_local(i64, LocalKind::Temporary, span());
     let entry = body.push_block(end(TerminatorKind::Return));
-    body.blocks[entry.index()].statements = vec![assign(
-        Local::RETURN,
-        Rvalue::NewArray(
-            grid,
-            vec![Operand::Copy(rows.into()), Operand::Copy(columns.into())],
-        ),
-    )];
+    let lengths = vec![Operand::Copy(rows.into()), Operand::Copy(columns.into())];
+    body.blocks[entry.index()].statements = vec![
+        assign(Local::RETURN, Rvalue::NewArray(grid, lengths.clone())),
+        assign(Local::RETURN, Rvalue::ZeroedArray(grid, lengths)),
+    ];
 
     assert_eq!(body.validate(&database), Vec::new());
-    assert!(
-        body.display(&database)
-            .to_string()
-            .contains("_0 = new Array[f64, 2](copy _1, copy _2);")
-    );
+    let text = body.display(&database).to_string();
+    assert!(text.contains("_0 = new Array[f64, 2](copy _1, copy _2);"));
+    assert!(text.contains("_0 = zeroed Array[f64, 2](copy _1, copy _2);"));
 }
 
 /// `b[:, None]`: a view whose second dimension is a new axis of length 1. It names no local, and
@@ -468,6 +464,7 @@ mod builtins;
 mod checks;
 mod element_calls;
 mod fused;
+mod lent;
 mod parallel;
 mod vector;
 

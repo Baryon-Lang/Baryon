@@ -1,6 +1,7 @@
 //! Resolving imports: finding the module, package or definition an import names.
 
 use crate::items::{Binding, Import, ImportTarget, module_items};
+use crate::python_names::module_note;
 use database::{Db, Definition, File, ModuleName, Modules, STANDARD_MODULES};
 use diagnostics::Diagnostic;
 use syntax::{NodeId, SyntaxTree};
@@ -122,7 +123,12 @@ impl<'a> Importer<'a> {
         ModuleName::from_dotted(path)
             .filter(|name| self.exists(name))
             .map(Definition::Module)
-            .ok_or_else(|| Failure::new(format!("no module named `{path}`"), "no such module", at))
+            .ok_or_else(|| Failure {
+                message: format!("no module named `{path}`"),
+                label: "no such module",
+                note: module_note(path),
+                at,
+            })
     }
 
     /// Whether the package has a module or a package called `name`.
@@ -262,7 +268,8 @@ impl<'a> Importer<'a> {
 
     /// What `member` of the standard module `module` is: the class or function the standard
     /// library's source file for the module defines (decision 0038), such as `os.ErrorKind`,
-    /// or else a member the compiler builds in, such as `os.getenv`.
+    /// or else a member the compiler builds in, such as `os.getenv`. `enum.Enum` is the
+    /// built-in `Enum`.
     pub(crate) fn standard_member(&self, module: &'static str, member: &str) -> Definition {
         self.standard_member_at(module, member, 0)
     }
@@ -270,6 +277,11 @@ impl<'a> Importer<'a> {
     /// [`standard_member`](Self::standard_member), after passing through `depth` re-exports
     /// already.
     fn standard_member_at(&self, module: &'static str, member: &str, depth: usize) -> Definition {
+        // Python's module for a name Baryon builds in, so both spellings are one definition
+        // to every later stage (roadmap 1.7.52).
+        if (module, member) == ("enum", "Enum") {
+            return Definition::Builtin("Enum");
+        }
         self.library_at(module, member, depth)
             .unwrap_or_else(|| Definition::Standard {
                 module,

@@ -7,7 +7,8 @@
 
 use super::calls::Arguments;
 use super::{Body, numbers, relations};
-use syntax::NodeId;
+use crate::traits::Trait;
+use syntax::{NodeId, SyntaxKind};
 use types::{Type, TypeKind};
 
 impl<'db> Body<'db> {
@@ -16,8 +17,9 @@ impl<'db> Body<'db> {
     /// reductions of a sequence and the caller should check it as before.
     ///
     /// `sum` gives the element type, or the common type of the elements and `start` when one
-    /// is given, as `+` mixes them; `min` and `max` give the element type. A sequence of
-    /// anything but numbers, or an array of rank 2 or more, is an error.
+    /// is given, as `+` mixes them, and counts the `True`s of `bool`s; `min` and `max` give the
+    /// element type. The elements may be of a `Float` type parameter, whose start has that type
+    /// too. A sequence of anything else, or an array of rank 2 or more, is an error.
     pub(super) fn reduction(
         &mut self,
         node: NodeId,
@@ -61,8 +63,14 @@ impl<'db> Body<'db> {
         }
         let primitive = match element.kind(self.db) {
             TypeKind::Primitive(primitive) if numbers::is_number(*primitive) => *primitive,
-            // Python orders `str`s and tuples too; lowering reports those as not built yet.
-            _ if name != "sum" => return Some(element),
+            // `sum` counts the `True`s, as Python does, for whom a `bool` is 0 or 1.
+            TypeKind::Primitive(types::Primitive::Bool) if name == "sum" => {
+                types::Primitive::Integer(types::Integer::I64)
+            }
+            _ if name != "sum" => return Some(self.extreme_of(name, (sequence, ty), element)),
+            _ if self.trait_of(element) == Some(Trait::Float) => {
+                return Some(self.parameter_sum(arguments, types, element));
+            }
             _ => return Some(self.not_numbers(sequence, ty)),
         };
         if name != "sum" {
@@ -77,7 +85,48 @@ impl<'db> Body<'db> {
             }
             return Some(element);
         }
+        if self.complex(element).is_some() {
+            let kind = if matches!(ty.kind(self.db), TypeKind::List(_)) {
+                "a list"
+            } else {
+                "an array"
+            };
+            let message = format!("`sum` of {kind} of complex numbers is not built yet");
+            let hint = "add them in a loop: `total += z`";
+            return Some(
+                self.lowerer
+                    .error(sequence, &message, "complex numbers", Some(hint)),
+            );
+        }
+        let element = Type::new(self.db, TypeKind::Primitive(primitive));
         Some(self.sum_start(node, (arguments, types), primitive, element))
+    }
+
+    /// The type of `sum(values)` or `sum(values, start)` whose elements are of the `Float` type
+    /// parameter `element`: that type. The start has it too, since the number type that holds
+    /// both would depend on the instance (roadmap 1.7.32).
+    fn parameter_sum(
+        &mut self,
+        arguments: &Arguments,
+        types: &[Type<'db>],
+        element: Type<'db>,
+    ) -> Type<'db> {
+        let keywords = arguments.keywords.iter().map(|&(_, value)| value);
+        let given = arguments.positional.iter().copied().chain(keywords);
+        for (argument, &start) in given.zip(types).skip(1) {
+            if start != element && !relations::is_unknown(self.db, start) {
+                let shown = self.show(element);
+                let message = format!(
+                    "`sum` of `{shown}` values starts from a `{shown}`, found `{}`",
+                    self.show(start)
+                );
+                let hint = format!("convert the start: `{shown}(0)`");
+                return self
+                    .lowerer
+                    .error(argument, &message, "different types", Some(&hint));
+            }
+        }
+        element
     }
 
     /// The type of `sum(values, start)` whose elements are the number `primitive`, of type
@@ -137,9 +186,10 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// The type of `sorted(values)` or `sorted(values, reverse=flag)`, a new list of the
-    /// elements of `values`, whose types are `types`, positional then keyword. As in Python,
-    /// `reverse` is a `bool` given by keyword; `key=` is accepted here and left to lowering.
+    /// The type of `sorted(values)`, `sorted(values, reverse=flag)` or `sorted(values, key=f)`,
+    /// a new list of the elements of `values`, whose types are `types`, positional then keyword.
+    /// As in Python, `key` and `reverse` are given by keyword; `reverse` is a `bool` and `key` a
+    /// function of one element (the `sort_keys` module).
     pub(super) fn sorted(
         &mut self,
         node: NodeId,
@@ -154,9 +204,10 @@ impl<'db> Body<'db> {
                 Some("write `sorted(values)` or `sorted(values, reverse=True)`"),
             );
         };
+        let mut key = None;
         for (&(name, value), &found) in arguments.keywords.iter().zip(&types[1..]) {
             match self.tree.text(name, self.text) {
-                "key" => {}
+                "key" => key = Some((value, found)),
                 "reverse" => {
                     let boolean = matches!(
                         found.kind(self.db),
@@ -182,15 +233,11 @@ impl<'db> Body<'db> {
             }
         }
         match ty.kind(self.db) {
-            TypeKind::List(element) => {
-                if self.complex(*element).is_some() {
-                    return self.lowerer.error(
-                        *sequence,
-                        "`sorted` is not defined on complex numbers",
-                        "complex numbers",
-                        Some("complex numbers have no order; sort by their moduli, `abs(z)`"),
-                    );
+            &TypeKind::List(element) => {
+                if let Some(key) = key {
+                    return self.sorted_by("sorted", key, element, ty);
                 }
+                self.sorts(*sequence, "sorted", ty, element);
                 ty
             }
             _ if relations::is_open(self.db, ty)
@@ -200,8 +247,12 @@ impl<'db> Body<'db> {
                 self.lowerer.unknown()
             }
             _ => {
-                let message = format!("`sorted` sorts a list, found `{}`", self.show(ty));
-                self.lowerer.error(*sequence, &message, "not a list", None)
+                let message = format!(
+                    "`sorted` needs a sequence of one type, found `{}`",
+                    self.show(ty)
+                );
+                self.lowerer
+                    .error(*sequence, &message, "not a sequence", None)
             }
         }
     }
@@ -209,10 +260,15 @@ impl<'db> Body<'db> {
     /// Reports `sum(values)` of the sequence `sequence`, of type `ty`, whose elements are not
     /// numbers.
     fn not_numbers(&mut self, sequence: NodeId, ty: Type<'db>) -> Type<'db> {
-        let message = format!(
-            "`sum` of `{}`, whose elements are not numbers",
-            self.show(ty)
-        );
+        let message = match (self.tree.kind(sequence), ty.kind(self.db)) {
+            (SyntaxKind::Generator, &TypeKind::List(element)) => {
+                format!("`sum` of values of type `{}`", self.show(element))
+            }
+            _ => format!(
+                "`sum` of `{}`, whose elements are not numbers",
+                self.show(ty)
+            ),
+        };
         self.lowerer.error(sequence, &message, "not numbers", None)
     }
 

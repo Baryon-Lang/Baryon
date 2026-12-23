@@ -41,7 +41,7 @@ import units as u
 def main():
     d = 2.0 * u.km
     xs = Array([1.0, 2.0]) * u.m
-    print(f64(d), round(d), min(d, 3.0 * u.m), str(d))
+    print(f64(d), round(d), min(d, 3.0 * u.m))
     print(xs.var(), xs.prod(), xs.dot(xs))
     print(d % d, d // d, not d, ~d, u.km + u.m, -u.km, u.km < u.m)
 ";
@@ -50,29 +50,22 @@ def main():
         r"error: `f64` does not take `Quantity[f64, km]` yet
  --> main.byn:7:15
   |
-7 |     print(f64(d), round(d), min(d, 3.0 * u.m), str(d))
+7 |     print(f64(d), round(d), min(d, 3.0 * u.m))
   |               ^ a value with a unit
   = note: pass its number, `.value` or `.to_value(...)`, and give the result its unit
 
 error: `round` does not take `Quantity[f64, km]` yet
  --> main.byn:7:25
   |
-7 |     print(f64(d), round(d), min(d, 3.0 * u.m), str(d))
+7 |     print(f64(d), round(d), min(d, 3.0 * u.m))
   |                         ^ a value with a unit
   = note: pass its number, `.value` or `.to_value(...)`, and give the result its unit
 
 error: `min` does not take `Quantity[f64, km]` yet
  --> main.byn:7:33
   |
-7 |     print(f64(d), round(d), min(d, 3.0 * u.m), str(d))
+7 |     print(f64(d), round(d), min(d, 3.0 * u.m))
   |                                 ^ a value with a unit
-  = note: pass its number, `.value` or `.to_value(...)`, and give the result its unit
-
-error: `str` does not take `Quantity[f64, km]` yet
- --> main.byn:7:52
-  |
-7 |     print(f64(d), round(d), min(d, 3.0 * u.m), str(d))
-  |                                                    ^ a value with a unit
   = note: pass its number, `.value` or `.to_value(...)`, and give the result its unit
 
 error: `var` on a quantity is not built yet

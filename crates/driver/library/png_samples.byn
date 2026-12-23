@@ -1,0 +1,158 @@
+"""Internal file of the image library (roadmap 4.6.3.1): turns the packed rows of a `PngImage` into
+arrays of samples, height by width by channel. A program cannot import this file.
+
+`samples8` and `samples16` give the file's own numbers. `expanded8` and `expanded16` give what
+the picture looks like: palette entries as colours, grey stretched to the whole range, and
+transparent colours as an alpha channel.
+"""
+
+from png_read import GREY, INDEXED, PngImage, bad_png, channels_of
+
+
+def samples8(image: PngImage) -> Array[u8, 3]:
+    """The samples of an image of 8 bits a sample or fewer as the file has them: indices for an
+    indexed image, and 0 to 2ⁿ − 1 for grey of n bits.
+
+    # Panics
+
+    For 16 bits a sample, which `samples16` reads.
+    """
+    assert image.depth <= 8, "samples8 reads 8 bits a sample or fewer"
+    channels = channels_of(image.layout)
+    if image.depth == 8:
+        whole: Array[u8, 3] = Array.zeros((image.height, image.width, channels), u8)
+        whole.reshape(len(image.rows))[:] = image.rows
+        return whole
+    samples: Array[u8, 3] = Array.zeros((image.height, image.width, 1), u8)
+    depth = image.depth
+    row_size = (image.width * depth + 7) // 8
+    mask = (1 << depth) - 1
+    for row in range(image.height):
+        start = row * row_size
+        for column in range(image.width):
+            byte = int(image.rows[start + column * depth // 8])
+            samples[row, column, 0] = u8((byte >> (8 - depth - column * depth % 8)) & mask)
+    return samples
+
+
+def samples16(image: PngImage) -> Array[u16, 3]:
+    """The samples of an image of 16 bits a sample, which the file stores high byte first.
+
+    # Panics
+
+    For fewer bits a sample, which `samples8` reads.
+    """
+    assert image.depth == 16, "samples16 reads 16 bits a sample"
+    channels = channels_of(image.layout)
+    flat: Array[u16, 1] = Array.frombuffer(image.rows, u16, byteorder=">")
+    return flat.reshape(image.height, image.width, channels).copy()
+
+
+def expanded8(image: PngImage) -> Raises[Array[u8, 3], OSError]:
+    """The picture in an image of 8 bits a sample or fewer, each sample 0 to 255: 1 channel for
+    grey, 3 for colour, and one more, alpha, when the image has it or names transparent colours.
+
+    # Errors
+
+    `OSError` with the kind `INVALID_DATA` when a pixel names a colour past the palette's end.
+
+    # Panics
+
+    For 16 bits a sample, which `expanded16` reads.
+    """
+    samples = samples8(image)
+    if image.layout == INDEXED:
+        return _colored(image, samples)
+    if image.layout == GREY and image.depth < 8:
+        top = (1 << image.depth) - 1
+        if len(image.transparency) > 0:
+            samples = _keyed8(image, samples)
+        for row in range(image.height):
+            for column in range(image.width):
+                samples[row, column, 0] = u8(int(samples[row, column, 0]) * 255 // top)
+        return samples
+    if len(image.transparency) > 0:
+        return _keyed8(image, samples)
+    return samples
+
+
+def expanded16(image: PngImage) -> Array[u16, 3]:
+    """The picture in an image of 16 bits a sample: its samples, with an alpha channel added when
+    the image names a transparent colour.
+
+    # Panics
+
+    For fewer bits a sample, which `expanded8` reads.
+    """
+    samples = samples16(image)
+    if len(image.transparency) == 0:
+        return samples
+    channels = samples.shape[2]
+    key = _key(image)
+    keyed: Array[u16, 3] = Array.zeros((image.height, image.width, channels + 1), u16)
+    for row in range(image.height):
+        for column in range(image.width):
+            same = True
+            for channel in range(channels):
+                sample = samples[row, column, channel]
+                keyed[row, column, channel] = sample
+                same = same and int(sample) == key[channel]
+            keyed[row, column, channels] = u16(0 if same else 65535)
+    return keyed
+
+
+def _key(image: PngImage) -> list[int]:
+    """The one transparent colour a `tRNS` chunk names in a grey or RGB image, a number for each
+    channel. Bits above the image's depth are dropped, as the specification says."""
+    mask = (1 << image.depth) - 1
+    key: list[int] = []
+    for i in range(len(image.transparency) // 2):
+        high = int(image.transparency[2 * i])
+        key.append(((high << 8) | int(image.transparency[2 * i + 1])) & mask)
+    return key
+
+
+def _keyed8(image: PngImage, samples: Array[u8, 3]) -> Array[u8, 3]:
+    """`samples` with an alpha channel added: 0 where a pixel is the transparent colour `image`
+    names, and 255 elsewhere."""
+    channels = samples.shape[2]
+    key = _key(image)
+    keyed: Array[u8, 3] = Array.zeros((image.height, image.width, channels + 1), u8)
+    for row in range(image.height):
+        for column in range(image.width):
+            same = True
+            for channel in range(channels):
+                sample = samples[row, column, channel]
+                keyed[row, column, channel] = sample
+                same = same and int(sample) == key[channel]
+            keyed[row, column, channels] = u8(0 if same else 255)
+    return keyed
+
+
+def palette_of(image: PngImage) -> Array[u8, 2]:
+    """The colours of an indexed image, each red, green and blue, and alpha when `image` gives some
+    entries one; an entry past the end of the `tRNS` chunk is opaque."""
+    entries = len(image.palette) // 3
+    listed = len(image.transparency)
+    palette: Array[u8, 2] = Array.fill((entries, 3 if listed == 0 else 4), u8(255))
+    for index in range(entries):
+        for channel in range(3):
+            palette[index, channel] = image.palette[3 * index + channel]
+        if index < listed:
+            palette[index, 3] = image.transparency[index]
+    return palette
+
+
+def _colored(image: PngImage, indices: Array[u8, 3]) -> Raises[Array[u8, 3], OSError]:
+    """The palette's colours for `indices`. Raises `OSError` for one past the palette's end."""
+    palette = palette_of(image)
+    entries, channels = palette.shape
+    colors: Array[u8, 3] = Array.zeros((image.height, image.width, channels), u8)
+    for row in range(image.height):
+        for column in range(image.width):
+            index = int(indices[row, column, 0])
+            if index >= entries:
+                raise bad_png("a pixel names a colour past the end of its palette")
+            for channel in range(channels):
+                colors[row, column, channel] = palette[index, channel]
+    return colors

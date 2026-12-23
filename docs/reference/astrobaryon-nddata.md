@@ -1,20 +1,24 @@
 # Cutouts and image containers: `astrobaryon.nddata`
 
 `astrobaryon.nddata` is AstroPy's `astropy.nddata` with AstroPy's names (roadmap 4.2.15.1): its
-cutouts, and the image containers `NDData` and `CCDData` with their uncertainties
-([below](#nddata-and-ccddata)). `Cutout2D` cuts a rectangle out of an image about a position
+cutouts, the image containers `NDData` and `CCDData` with their uncertainties
+([below](#nddata-and-ccddata)), and its blocks of pixels and data quality flags
+([below](#blocks-and-flags)). `Cutout2D` cuts a rectangle out of an image about a position
 given in pixels or on the sky, with a size in pixels or angles, and says where the rectangle
 lies on the image. With a world coordinate system it carries a copy moved to match, so the
 cutout's pixels map to the same places on the sky as the image's.
 
 ```python
 from astrobaryon.coordinates import SkyCoord
-from astrobaryon.nddata import Cutout2D
+from astrobaryon.nddata import Cutout2D, NoOverlapError, PartialOverlapError
 from astrobaryon.units import arcsec, deg
 from astrobaryon.wcs import WCS, NoConvergence
 
+# What a cutout raises.
+OverlapErrors = ValueError | NoOverlapError | PartialOverlapError
 
-def main() -> Raises[None, ValueError]:
+
+def main() -> Raises[None, OverlapErrors]:
     image: Array[f64, 2] = Array.zeros((8, 10))
     for i in range(8):
         for j in range(10):
@@ -25,6 +29,10 @@ def main() -> Raises[None, ValueError]:
     print(cutout.to_original_position((1.0, 1.0)), cutout.to_cutout_position((3.0, 7.0)))
     edge = Cutout2D(image, (9.2, 0.3), 3, mode="partial", fill_value=-1.0)
     print(edge.data)
+    try:
+        Cutout2D(image, (25.0, 0.0), 3)
+    except NoOverlapError as error:
+        print(error.message)
     w = WCS(naxis=2)
     w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
     w.wcs.crpix = Array([5.5, 4.5])
@@ -34,6 +42,8 @@ def main() -> Raises[None, ValueError]:
         sky = Cutout2D(image, SkyCoord(150.0 * deg, 2.0 * deg), 2.0 * arcsec, wcs=w)
         x, y = sky.input_position_cutout
         print(sky.shape, f"({x:.6f}, {y:.6f})")
+        wide = Cutout2D(image, (4.5, 3.5), (1.0 * arcsec, 3.0 * arcsec), wcs=w)
+        print(wide.shape)
         moved = sky.wcs
         if moved is not None:
             print(moved.wcs.crpix)
@@ -52,15 +62,18 @@ It prints, as AstroPy does:
 [[-1. -1. -1.]
  [ 8.  9. -1.]
  [18. 19. -1.]]
+Arrays do not overlap.
 (4, 4) (1.500000, 1.500000)
+(2, 6)
 [2.5 2.5]
 ```
 
 Pixel `(x, y)` is column `x` and row `y`, so the first cutout, 3 rows by 4 columns about
 `(2, 6)`, holds rows 5 to 7 and columns 0 to 3. The second leaves the image at its top right;
-in `"partial"` mode it keeps its 3 by 3 shape, with `fill_value` outside. The third is 2
-arcseconds on a side, 4 pixels at half an arcsecond each, about the reference point of the sky,
-and its system's reference pixel moves from `(5.5, 4.5)` to `(2.5, 2.5)` with it.
+in `"partial"` mode it keeps its 3 by 3 shape, with `fill_value` outside. The third is off the
+image, which is `NoOverlapError`. The fourth is 2 arcseconds on a side, 4 pixels at half an
+arcsecond each, about the reference point of the sky, and its system's reference pixel moves from
+`(5.5, 4.5)` to `(2.5, 2.5)` with it. The last is 1 arcsecond high and 3 wide.
 
 ## Cutout2D
 
@@ -69,8 +82,9 @@ and its system's reference pixel moves from `(5.5, 4.5)` to `(2.5, 2.5)` with it
 - `position` is `(x, y)` in pixels, or a `SkyCoord`, placed through `wcs` with its distortion.
 - `size` is `(rows, columns)` or one number for a square: whole pixels, numbers of pixels,
   which are rounded half to even, or angles, such as `2.0 * arcsec`, which become pixels through
-  `wcs`'s pixel scales. A pair of angles is a pair of `Quantity[deg]`s: annotate them, as
-  `side: Quantity[deg] = 3.0 * arcsec`, since a pair is not converted for you.
+  `wcs`'s pixel scales. A pair may be in any units of angle, `(1.0 * arcmin, 30.0 * arcsec)`; one
+  held in a variable is in degrees, `size: tuple[Quantity[deg], Quantity[deg]] = (1.0 * arcmin,
+  30.0 * arcsec)`.
 - `mode` is `"trim"`, which cuts a cutout that leaves the image to the image, `"partial"`, which
   keeps its shape and puts `fill_value` outside the image, or `"strict"`, which raises unless it
   lies wholly inside.
@@ -91,7 +105,8 @@ two agree when a system's pixels are not square.
 | `origin_original`, `origin_cutout` | The first overlapping pixel, `(x, y)`, on the image and in the cutout |
 | `center_original`, `center_cutout` | The centre of the overlapping pixels, `(x, y)` |
 | `bbox_original`, `bbox_cutout` | The overlapping pixels as `((ymin, ymax), (xmin, xmax))`, both ends included |
-| `xmin_original`, `xmax_original`, `ymin_original`, `ymax_original` and the same `_cutout` | The bounding boxes' ends one at a time |
+| `xmin_original`, `xmax_original`, `ymin_original`, `ymax_original` | The ends of `bbox_original` one at a time |
+| `xmin_cutout`, `xmax_cutout`, `ymin_cutout`, `ymax_cutout` | The ends of `bbox_cutout` |
 | `slices_original`, `slices_cutout` | The overlapping rows and columns, as an `ObjectSlice` |
 
 `cutout.to_original_position((x, y))` maps a cutout position to the image, and
@@ -99,11 +114,21 @@ two agree when a system's pixels are not square.
 and `extract_array(array, shape, position, mode="partial", fill_value=nan)` are the steps
 under `Cutout2D`, with `position` as `(y, x)`, as AstroPy has them.
 
-Errors are AstroPy's `ValueError` messages: no `wcs` for a sky position or an angle, an unknown
-mode, a position that is not finite, a size that is NaN, infinite or too large (AstroPy raises
-`OverflowError` for the last two), `Arrays do not overlap.` and, in `"strict"` mode, `Arrays
-overlap only partially.`; a sky position the distortion cannot place raises `NoConvergence`. A
-negative side gives a cutout with no pixels, or `ValueError` in `"partial"` mode, as in AstroPy.
+Errors are AstroPy's, with its messages:
+
+| Error | Raised for |
+| --- | --- |
+| `NoOverlapError` | A cutout that lies wholly off the image: `Arrays do not overlap.` |
+| `PartialOverlapError` | A cutout partly off the image in `"strict"` mode: `Arrays overlap only partially.` |
+| `ValueError` | No `wcs` for a sky position or an angle, an unknown mode, a position that is not finite, and a size that is NaN, infinite or too large (AstroPy raises `OverflowError` for the last two) |
+| `NoConvergence` | A sky position the distortion cannot place |
+
+The two overlap errors are kinds of `ValueError` in AstroPy. Baryon has no errors within errors, so
+`except ValueError` does not catch them: name them, as `except (NoOverlapError,
+PartialOverlapError):` to skip a star at the edge, and list them in `Raises`, as the example does
+once under a name of its own. `Cutout2D`, `overlap_slices`, `extract_array`, `add_array` and
+Photutils' `CutoutImage` all declare the three. A negative side gives a cutout with no pixels, or
+`ValueError` in `"partial"` mode, as in AstroPy.
 
 ### Cost
 
@@ -291,16 +316,87 @@ uncertainty and a mask, 71 MB, takes 0.11 s, where AstroPy takes 0.03 s. Arithme
 array each for the pixels, the uncertainty and the mask, and works the uncertainty out on every
 core.
 
+## Blocks and flags
+
+`block_reduce` makes an image smaller by adding up blocks of pixels, as a camera bins them, and
+`block_replicate` makes one larger. A data quality image holds, in each pixel, the sum of a power
+of two for each thing wrong with it; `bitfield_to_boolean_mask` turns it into a mask (roadmap
+4.2.15.6).
+
+```python
+from astrobaryon.nddata import (
+    bitfield_to_boolean_mask, block_reduce, block_replicate, interpret_bit_flags,
+)
+
+
+def brightest(block: Array[f64, 1]) -> f64:
+    """The largest value of a block."""
+    return block.max()
+
+
+def main() -> Raises[None, ValueError | KeyError]:
+    image = Array.linspace(0.0, 15.0, 16).reshape((4, 4)).copy()
+    print(block_reduce(image, 2))
+    print(block_reduce(image, (1, 4), brightest))
+    print(block_replicate(block_reduce(image, 4), 2))
+    names = {"CR": 1, "CLOUDY": 4, "RAINY": 8}
+    print(interpret_bit_flags("CR,RAINY", flag_name_map=names))
+    quality = Array([[0, 1, 4], [8, 5, 0]])
+    print(bitfield_to_boolean_mask(quality))
+    print(bitfield_to_boolean_mask(quality, "CLOUDY", flag_name_map=names))
+```
+
+It prints, as AstroPy does:
+
+```text
+[[10. 18.]
+ [42. 50.]]
+[[ 3.]
+ [ 7.]
+ [11.]
+ [15.]]
+[[30. 30.]
+ [30. 30.]]
+9
+[[False  True  True]
+ [ True  True False]]
+[[False  True False]
+ [ True  True False]]
+```
+
+| Name | What it does |
+| --- | --- |
+| `block_reduce(data, block_size)`, `block_reduce(data, block_size, func)` | The sum of each block of an image or a line, or `func` of its pixels; rows and columns past the last whole block are left out. `block_size` is a side in pixels, or `(rows, columns)` |
+| `block_replicate(data, block_size, conserve_sum=True)` | Each pixel repeated over a block, and divided by the block's number of pixels, so the total stays the same, unless `conserve_sum=False` |
+| `reshape_as_blocks(data, block_size)` | The image as a four-dimensional array: `[i, j, k, l]` is row `k`, column `l` of block `(i, j)`. The block must divide the image evenly |
+| `add_array(array_large, array_small, position)` | Adds the small image to the large one in place, centred at `position` as `(y, x)`; what falls outside is left out |
+| `subpixel_indices(position, subsampling)` | Which of the `subsampling` equal parts of its pixel each position falls in |
+| `interpret_bit_flags(bit_flags, flip_bits=None, *, flag_name_map=None)` | One bit mask from a number, a list of flags, a list of names, or text such as `"4,8"`, `"CR+RAINY"` or `"~(1\|4)"`, where `~` turns every bit over; None for `""` and `"None"` |
+| `bitfield_to_boolean_mask(bitfield, ignore_flags=0, flip_bits=None, good_mask_value=False, *, flag_name_map=None)` | True where a pixel holds a flag that `ignore_flags` does not list. `ignore_flags` takes what `interpret_bit_flags` takes but a list of names, and None ignores every flag; `good_mask_value=True` marks the good pixels instead |
+| `fits_ccddata_reader(filename, ...)`, `fits_ccddata_writer(ccd_data, filename, ...)` | `CCDData.read` and `CCDData.write` as functions |
+
+`func` gets each block's pixels as one line, row after row, and returns one number. The sums are
+added in NumPy's order, so they have AstroPy's bits.
+
+The names of flags are a `dict[str, int]`, passed by name. Flags are 64-bit integers: read a data
+quality image as an `Array[i64, 2]`, or convert it with `.astype(i64)`. Text takes no
+`flip_bits=`, since a `~` does its work.
+
+Errors are AstroPy's `ValueError` messages: a block side below 1, a block that does not divide the
+image, a small array larger than the large one, a flag that is not a power of two, and
+text that is not a list of flags. A name the map does not hold raises `KeyError`. A flag given
+twice counts once, with AstroPy's warning. A small array off the large one is `NoOverlapError`. Each function makes one pass over its image.
+
 ## For AstroPy users
 
 | AstroPy | AstroBaryon | Differences |
 | --- | --- | --- |
 | `from astropy.nddata import Cutout2D` | `from astrobaryon.nddata import Cutout2D` | None |
 | `Cutout2D(data, ...)` with `copy=False` | The same | The cutout is always a copy: writing to it does not change the image |
-| `size=(3, 4.5)`, a list or an array | `(3, 4)`, `(3.0, 4.5)` or `3.5` | Whole numbers or floats, not mixed; a pair of angles as `Quantity[deg]`s |
+| `size=(3, 4.5)`, a list or an array | `(3, 4)`, `(3.0, 4.5)` or `3.5` | Whole numbers or floats, not mixed |
 | `size=[2, 3] * u.arcsec`, a pixel quantity | Two angles, or numbers of pixels | One quantity of two angles and `u.pixel` are not built |
 | `slices_original` | An `ObjectSlice` | A struct of the row and column starts and stops, not a tuple of slices |
-| `NoOverlapError`, `PartialOverlapError` | `ValueError` | The same messages |
+| `except ValueError` around a cutout | `except (ValueError, NoOverlapError, PartialOverlapError)` | The overlap errors are not kinds of `ValueError` |
 | `limit_rounding_method=` | Not built | Always `ceil`, AstroPy's default |
 | `data` an `NDData` or a lazily read FITS section | Not built | An array of floats; give its `wcs` |
 | `plot_on_original` | Not built | Draw a rectangle from `bbox_original` with byplot |
@@ -324,6 +420,13 @@ core.
 | A smaller image's mask or uncertainty in a sum with a larger one | Repeated with its pixels | AstroPy raises for the mask, and keeps the uncertainty in the smaller shape |
 | `handle_mask`, `compare_wcs`, a function as `handle_meta`, an array as `uncertainty_correlation`, a `Quantity` or an `NDData` operand | Not built | The masks are joined and the first `wcs` kept, AstroPy's defaults |
 | `ccd.sum()`, `mean`, `min`, `max` | Not built | `ccd.data.sum()` adds every pixel, the masked ones too |
+| `block_reduce(data, 2, func=np.mean)` | `block_reduce(data, 2, mean)`, with your own `mean` | `func` gets one block at a time, not every block with an `axis=` |
+| `reshape_as_blocks(data, 2)` is a view | A copy | Writing to it does not change the image |
+| `new = add_array(large, small, (1, 2))` | `add_array(large, small, (1.0, 2.0))` | It changes `large`, as AstroPy's does, and returns nothing |
+| The block functions on an `NDData`, or on more than two dimensions | Not built | Give them `ccd.data` |
+| `extend_bit_flag_map("ST", CR=1)`, a `BitFlagNameMap` | `{"CR": 1}` | A `dict[str, int]`, which AstroPy's functions take too |
+| `bitfield_to_boolean_mask(dq, dtype=np.uint8)`, a `dq` of any integer type | An `Array[i64, 1]` or `Array[i64, 2]`; the mask is always `bool` | Convert before or after with `.astype` |
+| `interpret_bit_flags(None)` | Does not compile | AstroPy returns None; `bitfield_to_boolean_mask` takes None |
 
 ## Validation
 
@@ -349,3 +452,7 @@ image after an empty primary HDU. AstroBaryon matches every one.
 correlations, masks, eight units, plain arrays and numbers, repeated rows and columns, pixels of 0
 and of 1e-6 to 1e9, and pairs of units and kinds that AstroPy refuses. Units, masks, pixels and
 uncertainties all have AstroPy's bits.
+
+`tests/fixtures/astrobaryon_nddata_tools/record.py` recorded 24 cases each of the block functions,
+`block_replicate`, `add_array`, `subpixel_indices` and the bit flags with AstroPy 8.0.3, on images
+over six powers of ten: every value, mask and message matches to the last bit.

@@ -465,25 +465,28 @@ checked 1 file(s): 3 error(s)
 ```
 
 A few things pass `baryon check` and stop when the program is built instead, because the
-language allows them and the code generator does not handle them yet. Copying a list of lists is
-one; the message names the method and the type, and
+language allows them and the code generator does not handle them yet. Changing a list picked by a
+conditional expression is one; the message names the form, and
 [What works and what is coming](../reference/status.md) lists every such gap.
 
 File `rows/main.byn`:
 
 ```python
 def main():
-    rows = [[1, 2], [3, 4]]
-    print(rows.copy())
+    evens = [2, 4]
+    odds = [1, 3]
+    number = 5
+    (evens if number % 2 == 0 else odds).append(number)
+    print(evens, odds)
 ```
 
 ```text
 $ baryon run rows
-error: lowering does not handle `copy` of a list of `list[i64]` yet
- --> main.byn:3:11
+error: lowering does not handle changing the value of a conditional expression yet
+ --> main.byn:5:6
   |
-3 |     print(rows.copy())
-  |           ^^^^^^^^^^^ not lowered yet
+5 |     (evens if number % 2 == 0 else odds).append(number)
+  |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not lowered yet
   = note: the compiler lowers more of the language as roadmap item 1.9.3 continues
 
 ```

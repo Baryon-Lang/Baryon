@@ -87,7 +87,7 @@ error: `Array[f64, 2]` takes 2 indices, found 1
   |
 7 |     a = grid[1]
   |         ^^^^^^^ one index per dimension
-  = note: take a row or column with a slice, such as `a[i, :]`
+  = note: take a row or column with a slice: `grid[1, :]`
 
 error: `+` cannot mix `f64` and `f32`
  --> main.byn:8:9
@@ -176,7 +176,7 @@ error: `list[i64]` has no method `push`
   |
 7 |     counts.push(2)
   |     ^^^^^^^^^^^^^^ not defined
-  = note: a list has `append`, `extend`, `pop`, `copy`, `sort`, `reverse` and `count`, and works with `len`, indexing, slicing, `in` and loops
+  = note: a list has `append`, `insert`, `extend`, `pop`, `remove`, `clear`, `copy`, `sort`, `reverse`, `index` and `count`, and works with `len`, indexing, slicing, `in` and loops
 
 error: `Array[f64, 2]` has no attribute `length`
  --> main.byn:8:9

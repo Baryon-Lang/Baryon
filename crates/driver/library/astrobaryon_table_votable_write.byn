@@ -1,0 +1,162 @@
+"""VOTable files written from the columns of a `DataFrame` (roadmap 4.2.6.6, decision 0100, rule 4).
+A program cannot import this file.
+
+`ecsv_write` of `<std>/astrobaryon_table_ecsv_write.byn`, which the compiler calls for
+`Table.write`, calls `votable_write` for a VOTable, with each column's cells as an ECSV file has
+them.
+
+The file is what AstroPy's `Table.write(path, format="votable")` writes for the same columns,
+version 1.4 with its rows as text, byte for byte but for the comment that says who made it and two
+things that keep what a column holds: units as `<std>/astrobaryon_units_votable.byn` says, and a
+file that could not hold a column's type or name is refused.
+"""
+
+from astrobaryon_units_votable import votable_unit
+
+
+def _escaped(text: str, attribute: bool) -> str:
+    """`text` as XML writes it, in an `attribute` with its quotes too."""
+    made = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return made.replace("\"", "&quot;") if attribute else made
+
+
+def _checked(path: str, name: str, text: str) -> Raises[None, ValueError]:
+    """Raises `ValueError` for a `text` of the column `name` with a character that XML cannot
+    hold."""
+    for byte in text.encode():
+        if int(byte) < 32 and int(byte) not in [9, 10, 13]:
+            message = f"{path}: the column '{name}' has a text with the character {int(byte)}"
+            raise ValueError(message + ", which a VOTable cannot hold; an ECSV file can")
+
+
+def _identity(name: str, used: list[str]) -> str:
+    """The `ID` of the column `name`: the name, with an underscore for each character that an `ID`
+    cannot have, and a number after it when it is in `used`."""
+    identity = ""
+    for letter in name:
+        first = ("a" <= letter <= "z") or ("A" <= letter <= "Z") or letter == "_"
+        if identity == "" and not first:
+            identity = "_"
+        if first or (identity != "_" and "0123456789.-".find(letter) >= 0):
+            identity += letter
+        else:
+            identity += "_"
+    made = identity.copy()
+    count = 2
+    while made in used:
+        made = f"{identity}_{count}"
+        count += 1
+    return made
+
+
+def _text_of(cell: str) -> str:
+    """The text that `cell`, a field of an ECSV file, holds."""
+    if not cell.startswith("\""):
+        return cell.copy()
+    return cell[1:-1].replace("\"\"", "\"")
+
+
+def _number(cell: str, datatype: str) -> str:
+    """The number of the ECSV cell `cell` as a VOTable written by AstroPy has it: without `.0`."""
+    if cell == "nan":
+        return "NaN"
+    if cell == "inf":
+        return "+InF"
+    if cell == "-inf":
+        return "-InF"
+    text = cell.copy()
+    if datatype == "float32" and "e" in cell:
+        try:
+            text = f"{f32(float(cell))}"
+        except ValueError:
+            text = cell.copy()  # a cell of a column of floats is a number
+    return text[:-2].copy() if text.endswith(".0") else text
+
+
+def _datatype(path: str, name: str, datatype: str) -> Raises[str, ValueError]:
+    """How VOTable names the type `datatype` of the column `name`."""
+    kinds = {
+        "bool": "bit", "uint8": "unsignedByte", "int16": "short", "int32": "int", "int64": "long",
+        "string": "unicodeChar", "float32": "float", "float64": "double",
+    }
+    if datatype in kinds:
+        return kinds[datatype].copy()
+    message = f"{path}: the column '{name}' holds {datatype}, which a VOTable cannot hold"
+    raise ValueError(message + "; convert it, or write an ECSV file")
+
+
+def votable_write(
+    path: str,
+    names: list[str],
+    datatypes: list[str],
+    quantities: list[bool],
+    units: list[str],
+    columns: list[list[str]],
+    rows: int,
+) -> Raises[None, OSError | ValueError]:
+    """Writes the VOTable `path`, over any file there. The lists are as `ecsv_write` takes them.
+    Raises `OSError` as the operating system does when the file cannot be written, and `ValueError`,
+    naming the file and the column, for a type, a unit or a text that a VOTable cannot hold, and for
+    two columns of one name; nothing is written then."""
+    if path.lower().endswith(".gz"):
+        raise ValueError(f"{path}: `Table` reads compressed VOTable files and does not write them")
+    fields: list[str] = []
+    used: list[str] = []
+    texts: list[list[str]] = []
+    for at in range(len(names)):
+        name = names[at].copy()
+        if name in names[:at]:
+            raise ValueError(f"{path}: two columns would be named '{name}'")
+        datatype = _datatype(path, name, datatypes[at])
+        _checked(path, name, name)
+        identity = _identity(name, used)
+        used.append(identity.copy())
+        cells: list[str] = []
+        longest = 1
+        for cell in columns[at]:
+            text = _text_of(cell)
+            if datatype == "unicodeChar":
+                longest = max(longest, len(text))
+                _checked(path, name, text)
+                text = _escaped(text, False)
+            elif datatype == "bit" and text != "":
+                text = "1" if text == "True" else "0"
+            elif datatype == "double" or datatype == "float":
+                text = _number(text, datatypes[at])
+            cells.append(text)
+        texts.append(cells)
+        line = f"   <FIELD ID=\"{identity}\""
+        if datatype == "unicodeChar":
+            line += f" arraysize=\"{longest}\""
+        line += f" datatype=\"{datatype}\" name=\"{_escaped(name, True)}\""
+        if quantities[at]:
+            try:
+                line += f" unit=\"{votable_unit(units[at])}\""
+            except ValueError as error:
+                raise ValueError(f"{path}: the column '{name}' cannot be written: {error.message}")
+        fields.append(line + "/>\n")
+    with open(path, "w") as out:
+        out.write("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n")
+        out.write("<!-- Produced with Baryon's astrobaryon.table -->\n")
+        out.write("<VOTABLE version=\"1.4\" xmlns=\"http://www.ivoa.net/xml/VOTable/v1.3\"")
+        out.write(" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"")
+        out.write(" xsi:schemaLocation=\"http://www.ivoa.net/xml/VOTable/v1.3")
+        out.write(" http://www.ivoa.net/xml/VOTable/VOTable-1.4.xsd\">\n")
+        out.write(" <RESOURCE type=\"results\">\n  <TABLE>\n")
+        for field in fields:
+            out.write(field)
+        if rows > 0:
+            out.write("   <DATA>\n    <TABLEDATA>\n")
+        for row in range(rows):
+            out.write("     <TR>\n")
+            for column in range(len(texts)):
+                if texts[column][row] == "":
+                    out.write("      <TD/>\n")
+                else:
+                    out.write("      <TD>")
+                    out.write(texts[column][row])
+                    out.write("</TD>\n")
+            out.write("     </TR>\n")
+        if rows > 0:
+            out.write("    </TABLEDATA>\n   </DATA>\n")
+        out.write("  </TABLE>\n </RESOURCE>\n</VOTABLE>\n")

@@ -9,7 +9,10 @@ read to the function for that type in `<std>/fits_header_access.byn`: `_get_floa
 context needs an `f64`. `fits.Card` is `<std>/fits_card_class.byn`'s. The functions whose names
 start with `_` are the compiler's; no program can import them.
 
-`fits.CompImageHDU` writes a tile-compressed image (`<std>/fits_compimage.byn`).
+`fits.open` and `fits.info` list what a file holds, `fits.HDUList` writes one
+(`<std>/fits_open.byn`), and `fits.setval` and `fits.delval` change one card of it
+(`<std>/fits_files.byn`). `fits.CompImageHDU` writes a tile-compressed image
+(`<std>/fits_compimage.byn`).
 """
 
 from fits_card_class import Card as Card
@@ -17,6 +20,8 @@ from fits_card_class import VerifyError as VerifyError
 from fits_card_class import card_from_image, card_records
 from fits_card_warnings import VerifyWarning as VerifyWarning
 from fits_compimage import CompImageHDU as CompImageHDU
+from fits_files import delval as delval
+from fits_files import setval as setval
 from fits_header_edit import edit_append, edit_find, edit_image, edit_keywords, edit_starts
 from fits_header_ops import (
     entry_bool,
@@ -34,8 +39,14 @@ from fits_header_ops import (
     op_rename,
     op_text,
     op_textfile,
+    op_update,
     op_where,
 )
+from fits_open import HDU as HDU
+from fits_open import HDUList as HDUList
+from fits_open import info as info
+from fits_open import fitsopen as fitsopen
+from fits_open import open as open
 from fits_tiles import tiles as _decoded
 from fits_tiles_header import first_image
 
@@ -403,6 +414,25 @@ class Header(Struct):
         `ValueError` unless `force`, as does renaming to `CONTINUE` or between commentary and
         other keywords."""
         op_rename(self._cards, oldkeyword, newkeyword, force)
+
+    def update(self: InOut[Self], other: Header) -> Raises[None, ValueError]:
+        """Takes in each card of `other`, as AstroPy's `header.update(other)`: a keyword that is
+        here gets the value and the comment there, a new one is appended, and `COMMENT`,
+        `HISTORY` and blank cards are always added. Raises `ValueError` for a card that cannot be
+        read.
+
+        ```
+        import fits
+
+        header = fits.Header()
+        header["OBJECT"] = "M31"
+        solved = fits.Header()
+        solved["CRVAL1"] = (10.7, "degrees")
+        header.update(solved)
+        print(header.keys())
+        ```
+        """
+        op_update(self._cards, other._cards)
 
     def count(self, keyword: str) -> Raises[int, KeyError]:
         """How many cards have the keyword `keyword`; none raises `KeyError`."""

@@ -14,6 +14,7 @@ mod dicts;
 mod eight_lanes;
 mod errors;
 mod files;
+mod late_checks;
 mod lists;
 mod math;
 mod pairwise;
@@ -238,6 +239,12 @@ const RUNTIME: &str = r#"
         (void)align;
         (void)at;
         return malloc(count * size);
+    }
+    void *baryon_rt_allocate_zeroed_array(int64_t count, size_t size, size_t align,
+                                          const Location *at) {
+        (void)align;
+        (void)at;
+        return calloc(count, size);
     }
     void baryon_rt_deallocate(void *pointer, size_t bytes, size_t align) {
         printf("freed %zu bytes aligned to %zu\n", bytes, align);

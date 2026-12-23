@@ -3,7 +3,7 @@
 
 use super::{Body, numbers, relations};
 use crate::traits::Trait;
-use syntax::{NodeId, Operator, Role, SyntaxKind};
+use syntax::{NodeId, Operator, Role};
 use types::{Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
@@ -41,7 +41,9 @@ impl<'db> Body<'db> {
         {
             return path;
         }
-        self.combine(node, operator, left_type, right_type)
+        let result = self.combine(node, operator, left_type, right_type);
+        self.list_joined(node, operator, (left, right), result);
+        result
     }
 
     /// The types of two operands. A number literal takes the other side's type, and a list written
@@ -150,8 +152,9 @@ impl<'db> Body<'db> {
                     self.show(left),
                     self.show(right)
                 );
+                let hint = self.combining_note(operator, left, right);
                 self.lowerer
-                    .error(node, &message, "no such operation", None)
+                    .error(node, &message, "no such operation", hint)
             }
             _ => unknown,
         }
@@ -350,7 +353,6 @@ impl<'db> Body<'db> {
         };
         let comparators: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
         let count = comparators.len();
-        self.computed_twice(&comparators);
         let mut left: Option<Type<'db>> = None;
         for comparator in comparators {
             let operator = self.tree.node(comparator).operator();
@@ -441,52 +443,5 @@ impl<'db> Body<'db> {
             left_node = right_node;
         }
         boolean
-    }
-
-    /// Reports each operand two links of a chain share, `b` in `a < b in c`, when a link with
-    /// `is`, `is not`, `in` or `not in` would compute it again and it is more than a name, a
-    /// field of one or a constant (roadmap 1.9.873). Python computes it once, and so does each
-    /// other link, but those links are built from the operand's syntax: a call there ran twice,
-    /// and an `Owned` argument it moved was freed twice.
-    fn computed_twice(&mut self, comparators: &[NodeId]) {
-        let tested = |body: &Self, comparator: NodeId| {
-            matches!(
-                body.tree.node(comparator).operator(),
-                Operator::Is | Operator::IsNot | Operator::In | Operator::NotIn
-            )
-        };
-        let comparators = comparators.to_vec();
-        for pair in comparators.windows(2) {
-            let Some(shared) = self.tree.child(pair[0], Role::Right) else {
-                continue;
-            };
-            if !(tested(self, pair[0]) || tested(self, pair[1])) || self.read_again(shared) {
-                continue;
-            }
-            let hint = format!(
-                "compute it once into a variable first: `value = {}`",
-                self.tree.text(shared, self.text)
-            );
-            self.lowerer.error(
-                shared,
-                "a chain with `in` or `is` would compute this operand twice",
-                "shared by two comparisons",
-                Some(&hint),
-            );
-        }
-    }
-
-    /// Whether reading `node` again gives the same value and does nothing else: a name, a field
-    /// of one, a constant or `None`, which was refused as computed twice in `a is not None ==
-    /// b` instead of reaching the rule for a chain with a struct (roadmap 1.9.877).
-    fn read_again(&mut self, node: NodeId) -> bool {
-        match self.tree.kind(node) {
-            SyntaxKind::Name | SyntaxKind::None => true,
-            SyntaxKind::Attribute => match self.tree.child(node, Role::Value) {
-                Some(value) => self.read_again(value),
-                None => false,
-            },
-            _ => self.lowerer.evaluate_quietly(node).is_some(),
-        }
     }
 }

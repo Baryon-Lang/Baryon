@@ -110,7 +110,7 @@ impl<'db> Body<'db> {
     /// Reports `left operator right` when Python has no such operation for these kinds, and
     /// returns whether it did: arithmetic on a struct, an enum member, a dict or a union of
     /// those, and on a list, tuple or text except `+` of two of one kind and `*` by an integer
-    /// (roadmap 1.9.425); `%` formatting text is not built yet (1.9.428). Lowering's "not
+    /// (roadmap 1.9.425); `%` formatting text is not built yet (I.103). Lowering's "not
     /// handled yet" is then left for forms Python runs.
     pub(super) fn uncombinable(
         &mut self,
@@ -123,7 +123,7 @@ impl<'db> Body<'db> {
             |kind: Option<Kind<'db>>| matches!(kind, Some(Kind::List | Kind::Tuple | Kind::Text));
         let (left_kind, right_kind) = (self.kind_of(left), self.kind_of(right));
         if operator == Operator::Modulo && left_kind == Some(Kind::Text) {
-            let hint = "write an f-string instead: `f\"{x:5d}\"` (roadmap 1.9.428)";
+            let hint = "write an f-string instead: `f\"{x:5d}\"` (roadmap I.103)";
             self.lowerer.error(
                 node,
                 "`%` formatting of text is not built yet",
@@ -132,8 +132,19 @@ impl<'db> Body<'db> {
             );
             return true;
         }
+        if operator == Operator::BitOr && left_kind == Some(Kind::Dict) && left == right {
+            let hint = "copy one and add the other to it: `both = a.copy()`, then \
+                        `both.update(b)`";
+            self.lowerer.error(
+                node,
+                "`|` of two dicts is not built yet",
+                "not built yet",
+                Some(hint),
+            );
+            return true;
+        }
         let refused = if self.no_arithmetic(left) || self.no_arithmetic(right) {
-            !(operator == Operator::BitOr && left_kind == Some(Kind::Dict) && left == right)
+            true
         } else if sequence(left_kind) || sequence(right_kind) {
             let repeats = operator == Operator::Multiply
                 && ((sequence(left_kind) && self.is_count(right))
@@ -151,8 +162,9 @@ impl<'db> Body<'db> {
                 self.show(left),
                 self.show(right)
             );
+            let hint = self.combining_note(operator, left, right);
             self.lowerer
-                .error(node, &message, "no such operation", None);
+                .error(node, &message, "no such operation", hint);
         }
         refused
     }

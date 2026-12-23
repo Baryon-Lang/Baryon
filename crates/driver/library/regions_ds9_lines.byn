@@ -1,0 +1,131 @@
+"""The lines of a DS9 region file (roadmap 4.7.35), split as AstroPy's `regions` 0.13 splits them:
+statements at newlines and semicolons, and the `key=value` settings after a `#`. Internal to the
+standard library: `regions` reads files through it.
+
+`regions` is copyright (c) 2015-2026, Regions Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+import warnings
+
+from astrobaryon.utils.exceptions import AstropyUserWarning
+
+_LETTERS: Final = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+_NUMBERS: Final = "0123456789-?+.* \t\r"
+_SPACE: Final = " \t\r"
+
+
+def statements(text: str) -> list[str]:
+    """The statements of a region file: its lines, each split at the semicolons that stand
+    outside a `text={...}`, without the spaces around them."""
+    found: list[str] = []
+    for line in text.split("\n"):
+        kept = _text_spans(line)
+        start = 0
+        for k in range(len(line)):
+            if line[k] == ";" and not _inside(kept, k):
+                found.append(line[start:k].strip())
+                start = k + 1
+        found.append(line[start:].strip())
+    return found
+
+
+def _text_spans(line: str) -> list[tuple[int, int]]:
+    """Where each `text={...}`, `text='...'` or `text="..."` of `line` starts and ends."""
+    spans: list[tuple[int, int]] = []
+    start = 0
+    while True:
+        at = line[start:].find("text")
+        if at < 0:
+            return spans
+        at += start
+        start = at + 4
+        k = _past(line, start, _SPACE)
+        if k < len(line) and line[k] == "=":
+            k = _past(line, k + 1, _SPACE)
+            if k < len(line) and line[k] in "{'\"":
+                spans.append((at, _closing(line, k)))
+                start = k + 1
+
+
+def _inside(spans: list[tuple[int, int]], place: int) -> bool:
+    """Whether `place` lies in one of `spans`, their ends included."""
+    for first, last in spans:
+        if first <= place and place <= last:
+            return True
+    return False
+
+
+def settings(text: str) -> dict[str, str]:
+    """The settings `key=value` of `text`, what follows a region's `#`: a value in braces or
+    quotes without them, a run of numbers such as `8 3`, or a word and the numbers after it,
+    such as `circle 10`. Keys are in lower case. Every `tag` is kept, joined by newlines; another
+    key met twice keeps its first value, with AstroPy's warning. Words without `=` are comments."""
+    found: dict[str, str] = {}
+    k = 0
+    while k < len(text):
+        if text[k] not in _LETTERS:
+            k += 1
+            continue
+        end = _past(text, k, _LETTERS)
+        equals = _past(text, end, _SPACE)
+        if equals >= len(text) or text[equals] != "=":
+            k = end
+            continue
+        first = _past(text, equals + 1, _SPACE)
+        last = _value_end(text, first)
+        if last == equals + 1:
+            k = last
+            continue
+        _keep(found, text[k:end].lower(), _bare(text[first:last]))
+        k = last
+    return found
+
+
+def _value_end(text: str, first: int) -> int:
+    """Where the value that starts at `first` of `text` ends."""
+    if first >= len(text):
+        return first
+    if text[first] in "{'\"":
+        closing = _closing(text, first)
+        if closing > 0:
+            return closing + 1
+    if text[first] in _NUMBERS:
+        return _past(text, first, _NUMBERS)
+    k = first
+    while k < len(text) and text[k] != "=" and text[k] not in _SPACE:
+        k += 1
+    return _past(text, _past(text, k, _SPACE), _NUMBERS)
+
+
+def _bare(value: str) -> str:
+    """`value` without the spaces and the one pair of braces or quotes around it."""
+    plain = value.strip()
+    if len(plain) > 1 and plain[0] in "{'\"" and _closing(plain, 0) == len(plain) - 1:
+        return plain[1:-1].copy()
+    return plain
+
+
+def _keep(found: InOut[dict[str, str]], key: str, value: str) -> None:
+    """Adds one setting to `found`, as `settings` says."""
+    if key not in found:
+        found[key.copy()] = value.copy()
+    elif key == "tag":
+        found[key.copy()] = found[key] + "\n" + value
+    else:
+        warnings.warn(f"Found duplicate metadata for \"{key}\", skipping", AstropyUserWarning)
+
+
+def _past(text: str, start: int, letters: str) -> int:
+    """The first place from `start` on whose letter is not one of `letters`."""
+    k = start
+    while k < len(text) and text[k] in letters:
+        k += 1
+    return k
+
+
+def _closing(text: str, opening: int) -> int:
+    """Where the brace or quote at `opening` is closed, or -1 when it is not."""
+    mark = "}" if text[opening] == "{" else text[opening].copy()
+    at = text[opening + 1:].find(mark)
+    return -1 if at < 0 else opening + 1 + at

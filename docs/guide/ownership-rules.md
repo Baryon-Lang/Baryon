@@ -97,7 +97,7 @@ error: `p` was moved
    |
 24 |     q = p
    |         - `p` moved here
-   = note: a copy of `Particle` is not built yet, as `.copy()` on a struct is not; restructure so the value has one owner
+   = note: to keep both, move a copy: `p.copy()`
 
 checked 1 file(s): 5 error(s)
 ```
@@ -106,8 +106,8 @@ checked 1 file(s): 5 error(s)
 | --- | --- |
 | `b = a`, then use both | Keep using `a`, or move a copy: `b = a.copy()`, which says in the source that the data is copied |
 | Use a list after passing it to an `Owned` parameter | Pass a copy, `consume(b.copy())`, or use the list before the call |
-| `first = names[0]` for a `str` or a list | `names[0].copy()`; the list still owns its element. Reading it in place, `print(names[0])`, needs no copy |
-| `q = p` for a struct, then use both | Give the value one owner. A copy of a struct, `p.copy()`, is not built yet ([What works and what is coming](../reference/status.md)) |
+| `first = names[0]` for a `str` or a list | `names[0].copy()`; the list still owns its element. Reading it in place, `print(names[0])`, needs no copy, and neither does a swap, `names[i], names[j] = names[j], names[i]` |
+| `q = p` for a struct, then use both | Move a copy, `q = p.copy()`, which copies each field ([What `.copy()` makes](../reference/copy-types.md#what-copy-makes)) |
 | A `Copy` struct with a `str` field | Remove `Copy`; only a struct of copy types can be one |
 
 ## 2. Parameters are read-only

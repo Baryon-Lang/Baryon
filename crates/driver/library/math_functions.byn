@@ -1,0 +1,209 @@
+"""The functions of `math` as values: `math.cos` passed where a `Callable[[f64], f64]` is taken.
+
+A call such as `math.cos(x)` never comes here: the compiler builds it in place. A function value
+must name a function written in Baryon (decision 0026), so `math.cos` without its call names the
+`cos` below, which makes that same call. Each function takes an `f32` or an `f64`, whichever the
+`Callable` does. Programs have no reason to import this file.
+"""
+
+import math
+
+
+def sqrt[F: Float](x: F) -> F:
+    """The square root of `x`; NaN below zero."""
+    return math.sqrt(x)
+
+
+def cbrt[F: Float](x: F) -> F:
+    """The cube root of `x`."""
+    return math.cbrt(x)
+
+
+def exp[F: Float](x: F) -> F:
+    """`e` to the power `x`."""
+    return math.exp(x)
+
+
+def exp2[F: Float](x: F) -> F:
+    """2 to the power `x`."""
+    return math.exp2(x)
+
+
+def expm1[F: Float](x: F) -> F:
+    """`exp(x) - 1`, without losing digits near zero."""
+    return math.expm1(x)
+
+
+def log[F: Float](x: F) -> F:
+    """The natural logarithm of `x`; a base, Python's second argument, is not taken."""
+    return math.log(x)
+
+
+def log2[F: Float](x: F) -> F:
+    """The logarithm of `x` in base 2."""
+    return math.log2(x)
+
+
+def log10[F: Float](x: F) -> F:
+    """The logarithm of `x` in base 10."""
+    return math.log10(x)
+
+
+def log1p[F: Float](x: F) -> F:
+    """`log(1 + x)`, without losing digits near zero."""
+    return math.log1p(x)
+
+
+def sin[F: Float](x: F) -> F:
+    """The sine of `x` radians."""
+    return math.sin(x)
+
+
+def cos[F: Float](x: F) -> F:
+    """The cosine of `x` radians."""
+    return math.cos(x)
+
+
+def tan[F: Float](x: F) -> F:
+    """The tangent of `x` radians."""
+    return math.tan(x)
+
+
+def asin[F: Float](x: F) -> F:
+    """The angle, in radians, whose sine is `x`."""
+    return math.asin(x)
+
+
+def acos[F: Float](x: F) -> F:
+    """The angle, in radians, whose cosine is `x`."""
+    return math.acos(x)
+
+
+def atan[F: Float](x: F) -> F:
+    """The angle, in radians, whose tangent is `x`."""
+    return math.atan(x)
+
+
+def sinh[F: Float](x: F) -> F:
+    """The hyperbolic sine of `x`."""
+    return math.sinh(x)
+
+
+def cosh[F: Float](x: F) -> F:
+    """The hyperbolic cosine of `x`."""
+    return math.cosh(x)
+
+
+def tanh[F: Float](x: F) -> F:
+    """The hyperbolic tangent of `x`."""
+    return math.tanh(x)
+
+
+def asinh[F: Float](x: F) -> F:
+    """The inverse hyperbolic sine of `x`."""
+    return math.asinh(x)
+
+
+def acosh[F: Float](x: F) -> F:
+    """The inverse hyperbolic cosine of `x`."""
+    return math.acosh(x)
+
+
+def atanh[F: Float](x: F) -> F:
+    """The inverse hyperbolic tangent of `x`."""
+    return math.atanh(x)
+
+
+def erf[F: Float](x: F) -> F:
+    """The error function of `x`."""
+    return math.erf(x)
+
+
+def erfc[F: Float](x: F) -> F:
+    """`1 - erf(x)`, without losing digits for a large `x`."""
+    return math.erfc(x)
+
+
+def gamma[F: Float](x: F) -> F:
+    """The gamma function of `x`."""
+    return math.gamma(x)
+
+
+def lgamma[F: Float](x: F) -> F:
+    """The natural logarithm of the size of the gamma function of `x`."""
+    return math.lgamma(x)
+
+
+def fabs[F: Float](x: F) -> F:
+    """The size of `x`, without its sign."""
+    return math.fabs(x)
+
+
+def degrees[F: Float](x: F) -> F:
+    """The angle `x`, given in radians, in degrees."""
+    return math.degrees(x)
+
+
+def radians[F: Float](x: F) -> F:
+    """The angle `x`, given in degrees, in radians."""
+    return math.radians(x)
+
+
+def pow[F: Float](x: F, y: F) -> F:
+    """`x` to the power `y`."""
+    return math.pow(x, y)
+
+
+def atan2[F: Float](y: F, x: F) -> F:
+    """The angle, in radians, of the point `(x, y)` from the x axis."""
+    return math.atan2(y, x)
+
+
+def hypot[F: Float](x: F, y: F) -> F:
+    """The length of the vector `(x, y)`."""
+    return math.hypot(x, y)
+
+
+def copysign[F: Float](x: F, y: F) -> F:
+    """The size of `x` with the sign of `y`."""
+    return math.copysign(x, y)
+
+
+def fmod[F: Float](x: F, y: F) -> F:
+    """The remainder of `x / y`, with the sign of `x`."""
+    return math.fmod(x, y)
+
+
+def fma[F: Float](x: F, y: F, z: F) -> F:
+    """`x * y + z`, rounded once."""
+    return math.fma(x, y, z)
+
+
+def floor[F: Float](x: F) -> int:
+    """The largest whole number not above `x`."""
+    return math.floor(x)
+
+
+def ceil[F: Float](x: F) -> int:
+    """The smallest whole number not below `x`."""
+    return math.ceil(x)
+
+
+def trunc[F: Float](x: F) -> int:
+    """`x` without its fraction."""
+    return math.trunc(x)
+
+
+def isnan[F: Float](x: F) -> bool:
+    """Whether `x` is NaN."""
+    return math.isnan(x)
+
+
+def isinf[F: Float](x: F) -> bool:
+    """Whether `x` is an infinity."""
+    return math.isinf(x)
+
+
+def isfinite[F: Float](x: F) -> bool:
+    """Whether `x` is neither an infinity nor NaN."""
+    return math.isfinite(x)

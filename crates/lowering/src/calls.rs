@@ -110,6 +110,8 @@ impl<'db> Builder<'db> {
             | types::Callee::Method(_)
             | types::Callee::Constructor(_) => {}
             types::Callee::Conversion(to) => self.conversion(place, *to, &arguments, node),
+            types::Callee::Builtin(name)
+                if self.everyday_builtin(&place, name, &arguments, node) => {}
             types::Callee::Builtin(name) => self.named_builtin(place, name, &arguments, node),
             types::Callee::Value => self.value_call(place, &arguments, node),
         }
@@ -175,9 +177,8 @@ impl<'db> Builder<'db> {
             (None, [value, digits]) if name == "round" => {
                 self.round_digits(place, (*value, *digits), node);
             }
-            (None, [list, rest @ ..]) if name == "sorted" && rest.len() <= 1 => {
-                self.sorted(&place, *list, rest.first().copied(), node);
-            }
+            (None, [list, ..]) if name == "sorted" => self.sorted(&place, *list, node),
+            (None, [source]) if name == "list" => self.list_call(&place, *source, node),
             (None, [argument]) if name == "abs" => self.absolute(place, *argument, node),
             (None, _) if name == "print" => self.print(place, arguments, node),
             (None, [list]) if name == "Array" && self.is_text_array(node) => {
@@ -204,11 +205,7 @@ impl<'db> Builder<'db> {
                 self.frame_method(place, method, (*frame, rest), node);
             }
             (None, _) if name == "open" => self.open(place, arguments, node),
-            (None, [value]) if name == "str" => {
-                if !self.text_of_value(&place, *value, node) {
-                    self.unsupported(node, "the built-in `str`");
-                }
-            }
+            (None, [value]) if name == "str" => self.text_of_value(place, *value, node),
             (Some(("pathlib", "Path")), _) => self.path_new(place, arguments, node),
             (None, [] | [_]) if name == "input" => {
                 self.input(place, arguments.first().copied(), node);
@@ -230,7 +227,9 @@ impl<'db> Builder<'db> {
             (Some(("list", method)), [list, rest @ ..]) => {
                 self.list_method(place, method, (*list, rest), node);
             }
-            (Some(("parameter", "copy")), [value]) => self.parameter_copy(place, *value, node),
+            (Some(("struct" | "parameter", "copy")), [value]) => {
+                self.built_copy(place, *value, node);
+            }
             // A text array is two arrays in a tuple, as a frame is its columns, and so is an
             // array with missing values.
             (Some(("Array", "copy")), [array])
@@ -261,11 +260,12 @@ impl<'db> Builder<'db> {
             (Some(("Array" | "Fixed", method)), _) => {
                 self.array_call(place, method, arguments, node);
             }
+            (Some(("enum", "member")), [value]) => self.member_of_value(&place, *value, node),
             (Some(("math", member)), _) => self.math_function(place, member, arguments, node),
             (Some((owner, member)), _) if STANDARD_OWNERS.contains(&owner) => {
                 self.standard_call(place, (owner, member), arguments, node);
             }
-            _ => self.unsupported(node, &unbuilt(name)),
+            _ => self.unsupported(node, &format!("the built-in `{name}`")),
         }
     }
 
@@ -452,14 +452,5 @@ impl<'db> Builder<'db> {
         let ty = self.ty(node);
         let temporary = self.temporary(ty, node);
         self.build_temporary(temporary, ty, node);
-    }
-}
-
-/// The words naming the built-in `name` that lowering does not build (roadmap 1.9.428).
-fn unbuilt(name: &str) -> String {
-    if name == "struct.copy" {
-        "`copy` of a struct that is not `Copy`".to_owned()
-    } else {
-        format!("the built-in `{name}`")
     }
 }

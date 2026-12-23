@@ -11,6 +11,7 @@ artists to draw a legend.
 """
 
 from cm import Colormap
+from colors import find_color
 from math import inf, isfinite, log10, nan
 
 
@@ -25,6 +26,8 @@ class Kind(Enum):
     CONTOUR = 5  # the lines of one contour level, NaN between them, from `contour`
     FILLED = 6  # the polygons of one band between two levels, from `contourf`
     PATCH = 7  # the edge of a patch: closed loops through the points, NaN between them
+    ACROSS = 8  # a line from `axhline`, whose x are fractions of the axes' width
+    UPRIGHT = 9  # a line from `axvline`, whose y are fractions of the axes' height
 
 
 class Artist(Struct):
@@ -48,7 +51,19 @@ class Artist(Struct):
     marker: str  # the marker at each point, as `backend_svg` names them; "" for none
     markersize: f64  # a marker's size across, in points
     label: str  # the legend's text; "" keeps the artist out of the legend
-    alpha: f64  # the opacity a filled area is drawn with, from 0 to 1; 1 for the others
+    alpha: f64  # the opacity it is drawn with, from 0 to 1
+
+
+def histogram_bars(heights: Array[f64, 1], edges: Array[f64, 1], color: str, label: str) -> Artist:
+    """The bars of a histogram: `heights[k]` tall from `edges[k]` to `edges[k + 1]`, filled with
+    the SVG color `color`."""
+    widths: Array[f64, 1] = Array.zeros(len(heights))
+    for k in range(len(heights)):
+        widths[k] = edges[k + 1] - edges[k]
+    return Artist(
+        Kind.BARS, edges[0 : len(heights)].copy(), heights.copy(), widths, color.copy(), 0.0, [],
+        "", 0.0, label.copy(), 1.0,
+    )
 
 
 class Image(Struct):
@@ -119,6 +134,16 @@ class View(Struct):
     log_x: bool  # whether x is laid out by its logarithm
     log_y: bool  # whether y is laid out by its logarithm
 
+    def points(self: Self, artist: Artist) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """Where the points of `artist` fall on the page, in points: across, then down."""
+        if artist.kind == Kind.ACROSS:
+            across = self.left + artist.x * (self.right - self.left)
+            return (across, self.to_y(artist.y))
+        if artist.kind == Kind.UPRIGHT:
+            down = self.bottom - artist.y * (self.bottom - self.top)
+            return (self.to_x(artist.x), down)
+        return (self.to_x(artist.x), self.to_y(artist.y))
+
     def to_x(self: Self, x: Array[f64, 1]) -> Array[f64, 1]:
         """Where the data `x` fall across the page, in points."""
         if self.log_x:
@@ -143,6 +168,64 @@ def _log10(values: Array[f64, 1]) -> Array[f64, 1]:
     for i in range(len(values)):
         logs[i] = log10(values[i]) if values[i] > 0.0 else 0.0 / 0.0
     return logs
+
+
+def is_line(kind: Kind) -> bool:
+    """Whether `kind` is a line from `plot`, `axhline` or `axvline`."""
+    return kind == Kind.LINE or kind == Kind.ACROSS or kind == Kind.UPRIGHT
+
+
+def takes_label(kind: Kind) -> bool:
+    """Whether the legend can show a `kind`: a line, markers, bars or a filled area."""
+    return is_line(kind) or kind == Kind.MARKERS or kind == Kind.BARS or kind == Kind.FILL
+
+
+def check_alpha(alpha: f64) -> None:
+    """Panics unless `alpha` is an opacity, where matplotlib raises `ValueError`."""
+    assert 0.0 <= alpha and alpha <= 1.0, f"alpha ({alpha}) is outside 0-1 range"
+
+
+def plot_format(fmt: str) -> tuple[str, str, str]:
+    """The line style, marker and color that `fmt`, `Axes.plot`'s short form, names, as
+    matplotlib's `_process_plot_format` reads it: a color name alone, or a line style, a marker
+    and a color letter or `"C0"` in any order. The line style is `"-"` when `fmt` names neither a
+    style nor a marker, and `""`, no line, when it names only a marker; the marker and the color
+    are `""` when it names none. Panics on any other text, where matplotlib raises
+    `ValueError`."""
+    if fmt == "" or find_color(fmt) != "":
+        return ("-", "", fmt.copy())
+    style = ""
+    marker = ""
+    color = ""
+    k = 0
+    while k < len(fmt):
+        found = fmt[k:min(k + 2, len(fmt))]
+        if found != "--" and found != "-.":
+            found = fmt[k:k + 1]
+        is_style = found.startswith("-") or found == ":"
+        if found == "C":
+            while k + len(found) < len(fmt) and fmt[k + len(found)] in "0123456789":
+                found = fmt[k:k + len(found) + 1]
+        is_marker = found in ["o", ".", "s", "^", "v", "D", "+", "x", "_", "|"]
+        is_color = not is_marker and find_color(found) != ""
+        assert is_style or is_marker or is_color, (
+            f"{fmt!r} is not a valid format string (unrecognized character {found!r}): use a "
+            + "color letter, a marker and a line style, such as 'ro', 'b--' or 'o-'"
+        )
+        twice = (is_style and style != "") or (is_marker and marker != "")
+        assert not (twice or (is_color and color != "")), (
+            f"{fmt!r} is not a valid format string (two line styles, markers or colors)"
+        )
+        if is_style:
+            style = found.copy()
+        elif is_marker:
+            marker = found.copy()
+        else:
+            color = found.copy()
+        k += len(found)
+    if style == "" and marker == "":
+        style = "-"
+    return (style, marker, color)
 
 
 def drawn_size(size: f64) -> f64:

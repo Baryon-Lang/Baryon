@@ -8,7 +8,7 @@
 //! adds in `NumPy`'s order; of integers, it adds into an accumulator in a loop nest of its own,
 //! as does `v.dot(w)` of a `Fixed` vector shorter than 8, for which the pairwise order is the
 //! plain one. Each integer `+` and `*` is checked for overflow as the operators are. `a.min()`
-//! and `a.max()` scan in row-major order after checking the array is not empty.
+//! and `a.max()` are in the `extremes` module.
 //! Reductions along one axis, `a.sum(axis=k)`, are in the `axes` module, and `a.mean()`,
 //! `a.var()` and `a.std()` in the `statistics` module.
 //! `a.round()` copies an `Array` and rounds each element in place; on a `Fixed` array it builds
@@ -85,7 +85,20 @@ impl<'db> Builder<'db> {
     }
 
     /// `a.copy()` on an `Array`, into `place`: a new array with `a`'s lengths and elements.
+    ///
+    /// Numbers in two or more dimensions are copied by the backend, all at once where they lie
+    /// next to each other. A loop for each dimension is several times as slow when the last one
+    /// is short, as the three channels of a photograph are. In one dimension the loop is as fast,
+    /// and an expression can take it in.
     pub(crate) fn array_copy(&mut self, place: Place, array: NodeId, node: NodeId) {
+        let ty = self.ty(array);
+        let plain = matches!(
+            self.element(ty).kind(self.db),
+            TypeKind::Primitive(_) | TypeKind::Parameter { .. }
+        );
+        if plain && self.rank(ty) > 1 && !place.is_view() {
+            return self.built_copy(place, array, node);
+        }
         let source = self.borrow(array);
         let tree = Elementwise::Leaf(Operand::Copy(source));
         self.assign(place, Rvalue::Elementwise(Box::new(tree)), node);
@@ -187,110 +200,6 @@ impl<'db> Builder<'db> {
             },
             target,
         });
-    }
-
-    /// `a.min()` (`smallest`) or `a.max()` on an `Array` or `Fixed` array of numbers, and
-    /// `min(a)` or `max(a)` of one too or of a list of numbers (roadmap 1.13.13), into `place`:
-    /// the smallest or largest element, scanning in row-major order. An empty array or list
-    /// panics, through a [`Check::NotEmpty`], since it has no smallest element. A float NaN
-    /// anywhere gives NaN, as `numpy.min` does: a NaN element replaces the best so far, and
-    /// nothing compares smaller or larger than a NaN to replace it. A list follows the same
-    /// rule rather than Python's, whose answer depends on where the NaN is (chief designer,
-    /// 2026-11-10).
-    pub(crate) fn array_extreme(
-        &mut self,
-        place: Place,
-        smallest: bool,
-        array: NodeId,
-        node: NodeId,
-    ) {
-        let ty = self.ty(array);
-        let (element, rank, list) = match ty.kind(self.db) {
-            TypeKind::List(element) => (*element, 1, true),
-            _ => (self.element(ty), self.rank(ty), false),
-        };
-        if !matches!(element.kind(self.db), TypeKind::Primitive(_)) {
-            let name = if smallest { "min" } else { "max" };
-            let sequence = if list { "a list" } else { "an array" };
-            return self.unsupported(
-                node,
-                &format!("`{name}` of {sequence} whose elements are not numbers"),
-            );
-        }
-        let source = self.borrow(array);
-        let lengths: Vec<Operand<'db>> = (0..rank)
-            .map(|dimension| self.length(&source, ty, dimension, node))
-            .collect();
-        if list || self.may_be_empty(ty) {
-            self.not_empty(&lengths, list, node);
-        }
-        let first: Vec<Local> = lengths.iter().map(|_| self.zero_index(node)).collect();
-        let best = self.temporary(element, node);
-        let start = Operand::Copy(source.clone().project(Projection::Index(first)));
-        self.assign(Place::from(best), Rvalue::Use(start), node);
-        let test = if smallest {
-            BinaryOperator::Less
-        } else {
-            BinaryOperator::Greater
-        };
-        let float = self.is_float(element);
-        let scratch = (
-            self.temporary(element, node),
-            self.temporary(self.boolean_type(), node),
-            self.temporary(self.boolean_type(), node),
-        );
-        self.loop_nest(&lengths, &mut Vec::new(), node, &mut |builder, indices| {
-            let at = source.clone().project(Projection::Index(indices.to_vec()));
-            builder.keep_extreme(Place::from(best), at, (test, float), scratch, node);
-        });
-        self.assign(place, Rvalue::Use(Operand::Copy(Place::from(best))), node);
-    }
-
-    /// Replaces `best` with the element at `at` when the element is smaller, for `test`
-    /// [`Less`](BinaryOperator::Less), or larger, for [`Greater`](BinaryOperator::Greater), or,
-    /// when `float`, a NaN, so a NaN anywhere wins as in `numpy.min`. `scratch` is a local of
-    /// the element type and two `bool` locals the comparison is worked out in.
-    pub(crate) fn keep_extreme(
-        &mut self,
-        best: Place,
-        at: Place,
-        (test, float): (BinaryOperator, bool),
-        (value, better, missing): (Local, Local, Local),
-        node: NodeId,
-    ) {
-        let copy = |local: Local| Operand::Copy(Place::from(local));
-        self.assign(Place::from(value), Rvalue::Use(Operand::Copy(at)), node);
-        self.assign(
-            Place::from(better),
-            Rvalue::Binary(test, copy(value), Operand::Copy(best.clone())),
-            node,
-        );
-        if float {
-            // `x != x` holds only for NaN.
-            self.assign(
-                Place::from(missing),
-                Rvalue::Binary(BinaryOperator::NotEqual, copy(value), copy(value)),
-                node,
-            );
-            self.assign(
-                Place::from(better),
-                Rvalue::Binary(BinaryOperator::BitOr, copy(better), copy(missing)),
-                node,
-            );
-        }
-        let (replace, join) = (self.new_block(), self.new_block());
-        self.terminate(
-            TerminatorKind::Branch {
-                condition: copy(better),
-                then: replace,
-                otherwise: join,
-            },
-            node,
-        );
-        self.start(replace);
-        self.assign(best, Rvalue::Use(copy(value)), node);
-        self.terminate(TerminatorKind::Goto(join), node);
-        self.start(join);
     }
 
     /// Panics, through a [`Check::NotEmpty`] reported at `node`, when any of `lengths` is 0;

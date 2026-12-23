@@ -116,20 +116,55 @@ error: an index must be an integer, found `Color`
     }
 }
 
-/// `pop` with an index says it is not built yet, instead of stopping in a later stage
-/// (roadmap 1.9.427).
+/// The list methods of roadmap 1.7.54 refuse a wrong position, value or sequence at the check, and
+/// say what to write.
 #[test]
-fn pop_with_an_index_is_not_built_yet() {
-    assert_eq!(
-        check_one(&program("print(xs.pop(0))")),
-        "\
-error: `pop` with an index is not built yet
-  --> main.byn:18:11
-   |
-18 |     print(xs.pop(0))
-   |           ^^^^^^^^^ not built yet
-   = note: `xs.pop()` takes the last element (roadmap 1.9.427)"
-    );
+fn list_edits_name_what_they_refuse() {
+    for (statement, header) in [
+        (
+            "xs.insert(1.5, 2)",
+            "error: an index must be an integer, found `f64`",
+        ),
+        (
+            "xs.pop([0])",
+            "error: an index must be an integer, found `list[i64]`",
+        ),
+        ("xs.insert(0, \"a\")", "error: expected `i64`, found `str`"),
+        (
+            "xs.insert(1)",
+            "error: `list.insert` takes an index and a value",
+        ),
+        (
+            "xs.insert(index=0, value=1)",
+            "error: `list.insert` takes no keyword arguments",
+        ),
+        ("xs.clear(1)", "error: `list.clear` takes no arguments"),
+        ("xs.remove()", "error: `list.remove` takes one value"),
+        (
+            "xs.remove(\"a\")",
+            "error: `remove` cannot find a `str` in a `list[i64]`",
+        ),
+        (
+            "xs.index()",
+            "error: `list.index` takes a value, and where to start and stop",
+        ),
+        (
+            "xs.index(1, 0.5)",
+            "error: an index must be an integer, found `f64`",
+        ),
+        (
+            "for x in xs:\n        xs.remove(x)",
+            "error: `xs` cannot be changed while a loop goes over it",
+        ),
+        (
+            "for x in xs:\n        xs.insert(0, x)",
+            "error: `xs` cannot be changed while a loop goes over it",
+        ),
+    ] {
+        let report = check_one(&program(statement));
+        assert!(report.starts_with(header), "{statement}: {report}");
+        assert_eq!(report.matches("error:").count(), 1, "{statement}: {report}");
+    }
 }
 
 /// Built-ins and operators given a value of a type they cannot take are errors at the call
@@ -164,10 +199,6 @@ error: a value of type `str` has no absolute value
             "error: `list` needs a sequence, found `i64`",
         ),
         // These checked clean and stopped the build (roadmap 1.9.2074).
-        (
-            "print(list(d))",
-            "error: `list` of a `dict` is not built yet",
-        ),
         ("print(min(d))", "error: `min` of a `dict` is not built yet"),
         (
             "print(max(p))",
@@ -203,9 +234,20 @@ fn the_right_types_still_check_clean() {
         "print(abs(-1), round(1.5), len(d), max(xs))",
         "print(xs + xs, xs * 2, t + t, f\"{red}\")",
         "print(maybe == None, xs == xs)",
+        "print(list(d), sorted(d.items()), len(sorted([[1], [2, 3]], key=len)))",
+        "[(1, 2)].sort()",
     ] {
         assert_eq!(check_one(&program(statement)), "", "{statement}");
     }
+}
+
+/// Unpacking a list whose elements own memory moves it, as unpacking a tuple does; one of
+/// numbers is only read (roadmap 1.9.428).
+#[test]
+fn unpacking_a_list_moves_what_owns_memory() {
+    assert_eq!(check_one(&program("a, b = xs\n    print(a, b, xs)")), "");
+    let report = check_one(&program("a, b = names\n    print(a, b, names)"));
+    assert!(report.starts_with("error: `names` was moved"), "{report}");
 }
 
 /// Forms the re-scan's tables reached that are not built yet, and orderings Python refuses,
@@ -221,13 +263,9 @@ error: `range` outside a `for` loop is not built yet
    |
 18 |     print(abs(range(3)))
    |               ^^^^^^^^ not built yet
-   = note: loop over it, or make a list: `[i for i in range(n)]` (roadmap 1.9.428)"
+   = note: loop over it, or make a list: `list(range(n))` (roadmap I.103)"
     );
     for (statement, header) in [
-        (
-            "a, b = xs",
-            "error: unpacking a list into names is not built yet",
-        ),
         (
             "print(xs < names)",
             "error: `<` cannot order `list[i64]` and `list[str]`",
@@ -329,7 +367,7 @@ fn list_methods_and_held_shapes_name_what_they_refuse() {
     for (statement, header) in [
         (
             "xs.sort(key=1)",
-            "error: `list.sort` with `key=` is not built yet",
+            "error: `1` cannot be the `key=` of `list.sort`",
         ),
         (
             "xs.sort(reverse=1)",
@@ -339,7 +377,10 @@ fn list_methods_and_held_shapes_name_what_they_refuse() {
             "xs.sort(up=True)",
             "error: `list.sort` has no parameter `up`",
         ),
-        ("xs.sort(True)", "error: `list.sort` takes only `reverse=`"),
+        (
+            "xs.sort(True)",
+            "error: `list.sort` takes only `key=` and `reverse=`",
+        ),
         ("xs.reverse(1)", "error: `list.reverse` takes no arguments"),
         ("xs.count()", "error: `list.count` takes one value"),
         (
@@ -347,8 +388,8 @@ fn list_methods_and_held_shapes_name_what_they_refuse() {
             "error: `count` cannot find a `str` in a `list[i64]`",
         ),
         (
-            "[(1, 2)].sort()",
-            "error: `list.sort` of a `list[tuple[i64, i64]]` is not built yet",
+            "[[1, 2]].sort()",
+            "error: `list.sort` of a `list[list[i64]]` is not built yet",
         ),
         (
             "[1j].sort()",
@@ -364,6 +405,46 @@ fn list_methods_and_held_shapes_name_what_they_refuse() {
         ),
     ] {
         let report = check_one(&program(statement));
+        assert!(report.starts_with(header), "{statement}: {report}");
+        assert_eq!(report.matches("error:").count(), 1, "{statement}: {report}");
+    }
+}
+
+/// `key=` of `sorted` and `list.sort` (roadmap 1.7.56) takes a function of one element that
+/// gives something with an order, and names what it is given instead.
+#[test]
+fn a_sort_key_names_what_it_refuses() {
+    for (statement, header) in [
+        (
+            "print(sorted(xs, key=int))",
+            "error: `int` cannot be the `key=` of `sorted`",
+        ),
+        (
+            "print(sorted(xs, key=len))",
+            "error: `len` cannot be the `key=` of `sorted`",
+        ),
+        ("xs.sort(key=nope)", "error: undefined name `nope`"),
+        (
+            "xs.sort(key=main)",
+            "error: `key=` of `list.sort` takes one `i64`, found `Callable[[], None]`",
+        ),
+        (
+            "print(sorted([1.5], key=paint))",
+            "error: `key=` of `sorted` takes one `f64`, found `Callable[[i64], Color]`",
+        ),
+        (
+            "xs.sort(key=paint)",
+            "error: `key=` of `list.sort` gives `Color`, which cannot be sorted by",
+        ),
+        (
+            "print(len(sorted([[1], [2, 3]])))",
+            "error: `sorted` of a `list[list[i64]]` is not built yet",
+        ),
+    ] {
+        let report = check_one(&format!(
+            "{}\n\n\ndef paint(n: int) -> Color:\n    return Color.RED\n",
+            program(statement).trim_end()
+        ));
         assert!(report.starts_with(header), "{statement}: {report}");
         assert_eq!(report.matches("error:").count(), 1, "{statement}: {report}");
     }

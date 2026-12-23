@@ -113,6 +113,11 @@ def _header(path: str, start: int, size: int) -> Raises[tuple[list[str], int], O
     while at + 2880 <= size:
         block = Array.fromfile(path, u8, count=2880, offset=at)
         at += 2880
+        # A byte past ASCII reads as `?`, as AstroPy reads it, so each card stays 80 characters;
+        # a character of several bytes made the last card shorter than its slice.
+        for index in range(2880):
+            if block[index] > u8(127):
+                block[index] = u8(63)
         text = ""
         try:
             text = block.decode()
@@ -366,15 +371,26 @@ def fits_table_plan(
     Raises what `fits_table_cards` raises, and `ValueError` when the table has no column of one
     of `names`, or that column holds values a frame's column does not: variable-length arrays,
     complex numbers, or more than one value in a row."""
-    cards, start = fits_table_cards(path, ext)
-    return _columns(cards, path, start, os.path.getsize(path), names)
+    return fits_table_plan_pairs(path, ext, names, [])
 
 
-def _columns(
-    cards: list[str], path: str, start: int, size: int, names: list[str]
+def fits_table_plan_pairs(
+    path: str, ext: int, names: list[str], pairs: list[bool]
 ) -> Raises[list[int], OSError | ValueError]:
-    """The plan for the columns `names` of the binary table whose header is `cards` and
-    whose data starts at byte `start` of the file `path`, of `size` bytes."""
+    """`fits_table_plan` for columns of which `pairs`, when it is not empty, marks those that hold
+    two `f64`s in each row, as a time is stored (`<std>/astrobaryon_table_fits_times.byn`). The plan
+    has such a column as one whole number of 16 bytes, so its bytes are turned around as one: the
+    second `f64` then comes first."""
+    cards, start = fits_table_cards(path, ext)
+    return fits_table_columns(cards, path, start, os.path.getsize(path), names, pairs)
+
+
+def fits_table_columns(
+    cards: list[str], path: str, start: int, size: int, names: list[str], pairs: list[bool]
+) -> Raises[list[int], OSError | ValueError]:
+    """The plan for the columns `names`, with `pairs` as `fits_table_plan_pairs` takes them, of the
+    binary table whose header is `cards` and whose data starts at byte `start` of the file `path`,
+    of `size` bytes."""
     row = card_whole(cards, "NAXIS1", -1, path)
     rows = card_whole(cards, "NAXIS2", -1, path)
     fields = card_whole(cards, "TFIELDS", -1, path)
@@ -406,13 +422,18 @@ def _columns(
     if place != row:
         raise _damaged(path, "the columns' widths do not add up to NAXIS1")
     plan = [rows, row, start, len(names)]
-    for name in names:
+    for index in range(len(names)):
+        name = names[index].copy()
         column = _find(titles, name)
         if column < 0:
             listed = ", ".join(titles)
             raise ValueError(f"{path}: the table has no column '{name}'; it has {listed}")
         code = codes[column].copy()
         number = column + 1
+        if len(pairs) > 0 and pairs[index] and code == "D" and repeats[column] == 2:
+            for item in [fits_codes().find("K"), 1, places[column], 16, 0, 0, 0, 0, 0, 0]:
+                plan.append(item)
+            continue
         why = column_refused(code, repeats[column], cards, number, path)
         if why != "":
             raise ValueError(f"{path}: the column '{name}' holds {why}")

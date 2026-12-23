@@ -28,7 +28,7 @@
 
 use crate::builder::Builder;
 use mir::{Local, Place};
-use syntax::{NodeId, SyntaxKind};
+use syntax::{NodeId, Role, SyntaxKind};
 use types::{Callee, Type};
 
 /// A part of an expression computed before the lowering that reads it.
@@ -91,6 +91,31 @@ impl<'db> Builder<'db> {
         parts
     }
 
+    /// Computes the indices in the place `target`, `next()` in `items[next()].x`, from the
+    /// outermost value inwards, so the place can be read and then written without computing
+    /// them twice, and gives the nodes computed, for [`forget_evaluated`](Self::forget_evaluated).
+    /// A variable or a constant is read where it is.
+    pub(crate) fn compute_indices(&mut self, target: NodeId) -> Vec<NodeId> {
+        let mut indices = Vec::new();
+        let mut place = target;
+        while let Some(value) = self.tree.child(place, Role::Value) {
+            if let Some(index) = self.tree.child(place, Role::Index) {
+                let parts: Vec<NodeId> = match self.tree.kind(index) {
+                    SyntaxKind::Tuple => self.tree.children(index).collect(),
+                    _ => vec![index],
+                };
+                indices.extend(parts.into_iter().rev());
+            }
+            place = value;
+        }
+        indices.reverse();
+        indices.retain(|&index| self.runs_code(index) && !self.evaluated.contains_key(&index));
+        for &index in &indices {
+            self.evaluate_early(index);
+        }
+        indices
+    }
+
     /// Forgets the parts [`evaluate_in_order`](Self::evaluate_in_order) computed, once the
     /// expression that reads them is lowered: lowering may build the same node again on
     /// another path, as a `finally` body is built once for each way out of its `try`.
@@ -123,6 +148,9 @@ impl<'db> Builder<'db> {
             && !self.substitutes(node)
         {
             let ty = self.local_type(local);
+            if !self.is_copy(ty) && self.body.lent.contains(&local) {
+                self.unsupported(node, "lending a conditional expression here");
+            }
             let operand = self.take(Place::from(local), ty);
             let (operand, ty) = self.through_union(operand, ty, to, node);
             let rvalue = self.coerce(operand, ty, to);
@@ -207,6 +235,13 @@ impl<'db> Builder<'db> {
                     self.code_parts(child, parts);
                 }
             }
+            // `d.items()`, `range(n)` and `zip(a, b)` have no value of their own: the loop that
+            // `list` or `sorted` runs over one reads its parts (roadmap 1.7.66).
+            SyntaxKind::Call if self.is_loop_call(node) => {
+                for part in self.loop_call_parts(node) {
+                    self.code_parts(part, parts);
+                }
+            }
             _ => parts.push(node),
         }
     }
@@ -286,9 +321,17 @@ impl<'db> Builder<'db> {
     /// whole, in its place: a struct's operator or property read, which calls the struct's
     /// method (roadmap 1.9.1177, Neon's issue #1610), and a read through a library's subscript,
     /// `f["name"]` on an HDF5 file, `hdr["KEY"]` on a FITS header or `ds.variables["v"]`, which
-    /// calls the library and may raise (roadmap 1.9.1178, Neon's issue #1612).
+    /// calls the library and may raise (roadmap 1.9.1178, Neon's issue #1612). So does a
+    /// comparison of lists or tuples that calls the `__eq__` of their items (issue #2525).
     fn is_hidden_call(&self, node: NodeId) -> bool {
-        self.is_struct_operator(node) || self.is_library_access(node)
+        self.is_struct_operator(node)
+            || self.is_library_access(node)
+            || self.tree.kind(node) == SyntaxKind::Compare
+                && self
+                    .tree
+                    .children(node)
+                    .next()
+                    .is_some_and(|left| self.holds_equality(self.ty(left)))
     }
 
     /// Whether the field read `node` reads a field of a [hidden call](Self::is_hidden_call)'s
@@ -320,7 +363,7 @@ impl<'db> Builder<'db> {
             }
         }
         let temporary = self.temporary(ty, node);
-        self.build_temporary(temporary, ty, node);
+        self.lend_temporary(temporary, ty, node);
         self.evaluated.insert(node, Evaluated::Value(temporary));
     }
 

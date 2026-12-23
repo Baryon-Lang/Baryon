@@ -26,13 +26,20 @@
 //! replace one of those arrays, so leaving out a multiplication by 1 finds the same elements in
 //! the same order. Writing elements keeps an array's strides.
 //!
+//! # Pixels
+//!
+//! A loop over the pixels of an image gets a second copy, tried first, which also tests that the
+//! stride from pixel to pixel is the number of channels (the `pixels` module).
+//!
 //! # Cost
 //!
-//! Only innermost loops are versioned, so the code of each grows to twice its size at most; the
-//! checks hoisting before it can already have doubled it. A loop that allocates an array is
-//! left as it is: allocating costs far more than the multiplications.
+//! Only innermost loops are versioned, so the code of each grows to twice its size at most, or
+//! three times for a loop over pixels; the checks hoisting before it can already have doubled it. A
+//! loop that allocates an array is left as it is: allocating costs far more than the
+//! multiplications.
 
 use crate::loops::{CountedLoop, Headers, counted_loops, for_each_target, writes};
+use crate::pixels::pixels;
 use mir::{
     Argument, BinaryOperator, BlockId, Body, Constant, Local, LocalKind, Operand, Place,
     Projection, Rvalue, Statement, StatementKind, Terminator, TerminatorKind,
@@ -50,6 +57,7 @@ pub(crate) fn version_all<'db>(
     declared: &dyn Fn(&Nominal<'db>) -> Declared<'db>,
 ) {
     let mut done = Vec::new();
+    let mut pixels_done = Vec::new();
     loop {
         let mut headers = Headers::new(body);
         let next = counted_loops(body, &done.clone()).find_map(|counted| {
@@ -72,8 +80,23 @@ pub(crate) fn version_all<'db>(
         let Some((counted, arrays)) = next else {
             return;
         };
-        done.push(counted.header);
-        let copy = copy(db, body, &counted, &arrays);
+        let mut tests: Vec<(Place, u32, i128)> = arrays
+            .iter()
+            .map(|(place, rank)| (place.clone(), rank - 1, 1))
+            .collect();
+        // The loop left when the pixels lie otherwise is found again, for its copy without them.
+        let pixels = if pixels_done.contains(&counted.header) {
+            Vec::new()
+        } else {
+            pixels(body, &counted, &arrays)
+        };
+        if pixels.is_empty() {
+            done.push(counted.header);
+        } else {
+            pixels_done.push(counted.header);
+            tests.extend(pixels);
+        }
+        let copy = copy(db, body, &counted, &arrays, &tests);
         done.push(copy);
     }
 }
@@ -86,7 +109,7 @@ fn allocates(body: &Body<'_>, counted: &CountedLoop<'_>) -> bool {
         body.blocks[block].statements.iter().any(|statement| {
             matches!(
                 statement.kind,
-                StatementKind::Assign(_, Rvalue::NewArray(..))
+                StatementKind::Assign(_, Rvalue::NewArray(..) | Rvalue::ZeroedArray(..))
             )
         })
     })
@@ -127,9 +150,30 @@ fn arrays<'db>(
 }
 
 /// Every place `counted` indexes an element of: the part before an
-/// [`Index`](Projection::Index) step of each place its statements assign or read through an
-/// operand, and of each argument its calls pass.
+/// [`Index`](Projection::Index) step of each of its [`places`].
 fn indexed(body: &Body<'_>, counted: &CountedLoop<'_>) -> Vec<Place> {
+    let mut found = Vec::new();
+    for place in places(body, counted) {
+        let index = place
+            .projections
+            .iter()
+            .position(|step| matches!(step, Projection::Index(_)));
+        if let Some(index) = index {
+            let base = Place {
+                local: place.local,
+                projections: place.projections[..index].to_vec(),
+            };
+            if !found.contains(&base) {
+                found.push(base);
+            }
+        }
+    }
+    found
+}
+
+/// Each place the statements of `counted` assign or read through an operand, and each argument
+/// its calls pass.
+pub(crate) fn places<'a>(body: &'a Body<'_>, counted: &CountedLoop<'_>) -> Vec<&'a Place> {
     let mut places: Vec<&Place> = Vec::new();
     for &block in &counted.blocks {
         let data = &body.blocks[block];
@@ -154,23 +198,7 @@ fn indexed(body: &Body<'_>, counted: &CountedLoop<'_>) -> Vec<Place> {
             _ => {}
         }
     }
-    let mut found = Vec::new();
-    for place in places {
-        let index = place
-            .projections
-            .iter()
-            .position(|step| matches!(step, Projection::Index(_)));
-        if let Some(index) = index {
-            let base = Place {
-                local: place.local,
-                projections: place.projections[..index].to_vec(),
-            };
-            if !found.contains(&base) {
-                found.push(base);
-            }
-        }
-    }
-    found
+    places
 }
 
 /// The operands of `rvalue` a walk for indexed places reads.
@@ -226,13 +254,14 @@ fn collect<'db>(
 }
 
 /// Adds a copy of `counted` whose blocks mark `arrays` as of unit stride, and a block before
-/// both that tests their last strides and picks the copy when every one is 1. Returns the
-/// copy's header.
+/// both that picks the copy when each of `tests` holds: that an array's stride in a dimension is
+/// a number, the last one's 1 among them. Returns the copy's header.
 fn copy<'db>(
     db: &'db dyn salsa::Database,
     body: &mut Body<'db>,
     counted: &CountedLoop<'db>,
     arrays: &[(Place, u32)],
+    tests: &[(Place, u32, i128)],
 ) -> usize {
     let first = body.blocks.len();
     let copy_of = |block: usize| {
@@ -272,20 +301,20 @@ fn copy<'db>(
         });
         Operand::Copy(Place::from(local))
     };
-    for (place, rank) in arrays {
-        let stride = assign(body, int, Rvalue::Stride(place.clone(), rank - 1));
-        let one = Operand::Constant(Constant::integer(int, 1));
-        let unit = assign(
+    for (place, dimension, expected) in tests {
+        let stride = assign(body, int, Rvalue::Stride(place.clone(), *dimension));
+        let expected = Operand::Constant(Constant::integer(int, *expected));
+        let holds = assign(
             body,
             boolean,
-            Rvalue::Binary(BinaryOperator::Equal, stride, one),
+            Rvalue::Binary(BinaryOperator::Equal, stride, expected),
         );
         all = Some(match all {
-            None => unit,
+            None => holds,
             Some(earlier) => assign(
                 body,
                 boolean,
-                Rvalue::Binary(BinaryOperator::BitAnd, earlier, unit),
+                Rvalue::Binary(BinaryOperator::BitAnd, earlier, holds),
             ),
         });
     }

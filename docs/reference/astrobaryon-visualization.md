@@ -118,7 +118,8 @@ invalid=-1.0)` scales from `vmin` and `vmax`, each set from `data` by `interval`
 minimum and maximum, when left out, then stretches; `stretch` is linear when left out. Calling
 it, `norm(values, clip=None, invalid=None)`, scales and stretches without clipping unless
 `clip` is set, and sets a missing limit from the values first, as AstroPy does. Equal limits
-give zeros, and `vmin` above `vmax` raises `ValueError`. `norm.inverse(values)` maps back.
+give zeros, and `vmin` above `vmax` raises `ValueError`. `norm.inverse(values)` maps back,
+and `norm.inverse_stretch()` gives the stretch that undoes the normalization's.
 
 `simple_norm(data, stretch="linear", *, percent=None, min_percent=None, max_percent=None,
 vmin=None, vmax=None, power=1.0, log_a=1000.0, asinh_a=0.1, sinh_a=0.3, clip=False,
@@ -132,7 +133,64 @@ draws `data` on the axes `ax` through the `ImageNormalize` its keywords make and
 `imshow_simple_norm(data, ax, stretch, ...)` does the same with `SimpleNorm`'s keywords. Values
 below 0, such as `invalid`'s -1, take the colormap's first colour, as matplotlib's do.
 
-### Cost
+## Colour images
+
+Three images of one part of the sky, taken through a red, a green and a blue filter, make one
+colour image (roadmap 4.2.10.4). `make_rgb` scales and stretches each band on its own.
+`make_lupton_rgb` multiplies the three bands of a pixel by one number, found by stretching their
+mean, so a bright star keeps its colour instead of turning white (Lupton et al., 2004).
+
+```python
+import byplot as plt
+
+from astrobaryon.visualization import SqrtStretch, hist, make_lupton_rgb, make_rgb
+
+
+def main() -> Raises[None, ValueError | OSError]:
+    red: Array[f64, 2] = Array([[0.1, 0.2, 0.4], [0.3, 9.0, 0.6], [0.2, 0.5, 0.1]])
+    green = red * 0.7
+    blue = red * 0.2
+    lupton = make_lupton_rgb(red, green, blue, stretch=0.5, Q=8.0, filename="star.png")
+    print(lupton[1, 1, :], lupton[0, 0, :])
+    plain = make_rgb(red, green, blue, stretch=SqrtStretch())
+    print(plain[1, 1, :], plain[0, 0, :])
+    fig = plt.subplots()
+    counts, edges = hist(Array([1.0, 1.5, 2.0, 2.2, 2.4, 3.0, 7.5, 8.0]), "scott", ax=fig.axes[0])
+    print(counts, edges)
+```
+
+It prints:
+
+```text
+[255 178  51] [48 34  9]
+[255 255 255] [26 26 26]
+[6. 2.] [1.         5.45649105 9.9129821 ]
+```
+
+The star at the centre is orange in the Lupton image and in its faint surroundings alike; in the
+plain one its bands are each stretched to white, since each has its own limits.
+
+| Name | What it does |
+| --- | --- |
+| `make_lupton_rgb(image_r, image_g, image_b, interval=None, stretch_object=None, minimum=None, stretch=5.0, Q=8.0, filename=None)` | The colour image: an `Array[u8, 3]` of rows, columns, then red, green and blue from 0 to 255. `minimum` is black, one number or a list of three; the curve is linear up to about `stretch`, then logarithmic, sooner for a larger `Q` |
+| `make_rgb(image_r, image_g, image_b, interval=None, stretch=None, filename=None)` | The colour image of bands scaled on their own, from 0 to each one's largest value unless `interval` says otherwise |
+| `LuptonAsinhStretch(stretch=5.0, Q=8.0)` | The curve `make_lupton_rgb` uses, `asinh(x * Q / stretch) * 0.1 / asinh(0.1 * Q)`, called on a number, a list of values or an image in its own units. It does not clip unless told, and is not one of the stretches `ImageNormalize`, `make_rgb` and `+` take |
+| `LuptonAsinhZscaleStretch(image, Q=8.0, pedestal=None)` | That curve with the width of `image`'s zscale limits as `stretch`; `image` may be a stack of three, whose mean is used |
+| `LinearMapping(minimum, maximum, image)`, `AsinhMapping(minimum, stretch, Q=8.0)`, `AsinhZScaleMapping(image1, image2, image3, Q=8.0, pedestal=None)` | AstroPy's older way, which it keeps in `astropy.visualization.lupton_rgb`: a mapping whose `make_rgb_image(image_r, image_g, image_b)` makes the colour image |
+
+`interval` is one interval for every band, or a list of three `ManualInterval`s; another kind gives
+its limits by `get_limits`. `make_lupton_rgb` uses only its lower limit, as black. `filename` also
+writes the image as a PNG file, row 0 at the bottom, as AstroPy writes it. A pixel that is NaN in
+any band is black in a Lupton image, and that band is 0 in a plain one.
+
+## Histograms
+
+`hist(x, bins=10, *, ax, max_bins=100_000, range=None, color="", label="")` draws a histogram on the
+byplot axes `ax` and returns the counts and the bins' edges. `bins` is a number of equal bins, an
+array of edges, or a rule that fits them to the data: `"blocks"`, `"knuth"`, `"scott"` or
+`"freedman"` ([the rules](astrobaryon-blocks.md)). More than `max_bins` edges raise `ValueError`.
+
+## Cost
 
 A stretch or interval makes one new array the size of its input and visits each value once;
 the percentile intervals copy the finite values once and select both limits in that copy; zscale
@@ -157,6 +215,13 @@ a 2048 by 2048 image the percentile limits take 0.06 s, as AstroPy's do, and `Hi
 | `norm.inverse(values)` before the limits are set | `ValueError` | AstroPy raises `TypeError` |
 | `imshow_norm(data, ax=None, **kwargs)` | `imshow_norm(data, ax, ...)` | The axes are required; the norm alone is returned, not matplotlib's image too; byplot's `cmap`, `origin` and `aspect` only, and a colorbar reads in normalized units, not the image's |
 | `simple_norm(data, "log", 2.0)` | `simple_norm(data, "log", power=2.0)` | The arguments after `stretch` are keywords, as AstroPy 7.1 started asking |
+| `make_lupton_rgb(..., output_dtype=float)`, `make_rgb(..., output_dtype=float)` | Not built | Bytes only, AstroPy's default |
+| `interval=[ManualInterval(), MinMaxInterval(), ZScaleInterval()]` | A list of three `ManualInterval`s | A list holds one type: `ManualInterval(low, high)` takes the limits of another kind |
+| `filename="sky.jpg"` | `ValueError` | PNG files only, where matplotlib writes other formats too |
+| `LuptonAsinhStretch(stretch=0)` | `ValueError` | AstroPy raises `ZeroDivisionError` |
+| `LuptonAsinhStretch().inverse` | Not provided | AstroPy's is None |
+| `LuptonAsinhStretch() + other`, `ImageNormalize(stretch=LuptonAsinhStretch())`, `make_rgb(stretch=LuptonAsinhStretch())` | Not provided | It works on the image's own units, not on values scaled into 0 to 1; use `make_lupton_rgb`, or call it on the image |
+| `hist(x, "scott")` on the current axes | `hist(x, "scott", ax=ax)` | The axes are required; the bars are not returned, and of matplotlib's keywords only `range`, `color` and `label` are built |
 | A masked array as `values` | Not built | Arrays of floats; NaN marks a missing value |
 | No finite value in an interval | `ValueError` with NumPy's message | NumPy raises `IndexError` for the percentiles and zscale |
 
@@ -173,3 +238,9 @@ AstroBaryon by centred sums. The recorder runs NumPy on Baryon's [correctly roun
 functions](array-functions.md#correct-rounding); on macOS every value is still checked within 1e-14
 relative (roadmap 3.31.3), as `asinh` is the platform's. The errors and the page's example are
 checked too.
+
+`tests/fixtures/astrobaryon_colour_images/record.py` recorded 72 cases of the colour images and
+Lupton stretches with AstroPy 8.0.3, on images with stars, noise below 0, NaN and infinite pixels.
+Every byte and value is AstroPy's on Linux, but for what zscale's limits decide, where a byte may
+differ by 1 and the stretch by 1e-14, since NumPy fits zscale's line through LAPACK. Elsewhere
+`asinh` is the system's, and a byte may differ by 1 as well.

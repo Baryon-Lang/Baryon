@@ -45,7 +45,12 @@ def time_kind(stored: YamlNode) -> str:
     column and which the header describes as `stored`, as one text, `iso tdb 3`. Empty when the
     header says more of the times than a `Time` keeps, the place on Earth they were taken at, or
     lacks one of the three."""
-    if stored.find("value") < 0 or stored.find("location") >= 0:
+    return _time_words(stored) if stored.find("value") >= 0 else ""
+
+
+def _time_words(stored: YamlNode) -> str:
+    """`time_kind` of times whose values the file holds in any way."""
+    if stored.find("location") >= 0:
         return ""
     parts: list[str] = []
     for key in ["format", "scale", "precision"]:
@@ -72,8 +77,9 @@ class PositionKind(Struct):
     """Whether the time of observation is the equinox, as that of positions made in FK4 without one
     is: AstroPy then writes the two as one."""
     parts: list[str]
-    """The columns that hold the positions, by AstroPy's names: `ra`, `dec`, `distance`, and
-    `obstime` when each row has its own."""
+    """The columns that hold the positions, by AstroPy's names: `ra`, `dec`, `distance`, and when
+    each row has a time of its own `obstime`, or `obstime.jd1` and `obstime.jd2` for the two parts
+    of its Julian date, as a FITS table holds it."""
     places: list[int]
     """Of a file that is read, where the cells of each part stand among those kept of a row."""
     factors: list[float]
@@ -220,7 +226,17 @@ def read_position(
             raise ValueError(f"{where} has a {part} in '{units[cells]}', not in '{unit}'")
         _add_part(kind, part, cells, 1.0 if abs(factor - 1.0) < 1e-14 else factor, positions)
     at = stored.find("obstime")
-    if at >= 0 and stored.items[at].tag == _COLUMN:
+    if at >= 0 and stored.items[at].tag == _COLUMN and stored.items[at].find("jd1") >= 0:
+        date = stored.items[at].copied()
+        kind.time = _time_words(date)
+        if time_cells(kind.time.split(" ")[0]) == "" or date.find("jd2") < 0:
+            raise ValueError(f"{where} has times of observation that `Table` does not read yet")
+        for half in ["jd1", "jd2"]:
+            column = date.items[date.find(half)].copied()
+            held = collection(MAPPING, _COLUMN, [scalar(half), column.copied()])
+            cells = _part_column(where, f"obstime.{half}", held, names)
+            _add_part(kind, f"obstime.{half}", cells, 1.0, positions)
+    elif at >= 0 and stored.items[at].tag == _COLUMN:
         kind.time = time_kind(stored.items[at])
         if time_cells(kind.time.split(" ")[0]) == "":
             raise ValueError(f"{where} has times of observation that `Table` does not read yet")
@@ -298,14 +314,17 @@ def _date(kind: str, parts: str, name: str) -> YamlNode:
     ])
 
 
-def _times(tag: str, name: str, kind: str) -> YamlNode:
-    """The column `name` of times of the format, scale and precision `kind`."""
+def _times(tag: str, kind: str, held: Owned[list[tuple[str, YamlNode]]]) -> YamlNode:
+    """Times of the format, scale and precision `kind`, whose values are in the columns `held`."""
     words = kind.split(" ")
-    return _mapping(tag, "", [
-        ("__class__", scalar("astropy.time.core.Time")), ("format", scalar(words[0])),
-        ("in_subfmt", scalar("*")), ("out_subfmt", scalar("*")), ("precision", literal(words[2])),
-        ("scale", scalar(words[1])), ("value", _column(name)),
-    ])
+    pairs = held
+    pairs.append(("__class__", scalar("astropy.time.core.Time")))
+    pairs.append(("format", scalar(words[0])))
+    pairs.append(("in_subfmt", scalar("*")))
+    pairs.append(("out_subfmt", scalar("*")))
+    pairs.append(("precision", literal(words[2])))
+    pairs.append(("scale", scalar(words[1])))
+    return _mapping(tag, "", pairs)
 
 
 def _equinox_format(parts: str) -> str:
@@ -340,7 +359,16 @@ def _position(name: str, kind: PositionKind) -> YamlNode:
     motion = False
     for part in kind.parts:
         if part == "obstime":
-            pairs.append(("obstime", _times(_COLUMN, f"{name}.obstime", kind.time)))
+            held_in = [("value", _column(f"{name}.obstime"))]
+            pairs.append(("obstime", _times(_COLUMN, kind.time, held_in)))
+            continue
+        if part == "obstime.jd1":
+            halves = [
+                ("jd1", _column(f"{name}.obstime.jd1")), ("jd2", _column(f"{name}.obstime.jd2")),
+            ]
+            pairs.append(("obstime", _times(_COLUMN, kind.time, halves)))
+            continue
+        if part == "obstime.jd2":
             continue
         class_name = "units.quantity.Quantity"
         if part == longitude:
@@ -375,7 +403,7 @@ def written_objects(
     pairs: list[tuple[str, YamlNode]] = []
     for at in range(len(names)):
         if datatypes[at] == "Time":
-            pairs.append((names[at].copy(), _times("", names[at], kinds[at])))
+            pairs.append((names[at].copy(), _times("", kinds[at], [("value", _column(names[at]))])))
         elif datatypes[at] == "SkyCoord":
             pairs.append((names[at].copy(), _position(names[at], position_kind(kinds[at]))))
     return _mapping("", "", pairs)
@@ -394,5 +422,6 @@ def written_columns(
         if part == "obstime":
             columns.append((f"{name}.obstime", time_cells(held.time.split(" ")[0]), ""))
         else:
-            columns.append((f"{name}.{part}", "float64", _part_unit(part)[0].copy()))
+            unit = "" if part.startswith("obstime.") else _part_unit(part)[0].copy()
+            columns.append((f"{name}.{part}", "float64", unit))
     return columns

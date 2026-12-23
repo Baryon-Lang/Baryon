@@ -1,0 +1,52 @@
+"""The filters of `images_noise.byn` (roadmap 4.8.8.4) against `noise.py`, which works them out with
+NumPy from the same draws, and what the manual promises: how strong the noise is, how many pixels
+Hurl changes, and that settings of 0 change nothing.
+"""
+
+from images_noise import hurled, noisy, picked, scattered, slurred
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    picture: Array[f64, 3] = Array.load("clean_in.npy")
+    for channel in range(3):
+        picture[:, :, channel] = 0.5 * picture[:, :, channel]
+    cases: Array[f64, 4] = Array.load("noise.npy")
+    for case in range(cases.shape[0]):
+        most = abs(stirred(picture, case) - cases[case, :, :, :]).max()
+        print(f"case {case}: {'equal' if most < 1e-14 else f'differs by {most}'}")
+    nothing = (0.0, 0.0, 0.0, 0.0)
+    left = abs(noisy(picture, nothing, True, False, 1) - picture).max()
+    left += abs(hurled(picture, 0.0, 1) - picture).max()
+    left += abs(picked(picture, 0.0, 2, 1) - picture).max()
+    left += abs(slurred(picture, 1.0, 0, 1) - picture).max()
+    left += abs(scattered(picture, 0, 0, 1) - picture).max()
+    print(f"settings of 0 change {left}")
+    counted()
+
+
+def stirred(picture: Array[f64, 3], case: int) -> Array[f64, 3]:
+    """The case numbered `case`, in the order of `noise.py`."""
+    if case < 4:
+        return noisy(picture, (0.1, 0.2, 0.3, 0.4), case < 2, case % 2 == 1, 7)
+    if case == 4:
+        return hurled(picture, 0.4, 7)
+    if case == 5:
+        return picked(picture, 0.5, 3, 7)
+    if case == 6:
+        return slurred(picture, 0.5, 3, 7)
+    return scattered(picture, 3, 2, 7)
+
+
+def counted() -> None:
+    """The strength of the noise and the share of Hurl on 90,000 middling pixels."""
+    grey = Array.ones((300, 300, 4), f64) * 0.5
+    normal = noisy(grey, (0.2, 0.2, 0.2, 0.0), True, False, 3)
+    print(f"normal noise of 0.2: mean {normal[:, :, 0].mean():.2f}, sd {normal[:, :, 0].std():.3f}")
+    even = noisy(grey, (0.2, 0.2, 0.2, 0.0), False, False, 3)
+    print(f"even noise of 0.2: {even[:, :, 0].min():.3f} to {even[:, :, 0].max():.3f}")
+    changed = 0
+    spots = hurled(grey, 0.25, 3)
+    for row in range(300):
+        for column in range(300):
+            changed += 1 if spots[row, column, 0] != 0.5 else 0
+    print(f"hurled at 0.25: {float(changed) / 90000.0:.2f} of the pixels")

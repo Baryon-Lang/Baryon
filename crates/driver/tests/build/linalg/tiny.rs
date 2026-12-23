@@ -121,7 +121,7 @@ def main() -> Raises[None, LinAlgError]:
 /// `eig` where a column below the diagonal is subnormal, whose reflection divided by it and gave
 /// NaN eigenvectors (roadmap 1.9.2084, issue #2073), and of a matrix with entries from 1e-180 to
 /// 1e180, D A D⁻¹ for an ordinary A, which raised "Eigenvalues did not converge" (roadmap 1.9.2085,
-/// issue #2074). The eigenvalues are `NumPy`'s for A.
+/// issue #2074). The eigenvalues are `NumPy`'s for A, and the first matrix's come in its order.
 #[test]
 fn eig_of_subnormal_and_graded_entries() {
     let program = "\
@@ -130,7 +130,7 @@ from linalg import LinAlgError, eig
 
 def main() -> Raises[None, LinAlgError]:
     _, v = eig(Array([[1.0, 0.0, 0.0], [1e-310, 2.0, 0.0], [1e-310, 0.0, 3.0]]))
-    print(abs(v[0, 0]), abs(v[2, 1]), abs(v[1, 2]))
+    print(abs(v[2, 0]), abs(v[1, 1]), abs(v[0, 2]))
     w, v = eig(Array([[1.0, 1e120, 1e-60], [1e-120, 2.0, 1e-180], [1e60, 1e180, 3.0]]))
     found = sorted([value.real for value in w])
     known = [0.3248691294333542, 1.4608111271891105, 4.2143197433775365]
@@ -175,4 +175,56 @@ def main() -> Raises[None, LinAlgError]:
     print(residue(Array([[2.0, 1e-30, 1e-50], [0.5, 1.0, 1e-40], [0.25, 0.5, 3.0]])) < 1e-14)
 ";
     prints("linalg-tiny-entry-eig", program, "True\nTrue\nTrue\nTrue\n").unwrap();
+}
+
+/// `eig` of matrices that mix entries near 1 with ones near 1e-160 and subnormal ones, each of
+/// which `NumPy` solves within rounding (roadmap 1.9.1427, issue #2171). A vector missed
+/// `a @ v = w v` by 0.12 to 1, or was NaN, for one of four reasons: entries that decide nothing
+/// were balanced with the rest (the issue's matrix and the second), an entry below the diagonal
+/// was dropped while the one across it still counted (the third), the rounding of the whole matrix
+/// stood in for a tiny difference of eigenvalues (the fourth), or the vector overflowed (the last).
+#[test]
+fn eig_of_entries_near_one_beside_subnormal_ones() {
+    let program = "\
+from linalg import LinAlgError, eig
+
+
+def show(a: Array[f64, 2]) -> Raises[None, LinAlgError]:
+    w, v = eig(a)
+    n = a.shape[0]
+    worst = 0.0
+    for k in range(n):
+        size = 0.0
+        for i in range(n):
+            entry = -v[i, k] * w[k]
+            for j in range(n):
+                entry += a[i, j] * v[j, k]
+            assert abs(entry) < 2.0, \"not a number\"
+            worst = max(worst, abs(entry))
+            size = max(size, abs(v[i, k]))
+        assert size > 0.4, \"no vector\"
+    print(worst < 1e-14)
+
+
+def main() -> Raises[None, LinAlgError]:
+    show(
+        Array([
+            [0.67, 0.0, 0.0, 0.0, 0.0],
+            [0.0, 0.0, 0.0, 0.0, 0.68],
+            [-0.55, -1e-310, 0.0, 0.0, -0.26],
+            [0.0, 0.0, -0.61, -0.96, 0.0],
+            [0.0, 0.0, 1e-160, 0.0, -0.93],
+        ])
+    )
+    show(Array([[-0.1, 0.0, -8e-311], [0.0, -0.2, 0.0], [-6e-161, 0.3, 0.0]]))
+    show(Array([[-0.1, -9e-161, -4e-311], [0.1, 8e-311, 4e-161], [-0.4, -3e-311, 4e-161]]))
+    show(Array([[-1e-311, -0.2, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]))
+    show(Array([[-0.1, 1e-311, 0.0], [8e-161, 0.0, 0.0], [0.0, -0.2, 0.0]]))
+";
+    prints(
+        "linalg-graded-vectors-eig",
+        program,
+        "True\nTrue\nTrue\nTrue\nTrue\n",
+    )
+    .unwrap();
 }

@@ -8,7 +8,8 @@ code, as for `record.py`. It writes `models.txt` beside itself: 160 kernels, 16 
 `Gaussian1D`, `Lorentz1D`, `Moffat1D`, `Box1D`, `Trapezoid1D` and `Linear1D` through
 `Model1DKernel`, and `Gaussian2D`, `Moffat2D`, `Box2D` and `Planar2D` through
 `Model2DKernel`, of random parameters, odd or even sizes and sampling modes, one in eight
-with a mode AstroPy does not know. Per kernel three lines: the model's kind and parameters;
+with a mode AstroPy does not know, then 30 with `mode="integrate"`, of the smooth models. Per
+kernel three lines: the model's kind and parameters;
 `x_size y_size mode factor`, `y_size` `None` where not given; the weights in C order with the
 shape first, or `error` and AstroPy's message. AstroPy's polynomials are not
 `Fittable1DModel`s, so its model kernels refuse them; Baryon's take them.
@@ -113,6 +114,24 @@ def cases(rng):
     return lines
 
 
+def integrated(rng):
+    """The lines of the kernels whose weights are integrals. AstroPy takes seconds or minutes
+    over a model with an edge, so none has one."""
+    lines = []
+    for kind in ["Gaussian1D", "Lorentz1D", "Moffat1D", "Linear1D", "Gaussian2D", "Moffat2D"]:
+        for _ in range(5):
+            two = kind in KINDS_2D
+            model, numbers = (model_2d if two else model_1d)(rng, kind)
+            x_size = int(rng.integers(1, 6 if two else 12))
+            keywords = {"x_size": x_size, "mode": "integrate"}
+            kernel = (Model2DKernel if two else Model1DKernel)(model, **keywords)
+            lines.append(" ".join([kind] + [text(v) for v in numbers]))
+            lines.append(f"{x_size} None integrate 1")
+            lines.append(" ".join([str(n) for n in kernel.array.shape]
+                                  + [text(v) for v in kernel.array.ravel()]))
+    return lines
+
+
 def main():
     """Write `models.txt`."""
     assert astropy.__version__ == "8.0.3", astropy.__version__
@@ -121,7 +140,8 @@ def main():
     assert all(sample**4 == [math.pow(x, 4.0) for x in sample]), "turn off NumPy's AVX-512"
     assert all(np.exp(-sample) == [math.exp(-x) for x in sample]), "turn off NumPy's AVX-512"
     warnings.simplefilter("ignore")
-    (HERE / "models.txt").write_text("\n".join(cases(np.random.default_rng(4295))) + "\n")
+    lines = cases(np.random.default_rng(4295)) + integrated(np.random.default_rng(4296))
+    (HERE / "models.txt").write_text("\n".join(lines) + "\n")
 
 
 if __name__ == "__main__":

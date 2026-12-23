@@ -236,31 +236,6 @@ fn(_1: list[str]) -> None {
     );
 }
 
-/// `enumerate`, `zip` and `reversed` keep a plain loop's limits (roadmap 1.13.13): a `range` step
-/// known only at run time is not lowered yet. The check refuses `reversed` of a `str` (roadmap
-/// 1.9.2074). A borrowed element's variable assigned outside its loop, `name` here, is lowered
-/// (roadmap 1.13.9).
-#[test]
-fn iterators_not_lowered_yet_are_errors() {
-    let program = "\
-        def show(names: list[str]):\n\
-        \x20   name = \"none\"\n\
-        \x20   for i, name in enumerate(names):\n\
-        \x20       print(i)\n\
-        \x20   for k in zip(range(0, 9, len(names)), names):\n\
-        \x20       print(k)\n";
-    assert_eq!(
-        lower(program, "show"),
-        "\
-error: lowering does not handle a `range` step that is not a constant inside `enumerate`, `zip` or `reversed` yet
- --> main.byn:5:18
-  |
-5 |     for k in zip(range(0, 9, len(names)), names):
-  |                  ^^^^^^^^^^^^^^^^^^^^^^^ not lowered yet
-  = note: the compiler lowers more of the language as roadmap item 1.9.3 continues"
-    );
-}
-
 /// A loop over a list of `str`s borrows each element: the loop variable gets no value of its
 /// own, and each read of it reads the element in place, so nothing is copied or dropped.
 #[test]
@@ -424,29 +399,21 @@ fn(_1: str) -> i64 {
     );
 }
 
-/// Assigning into a list slice with a step, and into a slice of a list whose elements are not
-/// copied by a slice, are not lowered yet.
+/// Assigning into a slice of a list whose elements are not copied by a slice is not built yet, and
+/// the check says so.
 #[test]
-fn list_slice_assignments_not_lowered_yet_are_errors() {
+fn list_slice_assignments_not_built_yet_are_errors() {
     let program = "\
-        def show(xs: InOut[list[i64]], grid: InOut[list[list[i64]]]):\n\
-        \x20   xs[::2] = [0, 0]\n\
+        def show(grid: InOut[list[list[i64]]]):\n\
         \x20   grid[0:1] = [[1]]\n";
     assert_eq!(
         lower(program, "show"),
         "\
-error: lowering does not handle assigning into a list slice with a step yet
+error: a slice of `list[list[i64]]` cannot be assigned to: it takes copies, and `list[i64]` moves
  --> main.byn:2:5
   |
-2 |     xs[::2] = [0, 0]
-  |     ^^^^^^^ not lowered yet
-  = note: the compiler lowers more of the language as roadmap item 1.9.3 continues
-
-error: lowering does not handle assigning into a slice of a list of `list[i64]` yet
- --> main.byn:3:5
-  |
-3 |     grid[0:1] = [[1]]
-  |     ^^^^^^^^^ not lowered yet
-  = note: the compiler lowers more of the language as roadmap item 1.9.3 continues"
+2 |     grid[0:1] = [[1]]
+  |     ^^^^^^^^^ not built yet
+  = note: assign the elements one by one, `xs[i] = value`, or change the list with `insert` and `pop`"
     );
 }

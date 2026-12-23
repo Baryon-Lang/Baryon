@@ -14,10 +14,13 @@ The compiler reads this file for `integrate_ivp`, `integrate_dop853` and `integr
 `<std>/integrate.byn` re-exports `OdeResult` and `OdeSolution` (decision 0062).
 """
 
-# The polynomial a step's interpolant is: RK45's fourth-order `RkDenseOutput`, or DOP853's
-# seventh-order `Dop853DenseOutput`.
+# The polynomial a step's interpolant is: RK45's fourth-order `RkDenseOutput`, DOP853's
+# seventh-order `Dop853DenseOutput`, Radau's cubic `RadauDenseOutput`, or `BdfDenseOutput`, whose
+# order is the step's.
 RK45_INTERPOLANT: Final = 0
 DOP853_INTERPOLANT: Final = 1
+RADAU_INTERPOLANT: Final = 2
+BDF_INTERPOLANT: Final = 3
 
 
 class OdeSolution(Struct):
@@ -32,13 +35,15 @@ class OdeSolution(Struct):
 
     # The times between the steps, from the start of `t_span` to the end, in the run's order.
     ts: Array[f64, 1]
-    # The state at the start of each step, one row a step.
+    # The state each step's polynomial starts from, one row a step: the state at the step's
+    # start, or at its end for BDF, whose polynomial runs backwards.
     y_old: Array[f64, 2]
     # Each step's polynomial, one row a step, `terms` numbers an element.
     coefficients: Array[f64, 2]
-    # How many numbers each element's polynomial has: 4 for RK45, 7 for DOP853.
+    # How many numbers each element's polynomial has: 4 for RK45, 7 for DOP853
+    # and BDF, 3 for Radau.
     terms: int
-    # `RK45_INTERPOLANT` or `DOP853_INTERPOLANT`.
+    # `RK45_INTERPOLANT` or another of the constants above.
     interpolant: int
     # The length of the last step's polynomial, which is longer than the last step when a
     # terminal event stopped the run inside it, as SciPy's last interpolant is.
@@ -64,10 +69,16 @@ class OdeSolution(Struct):
         x = (t - t_old) / h
         for i in range(n):
             first = i * self.terms
+            value = 0.0
             if self.interpolant == RK45_INTERPOLANT:
-                y[i] = _rk45_value(self.coefficients, segment, first, h, x) + self.y_old[segment, i]
+                value = _rk45_value(self.coefficients, segment, first, h, x)
+            elif self.interpolant == DOP853_INTERPOLANT:
+                value = _dop853_value(self.coefficients, segment, first, x)
+            elif self.interpolant == RADAU_INTERPOLANT:
+                value = _radau_value(self.coefficients, segment, first, x)
             else:
-                y[i] = _dop853_value(self.coefficients, segment, first, x) + self.y_old[segment, i]
+                value = _bdf_value(self.coefficients, segment, first, t)
+            y[i] = value + self.y_old[segment, i]
         return y
 
 
@@ -86,9 +97,9 @@ class OdeResult(Struct):
     y_events: list[Array[f64, 2]] | None
     # How many times `fun` was called.
     nfev: int
-    # How many Jacobians were computed: 0 for RK45, which needs none.
+    # How many Jacobians were computed: 0 for RK45 and DOP853, which need none.
     njev: int
-    # How many LU factorizations were made: 0 for RK45.
+    # How many LU factorizations were made: 0 for RK45 and DOP853.
     nlu: int
     # 0 when the run reached the end of `t_span`, 1 when a terminal event stopped it, -1 when a
     # step failed.
@@ -150,6 +161,39 @@ def _dop853_value(coefficients: Array[f64, 2], segment: int, first: int, x: f64)
         else:
             total *= 1.0 - x
     return total
+
+
+def _radau_value(coefficients: Array[f64, 2], segment: int, first: int, x: f64) -> f64:
+    """`q0 x + q1 x**2 + q2 x**3` for one element, Radau's `RadauDenseOutput` less the starting
+    state, with the `q` read from row `segment` from `first` on."""
+    x2 = x * x
+    total = coefficients[segment, first] * x
+    total += coefficients[segment, first + 1] * x2
+    total += coefficients[segment, first + 2] * (x2 * x)
+    return total
+
+
+def _bdf_value(coefficients: Array[f64, 2], segment: int, first: int, t: f64) -> f64:
+    """`d1 p1 + d2 p2 + ...` for one element, SciPy's `BdfDenseOutput` less the state at the
+    step's end: the differences are read from row `segment` from `first` on, then the spacing
+    `h` and end time `t_new` of the times they were taken at, and `pk` is the product of
+    `(t - (t_new - j h)) / (h (1 + j))` for `j` below `k`."""
+    h = coefficients[segment, first + 5]
+    t_new = coefficients[segment, first + 6]
+    total = 0.0
+    power = 1.0
+    for j in range(5):
+        power *= bdf_factor(t, t_new, h, j)
+        total += coefficients[segment, first + j] * power
+    return total
+
+
+def bdf_factor(t: f64, t_new: f64, h: f64, j: int) -> f64:
+    """The factor `j` of the powers in BDF's interpolant at `t`: see `_bdf_value`. 0 for the
+    constant interpolant of an empty `t_span`, whose `h` is 0."""
+    if h == 0.0:
+        return 0.0
+    return (t - (t_new - h * f64(j))) / (h * f64(1 + j))
 
 
 def ode_solution[S: VectorSpace](
@@ -231,7 +275,9 @@ def step_state[S: VectorSpace](
     """The state at `t` from the interpolant of the step `(t_old, h)` that starts at `y_old`,
     with `x = (t - t_old) / h`: for RK45, `y_old + h * (q0 x + q1 x**2 + q2 x**3 + q3 x**4)`;
     for DOP853, SciPy's `Dop853DenseOutput`, the seven coefficients from the last to the first,
-    each added and the sum multiplied by `x` and `1 - x` in turn. A step of no length gives
+    each added and the sum multiplied by `x` and `1 - x` in turn; for Radau,
+    `y_old + q0 x + q1 x**2 + q2 x**3`; and for BDF the sum `_bdf_value` gives, from the state
+    `y_old` at the step's end. A step of no length gives
     `y_old` at every time, as SciPy's `ConstantDenseOutput` does. `solve_ivp` reads `t_eval`
     and the events through it."""
     t_old, h = step
@@ -249,6 +295,21 @@ def step_state[S: VectorSpace](
             + coefficients[3] * x4
         )
         return h * terms + y_old
+    if interpolant == RADAU_INTERPOLANT:
+        x2 = x * x
+        cubic = coefficients[0] * x + coefficients[1] * x2 + coefficients[2] * (x2 * x)
+        return cubic + y_old
+    if interpolant == BDF_INTERPOLANT:
+        if len(y_old) == 0:
+            return y_old * 1.0
+        spacing = coefficients[5][0]
+        t_new = coefficients[6][0]
+        power = bdf_factor(t, t_new, spacing, 0)
+        differences = coefficients[0] * power
+        for j in range(1, 5):
+            power *= bdf_factor(t, t_new, spacing, j)
+            differences = differences + coefficients[j] * power
+        return differences + y_old
     total = coefficients[6] * x
     for i in range(1, 7):
         total = total + coefficients[6 - i]

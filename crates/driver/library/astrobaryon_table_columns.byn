@@ -39,6 +39,22 @@ class TableColumns(Struct):
     """The table's notes, AstroPy's `meta`: mappings, each of one name or more."""
 
 
+def _mark_plain(header: InOut[TableColumns], name: str, stored: YamlNode) -> None:
+    """Marks the column `name` as one with a unit when `stored`, how AstroPy stored it, says that it
+    is a quantity in the unit `''`, a plain number's. AstroPy leaves that unit out of the list of
+    columns, where it writes every other."""
+    at = stored.find("unit")
+    if at < 0:
+        return
+    unit = stored.items[at].copied()
+    inner = unit.find("unit")
+    if inner < 0 or unit.items[inner].text != "":
+        return
+    for index in range(len(header.names)):
+        if header.names[index] == name:
+            header.marked[index] = True
+
+
 def _mark_parts(header: InOut[TableColumns], objects: YamlNode) -> None:
     """Fills in `header.whole` from `objects`, the header's `__serialized_columns__`: how AstroPy
     stored each column that is more than numbers or text. A quantity or an angle in one column is
@@ -55,6 +71,7 @@ def _mark_parts(header: InOut[TableColumns], objects: YamlNode) -> None:
             header.placed.append(objects.items[at].copied())
             header.placed.append(stored.copied())
         if len(columns) <= 1 and kind in ["Quantity", "Angle", "Longitude", "Latitude", "Distance"]:
+            _mark_plain(header, name, stored)
             continue
         for index in range(len(header.names)):
             if header.names[index] in columns or header.names[index] == name:
@@ -153,7 +170,8 @@ def checked_columns(
     bases: list[str],
 ) -> Raises[tuple[list[int], list[float], list[str]], ValueError]:
     """Which column of the file each wanted one is, the number that converts it, and, for one of
-    times or positions, what the header says of it as one text. The first list goes on past the
+    times or positions, what the header says of it as one text, or `float32` for a column of those
+    that is read as `f64`s, which `ecsv_widened` finishes. The first list goes on past the
     wanted columns with those that hold the further parts of positions."""
     positions: list[int] = []
     factors: list[float] = []
@@ -173,7 +191,7 @@ def checked_columns(
                     raise ValueError(f"{path}: the table has two columns '{names[index]}'")
                 at = place
         if at < 0:
-            there = ", ".join(header.names)
+            there = ", ".join(header.names) if len(header.names) > 0 else "no columns"
             message = f"{path}: the table has no column '{names[index]}'"
             raise ValueError(message + f"; it has {there}")
         where = f"{path}: the column '{names[index]}'"
@@ -207,7 +225,9 @@ def checked_columns(
         else:
             factors.append(1.0)
         positions.append(at)
-        kinds.append("")
+        # Its texts are the shortest that read back as the same `f32`, not as the same `f64`.
+        widened = datatypes[index] == "float64" and header.types[at] == "float32"
+        kinds.append("float32" if widened else "")
     for index in range(len(names)):
         kept[index] = positions[index]
     return (kept, factors, kinds)

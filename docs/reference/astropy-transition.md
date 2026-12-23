@@ -98,13 +98,16 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
 | `astropy.coordinates`: names | `astrobaryon.coordinates` | [Star catalogs](catalogs.md#for-astropy-users) |
 | `astropy.cosmology` | `astrobaryon.cosmology` | [Cosmology](astrobaryon-cosmology.md#for-astropy-users) |
 | `astropy.io.fits`: tables | `fits` | [FITS tables](fits-tables.md#for-astropy-users) |
+| `astropy.io.fits`: `open`, `HDUList` | `fits`; one type `fits.HDU` for every kind of HDU | [Opening a file](data-files.md#opening-a-file) |
+| `astropy.io.fits`: `PrimaryHDU`, `ImageHDU`, `BinTableHDU`, `hdul.append`, `hdul.writeto` | `fits`, a table made of a `DataFrame` | [Writing a file of several HDUs](data-files.md#writing-a-file-of-several-hdus) |
+| `astropy.io.fits`: `getval`, `setval`, `delval`, `info` | `fits` | [Changing and listing a file](data-files.md#changing-and-listing-a-file) |
 | `astropy.io.fits`: headers | `fits` | [FITS headers](fits-headers.md#differences-from-astropy) |
 | `astropy.table` | `astrobaryon.table` and `DataFrame` | [Tables with units](astrobaryon-table.md#for-astropy-users) |
 | `astropy.stats` | `astrobaryon.stats` | [Statistics](astrobaryon-stats.md#for-astropy-users), [Bayesian blocks](astrobaryon-blocks.md#for-astropy-users), [model choice, exposure and clustering](astrobaryon-stats-models.md#what-differs-from-astropy) |
 | `astropy.convolution` | `astrobaryon.convolution` | [Convolution](astrobaryon-convolution.md#for-astropy-users) |
 | `astropy.modeling` | `astrobaryon.modeling` | [Models](astrobaryon-modeling.md#for-astropy-users) |
 | `astropy.wcs` | `astrobaryon.wcs` | [World coordinates](astrobaryon-wcs.md#for-astropy-users) |
-| `astropy.visualization` | `astrobaryon.visualization` | [Stretches](astrobaryon-visualization.md#for-astropy-users) |
+| `astropy.visualization` | `astrobaryon.visualization` | [Stretches, colour images and histograms](astrobaryon-visualization.md#for-astropy-users) |
 | `astropy.visualization.wcsaxes` | `astrobaryon.visualization.wcsaxes` | [Sky axes](astrobaryon-sky-axes.md#for-astropy-users) |
 | `astropy.timeseries` | `astrobaryon.timeseries` | [Time series](astrobaryon-timeseries.md#for-astropy-users), [Lomb-Scargle](astrobaryon-lombscargle.md#for-astropy-users), [Box least squares](astrobaryon-bls.md#for-astropy-users) |
 | `astropy.nddata` | `astrobaryon.nddata` | [Cutouts, CCD images and their arithmetic](astrobaryon-nddata.md#for-astropy-users) |

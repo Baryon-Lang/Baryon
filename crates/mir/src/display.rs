@@ -9,7 +9,7 @@
 mod elementwise;
 
 use crate::{
-    Argument, BlockId, Body, Callee, Check, ConstantValue, LocalKind, Operand, Piece, Place,
+    Argument, BlockId, Body, Callee, Check, ConstantValue, Local, LocalKind, Operand, Piece, Place,
     Projection, Rvalue, SliceIndex, StatementKind, TerminatorKind,
 };
 use database::Db;
@@ -99,6 +99,7 @@ impl fmt::Display for DisplayedBody<'_, '_> {
         writeln!(formatter, "fn({}) -> {returns} {{", parameters.join(", "))?;
         for (index, local) in body.locals.iter().enumerate() {
             let note = match &local.kind {
+                _ if body.lent.contains(&Local::new(index)) => " // lent".to_owned(),
                 LocalKind::Return => " // return".to_owned(),
                 LocalKind::Parameter { name, .. } => format!(" // parameter {name}"),
                 LocalKind::Variable { name } => format!(" // {name}"),
@@ -231,6 +232,9 @@ impl Writer<'_> {
             Rvalue::NewArray(ty, lengths) => {
                 format!("new {}({})", self.ty(*ty), self.operands(lengths))
             }
+            Rvalue::ZeroedArray(ty, lengths) => {
+                format!("zeroed {}({})", self.ty(*ty), self.operands(lengths))
+            }
             Rvalue::Length(place, dimension) => format!("len({}, {dimension})", place_text(place)),
             Rvalue::Stride(place, dimension) => {
                 format!("stride({}, {dimension})", place_text(place))
@@ -247,6 +251,10 @@ impl Writer<'_> {
                         Piece::Value(place, spec) => {
                             format!("{{{}:{spec}}}", place_text(place))
                         }
+                        Piece::Formatted(place, spec) => {
+                            format!("{{{}:{{{}}}}}", place_text(place), place_text(spec))
+                        }
+                        Piece::Repr(place) => format!("{{{}!r}}", place_text(place)),
                     })
                     .collect();
                 format!("format({})", pieces.join(", "))
@@ -440,6 +448,15 @@ impl Writer<'_> {
             Check::NotEmpty { list: false } => "not empty".to_owned(),
             Check::NotEmpty { list: true } => "list not empty".to_owned(),
             Check::KeyPresent { key } => format!("key present: {}", self.operand(key)),
+            Check::ItemPresent { value } => format!("item present: {}", self.operand(value)),
+            Check::UnpackLength { expected, found } => {
+                format!("{expected} to unpack: {}", self.operand(found))
+            }
+            Check::SteppedSliceLength { expected, found } => format!(
+                "{} assigned to a slice of {}",
+                self.operand(found),
+                self.operand(expected)
+            ),
             Check::ReshapeSize { size, elements } => format!(
                 "same size: {} == {}",
                 self.operand(elements),

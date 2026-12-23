@@ -1,0 +1,38 @@
+"""Internal file of the image library (roadmap 4.6.4.4): the samples of a picture file before they
+are an `Image`, which the readers of `images_files` and `images_classic` give. A program cannot
+import it.
+"""
+
+
+class Samples(Struct):
+    """The samples of a picture, height by width by channel, in the array of their type. The other
+    two are empty."""
+
+    bytes: Array[u8, 3]
+    words: Array[u16, 3]
+    floats: Array[f32, 3]
+    palette: Array[u8, 2]  # colours by 3 or 4 channels when `bytes` are indexes into it, or empty
+    depth: int  # bits a sample, 8, 16 or 32, which says which array holds them
+
+
+def of_bytes(samples: Owned[Array[u8, 3]]) -> Samples:
+    """The 8-bit `samples`."""
+    return of_indexes(samples, Array.zeros((0, 0), u8))
+
+
+def of_indexes(indexes: Owned[Array[u8, 3]], palette: Owned[Array[u8, 2]]) -> Samples:
+    """The picture whose pixels name colours of `palette`."""
+    words: Array[u16, 3] = Array.zeros((0, 0, 0), u16)
+    return Samples(indexes, words, Array.zeros((0, 0, 0), f32), palette, 8)
+
+
+def of_words(samples: Owned[Array[u16, 3]]) -> Samples:
+    """The 16-bit `samples`."""
+    none: Array[u8, 3] = Array.zeros((0, 0, 0), u8)
+    return Samples(none, samples, Array.zeros((0, 0, 0), f32), Array.zeros((0, 0), u8), 16)
+
+
+def of_floats(samples: Owned[Array[f32, 3]]) -> Samples:
+    """The float `samples`."""
+    none: Array[u8, 3] = Array.zeros((0, 0, 0), u8)
+    return Samples(none, Array.zeros((0, 0, 0), u16), samples, Array.zeros((0, 0), u8), 32)

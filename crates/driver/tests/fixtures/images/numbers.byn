@@ -1,0 +1,106 @@
+"""Changes every 8-bit and 16-bit value to the other number types and back, some floats to both, and
+tries each error `images` raises.
+"""
+
+from math import inf, nan
+
+from images import Image, Resampling
+
+
+def numbers() -> Raises[None, ValueError]:
+    """Checks the number types against the rules worked out here."""
+    bytes: Array[u8, 2] = Array.zeros((16, 16), u8)
+    words: Array[u16, 2] = Array.zeros((256, 256), u16)
+    for i in range(65536):
+        words[i // 256, i % 256] = u16(i)
+        if i < 256:
+            bytes[i // 16, i % 16] = u8(i)
+    shallow = Image.fromarray(bytes)
+    deep = Image.fromarray(words)
+    widened = shallow.to_array(u16)
+    lost = 0
+    for i in range(256):
+        lost += 0 if int(widened[i // 16, i % 16, 0]) == 257 * i else 1
+    narrowed = deep.to_array(u8)
+    for i in range(65536):
+        # The nearest step is never more than half of 257 away.
+        lost += 0 if abs(257 * int(narrowed[i // 256, i % 256, 0]) - i) <= 128 else 1
+    print(f"{lost} values off")
+    from_words = Image.fromarray(widened).to_array(u8)
+    from_floats = Image.fromarray(shallow.to_array(f32)).to_array(u8)
+    deep_from_floats = Image.fromarray(deep.to_array(f32)).to_array(u16)
+    print((from_words[:, :, 0] == bytes).all(), (from_floats[:, :, 0] == bytes).all())
+    print((deep_from_floats[:, :, 0] == words).all())
+    floats: Array[f32, 2] = Array.zeros((1, 6), f32)
+    for i, value in enumerate([-0.5, 0.5, 1.7, nan, inf, -inf]):
+        floats[0, i] = f32(value)
+    wide = Image.fromarray(floats)
+    print(wide.mode, wide.to_array(u8)[0, :, 0], wide.to_array(u16)[0, :, 0])
+    print(wide.to_array(f32)[0, :, 0])
+
+
+def attempt(path: str, image: Image, level: int = 6) -> None:
+    """Saves `image` to `path`, opens it again, and prints what comes of it."""
+    try:
+        image.save(path, compress_level=level)
+        print(path, Image.open(path).size)
+    except ValueError as error:
+        print("ValueError:", error.message)
+    except OSError as error:
+        print(f"OSError: {error.kind} {error.strerror} {error.filename}")
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Runs both parts."""
+    numbers()
+    small: Array[u8, 3] = Array.zeros((2, 3, 3), u8)
+    image = Image.fromarray(small)
+    attempt("fine.PNG", image)
+    attempt("picture.webp", image)
+    attempt("picture", image)
+    attempt("level.png", image, 10)
+    attempt("missing/picture.png", image)
+    attempt("float.png", image.convert("RGB;F"))
+    empty: Array[u16, 2] = Array.zeros((0, 4), u16)
+    attempt("empty.png", Image.fromarray(empty))
+    for path in ["nowhere.png", "numbers.txt", "cut.png"]:
+        if path == "numbers.txt":
+            "not a picture".encode().tofile(path)
+        elif path == "cut.png":
+            whole = Array.fromfile("fine.PNG", u8)
+            whole[: len(whole) - 12].copy().tofile(path)
+        try:
+            print(Image.open(path).size)
+        except OSError as error:
+            print(f"OSError: {error.kind} {error.strerror} {error.filename}")
+    for mode in ["CMYK", "rgb", "F", ""]:
+        try:
+            print(image.convert(mode).mode)
+        except ValueError as error:
+            print("ValueError:", error.message)
+    for channels in [0, 5]:
+        odd: Array[f32, 3] = Array.zeros((2, 2, channels), f32)
+        try:
+            print(Image.fromarray(odd).mode)
+        except ValueError as error:
+            print("ValueError:", error.message)
+    turned = image.convert("RGBA;F").rotate(45.0, Resampling.BICUBIC, expand=True)
+    print(turned.mode, turned.size, turned.to_array(f32)[0, 0, 3])
+    for angle, filter in [(10.0, Resampling.LANCZOS), (nan, Resampling.NEAREST)]:
+        try:
+            print(image.rotate(angle, filter).size)
+        except ValueError as error:
+            print("ValueError:", error.message)
+    for box in [(2, 0, 1, 1), (0, 2, 1, 1)]:
+        try:
+            print(image.crop(box).size)
+        except ValueError as error:
+            print("ValueError:", error.message)
+    try:
+        print(image.resize((0, 5)).size)
+    except ValueError as error:
+        print("ValueError:", error.message)
+    try:
+        image.copy().paste(image, (0, 0), image)
+    except ValueError as error:
+        print("ValueError:", error.message)

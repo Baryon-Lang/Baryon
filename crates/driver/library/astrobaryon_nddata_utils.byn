@@ -5,21 +5,39 @@ Photutils' `CutoutImage` and AstroBaryon's `Cutout2D` stand on them.
 
 A small array of `n` pixels about a position `p` starts at pixel `ceil(p - n / 2)`, AstroPy's
 default rounding, so an odd side is centred on the pixel nearest `p` and an even side starts
-half a pixel before it. AstroPy's `NoOverlapError` and `PartialOverlapError` are `ValueError`s
-with its messages here.
+half a pixel before it. AstroPy's `NoOverlapError` and `PartialOverlapError` are kinds of
+`ValueError`; Baryon's errors have no kinds within kinds, so here they stand beside it.
 """
 
-from math import ceil, isfinite, nan
+from math import ceil, floor, fmod, isfinite, isnan, nan
 
 from ndimage_measure import ObjectSlice
 
 _FARTHEST: Final = 9007199254740992.0  # 2**53: a pixel past it is on no array
 
 
+class NoOverlapError(Exception):
+    """A small array that lies wholly off the large one, as AstroPy's `NoOverlapError`: a
+    cutout about a star outside the image."""
+
+    message: str
+
+
+class PartialOverlapError(Exception):
+    """A small array that lies partly off the large one in `"strict"` mode, as AstroPy's
+    `PartialOverlapError`."""
+
+    message: str
+
+
+# What placing one array on another raises: a bad argument, or one of the two overlaps.
+OverlapErrors = ValueError | NoOverlapError | PartialOverlapError
+
+
 def overlap_slices(
     large: tuple[int, int], small: tuple[int, int], position: tuple[f64, f64],
     mode: str = "partial",
-) -> Raises[tuple[ObjectSlice, ObjectSlice], ValueError]:
+) -> Raises[tuple[ObjectSlice, ObjectSlice], OverlapErrors]:
     """Where an array of shape `small` centred at `position` (`y`, `x`) overlaps one of shape
     `large`: the rows and columns of each, as AstroPy's `overlap_slices` with its default
     rounding.
@@ -30,16 +48,16 @@ def overlap_slices(
     large, small = overlap_slices((5, 5), (3, 3), (0.0, 4.0))
     print(large.row_start, large.row_stop, small.row_start, small.row_stop)
     ```
- `mode` is `"partial"` or `"strict"` for the small array's own slices, `"trim"`
+    `mode` is `"partial"` or `"strict"` for the small array's own slices, `"trim"`
     for slices from its first overlapping pixel. Raises `ValueError` with AstroPy's message
-    for another mode, a position that is not finite, no overlap, or, in `"strict"` mode, a
-    partial one, where AstroPy raises its `NoOverlapError` and `PartialOverlapError`."""
+    for another mode or a position that is not finite, `NoOverlapError` for no overlap and, in
+    `"strict"` mode, `PartialOverlapError` for a partial one."""
     if mode != "partial" and mode != "trim" and mode != "strict":
         raise ValueError('Mode can be only "partial", "trim", or "strict".')
     if not (isfinite(position[0]) and isfinite(position[1])):
         raise ValueError("Input position contains invalid values (NaNs or infs).")
     if abs(position[0]) >= _FARTHEST or abs(position[1]) >= _FARTHEST:
-        raise ValueError("Arrays do not overlap.")
+        raise NoOverlapError("Arrays do not overlap.")
     row_min = int(ceil(position[0] - float(small[0]) / 2.0))
     column_min = int(ceil(position[1] - float(small[1]) / 2.0))
     row_max = row_min + small[0]
@@ -47,12 +65,12 @@ def overlap_slices(
     empty = small[0] == 0 and small[1] == 0
     for stop in [row_max, column_max]:
         if stop < 0 or (stop == 0 and not empty):
-            raise ValueError("Arrays do not overlap.")
+            raise NoOverlapError("Arrays do not overlap.")
     if row_min >= large[0] or column_min >= large[1]:
-        raise ValueError("Arrays do not overlap.")
+        raise NoOverlapError("Arrays do not overlap.")
     if mode == "strict":
         if row_min < 0 or column_min < 0 or row_max > large[0] or column_max > large[1]:
-            raise ValueError("Arrays overlap only partially.")
+            raise PartialOverlapError("Arrays overlap only partially.")
     big = ObjectSlice(
         row_start=max(0, row_min), row_stop=min(large[0], row_max),
         column_start=max(0, column_min), column_stop=min(large[1], column_max),
@@ -71,10 +89,11 @@ def overlap_slices(
 def extract_array(
     array_large: Array[f64, 2], shape: tuple[int, int], position: tuple[f64, f64],
     mode: str = "partial", fill_value: f64 = nan,
-) -> Raises[Array[f64, 2], ValueError]:
+) -> Raises[Array[f64, 2], OverlapErrors]:
     """The array of `shape` about `position` (`y`, `x`) cut out of `array_large`, as AstroPy's
     `extract_array`: cut to the large array in `"trim"` mode, kept whole with `fill_value`
-    outside it in `"partial"` mode, and inside it or `ValueError` in `"strict"` mode. A copy.
+    outside it in `"partial"` mode, and inside it or `PartialOverlapError` in `"strict"` mode.
+    A copy.
 
     ```
     from astrobaryon.nddata import extract_array
@@ -90,7 +109,7 @@ def extract_array(
 def extracted(
     array_large: Array[f64, 2], shape: tuple[int, int], position: tuple[f64, f64], mode: str,
     fill_value: f64,
-) -> Raises[tuple[Array[f64, 2], tuple[f64, f64]], ValueError]:
+) -> Raises[tuple[Array[f64, 2], tuple[f64, f64]], OverlapErrors]:
     """`extract_array`'s cutout, and `position` (`y`, `x`) in it, as AstroPy's
     `return_position=True` gives."""
     if mode != "partial" and mode != "trim" and mode != "strict":
@@ -118,3 +137,54 @@ def extracted(
             pixel = array_large[big.row_start + i, big.column_start + j]
             out[start_row + i, start_column + j] = pixel
     return (out, (row, column))
+
+
+def add_array(
+    array_large: InOut[Array[f64, 2]], array_small: Array[f64, 2], position: tuple[f64, f64],
+) -> Raises[None, OverlapErrors]:
+    """Adds `array_small`, centred at `position` (`y`, `x`), to `array_large` in place, as
+    AstroPy's `add_array`, which also returns the large array: here it is the one the program
+    passed. The part of the small array outside the large one is left out.
+
+    ```
+    from astrobaryon.nddata import add_array
+
+    large: Array[f64, 2] = Array.zeros((5, 5))
+    add_array(large, Array.zeros((3, 3)) + 1.0, (1.0, 2.0))
+    print(large)
+    ```
+
+    Raises `ValueError` with AstroPy's message for a small array that is larger than the large
+    one along an axis, and `NoOverlapError` for one that does not overlap it. Like the other
+    functions here it declares `PartialOverlapError` too, which it never raises."""
+    if array_large.shape[0] < array_small.shape[0] or array_large.shape[1] < array_small.shape[1]:
+        raise ValueError("Can't add array. Small array too large.")
+    large_shape = (array_large.shape[0], array_large.shape[1])
+    small_shape = (array_small.shape[0], array_small.shape[1])
+    big, own = overlap_slices(large_shape, small_shape, position)
+    for i in range(big.row_stop - big.row_start):
+        for j in range(big.column_stop - big.column_start):
+            added = array_small[own.row_start + i, own.column_start + j]
+            array_large[big.row_start + i, big.column_start + j] += added
+
+
+def subpixel_indices(position: Array[f64, 1], subsampling: int) -> Array[f64, 1]:
+    """Which of the `subsampling` equal parts of its pixel each position falls in, counted from
+    0 at the pixel's left edge, as AstroPy's `subpixel_indices`. A pixel's centre is a whole
+    number, so its left edge is half a pixel before it. The indices are floats, as AstroPy's,
+    and a NaN position gives NaN.
+
+    ```
+    from astrobaryon.nddata import subpixel_indices
+
+    print(subpixel_indices(Array([1.2, 3.4, 5.5]), 2))
+    ```
+    """
+    indices: Array[f64, 1] = Array.zeros(len(position))
+    for k in range(len(position)):
+        if isfinite(position[k]):
+            fraction = fmod(position[k] + 0.5, 1.0)
+            indices[k] = float(floor(fraction * float(subsampling)))
+        elif isnan(position[k]):
+            indices[k] = nan
+    return indices

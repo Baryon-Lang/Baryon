@@ -8,10 +8,12 @@ scale, as AstroPy converts them.
 """
 
 from astrobaryon.time import Time
+from astrobaryon_time_formats import to_iso
 from astrobaryon_time_many import at_geocentre_many, numbers_written, texts_written
 from astrobaryon_time_rules import (
-    BYEAR, CXCSEC, DECIMALYEAR, GPS, ISO, JD, JYEAR, MJD, UNIX, UNIX_TAI,
+    BYEAR, CXCSEC, DATETIME, DECIMALYEAR, GPS, ISO, JD, JYEAR, MJD, UNIX, UNIX_TAI, scale_name,
 )
+from astrobaryon_time_texts import to_datetime
 from coordinates_sky_many import times_filled
 from frames import number_cells, shown
 
@@ -110,6 +112,16 @@ def unit(times: Time[Array[f64, 1]]) -> str:
     return ""
 
 
+def _datetime_cell(jd1: f64, jd2: f64, scale: str) -> str:
+    """The time `jd1 + jd2` of a column in the format `datetime`. One that no `datetime` holds, in a
+    leap second or outside the years 1 to 9999, is shown as ISO text to the microsecond, since
+    printing a frame raises no error."""
+    try:
+        return to_datetime(jd1, jd2, scale, "raise")
+    except ValueError:
+        return to_iso(jd1, jd2, scale, 6, False)
+
+
 def cells(times: Time[Array[f64, 1]]) -> list[str]:
     """Each time of the rows that `print` shows, in the format the times were given in, as AstroPy
     prints a column of a table."""
@@ -119,5 +131,8 @@ def cells(times: Time[Array[f64, 1]]) -> list[str]:
     jd2 = times.jd2[chosen]
     if kind in [JD, MJD, UNIX, UNIX_TAI, GPS, CXCSEC, DECIMALYEAR, JYEAR, BYEAR]:
         return number_cells(numbers_written(jd1, jd2, times.scale_code, kind))
+    if kind == DATETIME:
+        scale = scale_name(times.scale_code)
+        return [_datetime_cell(jd1[row], jd2[row], scale) for row in range(len(jd1))]
     written = texts_written(jd1, jd2, times.scale_code, times.precision, kind)
     return [f"{text}" for text in written]

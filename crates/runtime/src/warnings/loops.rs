@@ -132,8 +132,20 @@ pub(crate) struct LoopWarnings {
     /// empties the lock, so that the logs are the loop thread's alone again before it adds to
     /// them: a thread that wakes late may keep the loop itself for longer.
     start: Option<Mutex<Option<Arc<Start>>>>,
-    /// Each chunk that held a warning: its index and its warnings, in the order they finished.
-    held: Mutex<Vec<(i64, Vec<Held>)>>,
+    /// Each chunk that held a warning, in the order they finished.
+    held: Mutex<Vec<Kept>>,
+}
+
+/// What one chunk held.
+struct Kept {
+    /// The chunk's index.
+    index: i64,
+    /// The chunk's [`refiltered`](Chunk::refiltered). A chunk that is handed these warnings by a
+    /// loop it ran takes it over, as equal ones among them may have different actions (issue
+    /// #2350).
+    refiltered: bool,
+    /// Its warnings, in iteration order.
+    held: Vec<Held>,
 }
 
 /// Takes the lock once before the list is freed, in a race-check build only.
@@ -193,8 +205,8 @@ pub(crate) struct Chunk {
     /// The thread's own state for this loop, made on its first warning or filter change and
     /// kept from one of its chunks to the next, as a plain loop keeps one state throughout.
     state: Option<State>,
-    /// Whether the body changed the filters or opened a `catch_warnings` block, so that two
-    /// equal warnings may get different actions.
+    /// Whether the body, or that of a loop inside it, changed the filters or opened a
+    /// `catch_warnings` block, so that two equal warnings may get different actions.
     refiltered: bool,
     /// The warnings the current chunk held, in iteration order.
     held: Vec<Held>,
@@ -299,9 +311,7 @@ impl LoopWarnings {
     pub(crate) fn chunk(&self, index: i64) {
         CHUNK.with_borrow_mut(|chunk| {
             if let Some(chunk) = chunk {
-                if !chunk.held.is_empty() {
-                    self.keep(chunk.index, std::mem::take(&mut chunk.held));
-                }
+                self.keep(chunk);
                 // A thread takes its chunks in order. Were one to come early, its warnings would
                 // be the first of their kind.
                 if index < chunk.index {
@@ -315,26 +325,41 @@ impl LoopWarnings {
     /// Marks the calling thread as done with this loop's chunks, keeping what the last held, and
     /// back in the chunk `outer` that [`enter`](Self::enter) gave.
     pub(crate) fn leave(&self, outer: Option<Chunk>) {
-        if let Some(chunk) = CHUNK.replace(outer)
-            && !chunk.held.is_empty()
-        {
-            self.keep(chunk.index, chunk.held);
+        if let Some(mut chunk) = CHUNK.replace(outer) {
+            self.keep(&mut chunk);
         }
     }
 
-    /// Keeps the warnings chunk `index` held, for [`replay`](Self::replay).
-    fn keep(&self, index: i64, held: Vec<Held>) {
+    /// Takes the warnings `chunk` holds, if any, for [`replay`](Self::replay). This runs once per
+    /// chunk, so the usual case, a chunk that held none, is only a test in the caller's own code.
+    #[inline]
+    fn keep(&self, chunk: &mut Chunk) {
+        if !chunk.held.is_empty() {
+            self.keep_held(chunk);
+        }
+    }
+
+    /// Takes the warnings `chunk` holds, apart from [`keep`](Self::keep) so that the compiler
+    /// builds the test there into its callers. With both in one function, a loop of many small
+    /// chunks ran 2.7 percent more instructions (roadmap 1.9.2162).
+    #[cold]
+    fn keep_held(&self, chunk: &mut Chunk) {
+        let kept = Kept {
+            index: chunk.index,
+            refiltered: chunk.refiltered,
+            held: std::mem::take(&mut chunk.held),
+        };
         self.held
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .push((index, held));
+            .push(kept);
     }
 
     /// How many warnings the loop holds, for the tests.
     #[cfg(test)]
     pub(super) fn entries(&self) -> usize {
         let held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-        held.iter().map(|(_, held)| held.len()).sum()
+        held.iter().map(|kept| kept.held.len()).sum()
     }
 
     /// Shows, records or panics on every held warning in iteration order, on the loop's thread
@@ -345,8 +370,15 @@ impl LoopWarnings {
         }
         let mut held =
             std::mem::take(&mut *self.held.lock().unwrap_or_else(PoisonError::into_inner));
-        held.sort_unstable_by_key(|(index, _)| *index);
-        for held in merged(held.into_iter().flat_map(|(_, held)| held)) {
+        held.sort_unstable_by_key(|kept| kept.index);
+        if held.iter().any(|kept| kept.refiltered) {
+            CHUNK.with_borrow_mut(|chunk| {
+                if let Some(chunk) = chunk {
+                    chunk.refiltered = true;
+                }
+            });
+        }
+        for held in merged(held.into_iter().flat_map(|kept| kept.held)) {
             let Some(held) = CHUNK.with_borrow_mut(|chunk| match chunk {
                 Some(chunk) => {
                     chunk.hold(held);

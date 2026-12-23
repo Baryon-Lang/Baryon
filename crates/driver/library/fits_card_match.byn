@@ -5,7 +5,7 @@ The text after a card's value indicator `= ` holds a value, then perhaps a comme
 `AstroPy` 8.0.3 matches that text with regular expressions in its `card.py` (BSD-3-Clause;
 `THIRD-PARTY-NOTICES.md`): `_value_FSC_RE` for what the FITS standard allows, used to verify a
 card, and `_value_NFSC_RE` for what it reads, which also allows spaces inside a number and a
-lower-case exponent letter. Baryon has no regular expressions yet, so the functions here walk the
+lower-case exponent letter. The functions here were written before Baryon had `re`: they walk the
 text as those expressions match it, trying the same choices in the same order, so a card reads
 here as it reads in `AstroPy`.
 

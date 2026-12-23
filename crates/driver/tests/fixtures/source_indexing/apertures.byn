@@ -1,0 +1,358 @@
+"""Indexes each of the fourteen aperture classes as `record_apertures.py` does Photutils', and
+prints the same."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.wcs import WCS
+from photutils.aperture import AperturePhotometry, PixelAperture, SkyAperture
+from photutils.aperture import CircularAnnulus, CircularAperture, EllipticalAnnulus
+from photutils.aperture import EllipticalAperture, PolygonAperture, RectangularAnnulus
+from photutils.aperture import RectangularAperture, SkyCircularAnnulus, SkyCircularAperture
+from photutils.aperture import SkyEllipticalAnnulus, SkyEllipticalAperture, SkyPolygonAperture
+from photutils.aperture import SkyRectangularAnnulus, SkyRectangularAperture
+
+
+def add[A: PixelAperture](
+    lines: InOut[list[str]], data: Array[f64, 2], aperture: A,
+) -> Raises[None, ValueError]:
+    """Adds a line with the sum in each of `aperture`, to ten digits."""
+    flux = AperturePhotometry(data, aperture).flux
+    lines.append(" ".join([f"{value:.9e}" for value in flux]))
+
+
+def add_sky[A: SkyAperture](
+    lines: InOut[list[str]], data: Array[f64, 2], aperture: A, wcs: WCS,
+) -> Raises[None, ValueError]:
+    """Adds a line with the sum in each of `aperture`, to seven digits."""
+    flux = AperturePhotometry(data, aperture, wcs=wcs).flux
+    lines.append(" ".join([f"{value:.6e}" for value in flux]))
+
+
+def circles(
+    lines: InOut[list[str]], data: Array[f64, 2], at: list[tuple[f64, f64]],
+    order: Array[int, 1], mask: Array[bool, 1],
+) -> Raises[None, ValueError]:
+    """Indexes `CircularAperture`."""
+    shape = CircularAperture(at, 5.0)
+    count = 0
+    for one in shape:
+        count += len(one)
+    lines.append(f"circles {len(shape)} {count}")
+    add(lines, data, shape[0])
+    add(lines, data, shape[-1])
+    add(lines, data, shape[1:])
+    add(lines, data, shape[::-2])
+    add(lines, data, shape[[2, 0]])
+    add(lines, data, shape[order])
+    add(lines, data, shape[mask])
+    add(lines, data, shape[1:][0])
+
+
+def rings(
+    lines: InOut[list[str]], data: Array[f64, 2], at: list[tuple[f64, f64]],
+    order: Array[int, 1], mask: Array[bool, 1],
+) -> Raises[None, ValueError]:
+    """Indexes `CircularAnnulus`."""
+    shape = CircularAnnulus(at, 3.0, 6.0)
+    count = 0
+    for one in shape:
+        count += len(one)
+    lines.append(f"rings {len(shape)} {count}")
+    add(lines, data, shape[0])
+    add(lines, data, shape[-1])
+    add(lines, data, shape[1:])
+    add(lines, data, shape[::-2])
+    add(lines, data, shape[[2, 0]])
+    add(lines, data, shape[order])
+    add(lines, data, shape[mask])
+    add(lines, data, shape[1:][0])
+
+
+def ellipses(
+    lines: InOut[list[str]], data: Array[f64, 2], at: list[tuple[f64, f64]],
+    order: Array[int, 1], mask: Array[bool, 1],
+) -> Raises[None, ValueError]:
+    """Indexes `EllipticalAperture`."""
+    shape = EllipticalAperture(at, 6.0, 3.0, theta=0.4)
+    count = 0
+    for one in shape:
+        count += len(one)
+    lines.append(f"ellipses {len(shape)} {count}")
+    add(lines, data, shape[0])
+    add(lines, data, shape[-1])
+    add(lines, data, shape[1:])
+    add(lines, data, shape[::-2])
+    add(lines, data, shape[[2, 0]])
+    add(lines, data, shape[order])
+    add(lines, data, shape[mask])
+    add(lines, data, shape[1:][0])
+
+
+def elliptical_rings(
+    lines: InOut[list[str]], data: Array[f64, 2], at: list[tuple[f64, f64]],
+    order: Array[int, 1], mask: Array[bool, 1],
+) -> Raises[None, ValueError]:
+    """Indexes `EllipticalAnnulus`."""
+    shape = EllipticalAnnulus(at, 4.0, 8.0, 5.0, b_in=2.0, theta=0.7)
+    count = 0
+    for one in shape:
+        count += len(one)
+    lines.append(f"elliptical rings {len(shape)} {count}")
+    add(lines, data, shape[0])
+    add(lines, data, shape[-1])
+    add(lines, data, shape[1:])
+    add(lines, data, shape[::-2])
+    add(lines, data, shape[[2, 0]])
+    add(lines, data, shape[order])
+    add(lines, data, shape[mask])
+    add(lines, data, shape[1:][0])
+
+
+def rectangles(
+    lines: InOut[list[str]], data: Array[f64, 2], at: list[tuple[f64, f64]],
+    order: Array[int, 1], mask: Array[bool, 1],
+) -> Raises[None, ValueError]:
+    """Indexes `RectangularAperture`."""
+    shape = RectangularAperture(at, 7.0, 4.0, theta=0.4)
+    count = 0
+    for one in shape:
+        count += len(one)
+    lines.append(f"rectangles {len(shape)} {count}")
+    add(lines, data, shape[0])
+    add(lines, data, shape[-1])
+    add(lines, data, shape[1:])
+    add(lines, data, shape[::-2])
+    add(lines, data, shape[[2, 0]])
+    add(lines, data, shape[order])
+    add(lines, data, shape[mask])
+    add(lines, data, shape[1:][0])
+
+
+def rectangular_rings(
+    lines: InOut[list[str]], data: Array[f64, 2], at: list[tuple[f64, f64]],
+    order: Array[int, 1], mask: Array[bool, 1],
+) -> Raises[None, ValueError]:
+    """Indexes `RectangularAnnulus`."""
+    shape = RectangularAnnulus(at, 4.0, 9.0, 6.0, h_in=2.0, theta=0.7)
+    count = 0
+    for one in shape:
+        count += len(one)
+    lines.append(f"rectangular rings {len(shape)} {count}")
+    add(lines, data, shape[0])
+    add(lines, data, shape[-1])
+    add(lines, data, shape[1:])
+    add(lines, data, shape[::-2])
+    add(lines, data, shape[[2, 0]])
+    add(lines, data, shape[order])
+    add(lines, data, shape[mask])
+    add(lines, data, shape[1:][0])
+
+
+def polygons(
+    lines: InOut[list[str]], data: Array[f64, 2], at: list[tuple[f64, f64]],
+    order: Array[int, 1], mask: Array[bool, 1],
+) -> Raises[None, ValueError]:
+    """Indexes `PolygonAperture`."""
+    kite = [(-4.0, 0.0), (0.0, -6.0), (4.0, 0.0), (0.0, 3.0)]
+    shape = PolygonAperture(at, kite)
+    count = 0
+    for one in shape:
+        count += len(one)
+    lines.append(f"polygons {len(shape)} {count}")
+    add(lines, data, shape[0])
+    add(lines, data, shape[-1])
+    add(lines, data, shape[1:])
+    add(lines, data, shape[::-2])
+    add(lines, data, shape[[2, 0]])
+    add(lines, data, shape[order])
+    add(lines, data, shape[mask])
+    add(lines, data, shape[1:][0])
+
+
+def sky_circles(
+    lines: InOut[list[str]], data: Array[f64, 2], sky: list[SkyCoord], wcs: WCS,
+    order: Array[int, 1], mask: Array[bool, 1],
+) -> Raises[None, ValueError]:
+    """Indexes `SkyCircularAperture`."""
+    shape = SkyCircularAperture(sky, 18.0 * u.arcsec)
+    count = 0
+    for one in shape:
+        count += len(one)
+    lines.append(f"sky circles {len(shape)} {count}")
+    add_sky(lines, data, shape[0], wcs)
+    add_sky(lines, data, shape[-1], wcs)
+    add_sky(lines, data, shape[1:], wcs)
+    add_sky(lines, data, shape[::-2], wcs)
+    add_sky(lines, data, shape[[2, 0]], wcs)
+    add_sky(lines, data, shape[order], wcs)
+    add_sky(lines, data, shape[mask], wcs)
+    add_sky(lines, data, shape[1:][0], wcs)
+
+
+def sky_rings(
+    lines: InOut[list[str]], data: Array[f64, 2], sky: list[SkyCoord], wcs: WCS,
+    order: Array[int, 1], mask: Array[bool, 1],
+) -> Raises[None, ValueError]:
+    """Indexes `SkyCircularAnnulus`."""
+    shape = SkyCircularAnnulus(sky, 10.0 * u.arcsec, 20.0 * u.arcsec)
+    count = 0
+    for one in shape:
+        count += len(one)
+    lines.append(f"sky rings {len(shape)} {count}")
+    add_sky(lines, data, shape[0], wcs)
+    add_sky(lines, data, shape[-1], wcs)
+    add_sky(lines, data, shape[1:], wcs)
+    add_sky(lines, data, shape[::-2], wcs)
+    add_sky(lines, data, shape[[2, 0]], wcs)
+    add_sky(lines, data, shape[order], wcs)
+    add_sky(lines, data, shape[mask], wcs)
+    add_sky(lines, data, shape[1:][0], wcs)
+
+
+def sky_ellipses(
+    lines: InOut[list[str]], data: Array[f64, 2], sky: list[SkyCoord], wcs: WCS,
+    order: Array[int, 1], mask: Array[bool, 1],
+) -> Raises[None, ValueError]:
+    """Indexes `SkyEllipticalAperture`."""
+    shape = SkyEllipticalAperture(
+        sky, 20.0 * u.arcsec, 11.0 * u.arcsec, theta=25.0 * u.deg,
+    )
+    count = 0
+    for one in shape:
+        count += len(one)
+    lines.append(f"sky ellipses {len(shape)} {count}")
+    add_sky(lines, data, shape[0], wcs)
+    add_sky(lines, data, shape[-1], wcs)
+    add_sky(lines, data, shape[1:], wcs)
+    add_sky(lines, data, shape[::-2], wcs)
+    add_sky(lines, data, shape[[2, 0]], wcs)
+    add_sky(lines, data, shape[order], wcs)
+    add_sky(lines, data, shape[mask], wcs)
+    add_sky(lines, data, shape[1:][0], wcs)
+
+
+def sky_elliptical_rings(
+    lines: InOut[list[str]], data: Array[f64, 2], sky: list[SkyCoord], wcs: WCS,
+    order: Array[int, 1], mask: Array[bool, 1],
+) -> Raises[None, ValueError]:
+    """Indexes `SkyEllipticalAnnulus`."""
+    shape = SkyEllipticalAnnulus(
+        sky, 12.0 * u.arcsec, 26.0 * u.arcsec, 16.0 * u.arcsec, b_in=6.0 * u.arcsec,
+        theta=40.0 * u.deg,
+    )
+    count = 0
+    for one in shape:
+        count += len(one)
+    lines.append(f"sky elliptical rings {len(shape)} {count}")
+    add_sky(lines, data, shape[0], wcs)
+    add_sky(lines, data, shape[-1], wcs)
+    add_sky(lines, data, shape[1:], wcs)
+    add_sky(lines, data, shape[::-2], wcs)
+    add_sky(lines, data, shape[[2, 0]], wcs)
+    add_sky(lines, data, shape[order], wcs)
+    add_sky(lines, data, shape[mask], wcs)
+    add_sky(lines, data, shape[1:][0], wcs)
+
+
+def sky_rectangles(
+    lines: InOut[list[str]], data: Array[f64, 2], sky: list[SkyCoord], wcs: WCS,
+    order: Array[int, 1], mask: Array[bool, 1],
+) -> Raises[None, ValueError]:
+    """Indexes `SkyRectangularAperture`."""
+    shape = SkyRectangularAperture(
+        sky, 24.0 * u.arcsec, 13.0 * u.arcsec, theta=25.0 * u.deg,
+    )
+    count = 0
+    for one in shape:
+        count += len(one)
+    lines.append(f"sky rectangles {len(shape)} {count}")
+    add_sky(lines, data, shape[0], wcs)
+    add_sky(lines, data, shape[-1], wcs)
+    add_sky(lines, data, shape[1:], wcs)
+    add_sky(lines, data, shape[::-2], wcs)
+    add_sky(lines, data, shape[[2, 0]], wcs)
+    add_sky(lines, data, shape[order], wcs)
+    add_sky(lines, data, shape[mask], wcs)
+    add_sky(lines, data, shape[1:][0], wcs)
+
+
+def sky_rectangular_rings(
+    lines: InOut[list[str]], data: Array[f64, 2], sky: list[SkyCoord], wcs: WCS,
+    order: Array[int, 1], mask: Array[bool, 1],
+) -> Raises[None, ValueError]:
+    """Indexes `SkyRectangularAnnulus`."""
+    shape = SkyRectangularAnnulus(
+        sky, 12.0 * u.arcsec, 30.0 * u.arcsec, 20.0 * u.arcsec, h_in=6.0 * u.arcsec,
+        theta=40.0 * u.deg,
+    )
+    count = 0
+    for one in shape:
+        count += len(one)
+    lines.append(f"sky rectangular rings {len(shape)} {count}")
+    add_sky(lines, data, shape[0], wcs)
+    add_sky(lines, data, shape[-1], wcs)
+    add_sky(lines, data, shape[1:], wcs)
+    add_sky(lines, data, shape[::-2], wcs)
+    add_sky(lines, data, shape[[2, 0]], wcs)
+    add_sky(lines, data, shape[order], wcs)
+    add_sky(lines, data, shape[mask], wcs)
+    add_sky(lines, data, shape[1:][0], wcs)
+
+
+def sky_polygons(
+    lines: InOut[list[str]], data: Array[f64, 2], sky: list[SkyCoord], wcs: WCS,
+    order: Array[int, 1], mask: Array[bool, 1],
+) -> Raises[None, ValueError]:
+    """Indexes `SkyPolygonAperture`."""
+    corners = Array([[-14.0, 0.0], [0.0, -21.0], [14.0, 0.0], [0.0, 11.0]])
+    shape = SkyPolygonAperture(sky, corners * u.arcsec)
+    count = 0
+    for one in shape:
+        count += len(one)
+    lines.append(f"sky polygons {len(shape)} {count}")
+    add_sky(lines, data, shape[0], wcs)
+    add_sky(lines, data, shape[-1], wcs)
+    add_sky(lines, data, shape[1:], wcs)
+    add_sky(lines, data, shape[::-2], wcs)
+    add_sky(lines, data, shape[[2, 0]], wcs)
+    add_sky(lines, data, shape[order], wcs)
+    add_sky(lines, data, shape[mask], wcs)
+    add_sky(lines, data, shape[1:][0], wcs)
+
+
+def main() -> Raises[None, ValueError]:
+    """Prints every shape."""
+    data: Array[f64, 2] = Array.zeros((60, 80))
+    for i in range(60):
+        for j in range(80):
+            data[i, j] = 1.0 + f64((37 * i + 61 * j) % 23) / 7.0 + 0.03 * f64(j)
+    at = [(20.0, 18.0), (47.3, 30.6), (61.0, 41.2)]
+    order = Array([3.0, 1.0, 2.0]).argsort()
+    mask = Array([True, False, True])
+    lines: list[str] = []
+    circles(lines, data, at, order, mask)
+    rings(lines, data, at, order, mask)
+    ellipses(lines, data, at, order, mask)
+    elliptical_rings(lines, data, at, order, mask)
+    rectangles(lines, data, at, order, mask)
+    rectangular_rings(lines, data, at, order, mask)
+    polygons(lines, data, at, order, mask)
+    wcs = WCS(naxis=2)
+    wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    wcs.wcs.crval = Array([150.0, 2.0])
+    wcs.wcs.crpix = Array([40.0, 30.0])
+    wcs.wcs.cdelt = Array([-0.001, 0.001])
+    sky = [
+        SkyCoord(ra=150.02 * u.deg, dec=1.99 * u.deg),
+        SkyCoord(ra=149.993 * u.deg, dec=2.001 * u.deg),
+        SkyCoord(ra=149.98 * u.deg, dec=2.011 * u.deg),
+    ]
+    sky_circles(lines, data, sky, wcs, order, mask)
+    sky_rings(lines, data, sky, wcs, order, mask)
+    sky_ellipses(lines, data, sky, wcs, order, mask)
+    sky_elliptical_rings(lines, data, sky, wcs, order, mask)
+    sky_rectangles(lines, data, sky, wcs, order, mask)
+    sky_rectangular_rings(lines, data, sky, wcs, order, mask)
+    sky_polygons(lines, data, sky, wcs, order, mask)
+    for line in lines:
+        print(line)

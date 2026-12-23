@@ -1,0 +1,379 @@
+"""`interp1d` for `interpolate` (roadmap 3.21.6): SciPy's legacy
+`scipy.interpolate.interp1d` across linear, nearest, step, and spline kinds.
+
+Follows SciPy 1.18.1's `interp1d` algorithm and error messages operation for operation so
+evaluations match SciPy bit-for-bit on Linux x86_64 for all non-spline kinds, `"zero"`,
+`"slinear"`, and non-finite spline cases (and match `make_interp_spline`'s OpenBLAS `dgbsv`
+AVX-512 rounding for `k >= 2`). Following decision 0069, `__call__`
+accepts and returns one `f64`, `y` is 1-D, and invalid input panics where SciPy raises.
+Following decision 0086, `__init__` is overloaded across `kind: str | int` and
+`fill_value: f64 | tuple[f64, f64] | str`.
+
+Construction, sorting, bounds, search, and evaluation kernels live in
+`interpolate_interp1d_core.byn` so each file stays under 500 lines (`CONTRIBUTING.md` rule 4).
+The compiler reads this file for `<std>/interpolate.byn`, which re-exports `interp1d`
+(decision 0062); a program cannot import it.
+"""
+
+from math import nan
+from interpolate_bspline import BSpline
+from interpolate_interp1d_core import (
+    build_interp1d,
+    call_linear_extrap,
+    call_linear_np,
+    clip_int,
+    eval_spline,
+    searchsorted_left,
+    searchsorted_right,
+)
+
+
+class interp1d(Struct):
+    """Interpolate a 1-D function, SciPy's `interp1d(x, y, kind="linear", axis=-1, copy=True,
+    bounds_error=None, fill_value=nan, assume_sorted=False)`.
+
+    Supports string kinds `"linear"`, `"nearest"`, `"nearest-up"`, `"previous"`, `"next"`,
+    `"zero"`, `"slinear"`, `"quadratic"`, and `"cubic"`, as well as any non-negative integer
+    spline order `k`. Called on a scalar `f64` as `f(x_new)`. Always owns sorted copies of `x`
+    and `y`.
+    """
+
+    # Sorted `x` coordinates of length at least 1.
+    x: Array[f64, 1]
+    # `y` values aligned with `x`, same length as `x`.
+    y: Array[f64, 1]
+    # Canonical internal kind: `"linear"`, `"nearest"`, `"nearest-up"`, `"previous"`, `"next"`,
+    # or `"spline"`.
+    _kind: str
+    # Value returned for `x_new < x[0]` when not extrapolating and `bounds_error` is `False`.
+    _fill_below: f64
+    # Value returned for `x_new > x[-1]` when not extrapolating and `bounds_error` is `False`.
+    _fill_above: f64
+    # Midpoints `x[i + 1] / 2.0 + x[i] / 2.0` for `"nearest"` and `"nearest-up"`.
+    _x_bds: Array[f64, 1]
+    # `nextafter(x, ±inf)` values for `"previous"` and `"next"`, matching SciPy bit-for-bit.
+    _x_shift: Array[f64, 1]
+    # Fitted `BSpline` for spline kinds when knots are finite and `n >= 2` (or `k >= 2`).
+    _spline: BSpline | None
+    # Raw knots for `k=0` (`n == 1` or non-finite `x`) and `k=1` (non-finite `x`).
+    _raw_knots: Array[f64, 1]
+    # Spline order `k >= 0` for spline kinds, or `-1` otherwise.
+    _spline_order: int
+    # Whether out-of-range queries panic instead of returning fill values.
+    bounds_error: bool
+    # Whether out-of-range queries extrapolate through the interpolant.
+    _extrapolate: bool
+    # True when an `order > 1` spline returns NaN on in-bounds/extrapolated calls due to NaN/Inf
+    # in its input data.
+    _nan_spline: bool
+
+    def __init__(
+        self,
+        x: Array[f64, 1],
+        y: Array[f64, 1],
+        kind: str = "linear",
+        axis: int = -1,
+        copy: bool = True,
+        bounds_error: bool | None = None,
+        fill_value: f64 = nan,
+        assume_sorted: bool = False,
+    ):
+        """Constructs an interpolator with a string `kind` and scalar `f64` `fill_value`.
+
+        `axis` and `copy` are accepted for SciPy's signature: `y` is 1-D so `axis` has no effect,
+        and `x` and `y` are always copied. Defaults `bounds_error` to `True`. Panics with SciPy's
+        message on mismatched lengths, empty arrays, unsupported `kind`, invalid spline inputs,
+        or too few points for `kind`.
+        """
+        _axis = axis
+        _copy = copy
+        sx, sy, be, mode, extrap, fb, fa, xbds, xshift, spl, rknots, order, nanspl = (
+            build_interp1d(
+                x,
+                y,
+                False,
+                kind,
+                -1,
+                assume_sorted,
+                bounds_error,
+                False,
+                fill_value,
+                fill_value,
+                "",
+            )
+        )
+        self.x = sx
+        self.y = sy
+        self.bounds_error = be
+        self._kind = mode
+        self._extrapolate = extrap
+        self._fill_below = fb
+        self._fill_above = fa
+        self._x_bds = xbds
+        self._x_shift = xshift
+        self._spline = spl
+        self._raw_knots = rknots
+        self._spline_order = order
+        self._nan_spline = nanspl
+
+    def __init__(
+        self,
+        x: Array[f64, 1],
+        y: Array[f64, 1],
+        kind: str = "linear",
+        axis: int = -1,
+        copy: bool = True,
+        bounds_error: bool | None = None,
+        *,
+        fill_value: tuple[f64, f64],
+        assume_sorted: bool = False,
+    ):
+        """Constructs an interpolator with a string `kind` and `(below, above)` `fill_value`.
+
+        `fill_value` is keyword-only in this overload to keep constructor calls unambiguous.
+        Defaults `bounds_error` to `True`. `axis` and `copy` are accepted and ignored as in the
+        scalar `fill_value` overload.
+        """
+        _axis = axis
+        _copy = copy
+        sx, sy, be, mode, extrap, fb, fa, xbds, xshift, spl, rknots, order, nanspl = (
+            build_interp1d(
+                x,
+                y,
+                False,
+                kind,
+                -1,
+                assume_sorted,
+                bounds_error,
+                False,
+                fill_value[0],
+                fill_value[1],
+                "",
+            )
+        )
+        self.x = sx
+        self.y = sy
+        self.bounds_error = be
+        self._kind = mode
+        self._extrapolate = extrap
+        self._fill_below = fb
+        self._fill_above = fa
+        self._x_bds = xbds
+        self._x_shift = xshift
+        self._spline = spl
+        self._raw_knots = rknots
+        self._spline_order = order
+        self._nan_spline = nanspl
+
+    def __init__(
+        self,
+        x: Array[f64, 1],
+        y: Array[f64, 1],
+        kind: str = "linear",
+        axis: int = -1,
+        copy: bool = True,
+        bounds_error: bool | None = None,
+        *,
+        fill_value: str,
+        assume_sorted: bool = False,
+    ):
+        """Constructs an interpolator with a string `kind` and string `fill_value`.
+
+        Only `fill_value="extrapolate"` is accepted; it sets `bounds_error=False` unless
+        `bounds_error=True` was passed (which panics with `"Cannot extrapolate and raise at the
+        same time."`). For `"previous"` and `"next"`, `"extrapolate"` fills with `(nan, y[-1])`
+        and `(y[0], nan)` respectively, matching SciPy. Any other string panics eagerly with
+        `"could not convert string to float: '<value>'"`.
+        """
+        _axis = axis
+        _copy = copy
+        sx, sy, be, mode, extrap, fb, fa, xbds, xshift, spl, rknots, order, nanspl = (
+            build_interp1d(
+                x, y, False, kind, -1, assume_sorted, bounds_error, True, nan, nan, fill_value
+            )
+        )
+        self.x = sx
+        self.y = sy
+        self.bounds_error = be
+        self._kind = mode
+        self._extrapolate = extrap
+        self._fill_below = fb
+        self._fill_above = fa
+        self._x_bds = xbds
+        self._x_shift = xshift
+        self._spline = spl
+        self._raw_knots = rknots
+        self._spline_order = order
+        self._nan_spline = nanspl
+
+    def __init__(
+        self,
+        x: Array[f64, 1],
+        y: Array[f64, 1],
+        kind: int,
+        axis: int = -1,
+        copy: bool = True,
+        bounds_error: bool | None = None,
+        fill_value: f64 = nan,
+        assume_sorted: bool = False,
+    ):
+        """Constructs an interpolator with integer spline order `kind >= 0` and `f64` `fill_value`.
+
+        Negative `kind` panics with `"Expect non-negative k."`. Defaults `bounds_error` to
+        `True`. `axis` and `copy` are accepted and ignored.
+        """
+        _axis = axis
+        _copy = copy
+        sx, sy, be, mode, extrap, fb, fa, xbds, xshift, spl, rknots, order, nanspl = (
+            build_interp1d(
+                x,
+                y,
+                True,
+                "",
+                kind,
+                assume_sorted,
+                bounds_error,
+                False,
+                fill_value,
+                fill_value,
+                "",
+            )
+        )
+        self.x = sx
+        self.y = sy
+        self.bounds_error = be
+        self._kind = mode
+        self._extrapolate = extrap
+        self._fill_below = fb
+        self._fill_above = fa
+        self._x_bds = xbds
+        self._x_shift = xshift
+        self._spline = spl
+        self._raw_knots = rknots
+        self._spline_order = order
+        self._nan_spline = nanspl
+
+    def __init__(
+        self,
+        x: Array[f64, 1],
+        y: Array[f64, 1],
+        kind: int,
+        axis: int = -1,
+        copy: bool = True,
+        bounds_error: bool | None = None,
+        *,
+        fill_value: tuple[f64, f64],
+        assume_sorted: bool = False,
+    ):
+        """Constructs an interpolator with integer spline order `kind >= 0` and `(below, above)`
+        `fill_value`. `fill_value` is keyword-only to avoid overload ambiguity."""
+        _axis = axis
+        _copy = copy
+        sx, sy, be, mode, extrap, fb, fa, xbds, xshift, spl, rknots, order, nanspl = (
+            build_interp1d(
+                x,
+                y,
+                True,
+                "",
+                kind,
+                assume_sorted,
+                bounds_error,
+                False,
+                fill_value[0],
+                fill_value[1],
+                "",
+            )
+        )
+        self.x = sx
+        self.y = sy
+        self.bounds_error = be
+        self._kind = mode
+        self._extrapolate = extrap
+        self._fill_below = fb
+        self._fill_above = fa
+        self._x_bds = xbds
+        self._x_shift = xshift
+        self._spline = spl
+        self._raw_knots = rknots
+        self._spline_order = order
+        self._nan_spline = nanspl
+
+    def __init__(
+        self,
+        x: Array[f64, 1],
+        y: Array[f64, 1],
+        kind: int,
+        axis: int = -1,
+        copy: bool = True,
+        bounds_error: bool | None = None,
+        *,
+        fill_value: str,
+        assume_sorted: bool = False,
+    ):
+        """Constructs an interpolator with integer spline order `kind >= 0` and string
+        `fill_value`. Only `"extrapolate"` is accepted; any other string panics eagerly."""
+        _axis = axis
+        _copy = copy
+        sx, sy, be, mode, extrap, fb, fa, xbds, xshift, spl, rknots, order, nanspl = (
+            build_interp1d(
+                x, y, True, "", kind, assume_sorted, bounds_error, True, nan, nan, fill_value
+            )
+        )
+        self.x = sx
+        self.y = sy
+        self.bounds_error = be
+        self._kind = mode
+        self._extrapolate = extrap
+        self._fill_below = fb
+        self._fill_above = fa
+        self._x_bds = xbds
+        self._x_shift = xshift
+        self._spline = spl
+        self._raw_knots = rknots
+        self._spline_order = order
+        self._nan_spline = nanspl
+
+    def __call__(self, x_new: f64) -> f64:
+        """Evaluates the interpolant at one point `x_new`.
+
+        When not extrapolating, panics with SciPy's message if `bounds_error` is `True` and
+        `x_new < x[0]` or `x_new > x[-1]`, or returns the configured fill value when
+        `bounds_error` is `False`. `NaN` is never treated as out of bounds. Costs `O(log n)`
+        binary search for non-spline kinds, or one `BSpline` evaluation for spline kinds.
+        """
+        n = len(self.x)
+        if not self._extrapolate:
+            below = x_new < self.x[0]
+            above = x_new > self.x[n - 1]
+            if self.bounds_error:
+                assert not below, (
+                    f"A value ({x_new}) in x_new is below the interpolation range's minimum "
+                    f"value ({self.x[0]})."
+                )
+                assert not above, (
+                    f"A value ({x_new}) in x_new is above the interpolation range's maximum "
+                    f"value ({self.x[n - 1]})."
+                )
+            if below:
+                return self._fill_below
+            if above:
+                return self._fill_above
+        if self._kind == "linear":
+            if self._extrapolate:
+                return call_linear_extrap(self.x, self.y, x_new)
+            return call_linear_np(self.x, self.y, x_new)
+        if self._kind == "nearest":
+            idx = clip_int(searchsorted_left(self._x_bds, x_new), 0, n - 1)
+            return self.y[idx]
+        if self._kind == "nearest-up":
+            idx = clip_int(searchsorted_right(self._x_bds, x_new), 0, n - 1)
+            return self.y[idx]
+        if self._kind == "previous":
+            idx = clip_int(searchsorted_left(self._x_shift, x_new), 1, n)
+            return self.y[idx - 1]
+        if self._kind == "next":
+            idx = clip_int(searchsorted_right(self._x_shift, x_new), 0, n - 1)
+            return self.y[idx]
+        if self._nan_spline:
+            return nan
+        return eval_spline(self._spline, self._raw_knots, self.y, self._spline_order, x_new)

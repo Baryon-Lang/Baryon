@@ -24,13 +24,16 @@ impl<'db> Builder<'db> {
         let ty = self.ty(node);
         let kind = self.tree.kind(node);
         if kind == SyntaxKind::Conditional {
-            return self.conditional(place, to, node);
+            return self.conditional(&place, to, node);
         }
         if ty != to {
             let operand = self.operand(node);
             let (operand, ty) = self.through_union(operand, ty, to, node);
             let rvalue = self.coerce(operand, ty, to);
             return self.assign(place, rvalue, node);
+        }
+        if let Some(stream) = self.standard_stream(node) {
+            return self.stream(place, stream, node);
         }
         match kind {
             _ if self.is_struct_operator(node) => self.struct_operator(place, node),
@@ -52,11 +55,8 @@ impl<'db> Builder<'db> {
             SyntaxKind::Name | SyntaxKind::Attribute if self.is_argv(node) => {
                 self.argv(&place, node);
             }
-            SyntaxKind::Name | SyntaxKind::Attribute if self.standard_stream(node).is_some() => {
-                let stream = self.standard_stream(node).unwrap_or_default();
-                self.stream(place, stream, node);
-            }
             SyntaxKind::Attribute if self.is_path_part(node) => self.path_part(place, node),
+            SyntaxKind::Attribute if self.is_member_read(node) => self.member_read(&place, node),
             SyntaxKind::Attribute if self.is_frame_attribute(node) => {
                 self.frame_attribute(place, node);
             }
@@ -100,9 +100,7 @@ impl<'db> Builder<'db> {
             SyntaxKind::UnaryOperation => self.unary(place, node),
             SyntaxKind::Compare => self.compare(&place, node),
             SyntaxKind::BooleanOperation => self.boolean(&place, node),
-            SyntaxKind::Call if self.is_element_call(node) => {
-                self.elementwise(place, node);
-            }
+            SyntaxKind::Call if self.is_element_call(node) => self.elementwise(place, node),
             SyntaxKind::Call => self.call(place, node),
             SyntaxKind::Tuple => self.tuple_display(place, ty, node),
             SyntaxKind::List => self.list_display(place, node),
@@ -138,6 +136,9 @@ impl<'db> Builder<'db> {
                 // A view is a borrow: where a value is needed, its elements are copied.
                 let copy = self.copy_view(place, ty, node);
                 return Operand::Move(Place::from(copy));
+            }
+            if !self.is_copy(ty) && self.body.lent.contains(&place.local) {
+                self.unsupported(node, "lending a conditional expression here");
             }
             if !self.is_copy(ty)
                 && let Some(place) = self.unwrapped_field(node, &place)
@@ -422,7 +423,7 @@ impl<'db> Builder<'db> {
         if self.reported() > reported {
             return Place::from(temporary);
         }
-        self.build_temporary(temporary, ty, node);
+        self.lend_temporary(temporary, ty, node);
         Place::from(temporary)
     }
 

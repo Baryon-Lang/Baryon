@@ -21,8 +21,11 @@ The rules:
   ([below](#methods-and-__init__-defined-more-than-once)).
 - A number literal fits a wider number type too, and takes its nearest one: an int literal an
   integer type, then `f64`, then `complex128`; a float literal `f64`, then `complex128`. So
-  `loggamma(3)` is the real `loggamma`. Any other call that fits two overloads equally well is an
-  error naming both.
+  `loggamma(3)` is the real `loggamma`. A literal inside a tuple or list written in the call does
+  the same, so `CircularAperture((30, 40), 3.0)` takes `tuple[f64, f64]`. Where no overload takes
+  the literal so, it also fits a parameter that holds such a number or `None`: `ax.imshow(z, vmin=-1)`
+  for a `vmin: f64 | None`. Any other call that fits two overloads equally well is an error naming
+  both.
 - A quantity in another unit of the kind a parameter names fits it, after one in exactly that unit,
   and is converted, as for any other function: `search_around_sky(a, b, 10.0 * u.arcsec)` takes the
   overload with one limit in degrees.
@@ -54,7 +57,7 @@ error: `"RK54"` is not a `method` that `solve_ivp` takes
   |
 9 |     result = solve_ivp(decay, (0.0, 1.0), 1.0, method="RK54")
   |                                                       ^^^^^^ not one of the listed values
-  = note: `method` takes "RK45", "DOP853"
+  = note: `method` takes "RK45", "DOP853", "Radau", "BDF"
 ```
 
 Generic overloads may also be told apart by a required keyword: a keyword-only parameter with no
@@ -121,6 +124,10 @@ two fit equally well. Beyond that:
   error: `Time` defines `later` twice with the same parameter types
   ```
 
+- A function of the class, one without `self`, is told apart by its first parameter like any
+  other, so `make(pixels: Array[u8, 3])` and `make(pixels: Array[u16, 3])` are two definitions
+  of `Image.make(...)`. It may share a name with a method: `image.make(...)`, through a value,
+  picks among the methods alone, and `Image.make(...)`, through the class, among them all.
 - A method defined more than once in an [embedded](generics.md#embedded-structs) struct is
   one name to the struct that embeds it, and a call through the outer struct picks among the
   embedded struct's definitions by the same rules.

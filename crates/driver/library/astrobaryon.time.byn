@@ -17,15 +17,22 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
 from astrobaryon.units import s as _second
-from astrobaryon.utils.iers import IERS_A, IERSRangeError
+from astrobaryon.utils.iers import (
+    IERS_A, IERSRangeError, earth_orientation_table as _default_table,
+)
 from astrobaryon_time_arithmetic import day_frac as _day_frac, day_frac_over as _day_frac_over
-from astrobaryon_time_choices import read_number as _read_number, read_text as _read_text
+from astrobaryon_time_choices import (
+    number_form as _number_form, read_number as _read_number, read_text as _read_text,
+)
 from astrobaryon_time_counts import (
     to_count as _to_count, to_decimal_year as _to_decimal_year, to_epoch_text as _to_epoch_text,
     to_epoch_year as _to_epoch_year,
 )
 from astrobaryon_time_delta import TimeDelta as TimeDelta, delta as _delta
-from astrobaryon_time_delta import deltas as _deltas, deltas_from_seconds as _deltas_from_seconds
+from astrobaryon_time_delta import (
+    deltas as _deltas, deltas_from_seconds as _deltas_from_seconds,
+    deltas_unscaled as _deltas_unscaled,
+)
 from astrobaryon_time_deltas import from_sec as _from_sec
 from astrobaryon_time_formats import to_iso as _to_iso, to_jd as _to_jd, to_mjd as _to_mjd
 from astrobaryon_time_many import (
@@ -132,7 +139,7 @@ class Time[V](Struct, Copy):
         if scale is not None:
             _scale_code(scale)
         digits = _checked_precision(precision)
-        read = _read_number(val, val2, format, scale)
+        read = _read_number(val, val2, format, _number_form(format, scale))
         self.jd1 = read.jd1
         self.jd2 = read.jd2
         self.scale_code = read.scale
@@ -239,16 +246,11 @@ class Time[V](Struct, Copy):
         return _to_fits(self.jd1, self.jd2, self.scale, self.precision)
 
     @property
-    def datetime(self: Time[f64]) -> str:
+    def datetime(self: Time[f64]) -> Raises[str, ValueError]:
         """The text Python's `str` writes for AstroPy's `t.datetime`,
-        `"2025-01-15 08:00:00.500000"`. A time in a leap second panics with AstroPy's
-        message, since a property cannot raise yet; `to_datetime` raises instead."""
-        text = ""
-        try:
-            text = _to_datetime(self.jd1, self.jd2, self.scale, "raise")
-        except ValueError as error:
-            assert False, error.message
-        return text
+        `"2025-01-15 08:00:00.500000"`. Raises `ValueError` with AstroPy's message for a time
+        in a leap second and a year outside 1 to 9999, which `to_datetime` can move on from."""
+        return _to_datetime(self.jd1, self.jd2, self.scale, "raise")
 
     def to_datetime(self: Time[f64], leap_second_strict: str = "raise") -> Raises[str, ValueError]:
         """`datetime` text, as AstroPy's `t.to_datetime()`: a time in a leap second raises
@@ -288,11 +290,15 @@ class Time[V](Struct, Copy):
         return self._in(4)
 
     @property
-    def ut1(self: Time[f64]) -> Time[f64]:
+    def ut1(self: Time[f64]) -> Raises[Time[f64], OSError | ValueError | IERSRangeError]:
         """The same instant in Universal Time, UT1, from the default Earth orientation table,
-        read at each use (card 168). Past the table's end it panics with AstroPy's message;
-        `to_scale` raises instead."""
-        return self._in(5)
+        `earth_orientation_table()`, read at each use (card 168). Raises `IERSRangeError` for a
+        date past the table's end, unless the settings accept reduced accuracy (card 264),
+        `ValueError` for a date ERFA refuses, and what reading the table raises. A time already
+        in UT1 is itself and reads no table."""
+        if self.scale_code == 5:
+            return self
+        return self.to_scale("ut1", _default_table())
 
     @property
     def utc(self: Time[f64]) -> Time[f64]:
@@ -341,41 +347,40 @@ class Time[V](Struct, Copy):
         """`t - dt`: this time moved back by `dt`, in this time's scale."""
         return self._shifted(other, -1.0)
 
-    def _shifted_by(
+    def __add__(self: Time[f64], other: TimeDelta[Array[f64, 1]]) -> Time[Array[f64, 1]]:
+        """`t + dts`: this time moved forward by each interval of `dts`, as AstroPy broadcasts
+        one time against many intervals; each time has the bits of `t + dts[i]`."""
+        return self._shifted_many(other, 1.0)
+
+    def __sub__(self: Time[f64], other: TimeDelta[Array[f64, 1]]) -> Time[Array[f64, 1]]:
+        """`t - dts`: this time moved back by each interval of `dts`."""
+        return self._shifted_many(other, -1.0)
+
+    def __add__(self: Time[f64], other: Quantity[Array[f64, 1], _second]) -> Time[Array[f64, 1]]:
+        """`t + steps * u.min`: as `t + TimeDelta(other)`, such as the times of an evenly sampled
+        series from its start."""
+        return self._shifted_many(_deltas_unscaled(other.value), 1.0)
+
+    def __sub__(self: Time[f64], other: Quantity[Array[f64, 1], _second]) -> Time[Array[f64, 1]]:
+        """`t - steps * u.min`: as `t - TimeDelta(other)`."""
+        return self._shifted_many(_deltas_unscaled(other.value), -1.0)
+
+    def _shifted_many(
         self: Time[f64], other: TimeDelta[Array[f64, 1]], sign: f64,
     ) -> Time[Array[f64, 1]]:
-        """`_shifted` by each interval of `other`, in parallel."""
-        n = other.jd1.shape[0]
+        """This time moved by each interval of `other`, as `_shifted` moves it by one."""
+        n = len(other)
         jd1 = Array.zeros(n)
         jd2 = Array.zeros(n)
         for i in prange(n):
-            moved = self._shifted(_delta(other.jd1[i], other.jd2[i], other.scale_code,
-                                         other.format_code), sign)
+            moved = self._shifted(other.at(i), sign)
             jd1[i] = moved.jd1
             jd2[i] = moved.jd2
         return Time(_TimeParts(jd1, jd2, self.scale_code, self.format_code, self.precision))
 
-    def __add__(self: Time[f64], other: TimeDelta[Array[f64, 1]]) -> Time[Array[f64, 1]]:
-        """`t + dts`: this time moved forward by each interval of `dts`, as AstroPy broadcasts
-        one time against many intervals; each time has the bits of `t + dts[i]`."""
-        return self._shifted_by(other, 1.0)
-
     def __radd__(self: Time[f64], other: TimeDelta[Array[f64, 1]]) -> Time[Array[f64, 1]]:
         """`dts + t`: the same as `t + dts`."""
-        return self._shifted_by(other, 1.0)
-
-    def __sub__(self: Time[f64], other: TimeDelta[Array[f64, 1]]) -> Time[Array[f64, 1]]:
-        """`t - dts`: this time moved back by each interval of `dts`."""
-        return self._shifted_by(other, -1.0)
-
-    def __add__(self: Time[f64], other: Quantity[Array[f64, 1], _second]) -> Time[Array[f64, 1]]:
-        """`t + hours * u.hour`: this time moved forward by each length of time, the moments of a
-        night: `midnight + Array.linspace(-6.0, 6.0, 100) * u.hour`."""
-        return self._shifted_by(_deltas_from_seconds(other.value, _NO_SCALE), 1.0)
-
-    def __sub__(self: Time[f64], other: Quantity[Array[f64, 1], _second]) -> Time[Array[f64, 1]]:
-        """`t - hours * u.hour`: this time moved back by each length of time."""
-        return self._shifted_by(_deltas_from_seconds(other.value, _NO_SCALE), -1.0)
+        return self._shifted_many(other, 1.0)
 
     def light_travel_time(
         self: Time[f64], skycoord: SkyCoord[f64], kind: str = "barycentric",
@@ -397,7 +402,7 @@ class Time[V](Struct, Copy):
     ) -> Raises[TimeDelta[Array[f64, 1]], OSError | ValueError | IERSRangeError]:
         """The light travel time toward each of many positions at this one time, each as one
         position's; the place is found once."""
-        return _deltas_from_seconds(seconds_toward_many(self, skycoord, kind, location), _TDB)
+        return _deltas_from_seconds(seconds_toward_many(self, skycoord, kind, location))
 
     def __add__(self: Time[f64], other: Quantity[_second]) -> Time[f64]:
         """`t + 5.0 * u.min`: as `t + TimeDelta(other)`, an interval of no scale."""
@@ -426,7 +431,7 @@ class Time[V](Struct, Copy):
             apart = self - other.at(i)
             jd1[i] = apart.jd1
             jd2[i] = apart.jd2
-        return _deltas(jd1, jd2, self.scale_code if self.scale_code != 6 else 0, _JD)
+        return _deltas(jd1, jd2, self.scale_code if self.scale_code != 6 else 0)
 
     def _after(self: Time[f64], other: Time[f64]) -> f64:
         """How far this time is after `other`, in days, with `other` in this time's scale:
@@ -588,9 +593,10 @@ class Time[V](Struct, Copy):
         return _texts_written(self.jd1, self.jd2, self.scale_code, self.precision, _FITS)
 
     @property
-    def datetime(self: Time[Array[f64, 1]]) -> Array[str, 1]:
-        """`datetime` text of each time; a time in a leap second panics."""
-        return _texts_written(self.jd1, self.jd2, self.scale_code, self.precision, _DATETIME)
+    def datetime(self: Time[Array[f64, 1]]) -> Raises[Array[str, 1], ValueError]:
+        """`datetime` text of each time. Raises one time's `ValueError` for the first time that
+        has none."""
+        return _datetimes(self.jd1, self.jd2, self.scale_code, "raise")
 
     def to_datetime(
         self: Time[Array[f64, 1]], leap_second_strict: str = "raise",
@@ -669,36 +675,100 @@ class Time[V](Struct, Copy):
         return self._in(4)
 
     @property
-    def ut1(self: Time[Array[f64, 1]]) -> Time[Array[f64, 1]]:
-        """The same instants in UT1, from the default Earth orientation table, read once."""
-        return self._in(5)
+    def ut1(
+        self: Time[Array[f64, 1]],
+    ) -> Raises[Time[Array[f64, 1]], OSError | ValueError | IERSRangeError]:
+        """The same instants in UT1, from the default Earth orientation table, read once. Raises
+        what one time's `ut1` raises, for the first date refused."""
+        if self.scale_code == 5:
+            return self.copy()
+        return self.to_scale("ut1", _default_table())
 
     @property
     def utc(self: Time[Array[f64, 1]]) -> Time[Array[f64, 1]]:
         """The same instants in Coordinated Universal Time."""
         return self._in(6)
 
-    def _shifted_by(
-        self: Time[Array[f64, 1]], other: TimeDelta[Array[f64, 1]], sign: f64,
+    def __add__(self: Time[Array[f64, 1]], other: TimeDelta[Array[f64, 1]]) -> Time[Array[f64, 1]]:
+        """`ts + dts`: each time moved forward by the interval of its row, each with the bits of
+        `ts[i] + dts[i]`. Panics, as arrays of two lengths do, when the lengths differ."""
+        return self._shifted_each(other, 1.0)
+
+    def __sub__(self: Time[Array[f64, 1]], other: TimeDelta[Array[f64, 1]]) -> Time[Array[f64, 1]]:
+        """`ts - dts`: each time moved back by the interval of its row. Panics as `ts + dts`."""
+        return self._shifted_each(other, -1.0)
+
+    def __add__(
+        self: Time[Array[f64, 1]], other: Quantity[Array[f64, 1], _second],
     ) -> Time[Array[f64, 1]]:
-        """Each time moved by the interval of its row, as one time's `_shifted`, in parallel.
-        Panics, as arrays of two lengths do, when the lengths differ."""
-        n = self.jd1.shape[0]
-        assert other.jd1.shape[0] == n, "times and intervals of different lengths"
+        """`ts + steps * u.min`: as `ts + TimeDelta(other)`."""
+        return self._shifted_each(_deltas_unscaled(other.value), 1.0)
+
+    def __sub__(
+        self: Time[Array[f64, 1]], other: Quantity[Array[f64, 1], _second],
+    ) -> Time[Array[f64, 1]]:
+        """`ts - steps * u.min`: as `ts - TimeDelta(other)`."""
+        return self._shifted_each(_deltas_unscaled(other.value), -1.0)
+
+    def __add__(self: Time[Array[f64, 1]], other: TimeDelta) -> Time[Array[f64, 1]]:
+        """`ts + dt`: every time moved forward by the one interval `dt`."""
+        return self._shifted_all(other, 1.0)
+
+    def __sub__(self: Time[Array[f64, 1]], other: TimeDelta) -> Time[Array[f64, 1]]:
+        """`ts - dt`: every time moved back by the one interval `dt`."""
+        return self._shifted_all(other, -1.0)
+
+    def __add__(self: Time[Array[f64, 1]], other: Quantity[_second]) -> Time[Array[f64, 1]]:
+        """`ts + 5.0 * u.min`: as `ts + TimeDelta(other)`, an interval of no scale."""
+        d1, d2 = _from_sec(other.value, 0.0)
+        return self._shifted_all(_delta(d1, d2, _NO_SCALE, _JD), 1.0)
+
+    def __sub__(self: Time[Array[f64, 1]], other: Quantity[_second]) -> Time[Array[f64, 1]]:
+        """`ts - 5.0 * u.min`: as `ts - TimeDelta(other)`."""
+        d1, d2 = _from_sec(other.value, 0.0)
+        return self._shifted_all(_delta(d1, d2, _NO_SCALE, _JD), -1.0)
+
+    def __sub__(self: Time[Array[f64, 1]], other: Time[f64]) -> TimeDelta[Array[f64, 1]]:
+        """`ts - t`: the interval from `t` to each time, each with the bits of `ts[i] - t`."""
+        n = len(self)
         jd1 = Array.zeros(n)
         jd2 = Array.zeros(n)
         for i in prange(n):
-            moved = self.at(i)._shifted(_delta(other.jd1[i], other.jd2[i], other.scale_code,
-                                               other.format_code), sign)
+            between = self.at(i) - other
+            jd1[i] = between.jd1
+            jd2[i] = between.jd2
+        return _deltas(jd1, jd2, self.scale_code if self.scale_code != 6 else 0)
+
+    def __sub__(self: Time[Array[f64, 1]], other: Time[Array[f64, 1]]) -> TimeDelta[Array[f64, 1]]:
+        """`ts - others`: the interval from the time of its row in `others` to each time. Panics,
+        as arrays of two lengths do, when the lengths differ."""
+        n = len(self)
+        assert len(other) == n, "times of different lengths"
+        jd1 = Array.zeros(n)
+        jd2 = Array.zeros(n)
+        for i in prange(n):
+            between = self.at(i) - other.at(i)
+            jd1[i] = between.jd1
+            jd2[i] = between.jd2
+        return _deltas(jd1, jd2, self.scale_code if self.scale_code != 6 else 0)
+
+    def _shifted_each(
+        self: Time[Array[f64, 1]], other: TimeDelta[Array[f64, 1]], sign: f64,
+    ) -> Time[Array[f64, 1]]:
+        """Each time moved by the interval of its row in `other`, as `_shifted` moves one."""
+        n = len(self)
+        assert len(other) == n, "times and intervals of different lengths"
+        jd1 = Array.zeros(n)
+        jd2 = Array.zeros(n)
+        for i in prange(n):
+            moved = self.at(i)._shifted(other.at(i), sign)
             jd1[i] = moved.jd1
             jd2[i] = moved.jd2
         return Time(_TimeParts(jd1, jd2, self.scale_code, self.format_code, self.precision))
 
-    def _shifted_by(
-        self: Time[Array[f64, 1]], other: TimeDelta[f64], sign: f64,
-    ) -> Time[Array[f64, 1]]:
-        """Each time moved by the one interval `other`, as one time's `_shifted`, in parallel."""
-        n = self.jd1.shape[0]
+    def _shifted_all(self: Time[Array[f64, 1]], other: TimeDelta, sign: f64) -> Time[Array[f64, 1]]:
+        """Every time moved by `other`, as `_shifted` moves one."""
+        n = len(self)
         jd1 = Array.zeros(n)
         jd2 = Array.zeros(n)
         for i in prange(n):
@@ -707,78 +777,13 @@ class Time[V](Struct, Copy):
             jd2[i] = moved.jd2
         return Time(_TimeParts(jd1, jd2, self.scale_code, self.format_code, self.precision))
 
-    def __add__(self: Time[Array[f64, 1]], other: TimeDelta[Array[f64, 1]]) -> Time[Array[f64, 1]]:
-        """`ts + dts`: each time moved forward by the interval of its row, with the bits of `ts[i] +
-        dts[i]`. Panics, as arrays of two lengths do, when the lengths differ."""
-        return self._shifted_by(other, 1.0)
-
-    def __sub__(self: Time[Array[f64, 1]], other: TimeDelta[Array[f64, 1]]) -> Time[Array[f64, 1]]:
-        """`ts - dts`: each time moved back by the interval of its row, with the bits of `ts[i] -
-        dts[i]`. Panics, as arrays of two lengths do, when the lengths differ."""
-        return self._shifted_by(other, -1.0)
-
-    def __add__(self: Time[Array[f64, 1]], other: TimeDelta[f64]) -> Time[Array[f64, 1]]:
-        """`ts + dt`: each time moved forward by the one interval `dt`."""
-        return self._shifted_by(other, 1.0)
-
-    def __sub__(self: Time[Array[f64, 1]], other: TimeDelta[f64]) -> Time[Array[f64, 1]]:
-        """`ts - dt`: each time moved back by the one interval `dt`."""
-        return self._shifted_by(other, -1.0)
-
-    def __add__(
-        self: Time[Array[f64, 1]], other: Quantity[Array[f64, 1], _second],
-    ) -> Time[Array[f64, 1]]:
-        """`ts + hours * u.hour`: each time moved forward by the length of time of its row."""
-        return self._shifted_by(_deltas_from_seconds(other.value, _NO_SCALE), 1.0)
-
-    def __sub__(
-        self: Time[Array[f64, 1]], other: Quantity[Array[f64, 1], _second],
-    ) -> Time[Array[f64, 1]]:
-        """`ts - hours * u.hour`: each time moved back by the length of time of its row."""
-        return self._shifted_by(_deltas_from_seconds(other.value, _NO_SCALE), -1.0)
-
-    def __add__(self: Time[Array[f64, 1]], other: Quantity[_second]) -> Time[Array[f64, 1]]:
-        """`ts + 5.0 * u.min`: each time moved forward by one length of time."""
-        return self._shifted_by(_seconds_delta(other.value), 1.0)
-
-    def __sub__(self: Time[Array[f64, 1]], other: Quantity[_second]) -> Time[Array[f64, 1]]:
-        """`ts - 5.0 * u.min`: each time moved back by one length of time."""
-        return self._shifted_by(_seconds_delta(other.value), -1.0)
-
     def __radd__(self: Time[Array[f64, 1]], other: TimeDelta[Array[f64, 1]]) -> Time[Array[f64, 1]]:
         """`dts + ts`: the same as `ts + dts`."""
-        return self._shifted_by(other, 1.0)
+        return self._shifted_each(other, 1.0)
 
-    def __radd__(self: Time[Array[f64, 1]], other: TimeDelta[f64]) -> Time[Array[f64, 1]]:
+    def __radd__(self: Time[Array[f64, 1]], other: TimeDelta) -> Time[Array[f64, 1]]:
         """`dt + ts`: the same as `ts + dt`."""
-        return self._shifted_by(other, 1.0)
-
-    def __sub__(self: Time[Array[f64, 1]], other: Time[f64]) -> TimeDelta[Array[f64, 1]]:
-        """`ts - t`: the interval from `t` to each time, each with the bits of `ts[i] - t`, such as
-        the days since a light curve's first transit."""
-        n = self.jd1.shape[0]
-        jd1 = Array.zeros(n)
-        jd2 = Array.zeros(n)
-        for i in prange(n):
-            apart = self.at(i) - other
-            jd1[i] = apart.jd1
-            jd2[i] = apart.jd2
-        return _deltas(jd1, jd2, self.scale_code if self.scale_code != 6 else 0, _JD)
-
-    def __sub__(
-        self: Time[Array[f64, 1]], other: Time[Array[f64, 1]],
-    ) -> TimeDelta[Array[f64, 1]]:
-        """`ts - others`: the interval to each time from the one of its row in `others`. Panics, as
-        arrays of two lengths do, when the lengths differ."""
-        n = self.jd1.shape[0]
-        assert other.jd1.shape[0] == n, "times of different lengths"
-        jd1 = Array.zeros(n)
-        jd2 = Array.zeros(n)
-        for i in prange(n):
-            apart = self.at(i) - other.at(i)
-            jd1[i] = apart.jd1
-            jd2[i] = apart.jd2
-        return _deltas(jd1, jd2, self.scale_code if self.scale_code != 6 else 0, _JD)
+        return self._shifted_all(other, 1.0)
 
     def _after(self: Time[Array[f64, 1]], other: Time[f64]) -> Array[f64, 1]:
         """How far each time is after `other`, in days, as one time's `_after`; `other` is moved to
@@ -854,7 +859,7 @@ class Time[V](Struct, Copy):
         for a time and a position per row: the place is found once per distinct time, so a
         time series of many sources per exposure costs one place per exposure. Raises
         `ValueError` too when there are not as many times as positions."""
-        return _deltas_from_seconds(seconds_at_times(self, skycoord, kind, location), _TDB)
+        return _deltas_from_seconds(seconds_at_times(self, skycoord, kind, location))
 
     def light_travel_time(
         self: Time[Array[f64, 1]], skycoord: SkyCoord[f64], kind: str = "barycentric",
@@ -862,7 +867,7 @@ class Time[V](Struct, Copy):
     ) -> Raises[TimeDelta[Array[f64, 1]], OSError | ValueError | IERSRangeError]:
         """The light travel time at each time toward one position, each as one time's: a light
         curve's `times.tdb + times.light_travel_time(star, location=site)` is its BJD_TDB."""
-        return _deltas_from_seconds(seconds_through(self, skycoord, kind, location), _TDB)
+        return _deltas_from_seconds(seconds_through(self, skycoord, kind, location))
 
     def to_scale(
         self: Time[Array[f64, 1]], scale: str, table: IERS_A,

@@ -28,14 +28,24 @@ impl<'db> Body<'db> {
             return;
         }
         let expected = match targets.as_slice() {
-            [target] => self.declared(*target),
+            [target] => self.declared(*target).map(|ty| self.without_units(ty)),
             _ => None,
         };
-        let ty = self.expression(value, expected);
-        self.consume(value, ty);
+        let ty = self.swap_or_value(&targets, value, expected);
+        if !self.unpacks_copies(&targets, ty) {
+            self.consume(value, ty);
+        }
         for target in targets {
             self.bind(target, ty, Some(value));
         }
+    }
+
+    /// Whether `y, x = value`, with the targets `targets`, only reads `value`, a list of type
+    /// `ty` whose elements are copies, so a borrowed list may be unpacked and any list stays
+    /// usable. A list whose elements own memory gives them to the names, and moves.
+    fn unpacks_copies(&self, targets: &[NodeId], ty: Type<'db>) -> bool {
+        matches!(targets, [target] if self.tree.kind(*target) == SyntaxKind::Tuple)
+            && matches!(ty.kind(self.db), TypeKind::List(element) if !self.moves(*element))
     }
 
     /// `target = value` for one attribute or subscript `target`: checks the place, then the
@@ -46,6 +56,9 @@ impl<'db> Body<'db> {
             // makes `2` an `f32`, as `x: f32 = 2` does.
             // `path.name = "x"` is reported before `change`, which would add that a borrowed
             // `path` cannot change; a part reached through a field is reported once typed.
+            if self.hdu_data_store(target, value) {
+                return;
+            }
             if self.path_part_changed(target) || self.property_changed(target) {
                 self.expression(value, None);
                 return;
@@ -62,7 +75,13 @@ impl<'db> Body<'db> {
             if self.class_store(target, value) {
                 return;
             }
+            let reported = self.lowerer.diagnostics.len();
             let held = self.expression(target, None);
+            self.advise_new_column(target, reported);
+            if self.property_changed(target) {
+                self.expression(value, None);
+                return;
+            }
             self.change(target);
             if self.array_element_unassignable(target)
                 || self.frame_attribute_assigned(target)
@@ -71,10 +90,7 @@ impl<'db> Body<'db> {
                 self.expression(value, None);
                 return;
             }
-            if self.path_part_changed(target)
-                || self.property_changed(target)
-                || self.unit_part_changed(target, held)
-            {
+            if self.path_part_changed(target) || self.unit_part_changed(target, held) {
                 self.expression(value, None);
                 return;
             }
@@ -101,6 +117,8 @@ impl<'db> Body<'db> {
                     || self.unit_view(held).1.is_some());
             if !read_into && filled.is_none() {
                 self.consume(value, ty);
+            } else if read_into && filled.is_none() {
+                self.slice_takes_copies(target, held);
             }
             match filled {
                 Some(element) if self.is_scalar(ty) => {
@@ -280,13 +298,14 @@ impl<'db> Body<'db> {
         if self.is_class_item(target) || self.is_class_element(target) {
             return self.class_item_augmented(statement, (target, current), value);
         }
+        if self.property_changed(target) {
+            self.expression(value, None);
+            return;
+        }
         self.change(target);
         // `q.value += 5.0` changes a quantity's part as `q.value = ...` does (roadmap
         // 1.9.1008, Neon's issue #1379).
-        if self.path_part_changed(target)
-            || self.property_changed(target)
-            || self.unit_part_changed(target, current)
-        {
+        if self.path_part_changed(target) || self.unit_part_changed(target, current) {
             self.expression(value, None);
             return;
         }
@@ -351,7 +370,7 @@ impl<'db> Body<'db> {
             );
             return;
         }
-        if self.list_grown(operator, current, (value, operand)) {
+        if self.list_grown(statement, operator, current, (value, operand)) {
             return;
         }
         // `bids += 1.0` is `bids = bids + 1.0` for an array with missing values.
@@ -473,7 +492,8 @@ impl<'db> Body<'db> {
                     {
                         vec![*element; targets.len()]
                     }
-                    TypeKind::List(_) => self.list_unpacked(target, targets.len()),
+                    // The number of elements is checked at run time.
+                    TypeKind::List(element) => vec![*element; targets.len()],
                     TypeKind::Unknown => vec![ty; targets.len()],
                     // A number type parameter's value holds no parts (roadmap 1.9.430).
                     _ if relations::is_open(self.db, ty) && !self.scalar_parameter(ty) => {
@@ -485,8 +505,12 @@ impl<'db> Body<'db> {
                             self.show(ty),
                             targets.len()
                         );
+                        let hint = (self.show(ty) == "Figure").then_some(
+                            "a figure owns its axes: for one set write `ax = plt.axes()`, and for \
+                             a grid `fig = plt.subplots(2, 2)`, then `fig.axes[0].plot(x, y)`",
+                        );
                         self.lowerer
-                            .error(target, &message, "does not match the value", None);
+                            .error(target, &message, "does not match the value", hint);
                         vec![self.lowerer.unknown(); targets.len()]
                     }
                 };
@@ -511,7 +535,10 @@ impl<'db> Body<'db> {
                 .error(target, message, "not built yet", Some(hint));
             return;
         }
-        if self.unit_part_changed(target, held) || self.shared_part_target(target) {
+        if self.property_changed(target)
+            || self.unit_part_changed(target, held)
+            || self.shared_part_target(target)
+        {
             return;
         }
         self.change(target);
@@ -519,7 +546,6 @@ impl<'db> Body<'db> {
             || self.frame_attribute_assigned(target)
             || self.device_slice_assigned(target, held)
             || self.path_part_changed(target)
-            || self.property_changed(target)
             || (value.is_none() && self.other_unit_unpacked(target, held, ty))
         {
             return;

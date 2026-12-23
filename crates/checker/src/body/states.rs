@@ -9,6 +9,7 @@
 
 use super::Body;
 use crate::traits::Trait;
+use database::LIBRARY_ROOT;
 use syntax::{Flags, NodeId, Role, SyntaxKind};
 use types::{Float, Primitive, Type, TypeKind};
 
@@ -71,7 +72,8 @@ impl<'db> Body<'db> {
     ) -> Type<'db> {
         // A number, a `bool`, `None`, a struct, an enum member or a function has no length,
         // as in Python, where `len` of one raises `TypeError` (roadmap 1.9.393).
-        // A union of such has none either (roadmap 1.9.425).
+        // A union of such has none either (roadmap 1.9.425), nor has one number with a unit: the
+        // caller passes an array of a `Quantity` as the array it holds.
         let none = matches!(
             ty.kind(self.db),
             TypeKind::Primitive(_)
@@ -79,8 +81,10 @@ impl<'db> Body<'db> {
                 | TypeKind::Struct(_)
                 | TypeKind::Enum(_)
                 | TypeKind::Callable { .. }
+                | TypeKind::Function { .. }
                 | TypeKind::Standard(types::StandardType::File)
-        ) || (matches!(ty.kind(self.db), TypeKind::Union(_)) && self.no_arithmetic(ty));
+        ) || (matches!(ty.kind(self.db), TypeKind::Union(_)) && self.no_arithmetic(ty))
+            || self.quantity_parts(ty).is_some();
         if none {
             let message = format!("a value of type `{}` has no length", self.show(ty));
             let hint = self
@@ -103,9 +107,15 @@ impl<'db> Body<'db> {
     }
 
     /// Reports an assignment to `target` when it is an element of a `VectorSpace` state,
-    /// `y[i] = x`: a state's elements are only read.
+    /// `y[i] = x`: a state's elements are only read. The standard library may assign one, which
+    /// is how `solve_ivp`'s implicit methods turn the solution of a linear system into a state
+    /// (roadmap 3.19.11).
     pub(super) fn assigned_state_element(&mut self, target: NodeId) {
         if self.tree.kind(target) != SyntaxKind::Subscript {
+            return;
+        }
+        let source = self.lowerer.file.source(self.db);
+        if source.name().starts_with(LIBRARY_ROOT) {
             return;
         }
         let Some(value) = self.tree.child(target, Role::Value) else {

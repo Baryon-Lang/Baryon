@@ -52,7 +52,7 @@ impl<'db> Builder<'db> {
             ("pop", [dict, key, rest @ ..]) if rest.len() <= 1 => {
                 self.dict_pop(place, (*dict, *key, rest.first().copied()), node);
             }
-            ("copy", [dict]) => self.dict_copy(&place, *dict, node),
+            ("copy", [dict]) => self.built_copy(place, *dict, node),
             ("setdefault", [dict, key, default]) => {
                 self.dict_setdefault(place, (*dict, *key, *default), node);
             }
@@ -89,7 +89,8 @@ impl<'db> Builder<'db> {
         let result = self.ty(node);
         // A union's value is one of the union with `None` as it is.
         let union = self.union_members(result).is_some();
-        let rvalue = if default.is_some() || union {
+        // A value that may be `None` is the result as it is too: a `T | None` holds one `None`.
+        let rvalue = if default.is_some() || union || held == result {
             Rvalue::Use(value)
         } else {
             Rvalue::Aggregate(result, vec![value])
@@ -178,40 +179,6 @@ impl<'db> Builder<'db> {
         }
     }
 
-    /// `d.copy()` into `place`: a new `dict` with a copy of each key and value, in order. Keys
-    /// are distinct, so each is added without looking it up first.
-    ///
-    /// Cost: one pass over the entries, and the new table's amortized growth.
-    fn dict_copy(&mut self, place: &Place, dict: NodeId, node: NodeId) {
-        let ty = self.ty(dict);
-        let Some((key, value)) = self.copyable_parts(ty, "copy", node) else {
-            return;
-        };
-        let base = self.borrow(dict);
-        self.assign(place.clone(), Rvalue::Aggregate(ty, Vec::new()), node);
-        let int = self.int_type();
-        self.each_entry(&base, node, &mut |builder, position| {
-            let key_copy = builder.copied(entry(base.clone(), position, 0), key, node);
-            let value_copy = builder.copied(entry(base.clone(), position, 1), value, node);
-            let added = builder.temporary(int, node);
-            builder.then(node, |next| TerminatorKind::Call {
-                callee: Callee::Builtin(Builtin::DictInsert),
-                arguments: vec![
-                    Argument::InOut(place.clone()),
-                    Argument::Owned(Operand::Move(key_copy)),
-                ],
-                destination: Place::from(added),
-                target: next,
-                error: None,
-            });
-            builder.assign(
-                entry(place.clone(), added, 1),
-                Rvalue::Use(Operand::Move(value_copy)),
-                node,
-            );
-        });
-    }
-
     /// `d.update(other)`: sets each key of `other` in `d` to a copy of its value, in `other`'s
     /// order, so a key already in `d` keeps its place and takes the new value, and a new key
     /// goes last, as in Python. `other` is borrowed; the checker rejects `d.update(d)`.
@@ -219,7 +186,7 @@ impl<'db> Builder<'db> {
     /// Cost: one lookup per entry of `other`.
     fn dict_update(&mut self, dict: NodeId, other: NodeId, node: NodeId) {
         let ty = self.ty(dict);
-        let Some((key, value)) = self.copyable_parts(ty, "update", node) else {
+        let Some((key, value)) = self.dict_types(ty, node) else {
             return;
         };
         let Some(target) = self.changed_place(dict) else {
@@ -227,14 +194,14 @@ impl<'db> Builder<'db> {
         };
         let source = self.borrow(other);
         self.each_entry(&source, node, &mut |builder, position| {
-            let key_copy = builder.copied(entry(source.clone(), position, 0), key, node);
+            let key_copy = builder.entry_copy(entry(source.clone(), position, 0), key, node);
             let owned = builder.temporary(key, node);
             builder.assign(
                 Place::from(owned),
                 Rvalue::Use(Operand::Move(key_copy)),
                 node,
             );
-            let value_copy = builder.copied(entry(source.clone(), position, 1), value, node);
+            let value_copy = builder.entry_copy(entry(source.clone(), position, 1), value, node);
             builder.set_entry(&target, owned, Operand::Move(value_copy), node);
             if builder.needs_drop(key) {
                 // The key moved into a new entry, or is dropped here when the entry was there.
@@ -295,25 +262,6 @@ impl<'db> Builder<'db> {
         let empty = self.temporary(ty, node);
         self.assign(Place::from(empty), Rvalue::Aggregate(ty, Vec::new()), node);
         self.replace(base, Operand::Move(Place::from(empty)), node);
-    }
-
-    /// The key and value types of the `dict` type `ty`, when both are copy types or `str`, which
-    /// `method` copies; otherwise reports `method` as not built for them.
-    fn copyable_parts(
-        &mut self,
-        ty: Type<'db>,
-        method: &str,
-        node: NodeId,
-    ) -> Option<(Type<'db>, Type<'db>)> {
-        let (key, value) = self.dict_types(ty, node)?;
-        for part in [key, value] {
-            if !self.is_copy(part) && !matches!(part.kind(self.db), TypeKind::Str) {
-                let shown = part.display(self.db);
-                self.unsupported(node, &format!("`{method}` of a dict of `{shown}`"));
-                return None;
-            }
-        }
-        Some((key, value))
     }
 
     /// Runs `visit` with the position of each entry of the `dict` at `dict`, in insertion order.

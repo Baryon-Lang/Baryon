@@ -2,8 +2,8 @@
 //! and for passes that need to know where a local is used, such as array fusion (roadmap 3.1).
 
 use crate::{
-    Argument, BasicBlock, BlockId, Callee, Elementwise, Local, Operand, Piece, Place, Projection,
-    Rvalue, SliceIndex, StatementKind, TerminatorKind, Type,
+    Argument, BasicBlock, BlockId, Callee, Elementwise, Local, Operand, Place, Projection, Rvalue,
+    SliceIndex, StatementKind, TerminatorKind, Type,
 };
 
 impl StatementKind<'_> {
@@ -60,6 +60,8 @@ pub(crate) struct Uses<'db> {
     pub(crate) blocks: Vec<BlockId>,
     /// The local of every place an [`Accumulate`](StatementKind::Accumulate) adds into.
     pub(crate) accumulated: Vec<Local>,
+    /// The local of every place moved or dropped, in order, with repeats.
+    pub(crate) taken: Vec<Local>,
     /// Whether an [`Rvalue::Elementwise`] appears.
     pub(crate) elementwise: bool,
     /// Whether a view is used as a whole value.
@@ -89,7 +91,10 @@ impl<'db> Uses<'db> {
                 self.place(place);
                 self.rvalue(rvalue);
             }
-            StatementKind::Drop(place) => self.value(place),
+            StatementKind::Drop(place) => {
+                self.taken.push(place.local);
+                self.value(place);
+            }
             StatementKind::Accumulate { place, value, .. } => {
                 self.value(place);
                 self.operand(value);
@@ -219,7 +224,11 @@ impl<'db> Uses<'db> {
     /// Records the locals `operand` names. Its value is read whole, which a view's cannot be.
     fn operand(&mut self, operand: &Operand<'db>) {
         match operand {
-            Operand::Copy(place) | Operand::Move(place) => self.value(place),
+            Operand::Copy(place) => self.value(place),
+            Operand::Move(place) => {
+                self.taken.push(place.local);
+                self.value(place);
+            }
             Operand::Constant(_) => {}
         }
     }
@@ -243,7 +252,9 @@ impl<'db> Uses<'db> {
                 self.view_holders.push(*ty);
                 self.place(view);
             }
-            Rvalue::Aggregate(_, operands) | Rvalue::NewArray(_, operands) => {
+            Rvalue::Aggregate(_, operands)
+            | Rvalue::NewArray(_, operands)
+            | Rvalue::ZeroedArray(_, operands) => {
                 for operand in operands {
                     self.operand(operand);
                 }
@@ -262,7 +273,7 @@ impl<'db> Uses<'db> {
             Rvalue::Format(pieces) => {
                 for piece in pieces {
                     // The text is written from the value where it stands, so it may be a view.
-                    if let Piece::Value(place, _) = piece {
+                    for place in piece.places() {
                         self.place(place);
                     }
                 }

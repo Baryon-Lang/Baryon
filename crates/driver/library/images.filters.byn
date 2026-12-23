@@ -1,0 +1,107 @@
+"""Filters for pictures: the adjustments of GIMP's Colors menu and the effects of its Filters menu
+(roadmap 4.8.5.6).
+
+Each function takes an `Image` of `images` first and its settings after, and gives a new picture.
+The one it was given stays as it is:
+
+```python
+from images import Image
+from images.filters import gaussian_blur, levels
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    photo = levels(Image.open("moon.png"), gamma=1.3)
+    gaussian_blur(photo, 2.0).save("soft.png")
+```
+
+The result has the mode of the picture given. An 8-bit one is rounded to 8 bits after each filter,
+so for several in a row `convert("RGB;16")` or `convert("RGB;F")` first keeps the fine steps. A grey
+picture stays grey. Samples are taken to be sRGB numbers, as in most files; each function says
+whether it works on those or on the light they stand for.
+
+The functions use only what `images` offers every program, so a filter of your own can be written in
+the same way. This file only names them. The files `images_filters_...` hold them, with their
+documentation; the maths is in further files, which these name, and is compared there with what GIMP
+gives. `images.layers` puts one picture on another.
+"""
+
+from images_blur import Block as Block
+from images_blur import Border as Border
+from images_edges import Edge as Edge
+from images_filters_areas import box_blur as box_blur
+from images_filters_areas import convolve as convolve
+from images_filters_areas import mean_curvature_blur as mean_curvature_blur
+from images_filters_areas import pixelize as pixelize
+from images_filters_areas import selective_blur as selective_blur
+from images_filters_auto import color_enhance as color_enhance
+from images_filters_auto import equalize as equalize
+from images_filters_auto import local_threshold as local_threshold
+from images_filters_auto import match_colors as match_colors
+from images_filters_auto import stretch_contrast as stretch_contrast
+from images_filters_auto import stretch_contrast_hsv as stretch_contrast_hsv
+from images_filters_auto import white_balance as white_balance
+from images_filters_blurs import gaussian_blur as gaussian_blur
+from images_filters_blurs import median_blur as median_blur
+from images_filters_blurs import unsharp_mask as unsharp_mask
+from images_filters_edges import difference_of_gaussians as difference_of_gaussians
+from images_filters_edges import dilate as dilate
+from images_filters_edges import distance_map as distance_map
+from images_filters_edges import edge as edge
+from images_filters_edges import erode as erode
+from images_filters_edges import high_pass as high_pass
+from images_filters_edges import image_gradient as image_gradient
+from images_filters_edges import laplace as laplace
+from images_filters_edges import normal_map as normal_map
+from images_filters_edges import sobel as sobel
+from images_filters_hues import color_balance as color_balance
+from images_filters_hues import color_temperature as color_temperature
+from images_filters_hues import color_to_alpha as color_to_alpha
+from images_filters_hues import colorize as colorize
+from images_filters_hues import compose as compose
+from images_filters_hues import decompose as decompose
+from images_filters_hues import gradient_map as gradient_map
+from images_filters_hues import hue_chroma as hue_chroma
+from images_filters_hues import hue_saturation as hue_saturation
+from images_filters_hues import palette_map as palette_map
+from images_filters_hues import rotate_colors as rotate_colors
+from images_filters_noise import deinterlace as deinterlace
+from images_filters_noise import hurl as hurl
+from images_filters_noise import noise_reduction as noise_reduction
+from images_filters_noise import pick as pick
+from images_filters_noise import rgb_noise as rgb_noise
+from images_filters_noise import slur as slur
+from images_filters_noise import spread as spread
+from images_filters_noise import symmetric_nearest_neighbor as symmetric_nearest_neighbor
+from images_filters_noise import wavelet_decompose as wavelet_decompose
+from images_filters_places import circular_blur as circular_blur
+from images_filters_places import focus_blur as focus_blur
+from images_filters_places import lens_blur as lens_blur
+from images_filters_places import motion_blur as motion_blur
+from images_filters_places import tileable_blur as tileable_blur
+from images_filters_places import variable_blur as variable_blur
+from images_filters_places import zoom_blur as zoom_blur
+from images_filters_range import Dots as Dots
+from images_filters_range import color_to_grey as color_to_grey
+from images_filters_range import dither as dither
+from images_filters_range import retinex as retinex
+from images_filters_range import stress as stress
+from images_filters_range import tone_map as tone_map
+from images_filters_tones import Grey as Grey
+from images_filters_tones import brightness_contrast as brightness_contrast
+from images_filters_tones import channel_mixer as channel_mixer
+from images_filters_tones import curves as curves
+from images_filters_tones import desaturate as desaturate
+from images_filters_tones import exposure as exposure
+from images_filters_tones import invert as invert
+from images_filters_tones import levels as levels
+from images_filters_tones import mono_mixer as mono_mixer
+from images_filters_tones import posterize as posterize
+from images_filters_tones import saturation as saturation
+from images_filters_tones import sepia as sepia
+from images_filters_tones import threshold as threshold
+from images_filters_tones import value_invert as value_invert
+from images_focus import Shape as Shape
+from images_maps import Metric as Metric
+from images_parts import Model as Model
+from images_recolor import Greys as Greys
+from images_recolor import HueRange as HueRange

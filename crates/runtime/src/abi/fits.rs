@@ -22,7 +22,7 @@ use super::print_array::{
 };
 use super::string_lists::{OwnedList, TextValue, write_list};
 use super::strings::text;
-use crate::files::fits::{self, Pixel};
+use crate::files::fits::{self, CHUNK, Pixel};
 use crate::files::npy::fits_memory;
 use crate::files::{ErrorKind, OsFailure};
 use crate::memory;
@@ -82,7 +82,9 @@ pub unsafe extern "C" fn baryon_rt_fits_cards(
 /// A tile-compressed image, a binary table with `ZIMAGE = T` (roadmap 4.2.5.3), is read from
 /// `decoded`, an `Array[u8, 1]` that the standard library's `fits` module decoded from the
 /// table's tiles: the numbers of `ZBITPIX`'s type in the machine's byte order. For any other
-/// HDU `decoded` is empty and the pixels are read from the file.
+/// HDU `decoded` is empty and the pixels are read from the file. An empty path, which names no
+/// file, says that `decoded` is a FITS file in memory, which is read in the file's place: that
+/// of an HDU the program made (roadmap 4.2.19.4).
 ///
 /// Returns `true`, with the error at `error`, when the operating system refuses, or with the
 /// kind `INVALID_DATA` when the file is not FITS, the HDU is a table that is not a compressed
@@ -124,8 +126,13 @@ pub unsafe extern "C" fn baryon_rt_fits_read(
     let path = unsafe { text(path, length) };
     // SAFETY: the caller guarantees a readable array of bytes at `decoded`.
     let decoded = unsafe { gather(decoded, 1) };
+    let source = if path.is_empty() {
+        fits::Source::memory(&decoded)
+    } else {
+        fits::Source::from(path)
+    };
     let result =
-        fits::read_hdu(path, ext).and_then(|hdu| read(path, ext, &hdu, pixel, rank, &decoded));
+        fits::read_hdu(source, ext).and_then(|hdu| read(source, ext, &hdu, pixel, rank, &decoded));
     // SAFETY: the caller guarantees `1 + 2 * rank` writable words at `out`, and `read` gives a
     // shape `rank` long.
     let write = |(data, shape): (*mut u8, Vec<usize>)| unsafe { write_header(out, data, &shape) };
@@ -133,23 +140,29 @@ pub unsafe extern "C" fn baryon_rt_fits_read(
     unsafe { finish(result, write, error) }
 }
 
-/// Reads the image of `hdu`, HDU `ext` of the file at `path`, into new memory as `pixel`s:
+/// Reads the image of `hdu`, HDU `ext` of the file `source`, into new memory as `pixel`s:
 /// the memory and the shape, the axes reversed. The memory is freed again when the read fails.
 #[allow(unsafe_code, reason = "reads into memory it allocates")]
 fn read(
-    path: &str,
+    source: fits::Source<'_>,
     ext: i64,
     hdu: &fits::Hdu,
     pixel: Pixel,
     rank: usize,
     decoded: &[u8],
 ) -> Result<(*mut u8, Vec<usize>), OsFailure> {
+    let path = source.path();
     let invalid = |message: String| OsFailure::new(ErrorKind::InvalidData, message, path);
     let tiled = hdu.tiled().map_err(invalid)?;
     let hdu = tiled.as_ref().unwrap_or(hdu);
     if let (None, Some(kind)) = (&tiled, hdu.not_image()) {
+        let advice = if kind == "a binary table" {
+            "not an image; read it into a `DataFrame`"
+        } else {
+            "which is not read yet"
+        };
         return Err(invalid(format!(
-            "HDU {ext} of the FITS file is {kind}, which is not read yet"
+            "HDU {ext} of the FITS file is {kind}, {advice}"
         )));
     }
     if hdu.axes.is_empty() {
@@ -174,7 +187,7 @@ fn read(
     // A compressed image's pixels are not in the file as they are in memory: they arrive
     // already decoded, and `read_decoded` checks that they are the image's size.
     if tiled.is_none() {
-        fits::image_in_file(path, hdu)?;
+        fits::image_in_file(source, hdu)?;
     }
     if !fits_memory(hdu.axes.iter().map(|&length| length as u64), pixel.size()) {
         return Err(invalid(format!(
@@ -194,7 +207,7 @@ fn read(
     let result = if tiled.is_some() {
         fits::read_decoded(path, hdu, pixel, memory, decoded)
     } else {
-        fits::read_image(path, hdu, pixel, memory)
+        fits::read_image(source, hdu, pixel, memory)
     };
     if let Err(failure) = result {
         // SAFETY: `pointer` came from `allocate_zeroed` with this layout just above.
@@ -339,6 +352,7 @@ pub unsafe extern "C" fn baryon_rt_fits_write(
             let mut stored = Stored {
                 writer,
                 pixel,
+                chunk: Vec::new(),
                 written: 0,
             };
             // SAFETY: the caller's promise about the elements, passed on.
@@ -409,59 +423,37 @@ pub(super) fn pixel(element: u32) -> Pixel {
     }
 }
 
-/// A writer that stores elements as a FITS image holds them: each element of `pixel` it is
-/// given, in the machine's byte order, goes to `writer` big-endian, its top bit flipped where
-/// `BZERO` shifts the type. It is given whole elements, as [`runs`] writes them.
+/// A writer that stores elements as a FITS image holds them: the elements of `pixel` it is
+/// given, in the machine's byte order, go to `writer` as [`fits::store`] turns them, a chunk that
+/// fits the processor's cache at a time. It is given whole elements, as [`runs`] writes them.
 struct Stored<'a> {
     /// Where the stored bytes go.
     writer: &'a mut dyn Write,
     /// The type of the elements.
     pixel: Pixel,
+    /// The stored form of the chunk being written.
+    chunk: Vec<u8>,
     /// How many bytes have gone to `writer`.
     written: u64,
 }
 
 impl Write for Stored<'_> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        let size = self.pixel.size();
-        let shifted = self.pixel.stored().1 != 0.0;
-        let whole = bytes.len() - bytes.len() % size;
-        let mut stored = Vec::with_capacity(whole);
-        for element in bytes[..whole].chunks_exact(size) {
-            store(element, shifted, &mut stored);
+        let whole = bytes.len() - bytes.len() % self.pixel.size();
+        if self.chunk.len() < whole.min(CHUNK) {
+            self.chunk.resize(whole.min(CHUNK), 0);
         }
-        self.writer.write_all(&stored)?;
+        for elements in bytes[..whole].chunks(CHUNK) {
+            let stored = &mut self.chunk[..elements.len()];
+            fits::store(elements, self.pixel, stored);
+            self.writer.write_all(stored)?;
+        }
         self.written += whole as u64;
         Ok(whole)
     }
 
     fn flush(&mut self) -> io::Result<()> {
         self.writer.flush()
-    }
-}
-
-/// Appends to `stored` the big-endian bytes of the element `element`, in the machine's byte
-/// order and 1, 2, 4 or 8 bytes long, with its top bit flipped when `shifted`: an unsigned
-/// number less 2 to the power of its width less one, or an `i8` plus 128, as `BZERO` stores
-/// them.
-fn store(element: &[u8], shifted: bool, stored: &mut Vec<u8>) {
-    let mut bytes = [0_u8; 8];
-    bytes[..element.len()].copy_from_slice(element);
-    match element.len() {
-        1 => stored.push(bytes[0] ^ (0x80 * u8::from(shifted))),
-        2 => {
-            let value = u16::from_ne_bytes([bytes[0], bytes[1]]) ^ (0x8000 * u16::from(shifted));
-            stored.extend_from_slice(&value.to_be_bytes());
-        }
-        4 => {
-            let value = u32::from_ne_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
-                ^ (0x8000_0000 * u32::from(shifted));
-            stored.extend_from_slice(&value.to_be_bytes());
-        }
-        _ => {
-            let value = u64::from_ne_bytes(bytes) ^ (u64::from(shifted) << 63);
-            stored.extend_from_slice(&value.to_be_bytes());
-        }
     }
 }
 

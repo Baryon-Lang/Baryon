@@ -1,0 +1,50 @@
+"""Reads the files of `pnm.txt` and `pnm_damaged.txt`, which `record_pnm.py` writes, and writes some
+of the pictures again (roadmap 4.8.19.2).
+"""
+
+from checks import check_damaged, check_hurt, check_pictures, from_hex, picture
+from pnm_read import pnm_bytes, pnm_floats, pnm_words, read_pnm
+from pnm_write import pfm_of_floats, pnm_of_bytes, pnm_of_words
+from zlib import crc32
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    check_pictures("pnm.txt", told)
+    check_damaged("pnm_damaged.txt", told)
+    check_hurt("pnm.txt", told)
+    written()
+
+
+def told(data: Array[u8, 1]) -> Raises[str, OSError]:
+    """The picture in `data`, in short, where it is not larger than a million pixels."""
+    image = read_pnm(data, 1000000)
+    size = f"{image.height} {image.width} {image.channels}"
+    if image.is_float:
+        return f"{size} 32 {crc32(pnm_floats(image, data).tobytes())}"
+    if image.most > 255:
+        return f"{size} 16 {crc32(pnm_words(image, data).tobytes())}"
+    return picture(pnm_bytes(image, data))
+
+
+def written() -> Raises[None, OSError | ValueError]:
+    """Writes the pictures of the files that have the layout `pnm_write` chooses, which must give
+    the same bytes."""
+    same = 0
+    with open("pnm.txt") as file:
+        for line in file:
+            words = line.split()
+            if words[0].startswith("write-"):
+                data = from_hex(words[1])
+                image = read_pnm(data)
+                if image.is_float:
+                    same += int((pfm_of_floats(pnm_floats(image, data)) == data).all())
+                elif image.most > 255:
+                    same += int((pnm_of_words(pnm_words(image, data)) == data).all())
+                else:
+                    same += int((pnm_of_bytes(pnm_bytes(image, data)) == data).all())
+    print(f"{same} files written the same")
+    for channels in [3, 4]:
+        try:
+            pfm_of_floats(Array.zeros((0, 3, channels), f32))
+        except ValueError as error:
+            print(error.message)

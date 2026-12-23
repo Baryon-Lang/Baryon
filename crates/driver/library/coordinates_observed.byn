@@ -18,16 +18,18 @@ from astrobaryon_frames_dated import HALF_PI, Site, geodetic_degrees
 from coordinates_dated import DatedFrame
 from coordinates_frames import HADEC_FRAME
 from erfa import Astrom, ErfaError, Mat3, Vec3, atioq, atoiq, c2s, ir, pn, rxp, s2c, sxp, trxp
+from erfa_observed import horizontal
 from math import pi, sqrt
 
 
 def observed_direction(lon: f64, lat: f64, astrom: Astrom, code: int) -> tuple[f64, f64]:
     """The CIRS direction `lon`, `lat` in radians as the frame numbered `code` sees it, by ERFA's
     `atioq`: azimuth and altitude in `AltAz`, hour angle and declination in `HADec`."""
-    seen = atioq(lon, lat, astrom)
     if code == HADEC_FRAME:
+        seen = atioq(lon, lat, astrom)
         return (seen[2], seen[3])
-    return (seen[0], HALF_PI - seen[1])
+    azimuth, zenith = horizontal(lon, lat, astrom)
+    return (azimuth, HALF_PI - zenith)
 
 
 def observed_longitude(lon: f64, code: int) -> f64:

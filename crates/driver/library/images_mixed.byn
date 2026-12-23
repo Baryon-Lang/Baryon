@@ -1,0 +1,138 @@
+"""Internal file of the image library (roadmap 4.8.12.4): lays one picture on another, for
+`images.layers`, and puts one in the place of another where selected, for `images.selections`. A
+program cannot import this file.
+
+The picture below is read and written in its own samples, so that a pixel nothing happens to stays
+exactly as it was, and no whole copy of it as light is needed.
+"""
+
+from images import Image
+from images_blend import Blend, Composite, laid_over
+from images_light import light_of
+from images_modes import channels_in, depth_in
+from images_solid import solid_mode
+from images_tables import (
+    Tables,
+    byte_tables,
+    from_byte,
+    from_float,
+    from_word,
+    load_byte,
+    load_float,
+    load_word,
+    no_tables,
+    store_byte,
+    store_float,
+    store_word,
+    to_byte,
+    to_float,
+    to_word,
+    word_tables,
+)
+
+
+class How(Struct):
+    """What becomes of a pixel and the one above it."""
+
+    exchanges: bool  # the one above takes the other's place, and the rest is not used
+    mode: Blend
+    composite: Composite
+    opacity: f64
+
+
+def mixed(
+    image: Image, above: Image, shares: Array[f32, 2], how: How
+) -> Raises[Image, ValueError]:
+    """`image` mixed with `above`, of the same size, as light, in the mode of `image`. `shares`
+    says for each pixel how much of `above` counts, 0 to 1; without rows, all does.
+
+    # Errors
+
+    None for pictures of one size; `ValueError` is what `convert` lists."""
+    depth, channels = depth_in(solid_mode(image)), channels_in(solid_mode(image))
+    light = light_of(above)
+    if channels < 3:
+        # The channels can come out different, and are weighed into grey at the end.
+        colored = image.convert("RGB;F" if channels == 1 else "RGBA;F").to_array(f32)
+        _mix(
+            colored, light, shares, how, 1.0, no_tables(), from_float, load_float, store_float,
+            to_float,
+        )
+        return Image.fromarray(colored).convert(solid_mode(image))
+    if depth == 8:
+        bytes = image.to_array(u8)
+        _mix(
+            bytes, light, shares, how, 255.0, byte_tables(), from_byte, load_byte, store_byte,
+            to_byte,
+        )
+        return Image.fromarray(bytes)
+    if depth == 16:
+        words = image.to_array(u16)
+        _mix(
+            words, light, shares, how, 65535.0, word_tables(), from_word, load_word, store_word,
+            to_word,
+        )
+        return Image.fromarray(words)
+    floats = image.to_array(f32)
+    _mix(
+        floats, light, shares, how, 1.0, no_tables(), from_float, load_float, store_float, to_float
+    )
+    return Image.fromarray(floats)
+
+
+def _mix[T: Number](
+    samples: InOut[Array[T, 3]], light: Array[f32, 3], shares: Array[f32, 2], how: How, white: f64,
+    tables: Tables, number: Callable[[T], f64], load: Callable[[T, Tables], f64],
+    store: Callable[[f64, Tables], T], nearest: Callable[[f64], T],
+) -> None:
+    """`mixed` for the `samples` of a coloured picture of any number type, whose full scale is
+    `white`, and the `light` of the one above."""
+    rows, columns, channels = samples.shape
+    has_alpha = channels == 4
+    for row in prange(rows):
+        for column in range(columns):
+            share = f64(shares[row, column]) if shares.shape[0] > 0 else 1.0
+            if not how.exchanges:
+                share *= how.opacity
+            if share <= 0.0:
+                continue
+            old = (
+                load(samples[row, column, 0], tables),
+                load(samples[row, column, 1], tables),
+                load(samples[row, column, 2], tables),
+                number(samples[row, column, 3]) / white if has_alpha else 1.0,
+            )
+            new = (
+                f64(light[row, column, 0]),
+                f64(light[row, column, 1]),
+                f64(light[row, column, 2]),
+                f64(light[row, column, 3]) if light.shape[2] == 4 else 1.0,
+            )
+            if how.exchanges:
+                made = _exchanged(old, new, share)
+            else:
+                made = laid_over(old, new, how.mode, share, how.composite)
+            samples[row, column, 0] = store(made[0], tables)
+            samples[row, column, 1] = store(made[1], tables)
+            samples[row, column, 2] = store(made[2], tables)
+            if has_alpha:
+                samples[row, column, 3] = nearest(made[3] * white)
+
+
+def _exchanged(
+    old: tuple[f64, f64, f64, f64], new: tuple[f64, f64, f64, f64], share: f64
+) -> tuple[f64, f64, f64, f64]:
+    """The red, green, blue and alpha of `old` where `share` of it has given way to `new`. Each
+    counts by its alpha."""
+    before, after = (1.0 - share) * old[3], share * new[3]
+    alpha = before + after
+    if before == 0.0:
+        return (new[0], new[1], new[2], alpha)
+    if after <= 0.0:
+        return (old[0], old[1], old[2], alpha)
+    return (
+        (before * old[0] + after * new[0]) / alpha,
+        (before * old[1] + after * new[1]) / alpha,
+        (before * old[2] + after * new[2]) / alpha,
+        alpha,
+    )

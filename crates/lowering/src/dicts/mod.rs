@@ -336,7 +336,7 @@ impl<'db> Builder<'db> {
 
     /// A local owning a copy of the key `key` for `d[k] = v`, `setdefault` and a dict
     /// comprehension, which leave the key's variable usable, as in Python: a key read from a
-    /// variable, a field or an element is
+    /// variable, a field or an element, or lent by a conditional, is
     /// copied, a `str` into a new string, and a key computed for the statement moves in as
     /// [`owned_key`](Self::owned_key) moves it. Keys are small, so the copy is cheap.
     fn stored_key(&mut self, ty: Type<'db>, key: NodeId) -> Local {
@@ -347,6 +347,7 @@ impl<'db> Builder<'db> {
             self.tree.kind(key),
             SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript
         );
+        let named = named || self.typed.lends_in_place(key);
         if !named || !self.needs_drop(key_type) {
             return self.owned_key(ty, key);
         }
@@ -391,6 +392,15 @@ impl<'db> Builder<'db> {
         self.assign(Place::from(local), Rvalue::Use(operand), value);
         self.drop_later(local);
         Operand::Move(Place::from(local))
+    }
+
+    /// As [`Self::copied`], for an entry of any type with a copy: a list, a struct or another
+    /// value that owns memory is copied whole, as `d.copy()` copies it.
+    fn entry_copy(&mut self, source: Place, ty: Type<'db>, node: NodeId) -> Place {
+        if self.is_copy(ty) || matches!(ty.kind(self.db), TypeKind::Str) {
+            return self.copied(source, ty, node);
+        }
+        self.built_copy_of(source, ty, node)
     }
 
     /// A place holding a copy of the value at `source`, of type `ty`: the place itself for a

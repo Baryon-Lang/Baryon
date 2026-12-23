@@ -1,0 +1,72 @@
+"""Internal file of `images` (roadmap 4.6.5.4): reads a colour written as text. A program cannot
+import this file. The CSS names are in `<std>/css_colors.byn`.
+"""
+
+from css_colors import css_color
+
+
+def color_of(text: str) -> Raises[Array[u8, 1], ValueError]:
+    """The red, green, blue and alpha of the colour `text`, in capitals or not: a CSS name such as
+    `"red"`; `"#rgb"`, `"#rgba"`, `"#rrggbb"` or `"#rrggbbaa"`; or `"rgb(r, g, b)"` or
+    `"rgba(r, g, b, a)"` with numbers from 0 to 255. Without an alpha it is opaque, 255.
+
+    # Errors
+
+    `ValueError` for any other text.
+    """
+    lowered = text.lower()
+    digits = ""
+    if lowered.startswith("#"):
+        digits = lowered[1:].copy()
+    elif lowered.startswith("rgb"):
+        return _listed(text, lowered)
+    else:
+        digits = css_color(lowered)
+    if len(digits) == 3 or len(digits) == 4:
+        doubled = ""
+        for digit in digits:
+            doubled += digit + digit
+        digits = doubled
+    if len(digits) != 6 and len(digits) != 8:
+        raise _unknown(text)
+    color: Array[u8, 1] = Array.zeros(4, u8)
+    color[3] = u8(255)
+    for i in range(0, len(digits), 2):
+        high = "0123456789abcdef".find(digits[i])
+        low = "0123456789abcdef".find(digits[i + 1])
+        if high < 0 or low < 0:
+            raise _unknown(text)
+        color[i // 2] = u8(16 * high + low)
+    return color
+
+
+def _listed(text: str, lowered: str) -> Raises[Array[u8, 1], ValueError]:
+    """The colour of `"rgb(...)"` or `"rgba(...)"`, whose small letters are `lowered`."""
+    count = 4 if lowered.startswith("rgba(") else 3
+    opening = "rgba(" if count == 4 else "rgb("
+    if not lowered.startswith(opening) or not lowered.endswith(")"):
+        raise _unknown(text)
+    parts = lowered[len(opening) : len(lowered) - 1].split(",")
+    if len(parts) != count:
+        raise _unknown(text)
+    color: Array[u8, 1] = Array.zeros(4, u8)
+    color[3] = u8(255)
+    for i in range(count):
+        part = parts[i].strip()
+        if len(part) == 0 or len(part) > 3:
+            raise _unknown(text)
+        value = 0
+        for digit in part:
+            place = "0123456789".find(digit)
+            if place < 0:
+                raise _unknown(text)
+            value = 10 * value + place
+        if value > 255:
+            raise _unknown(text)
+        color[i] = u8(value)
+    return color
+
+
+def _unknown(text: str) -> ValueError:
+    """The error for a colour `text` that cannot be read, in Pillow's words."""
+    return ValueError(f"unknown color specifier: '{text}'")

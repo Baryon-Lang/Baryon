@@ -1,0 +1,104 @@
+"""Internal file of `images.filters` (roadmap 4.8.10.1): the filters that blur and sharpen. A
+program imports the functions from `images.filters`.
+
+The maths is in `images_gauss`, `images_ranks`, `images_smooth` and `images_edges`, which name their
+sources.
+"""
+
+from images import Image
+from images_checks import check_count, check_finite, check_radius
+from images_edges import sharpened
+from images_gauss import blurred_bytes, blurred_floats, blurred_words
+from images_light import image_of, light_of
+from images_modes import depth_in
+from images_ranks import median_bytes, median_words
+from images_smooth import Neighborhood, median_blurred
+from images_solid import solid_mode
+
+
+def gaussian_blur(
+    image: Image, radius: f64 = 2.0, exact: bool = False
+) -> Raises[Image, ValueError]:
+    """The picture out of focus: each pixel becomes the mean of those around it, weighed by a
+    Gaussian whose standard deviation is `radius` pixels. Works on light, so that a bright point
+    spreads as in a camera. The edge pixels repeat outwards.
+
+    From a radius of 1 the time does not grow with it, because a fast filter stands in for the
+    Gaussian, as in GIMP. It spreads a little wider. In a test photograph the two differed by 0.4 of
+    255 steps on average at a radius of 50, and by up to 11 at sharp edges. So use `exact=True` for
+    measurements: it is the Gaussian itself, right to the last step of a 16-bit picture. Its time
+    grows with the radius.
+
+    Pillow's `GaussianBlur` has the same `radius`, but blurs the sRGB numbers, which makes the
+    surroundings of a bright point darker. On one core it is two to three times as fast as this at
+    any radius. This uses every core.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        gaussian_blur(Image.open("moon.png"), 4.0).save("soft.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `radius` is not from 0 to 1000000.
+    """
+    check_radius(radius)
+    cut = 5.0 if exact else 0.0
+    depth = depth_in(solid_mode(image))
+    if depth == 8:
+        return Image.fromarray(blurred_bytes(image.to_array(u8), radius, radius, cut))
+    if depth == 16:
+        return Image.fromarray(blurred_words(image.to_array(u16), radius, radius, cut))
+    return Image.fromarray(blurred_floats(image.to_array(f32), radius, radius, cut))
+
+
+def median_blur(image: Image, radius: int = 3) -> Raises[Image, ValueError]:
+    """The picture with each sample replaced by the middle one, in order, of those in the circle of
+    `radius` pixels around it. Specks vanish and edges stay sharp. The edge pixels repeat outwards.
+
+    For 8-bit and 16-bit pictures the time grows with the radius, and the memory with its square.
+    For float ones the time grows a little faster than its square, and is much longer.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        median_blur(Image.open("dusty.png"), 2).save("clean.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `radius` is not from 0 to 1000.
+    """
+    check_count("radius", radius, 0, 1000)
+    depth = depth_in(solid_mode(image))
+    if depth == 8:
+        return Image.fromarray(median_bytes(image.to_array(u8), radius))
+    if depth == 16:
+        return Image.fromarray(median_words(image.to_array(u16), radius))
+    # The order of sRGB numbers is that of their light.
+    pixels = image.convert("RGBA;F").to_array(f32).astype(f64)
+    middle = median_blurred(pixels, radius, Neighborhood.CIRCLE, 0.5, 0.5)
+    return Image.fromarray(middle.astype(f32)).convert(solid_mode(image))
+
+
+def unsharp_mask(
+    image: Image, radius: f64 = 3.0, amount: f64 = 0.5, threshold: f64 = 0.0
+) -> Raises[Image, ValueError]:
+    """The picture made sharper: each pixel moves away from its Gaussian blur of `radius` pixels by
+    `amount` times the difference. A `threshold` above 0, up to 1, leaves alone what differs less,
+    such as noise in a clear sky. Works on light.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        unsharp_mask(Image.open("moon.png"), 1.5, 0.8).save("sharp.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `radius` or `threshold` is below 0, or a setting is not finite.
+    """
+    check_radius(radius)
+    check_finite(amount)
+    check_finite(threshold)
+    if threshold < 0.0:
+        raise ValueError("threshold must be >= 0")
+    return image_of(sharpened(light_of(image), radius, amount, threshold), solid_mode(image))

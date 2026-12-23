@@ -123,6 +123,9 @@ impl<'db> Function<'_, '_, 'db> {
             Builtin::Run => self.subprocess_run(arguments, destination, target, error),
             Builtin::Input => self.input(arguments, destination, target, error),
             Builtin::Text(TextMethod::Decode) => self.decode(arguments, destination, target, error),
+            Builtin::Text(method @ (TextMethod::Index | TextMethod::IndexLast)) => {
+                self.text_index(method, arguments, destination, target, error)
+            }
             Builtin::Text(method) => {
                 self.parse_number(method, arguments, destination, target, error)
             }
@@ -206,6 +209,9 @@ impl<'db> Function<'_, '_, 'db> {
             Builtin::SumAlong => Err(Unsupported::new(
                 "a sum along an axis left by array expansion",
             )),
+            Builtin::Min | Builtin::Max => Err(Unsupported::new(
+                "a smallest or largest element left by array expansion",
+            )),
             Builtin::Dot => self.dot(arguments, destination, target),
             Builtin::PairwiseLeaves | Builtin::PairwiseLeafEnd => {
                 self.pairwise_leaf(arguments, destination, target)
@@ -233,7 +239,7 @@ impl<'db> Function<'_, '_, 'db> {
             Builtin::Sort => self.list_sort(arguments, target),
             Builtin::RoundDigits => self.round_digits(arguments, destination, target),
             Builtin::MatrixProduct => self.matrix_product(arguments, target),
-            Builtin::Copy => self.copy_through_parameter(arguments, destination, target),
+            Builtin::Copy => self.copy_built(arguments, destination, target),
             Builtin::FromBuffer => self.read_buffer(arguments, destination, target),
             Builtin::ToBytes => self.write_bytes(arguments, destination, target),
             Builtin::Warnings(function) => {
@@ -263,6 +269,12 @@ fn raises(builtin: Builtin) -> bool {
             | Builtin::Path(_)
             | Builtin::Run
             | Builtin::Input
-            | Builtin::Text(TextMethod::ParseInt | TextMethod::ParseFloat | TextMethod::Decode)
+            | Builtin::Text(
+                TextMethod::ParseInt
+                    | TextMethod::ParseFloat
+                    | TextMethod::Decode
+                    | TextMethod::Index
+                    | TextMethod::IndexLast
+            )
     )
 }

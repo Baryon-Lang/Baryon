@@ -173,6 +173,7 @@ These panic:
 | Failure | Message names |
 | --- | --- |
 | Index out of range | The index, the dimension and its length |
+| A list unpacked into another number of names, `a, b = [1, 2, 3]`, where Python raises `ValueError` | Both counts: `too many values to unpack (expected 2, got 3)` |
 | Slice out of range | Its start and stop, the dimension and its length |
 | A slice step of zero | Nothing more: `slice step cannot be zero`, as Python says |
 | Array shapes that do not match in whole-array arithmetic | Both shapes |

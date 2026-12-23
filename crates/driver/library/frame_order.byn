@@ -8,18 +8,17 @@ stable: rows with equal values keep the order they came in.
 
 `ordered` sorts by a column of any number type with a merge sort. The compiler calls
 `ordered_floats` for a column of `f64` and `ordered_integers` for one of `i64` in its place:
-the first deals the values into buckets and sorts each, the second counts the rows of each
-value, and both take about `n` steps where a merge sort takes `n log n` comparisons. A column
+the first deals the values into buckets and sorts each, on every core, the second counts the
+rows of each value, and both take about `n` steps where a merge sort takes `n log n`
+comparisons. It turns a column of `f32` into one of `f64` first, and one of a shorter integer
+type into one of `i64`, which hold the same values. A column
 of `str` is sorted as the integers `text_codes` of `<std>/frame_joins.byn` gives it, and
 `ordered_flags` sorts a column of `bool`. Roadmap item 3.13.12 measured them: at 10 million
 rows, see `bench/dataframe/README.md`.
 
-Two functions here serve `groupby` by one key of whole numbers (roadmap 3.13.21):
-`run_starts` finds where each group starts in the sorted rows, and `keyed_sums` gives each
-group's sum or mean of a column of floats.
+`run_starts` serves `groupby` by one key of whole numbers (roadmap 3.13.21): it finds where each
+group starts in the sorted rows. `<std>/frame_sums.byn` holds that grouping's sums.
 """
-
-from math import fsum, inf, nan
 
 
 def _merged[T: Number](
@@ -140,77 +139,176 @@ def missing_first[T: Number](column: Array[T, 1], order: Array[i64, 1]) -> Array
     return Array(moved)
 
 
-def ordered_floats(
-    column: Array[f64, 1], start: Array[i64, 1], ascending: bool
-) -> Array[i64, 1]:
-    """`ordered` for a column of `f64`, in the same stable order, faster for a long column.
+def _bucketed(
+    keys: InOut[Array[f64, 1]], order: InOut[Array[i64, 1]], count: int, ascending: bool
+):
+    """Sorts the first `count` elements of `keys`, which hold no NaN, and moves `order` with
+    them; the sort is stable.
 
-    More than 4096 values are first dealt into buckets, about one for every 16 values, by
-    where each lies between the smallest and the largest. A bucket holds only values smaller
-    than the next bucket's, so sorting each bucket, which fits in the processor's cache, sorts
-    the column. For values spread evenly that is about `n` steps. Values crowded into a few
-    buckets, as when one is far from all the others, cost a merge sort of each crowded bucket,
-    `n log n` comparisons at most. A column with an infinity, or of one value, is sorted by
-    `ordered`. Memory: two arrays of `n` values, two of `n` positions, and one counter for
-    each bucket."""
-    count = len(start)
-    if count <= 4096:
-        return ordered(column, start, ascending)
-    low = inf
-    high = -inf
-    valid = 0
-    for at in start:
-        value = column[at]
-        if value == value:
-            low = min(low, value)
-            high = max(high, value)
-            valid += 1
+    The values are dealt by size into buckets of about three. Every value of a bucket is less
+    than the next bucket's, so sorting each bucket sorts them all. For values spread evenly
+    that is about `n` steps. Values crowded into a few buckets, as when one is far from all the
+    others, cost a merge sort of each crowded bucket, `n log n` comparisons at most, and so
+    does a set with an infinity. Memory: a copy of both arrays and one counter for each
+    bucket."""
+    if count < 2:
+        return
+    low = keys[0]
+    high = keys[0]
+    for at in range(1, count):
+        low = min(low, keys[at])
+        high = max(high, keys[at])
+    if low == high:
+        return
+    spare_keys = keys[:count].copy()
+    spare = order[:count].copy()
     spread = high - low
-    if valid < 2 or not (spread > 0.0) or spread - spread != 0.0:
-        return ordered(column, start, ascending)
-    buckets = valid // 16 + 1
+    buckets = count // 3 + 1
     scale = f64(buckets - 1) / spread
     # A spread among the smallest numbers makes the scale infinite (roadmap 1.9.996).
-    if scale - scale != 0.0:
-        return ordered(column, start, ascending)
+    if count <= 4096 or spread - spread != 0.0 or scale - scale != 0.0:
+        _sorted(keys, order, spare_keys, spare, 0, count, ascending)
+        return
     places = Array.fill((buckets + 1,), 0)
-    for at in start:
-        value = column[at]
-        if value == value:
-            slot = min(int((value - low) * scale), buckets - 1)
-            if not ascending:
-                slot = buckets - 1 - slot
-            places[slot + 1] += 1
+    for at in range(count):
+        slot = min(int((spare_keys[at] - low) * scale), buckets - 1)
+        places[(slot if ascending else buckets - 1 - slot) + 1] += 1
     for slot in range(buckets):
         places[slot + 1] += places[slot]
-    order = start.copy()
-    keys = Array.zeros(count)
-    missing = valid
-    for at in start:
-        value = column[at]
-        if value == value:
-            slot = min(int((value - low) * scale), buckets - 1)
-            if not ascending:
-                slot = buckets - 1 - slot
-            keys[places[slot]] = value
-            order[places[slot]] = at
-            places[slot] += 1
-        else:
-            order[missing] = at
-            missing += 1
-    # The second pair of arrays is needed only to merge a crowded bucket.
-    spare = Array.fill((0,), 0)
-    spare_keys = Array.zeros(0)
+    for at in range(count):
+        slot = min(int((spare_keys[at] - low) * scale), buckets - 1)
+        if not ascending:
+            slot = buckets - 1 - slot
+        keys[places[slot]] = spare_keys[at]
+        order[places[slot]] = spare[at]
+        places[slot] += 1
     base = 0
     for slot in range(buckets):
         end = places[slot]
-        if end - base > 32 and len(spare) == 0:
-            spare = order.copy()
-            spare_keys = keys.copy()
         if end - base > 1:
             _sorted(keys, order, spare_keys, spare, base, end, ascending)
         base = end
-    return order
+
+
+def _before(keys: Array[f64, 1], count: int, value: float, ascending: bool) -> int:
+    """How many of the first `count` elements of `keys`, which are sorted, come before `value`.
+    Cost: `log2 n` comparisons."""
+    low = 0
+    high = count
+    while low < high:
+        middle = (low + high) // 2
+        if (keys[middle] < value) if ascending else (keys[middle] > value):
+            low = middle + 1
+        else:
+            high = middle
+    return low
+
+
+def _cuts(
+    keys: Array[f64, 2], valid: Array[i64, 1], held: Array[i64, 1], ascending: bool
+) -> Array[i64, 2]:
+    """Where each part begins in each sorted row of `keys`: row `i` holds `held[i]` rows of the
+    column, of which the last `held[i] - valid[i]` are NaN. There are as many parts as rows and
+    one more, for the NaNs. Every value of a part comes before those of the next, and equal
+    values are in one part.
+
+    The values that divide the parts are picked from a sample, 32 of each row at even steps,
+    so the parts are about equal unless one value is much repeated."""
+    rows = keys.shape[0]
+    samples = Array.zeros(rows * 32)
+    taken = 0
+    for row in range(rows):
+        step = valid[row] // 32 + 1
+        for at in range(step // 2, valid[row], step):
+            samples[taken] = keys[row, at]
+            taken += 1
+    _bucketed(samples, Array.arange(0, rows * 32, 1), taken, ascending)
+    cuts: Array[i64, 2] = Array.zeros((rows, rows + 2), i64)
+    for row in prange(rows):
+        for part in range(1, rows):
+            if taken > 0:
+                cuts[row, part] = _before(
+                    keys[row, :], valid[row], samples[taken * part // rows], ascending
+                )
+        cuts[row, rows] = valid[row]
+        cuts[row, rows + 1] = held[row]
+    return cuts
+
+
+def ordered_floats(
+    column: Array[f64, 1], start: Array[i64, 1], ascending: bool
+) -> Array[i64, 1]:
+    """`ordered` for a column of floats, in the same stable order, on every core (roadmap
+    3.13.26).
+
+    The rows are sorted in pieces of 65,536, which fit in the processor's cache, each by
+    `_bucketed`. `_cuts` then divides the values into parts of about that size, and each part
+    is gathered from every piece, in the order of the pieces, and sorted. Only one order is
+    stable, so the result does not depend on the pieces. A column of one piece is sorted at
+    once.
+
+    Cost: about `n` steps, twice for more than one piece, and up to six arrays of `n`
+    numbers."""
+    count = len(start)
+    size = 65536 if count > 65536 else max(count, 1)
+    pieces = (count + size - 1) // size
+    keys = Array.zeros((pieces, size))
+    order: Array[i64, 2] = Array.zeros((pieces, size), i64)
+    valid: Array[i64, 1] = Array.zeros(pieces, i64)
+    held: Array[i64, 1] = Array.zeros(pieces, i64)
+    for piece in prange(pieces):
+        base = piece * size
+        length = min(size, count - base)
+        there = 0
+        for at in range(base, base + length):
+            value = column[start[at]]
+            if value == value:
+                keys[piece, there] = value
+                order[piece, there] = start[at]
+                there += 1
+        valid[piece] = there
+        held[piece] = length
+        if there < length:
+            for at in range(base, base + length):
+                value = column[start[at]]
+                if value != value:
+                    order[piece, there] = start[at]
+                    there += 1
+        _bucketed(keys[piece, :], order[piece, :], valid[piece], ascending)
+    if pieces > 1:
+        cuts = _cuts(keys, valid, held, ascending)
+        ends: Array[i64, 1] = Array.zeros(pieces + 2, i64)
+        for part in range(pieces + 1):
+            ends[part + 1] = ends[part]
+            for piece in range(pieces):
+                ends[part + 1] += cuts[piece, part + 1] - cuts[piece, part]
+        parts: list[Array[i64, 1]] = [Array.zeros(0, i64) for part in range(pieces + 1)]
+        for part in prange(pieces + 1):
+            total = ends[part + 1] - ends[part]
+            values = Array.zeros(total)
+            rows: Array[i64, 1] = Array.zeros(total, i64)
+            at = 0
+            for piece in range(pieces):
+                for slot in range(cuts[piece, part], cuts[piece, part + 1]):
+                    values[at] = keys[piece, slot]
+                    rows[at] = order[piece, slot]
+                    at += 1
+            if part < pieces:
+                _bucketed(values, rows, total, ascending)
+            parts[part] = rows
+        for piece in prange(pieces):
+            at = piece * size
+            stop = min(at + size, count)
+            part = 0
+            while ends[part + 1] <= at:
+                part += 1
+            while at < stop:
+                end = min(stop, ends[part + 1])
+                for slot in range(at, end):
+                    order[piece, slot - piece * size] = parts[part][slot - ends[part]]
+                at = end
+                part += 1
+    return order.reshape(pieces * size)[:count].copy()
 
 
 def ordered_integers(
@@ -221,7 +319,8 @@ def ordered_integers(
     text and row numbers do, it is a counting sort: one pass counts the rows of each value,
     and one pass puts each row in its value's place. Cost: two passes over the rows and an
     array with one counter for each integer of the range, in place of `n log n` comparisons.
-    A wider range is sorted by `ordered`."""
+    Other values are sorted as floats by `ordered_floats` when each is one exactly, below
+    2**53 in size, and by `ordered` when not."""
     count = len(start)
     if count < 2:
         return start.copy()
@@ -232,6 +331,8 @@ def ordered_integers(
         high = max(high, column[at])
     limit = 4 * count + 1024
     if low < -limit or high > limit or high - low > limit:
+        if low >= -9007199254740992 and high <= 9007199254740992 and high - low > limit:
+            return ordered_floats(Array([f64(value) for value in column]), start, ascending)
         # Inside (-2**62, 2**62) the span fits in `i64` (roadmap 1.9.987).
         if low <= -4611686018427387904 or high >= 4611686018427387904 or high - low > limit:
             return ordered(column, start, ascending)
@@ -255,7 +356,7 @@ def ordered_flags(
     """`ordered` for a column of `bool`, where `False` comes before `True`. Cost: one more
     array of `n` integers."""
     numbers = Array([1 if flag else 0 for flag in column])
-    return ordered(numbers, start, ascending)
+    return ordered_integers(numbers, start, ascending)
 
 
 def run_starts(column: Array[i64, 1], order: Array[i64, 1]) -> Array[i64, 1]:
@@ -289,76 +390,3 @@ def run_starts(column: Array[i64, 1], order: Array[i64, 1]) -> Array[i64, 1]:
         at = end
     starts.append(rows)
     return Array(starts)
-
-
-def keyed_sums(
-    column: Array[f64, 1],
-    key: Array[i64, 1],
-    order: Array[i64, 1],
-    starts: Array[i64, 1],
-    how: int,
-) -> Array[f64, 1]:
-    """The sum of each group's values of `column`, when `how` is 0, or their mean, when it
-    is 6, NaN left out: what `group_floats` of `<std>/frames.byn` gives, bit for bit, for
-    rows grouped by the one column `key`, with `order` and `starts` as `run_starts` gives.
-
-    When every row is in a group and the keys lie in a range no wider than the number of
-    rows and 1024 more, the rows are read once in the order they are stored, and each adds
-    to the sum
-    of its key's slot. A slot's sum is kept exactly as two floats, as `math.fsum` first
-    keeps one (`_add_pair` of `<std>/math.byn`), and one addition of the two is then the
-    exact sum rounded once. A slot that could not stay exact, and every group when the keys
-    are too far apart, is summed by `fsum` from the group's values gathered through `order`.
-
-    Cost: one pass over the rows and four arrays of one element for each key of the range,
-    in place of a list of each group's values reached through `order`, which at ten million
-    rows misses the cache for nearly every row."""
-    groups = len(starts) - 1
-    result = Array.zeros(groups)
-    if groups == 0:
-        return result
-    rows = len(order)
-    low = key[order[0]]
-    high = key[order[rows - 1]]
-    limit = rows + 1024
-    dense = rows == len(key) and low >= -limit and high <= limit and high - low <= limit
-    width = high - low + 1 if dense else 0
-    highs = Array.zeros(width)
-    lows = Array.zeros(width)
-    counts = Array.fill((width,), 0)
-    exact = Array.fill((width,), True)
-    if dense:
-        for row in range(rows):
-            value = column[row]
-            if value == value:
-                slot = key[row] - low
-                above = highs[slot] + value
-                part = above - highs[slot]
-                error = (highs[slot] - (above - part)) + (value - part)
-                below = lows[slot] + error
-                part = below - lows[slot]
-                if (lows[slot] - (below - part)) + (error - part) != 0.0:
-                    exact[slot] = False
-                highs[slot] = above
-                lows[slot] = below
-                counts[slot] += 1
-    for group in range(groups):
-        slot = key[order[starts[group]]] - low if dense else 0
-        total = 0.0
-        count = 0
-        if dense and exact[slot]:
-            total = highs[slot] + lows[slot]
-            count = counts[slot]
-        else:
-            values: list[f64] = []
-            for at in range(starts[group], starts[group + 1]):
-                value = column[order[at]]
-                if value == value:
-                    values.append(value)
-            total = fsum(values)
-            count = len(values)
-        if how == 0:
-            result[group] = total
-        else:
-            result[group] = total / f64(count) if count > 0 else nan
-    return result

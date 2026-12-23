@@ -81,6 +81,13 @@ pub struct TypedBody<'db> {
     /// and refuses moving or changing the capture; lowering reads the decision and names the
     /// subject's part in place, so the two stages cannot disagree about it.
     pub borrowing_captures: BTreeSet<Key>,
+    /// Each conditional expression, `a if test else b`, that is only lent and has a branch
+    /// somebody else owns: a variable, a part of one, or a part of a new value that still owns it.
+    /// The conditionals on its branches are listed too. Any other conditional holds a value of its
+    /// own, made on one of its branches or moved there. The checker decides it, since the branch
+    /// is moved or left alone by what the whole expression is used for; lowering lends the branch
+    /// that runs in place, so its owner frees it, once (roadmap 1.7.53).
+    pub lent_conditionals: BTreeSet<Key>,
     /// The errors and warnings found in the body, in source order.
     pub diagnostics: Vec<Diagnostic>,
     /// Whether the function takes its caller's place in the source as a hidden argument after
@@ -139,6 +146,13 @@ impl<'db> TypedBody<'db> {
     #[must_use]
     pub fn borrows_in_place(&self, node: NodeId) -> bool {
         self.borrowing_captures.contains(&Key(node))
+    }
+
+    /// Whether the conditional expression `node` lends the branch that runs in place (see
+    /// [`lent_conditionals`](Self::lent_conditionals)).
+    #[must_use]
+    pub fn lends_in_place(&self, node: NodeId) -> bool {
+        self.lent_conditionals.contains(&Key(node))
     }
 }
 

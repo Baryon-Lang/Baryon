@@ -112,8 +112,8 @@ impl<'db> Body<'db> {
 
     /// The type of each element of `sequence`, an argument of `enumerate`, `zip` or `reversed`,
     /// the built-in `name`. They read a sequence by position, so what a plain loop walks in
-    /// another way is an error here: a `dict` or one of its views, a file, an iterator class and,
-    /// backward, a `str`. The check let them through, and the build stopped (roadmap 1.9.2074).
+    /// another way is an error here: a `dict` or one of its views, a file and an iterator
+    /// class. The check let them through, and the build stopped (roadmap 1.9.2074).
     pub(super) fn by_position(&mut self, name: &str, sequence: NodeId) -> Type<'db> {
         let element = self.iteration(sequence);
         if self.dict_view_receiver(sequence).is_some() {
@@ -127,9 +127,6 @@ impl<'db> Body<'db> {
             TypeKind::Dict { .. } => self.not_walked(name, sequence, "a `dict`", LIST_FIRST),
             TypeKind::Standard(types::StandardType::File) => {
                 self.not_walked(name, sequence, "a file", count)
-            }
-            TypeKind::Str if name == "reversed" => {
-                self.not_walked(name, sequence, "a `str`", "reverse the text: `text[::-1]`")
             }
             _ if self.iterator_class(ty) => {
                 self.not_walked(name, sequence, "an iterator class", count)
@@ -240,13 +237,22 @@ impl<'db> Body<'db> {
     /// `found` stands for it as a `None` or a `T` stands for `T | None`, or a member for its
     /// union; otherwise `found`. So `return (x, None)` builds a `tuple[f64, f64 | None]` where
     /// the function returns one, and lowering converts the item as it does a list's. A `None`
-    /// with no such written type is reported ([`Body::bare_none`]).
+    /// with no such written type is reported ([`Body::bare_none`]). A quantity in another unit of
+    /// the kind `written` names converts to it, as an argument alone does (decision 0078
+    /// point 4), so `(36.0 * u.arcsec, 18.0 * u.arcsec)` is a size in degrees where one is asked.
     fn tuple_item(
         &mut self,
         item: NodeId,
         written: Option<Type<'db>>,
         found: Type<'db>,
     ) -> Type<'db> {
+        let found = match written {
+            Some(written) if self.converts_to(written, found) => {
+                self.unit_expected(item, written, found);
+                self.typed.expression(item).unwrap_or(found)
+            }
+            _ => found,
+        };
         match written {
             Some(written)
                 if matches!(

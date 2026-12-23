@@ -17,10 +17,11 @@
 
 use super::Body;
 use super::calls::Arguments;
+use super::literal_overloads::nearest;
 use super::operator_methods::Method;
+use super::overload_notes::Candidate;
 use super::overloads::Given;
 use super::relations;
-use crate::literals::Value;
 use crate::outline::outline;
 use syntax::NodeId;
 use types::{Declaration, Item, Parameter, Type, TypeKind};
@@ -49,48 +50,60 @@ impl<'db> Body<'db> {
         if failed || unknown {
             return Err(self.lowerer.unknown());
         }
-        let fitting: Vec<(usize, Vec<u8>)> = candidates
-            .iter()
-            .enumerate()
-            .filter_map(|(index, (item, signature))| {
-                let parameters = signature.parameters.get(skip..).unwrap_or_default();
-                self.method_ranks((*item, skip), parameters, &given, arguments)
-                    .map(|ranks| (index, ranks))
-            })
-            .collect();
-        let best: Vec<usize> = fitting
-            .iter()
-            .filter(|(_, ranks)| {
-                fitting
-                    .iter()
-                    .all(|(_, other)| ranks.iter().zip(other).all(|(mine, theirs)| mine <= theirs))
-            })
-            .map(|&(index, _)| index)
-            .collect();
-        if let [chosen] = best[..] {
+        let fit = |given: &[(Option<String>, Given<'db>)]| -> Vec<(usize, Vec<u8>)> {
+            candidates
+                .iter()
+                .enumerate()
+                .filter_map(|(index, (item, signature))| {
+                    let parameters = signature.parameters.get(skip..).unwrap_or_default();
+                    self.method_ranks((*item, skip), parameters, given, arguments)
+                        .map(|ranks| (index, ranks))
+                })
+                .collect()
+        };
+        let mut fitting = fit(&given);
+        if fitting.is_empty() {
+            fitting = fit(&Given::climbing(&given));
+        }
+        if let Some(chosen) = nearest(&fitting) {
             return Ok(candidates[chosen].clone());
         }
-        let shown: Vec<String> = if fitting.is_empty() {
-            (0..candidates.len()).collect::<Vec<usize>>()
-        } else {
-            fitting.iter().map(|&(index, _)| index).collect()
+        if fitting.is_empty() {
+            let shown: Vec<Candidate<'db>> = candidates
+                .iter()
+                .map(|(item, signature)| {
+                    let count = signature.parameters.len();
+                    let positional = self.positional_method_parameters(*item, count);
+                    Candidate {
+                        header: self.method_header(*item),
+                        parameters: signature
+                            .parameters
+                            .get(skip..)
+                            .unwrap_or_default()
+                            .to_vec(),
+                        positional: positional.saturating_sub(skip),
+                    }
+                })
+                .collect();
+            let hint = self.refused_note(&shown, &given, arguments, |index, place, given| {
+                let parameter = shown[index].parameters[place].ty;
+                self.parameter_ranks(candidates[index].0, skip + place, parameter, given)
+                    .is_some()
+            });
+            let message = format!("no overload of `{callee}` takes these arguments");
+            return Err(self
+                .lowerer
+                .error(node, &message, "no overload fits", Some(&hint)));
         }
-        .into_iter()
-        .map(|index| format!("`{}`", self.method_header(candidates[index].0)))
-        .collect();
-        let (message, label) = if fitting.is_empty() {
-            (
-                format!("no overload of `{callee}` takes these arguments"),
-                "no overload fits",
-            )
-        } else {
-            (
-                format!("this call of `{callee}` fits more than one overload"),
-                "ambiguous call",
-            )
-        };
+        let shown: Vec<String> = fitting
+            .iter()
+            .map(|&(index, _)| format!("`{}`", self.method_header(candidates[index].0)))
+            .collect();
+        let message = format!("this call of `{callee}` fits more than one overload");
         let hint = format!("the overloads are {}", shown.join(", "));
-        Err(self.lowerer.error(node, &message, label, Some(&hint)))
+        Err(self
+            .lowerer
+            .error(node, &message, "ambiguous call", Some(&hint)))
     }
 
     /// The rank at which each of `given`, the call's arguments in order, fits its parameter of
@@ -121,7 +134,12 @@ impl<'db> Body<'db> {
                 return None;
             }
             filled[index] = true;
-            ranks.push(self.parameter_rank(item, skip + index, parameters[index].ty, argument)?);
+            ranks.extend(self.parameter_ranks(
+                item,
+                skip + index,
+                parameters[index].ty,
+                argument,
+            )?);
         }
         let complete = parameters
             .iter()
@@ -132,7 +150,8 @@ impl<'db> Body<'db> {
 
     /// The rank at which `argument` fits the parameter at `index` of the method `item`, whose
     /// type is `parameter` with the class's type arguments in place, or `None` when it does
-    /// not fit.
+    /// not fit. A display that holds a number literal has a rank for each item (the
+    /// `display_overloads` module).
     ///
     /// A parameter whose written type names a type parameter, the struct's or the method's
     /// own, fits an argument its bound takes at [`GENERIC`], after every concrete fit, so a
@@ -141,24 +160,31 @@ impl<'db> Body<'db> {
     /// replaced the struct's parameter, so `put(x: i64)` wins over `put(x: T)` on a `Box[i64]`
     /// (roadmap 1.9.451). An argument the parameter only holds, as `A` in `A | B` or `f64` in
     /// `f64 | None`, ranks after one of exactly its type.
-    pub(super) fn parameter_rank(
+    pub(super) fn parameter_ranks(
         &self,
         item: Item<'db>,
         index: usize,
         parameter: Type<'db>,
         argument: &Given<'db>,
-    ) -> Option<u8> {
+    ) -> Option<Vec<u8>> {
         if relations::is_open(self.db, parameter) {
             return self
                 .takes_generic(parameter, argument.ty)
-                .then_some(GENERIC);
+                .then(|| vec![GENERIC; argument.leaves()]);
         }
-        let mut rank = self.converting_rank(parameter, None, argument)?;
+        let mut ranks = self.converting_ranks(parameter, argument)?;
         // An argument of exactly the parameter's type comes before one the parameter only
         // holds, as a union or an optional holds it (decision 0086 point 2); number types keep
-        // the literal ladder's ranks.
-        if parameter != argument.ty && !matches!(parameter.kind(self.db), TypeKind::Primitive(_)) {
-            rank += 2;
+        // the literal ladder's ranks, and so do the items of a display.
+        let by_ladder = match parameter.kind(self.db) {
+            TypeKind::Primitive(_) => true,
+            TypeKind::Optional(_) => false,
+            _ => self.display_places(parameter, argument).is_some(),
+        };
+        if parameter != argument.ty && !by_ladder {
+            for rank in &mut ranks {
+                *rank += 2;
+            }
         }
         let written_open = match &self.db.declaration(item).declaration {
             Declaration::Function(signature) => signature
@@ -167,21 +193,28 @@ impl<'db> Body<'db> {
                 .is_some_and(|written| relations::is_open(self.db, written.ty)),
             _ => false,
         };
-        Some(if written_open { GENERIC } else { rank })
+        if written_open {
+            ranks.fill(GENERIC);
+        }
+        Some(ranks)
     }
 
-    /// The rank at which `argument` fits `parameter`, as `rank` gives it, or 2 for a quantity in
-    /// another unit of the parameter's kind, which fits after one in exactly its unit and is
-    /// converted as a plain call converts it (decision 0078 point 4, roadmap 1.9.452 for methods
-    /// and 4.2.18.2 for library functions).
-    pub(super) fn converting_rank(
+    /// The ranks at which `argument` fits `parameter`, as `display_ranks` gives them, or 2 for a
+    /// quantity in another unit of the parameter's kind, which fits after one in exactly its unit
+    /// and is converted as a plain call converts it (decision 0078 point 4, roadmap 1.9.452 for
+    /// methods and 4.2.18.2 for library functions), and so for each quantity of a tuple written out
+    /// in the call.
+    pub(super) fn converting_ranks(
         &self,
         parameter: Type<'db>,
-        listed: Option<&[Value]>,
         argument: &Given<'db>,
-    ) -> Option<u8> {
-        let converts = || self.converts_to(parameter, argument.ty).then_some(2);
-        self.rank(parameter, listed, argument).or_else(converts)
+    ) -> Option<Vec<u8>> {
+        let converts = || {
+            let fits = self.converts_to(parameter, argument.ty)
+                || self.tuple_converts(parameter, argument);
+            fits.then(|| vec![2; argument.leaves()])
+        };
+        self.display_ranks(parameter, argument).or_else(converts)
     }
 
     /// Whether `found` is a quantity that a place of the quantity type `parameter` takes by
@@ -195,6 +228,22 @@ impl<'db> Body<'db> {
         match (self.quantity_parts(parameter), self.quantity_parts(found)) {
             (Some((value, target)), Some((found_value, unit))) => {
                 value == found_value && unit != target && unit.conversion_factor(&target).is_ok()
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether `argument` is a tuple written out in the call that a place of the tuple type
+    /// `parameter` takes by converting some of its quantities ([`Self::converts_to`]). A tuple
+    /// held in a variable keeps its units, since its items have no place of their own in the call.
+    fn tuple_converts(&self, parameter: Type<'db>, argument: &Given<'db>) -> bool {
+        match (parameter.kind(self.db), argument.ty.kind(self.db)) {
+            (TypeKind::Tuple(places), TypeKind::Tuple(items)) if argument.tuple => {
+                places.len() == items.len()
+                    && places
+                        .iter()
+                        .zip(items)
+                        .all(|(place, item)| place == item || self.converts_to(*place, *item))
             }
             _ => false,
         }

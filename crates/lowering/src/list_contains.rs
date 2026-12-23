@@ -15,8 +15,9 @@ impl<'db> Builder<'db> {
     /// `value` with each element in order with `==` and stops at the first that is equal, as
     /// Python does. Elements may be numbers, `bool`s, enums or `str`s. Numbers compare by value,
     /// by the rules of `sought`, so `2 in weights` finds `2.0`, `2.5 in [1, 2, 3]` finds nothing
-    /// (roadmap 1.9.423) and `-1` is in no `list[u64]` (1.9.435). A tuple, and a list of tuples
-    /// or lists, is searched by the `sequence_comparisons` module.
+    /// (roadmap 1.9.423) and `-1` is in no `list[u64]` (1.9.435). A tuple, and a list of tuples,
+    /// lists, structs or values that may be `None`, is searched by the `sequence_comparisons`
+    /// module.
     ///
     /// Cost: up to one pass over the elements; a list written out in the test is not made.
     pub(crate) fn list_contains(
@@ -28,11 +29,12 @@ impl<'db> Builder<'db> {
     ) {
         let ty = self.ty(list);
         let element = match *ty.kind(self.db) {
-            TypeKind::List(element) if !self.is_sequence(element) => element,
+            TypeKind::List(element) if !self.is_compared_in_parts(element) => element,
             _ => return self.sequence_contains(place, operator, (value, list), node),
         };
         let is_text = matches!(element.kind(self.db), TypeKind::Str);
         let comparable = is_text
+            || self.is_float_parameter(element)
             || matches!(
                 element.kind(self.db),
                 TypeKind::Primitive(_) | TypeKind::Enum(_)
@@ -73,6 +75,16 @@ impl<'db> Builder<'db> {
             Rvalue::Use(found)
         };
         self.assign(place, rvalue, node);
+    }
+
+    /// Whether an element of type `ty` is compared by the `sequence_comparisons` module, by more
+    /// than one number or text.
+    fn is_compared_in_parts(&self, ty: Type<'db>) -> bool {
+        self.is_sequence(ty)
+            || matches!(
+                ty.kind(self.db),
+                TypeKind::Struct(_) | TypeKind::Optional(_)
+            )
     }
 
     /// The items of `list` as places to compare with, when it is a list written out there whose

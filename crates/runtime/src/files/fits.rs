@@ -25,6 +25,10 @@ pub(crate) const BLOCK: usize = 2880;
 /// The size of a header card.
 pub(crate) const CARD: usize = 80;
 
+/// The bytes of pixels read or written at once: enough that the system calls cost little, few
+/// enough that a chunk stays in the processor's cache while its numbers are turned.
+pub(crate) const CHUNK: usize = 256 * 1024;
+
 /// What one HDU's header says about its data, and its cards.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Hdu {
@@ -153,7 +157,57 @@ impl Pixel {
     }
 }
 
-/// Reads the header of HDU `ext` of the FITS file at `path`, counting the primary HDU as 0, and
+/// A FITS file to read: the one at a path, or one in memory, which `hdu.data` reads of an HDU
+/// that the program made (roadmap 4.2.19.4).
+#[derive(Clone, Copy)]
+pub(crate) struct Source<'a> {
+    /// The path, or what an error names in its place for a file in memory.
+    path: &'a str,
+    /// The bytes of a file in memory.
+    held: Option<&'a [u8]>,
+}
+
+impl<'a> Source<'a> {
+    /// The file whose bytes are `held`.
+    pub(crate) fn memory(held: &'a [u8]) -> Self {
+        Self {
+            path: "the HDU",
+            held: Some(held),
+        }
+    }
+
+    /// The path, as an error names the file.
+    pub(crate) fn path(self) -> &'a str {
+        self.path
+    }
+
+    /// Opens the file for reading: a reader, and the file's size in bytes.
+    fn open(self) -> Result<(Box<dyn Input + 'a>, u64), OsFailure> {
+        if let Some(held) = self.held {
+            return Ok((Box::new(io::Cursor::new(held)), held.len() as u64));
+        }
+        let failed = |error: io::Error| OsFailure::from_io(&error, self.path);
+        let file = fs::File::open(self.path).map_err(failed)?;
+        let length = file.metadata().map_err(failed)?.len();
+        Ok((Box::new(file), length))
+    }
+}
+
+impl<'a, S: AsRef<str> + ?Sized> From<&'a S> for Source<'a> {
+    fn from(path: &'a S) -> Self {
+        Self {
+            path: path.as_ref(),
+            held: None,
+        }
+    }
+}
+
+/// What a [`Source`] opens: bytes to read from any place.
+trait Input: Read + Seek {}
+
+impl<T: Read + Seek> Input for T {}
+
+/// Reads the header of HDU `ext` of the FITS file `source`, counting the primary HDU as 0, and
 /// from the end of the file when `ext` is below 0, as `AstroPy`'s list of HDUs counts: -1 is the
 /// last HDU (roadmap 1.9.1250, Neon's issue #1771). Counting from the end reads every header
 /// twice.
@@ -162,11 +216,13 @@ impl Pixel {
 ///
 /// Fails as the operating system does, and with `INVALID_DATA` when the file is not FITS, has
 /// fewer HDUs, or has a header this reader cannot follow.
-pub(crate) fn read_hdu(path: &str, ext: i64) -> Result<Hdu, OsFailure> {
+pub(crate) fn read_hdu<'a>(source: impl Into<Source<'a>>, ext: i64) -> Result<Hdu, OsFailure> {
+    let source = source.into();
+    let path = source.path();
     let failed = |error: io::Error| OsFailure::from_io(&error, path);
     let invalid = |message: String| OsFailure::new(ErrorKind::InvalidData, message, path);
-    let mut file = io::BufReader::with_capacity(BUFFER, fs::File::open(path).map_err(failed)?);
-    let length = file.get_ref().metadata().map_err(failed)?.len();
+    let (file, length) = source.open()?;
+    let mut file = io::BufReader::with_capacity(BUFFER, file);
     let mut offset = 0_u64;
     let last = usize::try_from(ext).unwrap_or(usize::MAX);
     for index in 0..=last {
@@ -174,7 +230,7 @@ pub(crate) fn read_hdu(path: &str, ext: i64) -> Result<Hdu, OsFailure> {
             // Every HDU is counted: `index` of them.
             let count = i64::try_from(index).unwrap_or(i64::MAX);
             return match count.saturating_add(ext) {
-                wanted @ 0.. => read_hdu(path, wanted),
+                wanted @ 0.. => read_hdu(source, wanted),
                 _ => Err(invalid(format!(
                     "there is no HDU {ext}; the file has {count}"
                 ))),
@@ -231,11 +287,17 @@ fn header(file: &mut impl Read, offset: u64, index: usize) -> Result<Hdu, Failur
         }
         blocks += 1;
         for card in block.chunks_exact(CARD) {
-            let Ok(card) = std::str::from_utf8(card) else {
-                return Err(Failure::Invalid(
-                    "a FITS header card is not ASCII text".to_owned(),
-                ));
-            };
+            // A byte past ASCII, which the standard does not allow, reads as `?`, as in `AstroPy`.
+            let card: String = card
+                .iter()
+                .map(|&byte| {
+                    if byte.is_ascii() {
+                        char::from(byte)
+                    } else {
+                        '?'
+                    }
+                })
+                .collect();
             if cards.is_empty() && blocks == 1 {
                 let first = if index == 0 { "SIMPLE  =" } else { "XTENSION=" };
                 if !card.starts_with(first) {
@@ -249,7 +311,7 @@ fn header(file: &mut impl Read, offset: u64, index: usize) -> Result<Hdu, Failur
             if card.trim_end() == "END" {
                 break 'blocks;
             }
-            cards.push(card.to_owned());
+            cards.push(card);
         }
     }
     let hdu_offset = offset + blocks * BLOCK as u64;
@@ -378,12 +440,14 @@ fn padded(size: u64) -> u64 {
 
 mod checksum;
 mod image;
+mod numbers;
 mod tiled;
 mod writing;
 
 pub(crate) use checksum::verify;
 use image::{converted, fitting};
 pub(crate) use image::{image_in_file, read_image};
+pub(crate) use numbers::store;
 pub(crate) use tiled::read_decoded;
 pub(crate) use writing::write;
 #[cfg(test)]

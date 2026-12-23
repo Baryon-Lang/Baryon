@@ -1,0 +1,252 @@
+"""AstroBaryon's `interpret_bit_flags` and `bitfield_to_boolean_mask` (roadmap 4.2.15.6), from
+AstroPy 8.0.3's `astropy/nddata/bitmask.py`: the flags of a data quality image, whose pixels
+each hold a sum of powers of two, one for each thing wrong with the pixel, turned into a mask.
+Internal to `astrobaryon.nddata`, which re-exports them.
+
+AstroPy names an instrument's flags with a class made while the program runs; here a
+`dict[str, int]` holds the names, which AstroPy's functions take too.
+
+AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+import warnings
+
+
+def interpret_bit_flags(bit_flags: int, flip_bits: bool | None = None) -> int:
+    """`bit_flags` itself, already a bit mask, with every bit turned over when `flip_bits` is
+    True, as AstroPy's `interpret_bit_flags` gives for a whole number."""
+    if flip_bits is not None:
+        if flip_bits:
+            return ~bit_flags
+    return bit_flags
+
+
+def interpret_bit_flags(
+    bit_flags: list[int], flip_bits: bool | None = None,
+) -> Raises[int, ValueError]:
+    """The bit mask that holds every flag of `bit_flags`, each a power of two, with every bit
+    turned over when `flip_bits` is True. A flag given twice counts once, with AstroPy's
+    warning. Raises `ValueError` with AstroPy's message for a number that is not a power of
+    two."""
+    mask = _joined(bit_flags, False)
+    if flip_bits is not None:
+        if flip_bits:
+            return ~mask
+    return mask
+
+
+def interpret_bit_flags(
+    bit_flags: list[str], flip_bits: bool | None = None, *, flag_name_map: dict[str, int],
+) -> Raises[int, ValueError | KeyError]:
+    """The bit mask of the flags `bit_flags` names, whose values are in `flag_name_map`. Raises
+    `KeyError` for a name the map does not hold, and `ValueError` as for a list of numbers."""
+    return interpret_bit_flags(_named(bit_flags, flag_name_map), flip_bits)
+
+
+def interpret_bit_flags(
+    bit_flags: str, *, flag_name_map: dict[str, int] | None = None,
+) -> Raises[int | None, ValueError | KeyError]:
+    """The bit mask of the flags in the text `bit_flags`, as AstroPy's `interpret_bit_flags`
+    reads it: numbers, or names of `flag_name_map`, between commas, `+` or `|`, one kind of
+    separator in a text. A `~` before the list, which may stand in parentheses, turns every bit
+    of the mask over. None for an empty text, `"None"` and `"INDEF"`.
+
+    ```
+    from astrobaryon.nddata import interpret_bit_flags
+
+    names = {"CR": 1, "CLOUDY": 4, "RAINY": 8}
+    print(interpret_bit_flags("4,8,16"), interpret_bit_flags("~(4+8+16)"))
+    print(interpret_bit_flags("CLOUDY|RAINY", flag_name_map=names))
+    print(interpret_bit_flags([4, 8, 16]), interpret_bit_flags(28, flip_bits=True))
+    ```
+
+    One number alone may be any mask, not only a power of two. Raises `ValueError` with AstroPy's
+    messages for a `~` inside the list, parentheses that do not match, two kinds of separator, a
+    `~` or parentheses around nothing, a text that is not a number, or a number in a list that is
+    not a power of two; and `KeyError` for a name the map does not hold. A flag given twice counts
+    once, with AstroPy's warning."""
+    text = bit_flags.strip()
+    if text.upper() in ["", "NONE", "INDEF"]:
+        return None
+    flip = text.startswith("~")
+    if flip:
+        text = text[1:].lstrip()
+    elif text.find("~") > 0:
+        raise ValueError("Bitwise-NOT must precede bit flag list.")
+    names = _split(_unwrapped(text))
+    flags: list[int] = []
+    if flag_name_map is not None and not _is_number(names[0]):
+        flags = _named(names, flag_name_map)
+    else:
+        for name in names:
+            flags.append(int(name))
+    mask = _joined(flags, len(flags) == 1)
+    if flip:
+        return ~mask
+    return mask
+
+
+def _unwrapped(text: str) -> Raises[str, ValueError]:
+    """`text` without the parentheses around it. Raises `ValueError` with AstroPy's messages
+    where they do not match or stand inside the list."""
+    inner = text.copy()
+    while True:
+        opened = len(inner.split("(")) - 1
+        closed = len(inner.split(")")) - 1
+        if opened == 0 and closed == 0:
+            return inner
+        if opened != closed:
+            raise ValueError("Unbalanced parentheses in bit flag list.")
+        if not (inner.startswith("(") and inner.endswith(")")):
+            raise ValueError(
+                "Incorrect syntax (incorrect use of parenthesis) in bit flag list."
+            )
+        inner = inner[1 : len(inner) - 1].strip()
+
+
+def _split(text: str) -> Raises[list[str], ValueError]:
+    """The flags of `text`, parted at its one kind of separator. Raises `ValueError` with
+    AstroPy's messages for two kinds of separator or an empty text."""
+    separator = ""
+    for candidate in [",", "+", "|"]:
+        if candidate in text:
+            if separator != "":
+                raise ValueError(
+                    "Only one type of bit flag separator may be used in one expression. "
+                    + "Allowed separators are: '+', '|', or ','."
+                )
+            separator = candidate.copy()
+    if separator == "":
+        if text == "":
+            raise ValueError(
+                "Empty bit flag lists not allowed when either bitwise-NOT or parenthesis are "
+                + "present."
+            )
+        return [text.copy()]
+    names: list[str] = []
+    for part in text.split(separator):
+        names.append(part.strip())
+    return names
+
+
+def _is_number(text: str) -> bool:
+    """Whether `int` reads `text`."""
+    try:
+        int(text)
+    except ValueError:
+        return False
+    return True
+
+
+def _named(names: list[str], values: dict[str, int]) -> Raises[list[int], KeyError]:
+    """The value in `values` of each of `names`. Raises `KeyError` for a name it lacks."""
+    flags: list[int] = []
+    for name in names:
+        if name not in values:
+            raise KeyError(f"'{name}'")
+        flags.append(values[name])
+    return flags
+
+
+def _joined(flags: list[int], any_number: bool) -> Raises[int, ValueError]:
+    """The sum of `flags`, each counted once, with AstroPy's warning for one given twice. Raises
+    `ValueError` with AstroPy's message for one that is not a power of two, unless
+    `any_number`."""
+    mask = 0
+    repeated = False
+    for flag in flags:
+        if not any_number and (flag < 1 or flag & (flag - 1) != 0):
+            raise ValueError(
+                f"Input list contains invalid (not powers of two) bit flag: {flag}"
+            )
+        if any_number:
+            return flag
+        if mask & flag != 0:
+            repeated = True
+        mask |= flag
+    if repeated:
+        warnings.warn("Duplicate bit flags will be ignored")
+    return mask
+
+
+def bitfield_to_boolean_mask(
+    bitfield: Array[i64, 2], ignore_flags: int | None = 0, flip_bits: bool | None = None,
+    good_mask_value: bool = False,
+) -> Array[bool, 2]:
+    """The mask of a data quality image, as AstroPy's `bitfield_to_boolean_mask`: True where a
+    pixel holds a flag, other than those in the bit mask `ignore_flags`, or with
+    `flip_bits=True` a flag among those only. `good_mask_value=True` turns the mask over, so
+    that True marks a good pixel. `ignore_flags=None` ignores every flag. `ignore_flags` may
+    also be a list of flags or a text, as `interpret_bit_flags` reads them.
+
+    ```
+    from astrobaryon.nddata import bitfield_to_boolean_mask
+
+    quality = Array([[0, 0, 9, 0], [8, 0, 5, 4]])
+    print(bitfield_to_boolean_mask(quality))
+    print(bitfield_to_boolean_mask(quality, "~4"))
+    ```
+
+    `bitfield` holds 64-bit integers: read a file's image as an `Array[i64, 2]`, or convert one
+    with `.astype(i64)`. Cost: one pass over the image."""
+    keep = _kept(ignore_flags, flip_bits)
+    if good_mask_value:
+        return bitfield & keep == 0
+    return bitfield & keep != 0
+
+
+def _kept(ignore_flags: int | None, flip_bits: bool | None) -> int:
+    """The bits that make a pixel bad: every bit outside `ignore_flags`, or none for None."""
+    if ignore_flags is None:
+        return 0
+    return ~interpret_bit_flags(ignore_flags, flip_bits)
+
+
+def bitfield_to_boolean_mask(
+    bitfield: Array[i64, 1], ignore_flags: int | None = 0, flip_bits: bool | None = None,
+    good_mask_value: bool = False,
+) -> Array[bool, 1]:
+    """The mask of a line of data quality flags."""
+    keep = _kept(ignore_flags, flip_bits)
+    if good_mask_value:
+        return bitfield & keep == 0
+    return bitfield & keep != 0
+
+
+def bitfield_to_boolean_mask(
+    bitfield: Array[i64, 2], ignore_flags: list[int], flip_bits: bool | None = None,
+    good_mask_value: bool = False,
+) -> Raises[Array[bool, 2], ValueError]:
+    """The mask of an image of flags, but for the flags of the list `ignore_flags`."""
+    ignored = interpret_bit_flags(ignore_flags, flip_bits)
+    return bitfield_to_boolean_mask(bitfield, ignored, None, good_mask_value)
+
+
+def bitfield_to_boolean_mask(
+    bitfield: Array[i64, 2], ignore_flags: str, *, good_mask_value: bool = False,
+    flag_name_map: dict[str, int] | None = None,
+) -> Raises[Array[bool, 2], ValueError | KeyError]:
+    """The mask of an image of flags, but for those the text `ignore_flags` lists, by number
+    or by their names in `flag_name_map`; a `~` first counts only those."""
+    ignored = interpret_bit_flags(ignore_flags, flag_name_map=flag_name_map)
+    return bitfield_to_boolean_mask(bitfield, ignored, None, good_mask_value)
+
+
+def bitfield_to_boolean_mask(
+    bitfield: Array[i64, 1], ignore_flags: list[int], flip_bits: bool | None = None,
+    good_mask_value: bool = False,
+) -> Raises[Array[bool, 1], ValueError]:
+    """The mask of a line of flags, but for the flags of the list `ignore_flags`."""
+    ignored = interpret_bit_flags(ignore_flags, flip_bits)
+    return bitfield_to_boolean_mask(bitfield, ignored, None, good_mask_value)
+
+
+def bitfield_to_boolean_mask(
+    bitfield: Array[i64, 1], ignore_flags: str, *, good_mask_value: bool = False,
+    flag_name_map: dict[str, int] | None = None,
+) -> Raises[Array[bool, 1], ValueError | KeyError]:
+    """The mask of a line of flags, but for those the text `ignore_flags` lists, by number
+    or by their names in `flag_name_map`; a `~` first counts only those."""
+    ignored = interpret_bit_flags(ignore_flags, flag_name_map=flag_name_map)
+    return bitfield_to_boolean_mask(bitfield, ignored, None, good_mask_value)

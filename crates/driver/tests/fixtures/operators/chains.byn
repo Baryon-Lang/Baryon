@@ -1,0 +1,71 @@
+# Chains of comparisons (roadmap 3.34.1): `a < b < c` is `a < b and b < c`, with each operand
+# computed once and only when it is reached, for a struct's methods and for `in` and `is`, whose
+# shared operand may move a value.
+
+
+class V(Struct):
+    xs: list[f64]
+
+    def __lt__(self, other: V) -> bool:
+        return self.xs[0] < other.xs[0]
+
+    def __lt__(self, other: f64) -> bool:
+        return self.xs[0] < other
+
+    def __gt__(self, other: f64) -> bool:
+        return self.xs[0] > other
+
+    def __gt__(self, other: V) -> bool:
+        return self.xs[0] > other.xs[0]
+
+    def __gt__(self, other: i64) -> bool:
+        print("int")
+        return self.xs[0] > f64(other)
+
+    def __eq__(self, other: V | None) -> bool:
+        return other is not None and self.xs[0] == other.xs[0]
+
+
+def make(x: f64) -> V:
+    print("make", x)
+    return V([x])
+
+
+def number(x: int) -> int:
+    print("number", x)
+    return x
+
+
+def spent(s: Owned[str]) -> int:
+    print(s)
+    return 1
+
+
+def marked(s: Owned[str]) -> str | None:
+    return s + "_ok"
+
+
+def main() -> None:
+    a = V([1.0])
+    b = V([2.0])
+    print(a < b < V([3.0]), a < b < a, b < a < b)
+    print(a < make(2.0) < make(3.0))
+    print(a < make(0.5) < make(3.0))
+    print(0.0 < a < b)
+    print(a < 1.5 < b)
+    print(a < 2 < V([4.0]))
+    print(a != b != a, a == V([1.0]) == V([1.0]))
+    print(a is not None == b)
+    xs = [1, 2]
+    print(0 < number(1) in xs, 0 < number(3) in xs, 5 < number(3) in xs)
+    text = "abc"
+    print("a" < ("b" + text[2:3]) in ["bc"])
+    i = 0
+    while a < make(f64(i)) < make(9.0) or i < 3:
+        i += 1
+    print(i)
+    s = "hello_" + "world"
+    print(0 < spent(s) in xs)
+    t = "hello_" + "world"
+    other: str | None = "hello_" + "world_ok"
+    print(None is not marked(t) == other)

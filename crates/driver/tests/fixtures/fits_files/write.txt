@@ -1,0 +1,14 @@
+Filename: (No file associated with this HDUList)
+No.    Name      Ver    Type      Cards   Dimensions   Format
+  0  old           4 PrimaryHDU      16   (3, 2)   uint16   
+  1  SCI           4 ImageHDU        14   (3, 2)   int16   
+  2  IT'S          2 ImageHDU        15   (3, 2)   int32   
+  3                1 ImageHDU         8   (3, 2, 1)   int64   
+  4  U8            1 ImageHDU         7   (6,)   uint8   
+  5  I8            1 ImageHDU         9   (6,)   int8   
+  6  U32           1 ImageHDU        10   (2, 2)   uint32   
+  7  U64           1 ImageHDU        10   (2, 3)   uint64   
+  8  F32           1 ImageHDU         8   (3, 2)   float32   
+  9                1 ImageHDU         7   (3, 2)   float64   
+ 10  EMPTY         4 ImageHDU        12   ()      
+ 11  STARS         3 BinTableHDU     27   2R x 5C   ['6A', 'D', 'I', 'J', 'L']   

@@ -25,7 +25,6 @@ impl Checker<'_> {
             SyntaxKind::FunctionDefinition => self.function(id, scope),
             SyntaxKind::ClassDefinition => self.class(id),
             SyntaxKind::For => self.for_loop(id),
-            SyntaxKind::While => self.loop_else(id, "while"),
             SyntaxKind::Raise => self.raise_from(id),
             SyntaxKind::With => self.with(id),
             SyntaxKind::Try => self.try_statement(id),
@@ -58,7 +57,7 @@ impl Checker<'_> {
         true
     }
 
-    /// Checks a `for` loop: no `async for`, no `else`.
+    /// Checks a `for` loop: no `async for`.
     fn for_loop(&mut self, id: NodeId) {
         let node = self.tree.node(id);
         if node.flags().contains(Flags::ASYNC) {
@@ -68,25 +67,6 @@ impl Checker<'_> {
                 source::Span::new(self.tree.file(), start, start + 5),
             );
         }
-        self.loop_else(id, "for");
-    }
-
-    /// Reports the `else` clause of a `for` or `while` loop, if it has one.
-    fn loop_else(&mut self, id: NodeId, keyword: &str) {
-        let Some(clause) = self.tree.child(id, Role::Else) else {
-            return;
-        };
-        let span = self.clause_keyword("else", id, clause);
-        self.error(
-            format!("`{keyword}` with `else` is not supported"),
-            span,
-            "this `else` belongs to the loop",
-            &[
-                "a loop's `else` runs when the loop ends without `break`, which readers often \
-                 misread",
-                "set a flag before `break` and test it after the loop",
-            ],
-        );
     }
 
     /// Checks a `raise`: `raise E(...) from cause` is rejected, because an error is a value that

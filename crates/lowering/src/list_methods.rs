@@ -21,43 +21,47 @@ impl Builder<'_> {
     ) {
         match (method, arguments) {
             ("append", &[value]) => self.list_append(place, list, value, node),
+            ("insert", &[index, value]) => self.list_insert(&place, list, (index, value), node),
             ("extend", &[other]) => self.list_extend(place, list, other, node),
             ("pop", []) => self.list_pop(place, list, node),
-            ("copy", []) => self.list_copy(&place, list, node),
-            ("sort", [] | [_]) => self.list_sort(place, list, arguments.first().copied(), node),
+            ("pop", &[index]) => self.list_pop_at(place, list, index, node),
+            ("clear", []) => self.list_clear(&place, list, node),
+            ("copy", []) => self.built_copy(place, list, node),
+            ("sort", _) => self.list_sort(place, list, node),
             ("reverse", []) => self.list_reverse(&place, list, node),
+            ("index", &[value, ref bounds @ ..]) => {
+                self.list_index(place, list, (value, bounds), node);
+            }
+            ("remove", &[value]) => self.list_remove(&place, list, value, node),
             ("count", &[value]) => self.list_count(&place, list, value, node),
             _ => self.unsupported(node, "this method of a list"),
         }
     }
 
-    /// `xs.sort()` or `xs.sort(reverse=flag)`, its `None` result written into `place`: the list
-    /// sorted where it is, in the order `sorted` gives.
+    /// `xs.sort()`, its `None` result written into `place`: the list sorted where it is, in the
+    /// order `sorted` gives, with `reverse=` from the largest and with `key=` by what a function
+    /// gives (the `sort_keys` module).
     ///
     /// Cost: O(n log n) comparisons, and no copy of the list.
-    fn list_sort(&mut self, place: Place, list: NodeId, reverse: Option<NodeId>, node: NodeId) {
-        if let Some(list) = self.changed_place(list) {
-            self.sort_in_place(place, list, reverse, node);
+    fn list_sort(&mut self, place: Place, list: NodeId, node: NodeId) {
+        let Some(list_place) = self.changed_place(list) else {
+            return;
+        };
+        let ty = self.ty(list);
+        let key = self.keyword_of(node, "key");
+        let tuples = matches!(ty.kind(self.db), TypeKind::List(element)
+            if matches!(element.kind(self.db), TypeKind::Tuple(_)));
+        if key.is_some() || tuples {
+            self.sort_by_key(&place, (&list_place, ty), key, node);
+        } else {
+            self.sort_in_place(place, list_place, node);
         }
     }
 
     /// Sorts the list at `list` with [`Builtin::Sort`], which is stable and puts every float NaN
-    /// last, writing `None` into `place`. `reverse` is a `bool`, `False` when left out.
-    pub(crate) fn sort_in_place(
-        &mut self,
-        place: Place,
-        list: Place,
-        reverse: Option<NodeId>,
-        node: NodeId,
-    ) {
-        let boolean = self.boolean_type();
-        let flag = match reverse {
-            Some(reverse) => self.operand_as(reverse, boolean),
-            None => Operand::Constant(Constant {
-                ty: boolean,
-                value: ConstantValue::Bool(false),
-            }),
-        };
+    /// last, writing `None` into `place`. The call `node` may give `reverse=`.
+    pub(crate) fn sort_in_place(&mut self, place: Place, list: Place, node: NodeId) {
+        let flag = self.reversed_flag(node);
         self.then(node, |next| TerminatorKind::Call {
             callee: Callee::Builtin(Builtin::Sort),
             arguments: vec![Argument::InOut(list), Argument::Owned(flag)],
@@ -120,7 +124,7 @@ impl Builder<'_> {
         let length = self.length(&held.place, ty, 0, node);
         self.loop_nest(&[length], &mut Vec::new(), node, &mut |builder, indices| {
             let item = held.part(Projection::Index(indices.to_vec()), element);
-            builder.items_equal(&equal, &sought, &item, node);
+            builder.items_equal(&equal, &item, &sought, node);
             let (add, next) = (builder.new_block(), builder.new_block());
             builder.branch(Operand::Copy(equal.clone()), (add, next), node);
             builder.start(add);

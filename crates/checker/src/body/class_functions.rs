@@ -5,9 +5,9 @@
 //! module), or, where they leave one open, from the class's `@default_types` (decision 0091).
 
 use super::calls::Arguments;
-use super::default_calls::Settled;
 use super::flow::State;
 use super::members::Member;
+use super::operator_methods::Method;
 use super::{Body, relations};
 use crate::properties::is_property;
 use database::File;
@@ -49,27 +49,13 @@ impl<'db> Body<'db> {
             name,
             arguments: class_parameters.clone(),
         };
-        let ty = Type::new(self.db, TypeKind::Struct(nominal.clone()));
         let callee = self.tree.text(attribute, self.text).to_owned();
-        let item = match self.member(attribute, &nominal, ty, attribute) {
-            Some(Member::Method { item, .. }) if self.typed.promotion(attribute).is_empty() => item,
-            Some(Member::Method { .. } | Member::Field(_) | Member::Copy) => {
-                self.untyped(arguments);
-                let message = format!("`{callee}` is not a function of `{}`", self.show(ty));
-                return self.lowerer.error(
-                    attribute,
-                    &message,
-                    "not defined by this class",
-                    Some("a class's own methods can be called through it, as `Point.origin()`"),
-                );
-            }
-            None => return self.untyped(arguments),
+        let (item, signature) = match self.called_definition(node, attribute, &nominal, arguments) {
+            Ok(found) => found,
+            Err(error) => return error,
         };
-        let Declaration::Function(signature) = &self.db.declaration(item).declaration else {
-            return self.untyped(arguments);
-        };
-        let mut settled =
-            self.settled_arguments((file, name), &class_parameters, signature, arguments);
+        let signature = &signature;
+        let settled = self.settled_arguments((file, name), &class_parameters, signature, arguments);
         if let Some(defaults) = settled.complete() {
             let nominal = Nominal {
                 file,
@@ -79,10 +65,6 @@ impl<'db> Body<'db> {
             let ty = Type::new(self.db, TypeKind::Struct(nominal.clone()));
             self.typed.expressions.insert(Key(value), ty);
             return self.struct_function(node, (&nominal, ty), attribute, arguments);
-        }
-        if self.operator_methods(ty, &callee).len() > 1 {
-            // Another overload may fix what this one leaves open, so nothing is settled yet.
-            settled = Settled::open(parameters.len());
         }
         let signature =
             settled.signature(self.db, (file, parameters), &class_parameters, signature);
@@ -147,6 +129,46 @@ impl<'db> Body<'db> {
         returns
     }
 
+    /// The definition of the class function `attribute` that the call `node` runs, on `class`
+    /// with its type parameters open, or the error type after an error. Of several definitions
+    /// it is the one whose parameters the arguments fit, where one naming a type parameter
+    /// fits what its bound takes (roadmap 1.9.2121).
+    fn called_definition(
+        &mut self,
+        node: NodeId,
+        attribute: NodeId,
+        class: &Nominal<'db>,
+        arguments: &Arguments,
+    ) -> Result<Method<'db>, Type<'db>> {
+        let ty = Type::new(self.db, TypeKind::Struct(class.clone()));
+        let callee = self.tree.text(attribute, self.text).to_owned();
+        let item = match self.member(attribute, class, ty, attribute) {
+            Some(Member::Method { item, .. }) if self.typed.promotion(attribute).is_empty() => item,
+            Some(Member::Method { .. } | Member::Field(_) | Member::Copy) => {
+                self.untyped(arguments);
+                let message = format!("`{callee}` is not a function of `{}`", self.show(ty));
+                return Err(self.lowerer.error(
+                    attribute,
+                    &message,
+                    "not defined by this class",
+                    Some("a class's own methods can be called through it, as `Point.origin()`"),
+                ));
+            }
+            None => return Err(self.untyped(arguments)),
+        };
+        let overloads = self.operator_methods(ty, &callee);
+        if overloads.len() > 1 {
+            let chosen = self.choose_method(node, &callee, &overloads, 0, arguments);
+            return chosen.inspect_err(|_| {
+                self.untyped(arguments);
+            });
+        }
+        match &self.db.declaration(item).declaration {
+            Declaration::Function(signature) => Ok((item, signature.clone())),
+            _ => Err(self.untyped(arguments)),
+        }
+    }
+
     /// What [`undo_call`](Self::undo_call) puts back, as it is before a call is checked.
     pub(super) fn entered(&self) -> Entered<'db> {
         Entered {
@@ -164,7 +186,7 @@ impl<'db> Body<'db> {
         reported: usize,
         entered: Option<Entered<'db>>,
     ) {
-        self.lowerer.diagnostics.truncate(reported);
+        self.forget_errors(reported);
         self.typed.calls.remove(&Key(node));
         if let Some(entered) = entered {
             self.state = entered.state;

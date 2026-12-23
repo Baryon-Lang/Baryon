@@ -206,3 +206,139 @@ def main():
                     2451546.0 [2451546.5, 2451547.5]\nmoment moment\nbad moment\n";
     prints("overloads-receivers", program, expected).unwrap();
 }
+
+/// A tuple or list of number literals runs the definition nearest to every one of them, with the
+/// literals converted, for constructors, methods and a library class (roadmap
+/// 1.9.2160).
+#[test]
+fn literals_in_a_tuple_or_list_are_converted_for_the_chosen_definition() {
+    let program = "\
+from photutils.aperture import CircularAperture
+
+
+class Place(Struct):
+    text: str
+
+    def __init__(self, at: tuple[f64, f64]):
+        self.text = f\"{at[0]} {at[1]}\"
+
+    def __init__(self, at: tuple[complex, complex]):
+        self.text = f\"{at[0]} {at[1]}\"
+
+    def __init__(self, at: list[int]):
+        self.text = f\"ints {at[0]}\"
+
+    def __init__(self, at: list[f64]):
+        self.text = f\"floats {at[0]}\"
+
+    def moved(self, by: tuple[f64, tuple[f64, f64]] | None) -> f64:
+        return 0.0 if by is None else by[1][0] / 2.0
+
+    def moved(self, by: str) -> f64:
+        return -1.0
+
+
+def main() -> Raises[None, ValueError]:
+    print(Place((30, 40)).text, Place((-30, 4.5)).text, Place((1, 2j)).text)
+    print(Place([1, 2]).text, Place([-1.0, 2.0]).text)
+    place = Place((0, 0))
+    print(place.moved((1, (3, 4))), place.moved(None), place.moved(\"up\"))
+    print(CircularAperture((30, 40), r=3).positions)
+";
+    let expected = "30.0 40.0 -30.0 4.5 (1+0j) 2j\nints 1 floats -1.0\n1.5 0.0 -1.0\n\
+                    [[30. 40.]]\n";
+    prints("overloads-displays", program, expected).unwrap();
+}
+
+/// Functions of a class, which take no `self`, told apart by their first parameter (issue #2186,
+/// roadmap 1.9.2121), beside methods of the same name: a call through a value runs a method and
+/// one through the class any of them, and a generic class's functions do the same.
+#[test]
+fn class_functions_are_told_apart_by_their_first_parameter() {
+    let program = "\
+class Image(Struct):
+    width: int
+
+    def make(pixels: Array[u8, 2]) -> Image:
+        return Image(pixels.shape[0])
+
+    def make(pixels: Array[u16, 2]) -> Image:
+        return Image(10 * pixels.shape[0])
+
+    def of(width: int) -> Image:
+        return Image(width)
+
+    def of(name: str, extra: int = 3) -> Image:
+        return Image(len(name) + extra)
+
+    def of(self, times: int) -> Image:
+        return Image(self.width * times)
+
+    def of(self, name: str) -> Image:
+        return Image(self.width * len(name))
+
+
+class Box[T](Struct):
+    held: T
+
+    def of(count: int, held: T) -> Box[T]:
+        return Box(held.copy())
+
+    def of(name: str, held: T) -> Box[T]:
+        return Box(held.copy())
+
+
+def main():
+    print(Image.make(Array.zeros((4, 5), u8)).width, Image.make(Array.zeros((4, 5), u16)).width)
+    image = Image(5)
+    print(image.of(6).width, image.of(\"four\").width)
+    print(Image.of(7).width, Image.of(\"ab\").width, Image.of(image, 6).width)
+    print(Box[str].of(1, \"one\").held, Box[f64].of(\"a\", 2.5).held)
+    print(Box.of(1, \"one\").held, Box.of(\"a\", 2.5).held)
+";
+    let expected = "4 40\n30 20\n7 5 30\none 2.5\none 2.5\n";
+    prints("overloads-class-functions", program, expected).unwrap();
+}
+
+/// An integer literal fits a parameter that holds an `f64` or `None`, as `-1` for `vmin: f64 |
+/// None`, when no overload takes it as it is (roadmap 1.9.2163), up to
+/// the held type's limit, and never over an overload that fitted before, the `f64` one or the `int | None`
+/// one.
+#[test]
+fn a_number_literal_fits_an_optional_of_a_wider_number() {
+    let program = "\
+class Reader(Struct):
+    width: int
+
+    def show(self, x: int, low: f64 | None = None, level: u8 | None = None) -> None:
+        print(\"int\", x, low, level)
+
+    def show(self, x: str, low: f64 | None = None) -> None:
+        print(\"str\", x, low)
+
+    def nearer(self, x: f64 | None) -> str:
+        return \"float or None\"
+
+    def nearer(self, x: int | None) -> str:
+        return \"int or None\"
+
+    def plain(self, x: u8 | None) -> str:
+        return \"byte or None\"
+
+    def plain(self, x: f64) -> str:
+        return \"float\"
+
+
+def main():
+    reader = Reader(1)
+    reader.show(1, low=-1)
+    reader.show(1, 2, level=255)
+    reader.show(\"a\", 2)
+    reader.show(\"a\", 2.5)
+    reader.show(\"a\", None)
+    print(reader.nearer(1), reader.nearer(1.5), reader.plain(3), reader.plain(None), sep=\", \")
+";
+    let expected = "int 1 -1.0 None\nint 1 2.0 255\nstr a 2.0\nstr a 2.5\nstr a None\nint or None, \
+                    float or None, float, byte or None\n";
+    prints("overloads-optional-literals", program, expected).unwrap();
+}

@@ -1,0 +1,156 @@
+"""The forms of `solve_ivp` by its implicit methods, Radau and BDF, that the checker sends a call
+with `jac=` or `events=` to (roadmap 3.19.11), as `integrate_ivp` holds RK45's with `events=`
+(decision 0065, amendment of 2026-11-26): a function cannot be left out, so each form has its
+own. With `events=` the Jacobian comes from finite differences; both together are not built yet.
+
+The compiler reads this file for `integrate`; a program cannot import it.
+"""
+
+from math import inf
+from integrate_bdf import bdf_called, bdf_differences
+from integrate_radau import radau_called, radau_differences
+from integrate_solution import OdeResult
+
+
+def solve_ivp_radau_events[S: VectorSpace, E: VectorSpace, *Ts](
+    fun: Callable[[f64, S, *Ts], S],
+    t_span: tuple[f64, f64],
+    y0: S,
+    events: Callable[[f64, S, *Ts], E],
+    method: str = "Radau",
+    t_eval: Array[f64, 1] | None = None,
+    dense_output: bool = False,
+    args: tuple[*Ts] = (),
+    first_step: f64 | None = None,
+    max_step: f64 = inf,
+    rtol: f64 = 1e-3,
+    atol: f64 = 1e-6,
+    terminal: list[int] | None = None,
+    direction: list[f64] | None = None,
+) -> OdeResult:
+    """`solve_ivp_events` with `method="Radau"`: a list of events, located on Radau's
+    interpolant, which costs no more calls of `fun`."""
+    controls = (max_step, rtol, atol)
+    return radau_differences(
+        fun, events, t_span, y0, t_eval, dense_output, args, first_step, controls, True,
+        terminal, direction
+    )
+
+
+def solve_ivp_radau_event[S: VectorSpace, *Ts](
+    fun: Callable[[f64, S, *Ts], S],
+    t_span: tuple[f64, f64],
+    y0: S,
+    events: Callable[[f64, S, *Ts], f64],
+    method: str = "Radau",
+    t_eval: Array[f64, 1] | None = None,
+    dense_output: bool = False,
+    args: tuple[*Ts] = (),
+    first_step: f64 | None = None,
+    max_step: f64 = inf,
+    rtol: f64 = 1e-3,
+    atol: f64 = 1e-6,
+    terminal: bool = False,
+    direction: f64 = 0.0,
+) -> OdeResult:
+    """`solve_ivp_event` with `method="Radau"`: one event, with `terminal=` as `True` or
+    `False` and `direction=` as a number."""
+    limit = 1 if terminal else 0
+    controls = (max_step, rtol, atol)
+    return radau_differences(
+        fun, events, t_span, y0, t_eval, dense_output, args, first_step, controls, True,
+        [limit], [direction]
+    )
+
+
+def solve_ivp_bdf_events[S: VectorSpace, E: VectorSpace, *Ts](
+    fun: Callable[[f64, S, *Ts], S],
+    t_span: tuple[f64, f64],
+    y0: S,
+    events: Callable[[f64, S, *Ts], E],
+    method: str = "BDF",
+    t_eval: Array[f64, 1] | None = None,
+    dense_output: bool = False,
+    args: tuple[*Ts] = (),
+    first_step: f64 | None = None,
+    max_step: f64 = inf,
+    rtol: f64 = 1e-3,
+    atol: f64 = 1e-6,
+    terminal: list[int] | None = None,
+    direction: list[f64] | None = None,
+) -> OdeResult:
+    """`solve_ivp_events` with `method="BDF"`: a list of events, located on BDF's
+    interpolant, which costs no more calls of `fun`."""
+    controls = (max_step, rtol, atol)
+    return bdf_differences(
+        fun, events, t_span, y0, t_eval, dense_output, args, first_step, controls, True,
+        terminal, direction
+    )
+
+
+def solve_ivp_bdf_event[S: VectorSpace, *Ts](
+    fun: Callable[[f64, S, *Ts], S],
+    t_span: tuple[f64, f64],
+    y0: S,
+    events: Callable[[f64, S, *Ts], f64],
+    method: str = "BDF",
+    t_eval: Array[f64, 1] | None = None,
+    dense_output: bool = False,
+    args: tuple[*Ts] = (),
+    first_step: f64 | None = None,
+    max_step: f64 = inf,
+    rtol: f64 = 1e-3,
+    atol: f64 = 1e-6,
+    terminal: bool = False,
+    direction: f64 = 0.0,
+) -> OdeResult:
+    """`solve_ivp_event` with `method="BDF"`: one event, with `terminal=` as `True` or
+    `False` and `direction=` as a number."""
+    limit = 1 if terminal else 0
+    controls = (max_step, rtol, atol)
+    return bdf_differences(
+        fun, events, t_span, y0, t_eval, dense_output, args, first_step, controls, True,
+        [limit], [direction]
+    )
+
+
+def solve_ivp_radau_jac[S: VectorSpace, *Ts](
+    fun: Callable[[f64, S, *Ts], S],
+    t_span: tuple[f64, f64],
+    y0: S,
+    jac: Callable[[f64, S, *Ts], Array[f64, 2]],
+    method: str = "Radau",
+    t_eval: Array[f64, 1] | None = None,
+    dense_output: bool = False,
+    args: tuple[*Ts] = (),
+    first_step: f64 | None = None,
+    max_step: f64 = inf,
+    rtol: f64 = 1e-3,
+    atol: f64 = 1e-6,
+) -> OdeResult:
+    """`solve_ivp` with `method="Radau"` and the Jacobian d`fun`/d`y` as the function
+    `jac(t, y, *args)`, whose element `[i, j]` is d`fun[i]`/d`y[j]`."""
+    return radau_called(
+        fun, jac, t_span, y0, t_eval, dense_output, args, first_step, (max_step, rtol, atol)
+    )
+
+
+def solve_ivp_bdf_jac[S: VectorSpace, *Ts](
+    fun: Callable[[f64, S, *Ts], S],
+    t_span: tuple[f64, f64],
+    y0: S,
+    jac: Callable[[f64, S, *Ts], Array[f64, 2]],
+    method: str = "BDF",
+    t_eval: Array[f64, 1] | None = None,
+    dense_output: bool = False,
+    args: tuple[*Ts] = (),
+    first_step: f64 | None = None,
+    max_step: f64 = inf,
+    rtol: f64 = 1e-3,
+    atol: f64 = 1e-6,
+) -> OdeResult:
+    """`solve_ivp` with `method="BDF"` and the Jacobian d`fun`/d`y` as the function
+    `jac(t, y, *args)`, whose element `[i, j]` is d`fun[i]`/d`y[j]`."""
+    return bdf_called(
+        fun, jac, t_span, y0, t_eval, dense_output, args, first_step, (max_step, rtol, atol)
+    )

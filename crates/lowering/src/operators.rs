@@ -29,12 +29,11 @@ impl<'db> Builder<'db> {
         }
         // On a type parameter, `+`, `-` and `*` become the instance's number arithmetic. The
         // others depend on whether the number is an integer: `//` and `%` check the divisor,
-        // and `/` converts integers to `f64`. Under `Float` the instance is a float, so `/` is
-        // its float division too.
+        // and `/` converts integers to `f64`. Under `Float` the instance is a float, so the
+        // three are its float operations too.
         // Under `Float`, `**` is the instance's power, as on a float.
-        if syntax == Operator::Power && self.is_float_parameter(ty) {
-            let base = self.operand_as(left, ty);
-            return self.float_power(place, (base, right), ty, node);
+        if syntax == Operator::Power && self.has_power(ty) {
+            return self.power(place, (left, right), ty, node);
         }
         let generic = matches!(ty.kind(self.db), TypeKind::Parameter { .. })
             && self.is_generic_operator(syntax, ty);
@@ -44,14 +43,6 @@ impl<'db> Builder<'db> {
         }
         if !generic && !matches!(ty.kind(self.db), TypeKind::Primitive(_)) {
             return self.unsupported(node, "operators on values other than numbers");
-        }
-        if syntax == Operator::Power && (self.is_float(ty) || self.is_complex(ty)) {
-            let base = self.operand_as(left, ty);
-            return self.float_power(place, (base, right), ty, node);
-        }
-        if syntax == Operator::Power && self.is_integer(ty) {
-            let operands = (self.operand_as(left, ty), self.operand_as(right, ty));
-            return self.integer_power(place, operands, ty, node);
         }
         let Some(operator) = arithmetic(syntax) else {
             return self.unsupported(node, &format!("`{}`", syntax.symbol()));
@@ -91,22 +82,30 @@ impl<'db> Builder<'db> {
     }
 
     /// Whether `syntax`, between values of the type parameter `ty`, is one lowering writes as
-    /// the instance's arithmetic: `+`, `-` and `*`, and `/` under `Float`. The others, `//`,
-    /// `%` and `/` under `Number`, depend on whether the instance is an integer, and so do
-    /// their in-place forms.
+    /// the instance's arithmetic: `+`, `-` and `*`, and `/`, `//` and `%` under `Float`. Under
+    /// `Number` those three depend on whether the instance is an integer, and so do their
+    /// in-place forms.
     pub(crate) fn is_generic_operator(&self, syntax: Operator, ty: Type<'db>) -> bool {
         matches!(
             syntax,
             Operator::Add | Operator::Subtract | Operator::Multiply
-        ) || syntax == Operator::Divide && self.is_float_parameter(ty)
+        ) || self.is_float_parameter(ty)
+            && matches!(
+                syntax,
+                Operator::Divide | Operator::FloorDivide | Operator::Modulo
+            )
     }
 
     /// An operand of a type parameter's arithmetic that reads `node` without taking it. A
-    /// variable, field or element is read where it is, as an array is in a whole-array
-    /// expression: moving it would let an instance whose type owns memory, such as an `Array`
-    /// for a `VectorSpace`, free the operand once the arithmetic is done, though the program
-    /// still holds it. Any other expression is a new value, moved in and dropped after use.
+    /// variable, field or element, or one a conditional lends, is read where it is, as an array
+    /// is in a whole-array expression: moving it would let an instance whose type owns memory,
+    /// such as an `Array` for a `VectorSpace`, free the operand once the arithmetic is done,
+    /// though the program still holds it. Any other expression is a new value, moved in and
+    /// dropped after use.
     fn parameter_operand(&mut self, node: NodeId) -> Operand<'db> {
+        if self.typed.lends_in_place(node) {
+            return Operand::Copy(self.borrow(node));
+        }
         if matches!(
             self.tree.kind(node),
             SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript
@@ -268,44 +267,6 @@ impl<'db> Builder<'db> {
         self.assign(place, rvalue, node);
     }
 
-    /// A comparison chain, `a < b <= c`, into `place`: each link is computed only when the ones
-    /// before it held, and each operand is computed once.
-    pub(crate) fn compare(&mut self, target: &Place, node: NodeId) {
-        let Some(mut left) = self.tree.child(node, Role::Left) else {
-            return;
-        };
-        let comparators: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
-        let place = &self.working_place(target, comparators.len(), node);
-        let mut join = None;
-        let mut previous: Option<Operand<'db>> = None;
-        for (index, comparator) in comparators.into_iter().enumerate() {
-            let Some(right) = self.tree.child(comparator, Role::Right) else {
-                return;
-            };
-            if index > 0 {
-                let next = self.new_block();
-                let end = *join.get_or_insert_with(|| self.new_block());
-                self.terminate(
-                    TerminatorKind::Branch {
-                        condition: Operand::Copy(place.clone()),
-                        then: next,
-                        otherwise: end,
-                    },
-                    comparator,
-                );
-                self.start(next);
-            }
-            let operator = self.tree.node(comparator).operator();
-            previous = self.comparison(place.clone(), operator, left, right, previous, comparator);
-            left = right;
-        }
-        if let Some(end) = join {
-            self.terminate(TerminatorKind::Goto(end), node);
-            self.start(end);
-        }
-        self.finish_working(target, place, node);
-    }
-
     /// One link of a comparison chain, `left op right`, into `place`. `previous` is the left
     /// operand when the link before computed it. Returns the right operand, for the next link.
     pub(crate) fn comparison(
@@ -318,8 +279,8 @@ impl<'db> Builder<'db> {
         node: NodeId,
     ) -> Option<Operand<'db>> {
         if self.is_operator_call(node) {
-            // A struct's comparison method. The checker allows no longer chain, so no later
-            // link reads the right operand.
+            // A struct's comparison method. A later link of the chain reads the right operand
+            // where it is: `compare` computed it already.
             self.struct_comparison(place, operator, node);
             return None;
         }

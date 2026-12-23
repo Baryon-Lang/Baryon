@@ -466,12 +466,15 @@ With Baryon:
 import fits
 from astrobaryon import units as u
 from astrobaryon.coordinates import SkyCoord
-from astrobaryon.nddata import Cutout2D
+from astrobaryon.nddata import Cutout2D, NoOverlapError, PartialOverlapError
 from astrobaryon.stats import sigma_clipped_stats
 from astrobaryon.wcs import WCS, NoConvergence
 
 
-def main() -> Raises[None, OSError | ValueError | KeyError | NoConvergence]:
+def main() -> Raises[
+    None,
+    OSError | ValueError | KeyError | NoConvergence | NoOverlapError | PartialOverlapError,
+]:
     data: Array[f64, 2] = fits.getdata("image.fits")
     header = fits.getheader("image.fits")
     wcs = WCS(header)

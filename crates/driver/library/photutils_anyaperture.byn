@@ -1,0 +1,130 @@
+"""Any aperture as one type (roadmap 4.7.24): `AnyPixelAperture` and `AnySkyAperture`, the unions
+a list of apertures of different shapes holds, and the functions that place each kind in an image
+for measuring.
+
+Internal to the standard library: `photutils.aperture` re-exports the unions.
+"""
+
+from astrobaryon_wcs_wcs import WCS
+from photutils_boxes import RectangularAnnulus, RectangularAperture
+from photutils_ellipticals import EllipticalAnnulus, EllipticalAperture
+from photutils_polyaperture import PolygonAperture
+from photutils_placing import PixelAperture, Placed, SkyAperture
+from photutils_shapes import CircularAnnulus, CircularAperture
+from photutils_skyapertures import SkyCircularAnnulus, SkyCircularAperture
+from photutils_skyapertures import SkyEllipticalAnnulus, SkyEllipticalAperture
+from photutils_skyboxes import SkyRectangularAnnulus, SkyRectangularAperture
+from photutils_skypolygon import SkyPolygonAperture
+from photutils_to_sky import sky_positions
+
+AnyPixelAperture = (
+    CircularAperture | CircularAnnulus | EllipticalAperture | EllipticalAnnulus
+    | RectangularAperture | RectangularAnnulus | PolygonAperture
+)  # any of the seven pixel apertures, for a list of different shapes
+
+AnySkyAperture = (
+    SkyCircularAperture | SkyCircularAnnulus | SkyEllipticalAperture | SkyEllipticalAnnulus
+    | SkyRectangularAperture | SkyRectangularAnnulus | SkyPolygonAperture
+)  # any of the seven sky apertures, for a list of different shapes
+
+
+def placed[A: PixelAperture](aperture: A, wcs: WCS | None) -> Raises[Placed, ValueError]:
+    """`aperture` as it lies in the image, with its positions on the sky given `wcs`."""
+    positions = aperture._positions()
+    if wcs is None:
+        return Placed(positions=positions, shape=aperture._shape(), sky=None)
+    sky = sky_positions(positions, wcs)
+    return Placed(positions=positions, shape=aperture._shape(), sky=sky)
+
+
+def every_placed[A: PixelAperture](
+    apertures: list[A], wcs: WCS | None,
+) -> Raises[list[Placed], ValueError]:
+    """Each of `apertures` as `placed` gives it, checked by `same_positions`."""
+    found: list[Placed] = []
+    for aperture in apertures:
+        found.append(placed(aperture, wcs))
+    same_positions(found)
+    return found
+
+
+def every_sky_placed[A: SkyAperture](
+    apertures: list[A], wcs: WCS,
+) -> Raises[list[Placed], ValueError]:
+    """Each of `apertures` carried to pixels by `wcs`, checked by `same_positions`."""
+    found: list[Placed] = []
+    for aperture in apertures:
+        found.append(aperture._placed(wcs))
+    same_positions(found)
+    return found
+
+
+def every_mixed_placed(
+    apertures: list[AnyPixelAperture], wcs: WCS | None,
+) -> Raises[list[Placed], ValueError]:
+    """`every_placed` for a list of different shapes."""
+    found: list[Placed] = []
+    for aperture in apertures:
+        match aperture:
+            case CircularAperture() as circle:
+                found.append(placed(circle, wcs))
+            case CircularAnnulus() as ring:
+                found.append(placed(ring, wcs))
+            case EllipticalAperture() as ellipse:
+                found.append(placed(ellipse, wcs))
+            case EllipticalAnnulus() as oval:
+                found.append(placed(oval, wcs))
+            case RectangularAperture() as box:
+                found.append(placed(box, wcs))
+            case RectangularAnnulus() as frame:
+                found.append(placed(frame, wcs))
+            case PolygonAperture() as polygon:
+                found.append(placed(polygon, wcs))
+    same_positions(found)
+    return found
+
+
+def sky_placed(aperture: AnySkyAperture, wcs: WCS) -> Raises[Placed, ValueError]:
+    """`aperture`, of any shape, carried to pixels by `wcs`."""
+    match aperture:
+        case SkyCircularAperture() as circle:
+            return circle._placed(wcs)
+        case SkyCircularAnnulus() as ring:
+            return ring._placed(wcs)
+        case SkyEllipticalAperture() as ellipse:
+            return ellipse._placed(wcs)
+        case SkyEllipticalAnnulus() as oval:
+            return oval._placed(wcs)
+        case SkyRectangularAperture() as box:
+            return box._placed(wcs)
+        case SkyRectangularAnnulus() as frame:
+            return frame._placed(wcs)
+        case SkyPolygonAperture() as polygon:
+            return polygon._placed(wcs)
+
+
+def every_mixed_sky_placed(
+    apertures: list[AnySkyAperture], wcs: WCS,
+) -> Raises[list[Placed], ValueError]:
+    """`every_sky_placed` for a list of different shapes."""
+    found: list[Placed] = []
+    for aperture in apertures:
+        found.append(sky_placed(aperture, wcs))
+    same_positions(found)
+    return found
+
+
+def same_positions(found: list[Placed]) -> Raises[None, ValueError]:
+    """`ValueError` with Photutils' messages for an empty list and for apertures whose pixel
+    positions are not all the same."""
+    if len(found) == 0:
+        raise ValueError("apertures must not be empty")
+    first = found[0].positions.copy()
+    for k in range(1, len(found)):
+        same = found[k].positions.shape[0] == first.shape[0]
+        if same:
+            for i in range(first.shape[0]):
+                same = same and found[k].positions[i, 0] == first[i, 0]
+                same = same and found[k].positions[i, 1] == first[i, 1]
+        if not same:
+            raise ValueError("Input apertures must all have identical positions")

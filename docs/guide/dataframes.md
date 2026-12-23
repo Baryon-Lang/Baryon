@@ -241,13 +241,14 @@ The Baryon and pandas columns are from 2026-11-21. The Polars column is from 202
 the same kind of machine; Polars was not installed where the last three operations were
 added.
 
-Baryon runs each operation on one core, as pandas does. It is ahead of pandas in five of the
+Baryon ran each operation on one core, as pandas 3.0 does. It was ahead of pandas in five of the
 nine and behind in four: a little in `merge` and in `groupby`, whose sums are correctly rounded
 ([Grouping](../reference/dataframe-operations.md#grouping)) where pandas's are not, and more
-in `missing` and in `read`, which copies each float's text before reading it. Polars is ahead
-where it was measured because it uses every core. Running Baryon's column loops on every core
-is the next step, and these numbers are its starting line. The benchmark's own page says how
-each number is measured and how to run it on your machine.
+in `missing` and in `read`. Polars is ahead where it was measured because it uses every core.
+Running Baryon's column loops on every core is the next step, and these numbers are its starting
+line. `read_csv` has taken it: that file takes 0.59 s on 4 cores where it took 2.37 s, and pandas
+3.1, which reads on every core as well, takes 0.20 s ([Cost](../reference/csv-files.md#cost)).
+The benchmark's own page says how each number is measured and how to run it on your machine.
 
 ## Where to go next
 

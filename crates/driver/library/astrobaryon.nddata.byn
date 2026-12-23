@@ -6,14 +6,28 @@ size in pixels or angles, and carries a world coordinate system moved to match.
 `overlap_slices` and `extract_array` are the steps under it. `NDData` and `CCDData`
 hold an image with its unit, uncertainty, mask, world coordinate system and cards, and `CCDData`
 adds, subtracts, multiplies and divides them (roadmap 4.2.15.5).
+`block_reduce` and `block_replicate` make an image smaller or larger by whole blocks of pixels,
+and `bitfield_to_boolean_mask` turns a data quality image's flags into a mask (roadmap
+4.2.15.6).
 """
 
+from astrobaryon_nddata_bitmask import bitfield_to_boolean_mask as bitfield_to_boolean_mask
+from astrobaryon_nddata_bitmask import interpret_bit_flags as interpret_bit_flags
+from astrobaryon_nddata_blocks import block_reduce as block_reduce
+from astrobaryon_nddata_blocks import block_replicate as block_replicate
+from astrobaryon_nddata_blocks import reshape_as_blocks as reshape_as_blocks
 from astrobaryon_nddata_ccd import CCDData as CCDData
+from astrobaryon_nddata_ccd_files import fits_ccddata_reader as fits_ccddata_reader
+from astrobaryon_nddata_ccd_files import fits_ccddata_writer as fits_ccddata_writer
 from astrobaryon_nddata_cutout import Cutout2D as Cutout2D
 from astrobaryon_nddata_data import InverseVariance as InverseVariance
 from astrobaryon_nddata_data import NDData as NDData
 from astrobaryon_nddata_data import StdDevUncertainty as StdDevUncertainty
 from astrobaryon_nddata_data import Uncertainty as Uncertainty
 from astrobaryon_nddata_data import VarianceUncertainty as VarianceUncertainty
+from astrobaryon_nddata_utils import NoOverlapError as NoOverlapError
+from astrobaryon_nddata_utils import PartialOverlapError as PartialOverlapError
+from astrobaryon_nddata_utils import add_array as add_array
 from astrobaryon_nddata_utils import extract_array as extract_array
 from astrobaryon_nddata_utils import overlap_slices as overlap_slices
+from astrobaryon_nddata_utils import subpixel_indices as subpixel_indices

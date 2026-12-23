@@ -188,16 +188,20 @@ def circular_annulus_pixel_frac(
 ) -> f64:
     """The fraction of the pixel inside the annulus from `r_in` to `r_out` about the origin, as
     Photutils' `_circular_annulus_pixel_frac`: the outer circle's fraction less the inner's,
-    never below 0, which rounding could otherwise give."""
-    pxmax = pxmin + dx
-    pymax = pymin + dy
-    if not (pxmax > -r_out - 0.5 * dx and pxmin < r_out + 0.5 * dx):
-        return 0.0
-    if not (pymax > -r_out - 0.5 * dy and pymin < r_out + 0.5 * dy):
-        return 0.0
+    never below 0, which rounding could otherwise give. The distance of its centre alone tells a
+    pixel that neither circle crosses, before anything else."""
     pxcen = pxmin + dx * 0.5
     pycen = pymin + dy * 0.5
     d2 = pxcen * pxcen + pycen * pycen
+    beyond = r_out + pixel_radius
+    if d2 >= beyond * beyond:
+        return 0.0
+    within = r_out - pixel_radius
+    clear = r_in + pixel_radius
+    if within > 0.0 and d2 < within * within and d2 >= clear * clear:
+        return 1.0
+    pxmax = pxmin + dx
+    pymax = pymin + dy
     outer = circle_frac_from_d2(
         pxmin, pymin, pxmax, pymax, dx, dy, pixel_radius, d2, r_out, use_exact, subpixels,
     )

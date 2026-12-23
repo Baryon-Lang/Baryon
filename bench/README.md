@@ -232,8 +232,11 @@ What the audit found, and what came of it:
   stride 1.
 - **Gathers.** `x[columns[e]]` in `conjugate_gradient` is checked on every access, 0.5 s of its
   2.2 s; Fortran checks nothing. Idea I.44 would check the index array once.
-- **Indices that add two values.** The FFT's `top = block + k` is not hoisted by roadmap 3.2;
-  idea I.45.
+- **Indices that add two values.** Roadmap 3.2 did not hoist the check of an index such as the
+  FFT's `top = block + k`. Roadmap 2.15, from idea I.45, does, and roadmap 2.17 an index that is a
+  product, `twiddle_re[k * stride]`. With both, the `fft` kernel's inner loop has no checks: 4,000
+  transforms of 4,096 points take 0.24 s instead of 0.27 s. At the reference size, a million
+  points, memory sets the pace and the time is the same, 0.9 s, which is also the C++ program's.
 
 ## Compile speed
 
@@ -364,6 +367,7 @@ machine, and the least affected by other work on the computer.
 | `kernels/support/` | The shared generator, timer, argument parsing and report, in each language |
 | `special/` | `special` against `scipy.special` on 10 million arguments per function; [its README](special/README.md) runs it |
 | `integrate/` | `integrate` against `scipy.integrate` on six workloads, from `quad` to `solve_ivp`; [its README](integrate/README.md) runs it |
+| `images/` | `images` against Pillow on a 24-megapixel photograph; [its README](images/README.md) runs it |
 | `src/` | The harness: `cargo kernels` |
 | `baselines/` | Recorded baselines, one JSON file per platform |
 | `dataframe/` | The `DataFrame` benchmark against pandas and Polars, with [its own page](dataframe/README.md) |

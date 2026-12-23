@@ -24,7 +24,7 @@ from astrobaryon.time import Time
 from astrobaryon.utils.iers import IERS_A, IERSRangeError, earth_orientation_table
 from astrobaryon_ephemeris_earth import Ephemeris, configured_ephemeris
 from astrobaryon_frames_bodies import body_place
-from coordinates_dated import gcrs_frame_in, instant_of
+from coordinates_dated import gcrs_frame_in, scales_of
 from coordinates_dated_many import HeldMany, held_at
 from coordinates_dated_paths import Held, held, held_radians, held_vector, to_icrs
 from coordinates_dated_times import time_groups
@@ -64,13 +64,13 @@ def site_place(
     site: Site, obstime: Time[f64], table: IERS_A, ephemeris: Ephemeris | None,
 ) -> Raises[Vec3, ValueError | IERSRangeError]:
     """The place of `site`, as AstroPy's `EarthLocation.get_itrs` holds it at `obstime`, moved to
-    GCRS at `obstime` and then to ICRS: its point in metres from the barycentre, or from the
-    Sun's centre when that is asked for, with UT1 − UTC and polar motion from `table` and the Earth
-    from `ephemeris`. AstroPy's path from ITRS to GCRS at one time and the Earth's centre is two
-    turns, ITRS to CIRS and CIRS to GCRS, its CIRS frames at one time and place being one; the two
-    matrices are made here alone, without the rest of the frames they belong to, which a position on
-    the sky would need and a place does not."""
-    when = instant_of(obstime, table, ephemeris)
+    GCRS at `obstime` and then to ICRS: its point in metres from the barycentre, or from the Sun's
+    centre when that is asked for, with UT1 − UTC and polar motion from `table` and the Earth from
+    `ephemeris`. AstroPy's path from ITRS to GCRS at one time and the Earth's centre is two turns,
+    ITRS to CIRS and CIRS to GCRS, its CIRS frames at one time and place being one; the two
+    matrices are made here alone, without the rest of the frames they belong to, which a position
+    on the sky would need and a place does not."""
+    when = scales_of(obstime, table)
     gcrs = gcrs_frame_in(obstime, ephemeris)
     in_cirs = trxp(cirs_to_itrs(when), Vec3(site.x, site.y, site.z))
     point = trxp(c2i06a(when.tt1, when.tt2), in_cirs)
