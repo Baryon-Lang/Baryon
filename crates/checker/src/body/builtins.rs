@@ -55,7 +55,7 @@ impl<'db> Body<'db> {
         if let Some(target) = Primitive::from_name(name) {
             return self.number_conversion(node, (name, target), &all, &types);
         }
-        if let Some(ty) = self.complex_builtin(name, &all, &types) {
+        if let Some(ty) = self.complex_builtin(node, name, &all, &types) {
             return ty;
         }
         if matches!(name, "sum" | "min" | "max")
