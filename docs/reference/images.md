@@ -7,7 +7,8 @@ names are those of [Pillow](https://pillow.readthedocs.io), the image library of
 program needs a changed import and the few changes [listed below](#differences-from-pillow)
 ([decision 0102](../decisions/0102-image-library-named-images.md)). It reads and writes PNG, JPEG
 and TIFF files and a dozen older formats, and writes GIF. [Image filters and
-layers](image-filters.md) has the adjustments, blurs and blend modes, and [Image
+layers](image-filters.md) has the adjustments, blurs and blend modes, [Image layers and GIMP
+files](image-layers.md) keeps pictures apart and opens GIMP's XCF files, and [Image
 selections](image-selections.md) limits them to a part of a picture.
 
 | Name | What it is |
@@ -21,6 +22,8 @@ selections](image-selections.md) limits them to a part of a picture.
 | [`Image.from_indexes(indexes, palette)`](#palettes) | A picture of at most 256 colours, from their numbers and a table of them |
 | [`image.indexes()`, `image.palette()`](#palettes) | The two parts of such a picture |
 | [`image.quantize(colors=256)`](#palettes) | The picture in the colours that fit it best |
+| [`image.getchannel(channel)`](#channels-and-alpha) | One channel, such as `"A"`, as a grey picture |
+| [`image.putalpha(alpha)`](#channels-and-alpha) | Makes a grey picture the alpha of this one |
 | `image.copy()` | The same picture in memory of its own |
 | [`image.resize(size, resample=Resampling.BICUBIC)`](#resizing) | The picture larger or smaller |
 | [`image.thumbnail(size, resample=Resampling.BICUBIC)`](#resizing) | Shrinks the picture itself to fit in `size` |
@@ -217,6 +220,49 @@ suffixes on them.
 - Samples change type as [`to_array`](#pixels-as-numbers) changes them.
 
 Any other mode raises `ValueError` with Pillow's `image has wrong mode`.
+
+## Channels and alpha
+
+`image.getchannel(channel)` gives one channel as a grey picture of the same depth: `"R"`, `"G"`,
+`"B"` or `"A"`, or `"L"` of a grey one. `image.putalpha(alpha)` changes the image: the grey picture
+`alpha`, of the same size, becomes its alpha, where white is opaque and black clear. A picture that
+had none gets it, and its mode goes from `"RGB"` to `"RGBA"` or from `"L"` to `"LA"`.
+
+Together they lock the alpha of a picture, as the "Lock alpha channel" button of GIMP does for a
+layer: keep the alpha, make any change, and put it back. Here a star with soft edges is painted
+blue. The paint covers the whole square, yet only the star is seen:
+
+```python
+from images import Image
+from images.layers import with_layer
+
+
+def main() -> Raises[None, ValueError]:
+    pixels: Array[f32, 3] = Array.ones((41, 41, 4), f32)
+    for row in range(41):
+        for column in range(41):
+            distance = f64((row - 20) ** 2 + (column - 20) ** 2) ** 0.5
+            pixels[row, column, 3] = f32(max(0.0, 1.0 - distance / 20.0))
+    star = Image.fromarray(pixels).convert("RGBA")
+
+    paint: Array[u8, 3] = Array.zeros((41, 41, 3), u8)
+    paint[:, :, 2] = u8(255)
+    alpha = star.getchannel("A")
+    painted = with_layer(star, Image.fromarray(paint), opacity=0.5)
+    print(painted.mode, painted.to_array(u8)[0, 0, :], painted.to_array(u8)[20, 20, :])
+    painted.putalpha(alpha)
+    print(painted.mode, painted.to_array(u8)[0, 0, :], painted.to_array(u8)[20, 20, :])
+```
+
+It prints:
+
+```text
+RGBA [  0   0 255 128] [188 188 255 255]
+RGBA [  0   0 255   0] [188 188 255 255]
+```
+
+A channel the mode lacks, an `alpha` of another size and one that is not grey raise `ValueError`
+with Pillow's messages.
 
 ## Resizing
 
@@ -596,9 +642,10 @@ and enlarging the result back 0.25 and 0.28. Rotating it takes 0.6 seconds with 
 Smaller ones: `Resampling` is imported from `images`, where Pillow has `Image.Resampling`; `resize`
 has no `box` or `reducing_gap`, and `thumbnail` weighs every pixel, as Pillow's does with
 `reducing_gap=None`; `rotate` has no `center`, `translate` or `fillcolor`; `paste` takes a picture,
-not a colour, and its upper left corner; pixels come from `image.to_array(u8)` rather than
-`numpy.asarray(image)`; a transparent colour becomes an alpha channel, where Pillow puts it in
-`image.info`; and `fromarray` raises `ValueError`, not `TypeError`, for too many channels.
+not a colour, and its upper left corner; `getchannel` takes a channel's name, not its number, and
+`putalpha` a grey picture, not one number for all pixels; pixels come from `image.to_array(u8)`
+rather than `numpy.asarray(image)`; a transparent colour becomes an alpha channel, where Pillow puts
+it in `image.info`; and `fromarray` raises `ValueError`, not `TypeError`, for too many channels.
 
 ## How it is checked
 
@@ -611,5 +658,7 @@ ones to one step and to the rounding of `f32`. 617 lines, rectangles and ellipse
 which reach past every side, cover exactly Pillow's pixels, and every colour name gives Pillow's
 samples. JPEG and TIFF files with each of the eight notes are turned as Pillow turns them, and TIFF
 gives all 12 modes back exactly. 424 files of the older formats, written byte by byte from their
-specifications, open as the pictures they were made from. Animations are read back by a second
+specifications, open as the pictures they were made from. `getchannel` and `putalpha` are
+compared with the samples in all 12 modes, and a change under a locked alpha with what GIMP 3.2.2
+gives. Animations are read back by a second
 decoder, exactly when a frame has at most 256 colours. Every program on this page is run.

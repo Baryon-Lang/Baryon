@@ -48,8 +48,8 @@ To treat a folder of pictures, put the steps in a function and call it for each 
 - **You always get a new picture.** `levels(photo)` leaves `photo` as it was. That takes the place
   of undo, and of filters that can be edited later: change a number and run the program again. Only
   drawing and `paste` change the picture they are called on, as in Pillow.
-- **A layer is laid on at once.** `with_layer` gives the picture with another on top. There is no
-  stack of layers to come back to.
+- **Layers are a list.** `with_layer` lays one picture on another at once. To move, fade or hide
+  them until the end, keep a list of `Layer` values and call `merge_layers`.
 - **Settings are shares of 1, not steps of 255.** A level of 128 is written 0.5, at any precision.
 - **Precision belongs to the picture.** `convert("RGB;16")` is Image > Encoding > 16 bit integer,
   and `convert("RGB;F")` is 32 bit floating point. Do it first when several filters follow each
@@ -69,11 +69,12 @@ All of these are in [`images`](../reference/images.md).
 | --- | --- |
 | Open | `Image.open("a.png")`: PNG, JPEG, TIFF, BMP, PNM, TGA, QOI, ICO, PCX, DDS and others |
 | Export As | `image.save("b.jpg", quality=90)`, by the extension; `Image.save_all` for an animated GIF |
+| Open, Save an XCF file | [`open_layers("a.xcf")`, `save_layers("b.xcf", layers, size)`](../reference/image-layers.md) |
 | New | `Image.fromarray(Array.fill((height, width, 3), u8(255)))` |
 | Copy, Paste | `image.crop(box)`, `image.paste(other, place)` |
 | Fill with FG Color | `image.rectangle(box, fill="red")` |
 
-Not here: GIMP's own XCF, PSD, WebP and camera raw files, pattern fills, printing and the clipboard.
+Not here: PSD, WebP and camera raw files, pattern fills, printing and the clipboard.
 
 ## Select
 
@@ -87,11 +88,15 @@ Not here: GIMP's own XCF, PSD, WebP and camera raw files, pattern fills, printin
 | Add, Subtract, Intersect, Invert | `a \| b`, `a - b`, `a & b`, `~a` |
 | Feather, Sharpen, Shrink, Grow | `feather` ≠, `sharpen` ≠, `shrink` ≠, `grow` ≠ |
 | Border, Remove Holes | `border` ≠, `remove_holes` ≠ |
-| Save to Channel, Channel to Selection | `selection.to_image()`, `Selection.from_image(image)` |
+| Save to Channel, Channel to Selection | `selection.to_image()`, `Selection.from_image(image)`; `save_layers` keeps channels too |
 
 Not here: Distort. Quick Mask and Float belong to an editor.
 
 ## Image and Layer
+
+`with_layer` and the calls for a stack of layers are in `images.layers`, on the pages
+[Image filters and layers](../reference/image-filters.md#laying-one-picture-on-another) and
+[Image layers and GIMP files](../reference/image-layers.md).
 
 | GIMP | Write |
 | --- | --- |
@@ -103,16 +108,18 @@ Not here: Distort. Quick Mask and Float belong to an editor.
 | Transform > Flip, Rotate 90° | `image.transpose(...)` |
 | Transform > Arbitrary Rotation | `image.rotate(angle)` |
 | Transform > Offset | `image.offset(across, down)` |
-| Merge Down, layer modes, opacity | [`with_layer(image, layer, Blend.SCREEN, opacity=0.4)`](../reference/image-filters.md#laying-one-picture-on-another) |
-| Layer mask | `with_layer(..., selection=mask)` |
+| Merge Down, layer modes, opacity | `with_layer(image, layer, Blend.SCREEN, opacity=0.4)` |
+| New Layer, New Layer Group | `Layer(picture, at=(40, 60), name="Glow")`, `Layer.group(layers)` |
+| Flatten Image, Merge Visible Layers | `merge_layers(layers, size)` |
+| Layer mask | `with_layer(..., selection=mask)`, or `Layer(picture, mask=mask)` |
 | Transparency > Add, Remove Alpha Channel | `image.convert("RGBA")`, `image.convert("RGB")` |
 | Transparency > Color to Alpha | `color_to_alpha(image, "white")` |
 
 Remove Alpha Channel in GIMP lays the picture on the background colour, and `convert("RGB")` only
 drops the alpha. For the former, lay the picture on a plain one with `with_layer`.
 
-Not here: colour profiles, layer groups, GIMP's older layer modes, Zealous Crop, Threshold Alpha and
-Semi-Flatten.
+Not here: colour profiles, the blend mode Dissolve, filters that stay editable on a layer, Zealous
+Crop, Threshold Alpha and Semi-Flatten.
 
 ## Colors
 
@@ -128,7 +135,7 @@ All are in `images.filters`, on the page [Image colours](../reference/image-colo
 | Auto > Equalize, White Balance, Color Enhance | `equalize`, `white_balance` ≠, `color_enhance` |
 | Auto > Stretch Contrast, Stretch Contrast HSV | `stretch_contrast`, `stretch_contrast_hsv` |
 | Components > Channel Mixer, Mono Mixer | `channel_mixer`, `mono_mixer` |
-| Components > Extract Component, Decompose, Compose | `decompose(image, Model.HSV)`, `compose(parts, Model.HSV)` |
+| Components > Extract Component, Decompose, Compose | `image.getchannel("R")`, `decompose(image, Model.HSV)`, `compose(parts, Model.HSV)` |
 | Desaturate, Sepia, Colorize | `desaturate`, `sepia`, `colorize` |
 | Posterize, Threshold, Local Threshold | `posterize`, `threshold`, `local_threshold` |
 | Map > Gradient Map, Palette Map | `gradient_map`, `palette_map` |
