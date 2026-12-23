@@ -1,0 +1,25 @@
+written none.fits
+False
+written one.fits
+File one.fits already exists. If you mean to replace it then use the argument "overwrite=True".
+Verification reported errors:
+HDUList's 0th element is not a primary HDU.
+Primary HDU does not contain an EXTEND keyword equal to T even though there are extension HDUs.
+HDUList's element 1 is not an extension HDU.
+Note: astropy.io.fits uses zero-based indexing.
+Filename: alone.fits
+No.    Name      Ver    Type      Cards   Dimensions   Format
+  0  PRIMARY       1 PrimaryHDU       4   ()      
+  1  ALONE         1 ImageHDU         8   (2, 2)   float64   
+6.0
+4 True 6.0 True
+the HDU HDU 1 of the FITS file holds an image of rank 2, not rank 3 as the program asks
+HDU 0 of the FITS file holds no image
+the FITS image has BITPIX = -64, which does not read as `i32`; read it as a float array
+HDU 1 of the FITS file is a binary table, not an image; read it into a `DataFrame`
+the HDU is an image, not a binary table
+the HDU: the table has no column 'flux'; it has name, mag
+'ascii' codec can't encode character '\xe9' in position 0: ordinal not in range(128)
+6.0
+12.0
+No such file or directory

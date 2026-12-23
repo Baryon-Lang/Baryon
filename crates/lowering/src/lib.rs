@@ -336,6 +336,7 @@ mod field_defaults;
 mod files;
 mod filled_specs;
 mod fits;
+mod fits_make;
 mod fits_table;
 mod float_powers;
 mod formatted;
