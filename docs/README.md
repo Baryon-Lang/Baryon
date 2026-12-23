@@ -55,6 +55,9 @@ each as written, so every program in them builds and prints what the page shows.
     camera frame into light with an error for every pixel, measures stars that overlap, fits a
     galaxy's emission lines and draws a finding chart, each program beside its AstroPy and
     Photutils version.
+17. [From a raw frame to a catalog](guide/astronomy-survey.md) measures one image from start to
+    finish for an astronomer who knows Photutils: the sky, the sources, the stars and a check of
+    the answer, beside the Photutils program that prints the same lines.
 
 To work in an editor, [Coding Baryon in VS Code](guide/vscode.md) sets up VS Code and walks
 through a first program there.
