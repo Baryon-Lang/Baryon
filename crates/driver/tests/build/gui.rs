@@ -209,3 +209,63 @@ fn controls_are_drawn_and_described() -> io::Result<()> {
     );
     Ok(())
 }
+
+/// Shows a text field and says how high the window is for each letter typed, until it is `z`.
+const SIZES: &str = r#"
+import gui
+
+
+def main() -> Raises[None, gui.WindowError | ValueError]:
+    ui = gui.open("Sizes", 200, 100)
+    name = "a name too long for its field, so it is cut at both ends of it"
+    while ui.frame(wait=20.0):
+        name = ui.text_field("Name", name)
+        ui.button("Go")
+        for event in ui.events:
+            if event.kind == gui.EventKind.TEXT:
+                print(ui.view.height, flush=True)
+                if event.text == "z":
+                    return
+"#;
+
+/// A window smaller than its controls draws the part that fits, and one that shrank and grew
+/// back before the program looked is drawn whole again.
+#[test]
+fn a_window_of_any_size_is_drawn() -> io::Result<()> {
+    let (directory, program) = build("gui-sizes", SIZES)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .env("DISPLAY", &screen.name)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Sizes windowfocus --sync")?;
+    for size in ["200 24", "60 100", "1 1", "200 100"] {
+        screen.act(&format!("search --name Sizes windowsize {size}"))?;
+        screen.act("key a")?;
+    }
+    let signal = |name: &str| {
+        let process = running.id().to_string();
+        Command::new("kill").args([name, &process]).status()
+    };
+    // The program sleeps through both changes.
+    assert!(signal("-STOP")?.success());
+    screen.act("search --name Sizes windowsize 200 20 windowsize 200 100")?;
+    assert!(signal("-CONT")?.success());
+    let mut waits = 0;
+    while screen.colors([(190, 90)])? != [[246, 246, 248]] && waits < 200 {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        waits += 1;
+    }
+    let colors = screen.colors([(190, 90), (190, 5)])?;
+    if running.try_wait()?.is_none() {
+        screen.act("key z")?;
+    }
+    let output = running.wait_with_output()?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(output.stdout, b"24\n100\n1\n100\n100\n");
+    assert_eq!(colors, [[246, 246, 248]; 2]);
+    Ok(())
+}

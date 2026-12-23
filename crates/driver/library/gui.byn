@@ -330,6 +330,8 @@ class Ui(Struct):
         """Tells this turn about `event`, and gives whether it is enough for a turn. The mouse
         moving is not, so a program that is slow to draw does not fall behind the mouse."""
         if event.kind == EventKind.RESIZE:
+            # The size may be the old one again, after a smaller one that cut the window's picture.
+            self._shown = Array.zeros((0, 0, 3), dtype=u8)
             return False
         if event.kind == EventKind.FOCUS:
             return False

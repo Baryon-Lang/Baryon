@@ -102,10 +102,14 @@ class Canvas(Struct):
         x0, x1, y0, y1 = bounds(x, y)
         if x0 > x1:
             return
-        left = whole_pixel(max(x0, self.clip.x))
-        top = whole_pixel(max(y0, self.clip.y))
-        width = min(whole_pixel(x1) + 1, whole_pixel(self.clip.x + self.clip.width)) - left
-        height = min(whole_pixel(y1) + 1, whole_pixel(self.clip.y + self.clip.height)) - top
+        # A window made small leaves part of `clip`, or all of it, outside the picture.
+        clip = self.clip
+        left = max(whole_pixel(max(x0, clip.x)), 0)
+        top = max(whole_pixel(max(y0, clip.y)), 0)
+        right = min(whole_pixel(clip.x + clip.width), self.pixels.shape[1])
+        bottom = min(whole_pixel(clip.y + clip.height), self.pixels.shape[0])
+        width = min(whole_pixel(x1) + 1, right) - left
+        height = min(whole_pixel(y1) + 1, bottom) - top
         if width <= 0 or height <= 0:
             return
         cover = coverage(x, y, left, top, width, height)
