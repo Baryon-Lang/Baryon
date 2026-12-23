@@ -608,9 +608,14 @@ derived from the Unicode Character Database, version 15.1.0, through Python 3.13
 b"])` prints what Python prints. The script that wrote the table
 is in the file's documentation.
 
+Which characters are letters and digits, and which lower case each letter has, through Python 3.13's
+`str.isalnum`, `str.isdecimal` and `re`, for the patterns of `re` (roadmap 3.26). The script that
+wrote the tables is `crates/driver/tests/fixtures/regular_expressions/letters.py`.
+
 | File | Holds |
 | --- | --- |
 | [`crates/runtime/src/print/printable.rs`](crates/runtime/src/print/printable.rs) | `NOT_PRINTABLE`, 713 ranges of code points |
+| [`crates/driver/library/re_letters.byn`](crates/driver/library/re_letters.byn) | 749 ranges of letters and digits, 64 of decimal digits, and 182 runs and 24 families of lower case |
 
 The Unicode Character Database is licensed under the Unicode License v3:
 

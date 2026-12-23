@@ -79,12 +79,40 @@ paths known to fail are dropped.
 - **Very large counts,** such as `(\d\d){1,1000000}`, would make a very long instruction list.
   Past a fixed limit the pattern is refused with a message. Python accepts it.
 
+## The engine as built
+
+The engine agreed with Python on every case tried: 900,000 random patterns and texts, 19,000 longer
+texts, and 79,331 texts for the 534 patterns of the libraries. Building it settled some points:
+
+- **A possessive repeat of a group** keeps each pass as it first matches, so `(?:a+){2}+` never
+  matches `aa`. Python's manual says otherwise, but Python 3.13 does this, and so does Baryon.
+- **`\B` fails in an empty text,** as in Python 3.13. Python 3.14 changes that.
+- **Limits.** Parentheses nest 400 deep, where Python stops near 500. A pattern may have a million
+  numbers of instructions. States are not marked when their marks would take more than 1 GB.
+- **No `FutureWarning`** for a set such as `[[a]`, whose meaning Python may change one day.
+
+Times of one use, in microseconds, with `--release`, on one core of a shared machine that varies by
+half between runs. Python's include making its `Match`; Baryon's include reading the text:
+
+| Pattern | Text | Baryon | Python 3.13 |
+| --- | --- | --- | --- |
+| A number with an exponent | 13 characters | 0.5 | 0.7 |
+| The value of a FITS card, AstroPy's own | 68 characters | 3.2 | 4.5 |
+| An ISO date and time | 23 characters | 0.4 | 0.4 |
+| All words, `\w+` | 32,500 characters | 300 | 1,840 |
+| All of `lazy` | 32,500 characters | 75 | 55 |
+| `\s+$`, no match | 4,000 spaces and a letter | 450 | 90,000 |
+| `(a+)+$`, no match | 4,000 letters and `!` | 1,400 | never ends |
+
+Preparing a pattern takes 3 to 130 microseconds, where Python takes 10 to 300.
+
 ## What comes first
 
 | Step | Contents |
 | --- | --- |
-| 1 | `compile`, `match`, `search`, `fullmatch`, `findall`, `finditer`, `sub`, `split`, `escape`; `Pattern` and `Match`; all the syntax in "Used" above, `\b` and `\B`; the flags `I`, `M`, `S`, `X` and `A` |
-| 2 | Backreferences, atomic groups, possessive repeats, conditional groups, flags for part of a pattern, a function as `sub`'s replacement |
+| 0 | The engine, for all of the syntax for text but `\N{name}`: built, in internal files |
+| 1 | `compile`, `match`, `search`, `fullmatch`, `findall`, `finditer`, `sub`, `split`, `escape`; `Pattern` and `Match`; the flags `I`, `M`, `S`, `X` and `A` |
+| 2 | A function as `sub`'s replacement, and what the first users ask for |
 | 3 | Patterns and text in bytes, `\N{name}`, and `warnings` and `bytest` filters that take patterns |
 
 Step 1 runs every written-out text pattern found in AstroPy, Photutils, Matplotlib and SciPy.
@@ -117,8 +145,10 @@ Nothing public is settled until these are answered. The engine does not depend o
 
 - **Python's own results.** A script runs patterns and texts through Python 3.13's `re` and
   records the match, every group's position, and the message for a bad pattern. The tests compare
-  all of them. The patterns are the 156 found in the four libraries, Python's own published test
-  table, and random ones built from the supported syntax.
+  3,324 recorded cases: random patterns, and written ones for each message.
+- **The patterns the libraries use** are compared outside the repository, on texts made to fit or
+  nearly fit them: 534 patterns, those written out in the four libraries and those that AstroPy
+  and Photutils build when they are imported.
 - **Explosions.** Known bad patterns run on long texts with a limit on the steps taken, not on the
   time, so the test gives the same answer on every machine.
 - **Speed.** Release builds are timed against Python on AstroPy's patterns. Results go in the

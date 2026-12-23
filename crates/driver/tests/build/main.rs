@@ -259,6 +259,7 @@ mod rbf;
 mod rect_bivariate_spline;
 mod reductions;
 mod reference_edges;
+mod regular_expressions;
 mod root_scalar;
 mod segment_images;
 mod segmentation;
