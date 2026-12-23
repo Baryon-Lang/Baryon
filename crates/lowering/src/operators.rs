@@ -29,8 +29,8 @@ impl<'db> Builder<'db> {
         }
         // On a type parameter, `+`, `-` and `*` become the instance's number arithmetic. The
         // others depend on whether the number is an integer: `//` and `%` check the divisor,
-        // and `/` converts integers to `f64`. Under `Float` the instance is a float, so `/` is
-        // its float division too.
+        // and `/` converts integers to `f64`. Under `Float` the instance is a float, so the
+        // three are its float operations too.
         // Under `Float`, `**` is the instance's power, as on a float.
         if syntax == Operator::Power && self.is_float_parameter(ty) {
             let base = self.operand_as(left, ty);
@@ -91,14 +91,18 @@ impl<'db> Builder<'db> {
     }
 
     /// Whether `syntax`, between values of the type parameter `ty`, is one lowering writes as
-    /// the instance's arithmetic: `+`, `-` and `*`, and `/` under `Float`. The others, `//`,
-    /// `%` and `/` under `Number`, depend on whether the instance is an integer, and so do
-    /// their in-place forms.
+    /// the instance's arithmetic: `+`, `-` and `*`, and `/`, `//` and `%` under `Float`. Under
+    /// `Number` those three depend on whether the instance is an integer, and so do their
+    /// in-place forms.
     pub(crate) fn is_generic_operator(&self, syntax: Operator, ty: Type<'db>) -> bool {
         matches!(
             syntax,
             Operator::Add | Operator::Subtract | Operator::Multiply
-        ) || syntax == Operator::Divide && self.is_float_parameter(ty)
+        ) || self.is_float_parameter(ty)
+            && matches!(
+                syntax,
+                Operator::Divide | Operator::FloorDivide | Operator::Modulo
+            )
     }
 
     /// An operand of a type parameter's arithmetic that reads `node` without taking it. A

@@ -20,9 +20,9 @@ impl<'db> Body<'db> {
     /// positional then keyword, when no later stage builds it, and returns the error type; `None`
     /// when it builds, or is for another check to judge.
     ///
-    /// Two kinds are left to the build. What a generic function does with a value of its own type
-    /// parameter `T` depends on the `T` it is called with, so `str(value)` of one may build. And
-    /// `min`, `max` and `sorted` of a list whose items Python orders, such as `str`s, are accepted.
+    /// `min`, `max` and `sorted` of a list whose items Python orders, such as `str`s, are left to
+    /// the build. `str(value)` of a type parameter's value is refused for every `T`, since the
+    /// f-string that the hint names builds for each of them (roadmap 1.7.32).
     pub(super) fn unbuilt_builtin(
         &mut self,
         node: NodeId,
@@ -65,10 +65,7 @@ impl<'db> Body<'db> {
             ("str", _) if relations::holds_function(self.db, ty) => return None,
             ("str", TypeKind::Str) => return None,
             ("str", _)
-                if !parameter
-                    && !self.is_path(ty)
-                    && !self.is_text_array(ty)
-                    && !self.is_device_array(ty) =>
+                if !self.is_path(ty) && !self.is_text_array(ty) && !self.is_device_array(ty) =>
             {
                 "write it as text: `f\"{x}\"`"
             }
