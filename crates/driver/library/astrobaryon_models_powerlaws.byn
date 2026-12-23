@@ -1,17 +1,20 @@
-"""AstroBaryon's power laws (roadmap 4.2.7.3): `PowerLaw1D`, `BrokenPowerLaw1D`,
-`ExponentialCutoffPowerLaw1D` and `LogParabola1D` of `AstroPy` 8.0's
-`astropy.modeling.powerlaws`, evaluated and differentiated in the same order of operations, so
-every value has `AstroPy`'s bits where the C library's `pow`, `exp` and `log` are glibc's.
+"""AstroBaryon's straight power laws (roadmap 4.2.7.3): `PowerLaw1D` and `BrokenPowerLaw1D` of
+`AstroPy` 8.0's `astropy.modeling.powerlaws`, evaluated and differentiated in the same order of
+operations, so every value has `AstroPy`'s bits where the C library's `pow` and `log` are
+glibc's.
 
 Internal to the standard library: `astrobaryon.modeling.models` re-exports the public names.
 `AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import exp, log, pow
+from math import log, pow
 
+from astrobaryon_models_compound import CompoundModel1D, joined, piped
+from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Fittable1DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
 
 class PowerLaw1D(Struct, Fittable1DModel):
@@ -84,6 +87,31 @@ class PowerLaw1D(Struct, Fittable1DModel):
             out[1, k] = amplitude * alpha * d_amplitude / x_0
             out[2, k] = -amplitude * d_amplitude * log(xx)
         return out
+
+    def __add__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined(self, other, ADD)
+
+    def __sub__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped(self, other)
 
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,
@@ -199,6 +227,31 @@ class BrokenPowerLaw1D(Struct, Fittable1DModel):
             out[3, k] = d_alpha if x[k] >= x_break else 0.0
         return out
 
+    def __add__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined(self, other, ADD)
+
+    def __sub__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped(self, other)
+
     def fit_parameters(self) -> list[Parameter]:
         """The parameters, with their values and constraints, in the order of `param_names`,
         for a fitter."""
@@ -228,232 +281,6 @@ class BrokenPowerLaw1D(Struct, Fittable1DModel):
         return self.fit_deriv(x, values[0], values[1], values[2], values[3])
 
 
-class ExponentialCutoffPowerLaw1D(Struct, Fittable1DModel):
-    """A power law cut off exponentially, `amplitude * (x / x_0)**(-alpha) * exp(-x /
-    x_cutoff)`, as `AstroPy`'s `ExponentialCutoffPowerLaw1D`: a spectrum that falls away above
-    an energy.
-
-    ```
-    from astrobaryon.modeling.models import ExponentialCutoffPowerLaw1D
-
-    spectrum = ExponentialCutoffPowerLaw1D(amplitude=1.0, x_0=1.0, alpha=2.0, x_cutoff=50.0)
-    print(spectrum(10.0))
-    ```
-    """
-
-    amplitude: Parameter  # the value at the reference point
-    x_0: Parameter  # the reference point
-    alpha: Parameter  # the index
-    x_cutoff: Parameter  # the scale of the cutoff
-
-    def __init__(self, amplitude: f64 = 1.0, x_0: f64 = 1.0, alpha: f64 = 1.0, x_cutoff: f64 = 1.0):
-        """A cut-off power law with `AstroPy`'s defaults: 1 at 1, index 1, cutoff 1."""
-        self.amplitude = Parameter("amplitude", amplitude)
-        self.x_0 = Parameter("x_0", x_0)
-        self.alpha = Parameter("alpha", alpha)
-        self.x_cutoff = Parameter("x_cutoff", x_cutoff)
-
-    @property
-    def param_names(self) -> list[str]:
-        """The parameters' names, in `AstroPy`'s order."""
-        return ["amplitude", "x_0", "alpha", "x_cutoff"]
-
-    @property
-    def parameters(self) -> Array[f64, 1]:
-        """The parameters' values, in the order of `param_names`."""
-        return Array([self.amplitude.value, self.x_0.value, self.alpha.value, self.x_cutoff.value])
-
-    def __call__(self, x: f64) -> f64:
-        """The power law at `x`."""
-        return _cutoff_power_law(
-            x, self.amplitude.value, self.x_0.value, self.alpha.value, self.x_cutoff.value,
-        )
-
-    def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
-        """The power law at each point of `x`."""
-        return self.evaluate(
-            x, self.amplitude.value, self.x_0.value, self.alpha.value, self.x_cutoff.value,
-        )
-
-    def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
-        """The power law at each point of a grid `x`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _cutoff_power_law(
-                    x[i, j], self.amplitude.value, self.x_0.value, self.alpha.value,
-                    self.x_cutoff.value,
-                )
-        return out
-
-    def evaluate(
-        self, x: Array[f64, 1], amplitude: f64, x_0: f64, alpha: f64, x_cutoff: f64,
-    ) -> Array[f64, 1]:
-        """The power law of the parameters given, not the model's, at each point of `x`, as
-        `AstroPy`'s `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _cutoff_power_law(x[k], amplitude, x_0, alpha, x_cutoff)
-        return out
-
-    def fit_deriv(
-        self, x: Array[f64, 1], amplitude: f64, x_0: f64, alpha: f64, x_cutoff: f64,
-    ) -> Array[f64, 2]:
-        """The derivatives of the power law of the parameters given with respect to
-        each parameter, one row per parameter in the order of `param_names`, one column per
-        point of `x`, as `AstroPy`'s `fit_deriv`."""
-        out: Array[f64, 2] = Array.zeros((4, x.shape[0]))
-        for k in range(x.shape[0]):
-            xx = x[k] / x_0
-            xc = x[k] / x_cutoff
-            d_amplitude = pow(xx, -alpha) * exp(-xc)
-            out[0, k] = d_amplitude
-            out[1, k] = alpha * amplitude * d_amplitude / x_0
-            out[2, k] = -amplitude * d_amplitude * log(xx)
-            out[3, k] = amplitude * x[k] * d_amplitude / pow(x_cutoff, 2.0)
-        return out
-
-    def fit_parameters(self) -> list[Parameter]:
-        """The parameters, with their values and constraints, in the order of `param_names`,
-        for a fitter."""
-        return [
-            copied(self.amplitude), copied(self.x_0), copied(self.alpha), copied(self.x_cutoff),
-        ]
-
-    def with_parameters(self, values: Array[f64, 1]) -> ExponentialCutoffPowerLaw1D:
-        """A copy holding `values`, in the order of `param_names`, with the same constraints,
-        as a fitter gives it."""
-        model = ExponentialCutoffPowerLaw1D()
-        model.amplitude = holding(self.amplitude, values[0])
-        model.x_0 = holding(self.x_0, values[1])
-        model.alpha = holding(self.alpha, values[2])
-        model.x_cutoff = holding(self.x_cutoff, values[3])
-        return model
-
-    def fit_evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
-        """`evaluate` with the parameters' `values` in one array, for a fitter."""
-        return self.evaluate(x, values[0], values[1], values[2], values[3])
-
-    def fit_derivatives(
-        self, x: Array[f64, 1], values: Array[f64, 1]
-    ) -> Array[f64, 2] | None:
-        """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
-        return self.fit_deriv(x, values[0], values[1], values[2], values[3])
-
-
-class LogParabola1D(Struct, Fittable1DModel):
-    """A log parabola, `amplitude * (x / x_0)**(-alpha - beta log(x / x_0))`, as `AstroPy`'s
-    `LogParabola1D`: a power law whose index grows with the logarithm of its variable, a common
-    shape for a blazar's spectrum.
-
-    ```
-    from astrobaryon.modeling.models import LogParabola1D
-
-    spectrum = LogParabola1D(amplitude=1.0, x_0=1.0, alpha=2.0, beta=0.5)
-    print(spectrum(3.0))
-    ```
-    """
-
-    amplitude: Parameter  # the value at the reference point
-    x_0: Parameter  # the reference point
-    alpha: Parameter  # the index at `x_0`
-    beta: Parameter  # the curvature
-
-    def __init__(self, amplitude: f64 = 1.0, x_0: f64 = 1.0, alpha: f64 = 1.0, beta: f64 = 0.0):
-        """A log parabola with `AstroPy`'s defaults: 1 at 1, index 1, no curvature."""
-        self.amplitude = Parameter("amplitude", amplitude)
-        self.x_0 = Parameter("x_0", x_0)
-        self.alpha = Parameter("alpha", alpha)
-        self.beta = Parameter("beta", beta)
-
-    @property
-    def param_names(self) -> list[str]:
-        """The parameters' names, in `AstroPy`'s order."""
-        return ["amplitude", "x_0", "alpha", "beta"]
-
-    @property
-    def parameters(self) -> Array[f64, 1]:
-        """The parameters' values, in the order of `param_names`."""
-        return Array([self.amplitude.value, self.x_0.value, self.alpha.value, self.beta.value])
-
-    def __call__(self, x: f64) -> f64:
-        """The log parabola at `x`."""
-        return _log_parabola(
-            x, self.amplitude.value, self.x_0.value, self.alpha.value, self.beta.value,
-        )
-
-    def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
-        """The log parabola at each point of `x`."""
-        return self.evaluate(
-            x, self.amplitude.value, self.x_0.value, self.alpha.value, self.beta.value,
-        )
-
-    def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
-        """The log parabola at each point of a grid `x`."""
-        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        for i in range(x.shape[0]):
-            for j in range(x.shape[1]):
-                out[i, j] = _log_parabola(
-                    x[i, j], self.amplitude.value, self.x_0.value, self.alpha.value,
-                    self.beta.value,
-                )
-        return out
-
-    def evaluate(
-        self, x: Array[f64, 1], amplitude: f64, x_0: f64, alpha: f64, beta: f64,
-    ) -> Array[f64, 1]:
-        """The log parabola of the parameters given, not the model's, at each point of `x`, as
-        `AstroPy`'s `evaluate`."""
-        out: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            out[k] = _log_parabola(x[k], amplitude, x_0, alpha, beta)
-        return out
-
-    def fit_deriv(
-        self, x: Array[f64, 1], amplitude: f64, x_0: f64, alpha: f64, beta: f64,
-    ) -> Array[f64, 2]:
-        """The derivatives of the log parabola of the parameters given with respect to
-        each parameter, one row per parameter in the order of `param_names`, one column per
-        point of `x`, as `AstroPy`'s `fit_deriv`."""
-        out: Array[f64, 2] = Array.zeros((4, x.shape[0]))
-        for k in range(x.shape[0]):
-            xx = x[k] / x_0
-            log_xx = log(xx)
-            exponent = -alpha - beta * log_xx
-            d_amplitude = pow(xx, exponent)
-            out[0, k] = d_amplitude
-            out[1, k] = amplitude * d_amplitude * (beta * log_xx / x_0 - exponent / x_0)
-            out[2, k] = -amplitude * d_amplitude * log_xx
-            out[3, k] = -amplitude * d_amplitude * (log_xx * log_xx)
-        return out
-
-    def fit_parameters(self) -> list[Parameter]:
-        """The parameters, with their values and constraints, in the order of `param_names`,
-        for a fitter."""
-        return [copied(self.amplitude), copied(self.x_0), copied(self.alpha), copied(self.beta)]
-
-    def with_parameters(self, values: Array[f64, 1]) -> LogParabola1D:
-        """A copy holding `values`, in the order of `param_names`, with the same constraints,
-        as a fitter gives it."""
-        model = LogParabola1D()
-        model.amplitude = holding(self.amplitude, values[0])
-        model.x_0 = holding(self.x_0, values[1])
-        model.alpha = holding(self.alpha, values[2])
-        model.beta = holding(self.beta, values[3])
-        return model
-
-    def fit_evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
-        """`evaluate` with the parameters' `values` in one array, for a fitter."""
-        return self.evaluate(x, values[0], values[1], values[2], values[3])
-
-    def fit_derivatives(
-        self, x: Array[f64, 1], values: Array[f64, 1]
-    ) -> Array[f64, 2] | None:
-        """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
-        return self.fit_deriv(x, values[0], values[1], values[2], values[3])
-
-
-
 def _power_law(x: f64, amplitude: f64, x_0: f64, alpha: f64) -> f64:
     """`AstroPy`'s `amplitude * (x / x_0) ** (-alpha)`."""
     return amplitude * pow(x / x_0, -alpha)
@@ -464,14 +291,3 @@ def _broken_power_law(x: f64, amplitude: f64, x_break: f64, alpha_1: f64, alpha_
     of the break."""
     alpha = alpha_1 if x < x_break else alpha_2
     return amplitude * pow(x / x_break, -alpha)
-
-
-def _cutoff_power_law(x: f64, amplitude: f64, x_0: f64, alpha: f64, x_cutoff: f64) -> f64:
-    """`AstroPy`'s `amplitude * (x / x_0) ** (-alpha) * exp(-x / x_cutoff)`."""
-    return amplitude * pow(x / x_0, -alpha) * exp(-x / x_cutoff)
-
-
-def _log_parabola(x: f64, amplitude: f64, x_0: f64, alpha: f64, beta: f64) -> f64:
-    """`AstroPy`'s `amplitude * xx ** (-alpha - beta * log(xx))`, `xx` being `x / x_0`."""
-    xx = x / x_0
-    return amplitude * pow(xx, -alpha - beta * log(xx))
