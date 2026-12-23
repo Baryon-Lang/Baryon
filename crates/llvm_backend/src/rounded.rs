@@ -6,14 +6,22 @@
 //! rather than the newer `memory(none)` is the one `clang` 15, the oldest the driver supports,
 //! reads too.
 //!
+//! `speculatable` lets a call whose arguments a loop does not change leave the loop even from
+//! behind a check. It would also let LLVM make a call the program skips, `exp(-r)` for an `r` past
+//! a cutoff: LLVM knows what its own `exp` costs, but takes one it does not know for as cheap as an
+//! addition, and turns the `if` around it into a choice between two values. An
+//! `llvm.sideeffect` before each call, which is no instruction in the program, is one LLVM may
+//! not move above a test, so the test stays (roadmap 1.9.2156).
+//!
 //! A sine and a cosine written with the same argument both come from
 //! `baryon_rt_sin_and_cos_f64`, which computes the two for less than the price of both. They are
-//! then the same call, which LLVM merges into one.
+//! then the same call, which LLVM merges into one. In a loop LLVM can vectorize they stay apart,
+//! since eight of each at once take less time still (the `eight_lanes` module).
 
 use crate::function::Function;
 use mir::{
-    Argument, Builtin, Callee, MathFunction, Operand, Place, Projection, Rvalue, StatementKind,
-    TerminatorKind,
+    Argument, BlockId, Builtin, Callee, MathFunction, Operand, Place, Projection, Rvalue,
+    StatementKind, TerminatorKind,
 };
 
 impl<'db> Function<'_, '_, 'db> {
@@ -33,7 +41,11 @@ impl<'db> Function<'_, '_, 'db> {
             _ => None,
         };
         let (symbol, result) = match part {
-            Some(_) if suffix == "f64" && self.takes_sine_and_cosine(arguments) => {
+            Some(_)
+                if suffix == "f64"
+                    && !self.lanes.apart(self.block)
+                    && self.takes_sine_and_cosine(arguments) =>
+            {
                 ("baryon_rt_sin_and_cos_f64".to_owned(), "{ double, double }")
             }
             _ => (format!("baryon_rt_{name}_{suffix}"), llvm),
@@ -45,7 +57,18 @@ impl<'db> Function<'_, '_, 'db> {
                 "declare {result} @{symbol}({parameters}) nounwind willreturn speculatable readnone"
             ),
         );
-        let call = self.emit(&format!("call {result} @{symbol}({})", values.join(", ")));
+        let lanes = if result == llvm {
+            self.in_lanes(name, suffix)
+        } else {
+            String::new()
+        };
+        // Costs nothing, and keeps a test before the call where it is (the module documentation).
+        self.declare("llvm.sideeffect", "declare void @llvm.sideeffect()");
+        self.line("call void @llvm.sideeffect()");
+        let call = self.emit(&format!(
+            "call {result} @{symbol}({}){lanes}",
+            values.join(", ")
+        ));
         match part {
             Some(part) if result != llvm => {
                 self.emit(&format!("extractvalue {result} {call}, {part}"))
@@ -54,20 +77,23 @@ impl<'db> Function<'_, '_, 'db> {
         }
     }
 
-    /// Whether the body takes both the sine and the cosine of the one argument of `arguments`, as
-    /// far as its text shows: two arguments read the same way may still differ, which costs the
-    /// time of one half and never a wrong result.
+    /// Whether the innermost loop around the block being written, or the body outside its loops,
+    /// takes both the sine and the cosine of the one argument of `arguments`, as far as its text
+    /// shows: two arguments read the same way may still differ, which costs the time of one half
+    /// and never a wrong result.
     fn takes_sine_and_cosine(&self, arguments: &[Argument<'db>]) -> bool {
         let angle = self.written(arguments);
         let takes = |wanted: MathFunction| {
-            self.body.blocks.iter().any(|block| {
+            self.body.blocks.iter().enumerate().any(|(index, block)| {
                 matches!(
                     &block.terminator.kind,
                     TerminatorKind::Call {
                         callee: Callee::Builtin(Builtin::Math(function)),
                         arguments,
                         ..
-                    } if *function == wanted && self.written(arguments) == angle
+                    } if *function == wanted
+                        && self.lanes.together(self.block, BlockId::new(index))
+                        && self.written(arguments) == angle
                 )
             })
         };
@@ -82,8 +108,8 @@ impl<'db> Function<'_, '_, 'db> {
         }
     }
 
-    /// How `operand` is computed: the operation that fills its local, if there is only one such, with the
-    /// operands of that one looked up in the same way, up to `depth` steps back.
+    /// How `operand` is computed: the operation that fills its local, if there is only one such,
+    /// with the operands of that one looked up in the same way, up to `depth` steps back.
     fn origin(&self, operand: &Operand<'db>, depth: u32) -> String {
         let (Operand::Copy(place) | Operand::Move(place)) = operand else {
             return format!("{operand:?}");

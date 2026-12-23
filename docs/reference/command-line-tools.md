@@ -76,6 +76,7 @@ rule [Typer](https://typer.tiangolo.com/) uses for a function's parameters:
 | `radius: f64 = 3.0` | option `--radius RADIUS` | `"--radius", type=float, default=3.0` |
 | `max_iter: int = 10` | option `--max-iter MAX_ITER`: `_` is written `-` | `"--max-iter", type=int, default=10` |
 | `limit: int \| None = None` | option `--limit LIMIT`, `None` when left out | `"--limit", type=int` |
+| `clean: bool \| None = None` | option `--clean CLEAN`, given `True` or `False` | `"--clean", type=...`, a function that reads the two words |
 | `names: list[str] = []` | option taking any number of values | `"--names", nargs="*"` |
 | `verbose: bool = False` | flag `--verbose`, which sets it to `True` | `"--verbose", action="store_true"` |
 | `clip: bool = True` | flag `--no-clip`, which sets it to `False` | `"--no-clip", dest="clip", action="store_false"` |
