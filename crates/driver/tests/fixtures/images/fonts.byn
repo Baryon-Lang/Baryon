@@ -14,6 +14,9 @@ def main() -> Raises[None, OSError | ValueError]:
     font.size = 10.0
     print(font.getlength("Viol"), box(font, "Viol"))
     print(f"{font.path('l', (0.0, 8.0)).to_selection((3, 8)).to_array().sum():g}")
+    for name in ["baryon-postscript.otf", "baryon-divided.otf"]:
+        other = Font.truetype(name, 100.0)
+        print(name, f"{other.getlength('Viol'):g}", box(other, "Viol"))
 
     for text in ["שלום", "سلام", "नमस्ते", "สวัสดี", "A\u202eB", "한국어", "\u1112\u1161", "日本", "Ωж", "ქართ", "አማ"]:
         try:

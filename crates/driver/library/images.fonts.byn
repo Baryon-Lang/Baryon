@@ -21,8 +21,9 @@ right, by rules that are not here yet.
 
 from math import isfinite
 from images.paths import Path
-from images_fonts_file import FontFile, read_font
+from images_fonts_file import FontFile, bad_font, read_font
 from images_fonts_lines import laid_out, lines_of
+from images_fonts_postscript import PostScript, postscript_curves, read_postscript
 from images_fonts_truetype import truetype_curves
 from images_paths_curves import Curve, Node
 
@@ -32,10 +33,12 @@ class Font(Struct):
 
     size: f64  # the height of the font's em in pixels, which is about that of a line of text
     _file: FontFile
+    _outlines: PostScript  # where they are in a font with PostScript ones, else all 0
 
     def truetype(path: str, size: f64, index: int = 0) -> Raises[Font, OSError | ValueError]:
-        """The font in the TrueType file at `path`, `size` pixels large. Of a file with several
-        fonts, a `.ttc`, `index` picks one. Reads the whole file, and keeps it.
+        """The font in the TrueType or OpenType file at `path`, a `.ttf` or `.otf`, `size` pixels
+        large. Of a file with several fonts, a `.ttc`, `index` picks one. Reads the whole file, and
+        keeps it.
 
         ```python
         def main() -> Raises[None, OSError | ValueError]:
@@ -44,12 +47,18 @@ class Font(Struct):
 
         # Errors
 
-        `OSError` when the file cannot be read, is not a TrueType font or is damaged, and
+        `OSError` when the file cannot be read, is not such a font or is damaged, and
         `ValueError` when `size` is not above 0.
         """
         _check_size(size)
         try:
-            return Font(size, read_font(Array.fromfile(path, u8), index))
+            file = read_font(Array.fromfile(path, u8), index)
+            outlines = PostScript(0, 0, 0, 0, 0)
+            if file.tables.get("CFF ", -1) >= 0:
+                outlines = read_postscript(file)
+            elif file.tables.get("glyf", -1) < 0:
+                raise bad_font("it has no outlines that can be read")
+            return Font(size, file, outlines)
         except OSError as error:
             raise OSError(error.kind, error.errno, error.strerror.copy(), path.copy())
 
@@ -113,10 +122,17 @@ class Font(Struct):
             placed, _ = laid_out(self._file, line)
             for letter in placed:
                 right, base = start[0] + letter.x * scale, down - letter.y * scale
-                for curve in truetype_curves(self._file, letter.glyph):
+                for curve in _outline(self, letter.glyph):
                     found.append(_set_down(curve, scale, right, base))
             down += (self._file.ascent + self._file.descent + self._file.gap) * scale
         return Path(found)
+
+
+def _outline(font: Font, glyph: int) -> Raises[list[Curve], OSError]:
+    """The outline of `glyph`, in the units of `font`."""
+    if font._outlines.outlines != 0:
+        return postscript_curves(font._file, font._outlines, glyph)
+    return truetype_curves(font._file, glyph)
 
 
 def _check_size(size: f64) -> Raises[None, ValueError]:

@@ -165,7 +165,7 @@ are left out, since the author remembers some; a program gives the lengths.
 Distort is left out. Its steps are in a script that GIMP ships, which nobody read.
 
 ## Fonts (`images_fonts_file`, `images_fonts_truetype`, `images_fonts_lines`,
-`images_fonts_tables`, `images_fonts_context`, `images_fonts_shape`)
+`images_fonts_tables`, `images_fonts_context`, `images_fonts_shape`, `images_fonts_postscript`)
 
 These are not compared with GIMP, which leaves them to other libraries. Nobody read the code of
 those, FreeType, HarfBuzz and Pango. FreeType was run to compare: every glyph of 57 TrueType fonts,
@@ -183,4 +183,5 @@ eighth, of accents, differs in 31 fonts that have no rule for some of them.
 | `rules_of`, `coverage_of`, `class_of`, `is_passed` | Published: OpenType 1.9.1, "OpenType Layout Common Table Formats", chapter 2, and `GDEF`. Which features are on follows what the registry of features says of each |
 | `found_in` | Published: the sequence contexts of the same chapter |
 | `shaped` | Published: OpenType 1.9.1, `GSUB`, `GPOS` and `kern`. A mark has no width since `GDEF` calls it non-spacing |
+| `read_postscript`, `postscript_curves` | Published: Adobe Technical Notes 5176 and 5177. All 461,409 glyphs of 47 fonts, and 17,936 of a divided Japanese one, have the points FreeType gives. Commands that calculate, which no font at hand uses, are an error; an accent put on a letter by the last command, which the note calls obsolete, is left out |
 | `_needs_shaping` | Our choice, from the Unicode Standard's list of blocks |

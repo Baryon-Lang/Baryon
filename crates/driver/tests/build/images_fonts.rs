@@ -43,7 +43,11 @@ fn text_becomes_a_path() -> io::Result<()> {
         "images-fonts",
         include_str!("../fixtures/images/fonts.byn"),
         &[],
-        &["baryon-test.ttf"],
+        &[
+            "baryon-test.ttf",
+            "baryon-postscript.otf",
+            "baryon-divided.otf",
+        ],
     )?;
     assert_eq!(found, FONTS);
     Ok(())
@@ -63,6 +67,8 @@ const FONTS: &str = "\
 1 characters: 50 2 15 130 55 200
 16.0 10.2 192.8 25.2 200.5
 6.3
+baryon-postscript.otf 160 10 128 162 205
+baryon-divided.otf 160 10 128 162 205
 cannot draw the script of the character U+05E9 yet
 cannot draw the script of the character U+0633 yet
 cannot draw the script of the character U+0928 yet
@@ -146,6 +152,57 @@ the older table of pairs, for a font without rules
 'A°V' 1130: 2 at 0; 7 at 530; 3 at 530;
 damaged
 6580 still read, 844 refused
+";
+
+/// The programs of PostScript outlines draw what they say, in a whole font and a divided one, and a
+/// damaged byte is an error at worst.
+#[test]
+fn postscript_outlines_are_drawn() -> io::Result<()> {
+    let found = printed_beside(
+        "images-font-postscript",
+        include_str!("../fixtures/images/font_postscript.byn"),
+        &[
+            (
+                "images_fonts_file.byn",
+                include_str!("../../library/images_fonts_file.byn"),
+            ),
+            (
+                "images_fonts_postscript.byn",
+                include_str!("../../library/images_fonts_postscript.byn"),
+            ),
+            (
+                "images_paths_curves.byn",
+                include_str!("../../library/images_paths_curves.byn"),
+            ),
+        ],
+        &["baryon-postscript.otf", "baryon-divided.otf"],
+    )?;
+    assert_eq!(found, POSTSCRIPT);
+    Ok(())
+}
+
+/// What `font_postscript.byn` prints.
+const POSTSCRIPT: &str = "\
+0: 500 wide
+  4 nodes, 2200.00 long, (50, 0, 450, 700)
+  4 nodes, 1800.00 long, (100, 50, 400, 650)
+1: 250 wide
+2: 600 wide
+  7 nodes, 2975.89 long, (0, 0, 600, 700)
+3: 600 wide
+  7 nodes, 2975.90 long, (0, 0, 600, 700)
+4: 500 wide
+  4 nodes, 1731.34 long, (0, -50, 500, 550)
+  4 nodes, 1154.95 long, (100, 50.5, 400, 450.5)
+5: 250 wide
+  4 nodes, 1580.00 long, (80, 0, 170, 700)
+6: 250 wide
+  5 nodes, 1180.82 long, (80, 0, 172.222, 500.889)
+  7 nodes, 362.04 long, (77.7778, 630, 170, 720)
+divided the same: True
+damaged
+3148 still read, 596 refused
+3331 still read, 685 refused
 ";
 
 /// What `font_file.byn` prints.

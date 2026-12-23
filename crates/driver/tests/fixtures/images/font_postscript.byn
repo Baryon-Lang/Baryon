@@ -1,0 +1,53 @@
+"""`images_fonts_postscript.byn` (roadmap 4.8.15.4) on the two fonts that `font_postscript.py` draws,
+whole and with every byte damaged in turn. The files are copied beside this one.
+"""
+
+from images_fonts_file import read_font
+from images_fonts_postscript import postscript_curves, read_postscript
+from images_paths_curves import bounds_of, length_of
+
+
+def main() -> Raises[None, OSError]:
+    whole = Array.fromfile("baryon-postscript.otf", u8)
+    divided = Array.fromfile("baryon-divided.otf", u8)
+    print(outlines_in(whole).strip())
+    print("divided the same:", outlines_in(divided) == outlines_in(whole))
+    print("damaged")
+    for data in [whole.copy(), divided.copy()]:
+        read, refused = 0, 0
+        for at in range(12, data.size):
+            for value in [0, 255, int(data[at]) ^ 1, int(data[at]) ^ 128]:
+                damaged = data.copy()
+                damaged[at] = u8(value)
+                if can_read(damaged):
+                    read += 1
+                else:
+                    refused += 1
+        print(f"{read} still read, {refused} refused")
+
+
+def outlines_in(data: Array[u8, 1]) -> Raises[str, OSError]:
+    """How many nodes each curve of each glyph has, how long it is and the box around it."""
+    font = read_font(data.copy(), 0)
+    parts = read_postscript(font)
+    text = ""
+    for glyph in range(font.glyphs):
+        text += f"{glyph}: {font.advance(glyph):g} wide\n"
+        for curve in postscript_curves(font, parts, glyph):
+            left, low, right, high = bounds_of(curve)
+            text += f"  {len(curve.nodes)} nodes, {length_of(curve):.2f} long, ({left:g}, {low:g}, "
+            text += f"{right:g}, {high:g})\n"
+    return text
+
+
+def can_read(data: Array[u8, 1]) -> bool:
+    """Whether every glyph of the font `data` can be drawn. What matters is that asking ends."""
+    try:
+        font = read_font(data.copy(), 0)
+        parts = read_postscript(font)
+        for glyph in range(min(font.glyphs, 10)):
+            if len(postscript_curves(font, parts, glyph)) > 65535:
+                return False
+        return True
+    except OSError:
+        return False

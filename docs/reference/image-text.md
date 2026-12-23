@@ -6,7 +6,7 @@ first draft; [roadmap](../../ROADMAP.md) 4.8.15 lists what follows.
 
 | Name | What it does |
 | --- | --- |
-| [`Font.truetype(path, size, index=0)`](#drawing-text) | Reads a font, `size` pixels large |
+| [`Font.truetype(path, size, index=0)`](#drawing-text) | Reads a font, a `.ttf`, `.otf` or `.ttc` file, `size` pixels large |
 | [`font.path(text, start=(0.0, 0.0))`](#drawing-text) | The outlines of `text`, whose baseline begins at `start` |
 | [`font.getlength(text)`](#placing-text) | How far the text goes along its line, in pixels |
 | [`font.getmetrics()`](#placing-text) | How far a line reaches above its baseline and below it |
@@ -22,8 +22,8 @@ first draft; [roadmap](../../ROADMAP.md) 4.8.15 lists what follows.
 ## Drawing text
 
 The programs on this page use `baryon-test.ttf`, a tiny font that has just the letters they need and
-lies in the repository under `crates/driver/tests/fixtures/images`. Put the path of any TrueType
-font in its place, such as `/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf` on many Linux systems
+lies in the repository under `crates/driver/tests/fixtures/images`. Put the path of any
+TrueType or OpenType font in its place, such as `/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf` on many Linux systems
 or `/System/Library/Fonts/Supplemental/Arial.ttf` on a Mac.
 
 This one writes a word in gold with a dark rim. A [`VectorLayer`](image-paths.md#vector-layers)
@@ -109,9 +109,8 @@ looks softer than in a window, and looks right in print.
 - Variable fonts are drawn in their default form, and coloured ones without their colours.
 
 Not built yet: a font's optional features, such as small capitals, and a way to turn the standard ones
-off; the PostScript outlines of most `.otf` files (roadmap 4.8.15.4); text along a path (4.8.15.5);
-finding installed fonts by name (4.8.15.6); broken and justified lines (4.8.15.7); and scripts that
-need shaping.
+off; text along a path (roadmap 4.8.15.5); finding installed fonts by name (4.8.15.6); broken and
+justified lines (4.8.15.7); and scripts that need shaping.
 
 ## Errors
 
@@ -119,7 +118,7 @@ need shaping.
 | --- | --- |
 | A file that cannot be read, is not a font, or is damaged | `OSError`, with the path |
 | An `index` that a file of several fonts does not have | `OSError` |
-| A font with no table of Unicode characters, or with PostScript outlines | `OSError` |
+| A font with no table of Unicode characters, or with no outlines, only pictures | `OSError` |
 | A script that cannot be drawn yet | `ValueError`, with the character's number |
 | A `size` that is not above 0, or a `start` that is not finite | `ValueError` |
 

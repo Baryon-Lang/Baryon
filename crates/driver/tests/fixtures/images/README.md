@@ -35,6 +35,9 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `matting_in.npy`, `matting_shares.npy` | A soft disc before another pattern, and what is known of its shares, the true ones and those that SciPy finds |
 | `matting.py` | The script that writes those two with NumPy and SciPy |
 | `font_rules.byn` | The program that lays texts out by the rules in `baryon-test.ttf`, and again with every byte damaged in turn |
+| `font_postscript.byn` | The program that reads the next two, whole and with every byte damaged in turn |
+| `baryon-postscript.otf`, `baryon-divided.otf` | Fonts of seven glyphs, our own, with PostScript outlines that use every command that draws; the second is divided as large Chinese fonts are |
+| `font_postscript.py` | The script that draws those two with fontTools |
 | `font_file.byn` | The program that reads `baryon-test.ttf`, whole and with every byte damaged in turn |
 | `baryon-test.ttf` | A font of ten glyphs, our own, in each way a TrueType file has of storing an outline, with rules for pairs, ligatures and marks |
 | `fonts.byn` | The program that checks `images.fonts` as a program calls it, and every error |
@@ -70,4 +73,5 @@ python3 outlines.py
 python3 paths.py
 python3 svg.py
 python3 font.py
+python3 font_postscript.py
 ```
