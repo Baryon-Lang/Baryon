@@ -64,6 +64,22 @@ methods stand in for them. They are tested against NumPy and SciPy instead.
 | `focus_shares` | Published: the manual, and Perlin and Hoffert (1989) for the midpoint. Our own: how the distance is measured in each shape |
 | `seamlessly_blurred` | Published: the manual |
 
+## Tone mapping and dithering (`images_range`, `images_stress`, `images_dither`)
+
+These are not compared with GIMP. They follow published papers.
+
+| Function | Source |
+| --- | --- |
+| `adapted` | Published: Reinhard and Devlin (2005), "Dynamic range reduction inspired by photoreceptor physiology". Of the two means of the luminance it names, the logarithmic one gives the contrast and the plain one the light the eye is used to. Equal to the formulas in NumPy |
+| `without_shade` | Published: Petro, Sbert and Morel (2014), "Multiscale Retinex", algorithm MSRCP. That 1 is added before the logarithm is our own |
+| `stressed`, `greyed` | Published: Kolås, Farup and Rizzi (2011), "Spatio-temporal Retinex-inspired envelope with stochastic sampling". One table of random places for all pixels is our own. Equal to the equations in NumPy with the same places |
+| `diffused` | Published: Floyd and Steinberg (1976), and Ulichney (1987) for every second row the other way. Equal to a plain loop in Python |
+| `bayer_matrix` | Published: Bayer (1973). Equal to the matrix built by its rule of doubling |
+| `blue_noise` | Published: Ulichney (1993), "The void-and-cluster method for dither array generation" |
+
+Left out, because the author remembers some of GIMP's code: Destripe. Left out until they are built:
+Fattal, Lischinski and Werman (2002), and Mantiuk, Myszkowski and Seidel (2006).
+
 ## The whole picture first (`images_spread`)
 
 | Function | Source |

@@ -22,6 +22,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   area filters and 20 filters for detail, edges and noise; `images.layers` lays pictures on each
   other through 33 blend modes; and [`images.selections`](docs/reference/image-selections.md)
   limits both to a part of a picture (roadmap 4.8.5, 4.8.7, 4.8.8, 4.8.10, 4.8.12, 4.8.13).
+- **Tone mapping and dithering.** Five more functions of `images.filters`, on
+  [a page of their own](docs/reference/image-range.md): `tone_map` brings a wide range of brightness
+  onto a screen, `stress` and `retinex` open dark and bright parts at once, `color_to_grey` keeps
+  colours apart in grey, and `dither` makes do with few colours (roadmap 4.8.6).
 - **Paths and vector layers.** [`images.paths`](docs/reference/image-paths.md) has curves through
   nodes, drawn step by step, as whole shapes or read from SVG text, that fill, stroke with caps,
   joins and dashes, or select a part of a picture; an outline of a selection comes back as a path.

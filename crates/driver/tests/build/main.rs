@@ -166,6 +166,7 @@ mod images_fonts;
 mod images_gif;
 mod images_maths;
 mod images_paths;
+mod images_range;
 mod images_render;
 mod images_retouch;
 mod images_selections;
