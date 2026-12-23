@@ -131,16 +131,15 @@
 //! # What it does not lower yet
 //!
 //! Lowering grows in slices. A construct outside them gives an error that names it and roadmap
-//! 1.9.3, and no body: `/`, `//` and `%` on a type parameter, indexing and slicing lists and
-//! strings, `match` captures of values that are not copy types or inside `|`, `raise ... from`, an
-//! `except` that names its error through a module, calls that leave out an argument of a generic
-//! function other than a literal or `Final` constant of a type every instance shares, the
-//! built-in functions and methods other than
-//! `print`, `min` and `max` of numbers, `len` of an array, `round` with one argument, the `math`
-//! functions above, the array constructors, `a.copy()`, `a.sum()`, and `dot` and `round` of a
-//! `Fixed` array, `**` on integers, `@`, `in`, nested unpacking, `with` other than `with unsafe:`,
-//! a loop variable that borrows an element and is also used outside a loop that binds it, and `dict` and
-//! `set` comprehensions.
+//! 1.9.3, and no body: `/`, `//` and `%` on a `Number` type parameter, indexing and slicing lists
+//! and strings, `match` captures of values that are not copy types or inside `|`, `raise ...
+//! from`, an `except` that names its error through a module, calls that leave out an argument of a
+//! generic function other than a literal or `Final` constant of a type every instance shares, the
+//! built-in functions and methods other than `print`, `min` and `max` of numbers, `len` of an
+//! array, `round` with one argument, the `math` functions above, the array constructors,
+//! `a.copy()`, `a.sum()`, and `dot` and `round` of a `Fixed` array, `**` on integers, `@`, `in`,
+//! nested unpacking, `with` other than `with unsafe:`, a loop variable that borrows an element and
+//! is also used outside a loop that binds it, and `dict` and `set` comprehensions.
 //!
 //! # Example
 //!
@@ -242,8 +241,12 @@
 //! #[salsa::tracked(returns(ref))]
 //! fn declaration<'db>(db: &'db dyn TypeDb, _: Item<'db>) -> Checked<'db> {
 //!     let x = Parameter { name: "x".into(), ty: f64_type(db), mode: Mode::Borrow, default: false };
-//!     let signature =
-//!         Signature { type_parameters: Vec::new(), parameters: vec![x], returns: f64_type(db) };
+//!     let signature = Signature {
+//!         type_parameters: Vec::new(),
+//!         parameters: vec![x],
+//!         returns: f64_type(db),
+//!         borrows: false,
+//!     };
 //!     Checked { declaration: Declaration::Function(signature), diagnostics: Vec::new() }
 //! }
 //!
@@ -292,21 +295,27 @@ mod array_joining;
 mod array_math;
 mod array_sums;
 mod arrays;
+mod assertions;
 mod axes;
 mod axis_lines;
 mod boolean_chains;
+mod borrowed_items;
 mod builder;
+mod built_copies;
 mod callable_defaults;
 mod calls;
 mod changed_arguments;
 mod chosen_rows;
 mod chosen_stores;
+mod class_items;
+mod class_loops;
 mod collections;
 mod complex;
 mod comprehensions;
 mod conditionals;
 mod constant_integers;
 mod constants;
+mod conversions;
 mod creation;
 mod defaults;
 mod device;
@@ -348,10 +357,15 @@ mod held_lists;
 mod in_place;
 mod initializers;
 mod integer_checks;
+mod item_comparisons;
 mod iterators;
+mod joining;
 mod kept_axes;
 mod lanes;
+mod light_curves;
 mod list_contains;
+mod list_methods;
+mod list_slices;
 mod lists;
 mod loops;
 mod managers;
@@ -362,6 +376,7 @@ mod named_constants;
 mod nested_arrays;
 mod netcdf;
 mod numpy_methods;
+mod object_columns;
 mod operators;
 mod optional_arithmetic;
 mod optional_arrays;
@@ -373,7 +388,6 @@ mod optional_text;
 mod parallel;
 mod parallel_private;
 mod parallel_writes;
-mod parameter_copies;
 mod paths;
 mod patterns;
 mod process;
@@ -382,8 +396,11 @@ mod random;
 mod range_walks;
 mod reductions;
 mod selection;
+mod sequence_comparisons;
 mod shown_holders;
+mod slice_values;
 mod slices;
+mod sort_keys;
 mod spread;
 mod statements;
 mod states;
@@ -391,6 +408,8 @@ mod statistics;
 mod streams;
 mod struct_operators;
 mod subprocess;
+mod table_files;
+mod table_fits;
 #[cfg(test)]
 mod tests;
 mod text;

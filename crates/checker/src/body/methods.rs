@@ -15,10 +15,10 @@ use types::{Callee, Declaration, Key, Mode, Parameter, Primitive, Signature, Typ
 
 impl<'db> Body<'db> {
     /// Whether the container method `callee` on a value of type `base` changes that value:
-    /// `append` and `pop` on a list, `fill` on an array.
+    /// `append`, `pop`, `sort` and `reverse` on a list, `fill` on an array.
     fn container_method_changes(&self, base: Type<'db>, callee: &str) -> bool {
         match base.kind(self.db) {
-            TypeKind::List(_) => matches!(callee, "append" | "pop"),
+            TypeKind::List(_) => matches!(callee, "append" | "extend" | "pop" | "sort" | "reverse"),
             TypeKind::Array { .. } | TypeKind::Fixed { .. } => callee == "fill",
             _ => false,
         }
@@ -73,7 +73,7 @@ impl<'db> Body<'db> {
         {
             return result;
         }
-        let base = self.expression(value, self.h5by_receiver(value, &callee));
+        let base = self.before_dot(value, self.h5by_receiver(value, &callee));
         if self.maybe_none(value, base) {
             self.untyped(arguments);
             return self.lowerer.unknown();
@@ -222,6 +222,7 @@ impl<'db> Body<'db> {
                 self.call_value((node, function), &callee, ty, arguments)
             }
             Some(Member::Copy) => {
+                self.refuse_no_copy(node, base);
                 let builtin = Callee::Builtin("struct.copy".to_owned());
                 self.check_call(
                     node,
@@ -317,6 +318,11 @@ impl<'db> Body<'db> {
                 Some(match ty.kind(self.db) {
                     TypeKind::Fixed { .. } => self.fixed_function(node, ty, callee, arguments),
                     TypeKind::Struct(nominal) => {
+                        if let Some(result) =
+                            self.table_function(node, ty, callee, arguments, expected)
+                        {
+                            return Some(result);
+                        }
                         let nominal = nominal.clone();
                         if !nominal.arguments.is_empty() {
                             // Lowering finds the class's type arguments here (`Call`).
@@ -441,5 +447,6 @@ pub(super) fn copy_signature(base: Type<'_>) -> Signature<'_> {
             default: false,
         }],
         returns: base,
+        borrows: false,
     }
 }

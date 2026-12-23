@@ -132,17 +132,17 @@ fn failures_raise_scipys_errors() {
 const BAD_INPUT: [(&str, &str); 3] = [
     (
         "newton(flat, 1.0, tol=0.0)",
-        "panic: assertion failed: tol > 0.0, f\"tol too small ({tol:g} <= 0)\"\n  \
+        "panic: assertion failed: tol too small (0 <= 0)\n  \
          --> <std>/optimize_newton.byn:25:5\n",
     ),
     (
         "newton(flat, 1.0, fprime=slope, maxiter=0)",
-        "panic: assertion failed: maxiter >= 1, \"maxiter must be greater than 0\"\n  \
+        "panic: assertion failed: maxiter must be greater than 0\n  \
          --> <std>/optimize_newton.byn:26:5\n",
     ),
     (
         "newton(flat, 1.0, x1=1.0)",
-        "panic: assertion failed: x1 != x0, \"x1 and x0 must be different\"\n  \
+        "panic: assertion failed: x1 and x0 must be different\n  \
          --> <std>/optimize_newton.byn:80:9\n",
     ),
 ];

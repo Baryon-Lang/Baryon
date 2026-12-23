@@ -36,6 +36,9 @@ pub(crate) struct Builder<'db> {
     pub(crate) class: Option<NodeId>,
     /// The function's return type, without its errors: `T` for `Raises[T, E]`.
     pub(crate) returns: Type<'db>,
+    /// Whether the function is a `__getitem__` that returns `Borrow[T]`, whose compiled form
+    /// returns the position of the element (the `borrowed_items` module).
+    pub(crate) hands_out: bool,
     /// The body built so far.
     pub(crate) body: Body<'db>,
     /// The block statements are added to.
@@ -149,6 +152,9 @@ impl<'db> Builder<'db> {
             _ => signature.returns,
         };
         let returns = erase(db, returns);
+        // A `__getitem__` that hands out an element returns its position (decision 0101).
+        let returns =
+            crate::borrowed_items::compiled_return(db, item, signature).unwrap_or(returns);
         let mut body = Body::new(returns, tree.span(function));
         let mut variables = BTreeMap::new();
         let text = file.source(db).text();
@@ -203,6 +209,7 @@ impl<'db> Builder<'db> {
             function,
             class,
             returns,
+            hands_out: signature.borrows,
             body,
             current,
             dead: false,
@@ -248,6 +255,7 @@ impl<'db> Builder<'db> {
             type_parameters: Vec::new(),
             parameters: Vec::new(),
             returns,
+            borrows: false,
         };
         let mut builder = Self::new(db, item, &signature, typed, function, class);
         builder.body.locals.truncate(1);
@@ -306,6 +314,7 @@ impl<'db> Builder<'db> {
             function: self.function,
             class: self.class,
             returns: none,
+            hands_out: false,
             body,
             current,
             dead: false,

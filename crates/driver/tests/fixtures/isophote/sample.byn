@@ -1,8 +1,8 @@
 """`EllipseSample` and the harmonic fits against the 60 cases Photutils 3.1.1 recorded in
 `sample.txt` (see `record.py`): every sample, mean and gradient within the first bound in
-`tolerance.txt`, relative, and every harmonic fit within the second, scaled as `_fit_matches`
-says; both 0, the last bit, on Linux; NaN meeting NaN and None meeting None. Prints `done`,
-or each case that differs."""
+`tolerance.txt`, relative, and every harmonic fit within the second, scaled as `_fit_matches` says;
+both 0, the last bit; NaN meeting NaN and None meeting None. Prints `done`, or each case that
+differs."""
 
 from math import isnan, sqrt
 
@@ -29,7 +29,7 @@ def _optional(got: f64 | None, want: str, bound: f64) -> Raises[bool, ValueError
 
 
 def _tolerance() -> Raises[list[f64], OSError | ValueError]:
-    """The bounds in `tolerance.txt`, relative, which the test writes: 0, every bit, on Linux."""
+    """The bounds in `tolerance.txt`, relative, which the test writes: 0, every bit."""
     bounds: list[f64] = []
     with open("tolerance.txt") as file:
         for line in file:

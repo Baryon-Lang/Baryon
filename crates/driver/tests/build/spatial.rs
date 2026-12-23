@@ -1,8 +1,8 @@
 //! `SciPy`'s k-d tree, the `spatial` module (roadmap 3.22.2), against the queries `SciPy` 1.18.1
 //! recorded in `tests/fixtures/spatial/`, and `SciPy`'s errors. The tree is split as `SciPy`
 //! splits it and searched in `SciPy`'s order, so every index is `SciPy`'s and every distance
-//! `SciPy`'s to the last bit; for the norm 3.5 the distances go through the C library's `pow`,
-//! so they are `SciPy`'s to the last bit where it is glibc.
+//! `SciPy`'s to the last bit; for the norm 3.5 the distances go through `pow`, which Baryon rounds
+//! correctly on every platform.
 
 use super::examples::prints;
 use super::{baryon_build, package, stderr};
@@ -11,17 +11,9 @@ use std::io;
 use std::path::Path;
 use std::process::Command;
 
-/// How far, relative to the value, a distance that went through the C library's `pow` may
-/// stray from `SciPy`'s where the C library is not glibc, as `SciPy`'s was when it recorded them:
-/// 1e-14, the bound the chief designer approved for the platform's last-bit differences in its
-/// maths functions (2026-12-13). On Linux it is 0, every bit.
-fn tolerance() -> &'static str {
-    if cfg!(target_os = "linux") {
-        "0"
-    } else {
-        "1e-14"
-    }
-}
+/// How far, relative to it, a distance that went through `pow` may stray from `SciPy`'s: 0, every
+/// bit, on every platform, since Baryon's maths functions are correctly rounded (roadmap 3.31.3).
+const TOLERANCE: &str = "0";
 
 /// `query`, `query_ball_point` and `query_pairs` give `SciPy`'s results in 180 cases: random
 /// points in 1 to 5 dimensions, every norm, `eps` 0 and above, and every way of splitting, and
@@ -32,7 +24,7 @@ fn kdtree_matches_scipy() -> io::Result<()> {
     let directory = package("spatial-kdtree", &[("main.byn", program)])?;
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/spatial");
     fs::copy(fixtures.join("kdtree.txt"), directory.join("kdtree.txt"))?;
-    fs::write(directory.join("tolerance.txt"), tolerance())?;
+    fs::write(directory.join("tolerance.txt"), TOLERANCE)?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).current_dir(&directory).output()?;

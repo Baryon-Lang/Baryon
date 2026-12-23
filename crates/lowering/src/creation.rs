@@ -35,21 +35,33 @@ impl<'db> Builder<'db> {
         });
     }
 
-    /// The lengths a shape argument gives, `n` or `(nx, ny)`, each computed once.
+    /// The lengths a shape argument gives, `n`, `(nx, ny)` or a tuple held in a value such as
+    /// `a.shape`, each computed once.
     pub(crate) fn shape_lengths(&mut self, shape: NodeId) -> Vec<Operand<'db>> {
+        let int = self.int_type();
+        if self.tree.kind(shape) != SyntaxKind::Tuple
+            && let TypeKind::Tuple(items) = self.ty(shape).kind(self.db)
+        {
+            let tuple = self.borrow(shape);
+            return (0..)
+                .zip(items)
+                .map(|(position, &item)| {
+                    let length = tuple.clone().project(Projection::Field(position));
+                    let length = self.convert(Operand::Copy(length), item, int, shape);
+                    Operand::Copy(Place::from(self.held(int, length, shape)))
+                })
+                .collect();
+        }
         let entries: Vec<NodeId> = if self.tree.kind(shape) == SyntaxKind::Tuple {
             self.tree.children_with(shape, Role::Item).collect()
         } else {
             vec![shape]
         };
-        let int = self.int_type();
         entries
             .into_iter()
             .map(|entry| {
                 let operand = self.operand_as(entry, int);
-                let local = self.temporary(int, entry);
-                self.assign(Place::from(local), Rvalue::Use(operand), entry);
-                Operand::Copy(Place::from(local))
+                Operand::Copy(Place::from(self.held(int, operand, entry)))
             })
             .collect()
     }

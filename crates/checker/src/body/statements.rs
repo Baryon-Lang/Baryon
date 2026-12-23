@@ -72,15 +72,19 @@ impl Body<'_> {
             SyntaxKind::Assert => {
                 let condition = child(Role::Condition);
                 self.condition(condition);
+                let (yes, no) = condition
+                    .map(|condition| self.facts(condition))
+                    .unwrap_or_default();
                 if let Some(message) = child(Role::Message) {
-                    self.in_message = true;
-                    self.expression(message, None);
-                    self.in_message = false;
+                    // Computed and shown only when the condition is false, and the program ends
+                    // there: what it moves is whole for the statements that follow.
+                    let holding = self.state.clone();
+                    self.assume(&no);
+                    let ty = self.expression(message, None);
+                    self.shown(message, ty);
+                    self.state = holding;
                 }
-                if let Some(condition) = condition {
-                    let (yes, _) = self.facts(condition);
-                    self.assume(&yes);
-                }
+                self.assume(&yes);
             }
             _ => {}
         }
@@ -106,7 +110,11 @@ impl Body<'_> {
             TypeKind::Fallible { value, .. } => *value,
             _ => self.signature.returns,
         };
-        if let Some(value) = self.tree.child(statement, Role::Value) {
+        if let Some(value) = self.tree.child(statement, Role::Value)
+            && self.signature.borrows
+        {
+            self.return_borrowed(value, expected);
+        } else if let Some(value) = self.tree.child(statement, Role::Value) {
             let found = self.expression(value, Some(expected));
             self.consume(value, found);
             if self.tree.child(self.function, Role::Returns).is_none()

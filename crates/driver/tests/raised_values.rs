@@ -51,7 +51,7 @@ error: `e` is borrowed from the caller, so it cannot be moved
   |
 6 |     raise e
   |           ^ moved here
-  = note: a copy of `MyErr` is not built yet, as `.copy()` on a struct is not; restructure so the value has one owner, or take the parameter as `Owned[...]`"
+  = note: move a copy instead: `e.copy()`, or take the parameter as `Owned[...]`"
     );
 }
 
@@ -85,7 +85,7 @@ error: `e` was moved
    |
 10 |             raise e
    |                   - `e` moved here
-   = note: a copy of `MyErr` is not built yet, as `.copy()` on a struct is not; restructure so the value has one owner"
+   = note: to keep both, move a copy: `e.copy()`"
     );
 }
 
@@ -116,7 +116,7 @@ error: a value cannot be moved out of an element
   |
 7 |     raise xs[0]
   |           ^^^^^ moved out of an element
-  = note: a copy of `MyErr` is not built yet, as `.copy()` on a struct is not; restructure so the value has one owner"
+  = note: move a copy instead: `xs[0].copy()`"
     );
 }
 
@@ -156,7 +156,7 @@ error: a field cannot be moved out of a value whose class has `__del__`
    |
 15 |     raise h.err
    |           ^^^^^ moved out here
-   = note: `__del__` runs on the whole value when it is dropped (decision 0063); a copy of `MyErr` is not built yet, as `.copy()` on a struct is not; restructure so the value has one owner"
+   = note: `__del__` runs on the whole value when it is dropped (decision 0063); move a copy instead: `h.err.copy()`"
     );
 }
 

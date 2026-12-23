@@ -3,12 +3,9 @@
 //! Galactocentric frames and back out to twelve, by class, by name and by property, between
 //! Galactocentric frames, the frame's attributes, and arrays.
 //!
-//! On Linux every digit must match. Elsewhere the platform's maths library can differ from
-//! glibc's in the last bit, so each angle must be within the bound `sky_coord.rs` sets, one
-//! microarcsecond, and each distance and component within its relative bound.
+//! Every digit must match on every platform.
 
 use super::examples::prints;
-use super::sky_coord::close;
 use super::{baryon_build, package, panic_report, program_command, stderr};
 use std::io;
 use std::process::Command;
@@ -27,14 +24,7 @@ fn galactocentric_frame_matches_astropy() -> io::Result<()> {
     assert!(ran.status.success(), "{}", stderr(&ran));
     let printed = String::from_utf8_lossy(&ran.stdout);
     let expected = include_str!("../fixtures/sky_centre/expected.txt");
-    if cfg!(target_os = "linux") {
-        assert_eq!(printed, expected);
-    } else {
-        assert_eq!(printed.lines().count(), expected.lines().count());
-        for (got, want) in printed.lines().zip(expected.lines()) {
-            close(got, want);
-        }
-    }
+    assert_eq!(printed, expected);
     Ok(())
 }
 
@@ -71,8 +61,8 @@ def main() -> Raises[None, ValueError]:
         "sky-centre-direction",
         program,
         "True\n",
-        "panic: assertion failed: known, \"a direction cannot move to or from the Galactic \
-         centre: give it a distance\"",
+        "panic: assertion failed: a direction cannot move to or from the Galactic \
+         centre: give it a distance",
     )
 }
 
@@ -94,8 +84,8 @@ def main() -> Raises[None, ValueError]:
         "sky-centre-made",
         program,
         "made\n",
-        "panic: assertion failed: not made_in_centre, \"a position cannot be made in \
-         Galactocentric yet: transform one\"",
+        "panic: assertion failed: a position cannot be made in \
+         Galactocentric yet: transform one",
     )
 }
 

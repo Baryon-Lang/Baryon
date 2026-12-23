@@ -74,7 +74,8 @@ fn whole_leaves(tree: &Elementwise<'_>) -> Vec<Local> {
 /// 3. apart from that assignment and its drops, it is named once in the whole body, by the
 ///    reader, so its value is needed nowhere else;
 /// 4. no statement between the assignment and the reader names a local the expression reads,
-///    so the expression gives the same elements when the reader computes them.
+///    so the expression gives the same elements when the reader computes them. A lent local
+///    ([`Body::lent`]) shares its value with a name this cannot see, so it is never moved.
 fn definition<'db>(
     db: &dyn salsa::Database,
     body: &Body<'db>,
@@ -127,6 +128,9 @@ fn definition<'db>(
         return None;
     }
     let read = read_locals(&statements[removed[0]]);
+    if read.iter().any(|local| body.lent.contains(local)) {
+        return None;
+    }
     let untouched = statements[removed[0] + 1..use_at]
         .iter()
         .enumerate()

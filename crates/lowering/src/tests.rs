@@ -37,7 +37,21 @@ fn string_literals_read_their_escapes() {
     assert_eq!(string("\"\\x4\""), None);
     assert_eq!(string("b\"x\""), None);
     assert_eq!(string("f\"{x}\""), None);
-    assert_eq!(string("\"a\" \"b\""), None);
+}
+
+/// The parts of `"a" "b"` are joined, each with its own prefix and quotes, whatever stands
+/// between them.
+#[test]
+fn string_literals_in_parts_are_joined() {
+    assert_eq!(string("\"a\" \"b\"").as_deref(), Some("ab"));
+    assert_eq!(string("\"\"'b'").as_deref(), Some("b"));
+    assert_eq!(
+        string("\"a \\\"q\\\" \"  # \"no\"\n    r'\\d'\n\n    \"\"\"c\"\"\"").as_deref(),
+        Some("a \"q\" \\dc")
+    );
+    assert_eq!(string("\"a\" \\\n \"b\"").as_deref(), Some("ab"));
+    assert_eq!(string("\"a\" b\"c\""), None);
+    assert_eq!(string("\"a\" \"b"), None);
 }
 
 #[test]
