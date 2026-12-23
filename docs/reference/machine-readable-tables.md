@@ -166,8 +166,8 @@ to 0.93 and 15 seconds on the same machine.
 [`tests/fixtures/machine_readable/`](../../crates/driver/tests/fixtures/machine_readable/README.md)
 and writes it again byte for byte, reads a table as the CDS gives it, whose values are those AstroPy
 reads, and prints the message of each refusal.
-It reads two tables of a catalog by their `ReadMe`. The seven catalogs with a `ReadMe` in AstroPy's own tests
-gave the same columns, types, units and rows, and 3,000 random patterns named the same files as
+It reads two tables of a catalog by their `ReadMe`. The eight tables with a `ReadMe` in AstroPy's own
+tests gave the same columns, types, units and rows, and 3,000 random patterns named the same files as
 Python's `fnmatch` says.
 
 Outside the tests, `Table.info` gave AstroPy's columns, units and counts of missing values for the six
