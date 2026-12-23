@@ -127,5 +127,5 @@ letter can have no more points than the format allows.
 
 Reading a font reads its whole file: 0.7 megabytes for DejaVu Sans, and up to 20 or so for a Chinese
 one. A letter's outline is read each time it is drawn.
-On one core, a page of 5,700 letters becomes a path in 0.02 seconds, and filling it on a picture of 3
-million pixels takes 0.13.
+On 4 cores, a page of 5,700 letters becomes a path in 0.02 seconds, and filling it on a picture of
+3 million pixels takes 0.13.
