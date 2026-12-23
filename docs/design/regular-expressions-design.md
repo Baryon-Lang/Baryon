@@ -111,7 +111,7 @@ Preparing a pattern takes 3 to 130 microseconds, where Python takes 10 to 300.
 | Step | Contents |
 | --- | --- |
 | 0 | The engine, for all of the syntax for text but `\N{name}`: built, in internal files |
-| 1 | `compile`, `match`, `search`, `fullmatch`, `findall`, `finditer`, `sub`, `split`, `escape`; `Pattern` and `Match`; the flags `I`, `M`, `S`, `X` and `A` |
+| 1 | `compile`, `try_compile`, `match`, `search`, `fullmatch`, `findall`, `finditer`, `sub`, `split`, `escape`; `Pattern` and `Match`; the flags `I`, `M`, `S`, `X` and `A` |
 | 2 | A function as `sub`'s replacement, and what the first users ask for |
 | 3 | Patterns and text in bytes, `\N{name}`, and `warnings` and `bytest` filters that take patterns |
 
@@ -124,22 +124,22 @@ Differences from Python that follow from Baryon itself:
 - **Flags are plain integers** with Python's values. `re.I | re.M` works, and prints as `10`.
 - **Positions count characters,** as in Python.
 
-## Questions for the chief designer
+## What was settled
 
-Nothing public is settled until these are answered. The engine does not depend on them.
+Three questions had more than one good answer. They were settled on 2026-12-23, and the chief
+designer may still change them.
 
-1. **What a bad pattern does.** Python raises `re.PatternError`. In Baryon an error that a function
-   can raise must be handled at every call, so `re.search(r"\d+", line)` would need a `try`, though
-   its pattern is written in the program and is right or wrong for good. No AstroPy source file
-   catches this error. The alternatives are to stop the program with Python's message, and to have
-   one separate function that raises, for a pattern a user types.
-2. **What `m.group(1)` gives.** Python gives `None` for a group that took no part. The type
-   `str | None` makes the program check first, also where the group cannot be absent. The type
-   `str` reads as Python code usually does, and stops the program when the group is absent.
-   Python's second spelling, `m[1]`, could have the other behavior.
-3. **What `findall` gives for several groups.** Python gives a list of texts for a pattern with no
-   group or one, and a list of tuples for more. The kind of list would depend on the pattern's
-   text. No AstroPy pattern written out in a `findall` call has a group.
+1. **A bad pattern stops the program, with Python's message.** Python raises `re.PatternError`. In
+   Baryon an error that a function can raise must be handled at every call, so
+   `re.search(r"\d+", line)` would need a `try`, though its pattern is written in the program and is
+   right or wrong for good. For a pattern that a user types there is one function Python lacks,
+   `re.try_compile(pattern)`, which raises `re.PatternError`.
+2. **`m.group(1)` gives `str | None`,** `None` for a group that took no part, so the compiler points
+   out the check where absence matters. Python's second spelling, `m[1]`, gives `str` and stops the
+   program when the group is absent, so `float(m[1])` stays short where that cannot happen. It
+   needs indexing on classes (roadmap 3.34.3) and comes with it.
+3. **`findall` gives a list of texts.** For a pattern with two groups or more, where Python gives
+   tuples, the program stops with a message that points to `finditer`.
 
 ## How it is checked
 

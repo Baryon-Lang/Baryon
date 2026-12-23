@@ -181,8 +181,8 @@ def declaration_error(
     if field.good and field.name == "encoding":
         if field.value == "" or int(data[field.value_at]) < 65:
             return (malformed, field.value_at)
-        known = field.value.upper()
-        if known != "UTF-8" and known != "US-ASCII" and known != "ASCII" and not ignore_encoding:
+        known = field.value.upper() in ["UTF-8", "UTF8", "US-ASCII", "ASCII"]
+        if not known and not ignore_encoding:
             return (f"unknown encoding {field.value}", field.value_at)
         field = _field(data, field.at)
     if not field.good:
