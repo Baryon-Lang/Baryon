@@ -97,7 +97,8 @@ impl<'db> Body<'db> {
 
     /// Checks the comparison `left op right`, the link `link` of the chain `chain`, when
     /// either operand is a struct, recording the call of the method that
-    /// computes it. Returns `false`, doing nothing, when neither is, and for `is` and `in`.
+    /// computes it. Returns `false`, doing nothing, when neither is, for `is`, and for `in` a
+    /// struct with no `__contains__` ([`class_contains`](Self::class_contains)).
     ///
     /// `!=` with no `__ne__` on either side calls `__eq__`; lowering negates what it gives.
     pub(super) fn struct_comparison(
@@ -111,7 +112,7 @@ impl<'db> Body<'db> {
             return false;
         }
         let Some(dunders) = comparison_dunders(operator) else {
-            return false;
+            return self.class_contains((chain, link), operator, left, right);
         };
         let symbol = operator.symbol();
         let mut found = self.comparison_method(dunders, left, right);

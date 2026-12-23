@@ -166,5 +166,5 @@ Each of these is reported where it is written (roadmap 3.34.1):
   `items[next()] += b`: name the index first.
 - Calling by name a method the class defines more than once, `a.__add__(b)`: write the operator.
 
-Indexing, `len`, `in`, truth and hashing on a struct are not operators in this sense; they are
-roadmap idea I.504. [`__call__`](structs.md#structs) is described with structs.
+Indexing, `len`, `in` and loops have [a page of their own](class-indexing.md). Truth and hashing
+on a struct are not built. [`__call__`](structs.md#structs) is described with structs.

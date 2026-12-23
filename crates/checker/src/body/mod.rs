@@ -33,6 +33,7 @@ mod arrays;
 mod assignment;
 mod axes;
 mod binding;
+mod borrowed_items;
 mod builtin_keywords;
 mod builtin_kinds;
 mod builtins;
@@ -40,6 +41,9 @@ mod bytest;
 mod calls;
 mod captures;
 mod class_functions;
+mod class_hints;
+mod class_items;
+mod class_loops;
 mod class_patterns;
 mod class_values;
 mod clock;
@@ -136,6 +140,7 @@ pub(crate) mod relations;
 mod selection;
 mod shared;
 mod shown_parameters;
+mod slice_values;
 mod source_order;
 mod spread_calls;
 mod start;
@@ -230,6 +235,9 @@ struct Body<'db> {
     lowerer: Lowerer<'db>,
     /// The function's signature.
     signature: Signature<'db>,
+    /// The first `return`'s value in a `__getitem__` that returns `Borrow[T]`, and the steps from
+    /// `self` to the part it names (the `borrowed_items` module).
+    borrowed: Option<(NodeId, Vec<String>)>,
     /// The function's definition statement.
     function: NodeId,
     /// The type of each local variable, by the `Name` node of its first binding, which the

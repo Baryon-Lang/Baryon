@@ -95,7 +95,7 @@ impl Body<'_> {
             // never shared (roadmap 1.9.121): `two(s, eats(s))` would free `s` twice.
             let whole = self
                 .place(used)
-                .is_some_and(|(_, steps)| !steps.contains(&Step::Index));
+                .is_some_and(|(_, steps)| !steps.iter().any(Step::is_element));
             // A part moved by one call, `take_text(cat.name, rename(cat))`, is not shared with
             // a call that changes the whole: Python passes the part as it was before the change
             // replaced it, and here the move happens when the call starts, after the change

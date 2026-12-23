@@ -231,6 +231,10 @@ A function says, for each parameter, how it receives its argument
 
 Call sites look the same in every mode: `saxpy(2.0, x, y)`.
 
+A return type takes no mode: what a function returns is a new value, or one moved out. The one
+exception is a class's `__getitem__`, whose `-> Borrow[T]` hands out the element where it is
+stored ([indexing on classes](class-indexing.md#a-new-value-or-the-element-itself)).
+
 An `InOut` argument has exactly its parameter's type. A read-only parameter of type `str | None`
 accepts a `str`, but an `InOut[str | None]` one does not: the function may assign it `None`, which
 a `str` variable cannot hold. The same goes for a member of a union passed where the union is

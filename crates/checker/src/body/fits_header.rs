@@ -45,7 +45,7 @@ impl<'db> Body<'db> {
     /// The type of the place `node`, found from the types of its variable, fields and
     /// elements without checking it, so that nothing is reported or recorded; `None` for
     /// anything else, whose type only a check finds.
-    fn place_type(&mut self, node: NodeId) -> Option<Type<'db>> {
+    pub(super) fn place_type(&mut self, node: NodeId) -> Option<Type<'db>> {
         match self.tree.kind(node) {
             SyntaxKind::Name => {
                 if let Some((_, narrowed)) = self.narrowed_local(node) {
@@ -80,6 +80,7 @@ impl<'db> Body<'db> {
                 match base.kind(self.db) {
                     TypeKind::List(element) => Some(*element),
                     TypeKind::Dict { value, .. } => Some(*value),
+                    TypeKind::Struct(_) => self.handed_out(base),
                     TypeKind::Tuple(items) => {
                         let Some(Value::Integer(position)) = self.lowerer.evaluate_quietly(index)
                         else {
