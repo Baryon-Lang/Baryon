@@ -123,6 +123,12 @@ thread pool, started once and shared by every loop, because a program has one se
 a pool per loop would start threads on every loop. A panic also uses one flag so that two
 threads panicking at once print one message. Both are documented where they are declared.
 
+**Amended 2026-12-23** (card 241, roadmap 4.5.2). There is a second piece: the opened GPU driver,
+with its devices, and on each device the kernels already built. A program has one driver, opening
+it takes tens of milliseconds and building a kernel takes several, so neither can be done per
+loop. It holds nothing more than that and the memory it copies through, and
+`crates/runtime/src/gpu/open.rs` documents it.
+
 ## Consequences
 
 - The runtime is tested like the rest of the compiler: unit tests for chunks, layouts and

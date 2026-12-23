@@ -1,7 +1,7 @@
 # 0089. The standard library may call system and GPU vendor libraries, hidden from users
 
 Status: Accepted
-Date: 2026-12-13
+Date: 2026-12-13 (point 3 added 2026-12-23)
 Roadmap: D.30, 4.5.2, 4.6.1
 
 ## Context
@@ -33,7 +33,19 @@ two points below, so the answer approves them.
    function, in any form. Users get safe Baryon APIs, such as a window or a device array, and
    never a raw system call. A user-facing interface stays where 0012 puts it, in Phase 4.
 
-How these calls are kept safe is not decided here. It comes to the chief designer by card.
+3. **The first GPU backend calls the driver from the runtime** (added 2026-12-23, card 241). The
+   functions of Vulkan that row 4.5.2 needs are declared in one module of the Rust runtime,
+   `crates/runtime/src/gpu`, from the Vulkan specification, and not in Baryon. Three rules keep
+   the calls safe:
+   - They follow [decision 0021](0021-runtime-crate-and-unsafe-code.md)'s rules for `unsafe`: each
+     block does one unsafe thing and says why it is sound.
+   - No Vulkan type leaves the module. Compiled code calls a few `baryon_rt_gpu_...` functions with
+     integers and pointers, as it calls the rest of the runtime.
+   - Nothing is linked. The runtime opens `libvulkan.so.1` when a program first asks for a device,
+     so a program runs on a machine without it, and asking for a device there is a `DeviceError`.
+
+How calls that the standard library declares in Baryon are kept safe is not decided here. No row
+needs them before the graphics rows (4.6), and they come to the chief designer by card.
 
 **Proposed, for the chief designer's next card.** How the calls are kept safe, as decision 0021
 keeps the runtime safe: the unchecked part is contained in the standard library, every use of it
@@ -51,8 +63,8 @@ checker's guarantees hold for every program that passes `baryon check`. Concrete
 **Left to later cards as well.** How a declaration is written and how the compiler checks it, which
 types may cross the boundary and how they map onto C's, and how a declared library is found and
 linked are not decided here. They come to the chief designer by card, with the rules proposed above,
-before the first row that needs them (4.5.2, the first GPU backend) writes code. This record is
-amended with the answers.
+before the first row that needs them (in 4.6) writes code. This record is amended with the
+answers.
 
 ## Consequences
 
@@ -60,6 +72,7 @@ amended with the answers.
   users may do. 0012's rule for users is unchanged.
 - The standard library takes on part of the runtime's job, so its foreign calls get the same
   review: a reviewer can list every one of them by its declarations.
-- Until the cards above are answered, 4.5.2 cannot start its code.
+- The first GPU backend adds no linked library: a program that uses no GPU never opens the driver.
+- Until the cards above are answered, no standard-library file declares a foreign function.
 - `--blas` (3.10.2) and the runtime's libm calls stay as they are, under 0012 and 0021. A later
   record may move them to this mechanism.
