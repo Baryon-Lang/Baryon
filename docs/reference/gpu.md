@@ -199,7 +199,7 @@ of a thousand steps, not a thousand iterations of a million.
 
 ## Exactness
 
-A loop on the GPU gives the bits the same loop gives on the host, on every card, but for three
+A loop on the GPU gives the bits the same loop gives on the host, on every card, but for four
 things:
 
 - **A sum or product of floats** has its own fixed order. Blocks of 256 consecutive iterations
@@ -214,6 +214,8 @@ things:
   the loop, `0.0 - x` or `x + 0.0`. A driver may drop such an addition: Mesa's llvmpipe gives
   `-0.0` for `0.0 - x` when `x` is `0.0`. It matters only to `1.0 / x`, `math.copysign` and
   `math.atan2`. `-x` and `abs(x)` are the host's.
+- **The sign of a NaN**, which only `math.copysign` shows: `math.copysign(1.0, x // x)` for an
+  `x` of 0.
 
 Division, `//`, `%`, `math.fmod` and `math.sqrt` give the host's result on every card. Vulkan
 lets a card be off in the last bits of these, so Baryon computes them itself, which costs more than
