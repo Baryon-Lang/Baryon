@@ -181,6 +181,8 @@ mod hoisting;
 mod holding_itself;
 mod iers;
 mod image_colors;
+mod image_drizzle;
+mod image_stacking;
 mod image_transforms;
 mod images;
 mod images_filters;

@@ -182,7 +182,8 @@ pub const BUILTINS: [&str; 74] = [
 /// `images.selections` is roadmap 4.8.13.2's selections.
 /// `images.transforms` is roadmap 4.8.9's transforms and resampling of pictures and astronomical
 /// frames.
-pub const STANDARD_MODULES: [&str; 74] = [
+/// `images.stacking` is roadmap 4.9.10's stacking of frames with rejection of outliers.
+pub const STANDARD_MODULES: [&str; 75] = [
     "math",
     "random",
     "sys",
@@ -200,6 +201,7 @@ pub const STANDARD_MODULES: [&str; 74] = [
     "images.filters",
     "images.layers",
     "images.selections",
+    "images.stacking",
     "images.transforms",
     "spatial",
     "optimize",
