@@ -1,0 +1,483 @@
+"""The transform of one long vector under the `fft` module (decision 0040). `transform` hands a
+short vector to `fft_engine.byn`; from `LONG` points on, it works in two steps on every core.
+
+Past the size of the processor's cache, passes over the whole vector spend their time waiting for
+memory. So a vector of n = rows × columns points is read as a matrix, row by row. The first step
+does the passes that stay inside a column, on `LINES` columns at a time copied next to each other;
+the second does the passes that are left, which stay inside a row of the first step's result. Each
+point crosses memory a few times, not once per pass.
+
+The butterflies are those of `fft_engine.transform`, with the same factors in the same order, so
+every result has the bits the engine would give it, on any number of cores.
+
+`fft.byn`, `fft_axes.byn` and `astrobaryon_ls_trig.byn` import what they call here (decision
+0062).
+"""
+
+from math import cos, pi, sin
+
+from fft_engine import largest_prime_factor, power_of_two_value, smallest_prime_factor
+from fft_engine import transform as transform_short
+from fft_passes import mixed_radix, power_of_two, reverse_rows
+
+LINES: Final = 32  # columns, then rows, taken together
+LONG: Final = 65536  # points; below it, starting the threads costs more than they save
+
+
+def transform(x: Array[complex128, 1], sign: f64) -> Array[complex128, 1]:
+    """The sum over `j` of `x[j] * exp(sign * 2πi jk / n)` for each `k`, unscaled, for any length
+    n, by the method and with the bits of `fft_engine.transform`. Panics when `x` is empty.
+
+    From `LONG` points on it holds three arrays of n numbers, its result and the factors included;
+    a length with a prime factor above 23 does so for the power of two above 2n, from `LONG / 2`
+    points on.
+    """
+    n = len(x)
+    if 2 * n <= LONG:
+        return transform_short(x, sign)
+    if n & (n - 1) == 0:
+        return _power_of_two(x, _circle(n, n // 2, sign), False)
+    if largest_prime_factor(n) > 23:
+        return _bluestein(x, sign)
+    if n < LONG:
+        return transform_short(x, sign)
+    return _mixed_radix(x, sign)
+
+
+def scaled(x: Owned[Array[complex128, 1]], scale: f64) -> Array[complex128, 1]:
+    """`x` times `scale`, in place, on every core when it is long."""
+    n = len(x)
+    if n >= LONG:
+        for k in prange(n):
+            x[k] = x[k] * scale
+    else:
+        for k in range(n):
+            x[k] = x[k] * scale
+    return x
+
+
+def _circle(n: int, count: int, sign: f64) -> Array[complex128, 1]:
+    """The first `count` of the `n` points `exp(sign * 2πi k / n)`, as `fft_passes.circle` gives
+    them, computed on every core."""
+    points = Array.zeros(count, complex128)
+    for k in prange(count):
+        angle = 2.0 * pi * k / n
+        points[k] = complex(cos(angle), sign * sin(angle))
+    return points
+
+
+def _power_of_two(
+    x: Array[complex128, 1], twiddles: Array[complex128, 1], conjugated: bool
+) -> Array[complex128, 1]:
+    """The transform of `x`, whose length n is a power of two, with the n / 2 factors `twiddles`,
+    or their conjugates when `conjugated`, which transforms the other way.
+
+    The passes of `fft_engine._power_of_two` up to size `rows` combine points `columns` apart in
+    `x`, so they are the whole transform of each column; the passes after them combine what the
+    columns gave for one row, and only their factors differ from row to row.
+    """
+    n = len(x)
+    rows = 1
+    while rows * rows < n:
+        rows *= 2
+    columns = n // rows
+    near = twiddles[::columns].copy()
+    done = Array.zeros((columns // LINES, rows, LINES), complex128)
+    for group in prange(columns // LINES):
+        real, imag = _columns_of(x, columns, group, LINES)
+        power_of_two(real, imag, near, conjugated)
+        for i in range(rows):
+            for m in range(LINES):
+                done[group, i, m] = complex(real[i, m], imag[i, m])
+    result = Array.zeros(n, complex128)
+    _finish_power_of_two(
+        result.reshape(columns, rows // LINES, LINES), done, twiddles, conjugated
+    )
+    return result
+
+
+def _finish_power_of_two(
+    result: InOut[Array[complex128, 3]], done: Array[complex128, 3],
+    twiddles: Array[complex128, 1], conjugated: bool,
+):
+    """The second step of `_power_of_two`, from the first one's `done` to `result`, whose entry
+    `[k, group, m]` is entry `k` of line `m` of the `group`-th rows."""
+    columns = result.shape[0]
+    for group in prange(result.shape[1]):
+        real, imag = _rows_of(done, group, LINES)
+        _last_passes(real, imag, twiddles, conjugated, group * LINES, done.shape[1])
+        for k in range(columns):
+            for m in range(LINES):
+                result[k, group, m] = complex(real[k, m], imag[k, m])
+
+
+def _columns_of(
+    x: Array[complex128, 1], columns: int, group: int, lines: int
+) -> tuple[Array[f64, 2], Array[f64, 2]]:
+    """The real and imaginary parts of the `group`-th `lines` columns of the matrix `x` holds row
+    by row, `columns` to a row."""
+    rows = len(x) // columns
+    real = Array.zeros((rows, lines))
+    imag = Array.zeros((rows, lines))
+    for i in range(rows):
+        first = i * columns + group * lines
+        for m in range(lines):
+            value = x[first + m]
+            real[i, m] = value.real
+            imag[i, m] = value.imag
+    return real, imag
+
+
+def _rows_of(
+    done: Array[complex128, 3], group: int, lines: int
+) -> tuple[Array[f64, 2], Array[f64, 2]]:
+    """The real and imaginary parts of the `group`-th `lines` rows of the first step's result, as
+    lines: with columns taken c at a time, entry `j` of row `i` is at `done[j // c, i, j % c]`."""
+    together = done.shape[2]
+    real = Array.zeros((done.shape[0] * together, lines))
+    imag = Array.zeros((done.shape[0] * together, lines))
+    for other in range(done.shape[0]):
+        first = other * together
+        for m in range(lines):
+            row = group * lines + m
+            for column in range(together):
+                value = done[other, row, column]
+                real[first + column, m] = value.real
+                imag[first + column, m] = value.imag
+    return real, imag
+
+
+def _last_passes(
+    real: InOut[Array[f64, 2]], imag: InOut[Array[f64, 2]], twiddles: Array[complex128, 1],
+    conjugated: bool, first: int, rows: int,
+):
+    """The passes of `fft_engine._power_of_two` past size `rows`, on the lines of rows `first` on.
+    They are those of `fft_passes.power_of_two`, but every line has its own factors, and two
+    passes are done in one walk over the rows, which reads and writes memory half as often; an odd
+    number of passes leaves one, done first. Butterfly `k` of a size s turns row `i` by point
+    `(k * rows + i) / (s * rows)` of the circle.
+    """
+    columns = real.shape[0]
+    reverse_rows(real, imag)
+    near = Array.zeros((2, LINES))
+    left = Array.zeros((2, LINES))
+    right = Array.zeros((2, LINES))
+    size = 2
+    if _is_odd_power(columns):
+        _factors(near, twiddles, conjugated, first, columns // 2)
+        for top in range(0, columns, 2):
+            _butterfly(real, imag, top, near)
+        size = 4
+    while size <= columns:
+        half = size // 2
+        step = columns // size
+        for k in range(half):
+            _factors(near, twiddles, conjugated, k * rows + first, step)
+            _factors(left, twiddles, conjugated, k * rows + first, step // 2)
+            _factors(right, twiddles, conjugated, (k + half) * rows + first, step // 2)
+            for start in range(0, columns, 2 * size):
+                _two_butterflies(real, imag, start + k, half, near, left, right)
+        size *= 4
+
+
+def _is_odd_power(n: int) -> bool:
+    """Whether `n`, a power of two, is 2 to an odd power: its one bit is at an odd place."""
+    return n & 0x5555555555555555 == 0
+
+
+def _factors(
+    factors: InOut[Array[f64, 2]], twiddles: Array[complex128, 1], conjugated: bool, start: int,
+    step: int,
+):
+    """Fills `factors`, real parts then imaginary, with every `step`-th of `twiddles` from
+    `start * step` on, or their conjugates."""
+    turn = -1.0 if conjugated else 1.0
+    for m in range(LINES):
+        factor = twiddles[(start + m) * step]
+        factors[0, m] = factor.real
+        factors[1, m] = turn * factor.imag
+
+
+def _butterfly(
+    real: InOut[Array[f64, 2]], imag: InOut[Array[f64, 2]], top: int, near: Array[f64, 2]
+):
+    """The sum and the difference of row `top` and the row below it turned by `near`."""
+    for m in range(LINES):
+        r = real[top + 1, m] * near[0, m] - imag[top + 1, m] * near[1, m]
+        i = real[top + 1, m] * near[1, m] + imag[top + 1, m] * near[0, m]
+        real[top + 1, m] = real[top, m] - r
+        imag[top + 1, m] = imag[top, m] - i
+        real[top, m] += r
+        imag[top, m] += i
+
+
+def _two_butterflies(
+    real: InOut[Array[f64, 2]], imag: InOut[Array[f64, 2]], a: int, half: int,
+    near: Array[f64, 2], left: Array[f64, 2], right: Array[f64, 2],
+):
+    """The butterflies of two passes on rows `a`, `a + half`, `a + 2 * half` and `a + 3 * half`:
+    the first pass turns by `near`, the second by `left` and `right`."""
+    b = a + half
+    c = b + half
+    d = c + half
+    for m in range(LINES):
+        r = real[b, m] * near[0, m] - imag[b, m] * near[1, m]
+        i = real[b, m] * near[1, m] + imag[b, m] * near[0, m]
+        br = real[a, m] - r
+        bi = imag[a, m] - i
+        ar = real[a, m] + r
+        ai = imag[a, m] + i
+        r = real[d, m] * near[0, m] - imag[d, m] * near[1, m]
+        i = real[d, m] * near[1, m] + imag[d, m] * near[0, m]
+        dr = real[c, m] - r
+        di = imag[c, m] - i
+        cr = real[c, m] + r
+        ci = imag[c, m] + i
+        r = cr * left[0, m] - ci * left[1, m]
+        i = cr * left[1, m] + ci * left[0, m]
+        real[c, m] = ar - r
+        imag[c, m] = ai - i
+        real[a, m] = ar + r
+        imag[a, m] = ai + i
+        r = dr * right[0, m] - di * right[1, m]
+        i = dr * right[1, m] + di * right[0, m]
+        real[d, m] = br - r
+        imag[d, m] = bi - i
+        real[b, m] = br + r
+        imag[b, m] = bi + i
+
+
+def _mixed_radix(x: Array[complex128, 1], sign: f64) -> Array[complex128, 1]:
+    """The transform of `x`, whose length n has only small prime factors.
+
+    `rows` is the product of the first radices of `fft_engine._mixed_radix`, up to √n or just
+    past it. The passes of those radices combine points `columns` apart in `x` and so stay inside
+    a column; the passes left are the whole transform of `columns` points of each row, whose
+    circle is every `rows`-th point of the one of n.
+    """
+    n = len(x)
+    rows = 1
+    columns = n
+    while rows * rows < n:
+        radix = _next_radix(columns)
+        rows *= radix
+        columns //= radix
+    twiddles = _circle(n, n, sign)
+    lines = _lines_of(columns)
+    done = Array.zeros((columns // lines, rows, lines), complex128)
+    for group in prange(columns // lines):
+        real, imag = _columns_of(x, columns, group, lines)
+        real, imag = _first_passes(real, imag, twiddles, sign, group * lines, columns)
+        for i in range(rows):
+            for m in range(lines):
+                done[group, i, m] = complex(real[i, m], imag[i, m])
+    result = Array.zeros(n, complex128)
+    lines = _lines_of(rows)
+    _finish_mixed_radix(
+        result.reshape(columns, rows // lines, lines), done, twiddles[::rows].copy(), sign
+    )
+    return result
+
+
+def _finish_mixed_radix(
+    result: InOut[Array[complex128, 3]], done: Array[complex128, 3],
+    twiddles: Array[complex128, 1], sign: f64,
+):
+    """The second step of `_mixed_radix`, from the first one's `done` to `result`, whose entry
+    `[k, group, m]` is entry `k` of line `m` of the `group`-th rows."""
+    columns = result.shape[0]
+    lines = result.shape[2]
+    for group in prange(result.shape[1]):
+        real, imag = _rows_of(done, group, lines)
+        real, imag = mixed_radix(real, imag, twiddles, sign)
+        for k in range(columns):
+            for m in range(lines):
+                result[k, group, m] = complex(real[k, m], imag[k, m])
+
+
+def _lines_of(length: int) -> int:
+    """How many of `length` lines to take together so that every group is full: the product of the
+    first radices of `length` that reaches half of `LINES`."""
+    lines = 1
+    while 2 * lines < LINES and lines < length:
+        lines *= _next_radix(length // lines)
+    return lines
+
+
+def _next_radix(length: int) -> int:
+    """The radix of the pass that splits transforms of `length` points: 4 while it divides, then
+    the smallest prime."""
+    return 4 if length % 4 == 0 else smallest_prime_factor(length)
+
+
+def _first_passes(
+    real: Owned[Array[f64, 2]], imag: Owned[Array[f64, 2]], twiddles: Array[complex128, 1],
+    sign: f64, first: int, columns: int,
+) -> tuple[Array[f64, 2], Array[f64, 2]]:
+    """The first passes of `fft_engine._mixed_radix`, on the lines of columns `first` on of a
+    matrix of `columns` columns. They are those of `fft_passes.mixed_radix`, but every line has
+    its own factors: output `u` of block `b` turns column `c` by point `(b * columns + c) * u` of
+    the circle of n / stride points."""
+    rows = real.shape[0]
+    lines = real.shape[1]
+    sr = real
+    si = imag
+    tr = Array.zeros((rows, lines))
+    ti = Array.zeros((rows, lines))
+    length = rows
+    stride = 1
+    while length > 1:
+        # The radix is that of the whole length, which 4 may divide when it does not divide `rows`.
+        radix = _next_radix(length * columns)
+        span = length // radix
+        factors = Array.zeros((radix, 2, lines))
+        for block in range(span):
+            for u in range(radix):
+                for m in range(lines):
+                    factor = twiddles[(block * columns + first + m) * u * stride]
+                    factors[u, 0, m] = factor.real
+                    factors[u, 1, m] = factor.imag
+            if radix == 4:
+                _radix_four(sr, si, tr, ti, factors, sign, block, span, stride)
+            elif radix == 2:
+                _radix_two(sr, si, tr, ti, factors, block, span, stride)
+            else:
+                _radix_odd(sr, si, tr, ti, factors, twiddles, block, span, stride, radix)
+        swap_r = sr
+        sr = tr
+        tr = swap_r
+        swap_i = si
+        si = ti
+        ti = swap_i
+        length = span
+        stride *= radix
+    return sr, si
+
+
+def _radix_two(
+    sr: Array[f64, 2], si: Array[f64, 2], tr: InOut[Array[f64, 2]], ti: InOut[Array[f64, 2]],
+    factors: Array[f64, 3], block: int, span: int, stride: int,
+):
+    """One block of a radix-2 pass: sum and difference of two points, the difference turned by its
+    line's factor."""
+    for offset in range(stride):
+        a = offset + stride * block
+        b = a + stride * span
+        first = offset + stride * 2 * block
+        second = first + stride
+        for m in range(sr.shape[1]):
+            r = sr[a, m] - sr[b, m]
+            i = si[a, m] - si[b, m]
+            tr[first, m] = sr[a, m] + sr[b, m]
+            ti[first, m] = si[a, m] + si[b, m]
+            tr[second, m] = r * factors[1, 0, m] - i * factors[1, 1, m]
+            ti[second, m] = r * factors[1, 1, m] + i * factors[1, 0, m]
+
+
+def _radix_four(
+    sr: Array[f64, 2], si: Array[f64, 2], tr: InOut[Array[f64, 2]], ti: InOut[Array[f64, 2]],
+    factors: Array[f64, 3], sign: f64, block: int, span: int, stride: int,
+):
+    """One block of a radix-4 pass: a four-point transform, then each output but the first turned
+    by its line's factor."""
+    for offset in range(stride):
+        a = offset + stride * block
+        b = a + stride * span
+        c = b + stride * span
+        d = c + stride * span
+        first = offset + stride * 4 * block
+        second = first + stride
+        third = second + stride
+        fourth = third + stride
+        for m in range(sr.shape[1]):
+            sum_ac_r = sr[a, m] + sr[c, m]
+            sum_ac_i = si[a, m] + si[c, m]
+            less_ac_r = sr[a, m] - sr[c, m]
+            less_ac_i = si[a, m] - si[c, m]
+            sum_bd_r = sr[b, m] + sr[d, m]
+            sum_bd_i = si[b, m] + si[d, m]
+            turned_r = -sign * (si[b, m] - si[d, m])
+            turned_i = sign * (sr[b, m] - sr[d, m])
+            tr[first, m] = sum_ac_r + sum_bd_r
+            ti[first, m] = sum_ac_i + sum_bd_i
+            r = less_ac_r + turned_r
+            i = less_ac_i + turned_i
+            tr[second, m] = r * factors[1, 0, m] - i * factors[1, 1, m]
+            ti[second, m] = r * factors[1, 1, m] + i * factors[1, 0, m]
+            r = sum_ac_r - sum_bd_r
+            i = sum_ac_i - sum_bd_i
+            tr[third, m] = r * factors[2, 0, m] - i * factors[2, 1, m]
+            ti[third, m] = r * factors[2, 1, m] + i * factors[2, 0, m]
+            r = less_ac_r - turned_r
+            i = less_ac_i - turned_i
+            tr[fourth, m] = r * factors[3, 0, m] - i * factors[3, 1, m]
+            ti[fourth, m] = r * factors[3, 1, m] + i * factors[3, 0, m]
+
+
+def _radix_odd(
+    sr: Array[f64, 2], si: Array[f64, 2], tr: InOut[Array[f64, 2]], ti: InOut[Array[f64, 2]],
+    factors: Array[f64, 3], twiddles: Array[complex128, 1], block: int, span: int, stride: int,
+    radix: int,
+):
+    """One block of a pass of an odd prime `radix`: each output is the sum of the points times
+    their roots, from the first point on, then turned by its line's factor. Output 0's factor is
+    1, which the engine multiplies by too: it can change the sign of a zero."""
+    apart = len(twiddles) // radix  # `twiddles[k * apart]` is the k-th of `radix` points
+    for offset in range(stride):
+        first = offset + stride * block
+        for u in range(radix):
+            out = offset + stride * (radix * block + u)
+            for m in range(sr.shape[1]):
+                tr[out, m] = sr[first, m]
+                ti[out, m] = si[first, m]
+            for t in range(1, radix):
+                a = first + t * stride * span
+                root_r = twiddles[(t * u) % radix * apart].real
+                root_i = twiddles[(t * u) % radix * apart].imag
+                for m in range(sr.shape[1]):
+                    tr[out, m] += sr[a, m] * root_r - si[a, m] * root_i
+                    ti[out, m] += sr[a, m] * root_i + si[a, m] * root_r
+            for m in range(sr.shape[1]):
+                r = tr[out, m]
+                i = ti[out, m]
+                tr[out, m] = r * factors[u, 0, m] - i * factors[u, 1, m]
+                ti[out, m] = r * factors[u, 1, m] + i * factors[u, 0, m]
+
+
+def _bluestein(x: Array[complex128, 1], sign: f64) -> Array[complex128, 1]:
+    """The transform of `x` of any length n, as `fft_engine._bluestein` computes and explains it,
+    with one table of factors for its three transforms."""
+    n = len(x)
+    largest = 0.0
+    for j in range(n):
+        largest = max(largest, abs(x[j].real), abs(x[j].imag))
+    if largest > power_of_two_value(500):
+        shrunk = x * (1.0 / power_of_two_value(512))
+        return _bluestein(shrunk, sign) * power_of_two_value(512)
+    m = 1
+    while m < 2 * n - 1:
+        m *= 2
+    chirp = Array.zeros(n, complex128)
+    for j in prange(n):
+        angle = pi * ((j * j) % (2 * n)) / n
+        chirp[j] = complex(cos(angle), sign * sin(angle))
+    a = Array.zeros(m, complex128)
+    for j in prange(n):
+        a[j] = x[j] * chirp[j]
+    b = Array.zeros(m, complex128)
+    for j in prange(m):
+        if j < n:
+            b[j] = chirp[j].conjugate()
+        elif m - j < n:
+            b[j] = chirp[m - j].conjugate()
+    twiddles = _circle(m, m // 2, -1.0)
+    a = _power_of_two(a, twiddles, False)
+    b = _power_of_two(b, twiddles, False)
+    for k in prange(m):
+        a[k] = a[k] * b[k]
+    a = _power_of_two(a, twiddles, True)
+    result = Array.zeros(n, complex128)
+    scale = 1.0 / m
+    for k in prange(n):
+        result[k] = a[k] * chirp[k] * scale
+    return result
