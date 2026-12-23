@@ -26,6 +26,10 @@ impl Screen {
     /// Starts one that keeps its pixels in `directory`, or gives `None` on a machine without the
     /// two programs.
     pub(super) fn start(directory: &Path) -> io::Result<Option<Self>> {
+        // On a Mac the windows open on the Mac's own screen, not on one of these.
+        if cfg!(target_os = "macos") {
+            return Ok(None);
+        }
         if Command::new("xdotool").arg("--version").output().is_err() {
             return Ok(missing("xdotool"));
         }
@@ -97,11 +101,15 @@ fn missing(program: &str) -> Option<Screen> {
 }
 
 /// Builds `main` as the package `name` and checks that without a screen it raises
-/// `WindowError`. Gives the package and the program.
+/// `WindowError`, except on a Mac. Gives the package and the program.
 pub(super) fn build(name: &str, main: &str) -> io::Result<(Scratch, PathBuf)> {
     let directory = package(name, &[("main.byn", main)])?;
     let (built, program) = baryon_build(&directory)?;
     assert!(built.status.success(), "{}", stderr(&built));
+    // A Mac always has a screen, on which the program would wait for a person.
+    if cfg!(target_os = "macos") {
+        return Ok((directory, program));
+    }
     let output = Command::new(&program).env_remove("DISPLAY").output()?;
     // A machine without Xlib says so instead.
     let error = stderr(&output);

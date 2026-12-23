@@ -20,7 +20,7 @@ def main() -> Raises[None, window.WindowError | ValueError]:
 ```
 
 The runtime makes the calls to the system, declared at the end of this file: Xlib on Linux, which
-a Wayland desktop accepts too.
+a Wayland desktop accepts too, and AppKit on a Mac, not yet tried on one.
 """
 
 import math
