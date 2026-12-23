@@ -29,22 +29,6 @@ error: `nonlocal` is not supported
   = note: functions do not nest, so there is no enclosing function's variable to change
   = note: pass the value as a parameter, declared `InOut[T]` if the function changes it
 
-error: `while` with `else` is not supported
- --> statements.byn:8:5
-  |
-8 |     else:
-  |     ^^^^ this `else` belongs to the loop
-  = note: a loop's `else` runs when the loop ends without `break`, which readers often misread
-  = note: set a flag before `break` and test it after the loop
-
-error: `for` with `else` is not supported
-  --> statements.byn:13:5
-   |
-13 |     else:
-   |     ^^^^ this `else` belongs to the loop
-   = note: a loop's `else` runs when the loop ends without `break`, which readers often misread
-   = note: set a flag before `break` and test it after the loop
-
 error: the target of `with ... as` must be a single name
   --> statements.byn:15:20
    |
