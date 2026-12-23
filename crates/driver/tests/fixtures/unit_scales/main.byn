@@ -1,0 +1,1659 @@
+"""Written by generate.py: AstroPy 8.0.3's equivalencies set by a scale or a constant."""
+
+from astrobaryon import units as u
+
+
+def main() -> Raises[None, u.UnitConversionError]:
+    print((861.7765340045405 * (u.Jy / u.beam)).to_value(
+        u.MJy / u.sr, equivalencies=u.beam_angular_area(8.983902309890991e-08 * u.sr),
+    ))
+    many = (Array([49.273684628705254, 186.163113669162, 498.27292817939156]) * (u.Jy / u.beam)).to_value(
+        u.MJy / u.sr, equivalencies=u.beam_angular_area(8.983902309890991e-08 * u.sr),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((687.2969435499356 * (u.MJy / u.sr)).to_value(
+        u.Jy / u.beam, equivalencies=u.beam_angular_area(8.983902309890991e-08 * u.sr),
+    ))
+    many = (Array([243.0535927930687, 840.1623413050335, 676.276262282218]) * (u.MJy / u.sr)).to_value(
+        u.Jy / u.beam, equivalencies=u.beam_angular_area(8.983902309890991e-08 * u.sr),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((394.02735875451884 * (u.beam)).to_value(
+        u.arcsec**2, equivalencies=u.beam_angular_area(8.983902309890991e-08 * u.sr),
+    ))
+    many = (Array([657.3012159239032, 575.814419317385, 757.9321532521938]) * (u.beam)).to_value(
+        u.arcsec**2, equivalencies=u.beam_angular_area(8.983902309890991e-08 * u.sr),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((489.3103854719987 * (u.arcsec**2)).to_value(
+        u.beam, equivalencies=u.beam_angular_area(8.983902309890991e-08 * u.sr),
+    ))
+    many = (Array([877.6673476577485, 433.48694583893695, 338.5027840039482]) * (u.arcsec**2)).to_value(
+        u.beam, equivalencies=u.beam_angular_area(8.983902309890991e-08 * u.sr),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((335.4541584821805 * (u.mJy / u.beam)).to_value(
+        u.Jy / u.arcsec**2, equivalencies=u.beam_angular_area(8.983902309890991e-08 * u.sr),
+    ))
+    many = (Array([201.05486702207926, 79.16814721845171, 138.71955658588905]) * (u.mJy / u.beam)).to_value(
+        u.Jy / u.arcsec**2, equivalencies=u.beam_angular_area(8.983902309890991e-08 * u.sr),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((947.8034868325235 * (u.Jy / u.arcsec**2)).to_value(
+        u.mJy / u.beam, equivalencies=u.beam_angular_area(8.983902309890991e-08 * u.sr),
+    ))
+    many = (Array([662.3166067915058, 519.7103029693269, 270.5547543294853]) * (u.Jy / u.arcsec**2)).to_value(
+        u.mJy / u.beam, equivalencies=u.beam_angular_area(8.983902309890991e-08 * u.sr),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((323.3768441604872 * (u.beam**-1)).to_value(
+        u.sr**-1, equivalencies=u.beam_angular_area(8.983902309890991e-08 * u.sr),
+    ))
+    many = (Array([711.3380140900932, 143.8361303744271, 713.3350201484669]) * (u.beam**-1)).to_value(
+        u.sr**-1, equivalencies=u.beam_angular_area(8.983902309890991e-08 * u.sr),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((832.932158995076 * (u.sr**-1)).to_value(
+        u.beam**-1, equivalencies=u.beam_angular_area(8.983902309890991e-08 * u.sr),
+    ))
+    many = (Array([167.10221727630048, 418.3123473824476, 733.9147111703631]) * (u.sr**-1)).to_value(
+        u.beam**-1, equivalencies=u.beam_angular_area(8.983902309890991e-08 * u.sr),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((801.0924922549577 * (u.Jy / u.beam)).to_value(
+        u.MJy / u.sr, equivalencies=u.beam_angular_area(9.368389054205421 * u.arcsec**2),
+    ))
+    many = (Array([348.25804053422047, 416.95274193243745, 709.0408880771762]) * (u.Jy / u.beam)).to_value(
+        u.MJy / u.sr, equivalencies=u.beam_angular_area(9.368389054205421 * u.arcsec**2),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((708.5389342752856 * (u.MJy / u.sr)).to_value(
+        u.Jy / u.beam, equivalencies=u.beam_angular_area(9.368389054205421 * u.arcsec**2),
+    ))
+    many = (Array([250.82679619678606, 645.5987764871032, 502.3216813202777]) * (u.MJy / u.sr)).to_value(
+        u.Jy / u.beam, equivalencies=u.beam_angular_area(9.368389054205421 * u.arcsec**2),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((544.7031840253928 * (u.beam)).to_value(
+        u.arcsec**2, equivalencies=u.beam_angular_area(9.368389054205421 * u.arcsec**2),
+    ))
+    many = (Array([443.91154679907476, 631.6059999906968, 709.793001103829]) * (u.beam)).to_value(
+        u.arcsec**2, equivalencies=u.beam_angular_area(9.368389054205421 * u.arcsec**2),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((174.39799792646352 * (u.arcsec**2)).to_value(
+        u.beam, equivalencies=u.beam_angular_area(9.368389054205421 * u.arcsec**2),
+    ))
+    many = (Array([474.8210415557373, 709.3044544944797, 65.65333178103245]) * (u.arcsec**2)).to_value(
+        u.beam, equivalencies=u.beam_angular_area(9.368389054205421 * u.arcsec**2),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((556.1124397594261 * (u.mJy / u.beam)).to_value(
+        u.Jy / u.arcsec**2, equivalencies=u.beam_angular_area(9.368389054205421 * u.arcsec**2),
+    ))
+    many = (Array([904.5098215512342, 291.37292188979006, 699.5834668677885]) * (u.mJy / u.beam)).to_value(
+        u.Jy / u.arcsec**2, equivalencies=u.beam_angular_area(9.368389054205421 * u.arcsec**2),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((280.88400803827705 * (u.Jy / u.arcsec**2)).to_value(
+        u.mJy / u.beam, equivalencies=u.beam_angular_area(9.368389054205421 * u.arcsec**2),
+    ))
+    many = (Array([873.3691437341436, 440.86712178064215, 9.988783140539406]) * (u.Jy / u.arcsec**2)).to_value(
+        u.mJy / u.beam, equivalencies=u.beam_angular_area(9.368389054205421 * u.arcsec**2),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((47.40755799341522 * (u.beam**-1)).to_value(
+        u.sr**-1, equivalencies=u.beam_angular_area(9.368389054205421 * u.arcsec**2),
+    ))
+    many = (Array([282.18947832684705, 344.3491745651442, 61.52683115329749]) * (u.beam**-1)).to_value(
+        u.sr**-1, equivalencies=u.beam_angular_area(9.368389054205421 * u.arcsec**2),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((500.0177560965462 * (u.sr**-1)).to_value(
+        u.beam**-1, equivalencies=u.beam_angular_area(9.368389054205421 * u.arcsec**2),
+    ))
+    many = (Array([446.20655163047036, 907.118671136379, 612.2901958439961]) * (u.sr**-1)).to_value(
+        u.beam**-1, equivalencies=u.beam_angular_area(9.368389054205421 * u.arcsec**2),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((177.06249420421707 * (u.pix)).to_value(
+        u.arcmin, equivalencies=u.pixel_scale(7.071363144389263 * u.arcsec / u.pix),
+    ))
+    many = (Array([435.0605029503378, 999.8932427256354, 879.7268302420314]) * (u.pix)).to_value(
+        u.arcmin, equivalencies=u.pixel_scale(7.071363144389263 * u.arcsec / u.pix),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((720.4854106118213 * (u.arcmin)).to_value(
+        u.pix, equivalencies=u.pixel_scale(7.071363144389263 * u.arcsec / u.pix),
+    ))
+    many = (Array([539.3487496198192, 14.552602210327846, 648.5203773597141]) * (u.arcmin)).to_value(
+        u.pix, equivalencies=u.pixel_scale(7.071363144389263 * u.arcsec / u.pix),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((885.9839033981206 * (u.pix)).to_value(
+        u.deg, equivalencies=u.pixel_scale(9.165113328372389 * u.pix / u.arcsec),
+    ))
+    many = (Array([492.68207107098294, 10.899723851706813, 67.15585352295543]) * (u.pix)).to_value(
+        u.deg, equivalencies=u.pixel_scale(9.165113328372389 * u.pix / u.arcsec),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((720.5055190270633 * (u.deg)).to_value(
+        u.pix, equivalencies=u.pixel_scale(9.165113328372389 * u.pix / u.arcsec),
+    ))
+    many = (Array([740.398501238891, 966.6202194525899, 393.33859871526266]) * (u.deg)).to_value(
+        u.pix, equivalencies=u.pixel_scale(9.165113328372389 * u.pix / u.arcsec),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((375.0976192223001 * (u.pix)).to_value(
+        u.mm, equivalencies=u.pixel_scale(15.700129031895653 * u.um / u.pix),
+    ))
+    many = (Array([338.953811399808, 404.3311890127593, 438.8312335786674]) * (u.pix)).to_value(
+        u.mm, equivalencies=u.pixel_scale(15.700129031895653 * u.um / u.pix),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((23.374058382386952 * (u.mm)).to_value(
+        u.pix, equivalencies=u.pixel_scale(15.700129031895653 * u.um / u.pix),
+    ))
+    many = (Array([156.01595193477934, 190.97633213048343, 101.51661175616898]) * (u.mm)).to_value(
+        u.pix, equivalencies=u.pixel_scale(15.700129031895653 * u.um / u.pix),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((143.15935138013253 * (u.pix)).to_value(
+        u.um, equivalencies=u.pixel_scale(0.4820459406790436 * u.pix / u.um),
+    ))
+    many = (Array([49.718255649507704, 917.2172823033079, 758.3577289261228]) * (u.pix)).to_value(
+        u.um, equivalencies=u.pixel_scale(0.4820459406790436 * u.pix / u.um),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((309.46382843246295 * (u.um)).to_value(
+        u.pix, equivalencies=u.pixel_scale(0.4820459406790436 * u.pix / u.um),
+    ))
+    many = (Array([267.4760490087117, 672.926843418339, 810.3793189997989]) * (u.um)).to_value(
+        u.pix, equivalencies=u.pixel_scale(0.4820459406790436 * u.pix / u.um),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((122.59279028714926 * (u.pix)).to_value(
+        u.km / u.s, equivalencies=u.pixel_scale(18.534883406037956 * u.km / u.s / u.pix),
+    ))
+    many = (Array([961.9010302782307, 677.2840312309827, 223.40934797766457]) * (u.pix)).to_value(
+        u.km / u.s, equivalencies=u.pixel_scale(18.534883406037956 * u.km / u.s / u.pix),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((623.6918767236301 * (u.km / u.s)).to_value(
+        u.pix, equivalencies=u.pixel_scale(18.534883406037956 * u.km / u.s / u.pix),
+    ))
+    many = (Array([885.7666396071845, 408.10267444582513, 266.01461865753595]) * (u.km / u.s)).to_value(
+        u.pix, equivalencies=u.pixel_scale(18.534883406037956 * u.km / u.s / u.pix),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((992.4410293441292 * (u.mm)).to_value(
+        u.arcsec, equivalencies=u.plate_scale(27.85632204766561 * u.arcsec / u.mm),
+    ))
+    many = (Array([837.2855095364374, 74.9845856370944, 532.1809999735395]) * (u.mm)).to_value(
+        u.arcsec, equivalencies=u.plate_scale(27.85632204766561 * u.arcsec / u.mm),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((320.2400366564666 * (u.arcsec)).to_value(
+        u.mm, equivalencies=u.plate_scale(27.85632204766561 * u.arcsec / u.mm),
+    ))
+    many = (Array([147.03263459763826, 929.6386774068164, 822.0563946342647]) * (u.arcsec)).to_value(
+        u.mm, equivalencies=u.plate_scale(27.85632204766561 * u.arcsec / u.mm),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((96.74497115261389 * (u.m)).to_value(
+        u.rad, equivalencies=u.plate_scale(27.85632204766561 * u.arcsec / u.mm),
+    ))
+    many = (Array([330.78805104412817, 180.85725264911719, 159.51441164343655]) * (u.m)).to_value(
+        u.rad, equivalencies=u.plate_scale(27.85632204766561 * u.arcsec / u.mm),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((151.33529352093643 * (u.rad)).to_value(
+        u.m, equivalencies=u.plate_scale(27.85632204766561 * u.arcsec / u.mm),
+    ))
+    many = (Array([431.78836625826807, 456.86720376109463, 686.0468809256292]) * (u.rad)).to_value(
+        u.m, equivalencies=u.plate_scale(27.85632204766561 * u.arcsec / u.mm),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((189.4660666245776 * (u.mm)).to_value(
+        u.arcsec, equivalencies=u.plate_scale(38.95590911187549 * u.mm / u.arcsec),
+    ))
+    many = (Array([444.47595397432093, 646.2125573798239, 399.19119050456914]) * (u.mm)).to_value(
+        u.arcsec, equivalencies=u.plate_scale(38.95590911187549 * u.mm / u.arcsec),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((55.790847323783034 * (u.arcsec)).to_value(
+        u.mm, equivalencies=u.plate_scale(38.95590911187549 * u.mm / u.arcsec),
+    ))
+    many = (Array([733.9737096850643, 90.50904574586764, 705.2387781888921]) * (u.arcsec)).to_value(
+        u.mm, equivalencies=u.plate_scale(38.95590911187549 * u.mm / u.arcsec),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((703.9898113677706 * (u.m)).to_value(
+        u.rad, equivalencies=u.plate_scale(38.95590911187549 * u.mm / u.arcsec),
+    ))
+    many = (Array([718.5925459131508, 480.2676025456046, 846.1225880570541]) * (u.m)).to_value(
+        u.rad, equivalencies=u.plate_scale(38.95590911187549 * u.mm / u.arcsec),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((833.1853584166417 * (u.rad)).to_value(
+        u.m, equivalencies=u.plate_scale(38.95590911187549 * u.mm / u.arcsec),
+    ))
+    many = (Array([781.5060042683482, 310.1181424586017, 398.8584694599942]) * (u.rad)).to_value(
+        u.m, equivalencies=u.plate_scale(38.95590911187549 * u.mm / u.arcsec),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((852.0525804863759 * (u.mgy)).to_value(
+        u.mJy, equivalencies=u.zero_point_flux(161.98108103068375 * u.Jy),
+    ))
+    many = (Array([198.8729757366677, 577.8382776150943, 272.6231267218899]) * (u.mgy)).to_value(
+        u.mJy, equivalencies=u.zero_point_flux(161.98108103068375 * u.Jy),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((770.5286941589358 * (u.mJy)).to_value(
+        u.mgy, equivalencies=u.zero_point_flux(161.98108103068375 * u.Jy),
+    ))
+    many = (Array([338.5993994323265, 560.0486355324507, 188.7900875122277]) * (u.mJy)).to_value(
+        u.mgy, equivalencies=u.zero_point_flux(161.98108103068375 * u.Jy),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((83.79322191443742 * (u.nmgy)).to_value(
+        u.uJy, equivalencies=u.zero_point_flux(161.98108103068375 * u.Jy),
+    ))
+    many = (Array([137.86591164579394, 120.26570985186898, 37.43767950595975]) * (u.nmgy)).to_value(
+        u.uJy, equivalencies=u.zero_point_flux(161.98108103068375 * u.Jy),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((206.1442997911228 * (u.uJy)).to_value(
+        u.nmgy, equivalencies=u.zero_point_flux(161.98108103068375 * u.Jy),
+    ))
+    many = (Array([424.8517227272261, 88.83061101513618, 122.22933843386252]) * (u.uJy)).to_value(
+        u.nmgy, equivalencies=u.zero_point_flux(161.98108103068375 * u.Jy),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((208.36693623351914 * (u.maggy)).to_value(
+        u.erg / u.s / u.cm**2 / u.AA, equivalencies=u.zero_point_flux(8.874589469714985e-09 * u.erg / u.s / u.cm**2 / u.AA),
+    ))
+    many = (Array([951.8940319275806, 865.359646088504, 280.9312297958266]) * (u.maggy)).to_value(
+        u.erg / u.s / u.cm**2 / u.AA, equivalencies=u.zero_point_flux(8.874589469714985e-09 * u.erg / u.s / u.cm**2 / u.AA),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((142.26581544194536 * (u.erg / u.s / u.cm**2 / u.AA)).to_value(
+        u.maggy, equivalencies=u.zero_point_flux(8.874589469714985e-09 * u.erg / u.s / u.cm**2 / u.AA),
+    ))
+    many = (Array([209.4384163715026, 889.9411693177826, 589.9559319963514]) * (u.erg / u.s / u.cm**2 / u.AA)).to_value(
+        u.maggy, equivalencies=u.zero_point_flux(8.874589469714985e-09 * u.erg / u.s / u.cm**2 / u.AA),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((871.6521788751019 * (u.nanomaggy)).to_value(
+        u.W / u.m**2 / u.um, equivalencies=u.zero_point_flux(8.874589469714985e-09 * u.erg / u.s / u.cm**2 / u.AA),
+    ))
+    many = (Array([991.5166013119014, 209.94355968702934, 584.9637135154447]) * (u.nanomaggy)).to_value(
+        u.W / u.m**2 / u.um, equivalencies=u.zero_point_flux(8.874589469714985e-09 * u.erg / u.s / u.cm**2 / u.AA),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((671.8320164051058 * (u.W / u.m**2 / u.um)).to_value(
+        u.nanomaggy, equivalencies=u.zero_point_flux(8.874589469714985e-09 * u.erg / u.s / u.cm**2 / u.AA),
+    ))
+    many = (Array([168.96409203521748, 800.4167288344177, 610.4294531028534]) * (u.W / u.m**2 / u.um)).to_value(
+        u.nanomaggy, equivalencies=u.zero_point_flux(8.874589469714985e-09 * u.erg / u.s / u.cm**2 / u.AA),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((503.1256402502632 * (u.MJy / u.sr)).to_value(
+        u.uK, equivalencies=u.thermodynamic_temperature(514.3938636257957 * u.GHz),
+    ))
+    many = (Array([573.0103580816859, 554.467119186104, 919.0169801645102]) * (u.MJy / u.sr)).to_value(
+        u.uK, equivalencies=u.thermodynamic_temperature(514.3938636257957 * u.GHz),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((103.40162168735787 * (u.uK)).to_value(
+        u.MJy / u.sr, equivalencies=u.thermodynamic_temperature(514.3938636257957 * u.GHz),
+    ))
+    many = (Array([606.3950896410737, 852.4233655459913, 777.5996552644588]) * (u.uK)).to_value(
+        u.MJy / u.sr, equivalencies=u.thermodynamic_temperature(514.3938636257957 * u.GHz),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((925.8637683441932 * (u.Jy / u.sr)).to_value(
+        u.K, equivalencies=u.thermodynamic_temperature(514.3938636257957 * u.GHz),
+    ))
+    many = (Array([119.81730278597185, 300.4555361551681, 415.09309881697794]) * (u.Jy / u.sr)).to_value(
+        u.K, equivalencies=u.thermodynamic_temperature(514.3938636257957 * u.GHz),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((314.3016252062905 * (u.K)).to_value(
+        u.Jy / u.sr, equivalencies=u.thermodynamic_temperature(514.3938636257957 * u.GHz),
+    ))
+    many = (Array([194.3071911057087, 936.5713092215545, 642.9197288590484]) * (u.K)).to_value(
+        u.Jy / u.sr, equivalencies=u.thermodynamic_temperature(514.3938636257957 * u.GHz),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((223.27660567212257 * (u.MJy / u.sr)).to_value(
+        u.uK, equivalencies=u.thermodynamic_temperature(5.279020643444443 * u.mm),
+    ))
+    many = (Array([371.64261554784434, 915.2613482291654, 862.4032083036317]) * (u.MJy / u.sr)).to_value(
+        u.uK, equivalencies=u.thermodynamic_temperature(5.279020643444443 * u.mm),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((360.7124643375068 * (u.uK)).to_value(
+        u.MJy / u.sr, equivalencies=u.thermodynamic_temperature(5.279020643444443 * u.mm),
+    ))
+    many = (Array([518.1236385234783, 435.48210863490124, 424.1877919387504]) * (u.uK)).to_value(
+        u.MJy / u.sr, equivalencies=u.thermodynamic_temperature(5.279020643444443 * u.mm),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((339.9929674644126 * (u.Jy / u.sr)).to_value(
+        u.K, equivalencies=u.thermodynamic_temperature(5.279020643444443 * u.mm),
+    ))
+    many = (Array([344.2225288929833, 829.1017530462816, 890.3768036072566]) * (u.Jy / u.sr)).to_value(
+        u.K, equivalencies=u.thermodynamic_temperature(5.279020643444443 * u.mm),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((362.0534861550594 * (u.K)).to_value(
+        u.Jy / u.sr, equivalencies=u.thermodynamic_temperature(5.279020643444443 * u.mm),
+    ))
+    many = (Array([886.7946399613403, 908.8665345526621, 99.00794951402061]) * (u.K)).to_value(
+        u.Jy / u.sr, equivalencies=u.thermodynamic_temperature(5.279020643444443 * u.mm),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((759.9498260128952 * (u.MJy / u.sr)).to_value(
+        u.uK, equivalencies=u.thermodynamic_temperature(521.7336487980307 * u.GHz, 6.826973253579 * u.K),
+    ))
+    many = (Array([159.69953707127453, 600.9905364314486, 586.4704609904453]) * (u.MJy / u.sr)).to_value(
+        u.uK, equivalencies=u.thermodynamic_temperature(521.7336487980307 * u.GHz, 6.826973253579 * u.K),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((915.9462832138698 * (u.uK)).to_value(
+        u.MJy / u.sr, equivalencies=u.thermodynamic_temperature(521.7336487980307 * u.GHz, 6.826973253579 * u.K),
+    ))
+    many = (Array([200.81753716571095, 994.0039393985332, 792.3176459142778]) * (u.uK)).to_value(
+        u.MJy / u.sr, equivalencies=u.thermodynamic_temperature(521.7336487980307 * u.GHz, 6.826973253579 * u.K),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((238.5438301220458 * (u.Jy / u.sr)).to_value(
+        u.K, equivalencies=u.thermodynamic_temperature(521.7336487980307 * u.GHz, 6.826973253579 * u.K),
+    ))
+    many = (Array([788.6875878647348, 357.584914722537, 472.2289700707537]) * (u.Jy / u.sr)).to_value(
+        u.K, equivalencies=u.thermodynamic_temperature(521.7336487980307 * u.GHz, 6.826973253579 * u.K),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((790.8056755768145 * (u.K)).to_value(
+        u.Jy / u.sr, equivalencies=u.thermodynamic_temperature(521.7336487980307 * u.GHz, 6.826973253579 * u.K),
+    ))
+    many = (Array([38.947382741186956, 579.8837070541198, 145.54768955591703]) * (u.K)).to_value(
+        u.Jy / u.sr, equivalencies=u.thermodynamic_temperature(521.7336487980307 * u.GHz, 6.826973253579 * u.K),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((172.39122600064937 * (u.MJy / u.sr)).to_value(
+        u.uK, equivalencies=u.thermodynamic_temperature(845.7221238235129 * u.GHz, T_cmb=4.533584754300184 * u.K),
+    ))
+    many = (Array([375.70500517329907, 856.4022189508711, 422.05926422334875]) * (u.MJy / u.sr)).to_value(
+        u.uK, equivalencies=u.thermodynamic_temperature(845.7221238235129 * u.GHz, T_cmb=4.533584754300184 * u.K),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((575.91066957646 * (u.uK)).to_value(
+        u.MJy / u.sr, equivalencies=u.thermodynamic_temperature(845.7221238235129 * u.GHz, T_cmb=4.533584754300184 * u.K),
+    ))
+    many = (Array([683.6523241782218, 802.7080432322783, 127.5002733644584]) * (u.uK)).to_value(
+        u.MJy / u.sr, equivalencies=u.thermodynamic_temperature(845.7221238235129 * u.GHz, T_cmb=4.533584754300184 * u.K),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((776.1585432192591 * (u.Jy / u.sr)).to_value(
+        u.K, equivalencies=u.thermodynamic_temperature(845.7221238235129 * u.GHz, T_cmb=4.533584754300184 * u.K),
+    ))
+    many = (Array([625.5582271954465, 895.2647077093144, 573.1473342459037]) * (u.Jy / u.sr)).to_value(
+        u.K, equivalencies=u.thermodynamic_temperature(845.7221238235129 * u.GHz, T_cmb=4.533584754300184 * u.K),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((904.7751381121757 * (u.K)).to_value(
+        u.Jy / u.sr, equivalencies=u.thermodynamic_temperature(845.7221238235129 * u.GHz, T_cmb=4.533584754300184 * u.K),
+    ))
+    many = (Array([526.55420523752, 526.8124083314913, 111.20366654692936]) * (u.K)).to_value(
+        u.Jy / u.sr, equivalencies=u.thermodynamic_temperature(845.7221238235129 * u.GHz, T_cmb=4.533584754300184 * u.K),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((104.14048588453164 * (u.T)).to_value(
+        u.A / u.m, equivalencies=u.magnetic_flux_field(),
+    ))
+    many = (Array([257.23154478399016, 644.0918271820566, 697.1637180958954]) * (u.T)).to_value(
+        u.A / u.m, equivalencies=u.magnetic_flux_field(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((282.9933820736171 * (u.A / u.m)).to_value(
+        u.T, equivalencies=u.magnetic_flux_field(),
+    ))
+    many = (Array([877.4977462449398, 74.91224781718792, 396.10730023880694]) * (u.A / u.m)).to_value(
+        u.T, equivalencies=u.magnetic_flux_field(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((443.121205310315 * (u.G)).to_value(
+        u.A / u.m, equivalencies=u.magnetic_flux_field(),
+    ))
+    many = (Array([806.5819315995606, 618.4374274882799, 795.7290549298692]) * (u.G)).to_value(
+        u.A / u.m, equivalencies=u.magnetic_flux_field(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((289.22351422179327 * (u.A / u.m)).to_value(
+        u.G, equivalencies=u.magnetic_flux_field(),
+    ))
+    many = (Array([800.2633972535159, 774.1864235768935, 817.1565214176255]) * (u.A / u.m)).to_value(
+        u.G, equivalencies=u.magnetic_flux_field(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((988.4426166364746 * (u.T)).to_value(
+        u.A / u.m, equivalencies=u.magnetic_flux_field(mu_r=1.6208382676731996),
+    ))
+    many = (Array([625.2178612683591, 527.4955482514274, 389.7377183893463]) * (u.T)).to_value(
+        u.A / u.m, equivalencies=u.magnetic_flux_field(mu_r=1.6208382676731996),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((823.2103607049426 * (u.A / u.m)).to_value(
+        u.T, equivalencies=u.magnetic_flux_field(mu_r=1.6208382676731996),
+    ))
+    many = (Array([257.30900441327867, 940.6883249461252, 829.4333313164383]) * (u.A / u.m)).to_value(
+        u.T, equivalencies=u.magnetic_flux_field(mu_r=1.6208382676731996),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((762.722248240358 * (u.G)).to_value(
+        u.A / u.m, equivalencies=u.magnetic_flux_field(mu_r=1.6208382676731996),
+    ))
+    many = (Array([285.1896529653176, 172.56830581063545, 903.4478465222039]) * (u.G)).to_value(
+        u.A / u.m, equivalencies=u.magnetic_flux_field(mu_r=1.6208382676731996),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((935.24364659481 * (u.A / u.m)).to_value(
+        u.G, equivalencies=u.magnetic_flux_field(mu_r=1.6208382676731996),
+    ))
+    many = (Array([413.2166202305441, 434.42937968185333, 340.71761078774966]) * (u.A / u.m)).to_value(
+        u.G, equivalencies=u.magnetic_flux_field(mu_r=1.6208382676731996),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((46.55038066964563 * (u.g / u.mol)).to_value(
+        u.u, equivalencies=u.molar_mass_amu(),
+    ))
+    many = (Array([929.7948680625694, 678.1005048576583, 84.44988179663659]) * (u.g / u.mol)).to_value(
+        u.u, equivalencies=u.molar_mass_amu(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((741.1515675605035 * (u.u)).to_value(
+        u.g / u.mol, equivalencies=u.molar_mass_amu(),
+    ))
+    many = (Array([107.23016891003253, 666.6157980603616, 774.6999466057403]) * (u.u)).to_value(
+        u.g / u.mol, equivalencies=u.molar_mass_amu(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((948.5065575604923 * (u.kg / u.mol)).to_value(
+        u.Da, equivalencies=u.molar_mass_amu(),
+    ))
+    many = (Array([438.29763526895863, 123.85310256612861, 848.511958663171]) * (u.kg / u.mol)).to_value(
+        u.Da, equivalencies=u.molar_mass_amu(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((18.49168623300445 * (u.Da)).to_value(
+        u.kg / u.mol, equivalencies=u.molar_mass_amu(),
+    ))
+    many = (Array([383.3280243076053, 873.0439112523641, 757.8352090057707]) * (u.Da)).to_value(
+        u.kg / u.mol, equivalencies=u.molar_mass_amu(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((4.394784832216706 * (u.dimensionless_unscaled)).to_value(
+        u.dex, equivalencies=u.logarithmic(),
+    ))
+    many = (Array([2.6214409830657606, 1.8997436989530956, 1.9190965948678973]) * (u.dimensionless_unscaled)).to_value(
+        u.dex, equivalencies=u.logarithmic(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((1.5664240398185258 * (u.dex)).to_value(
+        u.dimensionless_unscaled, equivalencies=u.logarithmic(),
+    ))
+    many = (Array([2.233466733902272, 4.929709533553395, 4.873059893426768]) * (u.dex)).to_value(
+        u.dimensionless_unscaled, equivalencies=u.logarithmic(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((1.0335468155190835 * (u.dimensionless_unscaled)).to_value(
+        u.mag, equivalencies=u.logarithmic(),
+    ))
+    many = (Array([4.4026834686354555, 2.5203380934756696, 2.635213521399122]) * (u.dimensionless_unscaled)).to_value(
+        u.mag, equivalencies=u.logarithmic(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((0.3770351267610087 * (u.mag)).to_value(
+        u.dimensionless_unscaled, equivalencies=u.logarithmic(),
+    ))
+    many = (Array([4.61570201905514, 1.1914021939089066, 3.984353141353529]) * (u.mag)).to_value(
+        u.dimensionless_unscaled, equivalencies=u.logarithmic(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((2.9564015365209997 * (u.percent)).to_value(
+        u.dB, equivalencies=u.logarithmic(),
+    ))
+    many = (Array([3.3011839177491975, 0.43640746841837524, 2.2193490022675153]) * (u.percent)).to_value(
+        u.dB, equivalencies=u.logarithmic(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((0.26980316647782454 * (u.dB)).to_value(
+        u.percent, equivalencies=u.logarithmic(),
+    ))
+    many = (Array([3.298068001259138, 1.652189201743111, 2.1482536000874437]) * (u.dB)).to_value(
+        u.percent, equivalencies=u.logarithmic(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((0.18305732365197613 * (u.dimensionless_unscaled)).to_value(
+        u.km / u.s, equivalencies=u.doppler_redshift(),
+    ))
+    many = (Array([-0.5, 0.0, 1e-05, 9.0]) * (u.dimensionless_unscaled)).to_value(
+        u.m / u.s, equivalencies=u.doppler_redshift(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((-42334.76691107946 * (u.km / u.s)).to_value(
+        u.dimensionless_unscaled, equivalencies=u.doppler_redshift(),
+    ))
+    many = (Array([-200000.0, 0.0, 12.5, 290000.0]) * (u.km / u.s)).to_value(
+        u.dimensionless_unscaled, equivalencies=u.doppler_redshift(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((366.17685825900054 * (u.Jy / u.beam)).to_value(
+        u.MJy / u.sr, equivalencies=u.beam_angular_area(2.925127382275634e-08 * u.sr),
+    ))
+    many = (Array([150.99579436714166, 192.44975023521636, 51.044867990789584]) * (u.Jy / u.beam)).to_value(
+        u.MJy / u.sr, equivalencies=u.beam_angular_area(2.925127382275634e-08 * u.sr),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((642.1191951988387 * (u.MJy / u.sr)).to_value(
+        u.Jy / u.beam, equivalencies=u.beam_angular_area(2.925127382275634e-08 * u.sr),
+    ))
+    many = (Array([819.6913598966439, 720.8582525722626, 350.9819005289106]) * (u.MJy / u.sr)).to_value(
+        u.Jy / u.beam, equivalencies=u.beam_angular_area(2.925127382275634e-08 * u.sr),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((777.50538832222 * (u.beam)).to_value(
+        u.arcsec**2, equivalencies=u.beam_angular_area(2.925127382275634e-08 * u.sr),
+    ))
+    many = (Array([770.4613016273238, 659.5014120746002, 635.0842672849857]) * (u.beam)).to_value(
+        u.arcsec**2, equivalencies=u.beam_angular_area(2.925127382275634e-08 * u.sr),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((309.2931079182115 * (u.arcsec**2)).to_value(
+        u.beam, equivalencies=u.beam_angular_area(2.925127382275634e-08 * u.sr),
+    ))
+    many = (Array([145.5982333249621, 965.1090152301933, 125.23974744919343]) * (u.arcsec**2)).to_value(
+        u.beam, equivalencies=u.beam_angular_area(2.925127382275634e-08 * u.sr),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((870.9054341176826 * (u.mJy / u.beam)).to_value(
+        u.Jy / u.arcsec**2, equivalencies=u.beam_angular_area(2.925127382275634e-08 * u.sr),
+    ))
+    many = (Array([3.5801630550440167, 404.2459352376323, 98.28024711757068]) * (u.mJy / u.beam)).to_value(
+        u.Jy / u.arcsec**2, equivalencies=u.beam_angular_area(2.925127382275634e-08 * u.sr),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((882.4193124731723 * (u.Jy / u.arcsec**2)).to_value(
+        u.mJy / u.beam, equivalencies=u.beam_angular_area(2.925127382275634e-08 * u.sr),
+    ))
+    many = (Array([547.2388162484116, 581.1417864224849, 109.29710139511043]) * (u.Jy / u.arcsec**2)).to_value(
+        u.mJy / u.beam, equivalencies=u.beam_angular_area(2.925127382275634e-08 * u.sr),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((599.1100439741658 * (u.beam**-1)).to_value(
+        u.sr**-1, equivalencies=u.beam_angular_area(2.925127382275634e-08 * u.sr),
+    ))
+    many = (Array([109.25562469889344, 142.21900687498194, 196.91202241530914]) * (u.beam**-1)).to_value(
+        u.sr**-1, equivalencies=u.beam_angular_area(2.925127382275634e-08 * u.sr),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((633.0637658959586 * (u.sr**-1)).to_value(
+        u.beam**-1, equivalencies=u.beam_angular_area(2.925127382275634e-08 * u.sr),
+    ))
+    many = (Array([884.2974351367402, 815.7105758694881, 66.71906037204558]) * (u.sr**-1)).to_value(
+        u.beam**-1, equivalencies=u.beam_angular_area(2.925127382275634e-08 * u.sr),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((912.1443616433886 * (u.Jy / u.beam)).to_value(
+        u.MJy / u.sr, equivalencies=u.beam_angular_area(67.62295358550665 * u.arcsec**2),
+    ))
+    many = (Array([344.9913054164992, 60.03338640931798, 949.4590817545034]) * (u.Jy / u.beam)).to_value(
+        u.MJy / u.sr, equivalencies=u.beam_angular_area(67.62295358550665 * u.arcsec**2),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((163.82899656874224 * (u.MJy / u.sr)).to_value(
+        u.Jy / u.beam, equivalencies=u.beam_angular_area(67.62295358550665 * u.arcsec**2),
+    ))
+    many = (Array([908.6750714288778, 772.5292060149384, 686.9281643396201]) * (u.MJy / u.sr)).to_value(
+        u.Jy / u.beam, equivalencies=u.beam_angular_area(67.62295358550665 * u.arcsec**2),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((487.87565705145937 * (u.beam)).to_value(
+        u.arcsec**2, equivalencies=u.beam_angular_area(67.62295358550665 * u.arcsec**2),
+    ))
+    many = (Array([77.76306894707606, 393.1428294298302, 134.85691957645827]) * (u.beam)).to_value(
+        u.arcsec**2, equivalencies=u.beam_angular_area(67.62295358550665 * u.arcsec**2),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((930.6768851282361 * (u.arcsec**2)).to_value(
+        u.beam, equivalencies=u.beam_angular_area(67.62295358550665 * u.arcsec**2),
+    ))
+    many = (Array([222.783120907724, 148.79895222306374, 630.6222352854303]) * (u.arcsec**2)).to_value(
+        u.beam, equivalencies=u.beam_angular_area(67.62295358550665 * u.arcsec**2),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((39.94818726913946 * (u.mJy / u.beam)).to_value(
+        u.Jy / u.arcsec**2, equivalencies=u.beam_angular_area(67.62295358550665 * u.arcsec**2),
+    ))
+    many = (Array([388.57448812858496, 66.16324540450162, 62.64542916548397]) * (u.mJy / u.beam)).to_value(
+        u.Jy / u.arcsec**2, equivalencies=u.beam_angular_area(67.62295358550665 * u.arcsec**2),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((550.0417948519603 * (u.Jy / u.arcsec**2)).to_value(
+        u.mJy / u.beam, equivalencies=u.beam_angular_area(67.62295358550665 * u.arcsec**2),
+    ))
+    many = (Array([496.1297377113047, 801.0344379835866, 200.52308237292223]) * (u.Jy / u.arcsec**2)).to_value(
+        u.mJy / u.beam, equivalencies=u.beam_angular_area(67.62295358550665 * u.arcsec**2),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((999.7157232358747 * (u.beam**-1)).to_value(
+        u.sr**-1, equivalencies=u.beam_angular_area(67.62295358550665 * u.arcsec**2),
+    ))
+    many = (Array([545.1432084020304, 56.07998057620562, 666.5142527422705]) * (u.beam**-1)).to_value(
+        u.sr**-1, equivalencies=u.beam_angular_area(67.62295358550665 * u.arcsec**2),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((210.63919827298693 * (u.sr**-1)).to_value(
+        u.beam**-1, equivalencies=u.beam_angular_area(67.62295358550665 * u.arcsec**2),
+    ))
+    many = (Array([852.4006627550958, 40.3046221732788, 640.0518492916854]) * (u.sr**-1)).to_value(
+        u.beam**-1, equivalencies=u.beam_angular_area(67.62295358550665 * u.arcsec**2),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((501.2152940657255 * (u.pix)).to_value(
+        u.arcmin, equivalencies=u.pixel_scale(15.61195964200062 * u.arcsec / u.pix),
+    ))
+    many = (Array([404.5200398169717, 841.9630625259853, 575.4803409210484]) * (u.pix)).to_value(
+        u.arcmin, equivalencies=u.pixel_scale(15.61195964200062 * u.arcsec / u.pix),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((982.0849586929595 * (u.arcmin)).to_value(
+        u.pix, equivalencies=u.pixel_scale(15.61195964200062 * u.arcsec / u.pix),
+    ))
+    many = (Array([826.6368427586502, 340.4626134792268, 638.9599748588685]) * (u.arcmin)).to_value(
+        u.pix, equivalencies=u.pixel_scale(15.61195964200062 * u.arcsec / u.pix),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((591.4680044791689 * (u.pix)).to_value(
+        u.deg, equivalencies=u.pixel_scale(12.581346265427964 * u.pix / u.arcsec),
+    ))
+    many = (Array([317.13014052397614, 634.3917977632163, 238.3619444017956]) * (u.pix)).to_value(
+        u.deg, equivalencies=u.pixel_scale(12.581346265427964 * u.pix / u.arcsec),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((882.1214991576069 * (u.deg)).to_value(
+        u.pix, equivalencies=u.pixel_scale(12.581346265427964 * u.pix / u.arcsec),
+    ))
+    many = (Array([904.1653381251222, 128.30564999755882, 98.83603104649148]) * (u.deg)).to_value(
+        u.pix, equivalencies=u.pixel_scale(12.581346265427964 * u.pix / u.arcsec),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((985.645476881733 * (u.pix)).to_value(
+        u.mm, equivalencies=u.pixel_scale(17.937421023887225 * u.um / u.pix),
+    ))
+    many = (Array([853.2099860272723, 490.92107047965146, 753.2994825575217]) * (u.pix)).to_value(
+        u.mm, equivalencies=u.pixel_scale(17.937421023887225 * u.um / u.pix),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((22.201163279896257 * (u.mm)).to_value(
+        u.pix, equivalencies=u.pixel_scale(17.937421023887225 * u.um / u.pix),
+    ))
+    many = (Array([463.5598075221305, 454.9312886113675, 693.2959227342865]) * (u.mm)).to_value(
+        u.pix, equivalencies=u.pixel_scale(17.937421023887225 * u.um / u.pix),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((724.5316806541433 * (u.pix)).to_value(
+        u.um, equivalencies=u.pixel_scale(15.748397280804888 * u.pix / u.um),
+    ))
+    many = (Array([395.05252001062814, 595.9054565529296, 940.6018577268486]) * (u.pix)).to_value(
+        u.um, equivalencies=u.pixel_scale(15.748397280804888 * u.pix / u.um),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((146.66808520672717 * (u.um)).to_value(
+        u.pix, equivalencies=u.pixel_scale(15.748397280804888 * u.pix / u.um),
+    ))
+    many = (Array([165.06560402676627, 825.4567390215946, 954.2362590781455]) * (u.um)).to_value(
+        u.pix, equivalencies=u.pixel_scale(15.748397280804888 * u.pix / u.um),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((981.0606768977259 * (u.pix)).to_value(
+        u.km / u.s, equivalencies=u.pixel_scale(10.447595627682567 * u.km / u.s / u.pix),
+    ))
+    many = (Array([109.12908654874087, 173.5805158399963, 54.962365020876106]) * (u.pix)).to_value(
+        u.km / u.s, equivalencies=u.pixel_scale(10.447595627682567 * u.km / u.s / u.pix),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((265.234028907389 * (u.km / u.s)).to_value(
+        u.pix, equivalencies=u.pixel_scale(10.447595627682567 * u.km / u.s / u.pix),
+    ))
+    many = (Array([488.9052549221438, 288.74452610900596, 247.2384573771548]) * (u.km / u.s)).to_value(
+        u.pix, equivalencies=u.pixel_scale(10.447595627682567 * u.km / u.s / u.pix),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((455.8384882134951 * (u.mm)).to_value(
+        u.arcsec, equivalencies=u.plate_scale(51.41660420470725 * u.arcsec / u.mm),
+    ))
+    many = (Array([331.8080591498464, 725.1567850121339, 297.75798989668544]) * (u.mm)).to_value(
+        u.arcsec, equivalencies=u.plate_scale(51.41660420470725 * u.arcsec / u.mm),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((986.8950985974511 * (u.arcsec)).to_value(
+        u.mm, equivalencies=u.plate_scale(51.41660420470725 * u.arcsec / u.mm),
+    ))
+    many = (Array([842.7630548223524, 564.8661316576744, 570.7122777064977]) * (u.arcsec)).to_value(
+        u.mm, equivalencies=u.plate_scale(51.41660420470725 * u.arcsec / u.mm),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((397.1379443114141 * (u.m)).to_value(
+        u.rad, equivalencies=u.plate_scale(51.41660420470725 * u.arcsec / u.mm),
+    ))
+    many = (Array([330.2959079960323, 787.8498211474816, 537.6690945870715]) * (u.m)).to_value(
+        u.rad, equivalencies=u.plate_scale(51.41660420470725 * u.arcsec / u.mm),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((248.16001337140708 * (u.rad)).to_value(
+        u.m, equivalencies=u.plate_scale(51.41660420470725 * u.arcsec / u.mm),
+    ))
+    many = (Array([402.65388858837525, 129.94644333505724, 421.80407919520064]) * (u.rad)).to_value(
+        u.m, equivalencies=u.plate_scale(51.41660420470725 * u.arcsec / u.mm),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((81.12249300241933 * (u.mm)).to_value(
+        u.arcsec, equivalencies=u.plate_scale(53.01021674027279 * u.mm / u.arcsec),
+    ))
+    many = (Array([935.5260753135099, 94.15861432612905, 207.00828083131768]) * (u.mm)).to_value(
+        u.arcsec, equivalencies=u.plate_scale(53.01021674027279 * u.mm / u.arcsec),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((45.35396569187638 * (u.arcsec)).to_value(
+        u.mm, equivalencies=u.plate_scale(53.01021674027279 * u.mm / u.arcsec),
+    ))
+    many = (Array([520.6634071766458, 685.5860295474632, 400.15681056308847]) * (u.arcsec)).to_value(
+        u.mm, equivalencies=u.plate_scale(53.01021674027279 * u.mm / u.arcsec),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((371.0634136177741 * (u.m)).to_value(
+        u.rad, equivalencies=u.plate_scale(53.01021674027279 * u.mm / u.arcsec),
+    ))
+    many = (Array([251.8720739326394, 790.9002822876541, 485.25387683576673]) * (u.m)).to_value(
+        u.rad, equivalencies=u.plate_scale(53.01021674027279 * u.mm / u.arcsec),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((435.7185437112237 * (u.rad)).to_value(
+        u.m, equivalencies=u.plate_scale(53.01021674027279 * u.mm / u.arcsec),
+    ))
+    many = (Array([999.7358223676669, 924.8863754649875, 149.96855804220598]) * (u.rad)).to_value(
+        u.m, equivalencies=u.plate_scale(53.01021674027279 * u.mm / u.arcsec),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((240.7361207679699 * (u.mgy)).to_value(
+        u.mJy, equivalencies=u.zero_point_flux(798.9769516335501 * u.Jy),
+    ))
+    many = (Array([64.63939209919738, 119.78580327448263, 755.9086408548352]) * (u.mgy)).to_value(
+        u.mJy, equivalencies=u.zero_point_flux(798.9769516335501 * u.Jy),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((52.034381315384586 * (u.mJy)).to_value(
+        u.mgy, equivalencies=u.zero_point_flux(798.9769516335501 * u.Jy),
+    ))
+    many = (Array([786.9643666502968, 277.75703119411173, 366.43627718411767]) * (u.mJy)).to_value(
+        u.mgy, equivalencies=u.zero_point_flux(798.9769516335501 * u.Jy),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((279.9835953806922 * (u.nmgy)).to_value(
+        u.uJy, equivalencies=u.zero_point_flux(798.9769516335501 * u.Jy),
+    ))
+    many = (Array([497.807380716108, 870.4253556968453, 307.7122550151946]) * (u.nmgy)).to_value(
+        u.uJy, equivalencies=u.zero_point_flux(798.9769516335501 * u.Jy),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((563.5166887782067 * (u.uJy)).to_value(
+        u.nmgy, equivalencies=u.zero_point_flux(798.9769516335501 * u.Jy),
+    ))
+    many = (Array([993.9513221274132, 686.1921371173667, 420.16386381273355]) * (u.uJy)).to_value(
+        u.nmgy, equivalencies=u.zero_point_flux(798.9769516335501 * u.Jy),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((933.9637577838569 * (u.maggy)).to_value(
+        u.erg / u.s / u.cm**2 / u.AA, equivalencies=u.zero_point_flux(3.818622617150598e-09 * u.erg / u.s / u.cm**2 / u.AA),
+    ))
+    many = (Array([666.1861290867181, 44.50508250371866, 640.2951864640667]) * (u.maggy)).to_value(
+        u.erg / u.s / u.cm**2 / u.AA, equivalencies=u.zero_point_flux(3.818622617150598e-09 * u.erg / u.s / u.cm**2 / u.AA),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((353.083942079558 * (u.erg / u.s / u.cm**2 / u.AA)).to_value(
+        u.maggy, equivalencies=u.zero_point_flux(3.818622617150598e-09 * u.erg / u.s / u.cm**2 / u.AA),
+    ))
+    many = (Array([633.4286597328246, 574.8200286872124, 725.6408542830083]) * (u.erg / u.s / u.cm**2 / u.AA)).to_value(
+        u.maggy, equivalencies=u.zero_point_flux(3.818622617150598e-09 * u.erg / u.s / u.cm**2 / u.AA),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((35.935376207672896 * (u.nanomaggy)).to_value(
+        u.W / u.m**2 / u.um, equivalencies=u.zero_point_flux(3.818622617150598e-09 * u.erg / u.s / u.cm**2 / u.AA),
+    ))
+    many = (Array([574.8704478450426, 951.0813125364967, 579.8184230440334]) * (u.nanomaggy)).to_value(
+        u.W / u.m**2 / u.um, equivalencies=u.zero_point_flux(3.818622617150598e-09 * u.erg / u.s / u.cm**2 / u.AA),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((623.8867756830764 * (u.W / u.m**2 / u.um)).to_value(
+        u.nanomaggy, equivalencies=u.zero_point_flux(3.818622617150598e-09 * u.erg / u.s / u.cm**2 / u.AA),
+    ))
+    many = (Array([495.65069147662496, 503.8312663376506, 22.629784075123602]) * (u.W / u.m**2 / u.um)).to_value(
+        u.nanomaggy, equivalencies=u.zero_point_flux(3.818622617150598e-09 * u.erg / u.s / u.cm**2 / u.AA),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((802.3263571765251 * (u.MJy / u.sr)).to_value(
+        u.uK, equivalencies=u.thermodynamic_temperature(199.37829367916527 * u.GHz),
+    ))
+    many = (Array([22.95747098369812, 703.3851753840709, 413.1614933150209]) * (u.MJy / u.sr)).to_value(
+        u.uK, equivalencies=u.thermodynamic_temperature(199.37829367916527 * u.GHz),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((671.9209415906989 * (u.uK)).to_value(
+        u.MJy / u.sr, equivalencies=u.thermodynamic_temperature(199.37829367916527 * u.GHz),
+    ))
+    many = (Array([224.85653949720373, 460.7664598771675, 496.3035579699563]) * (u.uK)).to_value(
+        u.MJy / u.sr, equivalencies=u.thermodynamic_temperature(199.37829367916527 * u.GHz),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((741.3120825194967 * (u.Jy / u.sr)).to_value(
+        u.K, equivalencies=u.thermodynamic_temperature(199.37829367916527 * u.GHz),
+    ))
+    many = (Array([44.239716506151765, 179.58038656109383, 603.0474310986193]) * (u.Jy / u.sr)).to_value(
+        u.K, equivalencies=u.thermodynamic_temperature(199.37829367916527 * u.GHz),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((254.61375181245285 * (u.K)).to_value(
+        u.Jy / u.sr, equivalencies=u.thermodynamic_temperature(199.37829367916527 * u.GHz),
+    ))
+    many = (Array([375.1211277872728, 493.87674648638705, 805.064392851982]) * (u.K)).to_value(
+        u.Jy / u.sr, equivalencies=u.thermodynamic_temperature(199.37829367916527 * u.GHz),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((976.9511744605785 * (u.MJy / u.sr)).to_value(
+        u.uK, equivalencies=u.thermodynamic_temperature(4.63354428597311 * u.mm),
+    ))
+    many = (Array([731.2461063959354, 746.2278948562097, 930.4596751369747]) * (u.MJy / u.sr)).to_value(
+        u.uK, equivalencies=u.thermodynamic_temperature(4.63354428597311 * u.mm),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((49.58094881637333 * (u.uK)).to_value(
+        u.MJy / u.sr, equivalencies=u.thermodynamic_temperature(4.63354428597311 * u.mm),
+    ))
+    many = (Array([546.0884742499464, 248.3995287741461, 897.6173337289678]) * (u.uK)).to_value(
+        u.MJy / u.sr, equivalencies=u.thermodynamic_temperature(4.63354428597311 * u.mm),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((863.5932436640836 * (u.Jy / u.sr)).to_value(
+        u.K, equivalencies=u.thermodynamic_temperature(4.63354428597311 * u.mm),
+    ))
+    many = (Array([122.16958493765343, 297.1910280973357, 372.1392288289903]) * (u.Jy / u.sr)).to_value(
+        u.K, equivalencies=u.thermodynamic_temperature(4.63354428597311 * u.mm),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((44.531496434581136 * (u.K)).to_value(
+        u.Jy / u.sr, equivalencies=u.thermodynamic_temperature(4.63354428597311 * u.mm),
+    ))
+    many = (Array([828.7260020908718, 439.4357809548893, 663.1270449832808]) * (u.K)).to_value(
+        u.Jy / u.sr, equivalencies=u.thermodynamic_temperature(4.63354428597311 * u.mm),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((943.7593600858215 * (u.MJy / u.sr)).to_value(
+        u.uK, equivalencies=u.thermodynamic_temperature(857.9803046860213 * u.GHz, 2.030436931341676 * u.K),
+    ))
+    many = (Array([879.6853897392538, 385.6971022379406, 960.7941435984716]) * (u.MJy / u.sr)).to_value(
+        u.uK, equivalencies=u.thermodynamic_temperature(857.9803046860213 * u.GHz, 2.030436931341676 * u.K),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((670.3068841174581 * (u.uK)).to_value(
+        u.MJy / u.sr, equivalencies=u.thermodynamic_temperature(857.9803046860213 * u.GHz, 2.030436931341676 * u.K),
+    ))
+    many = (Array([456.61106724965424, 331.9793682799991, 276.95654037111785]) * (u.uK)).to_value(
+        u.MJy / u.sr, equivalencies=u.thermodynamic_temperature(857.9803046860213 * u.GHz, 2.030436931341676 * u.K),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((971.0851910994797 * (u.Jy / u.sr)).to_value(
+        u.K, equivalencies=u.thermodynamic_temperature(857.9803046860213 * u.GHz, 2.030436931341676 * u.K),
+    ))
+    many = (Array([731.7423247996948, 590.5713872271593, 151.1989098876951]) * (u.Jy / u.sr)).to_value(
+        u.K, equivalencies=u.thermodynamic_temperature(857.9803046860213 * u.GHz, 2.030436931341676 * u.K),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((988.8064191097827 * (u.K)).to_value(
+        u.Jy / u.sr, equivalencies=u.thermodynamic_temperature(857.9803046860213 * u.GHz, 2.030436931341676 * u.K),
+    ))
+    many = (Array([280.2344006788415, 80.5800064390008, 597.2468376190582]) * (u.K)).to_value(
+        u.Jy / u.sr, equivalencies=u.thermodynamic_temperature(857.9803046860213 * u.GHz, 2.030436931341676 * u.K),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((929.7441222664787 * (u.MJy / u.sr)).to_value(
+        u.uK, equivalencies=u.thermodynamic_temperature(359.6778052090121 * u.GHz, T_cmb=2.0067294848231576 * u.K),
+    ))
+    many = (Array([415.68035777991196, 115.13358738040964, 169.79890334453583]) * (u.MJy / u.sr)).to_value(
+        u.uK, equivalencies=u.thermodynamic_temperature(359.6778052090121 * u.GHz, T_cmb=2.0067294848231576 * u.K),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((933.001510351071 * (u.uK)).to_value(
+        u.MJy / u.sr, equivalencies=u.thermodynamic_temperature(359.6778052090121 * u.GHz, T_cmb=2.0067294848231576 * u.K),
+    ))
+    many = (Array([316.02496268775747, 484.30821805539966, 80.29278175227448]) * (u.uK)).to_value(
+        u.MJy / u.sr, equivalencies=u.thermodynamic_temperature(359.6778052090121 * u.GHz, T_cmb=2.0067294848231576 * u.K),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((451.19950751619575 * (u.Jy / u.sr)).to_value(
+        u.K, equivalencies=u.thermodynamic_temperature(359.6778052090121 * u.GHz, T_cmb=2.0067294848231576 * u.K),
+    ))
+    many = (Array([419.71101516755255, 473.6886169282547, 520.5772110849396]) * (u.Jy / u.sr)).to_value(
+        u.K, equivalencies=u.thermodynamic_temperature(359.6778052090121 * u.GHz, T_cmb=2.0067294848231576 * u.K),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((491.69206518047184 * (u.K)).to_value(
+        u.Jy / u.sr, equivalencies=u.thermodynamic_temperature(359.6778052090121 * u.GHz, T_cmb=2.0067294848231576 * u.K),
+    ))
+    many = (Array([527.6680092004175, 270.0906337650911, 328.8306178982389]) * (u.K)).to_value(
+        u.Jy / u.sr, equivalencies=u.thermodynamic_temperature(359.6778052090121 * u.GHz, T_cmb=2.0067294848231576 * u.K),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((257.32172909192315 * (u.T)).to_value(
+        u.A / u.m, equivalencies=u.magnetic_flux_field(),
+    ))
+    many = (Array([655.7532286328103, 598.8590228246318, 925.6885755711305]) * (u.T)).to_value(
+        u.A / u.m, equivalencies=u.magnetic_flux_field(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((151.28854052343274 * (u.A / u.m)).to_value(
+        u.T, equivalencies=u.magnetic_flux_field(),
+    ))
+    many = (Array([234.7218153032492, 469.9418373118931, 682.7471592663597]) * (u.A / u.m)).to_value(
+        u.T, equivalencies=u.magnetic_flux_field(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((106.17346284771237 * (u.G)).to_value(
+        u.A / u.m, equivalencies=u.magnetic_flux_field(),
+    ))
+    many = (Array([140.5522997554189, 814.2798995494206, 348.1454825729326]) * (u.G)).to_value(
+        u.A / u.m, equivalencies=u.magnetic_flux_field(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((770.369421569762 * (u.A / u.m)).to_value(
+        u.G, equivalencies=u.magnetic_flux_field(),
+    ))
+    many = (Array([929.7483231343303, 319.7611534004746, 228.2212765958672]) * (u.A / u.m)).to_value(
+        u.G, equivalencies=u.magnetic_flux_field(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((486.23814323564017 * (u.T)).to_value(
+        u.A / u.m, equivalencies=u.magnetic_flux_field(mu_r=4.410095601746269),
+    ))
+    many = (Array([368.476422699637, 622.4731771268957, 852.7357327686053]) * (u.T)).to_value(
+        u.A / u.m, equivalencies=u.magnetic_flux_field(mu_r=4.410095601746269),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((317.3949262283834 * (u.A / u.m)).to_value(
+        u.T, equivalencies=u.magnetic_flux_field(mu_r=4.410095601746269),
+    ))
+    many = (Array([365.85799985701624, 717.2582530034107, 139.96241265644852]) * (u.A / u.m)).to_value(
+        u.T, equivalencies=u.magnetic_flux_field(mu_r=4.410095601746269),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((579.1811355729819 * (u.G)).to_value(
+        u.A / u.m, equivalencies=u.magnetic_flux_field(mu_r=4.410095601746269),
+    ))
+    many = (Array([525.6607042559219, 743.8001456264432, 991.523118906776]) * (u.G)).to_value(
+        u.A / u.m, equivalencies=u.magnetic_flux_field(mu_r=4.410095601746269),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((705.9263087248153 * (u.A / u.m)).to_value(
+        u.G, equivalencies=u.magnetic_flux_field(mu_r=4.410095601746269),
+    ))
+    many = (Array([168.13018326177612, 875.1561844169446, 876.5675000411177]) * (u.A / u.m)).to_value(
+        u.G, equivalencies=u.magnetic_flux_field(mu_r=4.410095601746269),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((400.7111908440438 * (u.g / u.mol)).to_value(
+        u.u, equivalencies=u.molar_mass_amu(),
+    ))
+    many = (Array([48.58901760380109, 558.7185547714373, 265.75040282633597]) * (u.g / u.mol)).to_value(
+        u.u, equivalencies=u.molar_mass_amu(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((692.5093101257543 * (u.u)).to_value(
+        u.g / u.mol, equivalencies=u.molar_mass_amu(),
+    ))
+    many = (Array([640.0613397866509, 901.8538562906823, 966.2489574011167]) * (u.u)).to_value(
+        u.g / u.mol, equivalencies=u.molar_mass_amu(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((700.2994823030192 * (u.kg / u.mol)).to_value(
+        u.Da, equivalencies=u.molar_mass_amu(),
+    ))
+    many = (Array([77.29579302481076, 642.4629725528598, 943.4113792924913]) * (u.kg / u.mol)).to_value(
+        u.Da, equivalencies=u.molar_mass_amu(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((656.9383527238323 * (u.Da)).to_value(
+        u.kg / u.mol, equivalencies=u.molar_mass_amu(),
+    ))
+    many = (Array([732.1373284411465, 228.4098938444813, 284.7589046276311]) * (u.Da)).to_value(
+        u.kg / u.mol, equivalencies=u.molar_mass_amu(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((1.5053363782952236 * (u.dimensionless_unscaled)).to_value(
+        u.dex, equivalencies=u.logarithmic(),
+    ))
+    many = (Array([0.44537766385568567, 0.6367901071281941, 3.7640570901407155]) * (u.dimensionless_unscaled)).to_value(
+        u.dex, equivalencies=u.logarithmic(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((2.7260877457503563 * (u.dex)).to_value(
+        u.dimensionless_unscaled, equivalencies=u.logarithmic(),
+    ))
+    many = (Array([2.536807350992018, 1.4373351470583742, 1.8394998867032437]) * (u.dex)).to_value(
+        u.dimensionless_unscaled, equivalencies=u.logarithmic(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((4.461471626290849 * (u.dimensionless_unscaled)).to_value(
+        u.mag, equivalencies=u.logarithmic(),
+    ))
+    many = (Array([1.8641938332315806, 1.5191288670123781, 2.520851423334644]) * (u.dimensionless_unscaled)).to_value(
+        u.mag, equivalencies=u.logarithmic(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((4.225664503544775 * (u.mag)).to_value(
+        u.dimensionless_unscaled, equivalencies=u.logarithmic(),
+    ))
+    many = (Array([2.031855282503679, 3.749078849915854, 0.37702008843079443]) * (u.mag)).to_value(
+        u.dimensionless_unscaled, equivalencies=u.logarithmic(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((3.907740206361411 * (u.percent)).to_value(
+        u.dB, equivalencies=u.logarithmic(),
+    ))
+    many = (Array([0.5373702056249299, 4.209546327323633, 4.183070856950284]) * (u.percent)).to_value(
+        u.dB, equivalencies=u.logarithmic(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((1.3100981841659138 * (u.dB)).to_value(
+        u.percent, equivalencies=u.logarithmic(),
+    ))
+    many = (Array([4.033592905141568, 3.7583662076031494, 1.453901867412182]) * (u.dB)).to_value(
+        u.percent, equivalencies=u.logarithmic(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((0.6367827117058966 * (u.dimensionless_unscaled)).to_value(
+        u.km / u.s, equivalencies=u.doppler_redshift(),
+    ))
+    many = (Array([-0.5, 0.0, 1e-05, 9.0]) * (u.dimensionless_unscaled)).to_value(
+        u.m / u.s, equivalencies=u.doppler_redshift(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((-63932.437623463615 * (u.km / u.s)).to_value(
+        u.dimensionless_unscaled, equivalencies=u.doppler_redshift(),
+    ))
+    many = (Array([-200000.0, 0.0, 12.5, 290000.0]) * (u.km / u.s)).to_value(
+        u.dimensionless_unscaled, equivalencies=u.doppler_redshift(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((930.5809694931918 * (u.Jy / u.beam)).to_value(
+        u.MJy / u.sr, equivalencies=u.beam_angular_area(4.125877429020598e-08 * u.sr),
+    ))
+    many = (Array([117.65349792139884, 881.3414651594998, 733.3966221513462]) * (u.Jy / u.beam)).to_value(
+        u.MJy / u.sr, equivalencies=u.beam_angular_area(4.125877429020598e-08 * u.sr),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((604.3292671094551 * (u.MJy / u.sr)).to_value(
+        u.Jy / u.beam, equivalencies=u.beam_angular_area(4.125877429020598e-08 * u.sr),
+    ))
+    many = (Array([154.47871429942077, 702.7927074652413, 585.6186975913714]) * (u.MJy / u.sr)).to_value(
+        u.Jy / u.beam, equivalencies=u.beam_angular_area(4.125877429020598e-08 * u.sr),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((643.0850817247818 * (u.beam)).to_value(
+        u.arcsec**2, equivalencies=u.beam_angular_area(4.125877429020598e-08 * u.sr),
+    ))
+    many = (Array([110.3501575079829, 521.1576226487589, 509.49478896064466]) * (u.beam)).to_value(
+        u.arcsec**2, equivalencies=u.beam_angular_area(4.125877429020598e-08 * u.sr),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((777.2582534054367 * (u.arcsec**2)).to_value(
+        u.beam, equivalencies=u.beam_angular_area(4.125877429020598e-08 * u.sr),
+    ))
+    many = (Array([80.1285310109136, 310.7744893983145, 761.9922298837394]) * (u.arcsec**2)).to_value(
+        u.beam, equivalencies=u.beam_angular_area(4.125877429020598e-08 * u.sr),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((586.9130410072277 * (u.mJy / u.beam)).to_value(
+        u.Jy / u.arcsec**2, equivalencies=u.beam_angular_area(4.125877429020598e-08 * u.sr),
+    ))
+    many = (Array([672.6726420230171, 684.9017463364598, 794.7671023171174]) * (u.mJy / u.beam)).to_value(
+        u.Jy / u.arcsec**2, equivalencies=u.beam_angular_area(4.125877429020598e-08 * u.sr),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((701.4052841398743 * (u.Jy / u.arcsec**2)).to_value(
+        u.mJy / u.beam, equivalencies=u.beam_angular_area(4.125877429020598e-08 * u.sr),
+    ))
+    many = (Array([830.486755692355, 640.2356691509814, 836.6447764569194]) * (u.Jy / u.arcsec**2)).to_value(
+        u.mJy / u.beam, equivalencies=u.beam_angular_area(4.125877429020598e-08 * u.sr),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((757.977433371325 * (u.beam**-1)).to_value(
+        u.sr**-1, equivalencies=u.beam_angular_area(4.125877429020598e-08 * u.sr),
+    ))
+    many = (Array([254.7593745250999, 214.4002207710678, 13.339270589455797]) * (u.beam**-1)).to_value(
+        u.sr**-1, equivalencies=u.beam_angular_area(4.125877429020598e-08 * u.sr),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((521.709340837912 * (u.sr**-1)).to_value(
+        u.beam**-1, equivalencies=u.beam_angular_area(4.125877429020598e-08 * u.sr),
+    ))
+    many = (Array([912.5347516224633, 783.1451210859681, 640.6257446328077]) * (u.sr**-1)).to_value(
+        u.beam**-1, equivalencies=u.beam_angular_area(4.125877429020598e-08 * u.sr),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((228.88642700961967 * (u.Jy / u.beam)).to_value(
+        u.MJy / u.sr, equivalencies=u.beam_angular_area(86.5848266867379 * u.arcsec**2),
+    ))
+    many = (Array([197.64234774568905, 386.39539787661477, 275.9876509328052]) * (u.Jy / u.beam)).to_value(
+        u.MJy / u.sr, equivalencies=u.beam_angular_area(86.5848266867379 * u.arcsec**2),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((963.5806436785682 * (u.MJy / u.sr)).to_value(
+        u.Jy / u.beam, equivalencies=u.beam_angular_area(86.5848266867379 * u.arcsec**2),
+    ))
+    many = (Array([694.9649546113068, 482.8530620847159, 819.7955385155776]) * (u.MJy / u.sr)).to_value(
+        u.Jy / u.beam, equivalencies=u.beam_angular_area(86.5848266867379 * u.arcsec**2),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((531.4766788127458 * (u.beam)).to_value(
+        u.arcsec**2, equivalencies=u.beam_angular_area(86.5848266867379 * u.arcsec**2),
+    ))
+    many = (Array([632.6627709776685, 108.84938102174313, 857.8237628647119]) * (u.beam)).to_value(
+        u.arcsec**2, equivalencies=u.beam_angular_area(86.5848266867379 * u.arcsec**2),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((830.6419897455802 * (u.arcsec**2)).to_value(
+        u.beam, equivalencies=u.beam_angular_area(86.5848266867379 * u.arcsec**2),
+    ))
+    many = (Array([699.9329214432233, 979.6515430724972, 772.4936872891398]) * (u.arcsec**2)).to_value(
+        u.beam, equivalencies=u.beam_angular_area(86.5848266867379 * u.arcsec**2),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((27.81728106712701 * (u.mJy / u.beam)).to_value(
+        u.Jy / u.arcsec**2, equivalencies=u.beam_angular_area(86.5848266867379 * u.arcsec**2),
+    ))
+    many = (Array([321.969242851704, 672.5314040823243, 153.9905976633305]) * (u.mJy / u.beam)).to_value(
+        u.Jy / u.arcsec**2, equivalencies=u.beam_angular_area(86.5848266867379 * u.arcsec**2),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((721.0995175626674 * (u.Jy / u.arcsec**2)).to_value(
+        u.mJy / u.beam, equivalencies=u.beam_angular_area(86.5848266867379 * u.arcsec**2),
+    ))
+    many = (Array([398.5155723059164, 36.435543836309144, 917.6387773173686]) * (u.Jy / u.arcsec**2)).to_value(
+        u.mJy / u.beam, equivalencies=u.beam_angular_area(86.5848266867379 * u.arcsec**2),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((40.65991285169845 * (u.beam**-1)).to_value(
+        u.sr**-1, equivalencies=u.beam_angular_area(86.5848266867379 * u.arcsec**2),
+    ))
+    many = (Array([934.8287654031567, 640.3358450280513, 69.91028992258607]) * (u.beam**-1)).to_value(
+        u.sr**-1, equivalencies=u.beam_angular_area(86.5848266867379 * u.arcsec**2),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((700.5474307103715 * (u.sr**-1)).to_value(
+        u.beam**-1, equivalencies=u.beam_angular_area(86.5848266867379 * u.arcsec**2),
+    ))
+    many = (Array([306.4768463721314, 249.53112856032757, 144.32441147191685]) * (u.sr**-1)).to_value(
+        u.beam**-1, equivalencies=u.beam_angular_area(86.5848266867379 * u.arcsec**2),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((412.77204678362375 * (u.pix)).to_value(
+        u.arcmin, equivalencies=u.pixel_scale(10.992898019766706 * u.arcsec / u.pix),
+    ))
+    many = (Array([564.408262072473, 387.03539432728354, 865.3956556962265]) * (u.pix)).to_value(
+        u.arcmin, equivalencies=u.pixel_scale(10.992898019766706 * u.arcsec / u.pix),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((822.0552426211462 * (u.arcmin)).to_value(
+        u.pix, equivalencies=u.pixel_scale(10.992898019766706 * u.arcsec / u.pix),
+    ))
+    many = (Array([690.0008365010548, 636.6220951871952, 717.8809744356852]) * (u.arcmin)).to_value(
+        u.pix, equivalencies=u.pixel_scale(10.992898019766706 * u.arcsec / u.pix),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((204.53198286875997 * (u.pix)).to_value(
+        u.deg, equivalencies=u.pixel_scale(1.094732294272036 * u.pix / u.arcsec),
+    ))
+    many = (Array([538.2288731972667, 510.39726258379983, 417.74391210351763]) * (u.pix)).to_value(
+        u.deg, equivalencies=u.pixel_scale(1.094732294272036 * u.pix / u.arcsec),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((741.9780536157922 * (u.deg)).to_value(
+        u.pix, equivalencies=u.pixel_scale(1.094732294272036 * u.pix / u.arcsec),
+    ))
+    many = (Array([692.2365695364718, 935.4993936007775, 180.56253984893402]) * (u.deg)).to_value(
+        u.pix, equivalencies=u.pixel_scale(1.094732294272036 * u.pix / u.arcsec),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((150.82861544181145 * (u.pix)).to_value(
+        u.mm, equivalencies=u.pixel_scale(14.111810087971756 * u.um / u.pix),
+    ))
+    many = (Array([185.1543810181981, 381.98782856686466, 351.7249442644903]) * (u.pix)).to_value(
+        u.mm, equivalencies=u.pixel_scale(14.111810087971756 * u.um / u.pix),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((126.16319042127977 * (u.mm)).to_value(
+        u.pix, equivalencies=u.pixel_scale(14.111810087971756 * u.um / u.pix),
+    ))
+    many = (Array([240.42246313944733, 942.1889972828122, 715.8564995990357]) * (u.mm)).to_value(
+        u.pix, equivalencies=u.pixel_scale(14.111810087971756 * u.um / u.pix),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((932.7947487213312 * (u.pix)).to_value(
+        u.um, equivalencies=u.pixel_scale(0.134311572276775 * u.pix / u.um),
+    ))
+    many = (Array([382.14789710801176, 222.67590920089052, 329.545322034625]) * (u.pix)).to_value(
+        u.um, equivalencies=u.pixel_scale(0.134311572276775 * u.pix / u.um),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((207.7840746690901 * (u.um)).to_value(
+        u.pix, equivalencies=u.pixel_scale(0.134311572276775 * u.pix / u.um),
+    ))
+    many = (Array([897.9527004105455, 160.86969670309145, 250.29692245067594]) * (u.um)).to_value(
+        u.pix, equivalencies=u.pixel_scale(0.134311572276775 * u.pix / u.um),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((867.7971257349523 * (u.pix)).to_value(
+        u.km / u.s, equivalencies=u.pixel_scale(7.722387782448175 * u.km / u.s / u.pix),
+    ))
+    many = (Array([83.79443366440962, 262.47130012163854, 716.3679868616264]) * (u.pix)).to_value(
+        u.km / u.s, equivalencies=u.pixel_scale(7.722387782448175 * u.km / u.s / u.pix),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((118.73919105489753 * (u.km / u.s)).to_value(
+        u.pix, equivalencies=u.pixel_scale(7.722387782448175 * u.km / u.s / u.pix),
+    ))
+    many = (Array([930.0868121253791, 707.1437599456399, 481.42907931376556]) * (u.km / u.s)).to_value(
+        u.pix, equivalencies=u.pixel_scale(7.722387782448175 * u.km / u.s / u.pix),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((588.1520707452585 * (u.mm)).to_value(
+        u.arcsec, equivalencies=u.plate_scale(89.967970717203 * u.arcsec / u.mm),
+    ))
+    many = (Array([777.511029196388, 848.323594341851, 87.8783657007694]) * (u.mm)).to_value(
+        u.arcsec, equivalencies=u.plate_scale(89.967970717203 * u.arcsec / u.mm),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((539.1097114421474 * (u.arcsec)).to_value(
+        u.mm, equivalencies=u.plate_scale(89.967970717203 * u.arcsec / u.mm),
+    ))
+    many = (Array([130.49371308556772, 412.77243234833537, 535.1117486737829]) * (u.arcsec)).to_value(
+        u.mm, equivalencies=u.plate_scale(89.967970717203 * u.arcsec / u.mm),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((985.5361409266959 * (u.m)).to_value(
+        u.rad, equivalencies=u.plate_scale(89.967970717203 * u.arcsec / u.mm),
+    ))
+    many = (Array([528.096188566365, 664.5417012065024, 912.2891960085775]) * (u.m)).to_value(
+        u.rad, equivalencies=u.plate_scale(89.967970717203 * u.arcsec / u.mm),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((169.80339525519565 * (u.rad)).to_value(
+        u.m, equivalencies=u.plate_scale(89.967970717203 * u.arcsec / u.mm),
+    ))
+    many = (Array([734.804378053289, 341.7673446134609, 542.7311991579544]) * (u.rad)).to_value(
+        u.m, equivalencies=u.plate_scale(89.967970717203 * u.arcsec / u.mm),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((470.6212407284023 * (u.mm)).to_value(
+        u.arcsec, equivalencies=u.plate_scale(39.40791533165822 * u.mm / u.arcsec),
+    ))
+    many = (Array([597.8189108524558, 499.7374713841987, 455.549283176766]) * (u.mm)).to_value(
+        u.arcsec, equivalencies=u.plate_scale(39.40791533165822 * u.mm / u.arcsec),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((445.47132226930904 * (u.arcsec)).to_value(
+        u.mm, equivalencies=u.plate_scale(39.40791533165822 * u.mm / u.arcsec),
+    ))
+    many = (Array([590.2051691212469, 218.1473951507932, 656.7563286044759]) * (u.arcsec)).to_value(
+        u.mm, equivalencies=u.plate_scale(39.40791533165822 * u.mm / u.arcsec),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((837.3927394856282 * (u.m)).to_value(
+        u.rad, equivalencies=u.plate_scale(39.40791533165822 * u.mm / u.arcsec),
+    ))
+    many = (Array([715.2733722197355, 265.0341433063655, 341.00868601262823]) * (u.m)).to_value(
+        u.rad, equivalencies=u.plate_scale(39.40791533165822 * u.mm / u.arcsec),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((257.8320281285666 * (u.rad)).to_value(
+        u.m, equivalencies=u.plate_scale(39.40791533165822 * u.mm / u.arcsec),
+    ))
+    many = (Array([675.9747026507604, 682.7716941555391, 712.2117758965868]) * (u.rad)).to_value(
+        u.m, equivalencies=u.plate_scale(39.40791533165822 * u.mm / u.arcsec),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((40.241436040673065 * (u.mgy)).to_value(
+        u.mJy, equivalencies=u.zero_point_flux(2019.0075754517768 * u.Jy),
+    ))
+    many = (Array([792.9849534970713, 90.8111097635733, 428.81526061333636]) * (u.mgy)).to_value(
+        u.mJy, equivalencies=u.zero_point_flux(2019.0075754517768 * u.Jy),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((341.16129068354303 * (u.mJy)).to_value(
+        u.mgy, equivalencies=u.zero_point_flux(2019.0075754517768 * u.Jy),
+    ))
+    many = (Array([541.6386731647347, 62.73553689341257, 266.59518863859967]) * (u.mJy)).to_value(
+        u.mgy, equivalencies=u.zero_point_flux(2019.0075754517768 * u.Jy),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((64.8157736144162 * (u.nmgy)).to_value(
+        u.uJy, equivalencies=u.zero_point_flux(2019.0075754517768 * u.Jy),
+    ))
+    many = (Array([261.22406623035624, 224.10080083341856, 382.9299755330037]) * (u.nmgy)).to_value(
+        u.uJy, equivalencies=u.zero_point_flux(2019.0075754517768 * u.Jy),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((278.7835631596154 * (u.uJy)).to_value(
+        u.nmgy, equivalencies=u.zero_point_flux(2019.0075754517768 * u.Jy),
+    ))
+    many = (Array([220.87708040716853, 964.634641660709, 618.213501462818]) * (u.uJy)).to_value(
+        u.nmgy, equivalencies=u.zero_point_flux(2019.0075754517768 * u.Jy),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((191.08220043295339 * (u.maggy)).to_value(
+        u.erg / u.s / u.cm**2 / u.AA, equivalencies=u.zero_point_flux(8.523359826374565e-09 * u.erg / u.s / u.cm**2 / u.AA),
+    ))
+    many = (Array([474.8089463881344, 670.5139362286374, 464.17736189478296]) * (u.maggy)).to_value(
+        u.erg / u.s / u.cm**2 / u.AA, equivalencies=u.zero_point_flux(8.523359826374565e-09 * u.erg / u.s / u.cm**2 / u.AA),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((338.3632573632315 * (u.erg / u.s / u.cm**2 / u.AA)).to_value(
+        u.maggy, equivalencies=u.zero_point_flux(8.523359826374565e-09 * u.erg / u.s / u.cm**2 / u.AA),
+    ))
+    many = (Array([247.48177361331682, 76.21100024654714, 32.49084566328813]) * (u.erg / u.s / u.cm**2 / u.AA)).to_value(
+        u.maggy, equivalencies=u.zero_point_flux(8.523359826374565e-09 * u.erg / u.s / u.cm**2 / u.AA),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((524.7282290525706 * (u.nanomaggy)).to_value(
+        u.W / u.m**2 / u.um, equivalencies=u.zero_point_flux(8.523359826374565e-09 * u.erg / u.s / u.cm**2 / u.AA),
+    ))
+    many = (Array([798.457942346185, 193.77862271672691, 260.2592570242893]) * (u.nanomaggy)).to_value(
+        u.W / u.m**2 / u.um, equivalencies=u.zero_point_flux(8.523359826374565e-09 * u.erg / u.s / u.cm**2 / u.AA),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((656.6807932637697 * (u.W / u.m**2 / u.um)).to_value(
+        u.nanomaggy, equivalencies=u.zero_point_flux(8.523359826374565e-09 * u.erg / u.s / u.cm**2 / u.AA),
+    ))
+    many = (Array([555.0138652447009, 824.7874114918394, 421.87428255416364]) * (u.W / u.m**2 / u.um)).to_value(
+        u.nanomaggy, equivalencies=u.zero_point_flux(8.523359826374565e-09 * u.erg / u.s / u.cm**2 / u.AA),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((919.6396205607442 * (u.MJy / u.sr)).to_value(
+        u.uK, equivalencies=u.thermodynamic_temperature(285.5820705764435 * u.GHz),
+    ))
+    many = (Array([4.068081394185087, 695.5346857665298, 745.4162717341372]) * (u.MJy / u.sr)).to_value(
+        u.uK, equivalencies=u.thermodynamic_temperature(285.5820705764435 * u.GHz),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((271.7951688770143 * (u.uK)).to_value(
+        u.MJy / u.sr, equivalencies=u.thermodynamic_temperature(285.5820705764435 * u.GHz),
+    ))
+    many = (Array([875.0388828235673, 197.18146658824986, 122.67214492056542]) * (u.uK)).to_value(
+        u.MJy / u.sr, equivalencies=u.thermodynamic_temperature(285.5820705764435 * u.GHz),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((360.90038209998227 * (u.Jy / u.sr)).to_value(
+        u.K, equivalencies=u.thermodynamic_temperature(285.5820705764435 * u.GHz),
+    ))
+    many = (Array([1.215848110547402, 242.30169200439545, 985.3623505579535]) * (u.Jy / u.sr)).to_value(
+        u.K, equivalencies=u.thermodynamic_temperature(285.5820705764435 * u.GHz),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((32.964442772584775 * (u.K)).to_value(
+        u.Jy / u.sr, equivalencies=u.thermodynamic_temperature(285.5820705764435 * u.GHz),
+    ))
+    many = (Array([246.52002944811792, 531.7004590683862, 764.3296027371241]) * (u.K)).to_value(
+        u.Jy / u.sr, equivalencies=u.thermodynamic_temperature(285.5820705764435 * u.GHz),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((387.6206605417083 * (u.MJy / u.sr)).to_value(
+        u.uK, equivalencies=u.thermodynamic_temperature(7.516024766141295 * u.mm),
+    ))
+    many = (Array([381.0563235428881, 994.2640026172878, 314.83891172624635]) * (u.MJy / u.sr)).to_value(
+        u.uK, equivalencies=u.thermodynamic_temperature(7.516024766141295 * u.mm),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((757.6900292468398 * (u.uK)).to_value(
+        u.MJy / u.sr, equivalencies=u.thermodynamic_temperature(7.516024766141295 * u.mm),
+    ))
+    many = (Array([563.2584423959199, 500.1465469223555, 398.5232808302252]) * (u.uK)).to_value(
+        u.MJy / u.sr, equivalencies=u.thermodynamic_temperature(7.516024766141295 * u.mm),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((893.4809737683556 * (u.Jy / u.sr)).to_value(
+        u.K, equivalencies=u.thermodynamic_temperature(7.516024766141295 * u.mm),
+    ))
+    many = (Array([682.2514841428742, 247.29451018451397, 100.87413760817913]) * (u.Jy / u.sr)).to_value(
+        u.K, equivalencies=u.thermodynamic_temperature(7.516024766141295 * u.mm),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((790.6210319727671 * (u.K)).to_value(
+        u.Jy / u.sr, equivalencies=u.thermodynamic_temperature(7.516024766141295 * u.mm),
+    ))
+    many = (Array([798.5432864722733, 607.4225447746953, 944.8650103422048]) * (u.K)).to_value(
+        u.Jy / u.sr, equivalencies=u.thermodynamic_temperature(7.516024766141295 * u.mm),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((148.31977053104123 * (u.MJy / u.sr)).to_value(
+        u.uK, equivalencies=u.thermodynamic_temperature(149.6956969161211 * u.GHz, 5.9054423028248735 * u.K),
+    ))
+    many = (Array([197.20374471630046, 160.99715609015402, 518.8065215345325]) * (u.MJy / u.sr)).to_value(
+        u.uK, equivalencies=u.thermodynamic_temperature(149.6956969161211 * u.GHz, 5.9054423028248735 * u.K),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((6.933399365522608 * (u.uK)).to_value(
+        u.MJy / u.sr, equivalencies=u.thermodynamic_temperature(149.6956969161211 * u.GHz, 5.9054423028248735 * u.K),
+    ))
+    many = (Array([795.9409659048933, 116.02459303441304, 469.5647569040646]) * (u.uK)).to_value(
+        u.MJy / u.sr, equivalencies=u.thermodynamic_temperature(149.6956969161211 * u.GHz, 5.9054423028248735 * u.K),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((668.5513180970197 * (u.Jy / u.sr)).to_value(
+        u.K, equivalencies=u.thermodynamic_temperature(149.6956969161211 * u.GHz, 5.9054423028248735 * u.K),
+    ))
+    many = (Array([787.7487526496319, 335.4452083799904, 788.7519239346566]) * (u.Jy / u.sr)).to_value(
+        u.K, equivalencies=u.thermodynamic_temperature(149.6956969161211 * u.GHz, 5.9054423028248735 * u.K),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((652.5361095618686 * (u.K)).to_value(
+        u.Jy / u.sr, equivalencies=u.thermodynamic_temperature(149.6956969161211 * u.GHz, 5.9054423028248735 * u.K),
+    ))
+    many = (Array([451.59008313057814, 775.7504707955258, 724.6479443165637]) * (u.K)).to_value(
+        u.Jy / u.sr, equivalencies=u.thermodynamic_temperature(149.6956969161211 * u.GHz, 5.9054423028248735 * u.K),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((122.14285557819007 * (u.MJy / u.sr)).to_value(
+        u.uK, equivalencies=u.thermodynamic_temperature(680.33638196721 * u.GHz, T_cmb=6.272119770456884 * u.K),
+    ))
+    many = (Array([721.9537976809928, 330.13086734291176, 140.68773587871488]) * (u.MJy / u.sr)).to_value(
+        u.uK, equivalencies=u.thermodynamic_temperature(680.33638196721 * u.GHz, T_cmb=6.272119770456884 * u.K),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((521.7104307717309 * (u.uK)).to_value(
+        u.MJy / u.sr, equivalencies=u.thermodynamic_temperature(680.33638196721 * u.GHz, T_cmb=6.272119770456884 * u.K),
+    ))
+    many = (Array([448.31160545022465, 746.9686254986615, 437.4093200096477]) * (u.uK)).to_value(
+        u.MJy / u.sr, equivalencies=u.thermodynamic_temperature(680.33638196721 * u.GHz, T_cmb=6.272119770456884 * u.K),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((952.3817917505733 * (u.Jy / u.sr)).to_value(
+        u.K, equivalencies=u.thermodynamic_temperature(680.33638196721 * u.GHz, T_cmb=6.272119770456884 * u.K),
+    ))
+    many = (Array([190.20476122684175, 192.76724873256995, 526.5597928575153]) * (u.Jy / u.sr)).to_value(
+        u.K, equivalencies=u.thermodynamic_temperature(680.33638196721 * u.GHz, T_cmb=6.272119770456884 * u.K),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((363.46326294550545 * (u.K)).to_value(
+        u.Jy / u.sr, equivalencies=u.thermodynamic_temperature(680.33638196721 * u.GHz, T_cmb=6.272119770456884 * u.K),
+    ))
+    many = (Array([462.5453836624966, 778.600392840941, 21.577189703919263]) * (u.K)).to_value(
+        u.Jy / u.sr, equivalencies=u.thermodynamic_temperature(680.33638196721 * u.GHz, T_cmb=6.272119770456884 * u.K),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((484.588552191901 * (u.T)).to_value(
+        u.A / u.m, equivalencies=u.magnetic_flux_field(),
+    ))
+    many = (Array([743.2214538740118, 644.4799079456736, 84.30905330957033]) * (u.T)).to_value(
+        u.A / u.m, equivalencies=u.magnetic_flux_field(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((380.06891210922197 * (u.A / u.m)).to_value(
+        u.T, equivalencies=u.magnetic_flux_field(),
+    ))
+    many = (Array([595.8020703415333, 442.94688345403796, 746.9949846326131]) * (u.A / u.m)).to_value(
+        u.T, equivalencies=u.magnetic_flux_field(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((444.75817385972823 * (u.G)).to_value(
+        u.A / u.m, equivalencies=u.magnetic_flux_field(),
+    ))
+    many = (Array([507.30665561264453, 706.7655329339283, 565.8408708139749]) * (u.G)).to_value(
+        u.A / u.m, equivalencies=u.magnetic_flux_field(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((22.277008732409993 * (u.A / u.m)).to_value(
+        u.G, equivalencies=u.magnetic_flux_field(),
+    ))
+    many = (Array([825.0084740979653, 361.5950487302045, 940.7915004139289]) * (u.A / u.m)).to_value(
+        u.G, equivalencies=u.magnetic_flux_field(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((611.3662340581357 * (u.T)).to_value(
+        u.A / u.m, equivalencies=u.magnetic_flux_field(mu_r=3.6269775237008592),
+    ))
+    many = (Array([357.8590403168357, 25.71062498342871, 784.3476537172272]) * (u.T)).to_value(
+        u.A / u.m, equivalencies=u.magnetic_flux_field(mu_r=3.6269775237008592),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((335.9407807184416 * (u.A / u.m)).to_value(
+        u.T, equivalencies=u.magnetic_flux_field(mu_r=3.6269775237008592),
+    ))
+    many = (Array([708.5481373775506, 580.2098742305335, 558.7707174514148]) * (u.A / u.m)).to_value(
+        u.T, equivalencies=u.magnetic_flux_field(mu_r=3.6269775237008592),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((868.6209021835755 * (u.G)).to_value(
+        u.A / u.m, equivalencies=u.magnetic_flux_field(mu_r=3.6269775237008592),
+    ))
+    many = (Array([56.077647283885646, 231.1061090813098, 283.6995124877877]) * (u.G)).to_value(
+        u.A / u.m, equivalencies=u.magnetic_flux_field(mu_r=3.6269775237008592),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((292.02412467006684 * (u.A / u.m)).to_value(
+        u.G, equivalencies=u.magnetic_flux_field(mu_r=3.6269775237008592),
+    ))
+    many = (Array([555.4944029365234, 860.5928474489336, 636.0877612217743]) * (u.A / u.m)).to_value(
+        u.G, equivalencies=u.magnetic_flux_field(mu_r=3.6269775237008592),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((94.34777297935923 * (u.g / u.mol)).to_value(
+        u.u, equivalencies=u.molar_mass_amu(),
+    ))
+    many = (Array([370.5379679217645, 47.01693402648847, 678.3216432543251]) * (u.g / u.mol)).to_value(
+        u.u, equivalencies=u.molar_mass_amu(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((269.4936257593339 * (u.u)).to_value(
+        u.g / u.mol, equivalencies=u.molar_mass_amu(),
+    ))
+    many = (Array([171.46529302950043, 389.31825158673655, 162.1112388648981]) * (u.u)).to_value(
+        u.g / u.mol, equivalencies=u.molar_mass_amu(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((864.3910848866162 * (u.kg / u.mol)).to_value(
+        u.Da, equivalencies=u.molar_mass_amu(),
+    ))
+    many = (Array([894.3308821302488, 642.7999523250057, 466.7607006316242]) * (u.kg / u.mol)).to_value(
+        u.Da, equivalencies=u.molar_mass_amu(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((989.5927496384184 * (u.Da)).to_value(
+        u.kg / u.mol, equivalencies=u.molar_mass_amu(),
+    ))
+    many = (Array([214.67052218435578, 500.02501539280007, 82.41664010569676]) * (u.Da)).to_value(
+        u.kg / u.mol, equivalencies=u.molar_mass_amu(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((0.8438277157959552 * (u.dimensionless_unscaled)).to_value(
+        u.dex, equivalencies=u.logarithmic(),
+    ))
+    many = (Array([4.677645940044996, 1.7152499273459527, 2.2738237952188616]) * (u.dimensionless_unscaled)).to_value(
+        u.dex, equivalencies=u.logarithmic(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((2.7927194843802208 * (u.dex)).to_value(
+        u.dimensionless_unscaled, equivalencies=u.logarithmic(),
+    ))
+    many = (Array([4.383421701598484, 4.076671701639421, 4.236788823453121]) * (u.dex)).to_value(
+        u.dimensionless_unscaled, equivalencies=u.logarithmic(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((3.2429587581021444 * (u.dimensionless_unscaled)).to_value(
+        u.mag, equivalencies=u.logarithmic(),
+    ))
+    many = (Array([3.6405808108747926, 3.9188663423051597, 2.3130992341347683]) * (u.dimensionless_unscaled)).to_value(
+        u.mag, equivalencies=u.logarithmic(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((4.367367714406981 * (u.mag)).to_value(
+        u.dimensionless_unscaled, equivalencies=u.logarithmic(),
+    ))
+    many = (Array([1.3251093146066109, 3.7969082546906985, 0.2581633829941591]) * (u.mag)).to_value(
+        u.dimensionless_unscaled, equivalencies=u.logarithmic(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((2.8587016324864156 * (u.percent)).to_value(
+        u.dB, equivalencies=u.logarithmic(),
+    ))
+    many = (Array([3.6595145773999476, 1.9560676065119287, 4.858716152276725]) * (u.percent)).to_value(
+        u.dB, equivalencies=u.logarithmic(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((2.012184141252465 * (u.dB)).to_value(
+        u.percent, equivalencies=u.logarithmic(),
+    ))
+    many = (Array([1.173715715767696, 0.34714578116658196, 1.2474008801591607]) * (u.dB)).to_value(
+        u.percent, equivalencies=u.logarithmic(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((1.8542176234662 * (u.dimensionless_unscaled)).to_value(
+        u.km / u.s, equivalencies=u.doppler_redshift(),
+    ))
+    many = (Array([-0.5, 0.0, 1e-05, 9.0]) * (u.dimensionless_unscaled)).to_value(
+        u.m / u.s, equivalencies=u.doppler_redshift(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((-68431.7486379513 * (u.km / u.s)).to_value(
+        u.dimensionless_unscaled, equivalencies=u.doppler_redshift(),
+    ))
+    many = (Array([-200000.0, 0.0, 12.5, 290000.0]) * (u.km / u.s)).to_value(
+        u.dimensionless_unscaled, equivalencies=u.doppler_redshift(),
+    )
+    print(" ".join([f"{value}" for value in many]))
+    print((20.0 * (u.pix)).to_value(
+        u.kpc, equivalencies=u.pixel_scale(0.4 * u.arcsec / u.pix) + u.pixel_scale(3.0 * u.um / u.pix),
+    ))
+    try:
+        print((1.0 * (u.pix)).to(u.s, equivalencies=u.pixel_scale(0.4 * u.arcsec / u.pix)))
+    except u.UnitConversionError as error:
+        print(error.message)
+    try:
+        print((1.0 * (u.Jy / u.beam)).to(u.K, equivalencies=u.beam_angular_area(1e-9 * u.sr)))
+    except u.UnitConversionError as error:
+        print(error.message)
+    try:
+        print((1.0 * (u.dimensionless_unscaled)).to(u.m, equivalencies=u.doppler_redshift()))
+    except u.UnitConversionError as error:
+        print(error.message)

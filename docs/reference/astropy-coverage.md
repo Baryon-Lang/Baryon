@@ -239,7 +239,7 @@ where.
 | `all_parameters` | Not provided | Machinery for defining a cosmology class: the models are a closed set, each parameter a field of `FLRW` |
 | `available` | Not provided | The list and module of built-in sets: each set is a function of `astrobaryon.cosmology`, `Planck18()` |
 | `convert_registry` | Not yet built | Roadmap 4.2.8: reading and writing cosmologies in files and other forms |
-| `cosmology_equal` | Not yet built | Roadmap 4.2.8 |
+| `cosmology_equal` | Mapped | [`cosmology_equal`](astrobaryon-cosmology.md#comparing-two-cosmologies) |
 | `default_cosmology` | Not yet built | Roadmap 4.2.8; name the set, `Planck18()`, meanwhile |
 | `dimensionless_redshift` | Not yet built | Roadmap 4.2.3: equivalencies |
 | `ellipkinc` | Not provided | SciPy functions AstroPy re-exports for its own use: Baryon's `special` and `integrate` modules have them |
