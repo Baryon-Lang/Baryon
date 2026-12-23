@@ -27,7 +27,7 @@ impl Screen {
     /// two programs.
     fn start(directory: &Path) -> io::Result<Option<Self>> {
         if Command::new("xdotool").arg("--version").output().is_err() {
-            return missing("xdotool");
+            return Ok(missing("xdotool"));
         }
         // The server chooses a number no other server has, and writes it once it is ready.
         let started = Command::new("Xvfb")
@@ -37,7 +37,7 @@ impl Screen {
             .stderr(Stdio::null())
             .spawn();
         let Ok(mut server) = started else {
-            return missing("Xvfb");
+            return Ok(missing("Xvfb"));
         };
         let mut number = String::new();
         if let Some(output) = server.stdout.take() {
@@ -87,10 +87,10 @@ impl Drop for Screen {
 }
 
 /// No screen, for want of `program`, which is an error where the tests must have one.
-fn missing(program: &str) -> io::Result<Option<Screen>> {
+fn missing(program: &str) -> Option<Screen> {
     let required = std::env::var_os("BARYON_REQUIRE_SCREEN").is_some();
     assert!(!required, "`{program}` is not installed");
-    Ok(None)
+    None
 }
 
 /// Builds `main` as the package `name` and checks that without a screen it raises
