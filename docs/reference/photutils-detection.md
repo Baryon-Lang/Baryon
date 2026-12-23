@@ -67,6 +67,53 @@ image, a mask or threshold image not of `data`'s shape, a negative `border_width
 `min_separation`, or `n_peaks` below 1, each with Photutils' message, and
 [`maximum_filter`'s](ndimage.md) errors for a box size below 1 or an all-False footprint.
 
+### A centroid beside each peak
+
+A peak is a whole pixel; the star's centre rarely is. With `centroid_func`, `find_peaks` also
+measures a centroid about each peak and returns a `DataFrame[CentroidedPeak]`, the same rows with
+two more columns, `x_centroid` and `y_centroid`:
+
+```python
+from math import exp
+
+from photutils.centroids import centroid_2dg
+from photutils.detection import find_peaks
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    image: Array[f64, 2] = Array.zeros((40, 60))
+    for y in range(40):
+        for x in range(60):
+            first = (float(x) - 20.3) ** 2 + (float(y) - 14.8) ** 2
+            second = (float(x) - 41.6) ** 2 + (float(y) - 27.45) ** 2
+            image[y, x] = 90.0 * exp(-first / 8.0) + 50.0 * exp(-second / 8.0)
+    peaks = find_peaks(image, 10.0, box_size=11, centroid_func=centroid_2dg)
+    if peaks is not None:
+        for k in range(len(peaks)):
+            print(f"{peaks.x_peak[k]} {peaks.y_peak[k]} "
+                  f"{peaks.x_centroid[k]:.3f} {peaks.y_centroid[k]:.3f}")
+```
+
+```text
+20 15 20.300 14.800
+42 27 41.600 27.450
+```
+
+- **`centroid_func`** is a function of an image and a mask, such as `centroid_com`, or of an image,
+  its errors and a mask, such as `centroid_1dg` and `centroid_2dg`, that returns `(x, y)`. For
+  `centroid_quadratic`, or a centroid with arguments of its own, write a small function that calls
+  it, as [`centroid_sources`](photutils-centroids.md) takes it too.
+- **`error`** is each pixel's 1-sigma error, for a `centroid_func` that takes errors. With one that
+  does not, it is a compile error.
+- **The pixels** are those of the `footprint` about the peak, or of the `box_size` square, which
+  must be odd. That holds with `min_separation` too, whose circle only finds the peaks, so give a
+  `box_size` as wide as the star: the default is 3 pixels. For an oblong box, give its
+  `footprint`. Masked and NaN pixels are masked in the centroid.
+- **A centroid that fails** is NaN for both, with an `AstropyUserWarning` that says why.
+
+It raises `ValueError` also for an even `box_size`, an `error` not of `data`'s shape, and a peak
+whose whole footprint is masked.
+
 ### Cost
 
 One [maximum filter](ndimage.md#cost) of the image, on every core for a box: two comparisons per
@@ -74,7 +121,8 @@ pixel each time the box's width doubles and one for each of its rows, and for a 
 footprint pixel per pixel. A `min_separation` of 4 or
 more takes two box filters and checks the circle only at the few pixels they leave unsettled,
 as Photutils does; below 4 it filters with the circle itself. Thinning compares each peak only
-with the peaks of its own value, since no two peaks of different values can be that close.
+with the peaks of its own value, since no two peaks of different values can be that close. A
+`centroid_func` is then called once per peak.
 
 ## Star finders
 
@@ -250,7 +298,7 @@ every core.
 | `n_peaks=np.inf` | `n_peaks=None`, the default | All peaks |
 | `border_width=(ny, nx)` | Not taken | One number for both axes |
 | Equal peak values cut by `n_peaks` | Largest first, equal values in reverse row order | Photutils orders equal values as NumPy's default sort leaves them, which can differ; the values, and which pixels have them, are the same |
-| `centroid_func=centroid_com`, `error=` | Not yet built | Give [`centroid_sources`](photutils-centroids.md) the `x_peak` and `y_peak` columns, with the same `centroid_func` and `error` |
+| `centroid_func=centroid_2dg, error=error` | The same | A `DataFrame[CentroidedPeak]`. `centroid_quadratic` goes in a function of your own; `error=` only with a `centroid_func` that takes it, where Photutils ignores it; a square `box_size` only, or a `footprint` |
 | `wcs=`, the `skycoord_peak` column | Not yet built | `w.pixel_to_world(x, y)` of the `x_peak` and `y_peak` columns gives the same positions, which [a frame can hold](astrobaryon-table.md#columns-of-positions) |
 | `Quantity` data and threshold | Not taken | Plain numbers, in `data`'s units |
 | `NoDetectionsWarning` when nothing is found | The same, from `photutils.utils` | `None` is returned, as in Photutils |
@@ -280,6 +328,13 @@ from 0.5 to 8 pixels, 32 cases Photutils refuses, and 29 in which it finds nothi
 table has Photutils' rows, ids and values on every platform, since finding a peak takes only
 comparisons. Under `n_peaks`, the peaks of one value are compared as a set.
 
+`centroided_peaks_match_photutils` checks `centroid_func` against 60 more, which
+`record_centroids.py` recorded: the four centroids with boxes, footprints, separations, borders,
+`n_peaks`, errors, masks, NaN pixels and threshold images. The peaks are Photutils', each
+`centroid_com` has its bits, and the others agree to 1e-12 of the value, or of 1 when it is
+smaller, as [their own page](photutils-centroids.md#validation) says; on macOS the test allows
+1e-9. Three fits that stopped before they converged are not compared.
+
 `star_finders_match_photutils` checks `DAOStarFinder` and `IRAFStarFinder` against 200 cases, 100
 each, that `tests/fixtures/detection/record_finders.py` recorded: images of 8 to 33 pixels a side
 with stars of random widths, shapes and angles on a noisy sky; random kernels, elliptical ones for
@@ -301,4 +356,4 @@ Photutils refuses. Its moments are the same matrix products, taken the same way.
 
 ## Not built yet
 
-- `find_peaks`' `centroid_func`, `error` and `wcs`.
+- `find_peaks`' `wcs`.
