@@ -347,6 +347,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "ndimage_filters",
     "ndimage_gaussian",
     "ndimage_interpolation",
+    "ndimage_label",
     "ndimage_lines",
     "ndimage_measure",
     "ndimage_morphology",
