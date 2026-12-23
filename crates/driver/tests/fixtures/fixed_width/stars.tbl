@@ -1,0 +1,7 @@
+|      name|          ra|                  flux|      pm|                   n|small| word| good| note|count|     x|
+|      char|      double|                 float|  double|                long|  int|  int| char| char| long|double|
+|          |         deg|erg / (Angstrom s cm2)|mas / yr|                    |     |     |     |     |     |      |
+|      null|        null|                  null|    null|                null| null| null| null| null| null|  null|
+       Vega 279.23473479                3.6e-09      1.5                    1     1     0  True     a  null    1.0 
+ it's a "b"        1e-20                    1.0      nan -9223372036854775808  -128 65535 False  null     2   null 
+   Wolf 359         -0.0                  1e+22      inf  9223372036854775807   127     1  True naïve     3    2.5 

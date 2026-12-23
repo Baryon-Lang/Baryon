@@ -10,6 +10,7 @@ from astrobaryon_table_columns import TableColumns
 from astrobaryon_table_ecsv_file import ecsv_open, ecsv_row
 from astrobaryon_table_fits import fits_table_info, table_is_fits
 from astrobaryon_table_stored import read_position
+from astrobaryon_table_text import table_is_text, text_info
 from astrobaryon_table_votable import table_is_votable, votable_info
 from astrobaryon_units_text import unit_source
 from yaml_nodes import MAPPING, SCALAR, YamlNode
@@ -30,6 +31,8 @@ class TableInfo(Struct):
     """What `print(info)` writes: the file's name and size, then a line for each column."""
     path: str
     """The path the information was read from."""
+    format: str
+    """What `Table.info` was given as `format=`, for `struct` to write; empty for nothing."""
     rows: int
     """How many rows the table has."""
     names: list[str]
@@ -82,6 +85,8 @@ class TableInfo(Struct):
         lines.append("")
         lines.append("")
         call = f"table: DataFrame[{name}] = Table.read({_quoted(self.path)}"
+        if self.format != "":
+            call = call + f", format=\"{self.format}\""
         if len(renamed) > 0:
             call = call + ", columns={" + ", ".join(renamed) + "}"
         lines.append(call + ")")
@@ -217,20 +222,26 @@ def _ecsv_info(
 
 
 def table_info(path: str, format: str) -> Raises[TableInfo, OSError | ValueError]:
-    """What is in the file `path`, ECSV, FITS or VOTable. `format` is as for `Table.read`. Raises
-    `OSError` when the file cannot be read, and `ValueError`, naming it, when it is not a table or
-    a row of an ECSV file has another number of fields than the table has columns."""
+    """What is in the file `path`, in any format `Table.read` reads. `format` is as for
+    `Table.read`. Raises `OSError` when the file cannot be read, and `ValueError`, naming it, when
+    it is not a table or a row of an ECSV file has another number of fields than the table has
+    columns."""
     if table_is_fits(path, format):
         columns, rows, missing = fits_table_info(path)
-        return _listed(path, columns, rows, missing)
+        return _listed(path, format, columns, rows, missing)
     if table_is_votable(path, format):
         columns, rows, missing = votable_info(path)
-        return _listed(path, columns, rows, missing)
+        return _listed(path, format, columns, rows, missing)
+    if table_is_text(format):
+        columns, rows, missing = text_info(path, format)
+        return _listed(path, format, columns, rows, missing)
     columns, rows, missing = _ecsv_info(path, format)
-    return _listed(path, columns, rows, missing)
+    return _listed(path, format, columns, rows, missing)
 
 
-def _listed(path: str, file: TableColumns, rows: int, missing: list[int]) -> TableInfo:
+def _listed(
+    path: str, format: str, file: TableColumns, rows: int, missing: list[int]
+) -> TableInfo:
     """The information on the file `path`, whose columns are `file`, which has `rows` rows and in
     each column as many missing values as `missing` says."""
     width = len(file.names)
@@ -263,6 +274,6 @@ def _listed(path: str, file: TableColumns, rows: int, missing: list[int]) -> Tab
     )
     text = f"{path}: {rows} rows, {width} columns\n" + "\n".join(listed)
     return TableInfo(
-        text, path.copy(), rows, file.names.copy(), types, file.units.copy(),
+        text, path.copy(), format.copy(), rows, file.names.copy(), types, file.units.copy(),
         file.descriptions.copy(), missing.copy(), meta, fields, parts_of,
     )

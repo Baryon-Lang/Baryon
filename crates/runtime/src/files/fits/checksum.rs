@@ -29,9 +29,25 @@ pub(super) struct Sum {
 }
 
 impl Sum {
-    /// Adds `bytes`, which follow the bytes already fed.
+    /// Adds `bytes`, which follow the bytes already fed: whole words at once where one starts,
+    /// the rest a byte at a time.
     pub(super) fn feed(&mut self, bytes: &[u8]) {
-        for &byte in bytes {
+        let mut rest = bytes;
+        if self.fed.is_multiple_of(4) {
+            // The total is below 2**62 here and 2**20 words add less than 2**52.
+            for chunk in bytes.chunks(4 << 20) {
+                let (words, after) = chunk.as_chunks();
+                let sum: u64 = words
+                    .iter()
+                    .map(|word| u64::from(u32::from_be_bytes(*word)))
+                    .sum();
+                self.total += sum;
+                self.total = (self.total & 0xFFFF_FFFF) + (self.total >> 32);
+                self.fed += (chunk.len() - after.len()) as u64;
+                rest = after;
+            }
+        }
+        for &byte in rest {
             let shift = 8 * (3 - self.fed % 4);
             self.total += u64::from(byte) << shift;
             self.fed += 1;

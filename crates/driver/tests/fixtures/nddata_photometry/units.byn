@@ -1,0 +1,62 @@
+"""Prints the unit that photometry gives with its results, `unit`, for an `NDData` and a `CCDData`
+with and without one and for a plain array (roadmap 4.7.32)."""
+
+from astrobaryon import units as u
+from astrobaryon.modeling.fitting import NonFiniteValueError
+from astrobaryon.nddata import CCDData, NDData
+from photutils.aperture import (
+    AnyPixelAperture, AperturePhotometry, ApertureStats, CircularAperture,
+)
+from photutils.detection import DAOStarFinder
+from photutils.psf import (
+    CircularGaussianPRF, IterativePSFPhotometry, PSFInitParams, PSFPhotometry,
+)
+
+
+def picture() -> Array[f64, 2]:
+    """One star on an empty sky."""
+    star = CircularGaussianPRF(flux=900.0, x_0=12.0, y_0=14.0, fwhm=2.7)
+    data: Array[f64, 2] = Array.zeros((30, 30))
+    for i in range(30):
+        for j in range(30):
+            data[i, j] = star(f64(j), f64(i))
+    return data
+
+
+def show(
+    name: str, image: NDData | CCDData
+) -> Raises[None, RuntimeError | ValueError | NonFiniteValueError]:
+    """Prints the unit of every kind of measurement of `image`, then those of the plain array."""
+    circle = CircularAperture((12.0, 14.0), r=4.0)
+    several: list[AnyPixelAperture] = [CircularAperture((12.0, 14.0), r=3.0)]
+    one = AperturePhotometry(image, circle)
+    two = AperturePhotometry(image, several)
+    stats = ApertureStats(image, circle)
+    some = stats[0]
+    photometry = PSFPhotometry(CircularGaussianPRF(fwhm=2.7), (5, 5), aperture_radius=4.0)
+    start = PSFInitParams(Array([12.0]), Array([14.0]), flux=Array([800.0]))
+    photometry(image, init_params=start)
+    passes = IterativePSFPhotometry(
+        CircularGaussianPRF(fwhm=2.7), (5, 5), DAOStarFinder(5.0, 2.7), aperture_radius=4.0
+    )
+    passes(image)
+    print(f"{name}: '{one.unit}' '{two.unit}' '{stats.unit}' '{some.unit}'")
+    print(f"  stars: '{photometry.unit}' '{passes.unit}'")
+    data = picture()
+    photometry(data, init_params=start)
+    passes(data)
+    plain = AperturePhotometry(data, circle)
+    print(f"then an array: '{plain.unit}' '{ApertureStats(data, circle).unit}' "
+          f"'{photometry.unit}' '{passes.unit}'")
+
+
+def main() -> Raises[None, RuntimeError | ValueError | NonFiniteValueError]:
+    """Prints every case."""
+    data = picture()
+    show("CCDData", CCDData(data, unit="electron / s"))
+    show("NDData", NDData(data, unit="adu"))
+    show("NDData without a unit", NDData(data))
+    flux = AperturePhotometry(
+        CCDData(data, unit="electron"), CircularAperture((12.0, 14.0), r=4.0)
+    ).flux * u.electron
+    print(flux[0] / (30.0 * u.s))

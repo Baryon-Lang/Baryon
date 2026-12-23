@@ -1,0 +1,128 @@
+"""Internal file of `images.filters` (roadmap 4.8.10.2): the adjustments of GIMP's Colors menu that
+look at the whole picture, or around each pixel, before they change it. A program imports the
+functions from `images.filters`.
+
+The maths is in `images_spread`, `images_transfer` and `images_local`, which name their sources.
+"""
+
+from images import Image
+from images_checks import check_finite, check_radius
+from images_local import locally_thresholded
+from images_modes import depth_in
+from images_transfer import colors_given
+from images_spread import enhanced, equalized, hsv_stretched, stretched, white_balanced
+from images_whole import closed, opened
+
+
+def stretch_contrast(
+    image: Image, keep_colors: bool = True, perceptual: bool = False
+) -> Raises[Image, ValueError]:
+    """The picture with its brightness spread over the full range: its darkest number becomes 0 and
+    its brightest 1. With `keep_colors` all channels stretch together. Without it each does by
+    itself, which takes away a tint, and can bring one. Works on light, or with `perceptual` on sRGB
+    numbers. A picture of one colour stays as it is.
+
+    One black and one white pixel anywhere, such as a speck, are enough to leave nothing to do.
+    `levels` lets you choose the ends.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        stretch_contrast(Image.open("fog.png")).save("clear.png")
+    ```
+    """
+    changed = stretched(opened(image, not perceptual, 3), keep_colors)
+    return closed(image, changed, not perceptual)
+
+
+def stretch_contrast_hsv(image: Image) -> Raises[Image, ValueError]:
+    """The picture with its brightness and the strength of its colours each spread over the full
+    range, and its hues kept.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        stretch_contrast_hsv(Image.open("fog.png")).save("vivid.png")
+    ```
+    """
+    return closed(image, hsv_stretched(opened(image, False, 3)), False)
+
+
+def color_enhance(image: Image) -> Raises[Image, ValueError]:
+    """The picture with the strength of its colours spread over the full range, and hue and
+    lightness kept as the eye sees them. The dullest colour becomes a grey and the strongest gets a
+    chroma of 100, which can be more than a screen shows.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        color_enhance(Image.open("rose.png")).save("vivid.png")
+    ```
+    """
+    return closed(image, enhanced(opened(image, True, 3)), True)
+
+
+def white_balance(image: Image) -> Raises[Image, ValueError]:
+    """The picture without a tint, on the guess that something in it is white and something black:
+    each channel is stretched by itself, after giving up the darkest and the brightest 0.05% of its
+    pixels. For the light of a lamp whose temperature you know, `color_temperature` is surer.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        white_balance(Image.open("room.png")).save("neutral.png")
+    ```
+    """
+    return closed(image, white_balanced(opened(image, True, 3)), True)
+
+
+def equalize(image: Image) -> Raises[Image, ValueError]:
+    """The picture with every brightness about as common as any other in each channel, which shows
+    faint detail in all parts and looks unnatural. Two numbers that are the same in 16 bits, or in 8
+    for an 8-bit picture, stay the same.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        equalize(Image.open("nebula.png")).save("detail.png")
+    ```
+    """
+    steps = 256 if depth_in(image.mode) == 8 else 65536
+    return closed(image, equalized(opened(image, False, 3), steps), False)
+
+
+def match_colors(image: Image, sample: Image) -> Raises[Image, ValueError]:
+    """The picture with the mood of the colours of `sample`, which may have any size: a noon scene
+    can take those of a sunset. The brightness and the two colour differences of the picture each
+    get the mean and the spread they have in `sample`. It works best when the two show like things.
+    It does the work of GIMP's Sample Colorize by another method.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        noon, sunset = Image.open("noon.png"), Image.open("sunset.png")
+        match_colors(noon, sunset).save("evening.png")
+    ```
+    """
+    return closed(image, colors_given(opened(image, True, 3), opened(sample, True, 3)), True)
+
+
+def local_threshold(
+    image: Image, radius: f64 = 20.0, low: f64 = 0.5, high: f64 = 1.0
+) -> Raises[Image, ValueError]:
+    """The picture in black and white, judged against what is around each pixel: 0.5 stands for the
+    brightness there, after a Gaussian blur of `radius` pixels, 0 for black and 1 for white. White
+    is what lies from `low` to `high`. It reads writing on a page that is lit unevenly, where
+    `threshold` loses one side.
+
+    A `low` a little under 0.5 keeps the specks of the paper white:
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        local_threshold(Image.open("page.png"), 30.0, low=0.45).save("text.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `radius` is below 0, `low` is above `high`, or a setting is not finite.
+    """
+    check_radius(radius)
+    check_finite(low)
+    check_finite(high)
+    if low > high:
+        raise ValueError("low must be <= high")
+    return closed(image, locally_thresholded(opened(image, True, 4), radius, low, high), True)

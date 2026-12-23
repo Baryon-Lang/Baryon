@@ -1,0 +1,11 @@
+a line has no area: line(202.46778,47.194329,202.4614,47.194158) # line=1 1 color=cyan text={Line}
+a text has no area: # text(202.45846,47.189099) color=magenta text={A label}
+a point has no area: point(202.49809,47.200401) # point=circle 12 text={Point}
+no aperture has the shape of a panda: panda(202.4,47.2,0,90,2,1",3",2)
+'r_in' must be greater than zero: annulus(202.49257,47.20391,0",3",6") # text={A ring from 0}
+Cannot parse sky region angle parameter: circle(10,20,3p)
+its frame "physical" is not supported: circle(100,200,5)
+'vertices' must define a simple polygon, but its edges self-intersect: polygon(10,10,40,40,40,10,10,50) # text={sides cross}
+Cannot parse pixel region size parameters - must not be in angular units: circle(50,60,3")
+'r' must be a positive scalar: circle(50,60,0)
+30 0

@@ -48,6 +48,10 @@
 //! the runtime add the leaf sums in the tree's order. Steps 1 and 2 are the same, so the result
 //! and every panic are those of the stored sum.
 //!
+//! The smallest or largest element of an expression, `abs(a - b).max()`, is found the same way
+//! from a call of [`Min`](mir::Builtin::Min) or [`Max`](mir::Builtin::Max): floats go into
+//! the buffer a run of 128 at a time, and the buffer is then searched.
+//!
 //! It runs in the instance query after drop elaboration, so types are concrete. It is one
 //! replaceable implementation (decision 0001): it reads and writes only `mir` types, and asks what
 //! a struct declares through a callback, as [`types::layout`] does.

@@ -1,0 +1,299 @@
+"""Tables of text whose columns stand at fixed places in each line, read into the columns of a
+`DataFrame` (roadmap 4.2.6.15, decision 0100, rule 4). A program cannot import this file.
+
+IPAC tables, in which NASA's infrared and exoplanet archives give their catalogs, and AstroPy's
+three fixed-width forms are read here. `<std>/astrobaryon_table_text_header.byn` finds from the
+lines above the rows where each column stands, and `<std>/astrobaryon_table_text_write.byn` writes
+such files. `<std>/astrobaryon_table_cds.byn` and `<std>/astrobaryon_table_cds_write.byn` do so for
+the tables of the CDS and the AAS journals (roadmap 4.2.6.16). The compiler calls `ecsv_cells` of
+`<std>/astrobaryon_table_ecsv.byn` for `Table.read`, which calls `text_cells` for these formats, as
+it calls `votable_cells` for a VOTable.
+
+A cell is what stands between two places of a line, without the spaces around it. An empty cell is a
+missing value, and so is the text the header names. Anything but spaces outside every column is an
+error, where AstroPy drops it without a word: a digit under a bar would change a number. A table of
+the CDS may have marks between its columns that its header leaves out, such as the colons of
+`05:16:41`, so there only a number that goes on outside its column is one.
+
+Cost: the file's bytes are held in memory, and one pass over them for each read.
+"""
+
+from astrobaryon_table_cds import cds_header
+from astrobaryon_table_columns import TableColumns, checked_columns
+from astrobaryon_table_text_header import (
+    BAR, HASH, IPAC, MACHINE, SLASH, TextTable, text_form, text_header,
+)
+from astrobaryon_table_votable import no_objects, settled_units
+from astrobaryon_table_votable_file import table_bytes
+
+_TAB: Final = 9
+_LINE: Final = 10
+_RETURN: Final = 13
+_SPACE: Final = 32
+_DASH: Final = 45
+_POINT: Final = 46
+
+_WHOLE: Final = 0
+_REAL: Final = 1
+_TEXT: Final = 2
+
+
+def table_is_text(format: str) -> bool:
+    """Whether `format`, what the program wrote as `format=`, is one of these formats. None has an
+    ending of its own for its files, in AstroPy or here."""
+    return text_form(format) >= 0
+
+
+def _open(path: str, format: str) -> Raises[TextTable, OSError | ValueError]:
+    """Reads the file `path` and its header, up to its first row."""
+    data = table_bytes(path)
+    # The columns of text are built from these bytes, so they must be UTF-8 as a whole.
+    try:
+        data.decode()
+    except ValueError as error:
+        raise ValueError(f"{path}: this is not a table of text: {error.message}")
+    form = text_form(format)
+    if form == MACHINE:
+        return cds_header(path, data)
+    return text_header(path, data, form)
+
+
+def _is_blank(byte: int) -> bool:
+    """Whether `byte` is a space or a tab."""
+    return byte == _SPACE or byte == _TAB
+
+
+def _skipped(file: TextTable, start: int, end: int) -> bool:
+    """Whether the line from `start` to `end` holds no row: it is blank, or a comment."""
+    at = start
+    while at < end and _is_blank(int(file.data[at])):
+        at += 1
+    if at == end:
+        return True
+    if file.form == IPAC:
+        first = int(file.data[start])
+        return first == BAR or first == SLASH
+    return file.form != MACHINE and int(file.data[at]) == HASH
+
+
+def _place(data: Array[u8, 1], start: int, end: int, count: int) -> int:
+    """The byte where character number `count` of the line from `start` to `end` starts, or
+    `end`."""
+    at = start
+    left = count
+    while at < end:
+        if int(data[at]) & 192 != 128:
+            if left == 0:
+                return at
+            left -= 1
+        at += 1
+    return end
+
+
+def _is_null(file: TextTable, start: int, end: int, column: int) -> bool:
+    """Whether the cell from `start` to `end` is what the header names for a missing value of column
+    `column`. Where a machine-readable table names a dash, one to four are, as in AstroPy."""
+    size = len(file.nulls[column])
+    if file.form == MACHINE and size == 1 and int(file.nulls[column][0]) == _DASH:
+        dashes = 0 < end - start <= 4
+        for index in range(start, end):
+            dashes = dashes and int(file.data[index]) == _DASH
+        return dashes
+    if end - start != size:
+        return False
+    for index in range(size):
+        if file.data[start + index] != file.nulls[column][index]:
+            return False
+    return True
+
+
+def _check_gap(
+    path: str, file: TextTable, start: int, end: int, column: int
+) -> Raises[None, ValueError]:
+    """Raises `ValueError` when the bytes from `start` to `end`, which no column holds and which
+    stand before column `column`, are more than spaces, or bars where the format draws them."""
+    for at in range(start, end):
+        byte = int(file.data[at])
+        if _is_blank(byte) or (byte == BAR and file.form != IPAC):
+            continue
+        name = file.columns.names[min(column, len(file.columns.names) - 1)].copy()
+        where = "after" if column == len(file.columns.names) else "before"
+        message = f"{path}: row {file.row} has something outside the columns, {where} '{name}'"
+        raise ValueError(message + ", which would be lost")
+
+
+def _is_digit(byte: int) -> bool:
+    """Whether `byte` is a digit."""
+    return 48 <= byte <= 57
+
+
+def _check_cut(
+    path: str, file: TextTable, start: int, end: int, first: int, last: int, column: int
+) -> Raises[None, ValueError]:
+    """Raises `ValueError` when a number of column `column`, which stands from `first` to `last` in
+    the line from `start` to `end`, goes on in a place no column has."""
+    before = -1
+    if first > start and first < last and _is_digit(int(file.data[first - 1])):
+        if _is_digit(int(file.data[first])) or int(file.data[first]) == _POINT:
+            before = file.starts[column] - 1
+    if last < end and first < last and _is_digit(int(file.data[last])):
+        if _is_digit(int(file.data[last - 1])) or int(file.data[last - 1]) == _POINT:
+            before = file.ends[column]
+    if before < 0:
+        return
+    for other in range(len(file.starts)):
+        if file.starts[other] <= before < file.ends[other]:
+            return
+    name = file.columns.names[column].copy()
+    message = f"{path}: row {file.row} has a number in '{name}' that goes on at byte {before + 1},"
+    raise ValueError(message + " which the header gives to no column")
+
+
+def _row(
+    path: str, file: InOut[TextTable], wanted: list[int], fields: InOut[list[int]]
+) -> Raises[bool, ValueError]:
+    """Reads the next row of `file` into `fields`, where the cell of each column that `wanted` marks
+    with 1 starts and ends in `file.data`. False when no row is left."""
+    size = len(file.data)
+    start = 0
+    end = 0
+    plain = True
+    while True:
+        start = file.at
+        if start >= size:
+            return False
+        end = start
+        plain = True
+        while end < size and int(file.data[end]) != _LINE and int(file.data[end]) != _RETURN:
+            plain = plain and int(file.data[end]) < 128
+            end += 1
+        file.at = end + 1
+        if not _skipped(file, start, end):
+            break
+    file.row += 1
+    after = start
+    for column in range(len(file.starts)):
+        # The places count characters, which are bytes in a line of ASCII alone.
+        first = min(start + file.starts[column], end)
+        last = min(start + file.ends[column], end)
+        if not plain:
+            first = _place(file.data, start, end, file.starts[column])
+            last = _place(file.data, start, end, file.ends[column])
+        if file.form != MACHINE:
+            _check_gap(path, file, after, first, column)
+        after = last
+        if wanted[column] == 0:
+            continue
+        if file.form == MACHINE and file.columns.types[column] != "string":
+            _check_cut(path, file, start, end, first, last, column)
+        while first < last and _is_blank(int(file.data[first])):
+            first += 1
+        while last > first and _is_blank(int(file.data[last - 1])):
+            last -= 1
+        if _is_null(file, first, last, column):
+            last = first
+        fields[2 * column] = first
+        fields[2 * column + 1] = last
+    if file.form != MACHINE:
+        _check_gap(path, file, after, end, len(file.starts))
+    return True
+
+
+def _data_of(file: Owned[TextTable]) -> Array[u8, 1]:
+    """The bytes that the cells of `file` are runs of."""
+    return file.data
+
+
+def text_cells(
+    path: str,
+    format: str,
+    names: list[str],
+    datatypes: list[str],
+    quantities: list[bool],
+    units: list[str],
+    scales: list[float],
+    bases: list[str],
+) -> Raises[tuple[Array[u8, 1], list[int], list[float], list[str], int], OSError | ValueError]:
+    """`ecsv_cells` of `<std>/astrobaryon_table_ecsv.byn` for the table of text `path`. A column
+    whose type the file does not give is read as its field's type. Raises `OSError` when the file
+    cannot be read, and `ValueError`, naming the file, when its header is not the format's, when it
+    lacks one of `names`, when a column's type or unit does not fit its field, and for a row with
+    something outside the columns."""
+    no_objects(path, names, datatypes, format)
+    file = _open(path, format)
+    for index in range(len(names)):
+        for at in range(len(file.columns.names)):
+            if file.columns.names[at] == names[index]:
+                kind = file.columns.types[at].copy()
+                # No type for `bool` in any of these files, so one is written as text.
+                if kind == "" or (kind == "string" and datatypes[index] == "bool"):
+                    file.columns.types[at] = datatypes[index].copy()
+    settled_units(path, file.columns, names, quantities, units)
+    positions, factors, kinds = checked_columns(
+        path, file.columns, names, datatypes, quantities, units, scales, bases
+    )
+    wanted = [0 for _ in file.columns.names]
+    for position in positions:
+        wanted[position] = 1
+    fields = [0 for _ in range(2 * len(wanted))]
+    bounds: list[int] = []
+    while _row(path, file, wanted, fields):
+        for position in positions:
+            bounds.append(fields[2 * position])
+            bounds.append(fields[2 * position + 1])
+    return (_data_of(file), bounds, factors, kinds, len(positions))
+
+
+def _kind_of(data: Array[u8, 1], start: int, end: int) -> int:
+    """What the cell from `start` to `end`, which is not empty, holds, `_WHOLE` to `_TEXT`, as
+    AstroPy tells them apart: a whole number past an `i64` is a text."""
+    at = start
+    if int(data[at]) == 43 or int(data[at]) == 45:  # + or -
+        at += 1
+    whole = at < end
+    for index in range(at, end):
+        byte = int(data[index])
+        whole = whole and 48 <= byte <= 57
+        if byte == 95:  # `_`, which Baryon takes inside a number and NumPy does not
+            return _TEXT
+    try:
+        text = data[start:end].decode()
+        if whole:
+            return _WHOLE if f"{int(text)}" != "" else _TEXT
+        float(text)
+        return _REAL
+    except ValueError:
+        return _TEXT
+
+
+def _columns_of(file: Owned[TextTable]) -> TableColumns:
+    """What the header of `file` says about the columns."""
+    return file.columns
+
+
+def text_info(
+    path: str, format: str
+) -> Raises[tuple[TableColumns, int, list[int]], OSError | ValueError]:
+    """What the table of text `path` holds, for `Table.info`: its columns, how many rows it has, and
+    how many values of each column are missing. A column whose type the file does not give has the
+    narrowest of `int64`, `float64` and `string` that all its cells are."""
+    file = _open(path, format)
+    width = len(file.columns.names)
+    wanted = [1 for _ in range(width)]
+    fields = [0 for _ in range(2 * width)]
+    missing = [0 for _ in range(width)]
+    found = [_WHOLE for _ in range(width)]
+    rows = 0
+    while _row(path, file, wanted, fields):
+        rows += 1
+        for at in range(width):
+            if fields[2 * at] == fields[2 * at + 1]:
+                missing[at] += 1
+            elif file.columns.types[at] == "" and found[at] != _TEXT:
+                kind = _kind_of(file.data, fields[2 * at], fields[2 * at + 1])
+                found[at] = max(found[at], kind)
+    for at in range(width):
+        if file.columns.types[at] == "":
+            kind = _TEXT if missing[at] == rows else found[at]
+            file.columns.types[at] = ["int64", "float64", "string"][kind].copy()
+    return (_columns_of(file), rows, missing)
