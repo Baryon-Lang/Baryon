@@ -1,8 +1,8 @@
 """Images: open a picture file, change its pixels, and save it (roadmap 4.6.3.3).
 
 The names are those of Pillow, the image library of Python (decision 0102). `Image.open` reads a
-PNG file and `image.save` writes one; `image.to_array(u8)` gives the pixels as an array of the
-number type named, and `Image.fromarray` makes an image from one:
+PNG, JPEG or TIFF file and `image.save` writes one; `image.to_array(u8)` gives the pixels as an
+array of the number type named, and `Image.fromarray` makes an image from one:
 
 ```python
 from images import Image
@@ -20,9 +20,9 @@ how samples stand for light: those of an sRGB file stay sRGB.
 
 `images_depth` changes a sample's number type and `images_modes` the channels, `images_resample`
 makes a picture larger or smaller, `images_turn` turns one, `images_paste` cuts and joins pictures,
-`images_shapes` says which pixels a shape covers, and `images_named` reads a colour. `png_read` and
-`png_write`, with the files they import, know that file format; `gif_write` knows the other, and
-`images_palette` picks its colours.
+`images_shapes` says which pixels a shape covers, and `images_named` reads a colour. `images_files`
+picks the reader and the writer of a file; `gif_write` writes the pictures of an animation, and
+`images_palette` picks their colours.
 """
 
 from math import isfinite
@@ -41,6 +41,8 @@ from images_depth import (
     to_floats,
     to_words,
 )
+from images_files import file_of, samples_in
+from images_limit import MOST_PIXELS
 from images_modes import channels_in, check_channels, depth_in, mode_name, one_channel, regrouped
 from images_named import color_of
 from images_palette import paletted
@@ -51,9 +53,6 @@ from images_shapes import Span, check_box, check_ellipse, check_place
 from images_shapes import ellipse_spans, line_spans, paint, rectangle_spans
 from images_turn import Transpose as Transpose
 from images_turn import moved, rotated, turned
-from png_read import GREY, GREY_ALPHA, RGB, RGBA, PngImage, is_png, read_png
-from png_samples import expanded8, expanded16
-from png_write import packed8, packed16, write_png
 
 
 class Image(Struct):
@@ -72,23 +71,28 @@ class Image(Struct):
     _floats: Array[f32, 3]  # those of a float image; the arrays of the other two types are empty
     _depth: int  # bits a sample, 8, 16 or 32, which says which array holds the samples
 
-    def open(fp: str) -> Raises[Image, OSError]:
-        """The picture in the PNG file at `fp`, read whole. A file of 16 bits a sample keeps
-        them, and one of fewer than 8 gets 8. A palette gives its colours, and a colour marked
-        transparent becomes an alpha channel.
+    def open(
+        fp: str, upright: bool = True, max_pixels: int = MOST_PIXELS, page: int = 0
+    ) -> Raises[Image, OSError]:
+        """The picture in the PNG, JPEG or TIFF file at `fp`, read whole. The first bytes say which
+        it is, not the name. A file of 16 bits or floats keeps them, and one of fewer than 8 bits
+        gets 8. A palette gives its colours, and a colour marked transparent becomes an alpha
+        channel.
+
+        A photograph with a note that says how the camera was held is turned `upright`, which can
+        swap its width and height; `upright=False` gives it as stored. A picture of more than
+        `max_pixels`, 178,956,970 unless you say otherwise, is refused before memory is taken for
+        it. `page` picks a page of a TIFF file, counted from 0.
 
         # Errors
 
-        `OSError` when the file cannot be read, is not a PNG file, or is damaged.
+        `OSError` when the file cannot be read, is of another kind, is damaged or too large, or has
+        no such page.
         """
         data = Array.fromfile(fp, u8)
-        if not is_png(data):
-            raise OSError(ErrorKind.INVALID_DATA, i32(0), "cannot identify image file", fp.copy())
         try:
-            held = read_png(data)
-            if held.depth == 16:
-                return _of_words(expanded16(held))
-            return _of_bytes(expanded8(held))
+            held = samples_in(data, upright, max_pixels, page)
+            return Image(held.bytes, held.words, held.floats, held.depth)
         except OSError as error:
             raise OSError(ErrorKind.INVALID_DATA, i32(0), error.strerror.copy(), fp.copy())
 
@@ -422,36 +426,30 @@ class Image(Struct):
         check_ellipse(xy, width)
         self._draw_box(xy, fill, outline, width, ellipse_spans)
 
-    def save(self, fp: str, compress_level: int = 6) -> Raises[None, OSError | ValueError]:
-        """Writes the image to a file at `fp`, replacing one already there: a PNG file when the
-        name ends in `.png`, in capitals or not, and a GIF file of one picture when it ends in
-        `.gif`, as `save_all` writes them. `compress_level` is `zlib`'s for a PNG file, from 0,
-        which only stores, to 9, the smallest; the picture is the same at each.
+    def save(
+        self, fp: str, compress_level: int = 6, quality: int = 75
+    ) -> Raises[None, OSError | ValueError]:
+        """Writes the image to a file at `fp`, replacing one already there. The end of the name says
+        what kind, in capitals or not: `.png`, `.jpg` or `.jpeg`, `.tif` or `.tiff`, or `.gif` for
+        one picture as `save_all` writes them.
+
+        PNG and TIFF keep every sample. `compress_level` is `zlib`'s for them, from 0, which only
+        stores, to 9, the smallest; the picture is the same at each. JPEG makes a photograph much
+        smaller and changes it a little; `quality` runs from 1, small and rough, to 100.
 
         # Errors
 
-        `ValueError` for another extension, a level outside 0 to 9, or an image with no pixels.
-        `OSError` for a float image, which PNG cannot hold, or when the file cannot be written.
+        `ValueError` for another extension, a level outside 0 to 9, a quality outside 1 to 100, or
+        an image with no pixels. `OSError` for a mode the format cannot hold, floats in PNG and
+        alpha, 16 bits or floats in JPEG, or when the file cannot be written.
         """
         extension = Path(fp).suffix.lower()
         if extension == ".gif":
             save_gif(fp, [self._gif_frame(0)], self.size, None)
             return
-        if extension != ".png":
-            raise ValueError("unknown file extension: " + extension)
-        if compress_level < 0 or compress_level > 9:
-            raise ValueError(f"compress_level is 0 to 9, not {compress_level}")
-        if self._depth == 32:
-            reason = f"cannot write mode {self.mode} as PNG"
-            raise OSError(ErrorKind.INVALID_DATA, i32(0), reason, "")
-        height, width, channels = self._shape()
-        if height == 0 or width == 0:
-            raise ValueError("cannot write empty image")
-        rows = packed8(self._bytes, 8) if self._depth == 8 else packed16(self._words)
-        layout = [GREY, GREY_ALPHA, RGB, RGBA][channels - 1]
-        none: Array[u8, 1] = Array.zeros(0, u8)
-        held = PngImage(rows, none.copy(), none, [], width, height, self._depth, layout)
-        write_png(held, compress_level).tofile(fp)
+        file_of(
+            extension, self._bytes, self._words, self._floats, self._depth, compress_level, quality
+        ).tofile(fp)
 
     def save_all(
         fp: str, frames: list[Image], duration: int = 100, loop: int | None = None
