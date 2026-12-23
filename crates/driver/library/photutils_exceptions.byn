@@ -1,0 +1,16 @@
+"""Photutils-Baryon's own warning categories (roadmap 1.7.26), from Photutils 3.1.1's
+`utils/exceptions.py`. Its other warnings are of `astrobaryon.utils.exceptions`'s
+`AstropyUserWarning`.
+
+Internal to the standard library: `photutils.utils` re-exports the names. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
+is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+
+class NoDetectionsWarning(Warning):
+    """The category of the warning given when a search finds no source or peak."""
+
+
+class DeblendWarning(Warning):
+    """The category of the warning given when deblending a source fell back to another mode."""

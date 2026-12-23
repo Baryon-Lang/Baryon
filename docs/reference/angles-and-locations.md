@@ -41,7 +41,9 @@ def main() -> Raises[None, ValueError]:
   they need, as an angle is not held in them; AstroPy holds them. Text that is no angle raises
   AstroPy's message, `Invalid character at col 2 parsing angle '10_20'` or `syntax error parsing
   angle '10d20h30s'`, `"nan"`, `"inf"` and a whole number with an exponent, `"1e3"`, among them;
-  so do minutes and seconds past 60, and hours past 24 with minutes after them. Units with other
+  so do minutes and seconds past 60, and hours past 24 with minutes after them. Just 60 or 24 is
+  read as written, with AstroPy's `IllegalMinuteWarning`, `IllegalSecondWarning` or
+  `IllegalHourWarning`, all three in `astrobaryon.coordinates`. Units with other
   prefixes, `mrad` or `harcsec`, are not read.
 - **`degree`, `hour`, `hourangle` and `radian`** are properties, with AstroPy's short names
   `deg` and `rad` for the first and last: the angle in each unit,

@@ -1,0 +1,24 @@
+growth_zero
+    AstropyUserWarning: The profile cannot be normalized because the max or sum is not positive or is nonfinite.
+growth
+growth_not_finite
+    AstropyUserWarning: Input data contains nonfinite values (e.g., NaN or inf) that were automatically masked.
+radial_zero
+    AstropyUserWarning: The profile cannot be normalized because the max or sum is not positive or is nonfinite.
+    AstropyUserWarning: The profile sum is zero, so the Gaussian fit initial guess may be inaccurate.
+    AstropyUserWarning: Gaussian fit may be unreliable because the smallest radius with a finite profile value is larger than 0.3 times the fitted standard deviation.
+    AstropyUserWarning: The profile sum is zero, so the Moffat fit initial guess may be inaccurate.
+radial
+    AstropyUserWarning: Gaussian fit may be unreliable because the smallest radius with a finite profile value is larger than 0.3 times the fitted standard deviation.
+radial_masked
+    AstropyUserWarning: The radial profile is entirely nonfinite or masked. Cannot fit a Gaussian.
+    AstropyUserWarning: The radial profile is entirely nonfinite or masked. Cannot fit a Moffat.
+radial_far_out
+    AstropyUserWarning: Gaussian fit may be unreliable because the smallest radius with a finite profile value is larger than 0.3 times the fitted standard deviation.
+isophote_fixed
+    AstropyUserWarning: : Everything is fixed. Fit not possible.
+isophote_far_off
+    AstropyUserWarning: No meaningful fit was possible.
+window
+    AstropyUserWarning: alpha + beta > 1.0, so the taper extends beyond the maximum radius and is truncated by the array edges.
+window_whole

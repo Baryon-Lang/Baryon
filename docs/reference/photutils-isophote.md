@@ -79,7 +79,7 @@ maxrit=None, fix_center=False, fix_pa=False, fix_eps=False)` fits isophotes as P
    from the first ellipse inward to `minsma`, and the central pixel when `minsma` is 0.
 
 The result is an `IsophoteList` sorted by semimajor axis. With every parameter fixed, or when
-no first fit means anything, it is empty, where Photutils also warns. `fit_image` changes the
+no first fit means anything, it is empty, with an `AstropyUserWarning`. `fit_image` changes the
 `Ellipse`'s own ellipse as Photutils' does: `linear` and the fixed flags stay for the next fit.
 
 `ellipse.fit_isophote(sma, ...)` fits one isophote, with the same keywords, from the first
@@ -307,7 +307,7 @@ area integrators; an ellipse of semimajor axis `a` takes about `2 pi a` samples,
 | `geometry.find_center(image)` near an edge | `ValueError` | Photutils raises `MaskError` |
 | `Isophote(sample, n_iter, valid, stop_code)`, `EllipseFitter`, `CentralPixel` | Made by `fit_image` and `fit_isophote` only | The central pixel is an `Isophote` of semimajor axis 0 |
 | `fit_isophote(..., isophote_list=lst)` | Fits from `lst`'s last ellipse | Does not add to `lst` |
-| `fit_image` warnings (nothing fixed, no meaningful fit) | No warning | The empty list alone |
+| `fit_image` warnings (everything fixed, no meaningful fit) | The same | None |
 | `fit_image` whose first isophote fails, or `maxit=0` | `IndexError`, or `ValueError` for `maxit` | Photutils raises `IndexError`, or `AttributeError` for `maxit` |
 | `fit_image` where an outer isophote has too few samples to be kept (code 3) | Goes on to the inner isophotes | Photutils fits the same axis again without end |
 | `fit_image(maxrit=r)` with no `maxsma`, or an infinite one | Goes on to the inner isophotes once an ellipse no longer meets the image | Photutils never ends |

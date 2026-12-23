@@ -121,18 +121,18 @@ where.
 | `ICRS` | Mapped | [`ICRS`](sky-coordinates.md) |
 | `ITRS` | Mapped | [`ITRS`](sky-coordinates.md) |
 | `IllegalHourError` | Not yet built | Roadmap 4.2.4: a bad angle raises `ValueError` and an unknown site `KeyError` meanwhile |
-| `IllegalHourWarning` | Not provided | A warning class: Baryon has no run-time warnings |
+| `IllegalHourWarning` | Mapped | [`IllegalHourWarning`](angles-and-locations.md) |
 | `IllegalMinuteError` | Not yet built | Roadmap 4.2.4: a bad angle raises `ValueError` and an unknown site `KeyError` meanwhile |
-| `IllegalMinuteWarning` | Not provided | A warning class: Baryon has no run-time warnings |
+| `IllegalMinuteWarning` | Mapped | [`IllegalMinuteWarning`](angles-and-locations.md) |
 | `IllegalSecondError` | Not yet built | Roadmap 4.2.4: a bad angle raises `ValueError` and an unknown site `KeyError` meanwhile |
-| `IllegalSecondWarning` | Not provided | A warning class: Baryon has no run-time warnings |
+| `IllegalSecondWarning` | Mapped | [`IllegalSecondWarning`](angles-and-locations.md) |
 | `LSR` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
 | `LSRD` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
 | `LSRK` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
 | `Latitude` | Mapped | [`Latitude`](angles-and-locations.md) |
 | `Longitude` | Mapped | [`Longitude`](angles-and-locations.md) |
 | `NonRotationTransformationError` | Not yet built | Roadmap 4.2.4: a bad angle raises `ValueError` and an unknown site `KeyError` meanwhile |
-| `NonRotationTransformationWarning` | Not provided | A warning class: Baryon has no run-time warnings |
+| `NonRotationTransformationWarning` | Not provided | A warning class: nothing here gives it |
 | `PhysicsSphericalDifferential` | Not yet built | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
 | `PhysicsSphericalRepresentation` | Not yet built | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
 | `PrecessedGeocentric` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |

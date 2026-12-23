@@ -164,7 +164,7 @@ def main() -> Raises[None, ValueError]:
     print(image.shape, len(truth["x_0"]), len(truth["flux"]))
 ```
 
-When no more sources fit, the table has fewer than asked, where Photutils warns. The same `seed`, 0
+When no more sources fit, the table has fewer than asked, with an `AstropyUserWarning`. The same `seed`, 0
 unless given, gives the same sources; `seed=None` gives others on each call.
 
 ## For Photutils users

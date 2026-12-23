@@ -25,6 +25,13 @@ Changes merged since 0.4.2. They become the notes of the next release.
   `dat` of a year past the leap-second table, gives an `ErfaWarning` with `pyerfa`'s text, and a
   `prange` loop gives one with the number of values. `Time`'s conversions give theirs too. The
   results are the same; `-W ignore::ErfaWarning` hides them (roadmap 1.7.26).
+- **AstroBaryon and Photutils-Baryon warn as AstroPy and Photutils do**, with the same text and
+  values, for data with NaN, fits that may have failed, searches that find nothing, FITS cards
+  that bend the standard and the rest
+  ([Warnings of the libraries](docs/reference/warnings.md#warnings-of-the-libraries)). A table
+  with `iers_degraded_accuracy = "warn"` now gives its end values where it raised.
+  `PSFPhotometry` takes `group_warning_threshold`. Renaming a header's card to a long lower-case
+  keyword writes it upper case, as AstroPy does (roadmap 1.7.26, #2157; found by Claude).
 - `Final` constants of text and of truth values, `METHOD: Final = "median"`, where the build
   stopped before ([Constants](docs/reference/types.md#constants), roadmap 1.9.3).
 - A field is read straight off a call's result, `fitted().slope`, or off a conditional expression's,
