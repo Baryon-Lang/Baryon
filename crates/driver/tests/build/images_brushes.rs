@@ -269,7 +269,7 @@ ValueError(message='the points of a curve go from left to right')
 ValueError(message='a touch must be finite')
 ValueError(message='the stroke has more than a million marks')
 ValueError(message='a picture has at least one pixel, not 0 by 4')
-ValueError(message='a path must be finite')
+ValueError(message='a path must stay within 1e9 pixels of the corner')
 ValueError(message=\"unknown color specifier: 'no colour'\")
 ";
 
@@ -297,10 +297,16 @@ spiral [ 25 167 238 194  26 196  62 226]
  [  0 255   0 191]]
 [[0.        0.5019608 0.5019608 1.       ]
  [0.        0.5019608 0.5019608 1.       ]]
+far away
+[0 0] [0 0] [0 0] [0 0] 
+[0 0] [0 0] [0 0] [0 0] 
+[0 0] [0 0] [0 0] [0 0] 
+[128 128] [128 128] [0 0] [0 0] 
 patterns
 [[1 2 3 1 2 3 1]
  [4 5 6 4 5 6 4]
  [1 2 3 1 2 3 1]]
+[[3 1 2]]
 [[5 6 4 5 6 4 5]
  [2 3 1 2 3 1 2]
  [5 6 4 5 6 4 5]] I;16
@@ -353,9 +359,14 @@ a piece of a gradient has 13 or 15 numbers
 a gradient whose pieces are curved is not built yet
 a gradient that runs through hues is not built yet
 a gradient has a colour of unknown kind
+'nan' is no number
 the pieces of a gradient must follow each other from 0 to 1
 the pieces of a gradient must follow each other from 0 to 1
-the pieces of a gradient must follow each other from 0 to 1
+'nan' is no number
+a gradient has a colour of unknown kind
+a gradient has a colour of unknown kind
+'nan' is no number
+'1e999' is no number
 patterns
 L [[1 2 3]
  [4 5 6]]
@@ -428,6 +439,13 @@ not a brush file
 a brush needs a picture
 directions
 1 1 2 3 4 1 
+a stamp too small to see
+[0, 0, 0, 0, 0, 0, 0, 0]
+[0, 0, 0, 0, 0, 0, 0, 0]
+[0, 0, 0, 0, 0, 0, 0, 0]
+[0, 0, 0, 0, 0, 0, 0, 0]
+[0, 0, 0, 0, 0, 0, 0, 0]
+[0, 0, 0, 0, 0, 0, 0, 0]
 what a stamp refuses
 a stamp needs a picture
 size must be finite and >= 0, not -1.0
@@ -450,7 +468,7 @@ True True
 True
 what is refused
 a mirror needs its x or its y
-a path must be finite
+a path must stay within 1e9 pixels of the corner
 there are 1 to 10,000 copies, not 0
 there are 1 to 10,000 copies, not 10001
 more than 100,000 copies

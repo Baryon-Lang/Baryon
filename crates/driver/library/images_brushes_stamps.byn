@@ -363,6 +363,8 @@ def _read(
 def _between(picture: Array[f32, 3], along: f64, over: f64, channel: int) -> f64:
     """One channel of `picture` at a place given as shares of its width and height, between the four
     nearest pixels. Outside there is nothing."""
+    if not (abs(along) < 2.0 and abs(over) < 2.0):
+        return 0.0  # far outside, as nearly every place is for a tiny stamp
     x = along * float(picture.shape[1]) - 0.5
     y = over * float(picture.shape[0]) - 0.5
     left, top = int(floor(x)), int(floor(y))

@@ -127,13 +127,15 @@ def tiled(
     if size[0] < 1 or size[1] < 1:
         raise ValueError(f"a picture has at least one pixel, not {size[0]} by {size[1]}")
     width, tall, wide = size[0], tile.height, tile.width
+    # Less than a tile, so that no place below runs past what an `int` holds.
+    down, right = offset[1] % tall, offset[0] % wide
     pixels = tile.convert("RGBA;F").to_array(f32)
     samples = Array.zeros((size[1], size[0], 4), f32)
     for row in prange(size[1]):
         for column in range(width):
             for channel in range(4):
                 samples[row, column, channel] = pixels[
-                    (row - offset[1]) % tall, (column - offset[0]) % wide, channel
+                    (row - down) % tall, (column - right) % wide, channel
                 ]
     return Image.fromarray(samples).convert(tile.mode)
 
@@ -287,10 +289,16 @@ def _along(shape: Shape, ahead: f64, aside: f64) -> f64:
     return turn if shape == Shape.CONIC else hypot(ahead, aside) - turn
 
 
+def _floor(number: f64) -> f64:
+    """The largest whole number up to `number`. From 2^52 on every `f64` is whole, so it is `number`
+    itself, which may be too large for an `int`."""
+    return f64(floor(number)) if abs(number) < 4503599627370496.0 else number
+
+
 def _spread(share: f64, shape: Shape, spread: Spread) -> f64:
     """`share` brought to 0 to 1, as `spread` says."""
     if shape == Shape.SPIRAL or spread == Spread.REPEAT:
-        return share - floor(share)
+        return share - _floor(share)
     if spread == Spread.REFLECT:
-        return 1.0 - abs(share - 2.0 * floor(share / 2.0) - 1.0)
+        return 1.0 - abs(share - 2.0 * _floor(share / 2.0) - 1.0)
     return min(max(share, 0.0), 1.0)

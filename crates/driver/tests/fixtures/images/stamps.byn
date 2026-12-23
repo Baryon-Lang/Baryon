@@ -88,6 +88,9 @@ def main() -> Raises[None, OSError | ValueError]:
         print(chosen(x, y), end=" ")
     print()
 
+    print("a stamp too small to see")
+    show(Stamp([Image.fromarray(small)], size=1e-300), [Touch(3.5, 3.0)])
+
     print("what a stamp refuses")
     refuse(Stamp([]))
     refuse(Stamp([Image.fromarray(small)], size=-1.0))

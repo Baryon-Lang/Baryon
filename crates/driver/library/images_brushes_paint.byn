@@ -10,7 +10,7 @@ from images.selections import Selection
 from images_brushes_strokes import Dynamic, Touch
 from images_modes import channels_in, depth_in, mode_name
 from images_named import color_of
-from images_paths_curves import Curve, flattened
+from images_paths_curves import Curve, check_place, flattened
 
 # How far the lines that stand for a curve may stray from it, in pixels.
 _AWAY: Final = 0.01
@@ -20,8 +20,7 @@ def touches_on(curve: Curve) -> Raises[list[Touch], ValueError]:
     """`curve` as the way of a pen that is pressed in full."""
     for node in curve.nodes:
         for place in [node.point, node.before, node.after]:
-            if not isfinite(place[0]) or not isfinite(place[1]):
-                raise ValueError("a path must be finite")
+            check_place(place)
     line = flattened(curve, _AWAY)
     touches = [Touch(line.x[k], line.y[k]) for k in range(len(line.x))]
     if curve.closed and len(line.x) > 1:
