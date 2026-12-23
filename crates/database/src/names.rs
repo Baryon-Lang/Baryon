@@ -162,9 +162,11 @@ pub const BUILTINS: [&str; 67] = [
 /// `warnings` is roadmap 1.7.23's warnings, named as Python's `warnings` is (decision 0082), and
 /// `bytest` roadmap 1.7.25's test helpers, with `pytest`'s names and no "py" in its own (the
 /// chief designer, 2026-12-09).
+/// `enum` is roadmap 1.7.52's module that gives `Enum`, so a class written as Python writes it,
+/// `from enum import Enum` line included, compiles unchanged.
 /// `hashlib` is roadmap 1.13.22's SHA-1, SHA-256 and SHA-512, with Python's names, and
 /// `xml.etree.ElementTree` roadmap 3.28.1's XML reader and writer.
-pub const STANDARD_MODULES: [&str; 65] = [
+pub const STANDARD_MODULES: [&str; 66] = [
     "math",
     "random",
     "sys",
@@ -227,6 +229,7 @@ pub const STANDARD_MODULES: [&str; 65] = [
     "photutils.utils",
     "photutils.isophote",
     "argparse",
+    "enum",
     "warnings",
     "bytest",
     "gpu",
