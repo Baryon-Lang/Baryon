@@ -164,8 +164,9 @@ pub const BUILTINS: [&str; 67] = [
 /// chief designer, 2026-12-09).
 /// `hashlib` is roadmap 1.13.22's SHA-1, SHA-256 and SHA-512, with Python's names, and
 /// `xml.etree.ElementTree` roadmap 3.28.1's XML reader and writer. `images` is roadmap 4.6.3's
-/// image library, with Pillow's names (decision 0102).
-pub const STANDARD_MODULES: [&str; 66] = [
+/// image library, with Pillow's names (decision 0102), and `images.transforms` roadmap 4.8.9's
+/// transforms and resampling of pictures and astronomical frames.
+pub const STANDARD_MODULES: [&str; 67] = [
     "math",
     "random",
     "sys",
@@ -180,6 +181,7 @@ pub const STANDARD_MODULES: [&str; 66] = [
     "interpolate",
     "ndimage",
     "images",
+    "images.transforms",
     "spatial",
     "optimize",
     "fits",
