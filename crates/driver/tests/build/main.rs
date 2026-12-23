@@ -288,6 +288,7 @@ mod plotting_patches;
 mod plotting_pdf;
 mod plotting_png;
 mod png;
+mod polynomial_fit;
 mod position_columns;
 mod powers;
 mod preview_edges;

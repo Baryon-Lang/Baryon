@@ -1,0 +1,115 @@
+"""Array functions written in Baryon (decision 0038): `Array.polyfit` and `Array.polyval`, the
+polynomial through or nearest to measured points and its values, with NumPy's names and its order of
+the coefficients, highest power first (roadmap 3.20.8).
+
+The checker sends each call to the function here; a program cannot import this file.
+"""
+
+import warnings
+
+from linalg import LinAlgError, svd
+from math import copysign, isfinite, sqrt
+
+
+def polyfit(
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    deg: int,
+    rcond: f64 | None = None,
+    w: Array[f64, 1] | None = None,
+) -> Raises[Array[f64, 1], LinAlgError]:
+    """`Array.polyfit(x, y, deg)`: the `deg + 1` coefficients, highest power first, of the
+    polynomial that is nearest to the points `(x[i], y[i])` in the sense of least squares, as
+    `numpy.polyfit` gives them.
+
+    With `w`, the miss at each point is multiplied by its weight, `1 / sigma` for a measurement
+    with the standard error `sigma`. A direction in which the points say almost nothing, a singular
+    value at most `rcond` times the largest, by default `len(x)` times the machine epsilon, is left
+    out, with a warning that the fit is poorly conditioned. Each power of `x` is divided by its
+    length first, as in NumPy.
+
+    Raises `LinAlgError` when an `x`, a weight or a power is not finite. Lengths that do not fit and
+    a degree below 0 panic with the message of NumPy's `ValueError` or `TypeError`. Cost: about
+    `2 * len(x) * (deg + 2)**2` multiply-adds, and a copy of the points for each power.
+    """
+    count = len(x)
+    terms = deg + 1
+    assert deg >= 0, "expected deg >= 0"
+    assert count > 0, "expected non-empty vector for x"
+    assert count == len(y), "expected x and y to have same length"
+    # Row `k` holds x**(deg - k) at every point, and the last row the measured values, so that each
+    # step of the reduction runs along contiguous memory.
+    table = Array.zeros((terms + 1, count))
+    for i in range(count):
+        table[deg, i] = 1.0
+        table[terms, i] = y[i]
+    for k in range(deg - 1, -1, -1):
+        for i in range(count):
+            table[k, i] = table[k + 1, i] * x[i]
+    if w is not None:
+        assert len(w) == count, "expected w and y to have the same length"
+        for k in range(terms + 1):
+            table[k, :] *= w
+    scales = Array.zeros(terms)
+    for k in range(terms):
+        scales[k] = sqrt(table[k, :].dot(table[k, :]))
+        if not isfinite(scales[k]) or scales[k] == 0.0:
+            raise LinAlgError("SVD did not converge in Linear Least Squares")
+        table[k, :] /= scales[k]
+    _triangular(table, terms)
+    size = min(terms, count)
+    triangle = Array.zeros((size, terms))
+    for i in range(size):
+        for j in range(i, terms):
+            triangle[i, j] = table[j, i]
+    u, s, vh = svd(triangle, False)
+    cutoff = s[0] * (f64(count) * 2.220446049250313e-16 if rcond is None else rcond)
+    result = Array.zeros(terms)
+    rank = 0
+    for k in range(size):
+        if s[k] > cutoff:
+            rank += 1
+            weight = u[:, k].dot(table[terms, :size]) / s[k]
+            result += weight * vh[k, :]
+    if rank != terms:
+        warnings.warn("Polyfit may be poorly conditioned", RuntimeWarning)
+    return result / scales
+
+
+def _triangular(table: InOut[Array[f64, 2]], terms: int) -> None:
+    """Reduces the first `terms` rows of `table`, the columns of a least-squares problem, to a
+    triangle by Householder reflections, and applies each to the row after them, the measured
+    values: then entry `[j, i]` with `i <= j` is that of `R` in row `i` and column `j`, and what is
+    left of the problem has at most `terms` equations. The rows have length 1, so no square overflows.
+    """
+    count = table.shape[1]
+    for k in range(min(terms, count - 1)):
+        length = sqrt(table[k, k:].dot(table[k, k:]))
+        if length == 0.0:
+            continue
+        diagonal = -copysign(length, table[k, k])
+        lead = table[k, k] - diagonal
+        reflection = table[k, k:] / lead
+        reflection[0] = 1.0
+        for j in range(k + 1, terms + 1):
+            step = -lead / diagonal * reflection.dot(table[j, k:])
+            table[j, k:] -= step * reflection
+        table[k, k] = diagonal
+
+
+def polyval(p: Array[f64, 1], x: Array[f64, 1]) -> Array[f64, 1]:
+    """`Array.polyval(p, x)`: the values at each element of `x` of the polynomial with the
+    coefficients `p`, highest power first, by Horner's scheme, with the bits of `numpy.polyval`.
+    """
+    result = Array.zeros(len(x))
+    for i in range(len(x)):
+        result[i] = polyval(p, x[i])
+    return result
+
+
+def polyval(p: Array[f64, 1], x: f64) -> f64:
+    """The value at one number `x` of the polynomial with the coefficients `p`."""
+    value = 0.0
+    for coefficient in p:
+        value = value * x + coefficient
+    return value

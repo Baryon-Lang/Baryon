@@ -267,6 +267,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `BinnedTimeSeries` files are read, and written so that AstroPy reads them back
   ([reference](docs/reference/astrobaryon-timeseries.md#making-and-saving-a-series),
   roadmap 4.2.15.7).
+- **`Array.polyfit(x, y, deg)`** and **`Array.polyval(p, x)`**, NumPy's: the least-squares
+  polynomial through measured points, with weights, and its values
+  ([Fitting a polynomial](docs/reference/array-functions.md#fitting-a-polynomial),
+  roadmap 3.20.8).
 
 ### Changed
 

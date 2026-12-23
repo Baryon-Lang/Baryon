@@ -41,6 +41,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "argparse_parse",
     "argparse_text",
     "arrays",
+    "arrays_polynomial",
     "arrays_text",
     "artist",
     "axis",
