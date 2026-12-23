@@ -22,9 +22,9 @@ first draft; [roadmap](../../ROADMAP.md) 4.8.15 lists what follows.
 ## Drawing text
 
 The programs on this page use `baryon-test.ttf`, a tiny font that has just the letters they need and
-lies in the repository under `crates/driver/tests/fixtures/images`. Put the path of any
-TrueType or OpenType font in its place, such as `/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf` on many Linux systems
-or `/System/Library/Fonts/Supplemental/Arial.ttf` on a Mac.
+lies in the repository under `crates/driver/tests/fixtures/images`. Put the path of any TrueType or
+OpenType font in its place, such as `/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf` on many Linux
+systems or `/System/Library/Fonts/Supplemental/Arial.ttf` on a Mac.
 
 This one writes a word in gold with a dark rim. A [`VectorLayer`](image-paths.md#vector-layers)
 holds the colours:
