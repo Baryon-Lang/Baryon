@@ -399,9 +399,19 @@ def scaled_cov(
 
 
 def trf_cov(jac: Array[f64, 2]) -> Raises[Array[f64, 2], ValueError]:
+    """The covariance `AstroPy` forms after a `least_squares` fit, as `trf_cov_and_loose`."""
+    covariance, _ = trf_cov_and_loose(jac)
+    return covariance
+
+
+def trf_cov_and_loose(
+    jac: Array[f64, 2]
+) -> Raises[tuple[Array[f64, 2], Array[f64, 1]], ValueError]:
     """The covariance `AstroPy` forms after a `least_squares` fit: the Moore-Penrose inverse of
     Jᵀ J from the singular value decomposition of the Jacobian `jac`, dropping the singular
-    values at most ε × max(m, n) × the largest."""
+    values at most ε × max(m, n) × the largest. With it, how loose each parameter is, from 0 to
+    1: the share of it that lies along the dropped directions, which the data say nothing about
+    and which the covariance counts as 0. It is 0 to rounding for a parameter the data fix."""
     try:
         _, s, vt = svd(jac, False)
     except LinAlgError as error:
@@ -420,7 +430,11 @@ def trf_cov(jac: Array[f64, 2]) -> Raises[Array[f64, 2], ValueError]:
             for k in range(kept):
                 total += (vt[k, i] / (s[k] * s[k])) * vt[k, j]
             out[i, j] = total
-    return out
+    loose: Array[f64, 1] = Array.zeros(n) + 1.0
+    for i in range(n):
+        for k in range(kept):
+            loose[i] -= vt[k, i] * vt[k, i]
+    return (out, loose)
 
 
 def trf_run_jac[*Ts](

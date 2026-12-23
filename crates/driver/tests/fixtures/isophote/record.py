@@ -45,6 +45,9 @@ Last, `names.txt` holds what `names.byn` prints: a sample by each integrator's n
 `IsophoteList.get_names`.
 
 Every float is written with `repr`, so it reads back to the same bits.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import os

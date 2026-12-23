@@ -114,17 +114,22 @@ impl<'a> Constants<'a> {
         self.debug.as_mut().map(|debug| debug.entry(sources, loops))
     }
 
-    /// A new loop metadata node asking LLVM to vectorize the loop, as `!N`, for the back edge
-    /// of a `simd` loop (decision 0011). LLVM wants each loop's node distinct and naming itself
+    /// A new loop metadata node asking LLVM to vectorize the loop, as `!N`, for its back edge:
+    /// because it is a `simd` loop (decision 0011), or for its calls that compute `eight`
+    /// iterations at once (the `eight_lanes` module), which is a request LLVM does not warn
+    /// about when it cannot follow it. LLVM wants each loop's node distinct and naming itself
     /// first.
-    pub(crate) fn vectorize(&mut self) -> String {
+    pub(crate) fn vectorize(&mut self, simd: bool, eight: bool) -> String {
         let number = self.debug.as_ref().map_or(0, Debug::next_number) + self.loops.len();
-        self.loops.push((
-            number,
-            format!(
-                "!{number} = distinct !{{!{number}, !{{!\"llvm.loop.vectorize.enable\", i1 true}}}}"
-            ),
-        ));
+        let mut node = format!("!{number} = distinct !{{!{number}");
+        if simd {
+            node.push_str(", !{!\"llvm.loop.vectorize.enable\", i1 true}");
+        }
+        if eight {
+            node.push_str(", !{!\"llvm.loop.vectorize.width\", i32 8}");
+        }
+        node.push('}');
+        self.loops.push((number, node));
         format!("!{number}")
     }
 

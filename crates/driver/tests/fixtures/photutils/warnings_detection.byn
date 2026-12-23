@@ -1,0 +1,145 @@
+"""Calls that make Photutils warn, with the warnings ours give (roadmap 1.7.26): detection.
+Written by `record_warnings.py`, whose Photutils 3.1.1 gives `warnings_detection.txt`."""
+
+import warnings
+from astrobaryon.modeling.fitting import NonFiniteValueError
+from math import exp, sin
+from photutils.detection import DAOStarFinder, IRAFStarFinder, StarFinder, find_peaks
+
+
+def stars(places: list[tuple[f64, f64]], shape: tuple[int, int]) -> Array[f64, 2]:
+    """An image of `shape` with a round star of height 100 at each of `places`, `(x, y)`."""
+    image: Array[f64, 2] = Array.zeros((shape[0], shape[1]))
+    for i in range(shape[0]):
+        for j in range(shape[1]):
+            for x, y in places:
+                far = (f64(j) - x) ** 2 + (f64(i) - y) ** 2
+                image[i, j] += 100.0 * exp(-far / 4.5)
+    return image
+
+
+def numbered(shape: tuple[int, int]) -> Array[f64, 2]:
+    """An image of `shape` whose pixels are all different, and small."""
+    image: Array[f64, 2] = Array.zeros((shape[0], shape[1]))
+    for i in range(shape[0]):
+        for j in range(shape[1]):
+            image[i, j] = sin(f64(7 * i + 13 * j)) + 2.0
+    return image
+
+
+def show(name: str, log: list[warnings.WarningMessage]) -> None:
+    """Prints the name of a case, and the category and text of each of its warnings."""
+    print(name)
+    for warning in log:
+        print(f"    {warning.category}: {warning.message}")
+
+
+def case_daofind_none() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `daofind_none`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        finder = DAOStarFinder(threshold=500.0, fwhm=3.5)
+        finder(stars([(10.0, 10.0)], (21, 21)))
+    show("daofind_none", log.records())
+
+
+def case_daofind_all_refused() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `daofind_all_refused`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        finder = DAOStarFinder(threshold=5.0, fwhm=3.5, sharpness_range=(5.0, 6.0))
+        finder(stars([(10.0, 10.0)], (21, 21)))
+    show("daofind_all_refused", log.records())
+
+
+def case_daofind() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `daofind`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        finder = DAOStarFinder(threshold=5.0, fwhm=3.5)
+        finder(stars([(10.0, 10.0)], (21, 21)))
+    show("daofind", log.records())
+
+
+def case_daofind_flat() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `daofind_flat`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        finder = DAOStarFinder(threshold=5.0, fwhm=3.5)
+        finder(Array.ones((21, 21)))
+    show("daofind_flat", log.records())
+
+
+def case_iraffind_none() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `iraffind_none`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        finder = IRAFStarFinder(threshold=500.0, fwhm=3.5)
+        finder(stars([(10.0, 10.0)], (21, 21)))
+    show("iraffind_none", log.records())
+
+
+def case_iraffind_all_refused() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `iraffind_all_refused`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        finder = IRAFStarFinder(threshold=5.0, fwhm=3.5, sharpness_range=(5.0, 6.0))
+        finder(stars([(10.0, 10.0)], (21, 21)))
+    show("iraffind_all_refused", log.records())
+
+
+def case_starfinder_none() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `starfinder_none`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        finder = StarFinder(500.0, stars([(5.0, 5.0)], (11, 11)))
+        finder(stars([(10.0, 10.0)], (21, 21)))
+    show("starfinder_none", log.records())
+
+
+def case_starfinder_all_refused() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `starfinder_all_refused`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        finder = StarFinder(5.0, stars([(5.0, 5.0)], (11, 11)), peak_max=1.0)
+        finder(stars([(10.0, 10.0)], (21, 21)))
+    show("starfinder_all_refused", log.records())
+
+
+def case_peaks_none() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `peaks_none`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        find_peaks(stars([(10.0, 10.0)], (21, 21)), 500.0)
+    show("peaks_none", log.records())
+
+
+def case_peaks_flat() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `peaks_flat`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        find_peaks(Array.ones((21, 21)), 0.5)
+    show("peaks_flat", log.records())
+
+
+def case_peaks() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `peaks`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        find_peaks(stars([(10.0, 10.0)], (21, 21)), 50.0)
+    show("peaks", log.records())
+
+
+def main() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """Every case."""
+    case_daofind_none()
+    case_daofind_all_refused()
+    case_daofind()
+    case_daofind_flat()
+    case_iraffind_none()
+    case_iraffind_all_refused()
+    case_starfinder_none()
+    case_starfinder_all_refused()
+    case_peaks_none()
+    case_peaks_flat()
+    case_peaks()

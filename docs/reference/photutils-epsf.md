@@ -110,7 +110,7 @@ around each place. The box should hold the star's wings; 25 by 25 suits a star 3
 | An array | A `PSFInitParams(x, y)`, with `flux=` where you have it | The stars of one image, every pixel with the weight 1 |
 | An `NDData` or `CCDData` | The same | Each pixel's weight is one over its standard deviation, and 0 where masked |
 | A list of `CCDData` | A list with a `PSFInitParams` for each | The stars of several images, all different |
-| A list of `CCDData`, each with a `wcs` | A `SkyCoord` of many places | The same stars in every image, linked: each has one place on the sky and one flux |
+| A list of `CCDData`, each with a `wcs` | A `list[SkyCoord]`, one for each star | The same stars in every image, linked: each has one place on the sky and one flux |
 
 A star is left out when its box leaves the image, its place or flux is not finite, or no pixel of
 it is good. `not_extracted` lists which, by their places in the catalog.
@@ -215,7 +215,7 @@ four cores, release build, Linux (Photutils 3.1.1 uses one):
 | Photutils | Photutils-Baryon | Differences |
 | --- | --- | --- |
 | `extract_stars(NDData(image), table, size=25)` | `extract_stars(image, PSFInitParams(x, y), size=(25, 25))` | An array works too; a struct, not a table; `size` is always a pair |
-| One table with a `skycoord` column and several images | `extract_stars(images, places, flux=...)` | `places` is a `SkyCoord` |
+| One table with a `skycoord` column and several images | `extract_stars(images, places, flux=...)` | `places` is a `list[SkyCoord]`, one for each star |
 | `LinkedEPSFStar` | `EPSFStars.linked` and `EPSFStars.wcs` | The groups are lists of places in `all_stars` |
 | `oversampling=(4, 2)` | `oversampling_yx=(4, 2)` | A setting that takes a word or a value is two arguments |
 | `smoothing_kernel=weights`, `alias_passband=0.8`, `fit_shape=5` | `kernel=weights`, `passband=0.8`, `fit_box=(5, 5)` | The same |
@@ -225,7 +225,7 @@ four cores, release build, Linux (Photutils 3.1.1 uses one):
 | `builder.build_epsf(stars, epsf=model)` | `builder(stars, epsf=model)` | The same |
 | `iteration_info` | The same | Read it once: each read makes the table |
 | `result.plot_iterations()` | The same | Its colorbars are ticked at even steps of color, its rows are 3.4 inches high instead of 2.6, and the converged fraction is in `iteration_info` alone |
-| Photutils' warnings | `not_extracted`, `excluded_star_indices`, `converged`, `nonuniform_phases` | The results say the same |
+| Photutils' warnings | The same `AstropyUserWarning`s | An empty `PSFInitParams` raises `ValueError` where Photutils warns and gives no stars. The results say the same: `not_extracted`, `excluded_star_indices`, `converged` and `nonuniform_phases` |
 | `progress_bar` | Not taken | |
 
 ## Validation

@@ -1,0 +1,222 @@
+"""Calls that make Photutils warn, with the warnings ours give (roadmap 1.7.26): psf.
+Written by `record_warnings.py`, whose Photutils 3.1.1 gives `warnings_psf.txt`."""
+
+import warnings
+from astrobaryon.modeling.fitting import NonFiniteValueError
+from math import exp, nan, sin
+from photutils.detection import DAOStarFinder
+from photutils.psf import CircularGaussianPRF, IterativePSFPhotometry, PSFPhotometry
+from photutils.psf import PSFInitParams
+from photutils.psf import SourceGrouper, fit_2dgaussian, fit_fwhm, make_psf_model_image
+
+
+def stars(places: list[tuple[f64, f64]], shape: tuple[int, int]) -> Array[f64, 2]:
+    """An image of `shape` with a round star of height 100 at each of `places`, `(x, y)`."""
+    image: Array[f64, 2] = Array.zeros((shape[0], shape[1]))
+    for i in range(shape[0]):
+        for j in range(shape[1]):
+            for x, y in places:
+                far = (f64(j) - x) ** 2 + (f64(i) - y) ** 2
+                image[i, j] += 100.0 * exp(-far / 4.5)
+    return image
+
+
+def numbered(shape: tuple[int, int]) -> Array[f64, 2]:
+    """An image of `shape` whose pixels are all different, and small."""
+    image: Array[f64, 2] = Array.zeros((shape[0], shape[1]))
+    for i in range(shape[0]):
+        for j in range(shape[1]):
+            image[i, j] = sin(f64(7 * i + 13 * j)) + 2.0
+    return image
+
+def init_params(x: list[f64], y: list[f64], flux: list[f64]) -> Raises[PSFInitParams, ValueError]:
+    """Where stars are, and their fluxes."""
+    return PSFInitParams(Array(x), Array(y), flux=Array(flux))
+
+
+def show(name: str, log: list[warnings.WarningMessage]) -> None:
+    """Prints the name of a case, and the category and text of each of its warnings."""
+    print(name)
+    for warning in log:
+        print(f"    {warning.category}: {warning.message}")
+
+
+def case_photometry() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `photometry`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        start = init_params([20.0], [20.0], [900.0])
+        photometry = PSFPhotometry(
+            CircularGaussianPRF(fwhm=3.5), (7, 7), aperture_radius=4.0
+        )
+        photometry(stars([(20.0, 20.0)], (41, 41)), init_params=start)
+    show("photometry", log.records())
+
+
+def case_photometry_not_finite() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `photometry_not_finite`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        start = init_params([20.0], [20.0], [900.0])
+        image = stars([(20.0, 20.0)], (41, 41))
+        image[19, 19] = nan
+        photometry = PSFPhotometry(
+            CircularGaussianPRF(fwhm=3.5), (7, 7), aperture_radius=4.0
+        )
+        photometry(image, init_params=start)
+    show("photometry_not_finite", log.records())
+
+
+def case_photometry_masked() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `photometry_masked`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        start = init_params([20.0], [20.0], [900.0])
+        image = stars([(20.0, 20.0)], (41, 41))
+        mask = Array.zeros((41, 41), bool)
+        image[19, 19] = nan
+        mask[19, 19] = True
+        photometry = PSFPhotometry(
+            CircularGaussianPRF(fwhm=3.5), (7, 7), aperture_radius=4.0
+        )
+        photometry(image, mask=mask, init_params=start)
+    show("photometry_masked", log.records())
+
+
+def case_photometry_large_group() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `photometry_large_group`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        start = init_params([18.0, 22.0, 26.0], [20.0, 20.0, 20.0], [900.0, 900.0, 900.0])
+        image = stars([(18.0, 20.0), (22.0, 20.0), (26.0, 20.0)], (41, 41))
+        photometry = PSFPhotometry(
+            CircularGaussianPRF(fwhm=3.5), (7, 7), aperture_radius=4.0,
+            grouper=SourceGrouper(6.0), group_warning_threshold=2,
+        )
+        photometry(image, init_params=start)
+    show("photometry_large_group", log.records())
+
+
+def case_photometry_no_convergence() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `photometry_no_convergence`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        start = init_params([19.0], [21.0], [100.0])
+        photometry = PSFPhotometry(
+            CircularGaussianPRF(fwhm=3.5), (7, 7), aperture_radius=4.0, fitter_maxiters=1
+        )
+        photometry(stars([(20.0, 20.0)], (41, 41)), init_params=start)
+    show("photometry_no_convergence", log.records())
+
+
+def case_photometry_finds_none() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `photometry_finds_none`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        photometry = PSFPhotometry(
+            CircularGaussianPRF(fwhm=3.5), (7, 7), aperture_radius=4.0,
+            finder=DAOStarFinder(threshold=500.0, fwhm=3.5),
+        )
+        photometry(stars([(20.0, 20.0)], (41, 41)))
+    show("photometry_finds_none", log.records())
+
+
+def case_iterative() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `iterative`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        photometry = IterativePSFPhotometry(
+            CircularGaussianPRF(fwhm=3.5), (7, 7),
+            finder=DAOStarFinder(threshold=5.0, fwhm=3.5), aperture_radius=4.0,
+        )
+        photometry(stars([(20.0, 20.0)], (41, 41)))
+    show("iterative", log.records())
+
+
+def case_iterative_finds_none() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `iterative_finds_none`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        photometry = IterativePSFPhotometry(
+            CircularGaussianPRF(fwhm=3.5), (7, 7),
+            finder=DAOStarFinder(threshold=500.0, fwhm=3.5), aperture_radius=4.0,
+        )
+        photometry(stars([(20.0, 20.0)], (41, 41)))
+    show("iterative_finds_none", log.records())
+
+
+def case_iterative_not_finite() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `iterative_not_finite`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        image = stars([(20.0, 20.0), (24.0, 20.0)], (41, 41))
+        image[3, 3] = nan
+        photometry = IterativePSFPhotometry(
+            CircularGaussianPRF(fwhm=3.5), (7, 7),
+            finder=DAOStarFinder(threshold=5.0, fwhm=3.5), aperture_radius=4.0,
+        )
+        photometry(image)
+    show("iterative_not_finite", log.records())
+
+
+def case_gaussian_without_shape() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `gaussian_without_shape`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        fit_2dgaussian(stars([(10.0, 10.0)], (21, 21)))
+    show("gaussian_without_shape", log.records())
+
+
+def case_gaussian_not_finite() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `gaussian_not_finite`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        image = stars([(10.0, 10.0)], (21, 21))
+        image[2, 2] = nan
+        fit_2dgaussian(image, fit_shape=(7, 7))
+    show("gaussian_not_finite", log.records())
+
+
+def case_fwhm_without_shape() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `fwhm_without_shape`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        fit_fwhm(stars([(10.0, 10.0)], (21, 21)))
+    show("fwhm_without_shape", log.records())
+
+
+def case_fwhm_flat() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `fwhm_flat`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        fit_fwhm(numbered((41, 41)), xypos=Array([[20.0, 20.0]]), fit_shape=(5, 5))
+    show("fwhm_flat", log.records())
+
+
+def case_model_image() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `model_image`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        make_psf_model_image(
+            (41, 41), CircularGaussianPRF(fwhm=3.5), 2, model_shape=(7, 7),
+            min_separation=100.0,
+        )
+    show("model_image", log.records())
+
+
+def main() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """Every case."""
+    case_photometry()
+    case_photometry_not_finite()
+    case_photometry_masked()
+    case_photometry_large_group()
+    case_photometry_no_convergence()
+    case_photometry_finds_none()
+    case_iterative()
+    case_iterative_finds_none()
+    case_iterative_not_finite()
+    case_gaussian_without_shape()
+    case_gaussian_not_finite()
+    case_fwhm_without_shape()
+    case_fwhm_flat()
+    case_model_image()

@@ -12,8 +12,11 @@ Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-claus
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+import warnings
+
 from math import ceil, isfinite, nan
 
+from astrobaryon.utils.exceptions import AstropyUserWarning
 from photutils_centroids import box_sides, centroid_com
 
 
@@ -77,7 +80,8 @@ def centroid_sources(
     `centroid_sources`: `centroid_func`, `centroid_com` unless given, of the cutout of `data`
     under `footprint`, or a `box_size` square, centred on each, with the pixels outside the
     footprint and those `mask` marks masked. Returns the centroids' x and y, in the image's
-    pixels; a source whose centroid raises `ValueError` gets NaN for both, where Photutils warns.
+    pixels; a source whose centroid raises `ValueError` gets NaN for both, with
+    an `AstropyUserWarning` that says why.
 
     ```
     from photutils.centroids import centroid_sources
@@ -102,8 +106,8 @@ def centroid_sources(
             centre = centroid_func(values, cutout.mask)
             x_out[k] = centre[0] + f64(cutout.column)
             y_out[k] = centre[1] + f64(cutout.row)
-        except ValueError:
-            pass
+        except ValueError as problem:
+            _warn_failed(xpos[k], ypos[k], problem.message)
     return (x_out, y_out)
 
 
@@ -148,9 +152,14 @@ def centroid_sources(
             centre = centroid_func(values, errors, cutout.mask)
             x_out[k] = centre[0] + f64(cutout.column)
             y_out[k] = centre[1] + f64(cutout.row)
-        except ValueError:
-            pass
+        except ValueError as problem:
+            _warn_failed(xpos[k], ypos[k], problem.message)
     return (x_out, y_out)
+
+
+def _warn_failed(x: f64, y: f64, reason: str) -> None:
+    """Photutils' warning that the centroid of the source at `(x, y)` failed, and why."""
+    warnings.warn(f"Centroid failed for source at ({x}, {y}): {reason}", AstropyUserWarning)
 
 
 def _check_mask(data: Array[f64, 2], mask: Array[bool, 2] | None) -> Raises[None, ValueError]:

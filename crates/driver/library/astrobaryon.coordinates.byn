@@ -28,6 +28,9 @@ reads each file once. `SkyCoord.from_name` (roadmap 4.2.4.2) will build a `SkyCo
 """
 
 from coordinates_angle import Angle as Angle, Latitude as Latitude, Longitude as Longitude
+from coordinates_angle_warnings import IllegalHourWarning as IllegalHourWarning
+from coordinates_angle_warnings import IllegalMinuteWarning as IllegalMinuteWarning
+from coordinates_angle_warnings import IllegalSecondWarning as IllegalSecondWarning
 from coordinates_catalog import Catalog as Catalog, CatalogEntry as CatalogEntry
 from coordinates_catalog import Catalogs as Catalogs, NameResolveError as NameResolveError
 from coordinates_earth import EarthLocation as EarthLocation

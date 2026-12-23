@@ -3,8 +3,9 @@
 
 use crate::hoist;
 use mir::{
-    BinaryOperator, BlockId, Body, Check, Constant, Local, LocalKind, Operand, Place, Projection,
-    Rvalue, Statement, StatementKind, Terminator, TerminatorKind, UnaryOperator,
+    Argument, BinaryOperator, BlockId, Body, Builtin, Callee, Check, Constant, Local, LocalKind,
+    MathFunction, Operand, Place, Projection, Rvalue, Statement, StatementKind, Terminator,
+    TerminatorKind, UnaryOperator,
 };
 use source::{FileId, Span};
 use types::{Float, Integer, Mode, Primitive, Type, TypeKind};
@@ -294,6 +295,40 @@ fn hoists_an_index_the_loop_does_not_change() {
     let text = body.display(&database).to_string();
     assert!(text.contains("GreaterEqual(copy _2, 0_i64)"), "{text}");
     assert!(text.contains("Less(copy _2, copy "), "{text}");
+}
+
+/// `a[i] = exp(x)`: a call whose result goes into an element keeps `a`'s length, as an assignment
+/// to one does, so its check is hoisted. A call that gives `a` a new array is not.
+#[test]
+fn hoists_the_check_of_an_element_a_call_fills() {
+    let database = Database::default();
+    for element in [true, false] {
+        let mut builder = Builder::new(&database);
+        let length = builder.temporary(builder.int);
+        let (mut statements, check) = builder.check(counter(), copy(length), 3);
+        statements.insert(0, assign(length, Rvalue::Length(Place::from(a()), 0)));
+        let destination = if element {
+            Place::from(a()).project(Projection::Index(vec![counter()]))
+        } else {
+            Place::from(a())
+        };
+        let call = TerminatorKind::Call {
+            callee: Callee::Builtin(Builtin::Math(MathFunction::Exp)),
+            arguments: vec![Argument::Owned(Operand::Copy(
+                Place::from(a()).project(Projection::Index(vec![counter()])),
+            ))],
+            destination,
+            target: BlockId::new(4),
+            error: None,
+        };
+        let mut body = builder.finish(vec![(statements, check), (Vec::new(), call)]);
+        hoist(&database, &mut body, &|_| {
+            types::Declared::Struct(Vec::new())
+        });
+        // The block before the loop compares the counter's end with the length.
+        let text = body.display(&database).to_string();
+        assert_eq!(text.contains("LessEqual(copy _1, copy "), element, "{text}");
+    }
 }
 
 /// Checks the loop cannot make before it starts are left where they are, and a loop with only
