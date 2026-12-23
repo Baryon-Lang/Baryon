@@ -8,8 +8,8 @@ program needs a changed import and the few changes
 JPEG and TIFF are [roadmap](../../ROADMAP.md) 4.6.4 and later. [Image filters and
 layers](image-filters.md) has the adjustments, blurs and blend modes, and
 [Image selections](image-selections.md) limits them to a part of a picture.
-[Image paths](image-paths.md) has curves to fill and to draw along,
-[Image brushes](image-brushes.md) a pencil, a paintbrush and an eraser, and
+[Image paths](image-paths.md) has curves to fill and to draw along, [Image text](image-text.md)
+letters, [Image brushes](image-brushes.md) a pencil, a paintbrush and an eraser, and
 [Image fills](image-fills.md) gradients and patterns, which [Image resources](image-resources.md)
 also reads from files. [Image retouching](image-retouch.md) repairs a picture with its own parts,
 and [Image symmetry](image-symmetry.md) makes patterns of a path.
