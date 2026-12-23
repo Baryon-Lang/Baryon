@@ -372,6 +372,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   a[i - 1, j]`, computes several elements at once, with the same bits: 0.24 nanoseconds an element
   where it took 0.43, from about 12 elements a row up
   ([Vector loops](docs/reference/parallel-loops.md#simd), roadmap 2.21).
+- Faster: `a[i, :] = 0.3 * a[i, :] + 0.7 * a[i - 1, :]` and other statements that store a part of an
+  array from other parts of it write straight into it, where each built its result in a new array
+  first: 0.23 nanoseconds an element where it took 0.68, with rows of 24. Parts that share some
+  elements still go through a new array
+  ([Compound assignment](docs/reference/values-and-references.md#compound-assignment), roadmap
+  2.23).
 
 ### Fixed
 
