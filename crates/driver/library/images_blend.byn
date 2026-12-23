@@ -14,6 +14,10 @@ gives another curve. No standard covers the rest, nor which light a mode works i
 were fitted to what GIMP 3.2.2 gives for two layers of many colours. The layers in
 `crates/driver/tests/fixtures/gimp` check every mode. `sources.md` there says for each function
 where it comes from.
+
+GIMP 2.8 and before had 21 modes that are not like today's, and GIMP still offers them as its legacy
+modes. `laid_over_older` mixes 20 of them, all but Dissolve, which is random. Their source is the
+page on compositing of GIMP's developer site, and `sources.md` has what that page leaves open.
 """
 
 from images_colors import encoded, hsl_to_rgb, hsv_to_rgb, linear, rgb_to_hsl, rgb_to_hsv
@@ -22,6 +26,7 @@ from images_tones import luminance
 
 _MOST: Final = 1e6  # what dividing by nothing gives, so that no infinity spreads
 _TIE: Final = 1e-9  # how far rounding may bring a sum of exactly 1 below it
+_MIDDLE: Final = 128.0 / 255.0  # the middle of 8-bit numbers as the older modes take it
 _NO_HUE: Final = 1e-6  # the chroma up to which a colour is a grey; rounding alone gives 1e-13
 
 
@@ -120,6 +125,51 @@ def laid_over(
     )
 
 
+def has_older(mode: Blend) -> bool:
+    """Whether GIMP 2.8 had `mode` too, so that `laid_over_older` can mix with it."""
+    if mode == Blend.NORMAL or mode == Blend.OVERLAY or _is_simple(mode) or _is_hsv(mode):
+        return True
+    if mode == Blend.SCREEN or mode == Blend.DIFFERENCE or mode == Blend.DODGE:
+        return True
+    if mode == Blend.BURN or mode == Blend.HARD_LIGHT or mode == Blend.SOFT_LIGHT:
+        return True
+    return mode == Blend.GRAIN_EXTRACT or mode == Blend.GRAIN_MERGE
+
+
+def laid_over_older(
+    below: tuple[f64, f64, f64, f64],
+    above: tuple[f64, f64, f64, f64],
+    mode: Blend,
+    opacity: f64,
+) -> tuple[f64, f64, f64, f64]:
+    """`laid_over` as GIMP 2.8 and before did it, for a mode that `has_older`. The colours still go
+    in and come out as linear light, but all mixing is of their sRGB numbers.
+
+    Normal adds the layer to the picture. Every other mode keeps the alpha of the picture, and the
+    layer counts by the smaller of the two alphas."""
+    old = below[3]
+    if mode == Blend.NORMAL:
+        new = above[3] * opacity
+        alpha = new + old - new * old
+        whole = alpha
+    else:
+        new = min(old, above[3]) * opacity
+        alpha = old
+        whole = new + old - new * old
+    if whole == 0.0 or new == 0.0:
+        return below
+    share = new / whole
+    first = (_number(below[0]), _number(below[1]), _number(below[2]))
+    second = (_number(above[0]), _number(above[1]), _number(above[2]))
+    red, green, blue = _blended_older(mode, first, second)
+    return (
+        _light(first[0] + (red - first[0]) * share),
+        _light(first[1] + (green - first[1]) * share),
+        _light(first[2] + (blue - first[2]) * share),
+        alpha,
+    )
+
+
 def blended(
     mode: Blend, below: tuple[f64, f64, f64], above: tuple[f64, f64, f64]
 ) -> tuple[f64, f64, f64]:
@@ -138,8 +188,7 @@ def blended(
         return _lch_mixed(mode, below, above)
     if mode == Blend.LCH_COLOR or mode == Blend.LCH_LIGHTNESS:
         return _lch_mixed(mode, below, above)
-    hsv = mode == Blend.HSV_HUE or mode == Blend.HSV_SATURATION or mode == Blend.HSV_VALUE
-    if hsv or mode == Blend.HSL_COLOR:
+    if _is_hsv(mode):
         first = (_number(below[0]), _number(below[1]), _number(below[2]))
         second = (_number(above[0]), _number(above[1]), _number(above[2]))
         red, green, blue = _hsv_mixed(mode, first, second)
@@ -149,6 +198,67 @@ def blended(
         _channel(mode, below[1], above[1]),
         _channel(mode, below[2], above[2]),
     )
+
+
+def _blended_older(
+    mode: Blend, below: tuple[f64, f64, f64], above: tuple[f64, f64, f64]
+) -> tuple[f64, f64, f64]:
+    """The colour an older `mode` makes of two opaque ones, all in sRGB numbers."""
+    if mode == Blend.NORMAL:
+        return above
+    if mode == Blend.HSV_SATURATION:
+        # A grey counts as a red without strength, and turns red where today's mode leaves it.
+        hue, _, value = rgb_to_hsv(below[0], below[1], below[2])
+        _, saturation, _ = rgb_to_hsv(above[0], above[1], above[2])
+        return hsv_to_rgb(hue, saturation, value)
+    if _is_hsv(mode):
+        return _hsv_mixed(mode, below, above)
+    return (
+        _older_channel(mode, below[0], above[0]),
+        _older_channel(mode, below[1], above[1]),
+        _older_channel(mode, below[2], above[2]),
+    )
+
+
+def _older_channel(mode: Blend, b: f64, t: f64) -> f64:
+    """One channel, in sRGB numbers, of an older mode that treats each alone. The formulas are
+    those of today but for the middle, which is 128 of 255 and not a half, and for Overlay, which
+    does what Soft Light does. Those that can leave 0 to 1 are cut to it."""
+    if mode == Blend.HARD_LIGHT:
+        if t <= _MIDDLE:
+            return min(1.0, 2.0 * b * t)
+        return min(1.0, 1.0 - (1.0 - b) * (1.0 + 2.0 * (_MIDDLE - t)))
+    if mode == Blend.OVERLAY:
+        return _perceptual(Blend.SOFT_LIGHT, b, t)
+    if mode == Blend.GRAIN_EXTRACT:
+        return _cut(b - t + _MIDDLE)
+    if mode == Blend.GRAIN_MERGE:
+        return _cut(b + t - _MIDDLE)
+    if mode == Blend.DODGE or mode == Blend.BURN:
+        return _cut(_perceptual(mode, b, t))
+    if mode == Blend.ADDITION or mode == Blend.SUBTRACT or mode == Blend.DIVIDE:
+        return _cut(_channel(mode, b, t))
+    return _channel(mode, b, t) if _is_simple(mode) else _perceptual(mode, b, t)
+
+
+def _cut(value: f64) -> f64:
+    """`value`, or the nearer of 0 and 1 if it is not between them."""
+    return max(0.0, min(1.0, value))
+
+
+def _is_hsv(mode: Blend) -> bool:
+    """Whether `mode` takes a part of a colour's HSV or HSL."""
+    if mode == Blend.HSV_HUE or mode == Blend.HSV_SATURATION:
+        return True
+    return mode == Blend.HSV_VALUE or mode == Blend.HSL_COLOR
+
+
+def _is_simple(mode: Blend) -> bool:
+    """Whether `mode` treats each channel alone and in linear light, as `_channel` does without
+    converting it."""
+    if mode == Blend.MULTIPLY or mode == Blend.ADDITION or mode == Blend.SUBTRACT:
+        return True
+    return mode == Blend.DIVIDE or mode == Blend.LIGHTEN or mode == Blend.DARKEN
 
 
 def _channel(mode: Blend, below: f64, above: f64) -> f64:

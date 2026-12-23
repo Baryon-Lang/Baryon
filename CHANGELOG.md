@@ -237,6 +237,16 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `rectangle` and `ellipse` give Pillow's pixels, and `Image.save_all` writes animated GIFs. A
   program's own `images.byn` must be renamed. The module is a preview, whose names and forms may
   still change (roadmap 4.6.3, 4.6.4, 4.6.5, 4.6.13, 4.8.19).
+- **Images.** The [`images`](docs/reference/images.md) module opens, converts and saves PNG files
+  with Pillow's names, 16-bit colour included, and gives their pixels as arrays:
+  `Image.open("moon.png").to_array(f32)`. `resize`, `rotate`, `crop`, `paste`, `line`,
+  `rectangle` and `ellipse` give Pillow's pixels, `getchannel` and `putalpha` take and give an
+  alpha, and `Image.save_all` writes animated GIFs. A program's own `images.byn` must be renamed.
+  The module is a preview, whose names and forms may still change (roadmap 4.6.3, 4.6.5, 4.8.12.3).
+- **Layers, and GIMP's own files.** [`images.layers`](docs/reference/image-layers.md) keeps pictures
+  apart as a list of `Layer` values with places, masks, groups and opacities. `merge_layers` puts
+  them together, `open_layers` reads the XCF files of GIMP 2.8 to 3.2, and `save_layers` writes one
+  that GIMP opens (roadmap 4.8.12, 4.8.18).
 
 ### Changed
 

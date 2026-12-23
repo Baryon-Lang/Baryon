@@ -7,6 +7,7 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | --- | --- |
 | `modes.txt` | For each of the 155 PNG files of [`../png/images.txt`](../png/README.md), the mode it opens in and the CRC-32 of its samples in each of the 12 modes. Pillow 13.0.0 makes the changes among 8-bit modes; it has no 16-bit or float colour, so NumPy makes the others, from the rules [the reference](../../../../../docs/reference/images.md) states |
 | `modes.byn` | The program that opens each file, converts it to every mode, and saves it and opens it again in each one PNG can hold |
+| `channels.byn` | The program that takes one channel out of a picture in every mode and puts another alpha in |
 | `numbers.byn` | The program that changes every 8-bit and 16-bit value to the other types and back, and tries each error |
 | `pieces.byn` | The program that saves and opens pictures larger than one piece of the compressor |
 | `turns.txt` | 19 small JPEG and TIFF files with a note that says how the camera was held, a damaged one among them, and what Pillow makes of each |
