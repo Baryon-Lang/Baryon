@@ -4,9 +4,9 @@
 //!
 //! The scan keeps the best element so far. For floats, one that decides at each element whether
 //! to replace it cannot take several elements at a time: a NaN and the sign of a zero make the
-//! answer depend on the order. The plain scan
-//! of 64-bit integers has no such trouble but is slower too. So a row of either is taken a
-//! stretch of [`STRETCH`] elements at a time (roadmap 1.14.28), in up to three steps:
+//! answer depend on the order. The plain scan of 64-bit integers has no such trouble but is slower
+//! too. So a row of either is taken a stretch of [`STRETCH`] elements at a time (roadmap 1.14.28),
+//! in up to three steps:
 //!
 //! 1. A loop without a branch, which becomes vector instructions, asks whether any element would
 //!    replace the best so far. Mostly none does, and the stretch is done.
@@ -25,9 +25,8 @@ use mir::{
 use syntax::NodeId;
 use types::{Primitive, TypeKind};
 
-/// How many elements of a row are asked about at once. Measured from 64 to 1,024: an
-/// array of a few hundred elements gains most from short stretches, since fewer of its elements
-/// are scanned again, and one of millions loses nothing by them.
+/// How many elements of a row are asked about at once. Measured from 64 to 1,024: an array of a
+/// few hundred elements gains most from short stretches, since fewer of its elements are searched, and one of millions loses nothing by them.
 const STRETCH: i128 = 64;
 
 /// How many running bests a search of a stretch keeps: a power of two.
