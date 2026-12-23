@@ -4,6 +4,9 @@ Run with Python 3.13, NumPy 2, SciPy 1.18, AstroPy 8.0.3 and Photutils 3.1.1:
 `python record.py > models.txt`. Each case is five lines: the model's name and its bounding
 box, its parameters, the points' x, the points' y, and the values and then the derivatives,
 one parameter after another.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import numpy as np

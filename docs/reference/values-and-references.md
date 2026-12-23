@@ -106,8 +106,10 @@ A conditional expression passes its move on to each branch: `b = x if ok else y`
 `y`, so both count as moved after it, as on the two branches of an `if`.
 
 A conditional expression that is only lent, to a read-only parameter, a method, an operator or
-`print`, cannot yet have a branch that names a variable's value when that value moves. The
-compiler cannot yet lend whichever branch runs in place, so it reports the branch:
+`print`, cannot yet have a branch that names a variable's value when that value moves, nor one that
+reads a part of a new value which still owns it: an element of a call's result, `names()[0]` or
+`sys.argv[1]`, or a field of one whose class has `__del__`. The compiler cannot yet lend whichever
+branch runs in place, so it reports the branch:
 
 ```text
 error: a conditional expression cannot lend `name` yet
@@ -120,7 +122,8 @@ error: a conditional expression cannot lend `name` yet
 
 Either fix works: `size(name[0:1] if long else name.copy())`, or an `if` statement that calls
 `size(name[0:1])` on one branch and `size(name)` on the other. A branch that builds a new value,
-such as `name[0:1]`, `name + "s"` or a literal, is fine, and so is a conditional of a copy type.
+such as `name[0:1]`, `name + "s"`, `names().pop()` or a literal, is fine, and so is a conditional of
+a copy type.
 
 After a move, the old owner holds nothing. Using it is an error until a new value is assigned:
 
@@ -227,6 +230,10 @@ A function says, for each parameter, how it receives its argument
 | `x: Owned[T]` | move | loses `x`, as in a move | owns `x`, and may keep or return it |
 
 Call sites look the same in every mode: `saxpy(2.0, x, y)`.
+
+A return type takes no mode: what a function returns is a new value, or one moved out. The one
+exception is a class's `__getitem__`, whose `-> Borrow[T]` hands out the element where it is
+stored ([indexing on classes](class-indexing.md#a-new-value-or-the-element-itself)).
 
 An `InOut` argument has exactly its parameter's type. A read-only parameter of type `str | None`
 accepts a `str`, but an `InOut[str | None]` one does not: the function may assign it `None`, which

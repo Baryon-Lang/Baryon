@@ -1,0 +1,99 @@
+class Pair[T](Struct):
+    left: T | None
+    right: tuple[T | None, int]
+
+    def pick(self, first: bool, other: Owned[T]) -> T:
+        if first:
+            if self.left is None:
+                return other
+        return other
+
+
+class Cell[T](Struct, Copy):
+    value: T | None
+
+
+class Stack[T](Struct):
+    items: list[T]
+
+    def pop(self: InOut[Self]) -> T | None:
+        if len(self.items) == 0:
+            return None
+        return self.items.pop()
+
+    def push(self: InOut[Self], x: Owned[T | None]):
+        if x is not None:
+            self.items.append(x)
+
+
+def count[T](x: T | None) -> int:
+    match x:
+        case None:
+            return 0
+        case _:
+            return 1
+
+
+def nested[T: Copy](xs: list[T]) -> dict[str, T | None]:
+    out: dict[str, T | None] = {}
+    for i, x in enumerate(xs):
+        out[f"k{i}"] = x
+    out["none"] = None
+    return out
+
+
+def present[T: Copy](d: dict[str, T | None], other: T) -> list[T]:
+    out: list[T] = []
+    for key, value in d.items():
+        if value is not None:
+            out.append(value)
+        else:
+            out.append(other)
+    return out
+
+
+def inner[T](x: Owned[T | None]) -> list[T | None]:
+    return [None, x]
+
+
+def outer[T](x: Owned[T]) -> list[T | None]:
+    return inner(x)
+
+
+def cells[T: Copy](x: T) -> list[Cell[T]]:
+    return [Cell(x), Cell[T](None)]
+
+
+def tuples[T: Copy](x: T | None) -> tuple[T | None, tuple[int, T | None]]:
+    y = x
+    if y is None:
+        return (y, (1, x))
+    return (y, (2, x))
+
+
+def main():
+    none: i64 | None = None
+    five: i64 | None = 5
+    stack = Stack([none, five])
+    top = stack.pop()
+    under = stack.pop()
+    empty = stack.pop()
+    print(top, under is None, empty is None)
+    stack.push(7)
+    stack.push(None)
+    print(len(stack.items))
+    words: list[str | None] = [None, "alpha beta gamma delta"]
+    text = Stack(words)
+    word = text.pop()
+    print(word, text.pop() is None, text.pop())
+    print(count(five), count(none))
+    d = nested([none, five])
+    print(len(d), present(d, 9))
+    many = outer(five)
+    print(many, outer(none))
+    c = cells(five)
+    e = cells(none)
+    print(c[0].value, c[1].value, e[0].value is None)
+    print(tuples(five), tuples(none))
+    p = Pair[i64 | None](five, (None, 1))
+    print(p.left, p.right[0] is None, p.pick(True, none) is None)

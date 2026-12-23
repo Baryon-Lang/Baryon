@@ -4,8 +4,8 @@
 before stars and galaxies are found and measured. It is Photutils-Baryon's port of the
 `Background2D` and `LocalBackground` classes of Photutils 3.1.1's module of the same name, with
 their background and RMS estimators (roadmap 4.7.3). Every name and argument is Photutils', and
-every number it gives is Photutils', to the last bit on Linux, unless boxes tie for a place among
-the neighbours that fill an empty box (see [Validation](#validation)).
+every number it gives is Photutils', to the last bit, unless boxes tie for a place among the
+neighbours that fill an empty box (see [Validation](#validation)).
 
 ```python
 from photutils.background import Background2D
@@ -192,7 +192,7 @@ for; Baryon makes them at once.
 | `n_threads=` | Not provided | One thread |
 | A filled box whose 10th and 11th nearest boxes lie at the same distance | The box of lower index is taken | Photutils takes the one SciPy's tree leaves first, so such a fill, and the map around it, can differ by a few percent; without such a tie the maps are Photutils' to the bit |
 | `bkg.background_mesh_masked`, `plot_meshes` | Not yet built | |
-| Warnings when boxes are left out or the data hold NaN | None | Baryon has no warnings yet |
+| `AstropyUserWarning` for data that hold NaN or infinity | The same | Photutils' text |
 | `Background2D` maps computed when first used | Computed at once | Same values; the cost is paid when the object is made |
 | `LocalBackground(5, 10, bkg_estimator=MeanBackground())` | `LocalBackground(5.0, 10.0, MeanBackground())` | `bkg_estimator` may be given by position, which Photutils 3 warns against; no `n_threads`; any other callable as the estimator is not taken |
 | `local_bkg(data, [30, 50], [40, 60])` | `local(data, xs, ys)` with arrays | A list is not taken yet |
@@ -294,9 +294,9 @@ both meshes, the counts, both medians and both maps at 25 pixels.
 
 The header of each case says how its distances tie, and the test checks it accordingly:
 
-- **40 cases with no tied distances** at any filled box: every value agrees to the last bit on
-  Linux. Each box's statistics take the steps of Photutils' Cython batch statistics in its
-  order, and the filling, filtering and resampling are [SciPy's own algorithms](ndimage.md).
+- **40 cases with no tied distances** at any filled box: every value agrees to the last bit. Each
+  box's statistics take the steps of Photutils' Cython batch statistics in its order, and the
+  filling, filtering and resampling are [SciPy's own algorithms](ndimage.md).
 - **34 cases where only boxes among a filled box's 10 nearest tie**: the same 10 are taken,
   perhaps summed in another order, so values may stray by 1e-14 of themselves.
 - **20 cases where boxes tie for a filled box's 10th place**: another equally near box may be
@@ -305,9 +305,8 @@ The header of each case says how its distances tie, and the test checks it accor
   Photutils' mesh, widened by a tenth of its span. The worst differences seen are 3.6% in the
   background mesh and 14% in the RMS mesh.
 
-Elsewhere than Linux the C library's `pow` can round a last bit differently in the spline's
-filter, so the tests allow 1e-14 of the value. The fixtures were recorded with NumPy's AVX-512
-code turned off, so its `exp` and `pow` are glibc's.
+The fixtures were recorded with NumPy and SciPy on Baryon's [correctly rounded
+functions](array-functions.md#correct-rounding).
 
 `LocalBackground` is checked in `local_background_matches_photutils` against 150 cases that
 `tests/fixtures/background/record_local.py` recorded: random images with NaN and infinite
@@ -317,12 +316,10 @@ with other constants, which Photutils measures on its slower path, and Photutils
 value has Photutils' bits on every system: the ring's statistics need only sums, products and
 square roots.
 
-The estimators called on their own are checked in `estimators_on_their_own_match_photutils`
-against 200 cases that `tests/fixtures/background/record_calc.py` recorded: lines of up to 700
-values and images, with NaN and infinite values, every estimator with Photutils' default
-clipper, none or a random one. Every estimate has Photutils' bits on Linux; elsewhere the
-biweight scale, which raises its weights to the fourth power through the C library's `pow`,
-may stray by 1e-14 of itself.
+The estimators called on their own are checked in `estimators_on_their_own_match_photutils` against
+200 cases that `tests/fixtures/background/record_calc.py` recorded: lines of up to 700 values and
+images, with NaN and infinite values, every estimator with Photutils' default clipper, none or a
+random one. Every estimate has Photutils' bits.
 
 ## Not built yet
 

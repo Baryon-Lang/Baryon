@@ -1,0 +1,344 @@
+"""Photutils-Baryon's `extract_stars` (roadmap 4.7.12): stars cut out of images at the places of
+a catalog, for `EPSFBuilder`.
+
+Internal to the standard library: `photutils.psf` re-exports the public names. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
+is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+import warnings
+
+from math import isfinite, nan, sqrt
+
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.nddata import CCDData, NDData, overlap_slices
+from astrobaryon.utils.exceptions import AstropyUserWarning
+from astrobaryon_nddata_data import Uncertainty
+from astrobaryon_nddata_cutout import moved_wcs
+from astrobaryon_wcs_wcs import WCS
+from photutils_epsf_stars import EPSFStar, EPSFStars, all_zero
+from photutils_psf_start import PSFInitParams
+
+
+def extract_stars(
+    data: Array[f64, 2], catalogs: PSFInitParams, *, size: tuple[int, int] = (11, 11),
+) -> Raises[EPSFStars, ValueError]:
+    """The stars at the places of `catalogs` cut out of the image `data`, each in a box of
+    `size`, `(rows, columns)`, both odd, as Photutils' `extract_stars`. A star's flux is that of
+    the catalog, or the sum of its box; the catalog's other columns are not read. A star whose
+    box leaves the image, whose place or flux is not finite, or whose box has no good pixel is
+    left out, and its place in the catalog is in the result's `not_extracted`. An
+    `AstropyUserWarning` says how many were left out and why, as Photutils' does.
+
+    ```
+    from photutils.psf import CircularGaussianPRF, PSFInitParams, extract_stars
+
+
+    def main() -> Raises[None, ValueError]:
+        star = CircularGaussianPRF(flux=100.0, x_0=20.2, y_0=14.7, fwhm=2.5)
+        image: Array[f64, 2] = Array.zeros((30, 40))
+        for i in range(30):
+            for j in range(40):
+                image[i, j] = star(f64(j), f64(i))
+        catalog = PSFInitParams(Array([20.0, 2.0]), Array([15.0, 15.0]))
+        stars = extract_stars(image, catalog, size=(11, 11))
+        print(stars.n_stars, stars.not_extracted, round(stars.all_stars[0].flux, 2))
+    ```
+
+    Raises `ValueError` for a `size` that is even or under 3."""
+    box = _checked_size(size)
+    weights: Array[f64, 2] = Array.ones((data.shape[0], data.shape[1]))
+    found = _Found([], [], 0)
+    _cut(data, weights, None, catalogs, box, 0, found)
+    return _gathered(found, [k for k in range(len(found.stars))], [])
+
+
+def extract_stars(
+    data: NDData, catalogs: PSFInitParams, *, size: tuple[int, int] = (11, 11),
+) -> Raises[EPSFStars, ValueError]:
+    """`extract_stars` from an image with its uncertainty and mask: a pixel's weight is one over
+    its standard deviation, and 0 where the mask is True or that is not finite."""
+    found = _Found([], [], 0)
+    weights = _weights(data.data, data.uncertainty)
+    _cut(data.data, weights, data.mask, catalogs, _checked_size(size), 0, found)
+    return _gathered(found, [k for k in range(len(found.stars))], [])
+
+
+def extract_stars(
+    data: CCDData, catalogs: PSFInitParams, *, size: tuple[int, int] = (11, 11),
+) -> Raises[EPSFStars, ValueError]:
+    """`extract_stars` from a camera's image, as from an `NDData`."""
+    found = _Found([], [], 0)
+    weights = _weights(data.data, data.uncertainty)
+    _cut(data.data, weights, data.mask, catalogs, _checked_size(size), 0, found)
+    return _gathered(found, [k for k in range(len(found.stars))], [])
+
+
+def extract_stars(
+    data: list[CCDData], catalogs: list[PSFInitParams], *, size: tuple[int, int] = (11, 11),
+) -> Raises[EPSFStars, ValueError]:
+    """The stars of several images, each with a catalog of its own, all of them different stars.
+    `not_extracted` counts through the catalogs in order. Raises `ValueError` for another number
+    of catalogs than images."""
+    if len(data) != len(catalogs):
+        raise ValueError(
+            "When inputting multiple catalogs, the number of catalogs must match the number of "
+            + "input images."
+        )
+    box = _checked_size(size)
+    found = _Found([], [], 0)
+    for k in range(len(data)):
+        weights = _weights(data[k].data, data[k].uncertainty)
+        _cut(data[k].data, weights, data[k].mask, catalogs[k], box, k, found)
+    return _gathered(found, [k for k in range(len(found.stars))], [])
+
+
+def extract_stars(
+    data: list[CCDData], catalogs: list[SkyCoord], *, size: tuple[int, int] = (11, 11),
+    flux: Array[f64, 1] | None = None,
+) -> Raises[EPSFStars, ValueError]:
+    """The stars at places on the sky cut out of each of several images, linked: the images of
+    one star have one place on the sky, and one flux, when the model is built. Every image must
+    have a `wcs`. `flux` holds each star's flux in every image; `not_extracted` holds, for image
+    `i` and star `k`, `i * len(catalogs) + k`.
+
+    ```
+    from photutils.psf import EPSFBuilder, extract_stars
+
+    stars = extract_stars([first, second], places, size=(25, 25))
+    print(stars.n_stars, stars.n_all_stars)
+    result = EPSFBuilder(oversampling=4)(stars)
+    ```
+    """
+    if len(catalogs) == 0:
+        raise ValueError("catalogs must hold at least one star")
+    box = _checked_size(size)
+    found = _Found([], [], 0)
+    frames: list[WCS] = []
+    groups: list[list[int]] = []
+    for _ in range(len(catalogs)):
+        groups.append([])
+    for i in range(len(data)):
+        frame = _frame_of(data[i].wcs)
+        x, y = frame.world_to_pixel(catalogs)
+        weights = _weights(data[i].data, data[i].uncertainty)
+        at = len(found.stars)
+        missing = len(found.missing)
+        _cut(data[i].data, weights, data[i].mask, PSFInitParams(x, y, flux=flux), box, i, found)
+        for k in range(len(catalogs)):
+            if missing < len(found.missing) and found.missing[missing] == i * len(catalogs) + k:
+                missing += 1
+            else:
+                groups[k].append(at)
+                at += 1
+        frames.append(frame)
+    # Star by star, each star's images together, as Photutils lists them.
+    order: list[int] = []
+    linked: list[list[int]] = []
+    for group in groups:
+        first = len(order)
+        for k in group:
+            order.append(k)
+        if len(group) > 1:
+            linked.append([k for k in range(first, len(order))])
+    out = _gathered(found, order, linked)
+    out.wcs = frames
+    return out
+
+
+class _Found(Struct):
+    """What has been cut out so far."""
+
+    stars: list[EPSFStar]  # the stars, image by image
+    missing: list[int]  # the places in the catalog of those left out
+    n_off: int  # how many of those have a box that leaves the image
+
+
+def _gathered(
+    found: _Found, order: list[int], linked: Owned[list[list[int]]]
+) -> Raises[EPSFStars, ValueError]:
+    """The stars of `found` in the order `order`, with a warning of those off the image."""
+    if found.n_off > 0:
+        warnings.warn(
+            f"{found.n_off} star cutout(s) were not extracted because their cutout region extended "
+            + "beyond the input image.", AstropyUserWarning,
+        )
+    out = EPSFStars([EPSFStar(found.stars[k]) for k in order], linked=linked)
+    out.not_extracted = found.missing.copy()
+    return out
+
+
+def _checked_size(size: tuple[int, int]) -> Raises[tuple[int, int], ValueError]:
+    """`size`, whose sides must be odd and at least 3."""
+    if size[0] % 2 != 1 or size[1] % 2 != 1:
+        raise ValueError("size must have an odd value for both axes")
+    if size[0] < 3 or size[1] < 3:
+        raise ValueError("size must be >= 3")
+    return size
+
+
+def _frame_of(wcs: WCS | None) -> Raises[WCS, ValueError]:
+    """A copy of an image's world coordinate system, which it must have."""
+    if wcs is None:
+        raise ValueError(
+            "When inputting a single catalog with multiple images, each image must be an NDData "
+            + "object with a wcs attribute."
+        )
+    return moved_wcs(wcs, 0.0, 0.0)
+
+
+def _weights(data: Array[f64, 2], uncertainty: Uncertainty | None) -> Array[f64, 2]:
+    """Each pixel's weight: one over its standard deviation, NaN where that is not a number, or
+    1 without an uncertainty."""
+    out: Array[f64, 2] = Array.ones((data.shape[0], data.shape[1]))
+    if uncertainty is None:
+        return out
+    for i in range(data.shape[0]):
+        for j in range(data.shape[1]):
+            value = uncertainty.array[i, j]
+            if uncertainty.uncertainty_type == "ivar":
+                out[i, j] = sqrt(value) if value >= 0.0 else nan
+                continue
+            if uncertainty.uncertainty_type == "var":
+                value = sqrt(value) if value >= 0.0 else nan
+            out[i, j] = 1.0 / value if value != 0.0 else nan
+    return out
+
+
+def _cut(
+    data: Array[f64, 2], weights: Array[f64, 2], mask: Array[bool, 2] | None,
+    catalog: PSFInitParams, size: tuple[int, int], image: int, found: InOut[_Found],
+):
+    """Adds the stars of `catalog` that `data` holds whole to `found`, and the places of the
+    others, counted from the catalogs before, with Photutils' warnings of those left out for
+    their numbers. A weight is 0 where it is not finite or `mask` is True."""
+    done = len(found.stars) + len(found.missing)
+    n_places = 0
+    n_fluxes = 0
+    n_weights = 0
+    messages: list[str] = []
+    dark: list[str] = []
+    for k in range(len(catalog.x)):
+        x = catalog.x[k]
+        y = catalog.y[k]
+        flux = _flux_of(catalog, k)
+        if not (isfinite(x) and isfinite(y)):
+            n_places += 1
+            found.missing.append(done + k)
+            continue
+        if flux is not None and not isfinite(flux):
+            n_fluxes += 1
+            found.missing.append(done + k)
+            continue
+        box = _box_about(data.shape, size, (y, x))
+        if box is None:
+            found.n_off += 1
+            found.missing.append(done + k)
+            continue
+        kept, whole = _cutout_weights(weights, mask, box)
+        n_weights += 0 if whole else 1
+        try:
+            star = _star(data, kept, catalog, k, box, image)
+            if flux is None and all_zero(star.data, star.mask):
+                dark.append(
+                    f"Star at ({x:.1f}, {y:.1f}) has all unmasked data values equal to zero"
+                )
+            found.stars.append(star)
+        except ValueError as error:
+            messages.append(
+                f"Failed to create EPSFStar for object at ({x:.2f}, {y:.2f}): {error.message}"
+            )
+            found.missing.append(done + k)
+    _warn_left_out(n_places, n_fluxes, n_weights)
+    for message in messages:
+        warnings.warn(message.copy(), AstropyUserWarning)
+    for message in dark:
+        warnings.warn(message.copy(), AstropyUserWarning)
+
+
+def _warn_left_out(n_places: int, n_fluxes: int, n_weights: int) -> None:
+    """Photutils' warnings of the stars of one image whose place, flux or weights are not
+    finite, by how many there are."""
+    if n_places > 0:
+        warnings.warn(
+            f"{n_places} star(s) were not extracted because their (x, y) positions were not "
+            + "finite.", AstropyUserWarning,
+        )
+    if n_fluxes > 0:
+        warnings.warn(
+            f"{n_fluxes} star(s) were not extracted because their catalog flux values were not "
+            + "finite.", AstropyUserWarning,
+        )
+    if n_weights > 0:
+        warnings.warn(
+            f"{n_weights} star cutout(s) had nonfinite weight values which were set to zero. "
+            + "Please check the input uncertainty values in the NDData object.",
+            AstropyUserWarning,
+        )
+
+
+def _flux_of(catalog: PSFInitParams, star: int) -> f64 | None:
+    """The flux the catalog gives a star, or None for a catalog without fluxes."""
+    match catalog.flux:
+        case None:
+            return None
+        case fluxes:
+            return fluxes[star]
+
+
+class _Box(Struct, Copy):
+    """The pixels of one cutout."""
+
+    top: int  # its first row
+    bottom: int  # the row after its last
+    left: int  # its first column
+    right: int  # the column after its last
+
+
+def _box_about(
+    shape: tuple[int, int], size: tuple[int, int], place: tuple[f64, f64]
+) -> _Box | None:
+    """The box of `size` about `place`, `(y, x)`, or None where it leaves an image of `shape`."""
+    try:
+        large, _ = overlap_slices(shape, size, place, "strict")
+        return _Box(large.row_start, large.row_stop, large.column_start, large.column_stop)
+    except ValueError:
+        return None
+
+
+def _cutout_weights(
+    weights: Array[f64, 2], mask: Array[bool, 2] | None, box: _Box
+) -> tuple[Array[f64, 2], bool]:
+    """The weights of `box`, 0 where they are not finite or masked, and whether all are
+    finite."""
+    out = weights[box.top:box.bottom, box.left:box.right].copy()
+    whole = True
+    for i in range(out.shape[0]):
+        for j in range(out.shape[1]):
+            if not isfinite(out[i, j]):
+                whole = False
+                out[i, j] = 0.0
+            if mask is not None and mask[box.top + i, box.left + j]:
+                out[i, j] = 0.0
+    return (out, whole)
+
+
+def _star(
+    data: Array[f64, 2], weights: Array[f64, 2], catalog: PSFInitParams, star: int, box: _Box,
+    image: int,
+) -> Raises[EPSFStar, ValueError]:
+    """One star's cutout, with the `weights` of its pixels; `ValueError` where it cannot be made.
+    `_cut` gives a warning of its own for one whose pixels are all 0."""
+    label = star + 1
+    match catalog.id:
+        case None:
+            pass
+        case numbers:
+            label = numbers[star]
+    centre = (catalog.x[star] - f64(box.left), catalog.y[star] - f64(box.top))
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", "All unmasked data values", AstropyUserWarning)
+        return EPSFStar(
+            data[box.top:box.bottom, box.left:box.right], weights=weights, cutout_center=centre,
+            flux=_flux_of(catalog, star), origin=(box.left, box.top), id_label=label, image=image,
+        )

@@ -11,8 +11,11 @@ copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+import warnings
+
 from math import isnan, nan
 
+from astrobaryon.utils.exceptions import AstropyUserWarning
 from astrobaryon_convolution_kernels import KernelSizeError
 
 MAX_NORMALIZATION: Final = 100.0  # a kernel summing to less than 1 / this cannot be normalized
@@ -224,6 +227,15 @@ def _row_sums(
     return top
 
 
+def _warn_left_nan() -> None:
+    """`AstroPy`'s warning of NaN pixels with no other pixel under the kernel."""
+    warnings.warn(
+        "nan_treatment='interpolate', however, NaN values detected post convolution. A contiguous "
+        + "region of NaN values, larger than the kernel size, are present in the input array. "
+        + "Increase the kernel size to avoid this.", AstropyUserWarning,
+    )
+
+
 def convolve_line(
     data: Array[f64, 1], kernel: Array[f64, 1], settings: Options,
 ) -> Raises[Array[f64, 1], ValueError | KernelSizeError]:
@@ -269,6 +281,8 @@ def convolve_line(
         result[i] = _finish(value, total, interpolate, settings)
         if settings.preserve_nan and isnan(data[i]):
             result[i] = nan
+    if interpolate and not settings.preserve_nan and isnan(result.sum()):
+        _warn_left_nan()
     return result
 
 
@@ -311,4 +325,6 @@ def convolve_image(
             result[i, j] = _finish(result[i, j], total, interpolate, settings)
             if settings.preserve_nan and isnan(data[i, j]):
                 result[i, j] = nan
+    if interpolate and not settings.preserve_nan and isnan(result.sum()):
+        _warn_left_nan()
     return result

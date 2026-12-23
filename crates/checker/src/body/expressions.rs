@@ -28,6 +28,7 @@ impl<'db> Body<'db> {
             SyntaxKind::Name => self.receiver_or_name(node, expected),
             SyntaxKind::Attribute => self.attribute(node, expected),
             SyntaxKind::Subscript => self.subscript(node, expected),
+            SyntaxKind::Slice => self.slice_value(node),
             SyntaxKind::Call => {
                 let ty = self.call(node, expected);
                 self.fallible(node, ty)
@@ -203,6 +204,9 @@ impl<'db> Body<'db> {
                     .unwrap_or_else(|| self.lowerer.unknown())
             }
             Some(&Definition::Item(file, name)) => {
+                if let Some(ty) = self.class_value(file, name, expected) {
+                    return ty;
+                }
                 match self.overload_value(node, file, name, expected) {
                     Ok(name) => self.item_value(node, file, name),
                     Err(error) => error,
@@ -233,8 +237,8 @@ impl<'db> Body<'db> {
     }
 
     /// The type of a module-level definition read as a value: a constant's type, or a
-    /// function's own type, which matches a `Callable` with its signature (decision 0026). A
-    /// class or alias read as a value, which only a later slice gives a type, is unknown. A
+    /// function's own type, which matches a `Callable` with its signature (decision 0026). An
+    /// alias read as a value, which only a later slice gives a type, is unknown. A class or a
     /// generic function read as a value is an error at `node`, the name as written.
     fn item_value(&mut self, node: NodeId, file: database::File, name: NodeId) -> Type<'db> {
         let kind = outline(self.db, file)
@@ -281,6 +285,7 @@ impl<'db> Body<'db> {
                     ),
                 )
             }
+            (Some(Kind::Class(class)), _) => self.class_not_called(node, class.base),
             _ => self.lowerer.unknown(),
         }
     }
@@ -322,6 +327,11 @@ impl<'db> Body<'db> {
         {
             return self.header_item(node, value, base, expected);
         }
+        if let Some(value) = self.tree.child(node, Role::Value)
+            && let Some(ty) = self.class_item(node, value, base)
+        {
+            return ty;
+        }
         if let Some(ty) = self.frame_or_state_item(node, base) {
             return ty;
         }
@@ -338,14 +348,18 @@ impl<'db> Body<'db> {
         if let &TypeKind::Dict { key, value } = base.kind(self.db) {
             return self.dict_subscript(node, (key, value), &indices);
         }
-        let sliced = indices
-            .iter()
-            .any(|&index| self.tree.kind(index) == SyntaxKind::Slice);
         let is_none = |index: NodeId| self.tree.kind(index) == SyntaxKind::None;
         let new_axes = indices.iter().any(|&index| is_none(index));
         for &index in indices.iter().filter(|&&index| !is_none(index)) {
             self.index(index);
         }
+        if let Some(error) = self.unbuilt_slice_index(base, &indices) {
+            return error;
+        }
+        if let Some(element) = self.device_item(node, base, &indices) {
+            return element;
+        }
+        let sliced = indices.iter().any(|&index| self.takes_range(index));
         if new_axes
             && !matches!(
                 base.kind(self.db),
@@ -398,7 +412,8 @@ impl<'db> Body<'db> {
                     || self.no_arithmetic(base) =>
             {
                 let message = format!("a value of type `{}` cannot be indexed", self.show(base));
-                self.lowerer.error(node, &message, "not a sequence", None)
+                let hint = self.class_hint(base, "__getitem__");
+                self.lowerer.error(node, &message, "not a sequence", hint)
             }
             _ => unknown,
         }
@@ -408,7 +423,7 @@ impl<'db> Body<'db> {
     /// dimension (language reference, "Arrays", "Indexing"). All indices give the element; each
     /// slice keeps its dimension in the view the subscript gives, and each `None` adds a
     /// dimension of length 1 to it, which uses up no dimension of the array (roadmap 3.9).
-    fn array_index(
+    pub(super) fn array_index(
         &mut self,
         node: NodeId,
         base: Type<'db>,
@@ -441,7 +456,7 @@ impl<'db> Body<'db> {
         }
         let slices = indices
             .iter()
-            .filter(|index| kind(index) == SyntaxKind::Slice)
+            .filter(|&&index| self.takes_range(index))
             .count();
         match u32::try_from(slices + new_axes) {
             Ok(0) => element,
@@ -468,7 +483,7 @@ impl<'db> Body<'db> {
             if self.maybe_none(part, ty) {
                 continue;
             }
-            if !self.indexes(ty, whole) {
+            if !(self.indexes(ty, whole) || whole && self.is_slice(ty)) {
                 let message = format!("an index must be an integer, found `{}`", self.show(ty));
                 let hint = self.index_hint(ty, whole);
                 self.lowerer.error(part, &message, "not an integer", hint);

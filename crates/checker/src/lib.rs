@@ -161,9 +161,13 @@ mod constant;
 mod copy_types;
 mod declare;
 mod default_types;
+mod deprecated;
 mod destructors;
 mod elementwise;
 mod embed;
+mod enum_values;
+mod field_defaults;
+mod fields;
 mod forms;
 mod frames;
 mod growth;
@@ -184,6 +188,7 @@ mod units;
 mod written_bounds;
 
 pub use destructors::destructor;
+pub use fields::{FieldReading, FieldShape, field_reading, fields_file};
 
 use database::{File, Package};
 use diagnostics::Diagnostic;
@@ -208,6 +213,9 @@ use types::{
 pub fn declaration<'db>(db: &'db dyn TypeDb, item: Item<'db>) -> Checked<'db> {
     let (package, file, name) = (item.package(db), item.file(db), item.name(db));
     let Some(entry) = outline::outline(db, file).get(name) else {
+        if let Some(checked) = field_defaults::declaration(db, (package, file), name) {
+            return checked;
+        }
         let lowerer = Lowerer::new(db, package, file, None, name);
         let unknown = lowerer.unknown();
         return declare::finish(lowerer, Declaration::Alias(unknown));
@@ -236,9 +244,10 @@ pub fn cycle<'db>(db: &'db dyn TypeDb, item: Item<'db>) -> Checked<'db> {
     declare::finish(lowerer, declaration)
 }
 
-/// The checked body of the function or method `item`: the type of every expression, what each
-/// call calls, and the errors in the body (see the `body` module). Empty for any other item, and
-/// for a trait's method, whose body is `...`.
+/// The checked body of the function or method `item`, or of a struct field's default (decision
+/// 0097), which is checked as a function with no parameters: the type of every expression, what
+/// each call calls, and the errors in the body (see the `body` module). Empty for any other
+/// item, and for a trait's method, whose body is `...`.
 ///
 /// The application calls this from its implementation of [`TypeDb::body`], inside a
 /// `#[salsa::tracked]` function, so each body is checked once per revision and both
@@ -257,7 +266,8 @@ pub fn body<'db>(db: &'db dyn TypeDb, item: Item<'db>) -> TypedBody<'db> {
             TypedBody::default()
         }
         Some(entry) if entry.kind == Kind::Function => body::check(db, package, file, entry),
-        _ => TypedBody::default(),
+        Some(_) => TypedBody::default(),
+        None => field_defaults::body(db, (package, file), name).unwrap_or_default(),
     }
 }
 
@@ -386,6 +396,7 @@ pub(crate) fn copy_shaped<'db>(
 
 /// Every type error and warning in `file`, a file of `package`: the errors of each definition's
 /// declaration and, for a function, of its body, in source order, methods after their class,
+/// then the errors of each struct field's default (the `field_defaults` module, decision 0097),
 /// then the errors that compare classes, such as a struct missing a method of a trait it names
 /// (the `classes` module), then the errors of each class's `__del__` (the `destructors` module,
 /// decision 0063), then the misuses of the `@elementwise` mark (the `elementwise` module,
@@ -407,7 +418,17 @@ pub fn check_file(db: &dyn TypeDb, package: Package, file: File) -> Vec<Diagnost
             }
             diagnostics
         })
+        .chain(
+            field_defaults::names(db, file)
+                .into_iter()
+                .flat_map(|name| {
+                    db.body(Item::new(db, package, file, name))
+                        .diagnostics
+                        .clone()
+                }),
+        )
         .chain(classes::check(db, package, file))
+        .chain(deprecated::check(db, file))
         .chain(destructors::check(db, package, file))
         .chain(elementwise::check(db, package, file))
         .chain(padding::padding(db, package, file))

@@ -198,10 +198,9 @@ error: `"tan"` is not a `weight` that `quad` takes
    = note: `weight` takes "cos", "sin", "cauchy", "alg", "alg-loga", "alg-logb", "alg-log"
 ```
 
-The integral and its error have SciPy's bits wherever SciPy gives a defined result. The
-routines call `math.cos`, `math.sin`, `pow` and `math.log` for the weight, so on a system whose
-mathematical library rounds those differently from Linux's, such as macOS, a result can differ
-from SciPy's on Linux in its last bits.
+The integral and its error have SciPy's bits wherever SciPy gives a defined result. The routines
+call `math.cos`, `math.sin`, `pow` and `math.log` for the weight, which Baryon [rounds
+correctly](array-functions.md#correct-rounding), so a result is the same on every platform.
 
 - **`"cos"` and `"sin"`** run QAWO on a finite interval: the modified Clenshaw-Curtis rule of
   degree 24 on pieces where ω times the half-length exceeds 2, against Chebyshev moments of
@@ -237,7 +236,7 @@ has three of its own:
 Where SciPy warns with an `IntegrationWarning` and still returns a value, `quad` raises
 `IntegrationError`, whose `message` is SciPy's text
 ([decision 0065](../decisions/0065-integrate-api.md) point 3). A large error estimate is easy to
-miss, and Baryon has no warnings. Each of QUADPACK's five failures raises it:
+miss, and a warning can be hidden by a filter. Each of QUADPACK's five failures raises it:
 
 | Failure | `message` begins |
 | --- | --- |

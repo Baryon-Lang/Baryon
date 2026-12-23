@@ -1,0 +1,452 @@
+"""Catalog matching for `SkyCoord` arrays (roadmap 4.2.4.5): AstroPy's `match_coordinates_sky`
+and `search_around_sky`, built on the `spatial` module's k-d tree, with the tree queried in
+parallel, one position per iteration.
+
+AstroPy matches on the sky by dropping the distances, turning each position into a unit vector
+with ERFA's `s2c`, and asking SciPy's `KDTree`, built with `compact_nodes=False` and
+`balanced_tree=False`, for the nearest vectors: the straight-line distance between two unit
+vectors, the chord, grows with the angle between them, so the nearest chord is the nearest
+position. The angle itself is then measured by Vincenty's formula, as `separation` measures it,
+and the distance in space by ERFA's `s2p` and `pm`, as `separation_3d` measures it. The steps
+here are those, in AstroPy's order, so every index and angle is AstroPy's, to the bit.
+
+Internal to the standard library: `astrobaryon.coordinates` gives these to users as
+`SkyCoord.match_to_catalog_sky`, `SkyCoord.search_around_sky`, `match_coordinates_sky` and
+`search_around_sky`.
+"""
+
+from astrobaryon_frames import DEG_TO_RAD
+from coordinates_angles import angle_to
+from coordinates_dated_many import HeldMany, held_at, held_many
+from coordinates_dated_paths import Held, held_radians, held_vector
+from coordinates_lengths import LENGTH_PC
+from coordinates_sky_parts import held_parsecs, sides, vincenty
+from erfa import Vec3, pm, pmp, s2c, s2p
+from math import inf, isnan, nan, sin
+from spatial_ranges import ball, tracker_of
+from spatial_search import nearest
+from spatial_tree import LEAF, Tree, built
+
+
+# What matching positions to a catalog finds, one element per position: the index of the
+# nearest catalog position, the angle to it in degrees, and the distance to it in parsecs, NaN
+# where the position or the catalog has no distance.
+Matched = tuple[Array[int, 1], Array[f64, 1], Array[f64, 1]]
+
+# What searching two sets of positions for close pairs finds, one element per pair, in rising
+# order of the first set's index and then the second's: the index in the first set, the index
+# in the second, the angle between them in degrees, and their distance in parsecs, NaN without
+# distances.
+Pairs = tuple[Array[int, 1], Array[int, 1], Array[f64, 1], Array[f64, 1]]
+
+
+def one_held(h: Held[f64]) -> HeldMany:
+    """The one position `h` as positions of length 1, its angles and distance as held."""
+    distance = Array([h.distance])
+    return held_many(Array([h.lon]), Array([h.lat]), h.unit_code, distance, h.length_unit)
+
+
+def catalog_checked(catalog: HeldMany, many_times: bool, count: int) -> Raises[None, ValueError]:
+    """AstroPy's first check of a catalog to match against: it has a position. `count`
+    positions, 1 for one, cannot be matched to a catalog in a frame at many times
+    (`many_times`) unless they are paired with its times, which one position is not."""
+    size = catalog.lon.shape[0]
+    if size < 1:
+        raise ValueError("The catalog for coordinate matching cannot be a scalar or length-0.")
+    if many_times and count == 1:
+        raise ValueError(f"1 positions cannot be paired with a frame of {size} times")
+
+
+def limits_checked(limits: Array[f64, 1], n: int) -> Raises[Array[f64, 1], ValueError]:
+    """The limits for `n` positions, one each, as Python's `zip(..., strict=True)` checks
+    them in AstroPy's loop."""
+    count = limits.shape[0]
+    if count < n:
+        raise ValueError("zip() argument 2 is shorter than argument 1")
+    if count > n:
+        raise ValueError("zip() argument 2 is longer than argument 1")
+    return limits.copy()
+
+
+def unit_points(h: HeldMany) -> Array[f64, 2]:
+    """The positions `h` as unit vectors, one row each, as AstroPy's `UnitSphericalRepresentation`
+    turns them into Cartesian ones with ERFA's `s2c`, the angles read in radians as held."""
+    n = h.lon.shape[0]
+    out: Array[f64, 2] = Array.zeros((n, 3))
+    for i in prange(n):
+        angles = held_radians(held_at(h, i))
+        v = s2c(angles[0], angles[1])
+        out[i, 0] = v[0]
+        out[i, 1] = v[1]
+        out[i, 2] = v[2]
+    return out
+
+
+def _has_nan(points: Array[f64, 2]) -> bool:
+    """Whether any coordinate of `points` is NaN."""
+    found = 0
+    for i in prange(points.shape[0]):
+        for axis in range(3):
+            if isnan(points[i, axis]):
+                found += 1
+    return found > 0
+
+
+def sky_tree(h: HeldMany) -> Raises[Tree, ValueError]:
+    """The k-d tree of the positions `h` as unit vectors, built as AstroPy builds it, leaves of
+    10 points split in the middle of each box. Raises `ValueError` with AstroPy's message when a
+    position is NaN."""
+    points = unit_points(h)
+    if _has_nan(points):
+        raise ValueError("Catalog coordinates cannot contain NaN entries.")
+    return built(points, 10, False, False)
+
+
+def _point(points: Array[f64, 2], i: int) -> Array[f64, 1]:
+    """Row `i` of `points`."""
+    x = Array.zeros(3)
+    x[0] = points[i, 0]
+    x[1] = points[i, 1]
+    x[2] = points[i, 2]
+    return x
+
+
+# A node waiting in `nearest_one`'s queue: its least squared distance from the point, its
+# number, and its squared distances to its box along the three axes, five numbers in a row.
+_QUEUED: Final = 5
+
+
+def _box_side(x: f64, low: f64, high: f64) -> f64:
+    """The squared distance from `x` to the interval `low` to `high`, 0 inside, as SciPy's
+    search starts each axis."""
+    side = 0.0
+    above = x - high
+    if above > side:
+        side = above
+    else:
+        below = low - x
+        if below > side:
+            side = below
+    return side * side
+
+
+def _queue_push(
+    queue: InOut[Array[f64, 1]], size: int, least: f64, node: int, s0: f64, s1: f64, s2: f64,
+):
+    """Adds a node as row `size` of `queue`, a binary min-heap of five-number rows ordered by
+    their first, with room for it, moving the new row up past each parent with a larger least
+    distance, as the `spatial` heap's `push` moves its entries."""
+    at = size * _QUEUED
+    queue[at] = least
+    queue[at + 1] = float(node)
+    queue[at + 2] = s0
+    queue[at + 3] = s1
+    queue[at + 4] = s2
+    i = size
+    while i > 0 and queue[i * _QUEUED] < queue[((i - 1) // 2) * _QUEUED]:
+        parent = (i - 1) // 2
+        _swap_rows(queue, i, parent)
+        i = parent
+
+
+def _queue_pop(queue: InOut[Array[f64, 1]], size: int):
+    """Drops row 0 of the `size` rows of `queue`: the last moves to the top and sinks below
+    each smaller child, as the `spatial` heap's `remove` moves its entries."""
+    last = size - 1
+    for k in range(_QUEUED):
+        queue[k] = queue[last * _QUEUED + k]
+    n = last
+    i = 0
+    j = 1
+    k = 2
+    while (j < n and queue[i * _QUEUED] > queue[j * _QUEUED]) or (
+        k < n and queue[i * _QUEUED] > queue[k * _QUEUED]
+    ):
+        child = j
+        if k < n and queue[j * _QUEUED] > queue[k * _QUEUED]:
+            child = k
+        _swap_rows(queue, i, child)
+        i = child
+        j = 2 * i + 1
+        k = 2 * i + 2
+
+
+def _swap_rows(queue: InOut[Array[f64, 1]], a: int, b: int):
+    """Swaps rows `a` and `b` of the queue."""
+    for k in range(_QUEUED):
+        kept = queue[a * _QUEUED + k]
+        queue[a * _QUEUED + k] = queue[b * _QUEUED + k]
+        queue[b * _QUEUED + k] = kept
+
+
+def _queue_room(queue: Owned[Array[f64, 1]], size: int) -> Array[f64, 1]:
+    """`queue` with room for one more row after its `size`: itself, or a copy twice as long."""
+    if (size + 1) * _QUEUED <= queue.shape[0]:
+        return queue
+    grown = Array.zeros(2 * queue.shape[0])
+    for k in range(size * _QUEUED):
+        grown[k] = queue[k]
+    return grown
+
+
+def nearest_one(tree: Tree, x0: f64, x1: f64, x2: f64) -> int:
+    """The index of the point of `tree`, three-dimensional, nearest to `(x0, x1, x2)`: the
+    `spatial` search `nearest` for one neighbour with `p` 2, no `eps` and no bound, the case
+    every match of the first neighbour asks, written for three axes with one queue. It visits
+    the nodes in `nearest`'s order, compares the same numbers and keeps its queue in the same
+    order, so it finds the same point, ties included; it allocates one array where `nearest`
+    allocates a dozen lists, which were most of a match's time."""
+    count = tree.data.shape[0]
+    s0 = _box_side(x0, tree.mins[0], tree.maxes[0])
+    s1 = _box_side(x1, tree.mins[1], tree.maxes[1])
+    s2 = _box_side(x2, tree.mins[2], tree.maxes[2])
+    least = 0.0
+    least += s0 - 0.0
+    least += s1 - 0.0
+    least += s2 - 0.0
+    bound = inf
+    best = count
+    node = 0
+    queue = Array.zeros(64 * _QUEUED)
+    size = 0
+    while True:
+        axis = tree.axes[node]
+        if axis == LEAF:
+            for j in range(tree.starts[node], tree.ends[node]):
+                point = tree.indices[j]
+                d0 = tree.data[point, 0] - x0
+                d1 = tree.data[point, 1] - x1
+                d2 = tree.data[point, 2] - x2
+                total = 0.0
+                total += d0 * d0
+                total += d1 * d1
+                total += d2 * d2
+                if total < bound:
+                    best = point
+                    bound = total
+            if size == 0:
+                break
+            least = queue[0]
+            node = int(queue[1])
+            s0 = queue[2]
+            s1 = queue[3]
+            s2 = queue[4]
+            _queue_pop(queue, size)
+            size -= 1
+            continue
+        if least > bound * 1.0:
+            break
+        split = tree.splits[node]
+        x = x0 if axis == 0 else (x1 if axis == 1 else x2)
+        far_node = tree.lesser[node]
+        side = x - split
+        if x < split:
+            far_node = tree.greater[node]
+            node = tree.lesser[node]
+            side = split - x
+        else:
+            node = tree.greater[node]
+        near_side = s0 if axis == 0 else (s1 if axis == 1 else s2)
+        far_side = side * side
+        far_least = least + (far_side - near_side)
+        far_axis_side = far_side
+        if least > far_least:
+            near_node = far_node
+            far_node = node
+            node = near_node
+            near_least = far_least
+            far_least = least
+            least = near_least
+            if axis == 0:
+                s0 = far_side
+            elif axis == 1:
+                s1 = far_side
+            else:
+                s2 = far_side
+            far_axis_side = near_side
+        if far_least <= bound * 1.0:
+            queue = _queue_room(queue, size)
+            _queue_push(queue, size, far_least, far_node, far_axis_side if axis == 0 else s0,
+                        far_axis_side if axis == 1 else s1, far_axis_side if axis == 2 else s2)
+            size += 1
+    return best
+
+
+def _query_order(points: Array[f64, 2]) -> Array[int, 1]:
+    """An order to search the tree for `points`, unit vectors, in which neighbours come
+    together: by a cell of a 256-cell grid along each axis, cells in row order. Each search is
+    independent, so the order changes no answer, only how often the tree's nodes are still in
+    the cache: queries in a catalog's own random order miss it almost every node."""
+    n = points.shape[0]
+    keys: Array[int, 1] = Array.zeros(n, dtype=int)
+    for i in prange(n):
+        a = int((points[i, 0] + 1.0) * 127.99)
+        b = int((points[i, 1] + 1.0) * 127.99)
+        c = int((points[i, 2] + 1.0) * 127.99)
+        keys[i] = (a * 256 + b) * 256 + c
+    return keys.argsort()
+
+
+def _degrees(here: Held[f64], there: Held[f64]) -> f64:
+    """The angle in degrees between `here` and `there`, already in one frame, as AstroPy's
+    `here.separation(there)` measures it."""
+    first = held_radians(here)
+    second = held_radians(there)
+    apart, lat1, lat2 = sides(here, there, first[1], second[1])
+    return angle_to(vincenty(apart, lat1, lat2), "rad", "deg")
+
+
+def _point_parsecs(h: Held[f64]) -> Vec3:
+    """The position `h` as a point in parsecs, AstroPy's `represent_as(CartesianRepresentation)`:
+    the point a turn kept, or ERFA's `s2p` of the angles and distance."""
+    if h.is_vector:
+        v = held_vector(h)
+        return Vec3(held_parsecs(h, v[0]), held_parsecs(h, v[1]), held_parsecs(h, v[2]))
+    angles = held_radians(h)
+    return s2p(angles[0], angles[1], held_parsecs(h, h.distance))
+
+
+def _parsecs(here: Held[f64], there: Held[f64]) -> f64:
+    """The distance in parsecs between `here` and `there`, already in one frame, as AstroPy's
+    `here.separation_3d(there)` measures it: each as a point in parsecs, then the length of
+    their difference with ERFA's `pm`. NaN when either has no distance, asked of each pair,
+    since a catalog may lack the distance of some of its rows (roadmap 1.9.1429)."""
+    if isnan(here.distance) or isnan(there.distance):
+        return nan
+    return pm(pmp(_point_parsecs(here), _point_parsecs(there)))
+
+
+def directions(h: HeldMany) -> HeldMany:
+    """The positions `h` without their distances, as AstroPy's `UnitSphericalRepresentation`
+    keeps them: the angles as held."""
+    n = h.lon.shape[0]
+    return held_many(h.lon, h.lat, h.unit_code, Array.fill(n, nan), LENGTH_PC)
+
+
+def direction(h: Held[f64]) -> Held[f64]:
+    """The position `h` without its distance."""
+    out = h
+    out.distance = nan
+    out.length_unit = LENGTH_PC
+    out.is_vector = False
+    return out
+
+
+def matched(
+    found: HeldMany, seen: HeldMany, spaced: HeldMany, catalog: HeldMany, nthneighbor: int,
+) -> Raises[Matched, ValueError | IndexError]:
+    """The `nthneighbor`-th nearest position of `catalog` on the sky to each position, as
+    AstroPy's `match_coordinates_sky` finds it. AstroPy puts each position into the catalog's
+    frame three times over, and a step from FK5 to FK5 at one equinox can move the last bits,
+    so each step's result is passed: `found`, the directions the tree is asked about, after
+    the second step; `seen`, the directions the angle is measured to, after the third; and
+    `spaced`, the positions with their distances the distance is measured to, after the second
+    step taken with the distance. The catalog was checked by `catalog_checked`. Raises
+    `ValueError` with AstroPy's messages for a NaN position in either set and NumPy's for an
+    `nthneighbor` below 1, as SciPy's query raises it, and `IndexError` with NumPy's message
+    when the catalog has fewer than `nthneighbor` positions."""
+    size = catalog.lon.shape[0]
+    tree = sky_tree(catalog)
+    points = unit_points(found)
+    if _has_nan(points):
+        raise ValueError("Matching coordinates cannot contain NaN entries.")
+    if nthneighbor < 1:
+        raise ValueError("zero-size array to reduction operation maximum which has no identity")
+    n = points.shape[0]
+    indices: Array[int, 1] = Array.zeros(n, dtype=int)
+    order = _query_order(points)
+    in_order: Array[int, 1] = Array.zeros(n, dtype=int)
+    for r in prange(n):
+        i = order[r]
+        if nthneighbor == 1:
+            in_order[r] = nearest_one(tree, points[i, 0], points[i, 1], points[i, 2])
+        else:
+            wanted = [nthneighbor]
+            nearest_found = nearest(tree, _point(points, i), wanted, 0.0, 2.0, inf)
+            in_order[r] = nearest_found[1][0]
+    for r in range(n):
+        indices[order[r]] = in_order[r]
+    missing = 0
+    for i in prange(n):
+        if indices[i] == size:
+            missing += 1
+    if missing > 0:
+        raise IndexError(f"index {size} is out of bounds for axis 0 with size {size}")
+    degrees = Array.zeros(n)
+    for i in prange(n):
+        degrees[i] = _degrees(held_at(catalog, indices[i]), held_at(seen, i))
+    parsecs = Array.zeros(n)
+    for i in prange(n):
+        parsecs[i] = _parsecs(held_at(catalog, indices[i]), held_at(spaced, i))
+    return (indices, degrees, parsecs)
+
+
+def chord(degrees: f64) -> f64:
+    """The straight-line distance between two unit vectors `degrees` apart, as AstroPy's
+    `search_around_sky` turns its angle into the tree's radius, `2 sin(angle / 2)`."""
+    return 2.0 * sin(0.5 * degrees * DEG_TO_RAD)
+
+
+def _within(tree: Tree, x: Array[f64, 1], radius: f64) -> list[int]:
+    """The indices of the points of `tree` within `radius` of `x`, in rising order, as SciPy's
+    `query_ball_tree` gives them."""
+    found: list[int] = []
+    try:
+        tracker = tracker_of(x, x, tree.mins, tree.maxes, 2.0, 0.0, radius)
+        ball(tree, tracker, 0, x, found)
+    except ValueError as error:
+        assert False, error.message
+    values: Array[int, 1] = Array.zeros(len(found), dtype=int)
+    for i in range(len(found)):
+        values[i] = found[i]
+    order = values.argsort()
+    result: list[int] = []
+    for i in range(len(found)):
+        result.append(values[order[i]])
+    return result
+
+
+def pairs_within(
+    first: HeldMany, second: HeldMany, back: HeldMany, radii: Array[f64, 1],
+) -> Raises[Pairs, ValueError]:
+    """Every pair of a position of `first` and one of `second`, `first` already put in
+    `second`'s frame, at most `radii[i]` degrees apart for position `i` of `first`, as
+    AstroPy's `search_around_sky` finds them. Its angles and distances are measured, as
+    AstroPy measures them, from `first` to `back`, `second` put into `first`'s frame once more,
+    which a step from FK5 to FK5 at one equinox can move by the last bits. Each position's
+    finds come in rising order, as SciPy's `query_ball_tree` gives them for one limit; for a
+    limit each AstroPy asks `query_ball_point`, which leaves them in the order its search meets
+    them, an order that comes from the C++ library's partition and is not copied here (the
+    chief designer, 2026-12-14, for the `spatial` module). Raises `ValueError`
+    with AstroPy's message for a NaN position in either set."""
+    points = unit_points(first)
+    if _has_nan(points):
+        raise ValueError("Catalog coordinates cannot contain NaN entries.")
+    tree = sky_tree(second)
+    n = first.lon.shape[0]
+    found: list[list[int]] = []
+    for i in range(n):
+        found.append([])
+    counts: Array[int, 1] = Array.zeros(n, dtype=int)
+    for i in prange(n):
+        within = _within(tree, _point(points, i), chord(radii[i]))
+        counts[i] = len(within)
+        found[i] = within
+    total = 0
+    for i in range(n):
+        total += counts[i]
+    ones: Array[int, 1] = Array.zeros(total, dtype=int)
+    twos: Array[int, 1] = Array.zeros(total, dtype=int)
+    at = 0
+    for i in range(n):
+        for j in found[i]:
+            ones[at] = i
+            twos[at] = j
+            at += 1
+    degrees = Array.zeros(total)
+    for k in prange(total):
+        degrees[k] = _degrees(held_at(first, ones[k]), held_at(back, twos[k]))
+    parsecs = Array.zeros(total)
+    for k in prange(total):
+        parsecs[k] = _parsecs(held_at(first, ones[k]), held_at(back, twos[k]))
+    return (ones, twos, degrees, parsecs)

@@ -25,10 +25,10 @@ attached, `baryon-<version>.vsix`; download it and skip step 1.
    ```
 
    `npm ci` installs the language server client the extension runs on, at the exact versions in
-   `package-lock.json`, into `node_modules/`. The second command writes `baryon-0.4.2.vsix` next
+   `package-lock.json`, into `node_modules/`. The second command writes `baryon-0.5.0.vsix` next
    to `package.json`, with those packages inside it (about 470 KB). Git ignores both.
 2. In VS Code, open the Extensions view, choose **Install from VSIX...** in its `...` menu, and
-   pick the file. From a terminal, `code --install-extension baryon-0.4.2.vsix` does the same.
+   pick the file. From a terminal, `code --install-extension baryon-0.5.0.vsix` does the same.
 3. Install `baryon` as [Install Baryon](../../docs/guide/install.md) says, and set `baryon.path`
    (below) to its full path, which `command -v baryon` prints.
 4. Open the folder of a Baryon package, the folder holding its `.byn` files, with **File > Open
@@ -56,7 +56,7 @@ works without changes:
 | `i8` to `i64`, `u8` to `u64`, `f32`, `f64`, `complex64`, `complex128` | `support.type.baryon` | [Types](../../docs/reference/types.md#numbers) |
 | `Array`, `Fixed` | `support.type.baryon` | [Arrays](../../docs/reference/arrays.md) |
 | `Struct`, `Enum`, `Copy`, `Final` | `support.type.baryon` | [Types](../../docs/reference/types.md) |
-| `InOut`, `Owned` | `support.type.baryon` | [Values and references](../../docs/reference/values-and-references.md) |
+| `InOut`, `Owned`, `Borrow` | `support.type.baryon` | [Values and references](../../docs/reference/values-and-references.md) |
 | `Raises` | `support.type.baryon` | [Errors](../../docs/reference/errors.md) |
 | `Number`, `Float`, `VectorSpace` | `support.type.baryon` | [Traits](../../docs/reference/generics.md#traits) |
 | `prange(...)`, `simd(...)` | `support.function.builtin.baryon` | [Parallel loops](../../docs/reference/parallel-loops.md) |

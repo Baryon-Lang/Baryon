@@ -20,20 +20,12 @@ fn fixtures() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/photutils")
 }
 
-/// How far, relative to the value or 1, a value may stray from Photutils' where the C library
-/// is not glibc, as Photutils' was when it recorded them: 1e-14, the bound the chief designer
-/// approved for the platform's last-bit differences in `asin` and `sin` (2026-12-13). On Linux
-/// it is 0, every bit.
-fn tolerance() -> &'static str {
-    if cfg!(target_os = "linux") {
-        "0"
-    } else {
-        "1e-14"
-    }
-}
+/// How far, relative to the value or 1, a value may stray from Photutils': 0, every bit, on every
+/// platform, since Baryon's maths functions are correctly rounded (roadmap 3.31.3).
+const TOLERANCE: &str = "0";
 
 /// Builds `program` as the package `name`, copies the recorded files `recorded` beside it, with
-/// `tolerance.txt` holding [`tolerance`], runs it there and returns what it printed.
+/// `tolerance.txt` holding [`TOLERANCE`], runs it there and returns what it printed.
 ///
 /// # Errors
 ///
@@ -47,7 +39,7 @@ fn printed(name: &str, program: &str, recorded: &[&str]) -> io::Result<String> {
     for file in recorded {
         fs::copy(fixtures().join(file), directory.join(file))?;
     }
-    fs::write(directory.join("tolerance.txt"), tolerance())?;
+    fs::write(directory.join("tolerance.txt"), TOLERANCE)?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).current_dir(&directory).output()?;
@@ -67,8 +59,7 @@ fn gaussian_images_match_photutils() -> io::Result<()> {
     Ok(())
 }
 
-/// `circular_overlap_grid`, exact and subpixel, gives Photutils' fractions to the last bit on
-/// Linux and to [`tolerance`] elsewhere. The
+/// `circular_overlap_grid`, exact and subpixel, gives Photutils' fractions to [`TOLERANCE`]. The
 /// geometry is internal to the library, so the test puts its file in the package, where the
 /// program imports it as its own module.
 #[test]
@@ -83,7 +74,7 @@ fn circle_overlap_matches_photutils_to_the_bit() -> io::Result<()> {
         fixtures().join("circle_overlap.txt"),
         directory.join("circle_overlap.txt"),
     )?;
-    fs::write(directory.join("tolerance.txt"), tolerance())?;
+    fs::write(directory.join("tolerance.txt"), TOLERANCE)?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).current_dir(&directory).output()?;
@@ -93,9 +84,9 @@ fn circle_overlap_matches_photutils_to_the_bit() -> io::Result<()> {
 }
 
 /// `aperture_photometry` with circular, elliptical and rectangular apertures and annuli gives
-/// Photutils' sums and errors in 60 recorded calls for each of the seven shapes, exact, centre
-/// and subpixel, with and without an error image and a mask, with apertures partly and wholly
-/// off the image: every bit on Linux, [`tolerance`] elsewhere.
+/// Photutils' sums and errors in 60 recorded calls for each of the seven shapes, exact, centre and
+/// subpixel, with and without an error image and a mask, with apertures partly and wholly off the
+/// image: to [`TOLERANCE`].
 #[test]
 fn aperture_photometry_matches_photutils() -> io::Result<()> {
     let program = include_str!("../fixtures/photutils/aperture.byn");
@@ -118,9 +109,9 @@ fn aperture_photometry_matches_photutils() -> io::Result<()> {
     Ok(())
 }
 
-/// `AperturePhotometry` gives Photutils' fluxes, errors, areas and quality flags for 140
-/// recorded calls on images with NaN and infinite pixels, every value to the bit on Linux and
-/// [`tolerance`] elsewhere, and names the flags as Photutils does.
+/// `AperturePhotometry` gives Photutils' fluxes, errors, areas and quality flags for 140 recorded
+/// calls on images with NaN and infinite pixels, every value to [`TOLERANCE`], and names the flags
+/// as Photutils does.
 #[test]
 fn aperture_photometry_flags_match_photutils() -> io::Result<()> {
     let program = include_str!("../fixtures/photutils/flags.byn");
@@ -135,10 +126,9 @@ fn aperture_photometry_flags_match_photutils() -> io::Result<()> {
 
 /// `ApertureStats` gives Photutils' 66 statistics, bounding box and flags for each of the five
 /// positions of 56 recorded calls, eight per aperture shape, on images with NaN and infinite
-/// pixels, with and without an error image, a mask, sigma clipping, `ddof` and a local
-/// background: every value to the bit on Linux and [`tolerance`] elsewhere. It refuses bad
-/// arguments with Photutils' messages and sets and names the clipping and centroid flags as
-/// Photutils does.
+/// pixels, with and without an error image, a mask, sigma clipping, `ddof` and a local background:
+/// every value to [`TOLERANCE`]. It refuses bad arguments with Photutils' messages and sets and
+/// names the clipping and centroid flags as Photutils does.
 #[test]
 fn aperture_stats_match_photutils() -> io::Result<()> {
     let program = include_str!("../fixtures/photutils/aperture_stats.byn");
@@ -213,7 +203,7 @@ fn polygon_properties_are_photutils() -> io::Result<()> {
 }
 
 /// `to_mask` of every aperture shape gives Photutils' bounding boxes and weights for 84 recorded
-/// apertures: every bit on Linux, [`tolerance`] elsewhere.
+/// apertures: to [`TOLERANCE`].
 #[test]
 fn aperture_masks_match_photutils() -> io::Result<()> {
     let program = include_str!("../fixtures/photutils/masks.byn");

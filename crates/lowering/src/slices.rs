@@ -28,26 +28,26 @@ use mir::{
     SliceIndex, TerminatorKind,
 };
 use syntax::{NodeId, Role, SyntaxKind};
-use types::Type;
+use types::{Type, TypeKind};
 
 /// The bounds of a range the program wrote, each an `i64` operand; `None` for one it left out.
-struct Given<'db> {
+pub(crate) struct Given<'db> {
     /// Where the range starts.
-    start: Option<Operand<'db>>,
+    pub(crate) start: Option<Operand<'db>>,
     /// Where it stops.
-    stop: Option<Operand<'db>>,
+    pub(crate) stop: Option<Operand<'db>>,
 }
 
 /// One range's bounds as lowering works them out, each an `i64` local.
-struct Bounds {
+pub(crate) struct Bounds {
     /// The first index taken.
-    start: Local,
+    pub(crate) start: Local,
     /// Where the range stops: the first index not taken.
-    stop: Local,
+    pub(crate) stop: Local,
     /// The number of elements taken.
-    length: Local,
+    pub(crate) length: Local,
     /// The distance from one element taken to the next.
-    step: Local,
+    pub(crate) step: Local,
 }
 
 impl<'db> Builder<'db> {
@@ -63,7 +63,8 @@ impl<'db> Builder<'db> {
         indices: &[NodeId],
     ) -> Option<Place> {
         let ty = self.ty(value);
-        if !self.is_array(ty) {
+        let device = matches!(ty.kind(self.db), TypeKind::DeviceArray { .. });
+        if !device && !self.is_array(ty) {
             self.unsupported(node, "slices of lists and strings");
             return None;
         }
@@ -74,7 +75,7 @@ impl<'db> Builder<'db> {
         for &index in indices {
             dimensions.push(match self.tree.kind(index) {
                 SyntaxKind::None => SliceIndex::NewAxis,
-                SyntaxKind::Slice => self.slice_range(&base, ty, dimension, index),
+                _ if self.takes_range(index) => self.slice_range(&base, ty, dimension, index),
                 _ => SliceIndex::Index(self.index(&base, ty, dimension, index, unchecked)),
             });
             if dimensions.last().is_some_and(SliceIndex::of_base) {
@@ -98,7 +99,8 @@ impl<'db> Builder<'db> {
     }
 
     /// The range `slice`, `start:stop:step`, of dimension `dimension` of something of length
-    /// `length`, an array or a `str`, checked to lie within it. `start`, `stop` and `step`
+    /// `length`, an array or a `str`, checked to lie within it, or the range a `slice` value there
+    /// takes ([`range_of_value`](Self::range_of_value)). `start`, `stop` and `step`
     /// are computed in that order first, as Python computes them: the range needs the step
     /// first (roadmap 1.9.1138, the `evaluation_order` module).
     pub(crate) fn range_within(
@@ -107,6 +109,12 @@ impl<'db> Builder<'db> {
         dimension: u32,
         slice: NodeId,
     ) -> SliceIndex {
+        if self.tree.kind(slice) != SyntaxKind::Slice {
+            let evaluated = self.evaluate_in_order(&[slice]);
+            let range = self.range_of_value(length, dimension, slice);
+            self.forget_evaluated(&evaluated);
+            return range;
+        }
         let parts: Vec<NodeId> = self.tree.children(slice).collect();
         let evaluated = self.evaluate_in_order(&parts);
         let range = self.range_after_parts(length, dimension, slice);
@@ -179,7 +187,9 @@ impl<'db> Builder<'db> {
             self.start(join);
         }
         let may_go_back = constant_step.is_none_or(|constant| constant < 0);
-        self.check_range(dimension, &bounds, &given, length, may_go_back, slice);
+        if let Some(inside) = self.inside_range(&bounds, &given, length, may_go_back, slice) {
+            self.assert_range(dimension, inside, &bounds, length, slice);
+        }
         SliceIndex::Range {
             start: bounds.start,
             length: bounds.length,
@@ -208,7 +218,7 @@ impl<'db> Builder<'db> {
     }
 
     /// The value of the integer literal `node`, or of `-k` for a literal `k`.
-    fn signed_constant(&self, node: NodeId) -> Option<i128> {
+    pub(crate) fn signed_constant(&self, node: NodeId) -> Option<i128> {
         self.negative_literal(node)
             .map(|value| -value)
             .or_else(|| self.constant_integer(node))
@@ -217,7 +227,7 @@ impl<'db> Builder<'db> {
     /// Fills `bounds` for a range that walks forwards, or `backwards`: the defaults of the
     /// bounds the program left out, and the number of elements, `ceil(distance / |step|)` or 0.
     /// A `unit` step, 1 or -1 as a constant, takes every element, so the count is the distance.
-    fn directed(
+    pub(crate) fn directed(
         &mut self,
         backwards: bool,
         bounds: &Bounds,
@@ -321,18 +331,18 @@ impl<'db> Builder<'db> {
         self.start(done);
     }
 
-    /// Asserts that each bound the program wrote lies from 0 to `length`, and, when the step
-    /// may be negative and the start was written, that a range taking any element starts
-    /// inside the dimension. The defaults need no check: they lie inside by construction.
-    fn check_range(
+    /// Whether each bound the program wrote lies from 0 to `length`, and, when the step
+    /// may be negative and the start was written, whether a range taking any element
+    /// starts inside the dimension, as a `bool` local; `None` when nothing was written. The
+    /// defaults need no check: they lie inside by construction.
+    pub(crate) fn inside_range(
         &mut self,
-        dimension: u32,
         bounds: &Bounds,
         given: &Given<'db>,
         length: &Operand<'db>,
         may_go_back: bool,
         node: NodeId,
-    ) {
+    ) -> Option<Local> {
         let mut conditions = Vec::new();
         for (bound, local) in [(&given.start, bounds.start), (&given.stop, bounds.stop)] {
             if bound.is_some() {
@@ -371,9 +381,7 @@ impl<'db> Builder<'db> {
             );
             conditions.push(either);
         }
-        let Some((&first, rest)) = conditions.split_first() else {
-            return;
-        };
+        let (&first, rest) = conditions.split_first()?;
         for &condition in rest {
             self.assign(
                 Place::from(first),
@@ -385,8 +393,21 @@ impl<'db> Builder<'db> {
                 node,
             );
         }
+        Some(first)
+    }
+
+    /// Panics unless `inside`, what [`inside_range`](Self::inside_range) gave, holds, naming the
+    /// range `bounds` of dimension `dimension`, which has length `length`.
+    pub(crate) fn assert_range(
+        &mut self,
+        dimension: u32,
+        inside: Local,
+        bounds: &Bounds,
+        length: &Operand<'db>,
+        node: NodeId,
+    ) {
         self.then(node, |target| TerminatorKind::Assert {
-            condition: Operand::Copy(Place::from(first)),
+            condition: Operand::Copy(Place::from(inside)),
             check: Check::SliceInBounds {
                 dimension,
                 start: Operand::Copy(Place::from(bounds.start)),

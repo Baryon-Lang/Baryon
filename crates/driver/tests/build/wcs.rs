@@ -10,16 +10,9 @@ use std::io;
 use std::path::Path;
 use std::process::Command;
 
-/// How far, relative to the value, a pixel area may stray from `AstroPy`'s where the C
-/// library is not glibc: 1e-14, the bound the chief designer approved for the platform's
-/// last-bit differences in its maths functions (2026-12-13). On Linux it is 0, every bit.
-fn tolerance() -> &'static str {
-    if cfg!(target_os = "linux") {
-        "0"
-    } else {
-        "1e-14"
-    }
-}
+/// How far, relative to the value, a pixel's area may stray from `AstroPy`'s: 0, every bit, on
+/// every platform, since Baryon's maths functions are correctly rounded (roadmap 3.31.3).
+const TOLERANCE: &str = "0";
 
 /// Builds and runs the fixture program `program` in a package with the fixture files `files`,
 /// and returns what it prints.
@@ -29,7 +22,7 @@ fn fixture_output(name: &str, program: &str, files: &[&str]) -> io::Result<Strin
     for file in files {
         fs::copy(fixtures.join(file), directory.join(file))?;
     }
-    fs::write(directory.join("tolerance.txt"), tolerance())?;
+    fs::write(directory.join("tolerance.txt"), TOLERANCE)?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).current_dir(&directory).output()?;
@@ -347,6 +340,47 @@ fn a_map_next_to_a_pole_keeps_its_longitudes() -> io::Result<()> {
          CAR 308.589950018 -89.366717979 0.0000000 10.0000000\n\
          CAR 180.804811177 60.491353531 0.0000000 10.0000000\n\
          (nan, nan)\n",
+    )
+}
+
+/// Prints the pixels of two longitudes at each pole on maps centred on the equator.
+const AT_THE_POLES: &str = "\
+from astrobaryon.wcs import WCS
+
+
+def show(name: str, longitude: f64, lonpole: f64) -> Raises[None, ValueError]:
+    w = WCS(naxis=2)
+    w.wcs.ctype = [f\"GLON-{name}\", f\"GLAT-{name}\"]
+    w.wcs.crval = Array([longitude, 0.0])
+    w.wcs.crpix = Array([180.5, 90.5])
+    w.wcs.cdelt = Array([-1.0, 1.0])
+    w.wcs.lonpole = lonpole
+    line = name.copy()
+    for latitude in [90.0, -90.0]:
+        for lng in [120.0, -75.0]:
+            x, y = w.world_to_pixel_values(lng, latitude)
+            line += f\" {x:.6f} {y:.6f}\"
+    print(line)
+
+
+def main() -> Raises[None, ValueError]:
+    show(\"CAR\", 0.0, 180.0)
+    show(\"CEA\", 266.4, 180.0)
+    show(\"CAR\", -120.0, 0.0)
+    show(\"AIT\", 0.0, 180.0)
+";
+
+/// A position at a pole of the sky keeps its longitude on a map that draws the pole as a line,
+/// where every one got the pixel of longitude 0 (issue #2236). The values are `AstroPy`'s.
+#[test]
+fn the_poles_of_an_all_sky_map_keep_their_longitudes() -> io::Result<()> {
+    prints(
+        "astrobaryon-wcs-at-the-poles",
+        AT_THE_POLES,
+        "CAR 59.500000 179.500000 254.500000 179.500000 59.500000 -0.500000 254.500000 -0.500000\n\
+         CEA 325.900000 146.795780 160.900000 146.795780 325.900000 32.204220 160.900000 32.204220\n\
+         CAR 299.500000 179.500000 134.500000 179.500000 299.500000 -0.500000 134.500000 -0.500000\n\
+         AIT 179.500000 170.528468 179.500000 170.528468 179.500000 8.471532 179.500000 8.471532\n",
     )
 }
 

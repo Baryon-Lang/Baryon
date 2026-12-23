@@ -39,6 +39,7 @@ library modules that keep a Python module's name.
 | `x == None` is `False` for any `x` that is not `None` | `x == None` on a value whose type cannot hold `None`, such as an `f64` or a variable a check has narrowed to one, is a compile error, as `==` on an `f64` and a `str` is; `x is None` works on any value | `==` compares values of one type; the identity test `is` is the one that takes any value. A current limit (roadmap 1.9.331). [Optional values](collection-types.md#optional-values) |
 | `None in [1, 2]` is `False`, and `None` passes to any function, failing only inside it | A value that may be `None` given to `len`, `min`, a number conversion, a loop, a format specification or `in` text, or a container that may be `None` on the right of `in`, is a compile error until checked; `==`, `in` a list, dict or array, `print` and `str` take it as Python's do | Each of these needs a value; the check names the variable before the program runs. [Optional values](collection-types.md#optional-values) |
 | `Color.RED == 1` and `"1" in [1, 2]` are `False` | Comparing values that can never be equal, an enum member with anything but a member of its own enum, a number with a `str`, a list with a `dict`, is a compile error, as is `"1" in [1, 2]`; `2.5 in [1, 2, 3]` compares in `f64`, as `==` does, and is `False` | A comparison that can only be `False` is a mistake, and the check finds it before the program runs. [Enums](structs.md#enums), [Lists](collection-types.md#lists) |
+| Two enum members with one value, `RED = 1` and `CRIMSON = 1`, are one member with two names | A compile error for now | The compiler keeps an enum member's position, not its value, so the two would compare unequal. [Enums](structs.md#enums) |
 
 ### Indexing, lists and dictionaries
 
@@ -60,6 +61,8 @@ library modules that keep a Python module's name.
 | `except E as x:` rebinds an existing `x`, then deletes it when the block ends, so a later read of `x` raises `NameError` | The name belongs to its `except` block; an `x` outside the block keeps its value | A variable keeps one type for its whole scope, so the caught error cannot go in it. [Errors](errors.md) |
 | `assert` is removed by `python -O` | `assert` is checked in every build | [Syntax](syntax.md#statements) |
 | `sys.exit` raises `SystemExit`, which a `try` can catch | `sys.exit` ends the program at once; nothing catches it | It is not an error a caller can handle, and errors are values here. [Exit status](files-and-processes.md#exit-status) |
+| The `"error"` warnings filter raises the warning as an exception | It panics | A filter set at run time cannot add a type to a checked `Raises`. [Warnings](warnings.md#differences-from-python) |
+| Warning categories are subclasses, and a filter matches a category's subclasses | Categories are flat, and `message` and `module` filters are plain text matched at the start, not regular expressions | No class inheritance (decision 0015). [Warnings](warnings.md#differences-from-python) |
 
 ### Classes
 
@@ -74,6 +77,8 @@ library modules that keep a Python module's name.
 | An iterator's `__next__` changes it and raises `StopIteration`; `for` calls `__iter__` first | `__next__` is written `def __next__(self: InOut[Self]) -> Raises[T, StopIteration]`; `for` calls it on the iterator itself, without `__iter__`, and the body cannot change or move the iterator | Raising is how any Baryon function says it has no value, and borrowing the iterator lets a loop over a variable leave it usable. [Iterators](syntax.md#iterators) |
 | A context manager's `__enter__` returns `self`, and `__exit__(self, exc_type, exc, tb)` sees the error and may swallow it | `__enter__` is written `def __enter__(self: Owned[Self]) -> Self`; `__exit__(self)` takes nothing else and cannot swallow an error; the name after `as` cannot be moved or reassigned in the block | A method returns `self` only when it owns it, and errors are handled by `try`, where the reader sees them. [`with` and context managers](syntax.md#with-and-context-managers) |
 | `a + b` calls `a.__add__(b)`, and tries `b.__radd__(a)` when that returns `NotImplemented`; `__iadd__` returns the new value; `==` without `__eq__` compares identity | The method is picked when the program is compiled, by the operands' types: one definition of `__add__` for each operand type in place of `isinstance` tests, no `NotImplemented`; `__iadd__` takes `self: InOut[Self]` and returns nothing; `==` without `__eq__` is an error | An operator then costs what a direct call costs, and a missing operation is found before the program runs. [Operators on structs](operators.md) |
+| `x[i]` on a class gives whatever object `__getitem__` returns, so changing it may change `x`; a class with `__getitem__` alone is looped over until `IndexError`; `in` falls back on a loop | `-> Borrow[T]` marks a `__getitem__` that hands out the element itself, and any other gives a new value, which cannot be changed in place; a loop needs `__len__` too, or `__iter__`; `in` needs `__contains__` | The signature alone tells a caller, and the compiler, whether a change reaches `x`. [Indexing on classes](class-indexing.md), [decision 0101](../decisions/0101-indexing-on-user-classes.md) |
+| A `slice` past the end is cut short | A bound outside what it indexes panics, as in a written range | A range that is quietly shorter hides an error in its bounds. [Slices](class-indexing.md#slices) |
 | `@property` may have a setter and a deleter, and may cache what it computes | A property is read-only and computed on every read; `@x.setter` is an error; it takes `self` read-only and declares its return type | The card that decided it asked for read-only computed attributes first; a read then never changes the struct. [Properties](properties.md) |
 | `print` of a class instance writes `<Point object at 0x…>` unless the class defines `__repr__`; inside a list or tuple an enum member is `<Phase.GAS: 3>` | A struct prints as a dataclass does, `Point(x=1.0, y=2.0)`, and an enum member prints `Phase.GAS` everywhere | Every struct is a plain value, as a dataclass is, and the compiler keeps an enum member's position, not its value. [`print`](syntax.md#what-print-writes-for-each-value) |
 
@@ -131,10 +136,10 @@ other than `del d[k]`, `*args` in a definition, `*` on anything but a tuple in a
 star assignment, `:=`, `set` displays, `set` comprehensions, generator expressions, `try` with
 `finally` or `else`, `raise ... from`, `for` and `while` with `else`, `with` other than `with
 unsafe:`, files and [context managers](syntax.md#with-and-context-managers), decorators other than
-`@test`, `@bench`, `@layout("C")` and [`@property`](properties.md), and the `type`
-statement. The compiler rejects each with a message; none is silently ignored. Some will come
-later; the [Syntax](syntax.md) chapter lists what is accepted. Class inheritance will not come: it
-is left out by design (see the table above).
+`@test`, `@bench`, `@layout("C")`, [`@deprecated`](warnings.md#deprecations) and
+[`@property`](properties.md), and the `type` statement. The compiler rejects each with a message;
+none is silently ignored. Some will come later; the [Syntax](syntax.md) chapter lists what is
+accepted. Class inheritance will not come: it is left out by design (see the table above).
 
 ## Names that look like Python's modules
 

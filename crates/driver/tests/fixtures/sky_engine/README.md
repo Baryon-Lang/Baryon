@@ -22,18 +22,11 @@ program prints `done` or every value that differs.
 | `altaz_located.byn` | `AltAz` for a time located at the observatory, through the one-epoch array form | `frames_altaz_located.txt` |
 | `sun_moon.byn` | The Sun and the Moon from the built-in ephemeris, in GCRS and `AltAz` | `sun_moon.txt` |
 
-Every value agrees to the bit except 19 of the 312 separations and position angles, which agree
-to two units in the last place. AstroPy computes those two with NumPy's `arctan2`, which on an
-x86_64 processor with AVX-512, where the values were recorded, comes from Intel's SVML and
-differs in the last bit from the C library's `atan2` that Baryon and ERFA call.
+Every value agrees to the bit with AstroPy running on Baryon's correctly rounded functions, as the
+values were recorded ([how](../rounded/README.md)).
 
-That holds on Linux, where AstroPy recorded the values. Baryon's sines, cosines and arctangents
-come from the platform's C library, as NumPy's do, and macOS's rounds some of them differently
-in the last bit, so AstroPy itself gives other last bits there. On macOS the test accepts an
-angle within one microarcsecond of the recorded one (the chief designer, 2026-12-13, card 169),
-and any other value, a distance, a position in metres, an airmass or a unit vector's part,
-within 1e-13 of it, relative to the value or 1, whichever is larger, as `quad_weight.rs` does
-for SciPy's values (the chief designer, 2026-12-13).
+Baryon's functions have the same bits on every platform, so the test asks for every bit on macOS as
+on Linux.
 
 Three more of NumPy's choices on that machine are followed exactly, and may differ on another:
 a 3×3 matrix product forms each element with two fused multiply-adds, `numpy.einsum` adds a

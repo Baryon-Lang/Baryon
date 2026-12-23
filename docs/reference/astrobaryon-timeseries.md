@@ -76,7 +76,7 @@ flux = lc.PDCSAP_FLUX[curve.timed]
 | AstroPy | Baryon | Why |
 | --- | --- | --- |
 | `ts = TimeSeries(time=t, data={"flux": f})`, `ts.fold(...)` | `fold(t, ...)` | The container waits for card 221; the functions take the times and each column |
-| `ts.fold(...).time`, a `TimeDelta` | A `Quantity` in seconds, `TimeDelta(x, format="sec").sec` of AstroPy's | A Baryon `TimeDelta` holds one interval |
+| `ts.fold(...).time`, a `TimeDelta` | A `Quantity` in seconds, `TimeDelta(x, format="sec").sec` of AstroPy's | A program cannot yet make a `TimeDelta` of many intervals itself |
 | `period`, `epoch_phase` and `wrap_phase` in any unit of time | In days; convert another unit with `.to(u.day)` | An overloaded function takes a quantity in the unit it names; a period in hours can differ from AstroPy's in the last bit |
 | `normalize_phase=True` with dimensionless `epoch_phase` and `wrap_phase` | The same, as plain numbers; `normalize_phase=False` with plain numbers raises `ValueError` | The phase form and the time form are two overloads |
 | `aggregate_downsample(ts, aggregate_func=np.nanmedian)` | `aggregate_downsample(t, flux, aggregate_func="nanmedian")` | A function chosen by name works without passing a `Callable`; the twelve reductions are named, `"sum"` for `np.add` |
@@ -84,7 +84,7 @@ flux = lc.PDCSAP_FLUX[curve.timed]
 | `time_bin_size` in any unit of time, or a `TimeDelta` | In seconds | As for `fold` |
 | `TypeError` for no size and no count | `ValueError`, AstroPy's message | Baryon has no `TypeError` |
 | A NaN or infinite `time_bin_size` with a count of bins, or NaN among the sizes, gives bins that start at no time, all empty | Raises `ValueError` | A Baryon `Time` holds no NaN |
-| A size of 0 or NaN without a count raises `OverflowError` or `ValueError` from Python's `int`; a negative size or count, NumPy's `ValueError` | `ValueError` with the same messages | Baryon has no `OverflowError` |
+| A size of 0 or NaN without a count raises `OverflowError` or `ValueError` from Python's `int`; a negative size or count, NumPy's `ValueError`, or `OverflowError` for a size just below 0 | `ValueError` with the same messages | Baryon has no `OverflowError` |
 | More bins than memory holds raises `MemoryError` | More than 4,294,967,296 bins raises `ValueError`; fewer that still do not fit stop the program out of memory | Baryon has no `MemoryError` |
 | `TimeSeries.read(path, format="tess.fits")` | `light_curve_times(path)` and `fits.getdata(path, 1)` | The times here, the columns in a frame the program declares |
 | An infinite `TIME` in a light curve gives a time that is NaN, with NumPy's warnings | Raises `ValueError` naming the row | A Baryon `Time` holds no NaN |
@@ -94,14 +94,13 @@ flux = lc.PDCSAP_FLUX[curve.timed]
 
 ## Accuracy
 
-Every value is AstroPy 8.0.3's to the last bit in the recorded cases, on every platform for the
-binned values and where the maths library is glibc's for folds and dates, since a difference
-between two time scales passes through `sin` and `cos`
-([fixtures](../../crates/driver/tests/fixtures/astrobaryon_timeseries/README.md)). AstroPy
-compares a bin's edges in `long double` seconds, which hold a difference's two parts exactly;
-Baryon holds the same sums exactly as two `f64`s, so it finds the same edges equal. A NumPy
-`reduceat` starts each bin's total at its first value and adds the rest pairwise, and so does
-Baryon.
+Every value is AstroPy 8.0.3's to the last bit in the recorded cases. A difference between two time
+scales passes through `sin` and `cos`, so AstroPy was recorded on Baryon's [correctly rounded
+functions](array-functions.md#correct-rounding)
+([fixtures](../../crates/driver/tests/fixtures/astrobaryon_timeseries/README.md)). AstroPy compares
+a bin's edges in `long double` seconds, which hold a difference's two parts exactly; Baryon holds
+the same sums exactly as two `f64`s, so it finds the same edges equal. A NumPy `reduceat` starts
+each bin's total at its first value and adds the rest pairwise, and so does Baryon.
 
 ## Cost
 

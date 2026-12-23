@@ -15,6 +15,7 @@
 //! | `Fixed[T, (n, m)]` | nested arrays `[n x [m x T]]`, row-major (decision 0008) |
 //! | `Raises[T, E1 \| E2]` | `{ i8, [n x iA] }`: the tag, then room for the largest of `T` and the errors |
 //! | `Array[T, rank]` | its header `{ ptr, [rank x i64], [rank x i64] }`: the elements, each length, each stride |
+//! | `DeviceArray[T, rank]` | `{ ptr, i64, [rank x i64], [rank x i64] }`: the runtime's handle, the address on the device, each length, each stride |
 //! | `T \| None` | `{ T, i1 }`: the value, then whether it is present; `None` is all zeros |
 //! | `T \| None` where `T` is a struct that holds itself (decision 0076) | `ptr`: the `T` on the heap, null for `None` |
 //! | `A \| B \| C`, a union (decision 0032) | `{ iT, [n x iA] }`: the tag, then room for the largest member (the `unions` module) |
@@ -38,6 +39,8 @@ pub(crate) struct Types<'a, 'db> {
     pub(crate) names: &'a dyn Fn(&Nominal<'db>) -> ClassNames,
     /// The `__del__` of each struct whose class has one (decision 0063).
     pub(crate) destructor: &'a dyn Fn(&Nominal<'db>) -> Option<crate::Destructor<'db>>,
+    /// The compiler of `prange` loops that run on a device (decision 0093).
+    pub(crate) compile: &'a crate::CompileKernel<'a, 'db>,
 }
 
 /// The LLVM representation of a language type.
@@ -111,6 +114,9 @@ impl<'db> Types<'_, 'db> {
             TypeKind::Array { rank, .. } => {
                 Ok(format!("{{ ptr, [{rank} x i64], [{rank} x i64] }}"))
             }
+            TypeKind::DeviceArray { rank, .. } => {
+                Ok(format!("{{ ptr, i64, [{rank} x i64], [{rank} x i64] }}"))
+            }
             TypeKind::Union(_) => self.union(ty),
             TypeKind::List(_) => Ok(crate::list::HEADER.to_owned()),
             // A pointer to the runtime's table, null while empty (the `dict` module), or to the
@@ -119,10 +125,10 @@ impl<'db> Types<'_, 'db> {
             | TypeKind::Standard(types::StandardType::File | types::StandardType::Hdf5Writer) => {
                 Ok("ptr".to_owned())
             }
-            // `T | None` with a call fixing `T` to an optional: the two levels would let a `None`
-            // inside fail `is None` while it prints as `None` (issue #973), so it is not built.
-            // A union that holds `None`, `Wall | Side | None`, admits `None` too (issue #1012).
-            TypeKind::Optional(value) if self.admits_none(*value) => {
+            // Two levels of `None` would let the one inside fail `is None` while it prints as
+            // `None` (issue #973). `monomorphize::flatten_optionals` leaves none, so this reports
+            // a stage that builds one.
+            TypeKind::Optional(value) if types::admits_none(self.db, *value) => {
                 Err(Unsupported::new(format!(
                     "an optional of an optional, made from `T | None` when a call fixes `T` to `{}`,",
                     value.display(self.db)
@@ -138,18 +144,6 @@ impl<'db> Types<'_, 'db> {
                 Ok(format!("i{}", layout.size() * 8))
             }
             _ => Err(self.unsupported(ty)),
-        }
-    }
-
-    /// Whether a value of `ty` may already be `None`: an optional, or a union with `None`
-    /// among its members. `T | None` with a call fixing `T` to such a type keeps two levels.
-    fn admits_none(&self, ty: Type<'db>) -> bool {
-        match ty.kind(self.db) {
-            TypeKind::Optional(_) => true,
-            TypeKind::Union(members) => members
-                .iter()
-                .any(|member| matches!(member.kind(self.db), TypeKind::None)),
-            _ => false,
         }
     }
 

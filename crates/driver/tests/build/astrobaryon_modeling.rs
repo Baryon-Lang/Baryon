@@ -1,7 +1,8 @@
-//! `AstroBaryon`'s models, `astrobaryon.modeling.models` (roadmap 4.2.7.1), against the values
-//! and derivatives `AstroPy` 8.0.3 recorded in `tests/fixtures/astrobaryon_modeling/`, and the
-//! models' parameters and properties. The models go through the C library's `exp`, `sin`, `cos`
-//! and `pow`, so their values are `AstroPy`'s to the last bit where it is glibc's.
+//! `AstroBaryon`'s models, `astrobaryon.modeling.models` (roadmap 4.2.7.1), against the values and
+//! derivatives `AstroPy` 8.0.3 recorded in `tests/fixtures/astrobaryon_modeling/`, and the models'
+//! parameters and properties. The models go through `exp`, `sin`, `cos` and `pow`, which Baryon
+//! rounds correctly, so their values are `AstroPy`'s to the last bit, recorded with the same
+//! functions.
 
 use super::examples::prints;
 use super::{baryon_build, package, stderr};
@@ -10,23 +11,13 @@ use std::io;
 use std::path::Path;
 use std::process::Command;
 
-/// How far a model's value may stray from `AstroPy`'s where the C library is not glibc, as
-/// `AstroPy`'s was when it recorded them: 1e-14 of the larger of the value and the model's
-/// amplitude, the bound the chief designer approved for the platform's last-bit differences in
-/// its maths functions (2026-12-13), with the amplitude as the floor for values far out in a
-/// model's tail, such as 1e-22, whose exponent's rounding moves their last bits. On Linux it is
-/// 0, every bit.
-fn tolerance() -> &'static str {
-    if cfg!(target_os = "linux") {
-        "0"
-    } else {
-        "1e-14"
-    }
-}
+/// How far a model's value may stray from `AstroPy`'s, relative to the larger of the value and the
+/// model's amplitude, the scale of values far out in a model's tail: 0, every bit, on every
+/// platform, since Baryon's maths functions are correctly rounded (roadmap 3.31.3).
+const TOLERANCE: &str = "0";
 
-/// Every model, called on a line of points, one point at a time and on a grid, and its
-/// `evaluate` and `fit_deriv`, gives `AstroPy`'s values in 100 recorded cases: on Linux to the
-/// last bit and elsewhere to [`tolerance`].
+/// Every model, called on a line of points, one point at a time and on a grid, and its `evaluate`
+/// and `fit_deriv`, gives `AstroPy`'s values in 100 recorded cases to [`TOLERANCE`].
 #[test]
 fn models_match_astropy() -> io::Result<()> {
     let program = include_str!("../fixtures/astrobaryon_modeling/models.byn");
@@ -34,7 +25,7 @@ fn models_match_astropy() -> io::Result<()> {
     let fixtures =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/astrobaryon_modeling");
     fs::copy(fixtures.join("models.txt"), directory.join("models.txt"))?;
-    fs::write(directory.join("tolerance.txt"), tolerance())?;
+    fs::write(directory.join("tolerance.txt"), TOLERANCE)?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).current_dir(&directory).output()?;
@@ -67,6 +58,9 @@ def main():
     print(\" \".join(Gaussian2D().param_names))
     print(\" \".join(Moffat2D().param_names), Moffat2D().parameters.shape[0])
     print(\" \".join(Const2D().param_names), Const2D()(3.0, 4.0))
+    zero: Array[f64, 1] = Array.zeros(2)
+    grid: Array[f64, 2] = Array.zeros((1, 2))
+    print(Const2D(-0.0)(zero, zero), Const2D(-0.0)(grid, grid))
 ",
         "0.23548200450309495\n\
          True False 1.1754943508222875e-38 None None None\n\
@@ -74,7 +68,8 @@ def main():
          amplitude mean stddev 1.0 0.0 1.0\n\
          amplitude x_mean y_mean x_stddev y_stddev theta\n\
          amplitude x_0 y_0 gamma alpha 5\n\
-         amplitude 1.0\n",
+         amplitude 1.0\n\
+         [-0. -0.] [[-0. -0.]]\n",
     )
 }
 

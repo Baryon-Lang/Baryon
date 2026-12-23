@@ -35,6 +35,7 @@ impl<'db> Builder<'db> {
         match kind {
             _ if self.is_struct_operator(node) => self.struct_operator(place, node),
             _ if self.is_library_access(node) => self.call(place, node),
+            SyntaxKind::Call if self.is_class_length(node) => self.class_length(place, node),
             _ if self.is_literal(node) => {
                 let operand = self.operand(node);
                 self.assign(place, Rvalue::Use(operand), node);
@@ -42,8 +43,12 @@ impl<'db> Builder<'db> {
             SyntaxKind::Attribute | SyntaxKind::Subscript if self.is_array_attribute(node) => {
                 self.array_attribute(place, node);
             }
+            SyntaxKind::Slice => self.slice_value(place, node),
             SyntaxKind::Subscript if self.is_list_slice(node) => self.list_slice(&place, node),
             SyntaxKind::Subscript if self.is_selection(node) => self.selection(place, node),
+            SyntaxKind::Name if self.is_class_value(node) => {
+                self.assign(place, Rvalue::Aggregate(ty, Vec::new()), node);
+            }
             SyntaxKind::Name | SyntaxKind::Attribute if self.is_argv(node) => {
                 self.argv(&place, node);
             }
@@ -444,7 +449,7 @@ impl<'db> Builder<'db> {
     /// holds: the embedded fields the checker found the name through (decision 0031), then the
     /// field itself, so `ion.m` is `ion.particle.m`; or the part `attribute` names of a complex
     /// number. `None` with an error when `value` is neither.
-    fn field(&mut self, value: NodeId, attribute: NodeId) -> Option<Vec<u32>> {
+    pub(crate) fn field(&mut self, value: NodeId, attribute: NodeId) -> Option<Vec<u32>> {
         let name = self.tree.child(attribute, Role::Attribute)?;
         if self.is_complex(self.ty(value)) {
             return Self::complex_part(self.text_of(name)).map(|part| vec![part]);

@@ -78,7 +78,7 @@ What becomes easier, what becomes harder, and what we give up.
 | [0043. Text tables and `.npy` files are read and written with NumPy's names, as `Array` functions](0043-array-data-files.md) | Accepted |
 | [0044. FITS images and headers are read and written with AstroPy's names, in a `fits` module](0044-fits-images-and-headers.md) | Accepted |
 | [0045. A `DataFrame` has a schema the compiler checks, columns that are arrays, and pandas's names](0045-dataframe.md) | Accepted, amended 2026-11-19 |
-| [0046. Plots are drawn with matplotlib's object-oriented names, in a `byplot` module, to SVG first](0046-plotting.md) | Accepted, amended twice on 2026-11-13 |
+| [0046. Plots are drawn with matplotlib's object-oriented names, in a `byplot` module, to SVG first](0046-plotting.md) | Accepted, amended twice on 2026-11-13 and on 2026-12-23 |
 | [0047. NetCDF classic files are read and written with netCDF4's names](0047-netcdf-classic-files.md) | Accepted |
 | [0048. Debug builds compile fast and run unoptimized; Cranelift must earn its place](0048-debug-builds-compile-fast.md) | Accepted |
 | [0049. Compression keeps Python's module names, works on byte arrays, and raises `OSError`](0049-compression.md) | Accepted |
@@ -128,4 +128,9 @@ What becomes easier, what becomes harder, and what we give up.
 | [0093. GPU arrays: Vulkan first, then Metal, then CUDA, on a device array type with visible copies](0093-gpu-backends-and-device-arrays.md) | Accepted |
 | [0094. A unit conversion may go through AstroPy's equivalencies, checked when it runs](0094-unit-equivalencies.md) | Accepted |
 | [0095. A function a call receives can be handed on to a function value and its extra arguments](0095-functions-handed-on-to-function-values.md) | Accepted |
+| [0096. The `Fields` trait: a struct a library can read field by field, and `argparse`'s options struct](0096-fields-trait-and-options-structs.md) | Accepted |
+| [0097. A struct field may have a default, as a dataclass field does](0097-struct-field-defaults.md) | Accepted |
 | [0098. A property may raise, and reading it follows a call's rules](0098-properties-that-raise.md) | Accepted |
+| [0099. A `prange` loop over device arrays runs on the GPU, under six rules](0099-parallel-loops-on-a-gpu.md) | Accepted |
+| [0101. How a class defines indexing, membership and length](0101-indexing-on-user-classes.md) | Accepted |
+| [0102. The image library is `images`, with Pillow's names](0102-image-library-named-images.md) | Accepted |

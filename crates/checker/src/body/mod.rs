@@ -33,12 +33,17 @@ mod arrays;
 mod assignment;
 mod axes;
 mod binding;
+mod borrowed_items;
 mod builtin_keywords;
 mod builtin_kinds;
 mod builtins;
+mod bytest;
 mod calls;
 mod captures;
 mod class_functions;
+mod class_hints;
+mod class_items;
+mod class_loops;
 mod class_patterns;
 mod class_values;
 mod clock;
@@ -47,6 +52,8 @@ mod comparable;
 mod complex;
 mod conditionals;
 mod default_calls;
+mod device;
+mod device_loops;
 mod dicts;
 mod early_moves;
 mod elementwise;
@@ -55,6 +62,7 @@ mod exact_sums;
 mod exclusive;
 mod exhaustive;
 mod expressions;
+pub(crate) mod field_defaults;
 mod files;
 mod fits;
 mod fits_header;
@@ -102,6 +110,7 @@ mod managers;
 mod math;
 mod members;
 mod methods;
+mod module_calls;
 mod moved_fields;
 mod moves;
 mod netcdf;
@@ -121,6 +130,7 @@ mod parameter_conversions;
 mod parameter_copies;
 mod paths;
 mod patterns;
+mod private_warnings;
 mod process;
 mod properties;
 mod quantities;
@@ -130,8 +140,10 @@ pub(crate) mod relations;
 mod selection;
 mod shared;
 mod shown_parameters;
+mod slice_values;
 mod source_order;
 mod spread_calls;
+mod start;
 mod statement_exclusive;
 mod statements;
 mod states;
@@ -151,6 +163,7 @@ mod untyped_calls;
 mod user_iterators;
 mod value_calls;
 mod value_receivers;
+mod warnings;
 mod written_constructors;
 
 use crate::lower::Lowerer;
@@ -174,53 +187,7 @@ pub(crate) fn check<'db>(
     let Declaration::Function(signature) = &db.declaration(item).declaration else {
         return TypedBody::default();
     };
-    let mut lowerer = Lowerer::new(db, package, file, entry.class, entry.statement);
-    lowerer.bounds = crate::written_bounds::Bounds::Reported;
-    let mut body = Body {
-        db,
-        tree: lowerer.tree,
-        text: lowerer.text,
-        lowerer,
-        signature: signature.clone(),
-        function: entry.statement,
-        locals: BTreeMap::new(),
-        state: flow::State::default(),
-        handled: Vec::new(),
-        raised: Vec::new(),
-        try_loops: Vec::new(),
-        jumps: Vec::new(),
-        caught: Vec::new(),
-        mixed_errors: BTreeSet::new(),
-        bound: BTreeSet::new(),
-        modes: BTreeMap::new(),
-        subject: None,
-        captures: BTreeMap::new(),
-        case: None,
-        capture_cases: Vec::new(),
-        stored_capture_cases: Vec::new(),
-        mistyped_captures: BTreeSet::new(),
-        loops: Vec::new(),
-        loop_ends: BTreeSet::new(),
-        held: Vec::new(),
-        block_ends: Vec::new(),
-        unsafe_blocks: 0,
-        with_ends: BTreeSet::new(),
-        iterating: None,
-        user_loops: BTreeSet::new(),
-        fetch_errors: BTreeMap::new(),
-        raising: None,
-        parallel: Vec::new(),
-        accumulate: Vec::new(),
-        claimed: Vec::new(),
-        read_held: Vec::new(),
-        passed_arguments: Vec::new(),
-        conditionals: BTreeSet::new(),
-        kept: BTreeSet::new(),
-        typed: TypedBody::default(),
-        in_message: false,
-        initializer: None,
-        checked_early: BTreeMap::new(),
-    };
+    let mut body = Body::start(db, (package, file), entry.class, entry.statement, signature);
     let mut bound = BTreeSet::new();
     body.statement_bindings(entry.statement, &mut bound);
     body.bound = bound;
@@ -268,6 +235,9 @@ struct Body<'db> {
     lowerer: Lowerer<'db>,
     /// The function's signature.
     signature: Signature<'db>,
+    /// The first `return`'s value in a `__getitem__` that returns `Borrow[T]`, and the steps from
+    /// `self` to the part it names (the `borrowed_items` module).
+    borrowed: Option<(NodeId, Vec<String>)>,
     /// The function's definition statement.
     function: NodeId,
     /// The type of each local variable, by the `Name` node of its first binding, which the
@@ -339,12 +309,12 @@ struct Body<'db> {
     /// variable is recorded as moved there when the block ends, and a later read is reported
     /// as a read after the block (the `managers` module).
     with_ends: BTreeSet<NodeId>,
-    /// The `for` statement whose iterator is being checked, while it is, so a loop over a
-    /// class with `__next__` or `__iter__` can record its calls there (the `user_iterators`
-    /// module). `None` in a comprehension and everywhere else.
+    /// The `for` statement or comprehension clause whose iterator is being checked, while it is,
+    /// so a loop over a class can record its calls and errors there (the `user_iterators` and
+    /// `class_loops` modules). `None` everywhere else.
     iterating: Option<NodeId>,
-    /// The `for` statements over a class with `__next__` or `__iter__`, whose loop variable
-    /// owns each value (the `user_iterators` module).
+    /// The `for` statements and comprehension clauses over a class that gives a new value on
+    /// each pass, which the loop variable owns (the `user_iterators` and `class_loops` modules).
     user_loops: BTreeSet<NodeId>,
     /// The errors fetching the next value can fail with, by loop or comprehension clause: a
     /// class's `__next__` or a file's next line. The fetch runs before every pass, so its

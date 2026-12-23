@@ -16,7 +16,7 @@
 use super::{Body, numbers, relations};
 use crate::constant::fits;
 use crate::traits::Trait;
-use syntax::{NodeId, Operator};
+use syntax::{NodeId, Operator, Role, SyntaxKind};
 use types::{Primitive, Type, TypeKind, Value};
 
 /// The kind of a value for comparison: two values of different kinds are never equal.
@@ -307,7 +307,8 @@ impl<'db> Body<'db> {
                     "`in` needs a list, dict, tuple, text or array, found `{}`",
                     self.show(container)
                 );
-                self.lowerer.error(node, &message, "not a container", None);
+                let hint = self.class_hint(container, "__contains__");
+                self.lowerer.error(node, &message, "not a container", hint);
             }
             _ => {}
         }
@@ -324,7 +325,9 @@ impl<'db> Body<'db> {
         right: NodeId,
     ) -> (Type<'db>, Type<'db>) {
         if !self.is_number_literal(left) {
-            return self.operands(left, right);
+            let sought = self.expression(left, None);
+            let context = self.listed_literals(sought, right);
+            return (sought, self.expression(right, context));
         }
         let container = self.expression(right, None);
         let context = match container.kind(self.db) {
@@ -341,6 +344,44 @@ impl<'db> Body<'db> {
             )
         });
         (self.expression(left, context), container)
+    }
+
+    /// The type a list of number literals written after `in` takes when a value of type `sought`
+    /// is looked for in it: the literals of `x in [0.1, 0.2]` are `f32`s beside an `x` of `f32`,
+    /// as the one in `x == 0.1` is. As `f64`s, which are other numbers, none of them was ever
+    /// found (roadmap 1.9.2144, issue #2261). A list of whole numbers alone is compared by value
+    /// and keeps the default type, since an `f32` would round `16777217` to a number that is not
+    /// in the list (roadmap 1.9.2147, issue #2301). Any other `container` takes the context
+    /// [`Body::operands`] gives.
+    fn listed_literals(&self, sought: Type<'db>, container: NodeId) -> Option<Type<'db>> {
+        if self.tree.kind(container) != SyntaxKind::List {
+            return self.number_context(sought);
+        }
+        let number = match sought.kind(self.db) {
+            TypeKind::Optional(value) => *value,
+            _ => sought,
+        };
+        let fraction = matches!(
+            number.kind(self.db),
+            TypeKind::Primitive(Primitive::Float(_) | Primitive::Complex(_))
+        );
+        let items = || self.tree.children_with(container, Role::Item);
+        let literals = items().all(|item| self.is_number_literal(item));
+        let whole = items().next().is_some() && items().all(|item| self.is_whole_literal(item));
+        (fraction && literals && !whole).then(|| Type::new(self.db, TypeKind::List(number)))
+    }
+
+    /// Whether the number literal `node` is written as a whole number, possibly signed: `3` or
+    /// `-3`, but not `3.0`.
+    fn is_whole_literal(&self, node: NodeId) -> bool {
+        match self.tree.kind(node) {
+            SyntaxKind::Integer => true,
+            SyntaxKind::UnaryOperation => self
+                .tree
+                .child(node, Role::Value)
+                .is_some_and(|value| self.is_whole_literal(value)),
+            _ => false,
+        }
     }
 
     /// Reports `sought in container` on a list or an array when one side is a type parameter's

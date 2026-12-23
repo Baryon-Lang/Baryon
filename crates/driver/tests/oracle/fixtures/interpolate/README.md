@@ -8,11 +8,11 @@ These pre-computed JSON reference manifests were generated on Linux x86-64 using
 - `mpmath 1.4.1`
 
 CI does not run Python; it compiles and runs Baryon programs against these committed fixtures.
-Scope covers `3.21.1`–`3.21.4` and `3.21.7` (`Array.interp`, `CubicSpline`, `PchipInterpolator`,
-`Akima1DInterpolator`, `PPoly`, `BSpline`, `make_interp_spline`, `make_lsq_spline`,
-`make_smoothing_spline`, `splrep`, `splev`, `UnivariateSpline`, `LSQUnivariateSpline`,
-`InterpolatedUnivariateSpline`, and `RectBivariateSpline`), excluding `3.21.5`
-(`RegularGridInterpolator` and `interpn`).
+Scope covers `3.21.1`–`3.21.4`, `3.21.6`, and `3.21.7` (`Array.interp`, `CubicSpline`,
+`PchipInterpolator`, `Akima1DInterpolator`, `PPoly`, `BSpline`, `make_interp_spline`,
+`make_lsq_spline`, `make_smoothing_spline`, `interp1d`, `splrep`, `splev`, `UnivariateSpline`,
+`LSQUnivariateSpline`, `InterpolatedUnivariateSpline`, and `RectBivariateSpline`), excluding
+`3.21.5` (`RegularGridInterpolator` and `interpn`).
 
 ## Regenerating
 
@@ -40,6 +40,10 @@ PYTHONDONTWRITEBYTECODE=1 uv run --with numpy==2.5.5 --with scipy==1.18.1 --with
   `bc_type=`, custom `t=`, periodic full and Woodbury systems), `make_lsq_spline` (`qr` and
   `norm-eq`, repeated `x`, minimal `m=k+1`, weights), `make_smoothing_spline` (GCV and explicit
   `lam=`, `n=5` and `n=20`), and error cases.
+- `interp1d.json`: `scipy.interpolate.interp1d` outputs (`arrays` and `panics`) across string
+  kinds (`"linear"`, `"nearest"`, `"nearest-up"`, `"previous"`, `"next"`, `"zero"`, `"slinear"`,
+  `"quadratic"`, `"cubic"`), integer spline orders, `assume_sorted`, `bounds_error`, scalar /
+  `(below, above)` / `"extrapolate"` `fill_value`, duplicate `x`, `NaN`/`Inf`, and error cases.
 - `fitpack.json`: `splrep`/`splev` (`k=1..5`, `s=0`, small/large `s`, weighted default `s`,
   explicit/empty `t=`, wider `xb`/`xe`, duplicate `x`, `ier=3`, `NaN` across `der`/`ext`),
   `UnivariateSpline` (`set_smoothing_factor`, `derivatives`, `roots`, `derivative` /
@@ -47,7 +51,9 @@ PYTHONDONTWRITEBYTECODE=1 uv run --with numpy==2.5.5 --with scipy==1.18.1 --with
   error cases.
 - `rect_bivariate.json`: `RectBivariateSpline` (`s=0`, all 25 `(kx, ky)` pairs in `1..5` on `8x6`
   and minimal `(kx+1)x(ky+1)` grids, wider `bbox=`, `__call__`, `ev` 1-D/2-D/broadcasting,
-  clamping/`Inf`/`NaN`, `dx`/`dy` derivatives, `integral`, and error cases).
+  clamping/`Inf`/`NaN`, `dx`/`dy` derivatives, `integral`, and error cases). Recorded with NumPy
+  running on Baryon's correctly rounded functions, as
+  [`rounded/README.md`](../../../fixtures/rounded/README.md) shows (roadmap 3.31.3).
 
 ## Platform and OpenBLAS note
 

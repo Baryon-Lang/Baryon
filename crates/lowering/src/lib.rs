@@ -242,8 +242,12 @@
 //! #[salsa::tracked(returns(ref))]
 //! fn declaration<'db>(db: &'db dyn TypeDb, _: Item<'db>) -> Checked<'db> {
 //!     let x = Parameter { name: "x".into(), ty: f64_type(db), mode: Mode::Borrow, default: false };
-//!     let signature =
-//!         Signature { type_parameters: Vec::new(), parameters: vec![x], returns: f64_type(db) };
+//!     let signature = Signature {
+//!         type_parameters: Vec::new(),
+//!         parameters: vec![x],
+//!         returns: f64_type(db),
+//!         borrows: false,
+//!     };
 //!     Checked { declaration: Declaration::Function(signature), diagnostics: Vec::new() }
 //! }
 //!
@@ -295,12 +299,15 @@ mod arrays;
 mod axes;
 mod axis_lines;
 mod boolean_chains;
+mod borrowed_items;
 mod builder;
 mod callable_defaults;
 mod calls;
 mod changed_arguments;
 mod chosen_rows;
 mod chosen_stores;
+mod class_items;
+mod class_loops;
 mod collections;
 mod complex;
 mod comprehensions;
@@ -309,12 +316,14 @@ mod constant_integers;
 mod constants;
 mod creation;
 mod defaults;
+mod device;
 mod dicts;
 mod errors;
 mod escapes;
 mod evaluation_order;
 mod expressions;
 mod facts;
+mod field_defaults;
 mod files;
 mod fits;
 mod fits_table;
@@ -381,6 +390,7 @@ mod range_walks;
 mod reductions;
 mod selection;
 mod shown_holders;
+mod slice_values;
 mod slices;
 mod spread;
 mod statements;
@@ -401,6 +411,7 @@ mod unpacking;
 mod user_iterators;
 mod value_calls;
 mod views;
+mod warnings;
 
 use builder::Builder;
 use diagnostics::Diagnostic;
@@ -422,13 +433,16 @@ use types::{Declaration, Item, TypeDb};
 /// declaration or body has errors, which the checker already reports.
 pub fn lower<'db>(db: &'db dyn TypeDb, item: Item<'db>) -> Result<Body<'db>, Vec<Diagnostic>> {
     if definition(db.parse(item.file(db)).tree(), item.name(db)).is_none() {
+        if let Some(body) = field_defaults::lower(db, item) {
+            return body;
+        }
         return defaults::lower(db, item);
     }
     let Declaration::Function(signature) = &db.declaration(item).declaration else {
         return Err(Vec::new());
     };
     let typed = db.body(item);
-    if !db.declaration(item).diagnostics.is_empty() || !typed.diagnostics.is_empty() {
+    if has_errors(&db.declaration(item).diagnostics) || has_errors(&typed.diagnostics) {
         return Err(Vec::new());
     }
     let tree = db.parse(item.file(db)).tree();
@@ -460,4 +474,13 @@ pub(crate) fn definition(tree: &SyntaxTree, name: NodeId) -> Option<(NodeId, Opt
                     .map(|method| (method, Some(statement)))
             })?
         })
+}
+
+/// Whether `diagnostics` hold an error. A warning, such as a call of a `@deprecated` function
+/// (decision 0082), leaves the body to be lowered: only an error means the checker could not
+/// type it.
+fn has_errors(diagnostics: &[Diagnostic]) -> bool {
+    diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.severity() == diagnostics::Severity::Error)
 }

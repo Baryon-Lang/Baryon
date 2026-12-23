@@ -1,0 +1,140 @@
+"""What `EPSFBuilder` gives (roadmap 4.7.12): the model, the stars as last fitted, and how each
+pass went.
+
+Internal to the standard library: `photutils.psf` re-exports the public names. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
+is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from byplot import Figure
+from math import floor
+
+from photutils_epsf_stars import EPSFStars, FITTED
+from photutils_psf_image import ImagePSF
+from photutils_psf_plots import draw_pass, iterations_figure, passes_shown
+from special import chdtrc
+
+FEWEST_FOR_PHASES: Final = 32  # the stars it takes to judge how they fall on the pixels
+SPLINE_ERROR: Final = 1e-12  # more than reading a model back rounds it, of its peak
+PHASE_CHANCE: Final = 1e-6  # the chance below which they are said to fall unevenly
+
+
+class EPSFIteration(Struct):
+    """One pass of `EPSFBuilder`, a row of Photutils' `iteration_info` table."""
+
+    iteration: int  # the pass, from 1
+    stage: str  # `"build"`, or `"refine"` for the passes after the places settled
+    converged: bool  # whether enough stars had settled
+    converged_fraction: f64  # the share of fitted stars that had
+    max_center_shift: f64  # the farthest one moved, in pixels, beyond what all moved
+    common_center_shift: f64  # how far all moved together, in pixels
+    n_fit_failed: int  # the stars whose fit gave no place
+    max_epsf_change: f64  # the model's largest change, as a share of its last peak
+
+
+class EPSFBuildResults(Struct):
+    """What `EPSFBuilder` built, as Photutils' `EPSFBuildResults`."""
+
+    epsf: ImagePSF  # the model
+    fitted_stars: EPSFStars  # the stars, each with its fitted centre and flux
+    iterations: int  # the passes until the places settled, or the most allowed
+    final_center_accuracy: f64  # the farthest a star moved in the last pass, in pixels
+    final_converged_fraction: f64  # the share of stars that had settled in it
+    excluded_star_indices: list[int]  # the stars given up, by their places in `all_stars`
+    smoothing_kernel: Array[f64, 2] | None  # the weights the model was last smoothed with
+    fit_shape: tuple[int, int] | None  # the box last fitted, None for whole cutouts
+    iteration_epsfs: list[Array[f64, 2]]  # the model's image after each pass
+    initial_epsf: Array[f64, 2] | None  # the image it started from, None for nothing
+    iterations_made: list[EPSFIteration]  # how each pass went
+    center_asymmetry: tuple[f64, f64] | None  # centre of mass less centre of symmetry, pixels
+    converged: bool  # whether they had settled by the last pass
+    nonuniform_phases: bool  # whether the stars fall unevenly on the pixels, so are misplaced
+
+    @property
+    def n_excluded_stars(self) -> int:
+        """How many stars were given up."""
+        return len(self.excluded_star_indices)
+
+    @property
+    def iteration_info(self) -> DataFrame[EPSFIteration]:
+        """How each pass went, a row each. Each read makes the table anew."""
+        return DataFrame([copied_iteration(row) for row in self.iterations_made])
+
+    def plot_iterations(
+        self, *, iterations: list[int] | None = None, show_smoothed: bool | None = None,
+        figsize: tuple[f64, f64] | None = None, cmap: str = "viridis",
+        diff_cmap: str = "RdBu_r",
+    ) -> Raises[Figure, ValueError]:
+        """A new figure of the model after each pass, or after those of `iterations`, counted
+        from 1, as Photutils' `plot_iterations`: on the left the model, on the logarithmic scale
+        of the last pass's, on the right its change from the pass before as a share of the last
+        pass's peak. A model smoothed after the last pass gets a row of its own when every pass
+        is drawn, or as `show_smoothed` says. `figsize` is in inches, 8 by 3.4 a row if left
+        out. Raises Photutils' `ValueError` for no passes and for one that was not made."""
+        total = len(self.iteration_epsfs)
+        passes = passes_shown(iterations, total)
+        missed = [k for k in range(total) if len([p for p in passes if p == k + 1]) == 0]
+        every = len(missed) == 0
+        smoothed = every if show_smoothed is None else show_smoothed
+        final = self.iteration_epsfs[total - 1].copy()
+        model = self.epsf.data
+        # The model is read back from its spline, which rounds.
+        apart = abs(model - final).max() > SPLINE_ERROR * abs(final).max()
+        last_row = smoothed and apart
+        fig = iterations_figure(len(passes) + (1 if last_row else 0), figsize)
+        for row in range(len(passes)):
+            k = passes[row] - 1
+            before = self._before(k)
+            draw_pass(
+                fig, row, self.iteration_epsfs[k], before, final,
+                f"Iteration {k + 1} ({self.iterations_made[k].stage})", cmap, diff_cmap,
+            )
+        if last_row:
+            draw_pass(
+                fig, len(passes), model, final, final, "Final ePSF (wings smoothed)", cmap,
+                diff_cmap,
+            )
+        return fig
+
+    def _before(self, k: int) -> Array[f64, 2]:
+        """The model that pass `k`, from 0, started from: 0 everywhere if from nothing."""
+        if k > 0:
+            return self.iteration_epsfs[k - 1].copy()
+        nothing = self.iteration_epsfs[0] * 0.0
+        return started_from(self.initial_epsf, nothing)
+
+
+def started_from(initial: Array[f64, 2] | None, nothing: Array[f64, 2]) -> Array[f64, 2]:
+    """A copy of the `initial` image, or `nothing` without one."""
+    return nothing.copy() if initial is None else initial.copy()
+
+
+def copied_iteration(row: EPSFIteration) -> EPSFIteration:
+    """A copy of `row`."""
+    return EPSFIteration(
+        row.iteration, row.stage.copy(), row.converged, row.converged_fraction,
+        row.max_center_shift, row.common_center_shift, row.n_fit_failed, row.max_epsf_change,
+    )
+
+
+def nonuniform_phases(stars: EPSFStars) -> bool:
+    """Whether the fitted centres fall on some parts of a pixel far more than on others, which
+    chance alone would do less than once in a million: a sign that they are misplaced. Photutils
+    warns of it. False for fewer than 32 fitted stars."""
+    counts: Array[f64, 2] = Array.zeros((2, 4))
+    used = 0
+    for star in stars.all_stars:
+        if star.excluded or star.fit_status != FITTED:
+            continue
+        used += 1
+        for axis in range(2):
+            place = star.cutout_center[0] if axis == 0 else star.cutout_center[1]
+            counts[axis, min(int((place - floor(place)) * 4.0), 3)] += 1.0
+    if used < FEWEST_FOR_PHASES:
+        return False
+    expected = f64(used) / 4.0
+    chi2 = 0.0
+    for axis in range(2):
+        for part in range(4):
+            chi2 += (counts[axis, part] - expected) ** 2 / expected
+    return chdtrc(6.0, chi2) < PHASE_CHANCE

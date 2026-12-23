@@ -20,7 +20,7 @@
 
 use crate::builder::Builder;
 use crate::frames::erase;
-use mir::{Argument, FileMethod, Local, Operand, Place, StatementKind, TerminatorKind};
+use mir::{Argument, FileMethod, Local, Operand, Place, Projection, StatementKind, TerminatorKind};
 use syntax::{NodeId, Role};
 use types::{Declaration, Item, Mode, Nominal, Signature, Type, TypeKind};
 
@@ -28,8 +28,9 @@ use types::{Declaration, Item, Mode, Nominal, Signature, Type, TypeKind};
 /// file's close, that each way out of it places.
 #[derive(Clone)]
 pub(crate) struct Exit<'db> {
-    /// The variable after `as`, or the hidden temporary, that holds the value.
-    holder: Local,
+    /// Where the value is: the variable after `as`, the part of it that holds the value when it
+    /// was declared with a wider type, or the hidden temporary.
+    holder: Place,
     /// `__exit__`, or `None` for a file `open` gave, which each way out of its block closes
     /// (roadmap 1.9.369).
     method: Option<Item<'db>>,
@@ -85,15 +86,15 @@ impl<'db> Builder<'db> {
                     self.unsupported(target, "this `with` target");
                     return true;
                 };
-                let moved = Operand::Move(Place::from(entered));
-                if self.needs_drop(ty) {
-                    self.replace(Place::from(variable), moved, target);
-                } else {
-                    self.assign(Place::from(variable), mir::Rvalue::Use(moved), target);
+                let wanted = self.local_type(variable);
+                let value = self.coerce(Operand::Move(Place::from(entered)), ty, wanted);
+                if self.needs_drop(wanted) {
+                    self.push(StatementKind::Drop(Place::from(variable)), target);
                 }
-                variable
+                self.assign(Place::from(variable), value, target);
+                self.held_part(variable, ty)
             }
-            None => entered,
+            None => Place::from(entered),
         };
         let (method, mode, errors) = exit;
         let type_arguments = match ty.kind(self.db) {
@@ -130,6 +131,25 @@ impl<'db> Builder<'db> {
         true
     }
 
+    /// The place in `variable` of the value of type `ty` just bound to it: the whole of it, or
+    /// the part inside when it was declared with a wider type, `g: Gate | None` (roadmap 1.7.31).
+    /// The block holds the variable, so it keeps that value until the block's end.
+    pub(crate) fn held_part(&self, variable: Local, ty: Type<'db>) -> Place {
+        let place = Place::from(variable);
+        let held = self.local_type(variable);
+        if self.optional_value(held) == Some(ty) {
+            return place.project(Projection::Value);
+        }
+        let member = self
+            .union_members(held)
+            .and_then(|members| members.iter().position(|&member| member == ty))
+            .and_then(|position| u32::try_from(position).ok());
+        match member {
+            Some(position) => place.project(Projection::Member(position)),
+            None => place,
+        }
+    }
+
     /// The method `name` the class of `ty` defines itself, and its signature. `None` for any
     /// other type, or when the class does not define it.
     pub(crate) fn dunder(&self, ty: Type<'db>, name: &str) -> Option<(Item<'db>, Signature<'db>)> {
@@ -148,14 +168,23 @@ impl<'db> Builder<'db> {
     /// declare one per receiver type, so the first of the name is not enough: it could read
     /// the struct as another type (roadmap 1.9.853 and 1.9.933, Neon's issues #1306 and #1289).
     pub(crate) fn declared_method(&self, nominal: &Nominal<'db>, name: &str) -> Option<Item<'db>> {
+        self.declared_methods(nominal, name).next()
+    }
+
+    /// Every method `name` the struct `nominal` declares itself for its receiver, in the order
+    /// written: a class may define `__getitem__` once for each type of index.
+    pub(crate) fn declared_methods(
+        &self,
+        nominal: &Nominal<'db>,
+        name: &str,
+    ) -> impl Iterator<Item = Item<'db>> {
         let class = Item::new(self.db, self.package, nominal.file, nominal.name);
-        let Declaration::Struct { methods, .. } = &self.db.declaration(class).declaration else {
-            return None;
+        let methods = match &self.db.declaration(class).declaration {
+            Declaration::Struct { methods, .. } => methods.as_slice(),
+            _ => &[],
         };
-        let tree = self.db.parse(nominal.file).tree();
-        let text = nominal.file.source(self.db).text();
-        methods.iter().copied().find(|&method| {
-            tree.text(method.name(self.db), text) == name && self.takes_receiver(method, nominal)
+        methods.iter().copied().filter(move |&method| {
+            item_name(self.db, method) == name && self.takes_receiver(method, nominal)
         })
     }
 
@@ -202,7 +231,7 @@ impl<'db> Builder<'db> {
             .handlers
             .split_off(exit.handlers.min(self.handlers.len()));
         let node = exit.node;
-        let holder = Place::from(exit.holder);
+        let holder = exit.holder.clone();
         let Some(method) = exit.method else {
             let nothing = Type::new(self.db, TypeKind::None);
             let closed = self.temporary(nothing, node);
@@ -310,7 +339,7 @@ impl Exit<'_> {
     /// The block of `with open(...) as file:`, the statement `node`, whose every way out
     /// closes `file`: the end of the body, `return`, `break`, `continue` and an error, as
     /// `__exit__` is called for a context manager (roadmap 1.9.369).
-    pub(crate) fn close(file: Local, loops: usize, handlers: usize, node: NodeId) -> Self {
+    pub(crate) fn close(file: Place, loops: usize, handlers: usize, node: NodeId) -> Self {
         Exit {
             holder: file,
             method: None,
@@ -333,4 +362,14 @@ impl Exit<'_> {
     pub(crate) fn handlers(&self) -> usize {
         self.handlers
     }
+}
+
+/// The name of the method or function `item` as written, read from the file that declares it:
+/// a struct's methods are in its own file, but the class functions of a struct that names
+/// `Fields` are in the file the application wrote for it (decision 0096).
+pub(crate) fn item_name<'db>(db: &'db dyn types::TypeDb, item: Item<'db>) -> &'db str {
+    let file = item.file(db);
+    db.parse(file)
+        .tree()
+        .text(item.name(db), file.source(db).text())
 }

@@ -1,0 +1,115 @@
+"""Where the star of an `EPSFBuilder` model is, and the model moved so that it is in the middle
+(roadmap 4.7.12), as Photutils' `_find_epsf_center` and `_measure_center_asymmetry`.
+
+Internal to the standard library: `photutils.psf` uses it. Photutils is copyright (c) 2011-2026,
+Photutils Developers, under the BSD 3-clause license; the full notice is in
+`THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import ceil, isfinite, nan
+
+from photutils_centroids import centroid_com, centroid_quadratic
+from photutils_psf_image import ImagePSF
+from photutils_symmetry import centroid_symmetry
+
+SHIFT_ACCURACY: Final = 1e-4  # the shift, in the model's pixels, that ends the search
+
+
+class Centering(Struct):
+    """How the middle of the star is found."""
+
+    function: str  # `"centroid_symmetry"`, `"centroid_com"` or `"centroid_quadratic"`
+    box_size: tuple[int, int]  # the rows and columns looked at, in detector pixels
+    maxiters: int  # the most times the model is moved
+
+
+def centered(
+    data: Array[f64, 2], factors: tuple[int, int], how: Centering
+) -> Raises[tuple[Array[f64, 2], tuple[f64, f64]], RuntimeError | ValueError]:
+    """`data` moved so that its star is in the middle, and how far it was moved, `(x, y)` in
+    detector pixels. Each step moves the image as given, not as moved before, by all the shifts
+    so far, so it is interpolated once."""
+    rows, columns = data.shape
+    x_middle = f64(columns - 1) / 2.0
+    y_middle = f64(rows - 1) / 2.0
+    model = ImagePSF(data, origin=(x_middle, y_middle), oversampling=factors, fill_value=None)
+    x: Array[f64, 1] = Array.zeros(rows * columns)
+    y: Array[f64, 1] = Array.zeros(rows * columns)
+    for k in range(rows * columns):
+        x[k] = f64(k % columns) / f64(factors[1])
+        y[k] = f64(k // columns) / f64(factors[0])
+    box_rows = _odd_above(how.box_size[0] * factors[0])
+    box_columns = _odd_above(how.box_size[1] * factors[1])
+    top, bottom = _span(y_middle, box_rows, rows)
+    left, right = _span(x_middle, box_columns, columns)
+    moved = data.copy()
+    moved_x = 0.0
+    moved_y = 0.0
+    distance = 1.0e6
+    before = 2.0e6
+    steps = 0
+    while steps < how.maxiters and distance >= SHIFT_ACCURACY * SHIFT_ACCURACY:
+        steps += 1
+        found = _centroid(how.function, moved[top:bottom, left:right].copy())
+        shift_x = found[0] + f64(left) - x_middle
+        shift_y = found[1] + f64(top) - y_middle
+        distance = shift_x * shift_x + shift_y * shift_y
+        if distance >= before:
+            break
+        before = distance
+        moved_x += shift_x / f64(factors[1])
+        moved_y += shift_y / f64(factors[0])
+        flat = model.evaluate(
+            x, y, 1.0, x_middle / f64(factors[1]) - moved_x, y_middle / f64(factors[0]) - moved_y
+        )
+        moved = flat.reshape(rows, columns).copy()
+    return (moved, (moved_x, moved_y))
+
+
+def center_asymmetry(
+    data: Array[f64, 2], factors: tuple[int, int]
+) -> Raises[tuple[f64, f64] | None, RuntimeError | ValueError]:
+    """How far apart, `(x, y)` in detector pixels, the model's centre of mass and its centre of
+    symmetry are, over 5 by 5 detector pixels: near 0 for a symmetric star. None for a model no
+    larger than that."""
+    if data.shape[0] <= _odd_above(5 * factors[0]) or data.shape[1] <= _odd_above(5 * factors[1]):
+        return None
+    _, mass = centered(data, factors, Centering("centroid_com", (5, 5), 20))
+    _, symmetry = centered(data, factors, Centering("centroid_symmetry", (5, 5), 20))
+    return (mass[0] - symmetry[0], mass[1] - symmetry[1])
+
+
+def _odd_above(size: int) -> int:
+    """`size`, or one more where it is even."""
+    return size + 1 if size % 2 == 0 else size
+
+
+def _span(position: f64, side: int, length: int) -> tuple[int, int]:
+    """The pixels of a box of `side` about `position`, cut to the image."""
+    first = int(ceil(position - f64(side) / 2.0))
+    return (max(first, 0), min(first + side, length))
+
+
+def _centroid(
+    function: str, cutout: Array[f64, 2]
+) -> Raises[Array[f64, 1], RuntimeError | ValueError]:
+    """The centroid of `cutout`. The centre of symmetry gives way to the centre of mass where
+    the cutout is under 4 pixels a side, or where the search ended at the edge it may not pass."""
+    if function == "centroid_com":
+        return centroid_com(cutout)
+    if function == "centroid_quadratic":
+        return centroid_quadratic(cutout)
+    rows, columns = cutout.shape
+    side = min(rows, columns)
+    found = Array([nan, nan])
+    if side >= 4:
+        found = centroid_symmetry(cutout)
+        middle_x = f64(columns - 1) / 2.0
+        middle_y = f64(rows - 1) / 2.0
+        reach = 0.3 * f64(side) + 0.001
+        off_x = abs(found[0] - middle_x) > middle_x - reach
+        if off_x or abs(found[1] - middle_y) > middle_y - reach:
+            found = Array([nan, nan])
+    if isfinite(found[0]) and isfinite(found[1]):
+        return found
+    return centroid_com(cutout)

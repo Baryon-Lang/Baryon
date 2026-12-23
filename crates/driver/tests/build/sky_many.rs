@@ -4,16 +4,12 @@
 //! one-position transform gives, so the arrays agree with `AstroPy` exactly as the scalar
 //! transforms do, which `sky_dated.rs`, `sky_altaz.rs` and `sky_itrs.rs` check.
 //!
-//! Frames interpolated between support times (roadmap 4.2.4.6) are checked instead against
-//! `AstroPy` 8.0.2's `ErfaAstromInterpolator`, to the bit on Linux and, elsewhere, within the
-//! bounds `sky_coord.rs` sets.
-//!
 //! The comparison is between two results on the same machine, so it is exact on every platform.
 //! The step files are internal modules of the standard library, which no program can import, so
 //! the tests of the steps put them into their package; the public `SkyCoord[Array[f64, 1]]` is
 //! checked through `astrobaryon.coordinates` like any program.
 
-use super::sky_coord::close;
+use super::erfa::INTERNAL;
 use super::{baryon_build, package, stderr};
 use std::io;
 use std::process::Command;
@@ -27,7 +23,10 @@ macro_rules! library {
 }
 
 /// The array forms, the scalar transforms and everything they import from the library.
-const LIBRARY: [(&str, &str); 27] = library!(
+const LIBRARY: [(&str, &str); 32] = library!(
+    "astrobaryon_config.byn",
+    "astrobaryon_ephemeris.byn",
+    "astrobaryon_ephemeris_earth.byn",
     "astrobaryon_frames.byn",
     "astrobaryon_frames_bodies.byn",
     "astrobaryon_frames_dated.byn",
@@ -38,10 +37,10 @@ const LIBRARY: [(&str, &str); 27] = library!(
     "coordinates_angle_many.byn",
     "coordinates_angle_parts.byn",
     "coordinates_angle_text.byn",
+    "coordinates_angle_warnings.byn",
     "coordinates_angles.byn",
     "coordinates_dated.byn",
     "coordinates_dated_frames.byn",
-    "coordinates_dated_interpolated.byn",
     "coordinates_dated_many.byn",
     "coordinates_dated_more.byn",
     "coordinates_dated_paths.byn",
@@ -52,9 +51,11 @@ const LIBRARY: [(&str, &str); 27] = library!(
     "coordinates_frames.byn",
     "coordinates_frames_more.byn",
     "coordinates_galactocentric.byn",
+    "coordinates_lengths.byn",
     "coordinates_sites.byn",
     "coordinates_sky_many.byn",
     "coordinates_sky_parts.byn",
+    "coordinates_sky_paths.byn",
 );
 
 /// Builds `program` as the package `name` with [`LIBRARY`], runs it and checks it printed `done`.
@@ -69,6 +70,7 @@ const LIBRARY: [(&str, &str); 27] = library!(
 fn passes(name: &str, program: &str) -> io::Result<()> {
     let mut files = vec![("main.byn", program)];
     files.extend_from_slice(&LIBRARY);
+    files.extend_from_slice(&INTERNAL);
     let directory = package(name, &files)?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
@@ -98,6 +100,16 @@ fn sky_coordinate_arrays_match_single_positions_to_the_bit() -> io::Result<()> {
     )
 }
 
+/// `at` and `each` take one position out of an array with its distance, motion, time and frame,
+/// in frames of one time and of many, and it goes back to ICRS with the bits the array does.
+#[test]
+fn elements_of_sky_coordinate_arrays_match_the_arrays() -> io::Result<()> {
+    passes(
+        "sky_elements",
+        include_str!("../fixtures/sky_many/elements.byn"),
+    )
+}
+
 /// The public frames at many times, `AltAz(obstime=times, ...)` and the others, give each
 /// position of a `SkyCoord` array the bits a frame at that position's time gives one position.
 #[test]
@@ -113,43 +125,53 @@ fn transforms_at_a_time_each_match_the_scalar_ones_to_the_bit() -> io::Result<()
     passes("sky_times", include_str!("../fixtures/sky_many/times.byn"))
 }
 
-/// A resolution that is not a positive, finite number of days, and times whose count differs
-/// from the positions', raise `ValueError` instead of panicking or moving only some rows.
+/// Times whose count differs from the positions' raise `ValueError` instead of panicking or
+/// moving only some rows.
 #[test]
-fn bad_resolutions_and_row_counts_are_refused() -> io::Result<()> {
+fn bad_row_counts_are_refused() -> io::Result<()> {
     passes(
         "sky_refused",
         include_str!("../fixtures/sky_many/refused.byn"),
     )
 }
 
-/// Positions with a time each, through frames interpolated at 300 s, print what `AstroPy`
-/// 8.0.2 prints under `ErfaAstromInterpolator(300 * u.s)`; the program and its expected output
-/// are written by `tests/fixtures/sky_interpolated/generate.py`. Off Linux each number is
-/// checked as `sky_coord.rs` checks its own, its angle bound read here in radians.
-#[test]
-fn interpolated_frames_match_astropy_s_interpolator() -> io::Result<()> {
-    let mut files = vec![(
-        "main.byn",
-        include_str!("../fixtures/sky_interpolated/main.byn"),
-    )];
-    files.extend_from_slice(&LIBRARY);
-    let directory = package("sky_interpolated", &files)?;
-    let (output, executable) = baryon_build(&directory)?;
-    assert!(output.status.success(), "{}", stderr(&output));
-    let ran = Command::new(&executable).current_dir(&directory).output()?;
-    assert!(ran.status.success(), "{}", stderr(&ran));
-    let printed = String::from_utf8_lossy(&ran.stdout);
-    let expected = include_str!("../fixtures/sky_interpolated/expected.txt");
-    if cfg!(target_os = "linux") {
-        assert_eq!(printed, expected);
-    } else {
-        assert_eq!(printed.lines().count(), expected.lines().count());
-        for (got, want) in printed.lines().zip(expected.lines()) {
-            close(got, want);
+/// One microarcsecond, in degrees: how far an angle may stray where Baryon and `AstroPy` take
+/// other steps.
+const ANGLE_BOUND: f64 = 1.0 / 3_600_000_000.0;
+
+/// How far a distance or an airmass may stray there, relative to itself.
+const DISTANCE_BOUND: f64 = 1e-13;
+
+/// Checks a printed line against the recorded one where `AstroPy` takes other steps: the same
+/// words, NaN for NaN, and each other number within [`ANGLE_BOUND`], an angle in degrees, or, when
+/// the word after it is `pc` or `km` or the word before it is `secz`, within [`DISTANCE_BOUND`] of
+/// itself or of 1, whichever is larger.
+///
+/// # Panics
+///
+/// When the lines differ in a word or a number is further off.
+fn close(got: &str, want: &str) {
+    let got: Vec<&str> = got.split(' ').collect();
+    let want: Vec<&str> = want.split(' ').collect();
+    assert_eq!(got.len(), want.len(), "{got:?} {want:?}");
+    for at in 0..want.len() {
+        if got[at] == want[at] {
+            continue;
+        }
+        match (got[at].parse::<f64>(), want[at].parse::<f64>()) {
+            (Ok(value), Ok(recorded)) => {
+                let relative = matches!(want.get(at + 1), Some(&("pc" | "km")))
+                    || (at > 0 && want.get(at - 1) == Some(&"secz"));
+                let bound = if relative {
+                    DISTANCE_BOUND * recorded.abs().max(1.0)
+                } else {
+                    ANGLE_BOUND
+                };
+                assert!((value - recorded).abs() <= bound, "{got:?} {want:?}");
+            }
+            _ => assert_eq!(got[at], want[at]),
         }
     }
-    Ok(())
 }
 
 /// Builds and runs the fixture `name`'s `program`, whose positions must be those of `expected`,

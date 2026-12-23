@@ -60,8 +60,8 @@ take past.
 
 | Name | Method | Bounds | Matches AstroPy |
 | --- | --- | --- | --- |
-| `LevMarLSQFitter` | MINPACK's Levenberg-Marquardt, `lmder`, or `lmdif` for a model without derivatives, as SciPy's `leastsq` runs it | Each try is clipped to the bounds, as AstroPy does: a fit can end on a bound without knowing it | To the last bit where the C library is glibc, counts of calls included. On macOS, whose maths library rounds the models' last bits differently, within 1e-8 with the model's derivatives and 5e-6 by differences (measured 1.2e-9 and 6.3e-8; the chief designer, 2026-12-20, card 215) |
-| `TRFLSQFitter` | SciPy's `least_squares` by Trust Region Reflective (roadmap 3.20.6), Photutils' default | Every step stays within the bounds | Within 1e-12 with the model's derivatives. With derivatives by differences, parameters within 1.1e-7 and `param_cov` within 4.4e-7, the largest differences measured: its singular value decompositions are Jacobi's, not LAPACK's, and a difference magnifies their last bits until the two fits stop at points the stopping tolerance `acc` apart. On macOS, within 1e-10 with the model's derivatives and 5e-6 by differences (`param_cov` measured 8.5e-7; card 215) |
+| `LevMarLSQFitter` | MINPACK's Levenberg-Marquardt, `lmder`, or `lmdif` for a model without derivatives, as SciPy's `leastsq` runs it | Each try is clipped to the bounds, as AstroPy does: a fit can end on a bound without knowing it | To the last bit when AstroPy runs on Baryon's [correctly rounded functions](array-functions.md#correct-rounding), counts of calls included |
+| `TRFLSQFitter` | SciPy's `least_squares` by Trust Region Reflective (roadmap 3.20.6), Photutils' default | Every step stays within the bounds | Within 1e-12 with the model's derivatives. With derivatives by differences, parameters within 1.1e-7 and `param_cov` within 4.4e-7, the largest differences measured: its singular value decompositions are Jacobi's, not LAPACK's, and a difference magnifies their last bits until the two fits stop at points the stopping tolerance `acc` apart. |
 | `LinearLSQFitter` | One least-squares solve by singular value decomposition, as NumPy's `lstsq`, for a model with the trait `Linear1DModel` or `Linear2DModel` ([linear models](#linear-models)) | Refused: a bound raises `ValueError` with AstroPy's message | Within 1e-11 of each parameter on every platform (the chief designer, 2026-12-20, card 214): measured against exact solutions, ours are within 1.2e-13 and AstroPy's within 5.2e-13, since the decompositions differ in their last bits |
 
 A fitter is a value: make one, call it on a model and the data, and read what the fit did in its
@@ -91,10 +91,14 @@ Gaussians start with AstroPy's lower bound, the smallest normal `f32`, so a fit 
 zero.
 
 A fit that meets a residual that is not finite raises `NonFiniteValueError` with AstroPy's
-message: NaN in the data, or parameters that make the model overflow. `filter_non_finite=True`
+message: NaN in the data, or parameters that make the model overflow. `TRFLSQFitter` raises it for
+the starting values, and where no shorter step helps: a step it tries that makes the model NaN is
+taken shorter instead, so a model that is not defined for every parameter, such as a power law
+with a negative `x_0`, can end at a poor fit. Bounds keep it out of there. `filter_non_finite=True`
 leaves such points out first, and raises `ValueError` when none is left. A fit that stops
-without converging raises nothing, as in AstroPy, which only warns: read `fit_info.ierr` (1 to
-4 for success) or `fit_info.success`.
+without converging raises nothing but gives an `AstropyUserWarning`, as in AstroPy, and so does
+one that left points out; a program reads `fit_info.ierr` (1 to 4 for success) or
+`fit_info.success`.
 
 ### What `fit_info` holds
 
@@ -216,7 +220,7 @@ larger side of the system, as `lstsq` has it. A fixed coefficient keeps its valu
 fitted around it. A series with no domain is given the range of the points first. Its `fit_info` is
 a `LinearFitInfo` with the names of AstroPy's dictionary: `residuals`, `rank`, `singular_values` and
 `params`. A system of lower rank than its free coefficients still gives an answer, the smallest one,
-as in AstroPy, which also warns: read `fit_info.rank`.
+with AstroPy's warning, `The fit may be poorly conditioned`: `fit_info.rank` says so too.
 
 ## A model of your own
 
@@ -290,7 +294,8 @@ lines of points.
 | `fitter(model, ..., inplace=True)` | `model = fitter(model, ...)` | The fitted copy is always returned |
 | `fitter.fit_info["nfev"]` | `fitter.fit_info.nfev`, after checking `fit_info` is not None | `fit_info` is a struct, not a dictionary; `LevMarLSQFitter`'s has no `param_jac`, which AstroPy leaves None |
 | `except NonFiniteValueError` | The same | A value, not a subclass of `RuntimeError`: catch it by its own name |
-| A warning when a fit may have failed | `fit_info.ierr` or `fit_info.success` | Baryon has no warnings yet |
+| `TRFLSQFitter` raises `NonFiniteValueError` when any step it tries makes the model NaN | It tries a shorter step | As SciPy's `least_squares` does; most such fits then end well |
+| A warning when a fit may have failed | The same | `"Model is linear in parameters; consider using linear fitting methods."` is not given: the fitters take any model of yours, and cannot tell a linear one |
 | `model.stddev_1.tied = lambda m: m.stddev_0` | `stddev_1` flagged `tied = True`, and `fitter(model, x, y, tied=same_width)` with `def same_width(model: InOut[CompoundModel1D])` setting it | The function goes to the fitter's call, not the parameter, so a model does not carry its ties to the next fit (card 218); one function sets every tied parameter; Baryon has no lambdas, so it is a named function |
 | `LevMarLSQFitter(calc_uncertainties=True)`, `model.cov_matrix`, `model.stds` | `fitter.fit_info.param_cov` | The covariance is in `fit_info`; the models do not hold it |
 | `LinearLSQFitter(calc_uncertainties=True)` | `LinearLSQFitter()` | Uncertainties of a linear fit are not provided yet |

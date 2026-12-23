@@ -66,15 +66,15 @@ each star's first position and returns each star's centroid in the image's pixel
 | `centroid_sources(data, xpos, ypos, *, box_size=11, footprint=None, mask=None, error=None, centroid_func=centroid_com)` | The centroids of many sources: `centroid_func` of the cutout of a `box_size` square, or of `footprint`, about each position in `xpos` and `ypos`, with the pixels outside the footprint and those `mask` marks masked, returned as the arrays `x` and `y` in the image's pixels. `error` goes to a `centroid_func` that takes it, `centroid_1dg` or `centroid_2dg` |
 
 Every result is `(x, y)` in pixels, from the centre of the first pixel, `x` along a row. Where
-Photutils warns and gives a value, Baryon gives the same value without the warning, since it has
-no warnings yet: `centroid_quadratic` gives the peak's own pixel when the peak is on the image's
-edge, and NaN for both when fewer than 6 values are left to fit, the polynomial has no maximum,
-or the maximum lies outside the image; `centroid_sources` gives NaN for a source whose centroid
-raises `ValueError`.
+Photutils warns and gives a value, Baryon gives the same value and the same `AstropyUserWarning`
+([Warnings](warnings.md#warnings-of-the-libraries)): `centroid_quadratic` gives the peak's
+own pixel when the peak is on the image's edge, and NaN for both when fewer than 6 values are
+left to fit, the polynomial has no maximum, or the maximum lies outside the image; `centroid_sources`
+gives NaN for a source whose centroid raises `ValueError`.
 
 `centroid_1dg` and `centroid_2dg` start from the data's moments and fit with
 [`TRFLSQFitter`](astrobaryon-fitting.md) and its defaults, as Photutils does. A fit that stops
-before it converges gives the centroid it had reached; Photutils gives the same and warns. An error
+before it converges gives the centroid it had reached. An error
 that is 0 or negative counts as 1e-30, which gives its pixel nearly all the weight, so give
 positive ones.
 
@@ -170,12 +170,12 @@ a radius of 15 takes about a hundred thousand spline evaluations.
 | `centroid_quadratic(data, fit_boxsize=7)` | The same | Agrees to 1e-13 pixels: NumPy solves the fit with LAPACK, Baryon with its own decomposition |
 | `fit_boxsize=(5, 7)` | Not taken | One odd side for both axes |
 | `centroid_1dg(data, error=error, mask=mask)`, `centroid_2dg(...)` | The same | Agree to 1e-12 pixels: the fits' singular value decompositions are Baryon's own, not LAPACK's. A fit that does not converge can end elsewhere |
-| `centroid_symmetry(data, mask=mask, radius=4.0)` | The same | None: the same centroid, to the bit on Linux |
+| `centroid_symmetry(data, mask=mask, radius=4.0)` | The same | None: the same centroid, to the bit |
 | `xpeak=`, `ypeak=`, `search_boxsize=` | Not taken | Deprecated in Photutils 3 |
 | `centroid_sources(data, x, y, box_size=21, error=error, centroid_func=centroid_2dg)` | The same | `error=` only with a `centroid_func` that takes it, else a compile error; Photutils refuses it for the others too, when the program runs |
 | `centroid_sources(..., centroid_func=centroid_quadratic, fit_boxsize=7)`, or `centroid_func=CentroidQuadratic(fit_boxsize=7)` | A function of the image and the mask that calls `centroid_quadratic(data, mask, fit_boxsize=7)`, as `_quadratic7` above | Baryon has no `**kwargs`, and passes a function only where its parameters are the image and the mask, or the image, its errors and the mask |
 | `Quantity` data | Not taken | Plain numbers |
-| `AstropyUserWarning` | None | Baryon has no warnings yet; the same value is returned |
+| `AstropyUserWarning` for nonfinite pixels, a peak on the edge, or a quadratic with no maximum | The same | None |
 
 [Photutils-Baryon coverage](photutils-coverage.md) lists every public name of Photutils and
 what Baryon has for it.
@@ -185,22 +185,22 @@ what Baryon has for it.
 `crates/driver/tests/build/centroids.rs` checks the centroids against 360 cases recorded with
 Photutils 3.1.1. The first 180 are ones that `tests/fixtures/centroids/record.py` recorded: images
 of 3 to 30 pixels a side with one to three stars on a noisy sky, some with NaN or infinite pixels
-and some masked; 40 of `centroid_com`, 40 of `centroid_quadratic` with boxes of 3 to 9 pixels, 40 of
-`centroid_sources` with either centroid, boxes of 3 to 15 pixels or circular footprints, and 60 of
-`centroid_symmetry` with random radii or the default, four on flat images and 14 that end with
+and some masked; 40 of `centroid_com`, 40 of `centroid_quadratic` with boxes of 3 to 9 pixels, 40
+of `centroid_sources` with either centroid, boxes of 3 to 15 pixels or circular footprints, and 60
+of `centroid_symmetry` with random radii or the default, four on flat images and 14 that end with
 L-BFGS-B. Every centre of mass has Photutils' bits on every platform, as its sums are NumPy's
 pairwise sums in NumPy's order; every quadratic centroid is within 1e-13 pixels of Photutils', the
-largest difference recorded being 7e-14; every centre of symmetry has Photutils' bits on Linux, and
-NaN matches NaN. Elsewhere the Gaussian that fills masked pixels goes through another C library's
-`exp`, and a last-bit difference there can lead Nelder-Mead, which stops within 1e-5 pixels of the
-minimum, to another point that close, so the test allows 1e-5 pixels.
+largest difference recorded being 7e-14; every centre of symmetry has the bits of Photutils on
+Baryon's [correctly rounded functions](array-functions.md#correct-rounding), and NaN matches NaN.
+With an ordinary Photutils the Gaussian that fills masked pixels goes through another `exp`, and a
+last-bit difference there can lead Nelder-Mead, which stops within 1e-5 pixels of the minimum, to
+another point that close.
 
 The other 180, from `gaussian.py`, are `centroid_1dg` and `centroid_2dg` of 80 images of a turned
 star, 5 to 25 pixels a side, half with errors, some with masks or NaN and infinite pixels, and four
 that Photutils refuses; and `centroid_sources` with `centroid_2dg` and errors on 20 images of two
-stars. Every one is within 1e-12 pixels of Photutils' on Linux, the largest
-difference recorded being 5e-15; elsewhere the test allows 1e-9, since the Gaussian goes through
-another C library's `exp`. A further test checks every other error message.
+stars. Every one is within 1e-12 pixels of Photutils', the largest difference recorded being 5e-15.
+A further test checks every other error message.
 
 ## Not built yet
 

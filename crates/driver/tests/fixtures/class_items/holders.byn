@@ -1,0 +1,104 @@
+# Indexing a generic class, items that own memory, methods that raise, and items that are lists
+# and arrays (decision 0101).
+
+class Bag[T: Copy](Struct):
+    items: list[T]
+
+    def __getitem__(self, i: int) -> T:
+        return self.items[i]
+
+    def __setitem__(self: InOut[Self], i: int, value: T):
+        self.items[i] = value
+
+    def __len__(self) -> int:
+        return len(self.items)
+
+
+class Point(Struct):
+    name: str
+    xs: list[int]
+
+
+class Book(Struct):
+    pages: list[str]
+    points: list[Point]
+
+    def __getitem__(self, i: int) -> str:
+        return self.pages[i].copy()
+
+    def __setitem__(self: InOut[Self], i: int, value: Owned[str]) -> Raises[None, IndexError]:
+        if i >= len(self.pages):
+            raise IndexError("no page")
+        self.pages[i] = value
+
+    def __getitem__(self, name: str) -> Raises[Point, KeyError]:
+        for p in self.points:
+            if p.name == name:
+                return Point(p.name.copy(), p.xs.copy())
+        raise KeyError(name.copy())
+
+    def __setitem__(self: InOut[Self], name: str, value: Owned[Point]):
+        self.points.append(value)
+
+    def __contains__(self, name: str) -> bool:
+        for p in self.points:
+            if p.name == name:
+                return True
+        return False
+
+
+class Rows(Struct):
+    n: int
+
+    def __getitem__(self, i: int) -> list[int]:
+        return [i, i + self.n]
+
+    def __getitem__(self, i: str) -> Array[f64, 1]:
+        a = Array.zeros(3)
+        a[0] = 1.5
+        return a
+
+
+def make() -> Book:
+    return Book(["temp page one", "two"], [])
+
+
+def main():
+    b = Bag([1.5, 2.5])
+    b[0] += b[1]
+    b[1] **= 2.0
+    print(b[0], b[1], len(b), b[0] < b[1], -b[0])
+    c = Bag([1, 2])
+    c[1] //= 2
+    print(c[0] + c[1])
+    book = Book(["one long enough page to allocate", "two"], [])
+    try:
+        book[0] += " and more"
+        book[0] = book[1]
+        book[1] += book[0] + "!"
+        book[9] = "nothing" + book[0]
+    except IndexError as e:
+        print("index", e)
+    print(book.pages)
+    book["p"] = Point("p", [1, 2])
+    try:
+        print(book["p"].name, book["p"].xs[1], len(book["p"].xs))
+        q = book["p"]
+        q.xs.append(3)
+        book["r"] = q
+        print("p" in book, "zz" in book, len(book.points[1].xs))
+        w = [book["p"], book["zz"]]
+        print(len(w))
+    except KeyError as e:
+        print("key", e)
+    r = Rows(10)
+    for v in r[3]:
+        print(v)
+    print(r[1][1], r[2], r["a"], r["a"] * 2.0, (r["a"] + r["a"]).sum())
+    for i in range(2):
+        s = r[i]
+        s.append(9)
+        print(s)
+    print(make()[0], [book[i] for i in range(2)], f"{book[1]:>5}")
+    t = book[0] if len(book.pages) > 1 else book[1]
+    print(t, max(b[0], b[1]))

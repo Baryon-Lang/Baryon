@@ -140,6 +140,13 @@ pub(crate) fn holds_text_array<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> bool 
     contains(db, ty, &|ty| matches!(ty.kind(db), TypeKind::TextArray))
 }
 
+/// Whether `ty` is or contains an array in a GPU's memory, a `DeviceArray`.
+pub(crate) fn holds_device_array<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> bool {
+    contains(db, ty, &|ty| {
+        matches!(ty.kind(db), TypeKind::DeviceArray { .. })
+    })
+}
+
 /// Whether `ty` is or contains an array with missing values, `Array[T | None, 1]`.
 pub(crate) fn holds_optional_array<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> bool {
     contains(db, ty, &|ty| {
@@ -288,11 +295,8 @@ pub(crate) fn substitute<'db>(
             key: map(*key),
             value: map(*value),
         },
-        // `T | None` with `T` the type `None` is `None`, as a union's repeats do not matter.
-        TypeKind::Optional(value) => match map(*value) {
-            none if matches!(none.kind(db), TypeKind::None) => return none,
-            value => TypeKind::Optional(value),
-        },
+        // `T | None` with a `T` that admits `None` is `T`, as a union's repeats do not matter.
+        TypeKind::Optional(value) => return types::optional(db, map(*value)),
         // Rebuilt through `types::union`, since two members may become one type.
         TypeKind::Union(members) => return types::union(db, all(members)),
         TypeKind::Array { element, rank } => TypeKind::Array {
@@ -361,5 +365,6 @@ pub(crate) fn substitute_signature<'db>(
             })
             .collect(),
         returns: map(signature.returns),
+        borrows: signature.borrows,
     }
 }

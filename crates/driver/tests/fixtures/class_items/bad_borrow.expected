@@ -1,0 +1,213 @@
+error: `Borrow[T]` returns a part of `self`
+  --> main.byn:11:20
+   |
+11 |             return c
+   |                    ^ not a part of `self`
+   = note: return a field of `self` or an element of one, `self.children[i]`; for a new value, or a loop variable, return `T` without `Borrow` (decision 0101)
+
+error: every `return` of a `Borrow[T]` names the same part of `self`, here `self.spare[i]`
+  --> main.byn:14:16
+   |
+14 |         return self.children[i]
+   |                ^^^^^^^^^^^^^^^^ another part
+   = note: only the indices may differ; naming different fields is not built yet (decision 0101)
+
+error: `Borrow[T]` returns a part of `self`
+  --> main.byn:17:16
+   |
+17 |         return i
+   |                ^ not a part of `self`
+   = note: return a field of `self` or an element of one, `self.children[i]`; for a new value, or a loop variable, return `T` without `Borrow` (decision 0101)
+
+error: `Borrow[str | None]` cannot hand out a `str`
+  --> main.byn:20:16
+   |
+20 |         return self.text
+   |                ^^^^^^^^^ would be converted
+   = note: the element is handed out where it is, so its type is the one returned
+
+error: `Borrow[T]` returns a part of `self`
+  --> main.byn:23:16
+   |
+23 |         return self.text + "a"
+   |                ^^^^^^^^^^^^^^^ not a part of `self`
+   = note: return a field of `self` or an element of one, `self.children[i]`; for a new value, or a loop variable, return `T` without `Borrow` (decision 0101)
+
+error: `Borrow` can only wrap the type a class's `__getitem__` returns
+  --> main.byn:25:31
+   |
+25 |     def find(self, i: int) -> Borrow[Self]:
+   |                               ^^^^^^^^^^^^ not what `__getitem__` returns
+   = note: `def __getitem__(self, i: int) -> Borrow[Node]` hands out the element itself; a parameter is borrowed without a word (decision 0101)
+
+error: a value cannot be moved out of an element
+  --> main.byn:26:16
+   |
+26 |         return self.children[i]
+   |                ^^^^^^^^^^^^^^^^ moved out of an element
+   = note: a copy of `Node` is not built yet, as `.copy()` on a struct is not; restructure so the value has one owner
+
+error: handing out an element of another class is not built yet
+  --> main.byn:40:16
+   |
+40 |         return self.good[i]
+   |                ^^^^^^^^^^^^ not built yet
+   = note: name the field it is in, as `self.rows.items[i]`, or return a copy without `Borrow` (decision 0101)
+
+error: `Borrow` can only wrap the type a class's `__getitem__` returns
+  --> main.byn:43:13
+   |
+43 | def free(x: Borrow[int]) -> int:
+   |             ^^^^^^^^^^^ not what `__getitem__` returns
+   = note: `def __getitem__(self, i: int) -> Borrow[Node]` hands out the element itself; a parameter is borrowed without a word (decision 0101)
+
+error: `g` is a read-only parameter, so it cannot be changed
+  --> main.byn:57:11
+   |
+57 |     push2(g[0])
+   |           ^^^^ changed here
+   = note: take it as `InOut[...]` to change the caller's value, or change a copy: `work = g.copy()`
+
+error: `h.xs` is changed by this call and also passed to it
+  --> main.byn:79:16
+   |
+79 |     both(h.xs, h[0])
+   |                ^^^^ `h[0]` may be in `h.xs`, or hold it
+  ::: main.byn:79:10
+   |
+79 |     both(h.xs, h[0])
+   |          ---- `h.xs` is passed as `InOut`
+   = note: a value this call changes cannot also be read through another argument; pass a copy: `h[0].copy()`
+
+error: `h[0]` is changed by this call and also passed to it
+  --> main.byn:80:17
+   |
+80 |     three(h[0], h[1])
+   |                 ^^^^ `h[1]` may be the same as `h[0]`: indices are not compared
+  ::: main.byn:80:11
+   |
+80 |     three(h[0], h[1])
+   |           ---- `h[0]` is passed as `InOut`
+   = note: a value this call changes cannot also be read through another argument; pass a copy: `h[1].copy()`
+
+error: `h[0]` is changed by this call and also passed to it
+  --> main.byn:81:17
+   |
+81 |     three(h[0], h.xs[1])
+   |                 ^^^^^^^ `h.xs[1]` may be in `h[0]`, or hold it
+  ::: main.byn:81:11
+   |
+81 |     three(h[0], h.xs[1])
+   |           ---- `h[0]` is passed as `InOut`
+   = note: a value this call changes cannot also be read through another argument; pass a copy: `h.xs[1].copy()`
+
+error: `h` is changed by a call in this statement and is also used in it
+  --> main.byn:82:11
+   |
+82 |     print(h[0], grow(h))
+   |           ^^^^ `h[0]` is used here
+  ::: main.byn:82:17
+   |
+82 |     print(h[0], grow(h))
+   |                 ------- this call changes `h`
+   = note: the rest of the statement may see `h` before or after the call; compute one of them in a statement of its own: `value = grow(h)`
+
+error: `h` is changed by a call in this statement and is also used in it
+  --> main.byn:83:5
+   |
+83 |     h[grow(h)].strip()
+   |     ^^^^^^^^^^ `h[grow(h)]` is used here
+  ::: main.byn:83:7
+   |
+83 |     h[grow(h)].strip()
+   |       ------- this call changes `h`
+   = note: the rest of the statement may see `h` before or after the call; compute one of them in a statement of its own: `value = grow(h)`
+
+error: `h` is changed by a call in this statement and is also used in it
+  --> main.byn:84:11
+   |
+84 |     three(h[grow(h)], "a")
+   |           ^^^^^^^^^^ `h[grow(h)]` is used here
+  ::: main.byn:84:13
+   |
+84 |     three(h[grow(h)], "a")
+   |             ------- this call changes `h`
+   = note: the rest of the statement may see `h` before or after the call; compute one of them in a statement of its own: `value = grow(h)`
+
+error: a value cannot be moved out of an element
+  --> main.byn:86:9
+   |
+86 |     a = g[0]
+   |         ^^^^ moved out of an element
+   = note: move a copy instead: `g[0].copy()`
+
+error: a value cannot be moved out of an element
+  --> main.byn:87:9
+   |
+87 |     eat(g[0])
+   |         ^^^^ moved out of an element
+   = note: move a copy instead: `g[0].copy()`
+
+error: `g` is changed by this call and also passed to it
+  --> main.byn:88:13
+   |
+88 |     push(g, g[0])
+   |             ^^^^ `g[0]` is part of `g`
+  ::: main.byn:88:10
+   |
+88 |     push(g, g[0])
+   |          - `g` is passed as `InOut`
+   = note: a value this call changes cannot also be read through another argument; pass a copy: `g[0].copy()`
+
+error: a value cannot be moved out of an element
+  --> main.byn:89:10
+   |
+89 |     b = [g[0]]
+   |          ^^^^ moved out of an element
+   = note: move a copy instead: `g[0].copy()`
+
+error: `Good` defines no `__setitem__`
+  --> main.byn:90:5
+   |
+90 |     g[0] = "b"
+   |     ^^^^ assigned here
+   = note: `x[i] = v` calls `def __setitem__(self: InOut[Self], index: ..., value: ...)` (decision 0101)
+
+error: an in-place operator on an element handed out by `Borrow` is built for copy types only
+  --> main.byn:91:5
+   |
+91 |     g[0] += "b"
+   |     ^^^^^^^^^^^ not built yet
+   = note: write it as an assignment: `x[i] = x[i] + v`
+
+error: a `__getitem__` that returns `Borrow[T]` is not called by name
+  --> main.byn:92:9
+   |
+92 |     c = g.__getitem__(0)
+   |         ^^^^^^^^^^^^^^^^ called here
+   = note: write `x[i]`, which names the element where it is (decision 0101)
+
+error: `g.xs` cannot be changed while a loop goes over it
+  --> main.byn:94:15
+   |
+94 |         push2(g[0])
+   |               ^^^^ changed here
+  ::: main.byn:93:14
+   |
+93 |     for v in g.xs:
+   |              ---- the loop goes over `g.xs` here
+   = note: loop over the indices instead: `for i in range(len(g.xs)):`
+
+error: a value cannot be moved out of an element
+  --> main.byn:96:12
+   |
+96 |     return g[0]
+   |            ^^^^ moved out of an element
+   = note: move a copy instead: `g[0].copy()`
+
+error: this function has no return type, so it cannot return `str`
+  --> main.byn:96:12
+   |
+96 |     return g[0]
+   |            ^^^^ returns a value
+   = note: declare what it returns: `-> str`

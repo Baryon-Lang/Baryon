@@ -116,11 +116,6 @@ def value_bool(records: list[str], key: str) -> Raises[bool, KeyError]:
     return read_bool(_parts(records, key), key)
 
 
-def has(records: list[str], key: str) -> bool:
-    """Whether a card has the keyword `key`, in any case."""
-    return edit_find(records, key) >= 0
-
-
 def _set(records: InOut[list[str]], key: str, entry: tuple[str, str, str], note: tuple[str, bool]):
     """`header[key] = value`. A value, keyword or comment no card can hold panics with
     `AstroPy`'s message, where `AstroPy` raises `ValueError` (the chief designer, card 207); an

@@ -1,0 +1,17 @@
+# A class that defines none of the methods of decision 0101.
+
+class A(Struct):
+    xs: list[int]
+
+
+def main():
+    a = A([1])
+    print(len(a))
+    print(1 in a)
+    print(a[0])
+    a[0] = 2
+    del a[0]
+    for v in a:
+        print(v)
+    if a:
+        print("yes")

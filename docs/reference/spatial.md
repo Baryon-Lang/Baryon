@@ -104,6 +104,6 @@ distance and no point is named twice.
 
 The tree is split where SciPy's is, its boxes are searched in SciPy's order and each distance is
 summed in SciPy's order, so the distances are SciPy's on every processor, and so is every neighbour
-but the order of tied ones. For `p` 3.5 the distances go through the C library's `pow`: on Linux it
-is glibc's, and they match to the last bit; on macOS the test allows 1e-14 relative, the bound the
-chief designer approved for the platform's maths library.
+but the order of tied ones. For `p` 3.5 the distances go through `pow`, so SciPy's were recorded
+with Baryon's [correctly rounded functions](array-functions.md#correct-rounding), and they match to
+the last bit.

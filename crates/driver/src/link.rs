@@ -83,14 +83,29 @@ const DROP_UNUSED: &str = if cfg!(target_os = "macos") {
 /// change the result. Results are the same to the bit; the n-body benchmark kernel ran in 0.61 s
 /// with it and 1.18 s without (roadmap 3.3). The option is LLVM's own, through `-mllvm`, and
 /// every `clang` from 15, the oldest this driver accepts, knows it.
-const OPTIMIZE: &[&str] = &["-O2", "-mllvm", "-force-ordered-reductions=true"];
+///
+/// `-hints-allow-reordering=false` keeps that order in a loop the module asks to run eight
+/// iterations to a step for its `exp`, `sin` or `cos` (roadmap 1.13.26). LLVM otherwise takes a
+/// loop's own width for leave to add its floats in any order, which would change the result.
+/// `clang` 15 knows this one too.
+const OPTIMIZE: &[&str] = &[
+    "-O2",
+    "-mllvm",
+    "-force-ordered-reductions=true",
+    "-mllvm",
+    "-hints-allow-reordering=false",
+];
 
 /// What `clang` is asked for in a debug build: no optimization, so the module becomes machine
 /// code about five times sooner, and the program runs up to an order of magnitude slower
 /// (decision 0048). A 4,706-line program's object file took 9.0 s at `-O2` and 1.8 s at `-O0`.
 /// Results are the same to the bit: `-O0` never reorders arithmetic, and [`OPTIMIZE`] keeps
 /// float sums in order.
-const DEBUG: &[&str] = &["-O0"];
+///
+/// `-fno-global-isel` keeps one instruction selector for every function. On an Arm CPU `-O0` has
+/// two, and on macOS they pass a tuple's small values on the stack at different places, so a
+/// function that the first cannot compile misreads its caller's (roadmap 1.9.2120).
+const DEBUG: &[&str] = &["-O0", "-fno-global-isel"];
 
 /// The C math library, linked before the runtime. LLVM calls `floor` and `trunc` for those
 /// operations on CPUs without an instruction for them, and the runtime, a Rust static library,

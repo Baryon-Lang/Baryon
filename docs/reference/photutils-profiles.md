@@ -58,8 +58,9 @@ aperture off the image measures NaN.
 
 `normalize(method="max")` divides `profile` and `profile_error` by their largest value, or by
 their sum with `method="sum"`, NaN values ignored; `normalization_value` holds what it divided
-by. When that is not finite or not above 0 the profile is left as it is, where Photutils also
-warns. `unnormalize()` undoes it. `profile_error` is empty when no error image was given.
+by. When that is not finite or not above 0 the profile is left as it is, with an
+`AstropyUserWarning`. `unnormalize()` undoes it. `profile_error` is empty when no error image was
+given.
 
 ## `RadialProfile`
 
@@ -170,7 +171,7 @@ agree with Photutils' within 1e-14 relative (2.2e-15 seen), the bound the chief 
 | A centre that is not finite | `ValueError` when the profile is made | Photutils raises when the profile is first read |
 | `rp.data_profile` when the radii's box misses the image | Empty arrays | Photutils raises NumPy's error |
 | `theta` as an angle `Quantity` | Radians | No units |
-| Photutils' warnings (masked non-finite pixels, a profile that cannot be normalized) | None | Baryon has no run-time warnings ([decision 0065](../decisions/0065-integrate-api.md)) |
+| Photutils' warnings (masked non-finite pixels, a profile that cannot be normalized or fitted) | The same | None |
 | `rp.gaussian_fit` and the five like it | The same, or `None` | `None` too when the fit fails; fitted at each read, where Photutils keeps the fit |
 | `profile.plot(ax)`, `profile.plot_error(ax)` | The same | `ax` is needed, and they return nothing |
 | `print(profile)` | The fields | Not Photutils' short form |
@@ -178,15 +179,15 @@ agree with Photutils' within 1e-14 relative (2.2e-15 seen), the bound the chief 
 ## Validation
 
 `crates/driver/tests/build/photutils_profiles.rs` checks these against 140 cases that
-`tests/fixtures/profiles/record.py` recorded with Photutils 3.1.1: 50 radial profiles and 90
-curves of growth of circles, ellipses and squares, of noisy sources centred on and off the image,
-with NaN and infinite pixels, error images, masks, every method, a first radius of 0, either
-normalization, and the curves read at sizes and enclosed fluxes in and out of range. Every value
-has Photutils' bits on Linux, but the sizes found from an enclosed flux, which agree to 1e-14
-relative; elsewhere the C library's `asin` and `sin` can round a last bit differently, so the
-test allows 1e-14 of the value there.
-Another 40 radial profiles of Gaussian and Moffat stars, noisy, masked in the middle or wholly
-blank, check the two fits: every parameter, width and fitted value agrees with Photutils' to
-1e-12 relative (8e-14 seen). In 320 other random cases four fits that their noise barely held
-strayed further, by 4e-10 at most. Photutils' error messages are checked too, and the page's
-examples run and print what the page shows.
+`tests/fixtures/profiles/record.py` recorded with Photutils 3.1.1: 50 radial profiles and 90 curves
+of growth of circles, ellipses and squares, of noisy sources centred on and off the image, with NaN
+and infinite pixels, error images, masks, every method, a first radius of 0, either normalization,
+and the curves read at sizes and enclosed fluxes in and out of range. Every value has the bits of
+Photutils on Baryon's [correctly rounded functions](array-functions.md#correct-rounding), but the
+sizes found from an enclosed flux, which agree to 1e-14 relative. Another 40 radial profiles of
+Gaussian and Moffat stars, noisy, masked in the middle or wholly blank, check the two fits: every
+parameter, width and fitted value agrees with Photutils' to 1e-12 relative (8e-14 seen). In random
+cases of other seeds a few fits that their noise barely held strayed further, by 7e-7 at most;
+Photutils' own answer to that one moves by 3e-6 when its image changes by 1e-15 relative.
+Photutils' error messages are checked too, and the page's examples run and print what the page
+shows.

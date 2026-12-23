@@ -1,9 +1,8 @@
 //! `SciPy`'s image processing, the `ndimage` module (roadmap 3.22.1), against the filters,
 //! morphology, measurements and interpolation `SciPy` 1.18.1 recorded in
-//! `tests/fixtures/ndimage/`, and `SciPy`'s errors. The filters and splines are sums of
-//! products, so every value is `SciPy`'s to the last bit everywhere; the Gaussian weights go
-//! through the C library's `exp` and the spline filter through its `pow`, so those cases are
-//! `SciPy`'s to the last bit where the C library is glibc.
+//! `tests/fixtures/ndimage/`, and `SciPy`'s errors. The filters and splines are sums of products,
+//! so every value is `SciPy`'s to the last bit everywhere; the Gaussian weights go through `exp`
+//! and the spline filter through `pow`, which Baryon rounds correctly on every platform.
 
 use super::examples::prints;
 use super::{baryon_build, package, stderr};
@@ -12,20 +11,13 @@ use std::io;
 use std::path::Path;
 use std::process::Command;
 
-/// How far, relative to the value, a result that went through the C library's `exp` or
-/// `pow` may stray from `SciPy`'s where the C library is not glibc, as `SciPy`'s was when it
-/// recorded them: 1e-14, the bound the chief designer approved for the platform's last-bit
-/// differences in its maths functions (2026-12-13). On Linux it is 0, every bit.
-fn tolerance() -> &'static str {
-    if cfg!(target_os = "linux") {
-        "0"
-    } else {
-        "1e-14"
-    }
-}
+/// How far, relative to the value, a result that went through `exp` or `pow` may stray from
+/// `SciPy`'s: 0, every bit, on every platform, since Baryon's maths functions are correctly
+/// rounded (roadmap 3.31.3).
+const TOLERANCE: &str = "0";
 
 /// Builds `program` as the package `name`, copies the recorded file `recorded` beside it, with
-/// `tolerance.txt` holding [`tolerance`], runs it there and returns what it printed.
+/// `tolerance.txt` holding [`TOLERANCE`], runs it there and returns what it printed.
 ///
 /// # Errors
 ///
@@ -38,7 +30,7 @@ fn printed(name: &str, program: &str, recorded: &str) -> io::Result<String> {
     let directory = package(name, &[("main.byn", program)])?;
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ndimage");
     fs::copy(fixtures.join(recorded), directory.join(recorded))?;
-    fs::write(directory.join("tolerance.txt"), tolerance())?;
+    fs::write(directory.join("tolerance.txt"), TOLERANCE)?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).current_dir(&directory).output()?;

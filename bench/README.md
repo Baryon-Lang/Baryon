@@ -367,7 +367,7 @@ machine, and the least affected by other work on the computer.
 | `src/` | The harness: `cargo kernels` |
 | `baselines/` | Recorded baselines, one JSON file per platform |
 | `dataframe/` | The `DataFrame` benchmark against pandas and Polars, with [its own page](dataframe/README.md) |
-| `astrobaryon/` | The AstroBaryon prototype against AstroPy 8: angles, places on Earth, FITS tables, catalog lookup, sky coordinates, time scales and ERFA routines, with [its own page](astrobaryon/README.md) |
+| `astrobaryon/` | The AstroBaryon prototype against AstroPy 8: angles, places on Earth, FITS tables, catalog lookup, sky coordinates, time scales and ERFA routines, with [its own page](astrobaryon/README.md); and three end-to-end pipelines, [`astrobaryon/pipelines/`](astrobaryon/pipelines/README.md) |
 
 Builds go to `target/bench/`, which Git ignores.
 

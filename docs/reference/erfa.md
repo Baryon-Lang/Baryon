@@ -10,13 +10,13 @@ change from catalog coordinates to where a telescope points. AstroPy calls it th
 for its time and coordinate work, and AstroBaryon builds on this module the same way (roadmap
 3.31).
 
-`erfa` keeps `pyerfa`'s names, argument order and result order
-([decision 0039](../decisions/0039-astrobaryon-keeps-astropy-names.md)), so a `pyerfa` call ports
-by writing `from erfa import ...` and leaving the call alone. The port follows ERFA 2.0.1 step for
-step, in ERFA's order of operations. Every routine passes the test of the same name in ERFA's
-own `t_erfa_c.c`, and the tests also run the main chains, from UTC to TT, precession-nutation,
-sidereal time, the ephemerides, and catalog place to observed place and back, on random inputs:
-on Linux every result is `pyerfa`'s to the last bit (see [Accuracy](#accuracy) for macOS).
+`erfa` keeps `pyerfa`'s names, argument order and result order ([decision
+0039](../decisions/0039-astrobaryon-keeps-astropy-names.md)), so a `pyerfa` call ports by writing
+`from erfa import ...` and leaving the call alone. The port follows ERFA 2.0.1 step for step, in
+ERFA's order of operations. Every routine passes the test of the same name in ERFA's own
+`t_erfa_c.c`, and the tests also run the main chains, from UTC to TT, precession-nutation, sidereal
+time, the ephemerides, and catalog place to observed place and back, on random inputs: every result
+is `pyerfa`'s to the last bit ([Accuracy](#accuracy)).
 
 ## A worked example
 
@@ -88,16 +88,44 @@ word for word:
 ERFA function "dtf2d" yielded 1 of "bad hour"
 ```
 
-Where ERFA returns a positive status, a warning, the routine returns its result and reports
-nothing; `pyerfa` returns the same result and issues an `ErfaWarning`. The chief designer chose
-this behavior. These are the warnings, by routine:
+Where ERFA returns a positive status, the routine returns its result and issues an
+`ErfaWarning` with `pyerfa`'s message, through the [`warnings`](warnings.md) module, so a program
+can hide it, record it or turn it into a panic as in Python:
 
-| Routine | Warning `pyerfa` gives |
+```python
+import warnings
+from erfa import ErfaError, ErfaWarning, dat
+
+
+def main() -> Raises[None, ErfaError]:
+    print(dat(2040, 1, 1, 0.0))  # 37.0, with a warning on standard error
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", ErfaWarning)
+        print(dat(2040, 1, 1, 0.0))  # 37.0, and nothing else
+```
+
+```text
+ErfaWarning: ERFA function "dat" yielded 1 of "dubious year (Note 1)"
+```
+
+These are the warnings, by routine:
+
+| Routine | Warning |
 | --- | --- |
 | `cal2jd` | `bad day (JD computed)` |
-| `dat`, `d2dtf`, `utctai`, `taiutc`, `utcut1`, `ut1utc`, `apco13` | `dubious year`: the date is before 1960 or past the leap-second table's end, so the UTC offset is a guess |
-| `dtf2d` | `dubious year`, or `time is after end of day`: a 60th second on a day with no leap second |
+| `dat`, `d2dtf`, `utctai`, `taiutc`, `utcut1`, `ut1utc`, and the routines that take a UTC date, `apco13`, `apio13`, `atco13`, `atio13`, `atoc13` and `atoi13` | `dubious year`: the date is before 1960 or after 2028, past what the leap-second table covers, so the UTC offset is a guess |
+| `dtf2d` | `dubious year`, or `time is after end of day`: a 60th second on a day with no leap second; `both of next two` when it is both |
+| `epv00` | `warning: date outsidethe range 1900-2100 AD`, as `pyerfa` spells it: the series is less accurate there |
 | `starpm`, `starpv`, `pmsafe` | `distance overridden`, `excessive velocity` or `solution didn't converge`, or more than one |
+| `plan94` | `year outside 1000-3000`, or that Kepler's equation did not converge |
+| `jdcalf` | `ndp not 0-9 (interpreted as 0)` |
+| `af2a`, `tf2a`, `tf2d` | the first part out of range, such as `iamin outside range 0-59` |
+| `tpxes`, `tpxev` | `star too far from axis`, `antistar on tangent plane` or `antistar too far from axis` |
+
+**A loop warns once.** `pyerfa` warns once for an array, with the number of values that warned.
+A `prange` loop that calls a routine does the same: the runtime adds the warnings up and shows
+one when the loop ends, such as `yielded 512 of "dubious year (Note 1)"`. A plain `for` loop
+issues one warning a call, of which Python's default action shows the first.
 
 ## The routines
 
@@ -123,18 +151,14 @@ helpers, in [More of ERFA](erfa-further-routines.md).
 
 ## Accuracy
 
-On Linux, every result is `pyerfa`'s to the last bit: the tests compare them on random inputs
-with values `pyerfa` 2.0.1.5 computed on Linux x86_64. Both call the same system maths library,
-glibc, for `sin`, `cos`, `atan2` and the rest, and Baryon never fuses a multiply and an add
-unless the code calls `fma`.
+Every result is `pyerfa`'s to the last bit when `pyerfa` runs on
+[correctly rounded functions](array-functions.md#correct-rounding), as Baryon does: the tests
+compare them on random inputs with values `pyerfa` 2.0.1.5 computed so. Baryon never fuses a
+multiply and an add unless the code calls `fma`. An ordinary `pyerfa` calls the system's `sin`,
+`cos` and `atan2`, so its results can differ by a unit or two in the last place, for 0.1 to 1.5% of
+calls by routine.
 
-On macOS the maths library is Apple's, which rounds some results of `sin`, `cos` and `atan2` the
-other way in the last bit. A routine's result can then differ from the Linux one by a unit or
-two in its last place: the largest seen, over the random-input tests, is 2 units, or 4.3 × 10⁻¹⁶
-of the result's size (of 1, for a result smaller than 1, such as an element of a rotation
-matrix). The tests allow 10⁻¹⁴ of that size on macOS, and none on Linux; ERFA's own
-`t_erfa_c.c` allows 10⁻¹² in most of its checks. `pyerfa` on macOS calls Apple's library
-too, so it can differ from Linux `pyerfa` the same way; that has not been measured.
+The tests allow no difference, on Linux or macOS.
 
 ## Limits
 
@@ -144,15 +168,16 @@ too, so it can differ from Linux `pyerfa` the same way; that has not been measur
   table, whose last leap second is 2017-01-01. ERFA's `eraSetLeapSeconds` and `pyerfa`'s
   `leap_seconds` are not ported, since they change a table every caller shares; the Earth
   orientation data of roadmap 4.2.2.1 brings a newer table.
-- **No warnings.** A positive status is not reported, as the section above says.
 - **The coefficient tables are read in place.** `epv00`, `moon98`, `s06`, `xy06` and `dtdb` hold
   their coefficient tables as list displays of ERFA's C literals, which the compiler keeps as
-  constant data, the same bits as ERFA's, and no call copies them (roadmap 2.10). `nut00a` (and
+  constant data, the same bits as ERFA's, and no call copies them (roadmap 2.10). On one core of a
+  2.3 GHz Xeon, in a release build, `epv00` takes 23 µs and `dtdb`, whose 787 sines are computed
+  eight at a time (roadmap 1.13.26), 3.9 µs, where in 0.4.2 they took 34 and 9.6. `nut00a` (and
   the routines that call it, such as `pnm06a`, `apco13` and `apci13`) still copies its two tables
-  once a call. On one core of a 2.3 GHz Xeon, in a release build, `nut00a` takes 42 µs, `epv00`
-  31 µs and `dtdb` 7.4 µs, where they took 59, 34 and 9.6. `fairhead()` still gives `dtdb`'s
-  table as an array and `dtdb_with(table, ...)` still takes one, for programs that use them;
-  `dtdb` now costs the same.
+  once a call, a microsecond or two for 17 000 whole numbers kept in 8 and 32 bits, and takes
+  about as long as `pyerfa`'s for each element of an array (roadmap 4.2.4.13). `fairhead()` still
+  gives `dtdb`'s table as an array and `dtdb_with(table, ...)` still takes one, for programs that
+  use them; `dtdb` now costs the same.
 
 ## For AstroPy users
 

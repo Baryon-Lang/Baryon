@@ -66,7 +66,7 @@ impl<'db> Builder<'db> {
         let constant = if callee.unit_step(default).is_some() {
             None
         } else if self.is_generic(declared) {
-            callee.generic_number(default, declared, ty)
+            callee.generic_constant(default, declared, ty)
         } else if callee.is_literal(default) {
             Some(callee.literal(default))
         } else {
@@ -106,14 +106,18 @@ impl<'db> Builder<'db> {
     /// constant a call writes at `ty`, the type that call gives the parameter: a number
     /// literal, or `declared`'s conversion of one, `T(1)`. A literal at a type parameter of
     /// the caller's own keeps its value as written, for monomorphization to write at each
-    /// instance's number type. `None` for any other default, or a type `ty` that is not a
-    /// number or a type parameter.
-    fn generic_number(
+    /// instance's number type. The default `None` of a `T | None` is the constant `None` at any
+    /// `ty` (issue #2209). `None`, no constant, for any other default, or a type `ty` that is not
+    /// a number or a type parameter.
+    pub(crate) fn generic_constant(
         &mut self,
         default: NodeId,
         declared: Type<'db>,
         ty: Type<'db>,
     ) -> Option<Constant<'db>> {
+        if self.tree.kind(default) == SyntaxKind::None {
+            return Some(self.literal(default));
+        }
         let converts = |callee: &types::Callee<'db>| {
             let types::Callee::Conversion(to) = callee else {
                 return false;
@@ -329,7 +333,7 @@ pub(crate) fn integer(written: &str) -> Option<i128> {
 /// Whether the expression `node` names a type parameter of `class`, the class a method is
 /// declared in: a `Name` anywhere in it with that parameter's name. `false` outside a class or
 /// for a class without type parameters.
-fn names_class_parameter(
+pub(crate) fn names_class_parameter(
     tree: &SyntaxTree,
     text: &str,
     class: Option<NodeId>,

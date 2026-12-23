@@ -2,12 +2,28 @@
 //! `Raises[T, E]` and unions `A | B` (decision 0032), and the copy types an array may hold.
 
 use crate::lower::Lowerer;
-use crate::outline::{Base, Kind, outline};
+use crate::outline::{Base, Entry, Kind, outline};
 use database::Definition;
 use syntax::{NodeId, Operator, Role, SyntaxKind};
 use types::{Mode, Shape, Type, TypeDb, TypeKind, Value};
 
 impl<'db> Lowerer<'db> {
+    /// `DeviceArray[element, rank]` of the `gpu` module (decision 0093).
+    pub(crate) fn device_array(&mut self, element: NodeId, rank_node: NodeId) -> Type<'db> {
+        match *self.array(element, rank_node).kind(self.db) {
+            TypeKind::Array { element, rank } => {
+                Type::new(self.db, TypeKind::DeviceArray { element, rank })
+            }
+            TypeKind::Unknown => self.unknown(),
+            _ => self.error(
+                element,
+                "a `DeviceArray` holds numbers, `bool`, `Fixed` arrays, enums and `Copy` structs",
+                "cannot be on a GPU",
+                None,
+            ),
+        }
+    }
+
     /// `Array[element, rank]`.
     pub(crate) fn array(&mut self, element: NodeId, rank_node: NodeId) -> Type<'db> {
         let lowered = self.lower(element);
@@ -195,6 +211,47 @@ impl<'db> Lowerer<'db> {
             return (*inner, mode);
         }
         (item, Mode::Borrow)
+    }
+
+    /// The return type written at `annotation`, of the function `entry`, and whether it is a
+    /// `Borrow[T]`, which only a class's `__getitem__` may return, alone or as
+    /// `Raises[Borrow[T], E]` (decision 0101). Anywhere else [`lower`](Self::lower) reports it.
+    pub(crate) fn returned(&mut self, annotation: NodeId, entry: &Entry) -> (Type<'db>, bool) {
+        if entry.class.is_none() || self.tree.text(entry.name, self.text) != "__getitem__" {
+            return (self.lower(annotation), false);
+        }
+        if let Some(inner) = self.wrapped_in(annotation, "Borrow") {
+            return (self.lower(inner), true);
+        }
+        let raises = self.tree.kind(annotation) == SyntaxKind::Subscript
+            && self
+                .tree
+                .child(annotation, Role::Value)
+                .is_some_and(|value| {
+                    matches!(self.definition(value), Some(Definition::Builtin("Raises")))
+                });
+        if raises
+            && let [value, errors] = self.arguments(annotation)[..]
+            && let Some(inner) = self.wrapped_in(value, "Borrow")
+        {
+            return (self.raises(inner, errors), true);
+        }
+        (self.lower(annotation), false)
+    }
+
+    /// The `T` of `wrapper[T]` at `node`, where `wrapper` names a builtin; `None` for any other
+    /// type.
+    fn wrapped_in(&self, node: NodeId, wrapper: &str) -> Option<NodeId> {
+        let value = self.tree.child(node, Role::Value)?;
+        let builtin = match self.definition(value) {
+            Some(Definition::Builtin(name)) => Some(*name),
+            _ => None,
+        };
+        let named = self.tree.kind(node) == SyntaxKind::Subscript && builtin == Some(wrapper);
+        match self.arguments(node)[..] {
+            [inner] if named => Some(inner),
+            _ => None,
+        }
     }
 
     /// `Raises[value, errors]`, where the errors are one error type or several joined by `|`.

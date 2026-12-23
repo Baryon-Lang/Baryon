@@ -26,7 +26,7 @@ impl<'db> Body<'db> {
 
     /// `value.method(arguments)` when `value`, of type `base`, is of a class of the standard
     /// library whose methods the checker types itself: a `Path`'s, a FITS `Header`'s `get`, or
-    /// a `NetCDF` or HDF5 file's. `None` for any other call.
+    /// a `NetCDF` or HDF5 file's; or is a `DeviceArray`. `None` for any other call.
     fn library_class_method(
         &mut self,
         node: NodeId,
@@ -43,7 +43,8 @@ impl<'db> Body<'db> {
         if self.is_header(base) && callee == "get" {
             return Some(self.header_get(node, value, base, arguments));
         }
-        self.netcdf_method(node, (value, base), callee, arguments, expected)
+        self.device_method(node, (value, base), callee, arguments)
+            .or_else(|| self.netcdf_method(node, (value, base), callee, arguments, expected))
             .or_else(|| self.h5by_method(node, (value, base), callee, arguments))
     }
 
@@ -289,6 +290,15 @@ impl<'db> Body<'db> {
             {
                 Some(self.no_class_function(node, owner, callee, arguments))
             }
+            Some(&Definition::Local(binding))
+                if !subscript && self.lowerer.is_type_parameter(binding) =>
+            {
+                let base = self.lowerer.lower(value);
+                let Some(Trait::User(bound)) = self.trait_of(base) else {
+                    return None;
+                };
+                Some(self.trait_class_function(node, attribute, base, bound, arguments))
+            }
             Some(&Definition::Item(file, name)) => {
                 let parameters = match outline(self.db, file).get(name).map(|entry| &entry.kind) {
                     Some(Kind::Class(class)) if class.base == Base::Struct => {
@@ -431,5 +441,6 @@ pub(super) fn copy_signature(base: Type<'_>) -> Signature<'_> {
             default: false,
         }],
         returns: base,
+        borrows: false,
     }
 }

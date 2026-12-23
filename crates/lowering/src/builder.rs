@@ -10,7 +10,7 @@ use mir::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 use syntax::{NodeId, Role, SyntaxKind, SyntaxTree};
-use types::{Item, Signature, Type, TypeDb, TypeKind, TypedBody};
+use types::{Integer, Item, Mode, Primitive, Signature, Type, TypeDb, TypeKind, TypedBody};
 
 mod temporaries;
 
@@ -36,6 +36,9 @@ pub(crate) struct Builder<'db> {
     pub(crate) class: Option<NodeId>,
     /// The function's return type, without its errors: `T` for `Raises[T, E]`.
     pub(crate) returns: Type<'db>,
+    /// Whether the function is a `__getitem__` that returns `Borrow[T]`, whose compiled form
+    /// returns the position of the element (the `borrowed_items` module).
+    pub(crate) hands_out: bool,
     /// The body built so far.
     pub(crate) body: Body<'db>,
     /// The block statements are added to.
@@ -87,6 +90,9 @@ pub(crate) struct Builder<'db> {
     /// The parts of a built-in's arguments computed before it, in source order, and where each
     /// is now (the `evaluation_order` module).
     pub(crate) evaluated: BTreeMap<NodeId, crate::evaluation_order::Evaluated>,
+    /// The hidden last parameter that holds the caller's place in the source, as an `i64`,
+    /// in a function that warns with `stacklevel=2` (decision 0082, rule 2); `None` elsewhere.
+    pub(crate) caller: Option<Local>,
 }
 
 /// One `try` statement whose body is being lowered.
@@ -146,6 +152,9 @@ impl<'db> Builder<'db> {
             _ => signature.returns,
         };
         let returns = erase(db, returns);
+        // A `__getitem__` that hands out an element returns its position (decision 0101).
+        let returns =
+            crate::borrowed_items::compiled_return(db, item, signature).unwrap_or(returns);
         let mut body = Body::new(returns, tree.span(function));
         let mut variables = BTreeMap::new();
         let text = file.source(db).text();
@@ -166,6 +175,16 @@ impl<'db> Builder<'db> {
             let local = body.push_local(erase(db, parameter.ty), kind, tree.span(name));
             variables.insert(name, local);
         }
+        // After the written parameters, so every call passes them as written and the place of
+        // the call last; the name cannot be written, so nothing in the body can read it.
+        let caller = typed.caller_location.then(|| {
+            let kind = LocalKind::Parameter {
+                name: "caller location".to_owned(),
+                mode: Mode::Owned,
+            };
+            let int = Type::new(db, TypeKind::Primitive(Primitive::Integer(Integer::I64)));
+            body.push_local(int, kind, tree.span(function))
+        });
         for (key, &ty) in &typed.locals {
             if let std::collections::btree_map::Entry::Vacant(entry) = variables.entry(key.0) {
                 let name = tree.text(key.0, text).to_owned();
@@ -179,6 +198,7 @@ impl<'db> Builder<'db> {
             span,
         });
         let mut builder = Self {
+            caller,
             db,
             package,
             file,
@@ -189,6 +209,7 @@ impl<'db> Builder<'db> {
             function,
             class,
             returns,
+            hands_out: signature.borrows,
             body,
             current,
             dead: false,
@@ -234,9 +255,12 @@ impl<'db> Builder<'db> {
             type_parameters: Vec::new(),
             parameters: Vec::new(),
             returns,
+            borrows: false,
         };
         let mut builder = Self::new(db, item, &signature, typed, function, class);
         builder.body.locals.truncate(1);
+        builder.body.parameter_count = 0;
+        builder.caller = None;
         builder.variables.clear();
         builder
     }
@@ -290,6 +314,7 @@ impl<'db> Builder<'db> {
             function: self.function,
             class: self.class,
             returns: none,
+            hands_out: false,
             body,
             current,
             dead: false,
@@ -308,6 +333,7 @@ impl<'db> Builder<'db> {
             converting: None,
             substituted: None,
             evaluated: BTreeMap::new(),
+            caller: None,
         }
     }
 

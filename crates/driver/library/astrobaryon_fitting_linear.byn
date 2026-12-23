@@ -14,10 +14,14 @@ Internal to the standard library: `astrobaryon.modeling.fitting` re-exports the 
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+import warnings
+
 from linalg import LinAlgError, svd
 
+from astrobaryon.utils.exceptions import AstropyUserWarning
 from astrobaryon_fitting import Limits, limits_of
 from astrobaryon_models_fittable import Linear1DModel, Linear2DModel
+from astrobaryon_models_parameter import Parameter
 
 # NumPy's machine epsilon for `f64`, `numpy.finfo(float).eps`, which scales `lstsq`'s cutoff.
 EPSILON: Final = 2.220446049250313e-16
@@ -153,6 +157,14 @@ def shaped(
         raise ValueError(message.copy())
 
 
+def _warn_poorly_conditioned(parameters: list[Parameter], rank: int, limits: Limits) -> None:
+    """`AstroPy`'s warning of a polynomial whose free coefficients the points do not settle, their
+    equations' `rank` being lower than their number. `AstroPy` warns for its polynomials alone,
+    whose parameters are the coefficients `c0`, `c1` and on, or `c0_0` and on."""
+    if parameters[0].name.startswith("c0") and rank < len(limits.free):
+        warnings.warn("The fit may be poorly conditioned\n", AstropyUserWarning)
+
+
 def linear_1d[M: Linear1DModel](
     model: M, x: Array[f64, 1], y: Array[f64, 1], weights: Array[f64, 1] | None,
     rcond: f64 | None,
@@ -166,6 +178,7 @@ def linear_1d[M: Linear1DModel](
     if found is None:
         raise ValueError("Model has no fit_deriv, so it cannot be fitted linearly.")
     values, info = linear_fit(found, y, weights, limits, rcond)
+    _warn_poorly_conditioned(domained.fit_parameters(), info.rank, limits)
     return (domained.with_parameters(values), info)
 
 
@@ -183,4 +196,5 @@ def linear_2d[M: Linear2DModel](
     if found is None:
         raise ValueError("Model has no fit_deriv, so it cannot be fitted linearly.")
     values, info = linear_fit(found, z, weights, limits, rcond)
+    _warn_poorly_conditioned(domained.fit_parameters(), info.rank, limits)
     return (domained.with_parameters(values), info)

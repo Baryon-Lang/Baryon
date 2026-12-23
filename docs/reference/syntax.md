@@ -79,17 +79,17 @@ the spelling to use instead.
 | Star targets `a, *rest = e` | no | |
 | `if`, `elif`, `else` | yes | The condition must be a `bool`; see [Types](types.md#bool) |
 | `while` | yes | No `else` clause |
-| `for x in e` | yes | Over `range`, `prange`, `simd`, an array, a list, a string or a tuple of one type, over [`enumerate`, `zip` and `reversed`](#enumerate-zip-and-reversed) of these, and over a class with `__next__` or `__iter__`; see [iterators](#iterators). No `else` clause |
+| `for x in e` | yes | Over `range`, `prange`, `simd`, an array, a list, a string or a tuple of one type, over [`enumerate`, `zip` and `reversed`](#enumerate-zip-and-reversed) of these, and over a class with `__next__` or `__iter__`, see [iterators](#iterators), or with [`__len__` and `__getitem__`](class-indexing.md#loops). No `else` clause |
 | `break`, `continue`, `pass`, `return` | yes | `break` and `return` are not allowed in a `prange` body |
 | `def` | yes | At module level, and as methods inside a class. Nested functions are not in version 0 |
-| `class` | yes | Only with the base `Struct` (optionally with `Copy`), `Exception` or `Enum`. No inheritance, by [decision 0015](../decisions/0015-no-class-inheritance.md); see [Types](structs.md#structs) |
+| `class` | yes | Only with the base `Struct` (optionally with `Copy`), `Exception`, `Enum` or `Warning` ([warning categories](warnings.md#categories)). No inheritance, by [decision 0015](../decisions/0015-no-class-inheritance.md); see [Types](structs.md#structs) |
 | `import m`, `from m import x`, `as` | yes | No `from m import *`, no relative imports; see [Source files](#source-files) |
 | `raise E(...)` | yes | Only inside a function that declares it can fail; see [Errors](errors.md). No `raise ... from`: errors do not chain, so keep a cause in a field ([decision 0034](../decisions/0034-no-error-chaining.md)) |
 | `try` with `except` | yes | Each `except` names the error types it handles. No bare `except:`, no `else`, no `finally` |
 | `with` | yes | `with unsafe:`, `with open(...) as f:` and the other files, and any class with `__enter__` and `__exit__`; see [`with` and context managers](#with-and-context-managers). The name after `as` is one name |
 | `match` | yes | Literal, enum, tuple, [class](structs.md#unions-of-structs) and wildcard patterns; must be exhaustive |
 | `assert cond, message` | yes | Checked in every build; a false condition panics |
-| `del d[k]` | yes | Removes one dict entry; see [Dictionaries](collection-types.md#dictionaries). `del x` is an error: a value is destroyed when its owner goes out of scope |
+| `del d[k]` | yes | Removes one dict entry; see [Dictionaries](collection-types.md#dictionaries). On a class, calls its [`__delitem__`](class-indexing.md). `del x` is an error: a value is destroyed when its owner goes out of scope |
 | `global`, `nonlocal` | no | There are no module-level variables |
 | `lambda` | no | Pass a named function instead |
 | `async`, `await`, `yield` | no | |
@@ -148,10 +148,10 @@ The whole program is the example [`energy_audit.byn`](../examples/energy_audit.b
   open(...)` file, for a loop's next value, a class's `__next__`, a file's next line or a `while`
   condition, which runs after each pass, and for any error raised inside a loop on a later pass,
   which sees what the earlier passes moved (1.9.392).
-- **The name after `as` is a new value of the manager's type.** A variable declared before with
-  a wider type, `g: Gate | None = None` then `with Gate() as g:`, is a compile error for now,
-  since `__exit__` or the close reads the value as its own type: a current limit (roadmap
-  1.7.31). Give the target a name of its own.
+- **The name after `as` may be a variable declared before with a wider type,** as in
+  `g: Gate | None = None` then `with Gate() as g:`. The block's end reads the `Gate` in it. In the
+  block `g` is what an assignment would make it: a `Gate` when declared `Gate | None`, and a
+  `Gate | Door`, which a `match` takes apart, when declared so.
 - **The name after `as` may not be an `InOut` parameter when the block's end consumes it,**
   through an `Owned` `__exit__` or the close of a file: the caller still reads and frees that
   value after the call, so the block would free it twice (roadmap 1.9.1170). A manager whose
@@ -242,10 +242,10 @@ The whole program is the example [`energy_audit.byn`](../examples/energy_audit.b
 | Comparisons, chained: `0 <= i < n` | yes | As in Python, each operand is evaluated once |
 | `and`, `or`, `not` | yes | Operands are `bool` |
 | `is None`, `is not None` | yes | `is` and `is not` compare only with `None` |
-| `in`, `not in` | yes | On lists, strings, tuples and dicts |
+| `in`, `not in` | yes | On lists, strings, tuples and dicts; `None in t` on a tuple whose items may be `None` |
 | Conditional `a if c else b` | yes | |
 | Calls with positional and keyword arguments | yes | Each keyword at most once; `f(x, *args)` only on a tuple, last, to call a `Callable` (see [Extra arguments for a callback](function-types.md#extra-arguments-for-a-callback)); no `*args` in definitions and no `**kwargs` |
-| Attributes `a.b`, subscripts `a[i, j]`, slices `a[1:n, ::2]` | yes | See [Arrays](arrays.md) |
+| Attributes `a.b`, subscripts `a[i, j]`, slices `a[1:n, ::2]` | yes | See [Arrays](arrays.md); on a class, [Indexing on classes](class-indexing.md) |
 | Tuples and lists `(a, b)`, `[a, b]` | yes | |
 | List comprehensions `[f(x) for x in xs if p(x)]` | yes | Produce a `list` |
 | Dict displays `{k: v}` | yes | Produce a `dict`. See [Dictionaries](collection-types.md#dictionaries) |
@@ -287,7 +287,7 @@ in scope, with no import.
 Python's own built-in names that the language keeps, with their Python meaning where it applies:
 `print`, `len`, `range`, `round`, `abs`, `min`, `max`, `sum`, `enumerate`, `zip`, `sorted`,
 `reversed`, `int`, `float`, `complex`, `bool`, `str`, `list`, `tuple`, `True`, `False`, `None`,
-`Exception`, `Enum` and `open`, which [Files and processes](files-and-processes.md) describes.
+`Exception`, `Warning` and the [warning categories](warnings.md#categories), `Enum` and `open`, which [Files and processes](files-and-processes.md) describes.
 
 `print(a, b, ...)` writes its arguments to standard output as Python does: separated by one space,
 followed by a line end. A float prints as Python's `repr` writes it, with the fewest digits that
@@ -365,7 +365,8 @@ message of a panic.
 ### `enumerate`, `zip` and `reversed`
 
 These three walk sequences in a `for` loop or a comprehension, as in Python. The sequences are
-those a `for` loop takes: arrays, lists, strings, tuples of one type and `range`. A `dict`, its
+those a `for` loop takes: arrays, lists, strings, tuples of one type, `range` and a class with
+[a length and an index](class-indexing.md#loops). A `dict`, its
 `keys()`, `values()` and `items()`, a file and an iterator class are not built inside them yet,
 and are errors: loop over one alone and count with `i += 1`, or put a `dict`'s keys in a list
 first, `[key.copy() for key in d]`.

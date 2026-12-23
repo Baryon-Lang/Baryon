@@ -1,0 +1,58 @@
+"""The Earth's barycentric position and velocity and heliocentric position, in au, from
+`earth_sun_2025.bsp` at 62 TDB times, one at a time and as one array, checked to the bit
+against `earth_pv.txt`, the values AstroPy 8.0.3's `prepare_earth_position_vel` passes to ERFA
+with the ephemeris set to the same file. Prints `done`, or each value that differs."""
+
+from astrobaryon_ephemeris import OutOfRangeError, earth_pv, read_kernel
+from astrobaryon_ephemeris_many import earth_pv_many
+
+
+def differs(name: str, got: f64, want: f64) -> int:
+    """1 and a line naming the value when `got` is not `want`; 0 when it is."""
+    if got == want:
+        return 0
+    print(f"{name}: {got}, want {want}")
+    return 1
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError | OutOfRangeError]:
+    kernel = read_kernel("earth_sun_2025.bsp")
+    tdb1: list[f64] = []
+    tdb2: list[f64] = []
+    wanted: list[list[f64]] = []
+    with open("earth_pv.txt") as cases:
+        for line in cases:
+            if line.startswith("#"):
+                continue
+            parts = line.rstrip("\n").split(" ")
+            tdb1.append(float(parts[0]))
+            tdb2.append(float(parts[1]))
+            values: list[f64] = []
+            for i in range(9):
+                values.append(float(parts[2 + i]))
+            wanted.append(values)
+    n = len(tdb1)
+    first = Array.zeros(n)
+    second = Array.zeros(n)
+    wrong = 0
+    for i in range(n):
+        first[i] = tdb1[i]
+        second[i] = tdb2[i]
+        barycentric, heliocentric = earth_pv(kernel, tdb1[i], tdb2[i])
+        for axis in range(3):
+            name = f"at {tdb1[i]} + {tdb2[i]}"
+            wrong += differs(f"{name} position {axis}", barycentric[0, axis], wanted[i][axis])
+            wrong += differs(f"{name} velocity {axis}", barycentric[1, axis], wanted[i][axis + 3])
+            wrong += differs(f"{name} heliocentric {axis}", heliocentric[axis], wanted[i][axis + 6])
+    rows, helio_rows = earth_pv_many(kernel, first, second)
+    for i in range(n):
+        for column in range(6):
+            wrong += differs(f"array row {i} column {column}", rows[i, column], wanted[i][column])
+        for column in range(3):
+            name = f"array row {i} heliocentric {column}"
+            wrong += differs(name, helio_rows[i, column], wanted[i][column + 6])
+    if n != 62:
+        print(f"{n} rows, want 62")
+        wrong += 1
+    if wrong == 0:
+        print("done")

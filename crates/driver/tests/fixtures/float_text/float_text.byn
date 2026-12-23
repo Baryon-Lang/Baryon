@@ -1,0 +1,20 @@
+"""Python's text of floats, recorded in `f64.txt` and `f32.txt` (see `record.py`), read and printed
+again, which must give the files' lines. An f-string that writes a value otherwise prints a line of
+its own."""
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    with open("f64.txt") as file:
+        for line in file:
+            text = line.strip()
+            value = float(text)
+            print(value)
+            if f"{value}" != text:
+                print("f64", text, f"{value}")
+    with open("f32.txt") as file:
+        for line in file:
+            text = line.strip()
+            single = f32(float(text))
+            print(single)
+            if f"{single}" != text:
+                print("f32", text, f"{single}")

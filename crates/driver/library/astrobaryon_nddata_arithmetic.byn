@@ -98,11 +98,16 @@ def _summed(first: float, second: float, correlation: float) -> float:
 
 
 def _multiplied(
-    pixel: float, first: float, other: float, second: float, correlation: float
+    pixel: float, first: float, other: float, second: float, correlation: float,
+    exact: tuple[bool, bool],
 ) -> float:
     """The variance of the product of `pixel`, of variance `first`, and `other`, of variance
-    `second`; a quotient's before its division has the opposite `correlation`."""
-    out = abs(other * other * first) + abs(pixel * pixel * second)
+    `second`; a quotient's before its division has the opposite `correlation`. `exact` says
+    which of the two images came without an uncertainty: its term is left out, as AstroPy
+    leaves it, since 0 times a pixel that is infinite or NaN is NaN (roadmap 1.9.2117)."""
+    out = 0.0 if exact[0] else abs(other * other * first)
+    if not exact[1]:
+        out += abs(pixel * pixel * second)
     if correlation != 0.0:
         out = out + 2.0 * correlation * sqrt(first * second) * pixel * other
     return out
@@ -140,15 +145,18 @@ def result_uncertainty(
         if second is None:
             return None
         array = _carried(
-            operation, data, _exact(kind), other, second.array, correlation, kind, shape
+            operation, data, _exact(kind), other, second.array, correlation, kind, shape,
+            (True, False),
         )
     elif second is None:
         array = _carried(
-            operation, data, first.array, other, _exact(kind), correlation, kind, shape
+            operation, data, first.array, other, _exact(kind), correlation, kind, shape,
+            (False, True),
         )
     else:
         array = _carried(
-            operation, data, first.array, other, second.array, correlation, kind, shape
+            operation, data, first.array, other, second.array, correlation, kind, shape,
+            (False, False),
         )
     return Uncertainty(array, None, kind)
 
@@ -156,13 +164,16 @@ def result_uncertainty(
 def _carried(
     operation: str, data: Array[f64, 2], first: Array[f64, 2], other: Array[f64, 2],
     second: Array[f64, 2], correlation: float, name: str, shape: tuple[int, int],
+    exact: tuple[bool, bool],
 ) -> Array[f64, 2]:
     """`result_uncertainty`'s array, from the uncertainties `first` and `second` of the kind
-    `name`. Runs on every core."""
+    `name`, of which `exact` says which stand for none. Runs on every core."""
     kind = _STD if name == "std" else (_IVAR if name == "ivar" else _VAR)
     summed = operation == "add" or operation == "subtract"
     divided = operation == "divide"
     signed = -correlation if divided or operation == "subtract" else correlation
+    if not summed and (exact[0] or exact[1]):
+        signed = 0.0
     rows, columns = shape
     out: Array[f64, 2] = Array.zeros((rows, columns))
     data_row, data_column = _step(data.shape[0]), _step(data.shape[1])
@@ -178,7 +189,7 @@ def _carried(
             else:
                 pixel = data[i * data_row, j * data_column]
                 by = other[i * other_row, j * other_column]
-                variance = _multiplied(pixel, one, by, two, signed)
+                variance = _multiplied(pixel, one, by, two, signed, exact)
                 if divided:
                     variance = variance / by ** 4.0
             out[i, j] = _from_variance(variance, kind)

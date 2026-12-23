@@ -1,28 +1,34 @@
 //! The engine of `AstroBaryon`'s sky coordinates (roadmap 4.2.4.2), built and run against the
 //! values `AstroPy` 8.0.2 recorded in `tests/fixtures/astropy/`: every transform of the fixed set
-//! of frames, to the last bit on Linux.
+//! of frames, to the last bit.
 //!
 //! The engine is files of the standard library, `<std>/astrobaryon_frames*.byn`, which no
 //! program can import until the public `SkyCoord` and frame classes wrap them. So each test puts
 //! those files, with the time engine's arithmetic, into its package, where the program imports
 //! them as its own modules, as the time engine's tests do, and copies the recorded values beside
 //! the program. Each program prints `done`, or every value that differs.
-//!
-//! The values agree to the bit on Linux, where `AstroPy` recorded them. Elsewhere they agree to
-//! within [`ANGLE_ELSEWHERE`] or [`ELSEWHERE`]: the engine's sines, cosines and arctangents come
-//! from the platform's math library, as `NumPy`'s do, and macOS rounds some of them differently
-//! in the last bit, so `AstroPy` itself gives other last bits there. `quad_weight.rs` checks
-//! `SciPy`'s values the same way. Math that rounds alike everywhere is a separate question, not
-//! this engine's.
 
+use super::erfa::INTERNAL;
 use super::{baryon_build, package, program_command, stderr};
 use std::fs;
 use std::io;
 use std::path::Path;
 
-/// The engine's files, and the time engine file the programs use, each the name a program
-/// imports it by and the text the library holds.
-const ENGINE: [(&str, &str); 7] = [
+/// The engine's files, the ephemeris and settings files it reads, and the time engine files
+/// the programs use, each the name a program imports it by and the text the library holds.
+const ENGINE: [(&str, &str); 10] = [
+    (
+        "astrobaryon_config.byn",
+        include_str!("../../library/astrobaryon_config.byn"),
+    ),
+    (
+        "astrobaryon_ephemeris.byn",
+        include_str!("../../library/astrobaryon_ephemeris.byn"),
+    ),
+    (
+        "astrobaryon_ephemeris_earth.byn",
+        include_str!("../../library/astrobaryon_ephemeris_earth.byn"),
+    ),
     (
         "astrobaryon_frames.byn",
         include_str!("../../library/astrobaryon_frames.byn"),
@@ -55,8 +61,7 @@ const ENGINE: [(&str, &str); 7] = [
 
 /// Builds `program` as the package `name` with the engine's files, copies the recorded files
 /// `recorded` from `tests/fixtures/astropy` beside it, runs it there and checks it printed only
-/// `done` on Linux, and only values within [`ANGLE_ELSEWHERE`] or [`ELSEWHERE`] of the recorded
-/// ones elsewhere.
+/// `done`.
 ///
 /// # Errors
 ///
@@ -64,11 +69,12 @@ const ENGINE: [(&str, &str); 7] = [
 ///
 /// # Panics
 ///
-/// When the program does not build or does not exit with status 0; on Linux when it prints
-/// anything but `done`; elsewhere when a value it reports differs by more than its bound.
+/// When the program does not build or does not exit with status 0, or prints anything but
+/// `done`.
 fn passes(name: &str, program: &str, recorded: &[&str]) -> io::Result<()> {
     let mut files = vec![("main.byn", program)];
     files.extend_from_slice(&ENGINE);
+    files.extend_from_slice(&INTERNAL);
     let directory = package(name, &files)?;
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/astropy");
     for file in recorded {
@@ -81,76 +87,8 @@ fn passes(name: &str, program: &str, recorded: &[&str]) -> io::Result<()> {
         .output()?;
     assert!(ran.status.success(), "{}", stderr(&ran));
     let printed = String::from_utf8_lossy(&ran.stdout);
-    if cfg!(target_os = "linux") {
-        assert_eq!(printed, "done\n");
-    } else {
-        within_rounding(&printed);
-    }
+    assert_eq!(printed, "done\n");
     Ok(())
-}
-
-/// How far a value may stray off Linux, relative to the value or 1, whichever is larger: about
-/// 450 units in the last place, 36 nanoarcseconds of an angle of 360 degrees. That is far below
-/// anything a measurement resolves, and ten times the largest difference macOS has shown, 1.1e-14
-/// (the chief designer, 2026-12-13).
-const ELSEWHERE: f64 = 1e-13;
-
-/// How far an angle, in degrees, may stray off Linux: one microarcsecond, absolute (the chief
-/// designer, 2026-12-13, card 169). The Moon's topocentric altitude magnifies a last-bit
-/// difference in the platform's sines to 2.3e-13 relative, about 10 nanoarcseconds, so a relative
-/// bound kept growing; a physical one does not, and stays far below anything a measurement
-/// resolves.
-const ANGLE_ELSEWHERE: f64 = 1.0 / 3_600_000_000.0;
-
-/// Whether the value a report line names is an angle in degrees, which every program reports but
-/// distances (`distance`), positions in metres (`x`, `y`, `z`), airmasses (`secz`) and a unit
-/// vector's parts (`axis`).
-fn is_angle(line: &str) -> bool {
-    let label = line.split_once(':').map_or(line, |(label, _)| label);
-    let last = label.rsplit(' ').next().unwrap_or(label);
-    !matches!(last, "distance" | "x" | "y" | "z" | "secz") && !label.contains(" axis ")
-}
-
-/// Checks a program's report off Linux: every line but the last names a value as `label: got,
-/// want expected`, with one or more numbers on each side, and each number is within
-/// [`ANGLE_ELSEWHERE`] of the one recorded when it is an angle, and within [`ELSEWHERE`] when
-/// not; the last line is `done` or the program's count of rows.
-///
-/// # Panics
-///
-/// When a line has another form or a value is further off.
-fn within_rounding(printed: &str) {
-    let lines: Vec<&str> = printed.lines().collect();
-    let Some((last, values)) = lines.split_last() else {
-        unreachable!("the program printed nothing")
-    };
-    assert!(*last == "done" || last.contains(" rows, "), "{printed}");
-    for line in values {
-        let Some((got, want)) = reported(line) else {
-            unreachable!("not a reported value: {line}")
-        };
-        assert_eq!(got.len(), want.len(), "{line}");
-        let angle = is_angle(line);
-        for (got, want) in got.iter().zip(&want) {
-            let bound = if angle {
-                ANGLE_ELSEWHERE
-            } else {
-                ELSEWHERE * want.abs().max(1.0)
-            };
-            assert!((got - want).abs() <= bound, "{line}");
-        }
-    }
-}
-
-/// The numbers a line `label: got, want expected` reports, both sides, or `None` for a line of
-/// another form.
-fn reported(line: &str) -> Option<(Vec<f64>, Vec<f64>)> {
-    let (_, values) = line.rsplit_once(": ")?;
-    let (got, want) = values.split_once(", want ")?;
-    let numbers = |text: &str| -> Option<Vec<f64>> {
-        text.split(' ').map(|value| value.parse().ok()).collect()
-    };
-    Some((numbers(got)?, numbers(want)?))
 }
 
 /// ICRS to FK5 at J2000 and J2025.5, to Galactic through FK5, and to the barycentric mean

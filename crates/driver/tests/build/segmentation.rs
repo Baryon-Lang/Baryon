@@ -5,6 +5,7 @@
 //! and the labels are whole numbers, so they match exactly.
 
 use super::examples::prints;
+use super::library_warnings::prints_and_warns;
 use super::{baryon_build, package, stderr};
 use std::fs;
 use std::io;
@@ -48,30 +49,21 @@ fn kernels_and_the_finder_match_photutils() -> io::Result<()> {
     Ok(())
 }
 
-/// How far, relative to the value, a flux, error or area may stray from Photutils' where the C
-/// library is not glibc, as Photutils' was when it recorded them: 1e-14, the bound the chief
-/// designer approved for the platform's last-bit differences in its maths functions
-/// (2026-12-13). On Linux it is 0, every bit.
-fn masking_tolerance() -> &'static str {
-    if cfg!(target_os = "linux") {
-        "0"
-    } else {
-        "1e-14"
-    }
-}
+/// How far, relative to the value, a flux, error or area may stray from Photutils': 0, every bit,
+/// on every platform, since Baryon's maths functions are correctly rounded (roadmap 3.31.3).
+const MASKING_TOLERANCE: &str = "0";
 
-/// `AperturePhotometry` with segmentation masking gives Photutils' fluxes, errors and areas, on
-/// Linux to the last bit and elsewhere to [`masking_tolerance`], and its flags in 80 recorded
-/// cases: every masking method on deblended blends with NaN pixels, four aperture shapes, every
-/// pixel method, some masks, some error images, positions on sources, off them and partly off the
-/// image, and labels of 0 or none.
+/// `AperturePhotometry` with segmentation masking gives Photutils' fluxes, errors and areas, to
+/// [`MASKING_TOLERANCE`], and its flags in 80 recorded cases: every masking method on deblended
+/// blends with NaN pixels, four aperture shapes, every pixel method, some masks, some error
+/// images, positions on sources, off them and partly off the image, and labels of 0 or none.
 #[test]
 fn segmentation_masking_matches_photutils() -> io::Result<()> {
     let program = include_str!("../fixtures/segmentation/masking.byn");
     let directory = package("photutils-masking", &[("main.byn", program)])?;
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/segmentation");
     fs::copy(fixtures.join("masking.txt"), directory.join("masking.txt"))?;
-    fs::write(directory.join("tolerance.txt"), masking_tolerance())?;
+    fs::write(directory.join("tolerance.txt"), MASKING_TOLERANCE)?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).current_dir(&directory).output()?;
@@ -87,7 +79,7 @@ fn segmentation_masking_matches_photutils() -> io::Result<()> {
 /// arguments checked in Photutils' order.
 #[test]
 fn bad_segmentation_raises_photutils_errors() -> io::Result<()> {
-    prints(
+    prints_and_warns(
         "photutils-segmentation-errors",
         include_str!("../fixtures/segmentation/errors.byn"),
         "All-zero footprint is not supported.\n\
@@ -146,6 +138,9 @@ fn bad_segmentation_raises_photutils_errors() -> io::Result<()> {
          labels must have the same length as the number of aperture positions\n\
          [0. 0.] [320 320]\n\
          [3.14159265 3.14159265] [0 0]\n",
+        "AstropyUserWarning: Cannot relabel a segmentation image with no nonzero labels\n\
+         NoDetectionsWarning: No sources were found. Try lowering the threshold or \
+         n_pixels parameters.\n",
     )
 }
 

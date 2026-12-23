@@ -13,19 +13,20 @@ tests. `crates/driver/tests/build/erfa.rs` builds and runs each one.
 | `astrometry.byn` | The tests of the astrometry routines and the `Astrom` context. |
 | `stars.byn` | The tests of star motion, the ephemerides and the geodetic routines. |
 | `errors.byn` | Failure statuses and `pyerfa`'s message for each. Written by hand. |
+| `warnings.byn` | Every routine that warns, against `pyerfa`'s `ErfaWarning`s for the same calls. |
+| `record_warnings.py` | The script that writes `warnings.byn`. |
+| `internal/` | `erfa_common.byn` and `erfa_time.byn`, which stand in for the library's files of those names when a test imports an engine file of `astrobaryon` as its own module. |
 | `translate.py` | The script that writes the five test programs from `t_erfa_c.c`. |
 | `pyerfa_times.byn` | Time scales, precession-nutation, Earth rotation and the ephemerides on random inputs, against `pyerfa`. |
 | `pyerfa_places.byn` | ICRS to observed and back, star motion and geodetic conversions on random inputs, against `pyerfa`. |
 | `compare.py` | The script that writes the two `pyerfa_` programs. |
 
-A program passes when it prints only `done`. The `t_erfa_c.c` programs check with the
-tolerances `t_erfa_c.c` uses. The `pyerfa_` programs ask for `pyerfa`'s result to the last bit
-through `check.byn`'s `vvp`, on ten random inputs per routine drawn from a fixed seed. The values
-come from `pyerfa` on Linux x86_64, so the last bit holds where the maths library is glibc's;
-elsewhere the test sets `SAME_LIBM` to 0 and `vvp` allows `SLACK`
-([Accuracy](../../../../../docs/reference/erfa.md#accuracy)); `pyerfa` computes them in one call on
-the array of inputs. To regenerate them, run `python3 compare.py .` here with `pyerfa` 2.0.1.5
-installed.
+A program passes when it prints only `done`. The `t_erfa_c.c` programs check with the tolerances
+`t_erfa_c.c` uses. The `pyerfa_` programs ask for `pyerfa`'s result to the last bit through
+`check.byn`'s `vvp`, on ten random inputs per routine drawn from a fixed seed. The values come from
+`pyerfa` ([Accuracy](../../../../../docs/reference/erfa.md#accuracy)), which computes them in one
+call on the array of inputs. To regenerate them, run `python3 compare.py .` here with `pyerfa`
+2.0.1.5 installed.
 
 ## Regenerating a fixture
 

@@ -7,7 +7,7 @@
 //! The last test goes past ERFA's own: the answers of `tpors` and `tporv` that ERFA marks as
 //! not useful are NaN here, where ERFA leaves numbers that mean nothing.
 
-use super::erfa::passes;
+use super::erfa::{passes, prints_and_warns};
 use super::examples::prints;
 
 /// The gnomonic projections `tpxes`, `tpsts`, `tpors`, `tpxev`, `tpstv` and `tporv`.
@@ -165,7 +165,7 @@ fn approximate_planets_pass_erfa_tests() {
 }
 
 /// A planet number outside 1 to 8 raises `ErfaError` with `pyerfa`'s message; a date far from
-/// J2000 returns its result, as ERFA's warning status does (card 135).
+/// J2000 returns its result with an `ErfaWarning`, as `pyerfa` does.
 #[test]
 fn approximate_planets_refuse_unknown_planets() {
     let program = "\
@@ -184,12 +184,13 @@ def main():
     except ErfaError as error:
         print(error.message)
 ";
-    prints(
+    prints_and_warns(
         "erfa-plan94-errors",
         program,
         "ERFA function \"plan94\" yielded 1 of \"illegal NP (outside 1-8)\"\n\
          ERFA function \"plan94\" yielded 1 of \"illegal NP (outside 1-8)\"\n\
          0.930804\n",
+        &[("plan94", "warning: year outside 1000-3000")],
     )
     .unwrap();
 }
@@ -237,11 +238,15 @@ def main():
     print(a2af(-2, 0.1))
     print(a2tf(0, 6.283185307179586))
 ";
-    prints(
+    prints_and_warns(
         "erfa-sexagesimal-edges",
         program,
         "-0.789311579431\n7.001974918929\n1.041666666667\n\
 ('+', (5, 44, 0, 0))\n('+', (24, 0, 0, 0))\n",
+        &[
+            ("af2a", "ideg outside range 0-359"),
+            ("tf2d", "ihour outside range 0-23"),
+        ],
     )
     .unwrap();
 }
@@ -262,11 +267,12 @@ def main() -> Raises[None, ErfaError]:
     except ErfaError as error:
         print(error.message)
 ";
-    prints(
+    prints_and_warns(
         "erfa-dates-edges",
         program,
         "(1996, 2, 11, 0)\n(1996, 2, 11, 0)\n\
          ERFA function \"jdcalf\" yielded 1 of \"date out of range\"\n",
+        &[("jdcalf", "ndp not 0-9 (interpreted as 0)")],
     )
     .unwrap();
 }

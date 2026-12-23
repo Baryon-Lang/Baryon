@@ -74,7 +74,8 @@ carries one, as AstroPy's `SkyCoord` merges them:
 - **`HCRS(obstime=None)`**, ICRS's axes with the origin at the Sun's centre, with `ra` and
   `dec`. **`HeliocentricMeanEcliptic`** and **`HeliocentricTrueEcliptic`**`(equinox, obstime)`
   are the same turned onto the ecliptic of the equinox, with `lon` and `lat`, the true one with
-  nutation. The Sun's place is AstroPy's built-in ephemeris, ERFA's `epv00`.
+  nutation. The Sun's place is AstroPy's built-in ephemeris, ERFA's `epv00`, or the
+  [JPL file](jpl-ephemeris.md) the settings file names.
 - **`GeocentricMeanEcliptic`** and **`GeocentricTrueEcliptic`**`(equinox, obstime)`, the GCRS at
   `obstime`, seen from the Earth's centre, turned onto the ecliptic, with `lon` and `lat`.
 - **`PrecessedGeocentric(equinox, obstime)`**, the GCRS turned onto the mean equator of the
@@ -181,15 +182,13 @@ included, has no tilt, so x and z are NaN and y is not, as in AstroPy.
 
 ## Validation
 
-`tests/build/sky_frames.rs` runs a program that `tests/fixtures/sky_frames/generate.py` writes
-with AstroPy 8.0.3 and a fixed seed, and compares its whole output with what AstroPy prints for
-the same calls, digit for digit, on Linux, and within one microarcsecond elsewhere: four
-positions, with and without a
-distance, made in nine frames (ICRS, FK5 at J1975.5, Galactic, Supergalactic, the true ecliptic
-at J2010, FK4 at B1950, at B1975 and with an `obstime`, and FK4NoETerms at B1925) and each
-transformed to twelve; transforms by name, the frame properties and chains of them; arrays
-through FK4 at one time of observation and at one per position; positions with a proper motion
-through the E-terms; and the errors. That is 599 lines.
+`tests/build/sky_frames.rs` runs a program that `tests/fixtures/sky_frames/generate.py` writes with
+AstroPy 8.0.3 and a fixed seed, and compares its whole output with what AstroPy prints for the same
+calls, digit for digit: four positions, with and without a distance, made in nine frames (ICRS, FK5
+at J1975.5, Galactic, Supergalactic, the true ecliptic at J2010, FK4 at B1950, at B1975 and with an
+`obstime`, and FK4NoETerms at B1925) and each transformed to twelve; transforms by name, the frame
+properties and chains of them; arrays through FK4 at one time of observation and at one per
+position; positions with a proper motion through the E-terms; and the errors. That is 599 lines.
 
 `tests/build/sky_solar.rs` does the same for the frames centred on the Sun or the Earth with
 `tests/fixtures/sky_solar/generate.py`: four positions, with and without a distance, made in

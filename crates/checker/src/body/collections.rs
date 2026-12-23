@@ -144,11 +144,9 @@ impl<'db> Body<'db> {
         let ty = self.expression(iterator, None);
         // A loop needs a value to walk (roadmap 1.9.152).
         if self.maybe_none(iterator, ty) {
-            self.iterating = None;
             return self.lowerer.unknown();
         }
-        let statement = self.iterating.take();
-        if let Some(element) = self.user_iteration(iterator, ty, statement) {
+        if let Some(element) = self.user_iteration(iterator, ty) {
             return element;
         }
         let unknown = self.lowerer.unknown();
@@ -161,6 +159,7 @@ impl<'db> Body<'db> {
         match ty.kind(self.db) {
             TypeKind::List(item) | TypeKind::Dict { key: item, .. } => *item,
             TypeKind::Str => ty,
+            TypeKind::DeviceArray { .. } => self.not_on_host(iterator, "a `for` loop over it"),
             TypeKind::Array { element, rank: 1 } => *element,
             TypeKind::Fixed { element, shape } if shape.rank() == 1 => *element,
             TypeKind::Tuple(items) if items.windows(2).all(|pair| pair[0] == pair[1]) => {
@@ -204,8 +203,9 @@ impl<'db> Body<'db> {
             }
             _ if matches!(ty.kind(self.db), TypeKind::Primitive(_)) || self.no_sequence_of(ty) => {
                 let message = format!("a value of type `{}` cannot be looped over", self.show(ty));
+                let hint = self.class_hint(ty, "__iter__");
                 self.lowerer
-                    .error(iterator, &message, "not a sequence", None)
+                    .error(iterator, &message, "not a sequence", hint)
             }
             _ => unknown,
         }

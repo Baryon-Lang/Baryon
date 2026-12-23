@@ -1,10 +1,10 @@
 # Photutils' aperture statistics
 
 `ApertureStats` measures the pixels inside each aperture of an image: their sum, the usual
-statistics of their values, the centroid of their light and the shape of that light as an
-ellipse. It is Photutils-Baryon's port of Photutils 3.1.1's `ApertureStats` (roadmap 4.7.5), in
-`photutils.aperture` beside [aperture photometry](photutils-aperture.md). It takes every
-aperture shape of that page, and every statistic agrees with Photutils' to the bit on Linux.
+statistics of their values, the centroid of their light and the shape of that light as an ellipse.
+It is Photutils-Baryon's port of Photutils 3.1.1's `ApertureStats` (roadmap 4.7.5), in
+`photutils.aperture` beside [aperture photometry](photutils-aperture.md). It takes every aperture
+shape of that page, and every statistic agrees with Photutils' to the bit.
 
 ```python
 from photutils.aperture import ApertureStats, CircularAperture
@@ -130,14 +130,14 @@ what Baryon has for it.
 ## Validation
 
 `crates/driver/tests/build/photutils.rs` checks the port against 56 calls Photutils 3.1.1 made,
-which `tests/fixtures/photutils/record.py` recorded: eight for each aperture shape, five
-positions each, some partly or wholly off the image, on an image with NaN and infinite pixels,
-with and without an error image with NaN errors, a mask, sigma clipping by the median or the
-mean and the standard deviation or `mad_std`, `ddof` and a local background. Every one of the
-66 statistics of each position, its bounding box and its flags must agree to the last bit on
-Linux, and to 1e-14 of the value, or of 1 when it is smaller, where the C library rounds `sin`
-and `asin` differently. The test also checks the seven error messages, and the clipping and
-centroid flags in small cases the recorded calls do not reach.
+which `tests/fixtures/photutils/record.py` recorded: eight for each aperture shape, five positions
+each, some partly or wholly off the image, on an image with NaN and infinite pixels, with and
+without an error image with NaN errors, a mask, sigma clipping by the median or the mean and the
+standard deviation or `mad_std`, `ddof` and a local background. Every one of the 66 statistics of
+each position, its bounding box and its flags must agree to the last bit, with Photutils recorded
+on Baryon's [correctly rounded functions](array-functions.md#correct-rounding). The test also
+checks the seven error messages, and the clipping and centroid flags in small cases the recorded
+calls do not reach.
 
 With a sky aperture and `wcs=`, `crates/driver/tests/build/sky_apertures.rs` checks the sums,
 centroids, sky centroids and sky orientations on 20 systems against Photutils within the bounds

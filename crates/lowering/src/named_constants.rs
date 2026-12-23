@@ -35,6 +35,14 @@ impl<'db> Builder<'db> {
     /// what its parts do (roadmap 1.9.495).
     pub(crate) fn named_constant(&mut self, node: NodeId) -> Option<Constant<'db>> {
         let ty = self.ty(node);
+        if let &TypeKind::Function { item, .. } = ty.kind(self.db)
+            && self.db.body(item).caller_location
+        {
+            self.unsupported(
+                node,
+                "a function that warns at its caller's line as a value",
+            );
+        }
         if matches!(ty.kind(self.db), TypeKind::Function { .. }) {
             if !self.names_function(node) {
                 return None;

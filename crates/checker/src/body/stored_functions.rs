@@ -266,7 +266,7 @@ impl<'db> Body<'db> {
     /// `b.v[0][1]`, but not `t[0]` of a tuple or `xs[0][1]` of a list, nor `b.v[:2]`, a new list.
     fn kept_in(&self, node: NodeId) -> bool {
         let index = self.tree.child(node, Role::Index);
-        if index.is_some_and(|index| self.tree.kind(index) == SyntaxKind::Slice) {
+        if index.is_some_and(|index| self.takes_range(index)) {
             return false;
         }
         match self.tree.child(node, Role::Value) {
