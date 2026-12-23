@@ -18,7 +18,7 @@ impl<'db> Body<'db> {
     /// `append`, `pop`, `sort` and `reverse` on a list, `fill` on an array.
     fn container_method_changes(&self, base: Type<'db>, callee: &str) -> bool {
         match base.kind(self.db) {
-            TypeKind::List(_) => matches!(callee, "append" | "pop" | "sort" | "reverse"),
+            TypeKind::List(_) => matches!(callee, "append" | "extend" | "pop" | "sort" | "reverse"),
             TypeKind::Array { .. } | TypeKind::Fixed { .. } => callee == "fill",
             _ => false,
         }

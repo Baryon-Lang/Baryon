@@ -360,7 +360,12 @@ impl<'db> Builder<'db> {
 
     /// Whether the elements of the list type `ty` can be copied into a new list: copy types and
     /// `str`s. Reports `operation`, such as "copy", as not lowered yet for other elements.
-    fn copyable_elements(&mut self, ty: Type<'db>, operation: &str, node: NodeId) -> bool {
+    pub(crate) fn copyable_elements(
+        &mut self,
+        ty: Type<'db>,
+        operation: &str,
+        node: NodeId,
+    ) -> bool {
         let Some(element) = self.list_element(ty, node) else {
             return false;
         };
@@ -375,7 +380,7 @@ impl<'db> Builder<'db> {
 
     /// Appends a copy of the element at `from` to the list at `place`, of type `ty`: the value
     /// itself for a copy type, new text for a `str`.
-    fn append_copy(&mut self, place: &Place, from: Place, ty: Type<'db>, node: NodeId) {
+    pub(crate) fn append_copy(&mut self, place: &Place, from: Place, ty: Type<'db>, node: NodeId) {
         let Some(element) = self.list_element(ty, node) else {
             return;
         };

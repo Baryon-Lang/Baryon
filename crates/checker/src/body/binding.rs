@@ -314,7 +314,8 @@ impl<'db> Body<'db> {
             self.expression(value, None);
             return;
         }
-        let operand = self.expression(value, self.number_context(current));
+        let context = self.display_context(value, Some(current));
+        let operand = self.expression(value, context.or_else(|| self.number_context(current)));
         if self.maybe_none(value, operand) {
             return;
         }
@@ -348,6 +349,9 @@ impl<'db> Body<'db> {
                 "would change the target's type",
                 Some(hint),
             );
+            return;
+        }
+        if self.list_grown(operator, current, (value, operand)) {
             return;
         }
         // `bids += 1.0` is `bids = bids + 1.0` for an array with missing values.

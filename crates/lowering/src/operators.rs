@@ -24,6 +24,9 @@ impl<'db> Builder<'db> {
         if matches!(ty.kind(self.db), TypeKind::Str) && syntax == Operator::Add {
             return self.joined(place, &[left, right], node);
         }
+        if self.is_joining(syntax, ty) {
+            return self.joining(place, syntax, (left, right), ty, node);
+        }
         // On a type parameter, `+`, `-` and `*` become the instance's number arithmetic. The
         // others depend on whether the number is an integer: `//` and `%` check the divisor,
         // and `/` converts integers to `f64`. Under `Float` the instance is a float, so `/` is
