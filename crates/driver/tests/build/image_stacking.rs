@@ -1,6 +1,7 @@
-//! `images.stacking` (roadmap 4.9.10.2), built and run: stacks of small frames against `AstroPy`'s
-//! sigma clipping and `ccdproc`'s means and medians, the errors, and the reference page's program.
-//! The programs and `record.py` are in `tests/fixtures/image_stacking`.
+//! `images.stacking` (roadmap 4.9.10.2 and 4.9.10.3), built and run: stacks of small frames against `AstroPy`'s
+//! sigma clipping and `ccdproc`'s means and medians, frames read from files a few rows at a time, the
+//! errors, and the reference page's programs.
+//! The programs and what recorded them are in `tests/fixtures/image_stacking`.
 
 use super::{baryon_build, package, program_command, stderr};
 use std::io;
@@ -62,6 +63,39 @@ an infinite offset: offsets must be finite
 nan 0 6.0 1
 ";
 
+/// Files of every kind of number read as `AstroPy` and `NumPy` read them, a stack of files has the
+/// bits of the stack of their arrays however little memory it may take, and a file that is no frame
+/// raises its error.
+#[test]
+fn files_stack_as_their_arrays_do() -> io::Result<()> {
+    let folder = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/image_stacking/files"
+    );
+    let program = include_str!("../fixtures/image_stacking/files.byn").replace("FOLDER", folder);
+    let found = printed("image-stacking-files", &program)?;
+    let values = include_str!("../fixtures/image_stacking/files.txt");
+    assert_eq!(found, format!("{values}{FILES}"));
+    Ok(())
+}
+
+/// What `files.byn` prints after the values.
+const FILES: &str = "\
+1 True True True
+2200 True True True
+1048576 True True True
+columns.npy: an array stored by columns cannot be read in rows
+one_axis.npy: a frame has 2 axes, and this array has not
+complex.npy: a frame holds whole numbers or floats, and this file <c16
+cube.fits: a frame has 2 axes, and this image has 3
+packed.fits: a compressed image cannot be read in parts; stack arrays of it
+cut_f64.fits: the file is cut short inside its pixels
+cut_big_f8.npy: the file is cut short inside its pixels
+none.fits: No such file or directory
+../files.txt: the file is cut short inside a header
+memory must be > 0
+";
+
 /// Each program of the reference page prints what the page says.
 #[test]
 fn the_stacking_page_s_programs_print_what_it_says() -> io::Result<()> {
@@ -77,6 +111,6 @@ fn the_stacking_page_s_programs_print_what_it_says() -> io::Result<()> {
         let name = format!("image-stacking-page-{programs}");
         assert_eq!(printed(&name, program)?, expected);
     }
-    assert_eq!(programs, 1);
+    assert_eq!(programs, 2);
     Ok(())
 }

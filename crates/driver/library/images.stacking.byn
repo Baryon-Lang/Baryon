@@ -1,5 +1,5 @@
 """Stacks frames of one field into one deeper frame, without the satellites, aeroplanes and cosmic
-rays that cross some of them (roadmap 4.9.10.2).
+rays that cross some of them (roadmap 4.9.10.2 and 4.9.10.3).
 
 The frames must be aligned first, as `images.transforms` does. This stacks twelve that differ by
 their noise, one of which a satellite crosses:
@@ -24,7 +24,9 @@ def main() -> Raises[None, ValueError]:
     print(found.image[30, 40] < 101.0, found.used[30, 40])
 ```
 
-The loop over the pixels is in `images_stack`.
+Given paths instead of arrays, `stack` reads some rows of every file at a time, so that the frames
+need not fit in memory. The loop over the pixels is in `images_stack`, and the reading in
+`images_stack_files`.
 """
 
 from math import isfinite
@@ -33,6 +35,7 @@ from astrobaryon.stats import SigmaClip
 from images_depth import from_float
 from images_stack import Method as Method
 from images_stack import Plan, stacked
+from images_stack_files import FrameFile, frame_file, read_rows
 
 
 class Stack(Struct):
@@ -56,15 +59,15 @@ def stack(
     nothing**, since one value far off widens the spread it is measured by:
     `SigmaClip(5.0, stdfunc="mad_std")` suits 3 to 9.
 
-    Each value is multiplied by its frame's entry of `scales`, and that of `offsets` is added, before
-    the values are compared: use them for frames of other exposures and another sky. `weights` are
-    for the mean, and do not change what is thrown out.
+    Each value is multiplied by its frame's entry of `scales`, and that of `offsets` is added,
+    before the values are compared: use them for frames of other exposures and another sky.
+    `weights` are for the mean, and do not change what is thrown out.
 
     # Errors
 
     `ValueError` when there are no frames or their shapes differ; when `weights`, `scales` or
-    `offsets` have another length than `frames` or hold a number that is not finite, a weight below 0
-    or no weight above 0; and when `weights` are given for the median.
+    `offsets` have another length than `frames` or hold a number that is not finite, a weight below
+    0 or no weight above 0; and when `weights` are given for the median.
     """
     plan = _plan(len(frames), method, clip, weights, scales, offsets)
     return _stacked(frames, plan, _same)
@@ -80,6 +83,47 @@ def stack(
     return _stacked(frames, plan, from_float)
 
 
+def stack(
+    frames: list[str], method: Method = Method.MEAN, *, clip: SigmaClip | None = None,
+    weights: Array[f64, 1] | None = None, scales: Array[f64, 1] | None = None,
+    offsets: Array[f64, 1] | None = None, memory: int = 268435456,
+) -> Raises[Stack, OSError | ValueError]:
+    """The same for the files `frames`, without having them all in memory: some rows of every file
+    are read and stacked, then the next, so that what is in memory takes about `memory` bytes, 256
+    MiB unless given, besides the stack. The stack does not depend on `memory`.
+
+    A file is `.npy` or FITS. Of a FITS file it is the first image, with its `BSCALE`, `BZERO` and
+    `BLANK`; a compressed one cannot be read in parts.
+
+    # Errors
+
+    Those of a stack of arrays, `ValueError` when `memory` is not above 0, and `OSError` when a file
+    cannot be read or is no frame.
+    """
+    plan = _plan(len(frames), method, clip, weights, scales, offsets)
+    if memory <= 0:
+        raise ValueError("memory must be > 0")
+    files: list[FrameFile] = []
+    for path in frames:
+        files.append(frame_file(path))
+    height = files[0].height
+    width = files[0].width
+    for i in range(1, len(files)):
+        _alike(i, files[i].height, files[i].width, height, width)
+    image: Array[f64, 2] = Array.zeros((height, width))
+    used: Array[i32, 2] = Array.zeros((height, width), i32)
+    rows = max(memory // (8 * max(width, 1) * len(files)), 1)
+    strips: list[Array[f64, 2]] = []
+    for _ in files:
+        strips.append(Array.zeros((min(rows, height), width)))
+    for top in range(0, height, rows):
+        count = min(rows, height - top)
+        for i in range(len(files)):
+            read_rows(files[i], top, count, strips[i])
+        stacked(strips, plan, top, count, image, used, _same)
+    return Stack(image, used)
+
+
 def _stacked[T: Number](
     frames: list[Array[T, 2]], plan: Plan, load: Callable[[T], f64]
 ) -> Raises[Stack, ValueError]:
@@ -87,14 +131,22 @@ def _stacked[T: Number](
     height, width = frames[0].shape
     for i in range(1, len(frames)):
         rows, columns = frames[i].shape
-        if rows != height or columns != width:
-            raise ValueError(
-                f"frame {i} is {rows} by {columns} pixels, and frame 0 is {height} by {width}"
-            )
+        _alike(i, rows, columns, height, width)
     image: Array[f64, 2] = Array.zeros((height, width))
     used: Array[i32, 2] = Array.zeros((height, width), i32)
-    stacked(frames, plan, 0, image, used, load)
+    stacked(frames, plan, 0, height, image, used, load)
     return Stack(image, used)
+
+
+def _alike(
+    i: int, rows: int, columns: int, height: int, width: int
+) -> Raises[None, ValueError]:
+    """Raises `ValueError` when frame `i`, of `rows` by `columns`, has another shape than the first,
+    of `height` by `width`."""
+    if rows != height or columns != width:
+        raise ValueError(
+            f"frame {i} is {rows} by {columns} pixels, and frame 0 is {height} by {width}"
+        )
 
 
 def _same(number: f64) -> f64:

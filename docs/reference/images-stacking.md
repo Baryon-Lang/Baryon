@@ -6,6 +6,7 @@ aeroplanes and cosmic rays that cross some of them.
 | Name | What it is |
 | --- | --- |
 | [`stack(frames, method=Method.MEAN, clip=None, weights=None, scales=None, offsets=None)`](#stacking) | One frame of many, and how many values each pixel has |
+| [`stack(paths, ..., memory=268435456)`](#frames-from-files) | The same for files, a part at a time |
 | [`Method`](#mean-or-median) | `MEAN` or `MEDIAN` |
 
 ## Stacking
@@ -52,6 +53,42 @@ The result has two fields:
 reach, so the frames that do reach a pixel make it, and `used` says how many they are. The noise of a
 pixel falls with the square root of that number. To leave out a bad pixel of the camera, set it to NaN
 before moving the frame.
+
+## Frames from files
+
+A hundred frames of 4096 by 4096 take 13 GB as `f64`. Given a list of paths, `stack` reads some rows of
+every file, stacks them, and goes on with the next rows. This program writes its frames first:
+
+```python
+from astrobaryon.stats import SigmaClip
+from images.stacking import stack
+from photutils.datasets import make_noise_image
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    paths: list[str] = []
+    for i in range(12):
+        frame = make_noise_image((60, 80), mean=100.0, stddev=4.0, seed=i)
+        Array.save(f"frame{i}.npy", frame)
+        paths.append(f"frame{i}.npy")
+    found = stack(paths, clip=SigmaClip(3.0), memory=100_000)
+    print(f"{found.image.mean():.2f} from {found.used[0, 0]} frames")
+```
+
+It prints:
+
+```text
+99.99 from 12 frames
+```
+
+- **`memory` is how many bytes of the frames are held at once,** 256 MiB unless given. The stack itself
+  takes 12 bytes a pixel more. The result has the same bits whatever `memory` is.
+- **A `.npy` file** may hold any whole numbers or floats of 8 to 64 bits, in rows, as `Array.save` and
+  `numpy.save` write them.
+- **Of a FITS file** `stack` takes the first image, applies `BSCALE` and `BZERO` in `f64`, and takes `BLANK`
+  as missing. A tile-compressed image cannot be read by rows: read it with `fits.getdata` and stack
+  arrays.
+- **Files must hold aligned frames.** Save what `resample` gives, and give `stack` those paths.
 
 ## Throwing out what is far off
 
@@ -105,7 +142,9 @@ frame's values are multiplied by its number in `scales`, and its number in `offs
 ## Errors
 
 `ValueError` says what is wrong: no frames, frames of two shapes, `weights`, `scales` or `offsets` of
-another length or not finite, a weight below 0 or none above it, and weights for the median.
+another length or not finite, a weight below 0 or none above it, weights for the median, and `memory`
+of 0 or less. A stack of files also raises `OSError`: for a file that is missing or cut short, and for
+one that does not hold one frame that can be read by rows.
 
 ## Coming from ccdproc
 
@@ -114,6 +153,7 @@ another length or not finite, a weight below 0 or none above it, and weights for
 | `Combiner(frames).average_combine()` | `stack(frames)` |
 | `Combiner(frames).median_combine()` | `stack(frames, Method.MEDIAN)` |
 | `combiner.sigma_clipping(low_thresh=3, high_thresh=3, func="median")` | `clip=SigmaClip(3.0, maxiters=1)`; ccdproc makes one pass, and `SigmaClip` 5 unless told |
+| `combine(paths, mem_limit=...)` | `stack(paths, memory=...)` |
 | `combiner.weights`, `combiner.scaling` | `weights`, `scales` |
 
 ccdproc ignores weights in a median, where `stack` raises an error.
@@ -124,15 +164,28 @@ The rows are shared out between the cores. For 15 frames of 1024 by 1024 `f32` n
 
 | Stack | 4 cores | 1 core | Reference, on one core |
 | --- | --- | --- | --- |
-| Mean | 0.03 s | 0.10 s | 0.4 s, ccdproc |
-| Median | 0.10 s | 0.45 s | 2.4 to 2.9 s, ccdproc |
-| `SigmaClip(3.0)`, weighted mean | 0.16 s | 0.66 s | 0.8 s, AstroPy and NumPy |
-| `SigmaClip(3.0, stdfunc="mad_std")`, median | 0.33 s | 1.5 s | 2.1 s, AstroPy and NumPy |
+| Mean | 0.02 s | 0.12 s | 0.4 s, ccdproc |
+| Median | 0.10 s | 0.41 s | 2.4 to 2.9 s, ccdproc |
+| `SigmaClip(3.0)`, weighted mean | 0.17 s | 0.62 s | 0.8 s, AstroPy and NumPy |
+| `SigmaClip(3.0, stdfunc="mad_std")`, median | 0.34 s | 1.2 s | 2.1 s, AstroPy and NumPy |
+
+From FITS files of 4096 by 4096 16-bit numbers, already in the computer's file cache, with 256 MiB for the
+frames:
+
+| Stack | 4 cores | 1 core | Most memory | Reference |
+| --- | --- | --- | --- | --- |
+| Mean of 10 | 0.6 s | 1.5 s | 457 MiB | 12.4 s and 535 MiB, ccdproc's `combine` |
+| Mean of 100, 3.4 GB | 4.8 to 5.3 s | | 449 MiB | |
+| Mean of 100 with `SigmaClip(3.0)` | 15 s | | | |
+
+A disk that is slower than that decides the time instead.
 
 ## How it is checked
 
 `crates/driver/tests/build/image_stacking.rs` makes 60 stacks of 13 frames with outliers and holes, by
 five ways of clipping, of `f64` and `f32`, with and without weights, scales and offsets. Every pixel has
 the bits of AstroPy's `sigma_clip(axis=0)` followed by the mean or median that ccdproc 2.5.1 takes.
+The same stack from files has the bits of the stack from arrays with room for one row, a few or all.
+Files of each kind of number, written by AstroPy and NumPy, are read as those two read them.
 That one value of a few can only be so many standard deviations off was shown by Thompson (*On a
 Criterion for the Rejection of Observations*, 1935).

@@ -232,6 +232,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_points",
     "images_resample",
     "images_stack",
+    "images_stack_files",
     "images_turn",
     "images_warp",
     "iers_finals",

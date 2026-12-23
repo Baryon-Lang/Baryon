@@ -2,8 +2,9 @@
 
 A telescope drifts between exposures, and one on a German mount turns its camera half round when it
 crosses the meridian. Before a night's frames can be added, each must be moved onto the first. This
-page draws five frames, some half a turn apart and one of another field, and then does the whole
-chain: it finds the stars, matches them, moves each frame once and stacks them. It takes about ten
+page draws 13 frames, some half a turn apart, one of another field and one that a satellite crosses,
+and then does the whole chain: it finds the stars, matches them, moves each frame once and stacks
+them without the satellite. It takes about ten
 minutes, and [Photometry with Photutils-Baryon](astronomy-photometry.md) is a good page to read
 first.
 
@@ -12,9 +13,10 @@ first.
 File `align/main.byn`:
 
 ```python
-from math import exp, isnan
+from math import exp
 
-from astrobaryon.stats import mad_std
+from astrobaryon.stats import SigmaClip, mad_std
+from images.stacking import stack
 from images.transforms import Clamp, Kernel, Motion, Transform, match_stars, resample
 from photutils.datasets import make_noise_image
 from photutils.detection import DAOStarFinder
@@ -68,30 +70,34 @@ def main() -> Raises[None, RuntimeError | ValueError]:
 
     first = drawn(places, heights, 1)
     ones = found(first)
-    total = first.copy()  # the sum of the frames
-    frames: Array[f64, 2] = Array.fill((400, 600), 1.0)  # how many of them reach each pixel
-    # The turn and the shift of frames 2 to 5. Frame 4 shows another field, by mistake.
-    for number, (turn, right) in enumerate([(0.4, 7.3), (178.0, -4.6), (178.1, 1.7), (178.3, 5.1)]):
-        drift = Transform.rotation(turn, center=(299.5, 199.5)).then(Transform.shift(right, 2.4))
-        sky = drift.apply(elsewhere) if number == 2 else drift.apply(places)
-        frame = drawn(sky, heights, number + 2)
+    frames = [first.copy()]
+    for number in range(2, 14):
+        # The mount turns the camera half round after frame 7. Frame 4 shows another field, by
+        # mistake, and a satellite crosses frame 9.
+        turn = 0.1 * f64(number) + (178.0 if number > 7 else 0.0)
+        shift = Transform.shift(12.0 * draw.uniform() - 6.0, 12.0 * draw.uniform() - 6.0)
+        drift = Transform.rotation(turn, center=(299.5, 199.5)).then(shift)
+        sky = drift.apply(elsewhere) if number == 4 else drift.apply(places)
+        frame = drawn(sky, heights, number)
+        if number == 9:
+            frame[220:223, :] = frame[220:223, :] + 600.0
         others = found(frame)
         try:
             match = match_stars(others, ones, Motion.RIGID)
             x, y = drift.then(match.transform).apply(299.5, 199.5)
-            print(f"frame {number + 2}: {len(match.old)} stars, the middle is at {x:.2f}, {y:.2f}")
-            moved = resample(frame, match.transform, kernel=Kernel.LANCZOS, clamp=Clamp.BELOW)
-            for row in range(400):
-                for column in range(600):
-                    if not isnan(moved[row, column]):
-                        total[row, column] += moved[row, column]
-                        frames[row, column] += 1.0
+            print(f"frame {number}: {len(match.old)} stars, the middle is at {x:.2f}, {y:.2f}")
+            frames.append(
+                resample(frame, match.transform, kernel=Kernel.LANCZOS, clamp=Clamp.BELOW)
+            )
         except ValueError as error:
-            print(f"frame {number + 2} is left out: {error.message}")
-    stack = total / frames
+            print(f"frame {number} is left out: {error.message}")
 
-    print(f"frames at the middle and at the edge: {frames[200, 300]:.0f}, {frames[200, 0]:.0f}")
-    print(f"noise: {mad_std(first):.2f} in one frame, {mad_std(stack):.2f} in the stack")
+    plain = stack(frames)
+    clean = stack(frames, clip=SigmaClip(3.0))
+    print(f"frames at the middle and in the corner: {plain.used[200, 300]}, {plain.used[0, 0]}")
+    print(f"noise: {mad_std(first):.2f} in one frame, {mad_std(clean.image):.2f} in the stack")
+    trail = f"{plain.image[177:180, :].mean():.1f}"
+    print(f"sky on the trail: {trail} in a plain mean, {clean.image[177:180, :].mean():.1f} here")
 ```
 
 ```text
@@ -99,9 +105,18 @@ $ baryon run align
 frame 2: 40 stars, the middle is at 299.51, 199.50
 frame 3: 40 stars, the middle is at 299.51, 199.50
 frame 4 is left out: the frames do not match: at best 5 of 39 stars agree, which chance explains
-frame 5: 40 stars, the middle is at 299.51, 199.50
-frames at the middle and at the edge: 4, 3
-noise: 4.03 in one frame, 1.88 in the stack
+frame 5: 40 stars, the middle is at 299.50, 199.50
+frame 6: 40 stars, the middle is at 299.51, 199.50
+frame 7: 40 stars, the middle is at 299.50, 199.50
+frame 8: 40 stars, the middle is at 299.51, 199.49
+frame 9: 40 stars, the middle is at 299.51, 199.49
+frame 10: 40 stars, the middle is at 299.51, 199.50
+frame 11: 40 stars, the middle is at 299.51, 199.50
+frame 12: 40 stars, the middle is at 299.50, 199.51
+frame 13: 40 stars, the middle is at 299.51, 199.50
+frames at the middle and in the corner: 12, 1
+noise: 4.03 in one frame, 1.07 in the stack
+sky on the trail: 113.6 in a plain mean, 100.1 here
 ```
 
 ## What it does
@@ -117,9 +132,14 @@ noise: 4.03 in one frame, 1.88 in the stack
    [Which kernel](../reference/images-transforms.md#which-kernel) has the measurements behind that
    choice. The printed middle shows the match: each star is measured to about 0.05 pixels, and with
    all of them the middle of the frame comes back to within 0.01.
-4. **Stacks** what each frame shows. A place a frame does not reach is NaN there, so the program
-   counts for each pixel how many frames reach it, and divides by that. The edge has fewer frames
-   than the middle, and more noise.
+4. **Stacks** them with `stack`. A place a frame does not reach is NaN there and does not count, so the
+   frames that do reach a pixel make it, and `used` says how many they are. The corners have fewer
+   frames than the middle, and more noise.
+5. **Throws the satellite out** with `clip=SigmaClip(3.0)`: at each pixel, the values more than 3 standard
+   deviations from the others go, until none is left. A plain mean keeps a twelfth of the trail.
+   **With fewer than 10 frames use `SigmaClip(5.0, stdfunc="mad_std")`:**
+   [so few cannot show what is far off](../reference/images-stacking.md#throwing-out-what-is-far-off)
+   by their standard deviation.
 
 **Frames that do not match raise `ValueError`**, and the program leaves such a frame out and says so.
 That happens when they show different fields. It can also happen to good frames with only 3 stars in
@@ -128,9 +148,12 @@ explain is refused. Lower the finder's threshold to have more stars.
 [Stars without a first guess](../reference/images-transforms.md#stars-without-a-first-guess) tells
 what to change when frames that do overlap are refused.
 
-**Four frames halve the noise.** It falls a little more than that here, because moving a frame
-smooths its noise too. An average keeps cosmic rays and satellites: where there are many frames, take
-the median of each pixel, or clip the values far from it first.
+**Twelve frames have a quarter of the noise,** a little less than one over the square root of 12,
+because moving a frame smooths its noise too.
+
+**A night of large frames does not fit in memory.** Save each moved frame with `moved.save(path)` as a
+`.npy` file and give `stack` the list of paths. It reads some rows of every file at a time:
+[Frames from files](../reference/images-stacking.md#frames-from-files) has what that costs.
 
 **Measure brightness on the frames as they were taken** when you need the error: a moved frame's
 noise is smoother than it was, and looks smaller than it is.
@@ -154,5 +177,7 @@ where each pixel is on the sky, and stars can be paired by that.
 
 - [Moving pictures](../reference/images-transforms.md) is the reference: every transform and kernel,
   and what they do to NaN, flux and noise.
+- [Stacking frames](../reference/images-stacking.md) has frames of other exposures or another sky,
+  weights and medians.
 - [Calibrated frames, crowded stars and spectra](astronomy-calibration.md) turns a raw frame into
   light first, which should be done before moving it.

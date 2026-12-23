@@ -29,7 +29,8 @@ Changes merged since 0.4.2. They become the notes of the next release.
 - **Stacking frames.** [`images.stacking`](docs/reference/images-stacking.md) makes one deep frame of
   many aligned ones, and leaves out satellites and cosmic rays: `stack(frames, clip=SigmaClip(3.0))`
   takes the mean or the median at each pixel, with a weight, a scale and an offset for each frame,
-  and says how many frames each pixel used. The numbers are ccdproc's and AstroPy's to the last
+  and says how many frames each pixel used. Given paths of `.npy` or FITS files, it reads some rows
+  of each at a time, so 100 frames of 4096 by 4096 stack in 450 MB. The numbers are ccdproc's and AstroPy's to the last
   bit (roadmap 4.9.10).
 - `Final` constants of text and of truth values, `METHOD: Final = "median"`, where the build
   stopped before ([Constants](docs/reference/types.md#constants), roadmap 1.9.3).
