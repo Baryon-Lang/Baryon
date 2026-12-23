@@ -515,6 +515,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `ax.savefig("plot.png", dpi=300)`, and `fig.savefig`, set a PNG's dots an inch
   ([Colors](docs/reference/plotting.md#colors-and-line-styles),
   [PNG files](docs/reference/plot-files.md#png-files), roadmap 3.15.10).
+- **The plots of matplotlib's beginner tutorials draw**: `ax.plot(x, y, "r--")` and `ax.plot(y)`;
+  `ax.bar(names, values)` over a `list[str]`, `scatter` and `plot` too; `loglog`, `semilogx` and
+  `semilogy`; `axhline` and `axvline`; `axis`, `fig.suptitle` and titles of several lines;
+  `legend(["model", "data"])`; `alpha` for lines, markers and bars; `hist(density=True)`; and
+  `errorbar` with one number as an error, and `ecolor`
+  ([Plotting](docs/reference/plotting.md#short-forms), roadmap 3.15.11).
 
 ### Changed
 
@@ -718,6 +724,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   index with the counter of an inner loop, `out[y, x, color]` or `flat[i * width + j]`. A loop over
   the pixels and colors of an image made them for every pixel; a Gaussian blur of 24 megapixels
   takes 0.81 times as long on one core (roadmap 2.22).
+- **The third argument of `ax.plot` is matplotlib's short form**, `"r--"`, where it was `color`. A
+  color name there still colors the line; a line width given fourth without its name needs
+  `linewidth=` ([Short forms](docs/reference/plotting.md#short-forms), roadmap 3.15.11).
 
 ### Fixed
 

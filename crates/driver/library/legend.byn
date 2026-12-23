@@ -8,7 +8,7 @@ program cannot, so a program's own `legend.byn` is never hidden by it.
 lays it out from the axes' artists and draws it.
 """
 
-from artist import Artist, Kind, View
+from artist import Artist, Kind, View, is_line
 from backend_bases import RendererBase
 from math import isfinite
 
@@ -81,18 +81,22 @@ def draw_legend[R: RendererBase](
                     start, middle - 3.5, 20.0, 7.0, artist.color, artist.alpha, "none", 0.0, False
                 )
             _draw_errors(artists, index, start + 10.0, middle, renderer)
-            if artist.kind == Kind.LINE and artist.linewidth > 0.0:
+            if is_line(artist.kind) and artist.linewidth > 0.0:
                 across = Array([start, start + 20.0])
                 level = Array([middle, middle])
                 width = artist.linewidth
                 cap = "projecting" if len(artist.dashes) == 0 else "butt"
-                renderer.draw_path(across, level, artist.color, width, artist.dashes, cap, False)
+                renderer.draw_path(
+                    across, level, artist.color, width, artist.dashes, cap, artist.alpha, False
+                )
             if artist.marker != "" and artist.markersize > 0.0:
                 edge = 1.5 if artist.kind == Kind.MARKERS else 1.0
                 at = Array([start + 10.0])
                 level = Array([middle])
                 size = artist.markersize
-                renderer.draw_markers(at, level, artist.marker, size, artist.color, edge, False)
+                renderer.draw_markers(
+                    at, level, artist.marker, size, artist.color, edge, artist.alpha, False
+                )
             baseline = middle + 0.5 * row - descent
             text_left = start + 28.0
             renderer.draw_text(
@@ -115,11 +119,11 @@ def _draw_errors[R: RendererBase](
         ends_x = Array([x - 5.0, x + 5.0]) if across else Array([x, x])
         ends_y = Array([y, y]) if across else Array([y + 5.0, y - 5.0])
         width = artists[k].linewidth
-        renderer.draw_path(ends_x, ends_y, artists[k].color, width, [], "butt", False)
+        renderer.draw_path(ends_x, ends_y, artists[k].color, width, [], "butt", 1.0, False)
         if artists[k].markersize > 0.0:
             size = artists[k].markersize
             cap = "|" if across else "_"
-            renderer.draw_markers(ends_x, ends_y, cap, size, artists[k].color, 1.0, False)
+            renderer.draw_markers(ends_x, ends_y, cap, size, artists[k].color, 1.0, 1.0, False)
 
 
 def _corner(code: int, view: View, width: f64, height: f64) -> tuple[f64, f64]:
@@ -159,8 +163,7 @@ def _best(artists: list[Artist], view: View, width: f64, height: f64) -> int:
         for artist in artists:
             if artist.kind == Kind.CONTOUR or artist.kind == Kind.FILLED:
                 continue
-            px = view.to_x(artist.x)
-            py = view.to_y(artist.y)
+            px, py = view.points(artist)
             crossed = False
             for i in range(len(px)):
                 if artist.kind == Kind.BARS:
@@ -176,7 +179,7 @@ def _best(artists: list[Artist], view: View, width: f64, height: f64) -> int:
                 elif artist.kind != Kind.ERRORS or artist.markersize > 0.0:
                     if left < px[i] and px[i] < right and top < py[i] and py[i] < bottom:
                         badness += 1
-                    outline = artist.kind == Kind.LINE or artist.kind == Kind.FILL
+                    outline = is_line(artist.kind) or artist.kind == Kind.FILL
                     if outline and i > 0 and not crossed:
                         box = (left, top, right, bottom)
                         crossed = _crosses(px[i - 1], py[i - 1], px[i], py[i], box)
