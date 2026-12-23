@@ -21,7 +21,7 @@ _STEP: Final = 0.0625  # the step of the double-exponential quadrature
 _CANCEL: Final = 8.0  # the most a series may lose to cancellation: its terms' sum over its own
 _FAR: Final = 40.0  # from here the series of H is not tried, and L takes its asymptotic series
 _ROOT_PI: Final = 1.7724538509055159  # √π
-_LOW: Final = 1.0e-270  # below it the first term of the series of L may have lost digits
+_LOW: Final = -620.0  # a first term of the series of L below e⁻⁶²⁰, 1e-269, may have lost digits
 _NORMAL: Final = 2.2250738585072014e-308  # the smallest normal `f64`
 
 
@@ -315,9 +315,11 @@ def _struve(nu: f64, x: f64, modified: bool) -> f64:
                 # I₋ᵥ outgrows the rest; its overflow is L's (roadmap 1.9.270).
                 return bessel
             return bessel + _far_series(nu, x, -1.0)[0]
-        total, size = _series(nu, x, 1.0)
-        if total < _LOW and nu >= 100.0:
+        # The first term decides, not the sum: later terms can bring a sum of lost digits back to
+        # an ordinary size (roadmap 1.9.2150).
+        if nu >= 100.0 and _power_exponent(x / 2.0, nu, 1.0, 1.5) < _LOW:
             return _modified_far_order(nu, x)
+        total, size = _series(nu, x, 1.0)
         return total
     if x < 1.0e-150 or (x < nu and nu > 1.0e300):
         # The series' first term alone, or 0: Miller's recurrence divides by x, and its start

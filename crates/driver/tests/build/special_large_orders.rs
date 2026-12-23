@@ -47,7 +47,8 @@ def main():
 
 /// `modstruve` below its order (issue #2315): the first term of the power series underflowed
 /// from an order of about 1,600, and L was 0 although the later terms grow back, to 1e142 in
-/// the last line.
+/// line four. Where the first term was subnormal, its lost digits stayed in a sum of ordinary
+/// size: line five was 30% off, and line six by 3e-10.
 #[test]
 fn modstruve_at_a_large_order() -> io::Result<()> {
     let program = "\
@@ -59,6 +60,8 @@ def main():
     print(modstruve(3287.5, 1892.25))
     print(modstruve(8926.25, 5996.25))
     print(modstruve(15617.25, 10536.25))
+    print(modstruve(5517.936436530426, 3548.9571223405073))
+    print(modstruve(3764.0, 2285.92497185006))
     print(modstruve(1e20, 1e18))
     print(modstruve(1e300, 1e299))
 ";
@@ -70,6 +73,8 @@ def main():
             (1.304_801_140_874_722_8e-239, 1e-12),
             (3.345_712_091_580_932e60, 5e-12),
             (6.339_688_391_801_595e142, 5e-12),
+            (7.620_879_162_687_178e-89, 5e-12),
+            (4.598_318_035_977_199_4e-172, 5e-12),
             (0.0, 0.0),
             (0.0, 0.0),
         ],
