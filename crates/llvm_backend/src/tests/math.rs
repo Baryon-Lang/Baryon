@@ -68,7 +68,7 @@ ONE(sin) ONE(cos) ONE(tan) ONE(asin) ONE(acos) ONE(atan) ONE(sinh) ONE(cosh) ONE
 ONE(exp) ONE(log) ONE(log2) ONE(log10) ONE(cbrt) TWO(atan2) TWO(pow) TWO(hypot)
 typedef double pair __attribute__((vector_size(16)));
 #define EIGHT(name) \\
-    void baryon_rt_##name##_f64x8(double *y, pair a, pair b, pair c, pair d) { \\
+    void baryon_rt_##name##_f64x8(double *y, pair a, pair b, pair c, pair d, int needed) { \\
         for (int i = 0; i < 2; i++) { \\
             y[i] = name(a[i]); y[2 + i] = name(b[i]); \\
             y[4 + i] = name(c[i]); y[6 + i] = name(d[i]); \\
@@ -77,6 +77,12 @@ typedef double pair __attribute__((vector_size(16)));
 EIGHT(exp) EIGHT(sin) EIGHT(cos)
 struct both { double sine, cosine; };
 struct both baryon_rt_sin_and_cos_f64(double x) { return (struct both){sin(x), cos(x)}; }
+void baryon_rt_sin_and_cos_f64x8(struct both *y, pair a, pair b, pair c, pair d, int needed) {
+    for (int i = 0; i < 2; i++) {
+        y[i] = baryon_rt_sin_and_cos_f64(a[i]); y[2 + i] = baryon_rt_sin_and_cos_f64(b[i]);
+        y[4 + i] = baryon_rt_sin_and_cos_f64(c[i]); y[6 + i] = baryon_rt_sin_and_cos_f64(d[i]);
+    }
+}
 ";
 
 /// `def f(a: T, …) -> T: return function(a, …)`, with as many parameters as `function` takes.
@@ -197,8 +203,8 @@ fn rounded_functions_are_called_in_the_runtime() {
 }
 
 /// Outside a loop, the sine and the cosine of one angle come from one function that computes both,
-/// and those of two angles from the functions for one. In a loop they stay apart (the `eight_lanes`
-/// tests).
+/// and those of two angles from the functions for one. A function that takes only those may be part
+/// of a loop of its caller, and has the call with a form for eight (the `eight_lanes` tests).
 #[test]
 fn a_sine_and_cosine_of_one_angle_are_computed_together() {
     let database = Database::default();
@@ -223,7 +229,10 @@ fn a_sine_and_cosine_of_one_angle_are_computed_together() {
         body.push_block(end(TerminatorKind::Return));
         module(&database, &[("function", body)])
     };
-    let calls = |text: &str, symbol: &str| text.matches(&format!("}} @{symbol}(double %")).count();
-    assert_eq!(calls(&text("a"), "baryon_rt_sin_and_cos_f64"), 2);
-    assert_eq!(calls(&text("b"), "baryon_rt_sin_and_cos_f64"), 0);
+    let calls = |text: &str, symbol: &str| {
+        text.matches(&format!("call fp128 @{symbol}(double %"))
+            .count()
+    };
+    assert_eq!(calls(&text("a"), "baryon_sin_and_cos_f64_packed"), 2);
+    assert!(!text("b").contains("sin_and_cos"));
 }
