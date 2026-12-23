@@ -55,6 +55,9 @@ impl fmt::Display for Displayed<'_> {
             TypeKind::Array { element, rank } => {
                 write!(formatter, "Array[{}, {rank}]", show(*element))
             }
+            TypeKind::DeviceArray { element, rank } => {
+                write!(formatter, "DeviceArray[{}, {rank}]", show(*element))
+            }
             TypeKind::TextArray => formatter.write_str("Array[str, 1]"),
             TypeKind::OptionalArray(element) => {
                 write!(formatter, "Array[{} | None, 1]", show(*element))

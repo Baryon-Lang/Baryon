@@ -30,7 +30,8 @@
 //! - **Parallel loops**: a `prange` loop's body is a separate [outlined](Body::outlined) body,
 //!   run by a [`ParallelFor`](TerminatorKind::ParallelFor) that lists every place it shares,
 //!   every value it reduces into and every array it accumulates into, which the body adds to
-//!   only through [`Accumulate`](StatementKind::Accumulate) statements.
+//!   only through [`Accumulate`](StatementKind::Accumulate) statements. One that runs on a GPU
+//!   can fail, so it has an error edge too.
 //! - **Vector loops**: a `simd` loop stays an ordinary loop whose header block is listed in
 //!   [`Body::vectorized`], for the backend to vectorize.
 //! - **Unit strides**: [`Body::unit_strides`] lists, block by block, arrays whose last stride
@@ -101,6 +102,7 @@
 mod array_files;
 mod call;
 mod check;
+mod device;
 mod display;
 mod files;
 mod math;
@@ -112,10 +114,12 @@ mod text;
 mod text_arrays;
 mod uses;
 mod validate;
+mod warnings;
 
 pub use array_files::ArrayFile;
 pub use call::{Argument, Builtin, Callee};
 pub use check::Check;
+pub use device::DeviceMethod;
 pub use display::DisplayedBody;
 pub use files::FileMethod;
 pub use math::MathFunction;
@@ -132,6 +136,7 @@ pub use statement::{
 pub use text::TextMethod;
 pub use text_arrays::TextArrayStep;
 pub use validate::Invalid;
+pub use warnings::WarningsFunction;
 
 use source::Span;
 use types::{Mode, Type};
