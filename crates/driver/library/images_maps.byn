@@ -1,0 +1,216 @@
+"""Internal file of the image library (roadmap 4.8.8.2): the filters of GIMP's menus that grow and
+shrink shapes and that turn a picture into a map: Dilate, Erode, Distance Map and Normal Map. A
+program cannot import this file.
+
+Each function takes a picture as rows by columns by red, green, blue and alpha, from 0 to 1 and in
+linear light, with the colours not multiplied by the alpha. None of them looks at the alpha.
+
+Sources: Felzenszwalb and Huttenlocher, "Distance transforms of sampled functions" (Theory of
+Computing 8, 2012), for the straight-line distance; Rosenfeld and Pfaltz, "Sequential operations in
+digital picture processing" (Journal of the ACM 13, 1966), for the other two; GIMP 3.2's manual,
+<https://docs.gimp.org/3.2/en/>, for what each filter does. What they leave open was settled by
+measuring what GIMP 3.2.2 gives for small pictures, which `crates/driver/tests/fixtures/gimp` holds.
+`sources.md` there says for each function where it comes from. GIMP's source was not read.
+"""
+
+from math import sqrt
+
+from images_colors import encoded, linear
+from images_tones import luminance
+
+
+class Metric(Enum):
+    """How Distance Map measures: straight across, in steps up, down and sideways, or in steps that
+    may also be diagonal."""
+
+    EUCLIDEAN = 0
+    MANHATTAN = 1
+    CHEBYSHEV = 2
+
+
+def spread_by_one(picture: Array[f64, 3], light: bool) -> Array[f64, 3]:
+    """Dilate with `light`, which makes light shapes a pixel larger on each side, and else Erode,
+    which makes the dark ones larger. Each pixel becomes the lightest or the darkest of itself and
+    the eight around it, as a whole, so no new colour appears. How light a pixel is, is its distance
+    from black: the sum of the squares of its sRGB numbers. The alpha stays."""
+    rows, columns = picture.shape[0], picture.shape[1]
+    sizes = Array.zeros((rows, columns), f64)
+    for row in prange(rows):
+        for column in range(columns):
+            for channel in range(3):
+                sizes[row, column] += encoded(picture[row, column, channel]) ** 2
+    result = picture.copy()
+    for row in prange(rows):
+        for column in range(columns):
+            best_row, best_column = row, column
+            for i in range(max(0, row - 1), min(rows, row + 2)):
+                for j in range(max(0, column - 1), min(columns, column + 2)):
+                    more = sizes[i, j] - sizes[best_row, best_column]
+                    if (more > 0.0) if light else (more < 0.0):
+                        best_row, best_column = i, j
+            for channel in range(3):
+                result[row, column, channel] = picture[best_row, best_column, channel]
+    return result
+
+
+def distance_map(
+    picture: Array[f64, 3], low: f64, metric: Metric, levels: int, is_open: bool
+) -> Array[f64, 2]:
+    """Distance Map: how many pixels it is from each pixel to the nearest dark one. A pixel is dark
+    if its luminance is `low` or less, and is 0 away.
+
+    `levels` above 0 gives the mean of that many maps instead, whose thresholds divide the range
+    from `low` to 1 evenly, which keeps some of the greys. `is_open` says that what is past the
+    edges is not dark. If nothing is dark then, each distance is the sum of the picture's sides.
+
+    The cost for each pixel does not depend on the distances."""
+    rows, columns = picture.shape[0], picture.shape[1]
+    light = Array.zeros((rows, columns), f64)
+    for row in prange(rows):
+        for column in range(columns):
+            red, green = picture[row, column, 0], picture[row, column, 1]
+            light[row, column] = luminance(red, green, picture[row, column, 2])
+    result = Array.zeros((rows, columns), f64)
+    count = max(1, levels)
+    for level in range(count):
+        share = (level + 1) / (levels + 1) if levels > 0 else 0.0
+        threshold = low + (1.0 - low) * share
+        if metric == Metric.EUCLIDEAN:
+            result += _straight(light, threshold, is_open)
+        else:
+            result += _stepped(light, threshold, is_open, metric == Metric.CHEBYSHEV)
+    return result / count
+
+
+def scaled_to(distances: Array[f64, 2], high: f64) -> Array[f64, 2]:
+    """Distance Map's Normalize: `distances` scaled so that the largest is `high`. Where all are 0
+    they stay so."""
+    largest = 0.0
+    for row in range(distances.shape[0]):
+        for column in range(distances.shape[1]):
+            largest = max(largest, distances[row, column])
+    return distances * (high / largest) if largest > 0.0 else distances.copy()
+
+
+def normal_map(
+    picture: Array[f64, 3], scale: f64, flip: tuple[bool, bool], full: bool, tiled: bool
+) -> Array[f64, 3]:
+    """Normal Map: takes the picture for a landscape, high where it is light, and gives the
+    direction each place faces, by which a game or a renderer lights a flat surface as if it had
+    relief.
+
+    The height is the sRGB number of the luminance times `scale`, in pixels. The direction has the
+    length 1; it points right, down and out of the picture, and `flip` turns the first two round.
+    Red, green and blue hold these as sRGB numbers, -1 as 0 and 1 as 1. With `full` blue is the
+    third itself, which is never negative. With `tiled` what is past an edge is the other side of
+    the picture, and else the edge repeats. The alpha stays."""
+    rows, columns = picture.shape[0], picture.shape[1]
+    heights = Array.zeros((rows, columns), f64)
+    for row in prange(rows):
+        for column in range(columns):
+            red, green = picture[row, column, 0], picture[row, column, 1]
+            value = luminance(red, green, picture[row, column, 2])
+            heights[row, column] = scale * encoded(value)
+    result = picture.copy()
+    for row in prange(rows):
+        for column in range(columns):
+            left, right = _beside(column, columns, tiled)
+            above, below = _beside(row, rows, tiled)
+            x = (heights[row, left] - heights[row, right]) / 2.0
+            y = (heights[above, column] - heights[below, column]) / 2.0
+            size = sqrt(x * x + y * y + 1.0)
+            x, y, z = (-x if flip[0] else x) / size, (-y if flip[1] else y) / size, 1.0 / size
+            result[row, column, 0] = linear(0.5 + 0.5 * x)
+            result[row, column, 1] = linear(0.5 + 0.5 * y)
+            result[row, column, 2] = linear(z if full else 0.5 + 0.5 * z)
+    return result
+
+
+def _beside(place: int, count: int, tiled: bool) -> tuple[int, int]:
+    """The places before and after `place` in a row of `count`."""
+    if tiled:
+        return ((place - 1) % count, (place + 1) % count)
+    return (max(0, place - 1), min(count - 1, place + 1))
+
+
+def _straight(light: Array[f64, 2], threshold: f64, is_open: bool) -> Array[f64, 2]:
+    """The straight distance to the nearest place of `light` that is not above `threshold`: down
+    each column first, and then along each row the lowest of the parabolas that stand on the squares
+    of these distances."""
+    rows, columns = light.shape[0], light.shape[1]
+    none = rows + columns  # farther than any distance inside
+    down = Array.zeros((rows, columns), int)
+    for column in prange(columns):
+        steps = none if is_open else 0
+        for row in range(rows):
+            steps = min(none, steps + 1) if light[row, column] > threshold else 0
+            down[row, column] = steps
+        steps = none if is_open else 0
+        for row in range(rows - 1, -1, -1):
+            steps = min(none, steps + 1) if light[row, column] > threshold else 0
+            down[row, column] = min(down[row, column], steps)
+    result = Array.zeros((rows, columns), f64)
+    for row in prange(rows):
+        # The places of the parabolas that are lowest somewhere, and from where on each one is. With
+        # dark surroundings, one stands on 0 just past each end.
+        feet = Array.zeros(columns + 2, int)
+        starts = Array.zeros(columns + 2, f64)
+        last = -1
+        for place in range(-1, columns + 1):
+            outside = place < 0 or place == columns
+            if (outside and is_open) or (not outside and down[row, place] == none):
+                continue
+            height = 0 if outside else down[row, place] ** 2
+            start = -2.0
+            while last >= 0:
+                foot = feet[last]
+                other = 0 if foot < 0 else down[row, foot] ** 2
+                start = (height + place**2 - other - foot**2) / (2 * (place - foot))
+                if start > starts[last]:
+                    break
+                last -= 1
+                start = -2.0
+            last += 1
+            feet[last], starts[last] = place, start
+        which = 0
+        for column in range(columns):
+            if last < 0:
+                result[row, column] = f64(none)
+                continue
+            while which < last and starts[which + 1] < column:
+                which += 1
+            foot = feet[which]
+            tall = 0 if foot < 0 or foot == columns else down[row, foot] ** 2
+            result[row, column] = sqrt(f64((column - foot) ** 2 + tall))
+    return result
+
+
+def _stepped(
+    light: Array[f64, 2], threshold: f64, is_open: bool, diagonal: bool
+) -> Array[f64, 2]:
+    """The steps to the nearest place of `light` that is not above `threshold`, by one pass from the
+    top left and one from the bottom right."""
+    rows, columns = light.shape[0], light.shape[1]
+    outside = f64(rows + columns) if is_open else 0.0
+    # One place more on each side, for what is past the edges.
+    steps = Array.zeros((rows + 2, columns + 2), f64) + outside
+    for row in range(1, rows + 1):
+        for column in range(1, columns + 1):
+            best = 0.0
+            if light[row - 1, column - 1] > threshold:
+                best = min(steps[row - 1, column], steps[row, column - 1])
+                if diagonal:
+                    best = min(best, min(steps[row - 1, column - 1], steps[row - 1, column + 1]))
+                best += 1.0
+            steps[row, column] = best
+    for row in range(rows, 0, -1):
+        for column in range(columns, 0, -1):
+            best = min(steps[row + 1, column], steps[row, column + 1])
+            if diagonal:
+                best = min(best, min(steps[row + 1, column + 1], steps[row + 1, column - 1]))
+            steps[row, column] = min(steps[row, column], best + 1.0)
+    if is_open:
+        for row in range(1, rows + 1):
+            for column in range(1, columns + 1):
+                steps[row, column] = min(steps[row, column], outside)
+    return steps[1 : rows + 1, 1 : columns + 1].copy()

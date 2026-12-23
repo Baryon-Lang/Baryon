@@ -1,0 +1,56 @@
+"""Internal file of the image library (roadmap 4.8.5.5): Local Threshold, the adjustment of GIMP's
+Colors menu that compares each pixel with those around it. A program cannot import this file.
+
+It takes a picture as rows by columns by red, green, blue and alpha, from 0 to 1 and in
+linear light, with the colours not multiplied by the alpha, and gives a new one of the same size.
+What is around a pixel is the Gaussian blur of the luminance, `luminance` of `images_tones`, in
+which a clear pixel counts for nothing. The alpha stays as it is.
+
+Sources: GIMP 3.2's manual, <https://docs.gimp.org/3.2/en/>, for what the adjustment does. The scale
+bent around the blur was found by trying several against what GIMP 3.2.2 gives for small pictures,
+which `crates/driver/tests/fixtures/gimp` holds. `sources.md` there says for each function where it
+comes from. GIMP's source was not read.
+"""
+
+from images_blur import gaussian_blurred
+from images_colors import encoded
+from images_tones import luminance
+
+
+def locally_thresholded(
+    picture: Array[f64, 3], deviation: f64, low: f64, high: f64
+) -> Array[f64, 3]:
+    """Local Threshold: white where the luminance is from `low` to `high`, and black elsewhere, on
+    a scale of sRGB numbers bent so that 0.5 is the blur with the standard deviation `deviation`.
+    This finds writing on a page that is lit unevenly. With a deviation of 0 the scale is straight,
+    which makes it a plain threshold.
+
+    GIMP can also smooth the edges between the two, which this does not do."""
+    around = _surroundings(picture, deviation)
+    result = picture.copy()
+    for row in prange(picture.shape[0]):
+        for column in range(picture.shape[1]):
+            red, green = picture[row, column, 0], picture[row, column, 1]
+            blue = picture[row, column, 2]
+            value = encoded(luminance(red, green, blue))
+            if deviation > 0.0:
+                middle = encoded(around[row, column])
+                if value < middle:
+                    value = 0.5 * value / middle
+                elif middle < 1.0:
+                    value = 1.0 - 0.5 * (1.0 - value) / (1.0 - middle)
+            shown = 1.0 if low <= value <= high else 0.0
+            for channel in range(3):
+                result[row, column, channel] = shown
+    return result
+
+
+def _surroundings(picture: Array[f64, 3], deviation: f64) -> Array[f64, 2]:
+    """The luminance of `picture` after a Gaussian blur."""
+    light = picture.copy()
+    for row in prange(picture.shape[0]):
+        for column in range(picture.shape[1]):
+            red, green = picture[row, column, 0], picture[row, column, 1]
+            light[row, column, 0] = luminance(red, green, picture[row, column, 2])
+            light[row, column, 1], light[row, column, 2] = 0.0, 0.0
+    return gaussian_blurred(light, deviation, deviation, False)[:, :, 0].copy()

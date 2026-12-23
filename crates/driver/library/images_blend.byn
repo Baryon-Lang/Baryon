@@ -1,0 +1,265 @@
+"""Internal file of the image library (roadmap 4.8.12.1): how the colour of a layer mixes with the
+picture below it, one pixel at a time. A program cannot import this file.
+
+Mixing takes two steps. The blend mode first makes one colour from the two, as if both were opaque:
+Multiply darkens, Screen lightens, and so on. Compositing then uses the two alphas and the layer's
+opacity to say how much of that colour, and of each original, is seen. All colours here are linear
+light, 0 to 1 but not clipped, and not multiplied by their alpha. Compositing works on linear light;
+a blend mode works on that or on sRGB numbers, whichever GIMP takes by default, and converts by
+itself.
+
+Sources: Porter and Duff, "Compositing digital images" (SIGGRAPH 1984), for the compositing; W3C,
+"Compositing and Blending Level 1", for the blend modes it names, all but Soft Light, where GIMP
+gives another curve. No standard covers the rest, nor which light a mode works in, so those formulas
+were fitted to what GIMP 3.2.2 gives for two layers of many colours. The layers in
+`crates/driver/tests/fixtures/gimp` check every mode. `sources.md` there says for each function
+where it comes from. GIMP's source was not read.
+"""
+
+from images_colors import encoded, hsl_to_rgb, hsv_to_rgb, linear, rgb_to_hsl, rgb_to_hsv
+from images_hues import lch_to_light, light_to_lch
+from images_tones import luminance
+
+_MOST: Final = 1e6  # what dividing by nothing gives, so that no infinity spreads
+_TIE: Final = 1e-9  # how far rounding may bring a sum of exactly 1 below it
+_NO_HUE: Final = 1e-6  # the chroma up to which a colour is a grey; rounding alone gives 1e-13
+
+
+class Blend(Enum):
+    """The blend modes, GIMP's default ones, in the groups of its menu."""
+
+    NORMAL = 0
+    LIGHTEN = 1
+    LUMA_LIGHTEN = 2
+    SCREEN = 3
+    DODGE = 4
+    ADDITION = 5
+    DARKEN = 6
+    LUMA_DARKEN = 7
+    MULTIPLY = 8
+    BURN = 9
+    LINEAR_BURN = 10
+    OVERLAY = 11
+    SOFT_LIGHT = 12
+    HARD_LIGHT = 13
+    VIVID_LIGHT = 14
+    PIN_LIGHT = 15
+    LINEAR_LIGHT = 16
+    HARD_MIX = 17
+    DIFFERENCE = 18
+    EXCLUSION = 19
+    SUBTRACT = 20
+    GRAIN_EXTRACT = 21
+    GRAIN_MERGE = 22
+    DIVIDE = 23
+    HSV_HUE = 24
+    HSV_SATURATION = 25
+    HSL_COLOR = 26
+    HSV_VALUE = 27
+    LCH_HUE = 28
+    LCH_CHROMA = 29
+    LCH_COLOR = 30
+    LCH_LIGHTNESS = 31
+    LUMINANCE = 32
+
+
+class Composite(Enum):
+    """Which parts of the two pictures are kept: where either is, where the one below is, where the
+    layer is, or only where both are. Porter and Duff call them over, atop, atop the other way
+    round, and in."""
+
+    UNION = 0
+    BACKDROP = 1
+    LAYER = 2
+    INTERSECTION = 3
+
+
+def usual_composite(mode: Blend) -> Composite:
+    """What GIMP composites `mode` with unless told otherwise: Normal adds the layer to the
+    picture, and every other mode only changes what is already there."""
+    return Composite.UNION if mode == Blend.NORMAL else Composite.BACKDROP
+
+
+def laid_over(
+    below: tuple[f64, f64, f64, f64],
+    above: tuple[f64, f64, f64, f64],
+    mode: Blend,
+    opacity: f64,
+    composite: Composite,
+) -> tuple[f64, f64, f64, f64]:
+    """The red, green, blue and alpha of `above`, a layer of `opacity` 0 to 1, on `below`. Where
+    the result is fully clear its colour is that of `below`."""
+    old = below[3]
+    new = above[3] * opacity
+    # The shares of the layer alone, the picture alone and their blend, over the alpha.
+    if composite == Composite.UNION:
+        alpha = new + old - new * old
+        if alpha == 0.0:
+            return (below[0], below[1], below[2], 0.0)
+        layer, picture = new * (1.0 - old) / alpha, old * (1.0 - new) / alpha
+    elif composite == Composite.BACKDROP:
+        alpha = old
+        layer, picture = 0.0, 1.0 - new
+    elif composite == Composite.LAYER:
+        alpha = new
+        layer, picture = 1.0 - old, 0.0
+    else:
+        alpha = new * old
+        layer, picture = 0.0, 0.0
+    if alpha == 0.0:
+        return (below[0], below[1], below[2], 0.0)
+    both = 1.0 - layer - picture
+    red, green, blue = blended(
+        mode, (below[0], below[1], below[2]), (above[0], above[1], above[2])
+    )
+    return (
+        layer * above[0] + picture * below[0] + both * red,
+        layer * above[1] + picture * below[1] + both * green,
+        layer * above[2] + picture * below[2] + both * blue,
+        alpha,
+    )
+
+
+def blended(
+    mode: Blend, below: tuple[f64, f64, f64], above: tuple[f64, f64, f64]
+) -> tuple[f64, f64, f64]:
+    """The colour `mode` makes of two opaque ones, all in linear light."""
+    if mode == Blend.NORMAL:
+        return above
+    if mode == Blend.LUMA_LIGHTEN or mode == Blend.LUMA_DARKEN:
+        higher = luminance(above[0], above[1], above[2]) > luminance(below[0], below[1], below[2])
+        lower = luminance(above[0], above[1], above[2]) < luminance(below[0], below[1], below[2])
+        return above if (higher if mode == Blend.LUMA_LIGHTEN else lower) else below
+    if mode == Blend.LUMINANCE:
+        wanted = luminance(above[0], above[1], above[2])
+        share = _divided(wanted, luminance(below[0], below[1], below[2]))
+        return (below[0] * share, below[1] * share, below[2] * share)
+    if mode == Blend.LCH_HUE or mode == Blend.LCH_CHROMA:
+        return _lch_mixed(mode, below, above)
+    if mode == Blend.LCH_COLOR or mode == Blend.LCH_LIGHTNESS:
+        return _lch_mixed(mode, below, above)
+    hsv = mode == Blend.HSV_HUE or mode == Blend.HSV_SATURATION or mode == Blend.HSV_VALUE
+    if hsv or mode == Blend.HSL_COLOR:
+        first = (_number(below[0]), _number(below[1]), _number(below[2]))
+        second = (_number(above[0]), _number(above[1]), _number(above[2]))
+        red, green, blue = _hsv_mixed(mode, first, second)
+        return (_light(red), _light(green), _light(blue))
+    return (
+        _channel(mode, below[0], above[0]),
+        _channel(mode, below[1], above[1]),
+        _channel(mode, below[2], above[2]),
+    )
+
+
+def _channel(mode: Blend, below: f64, above: f64) -> f64:
+    """One channel, in linear light, of a mode that treats each alone."""
+    if mode == Blend.MULTIPLY:
+        return below * above
+    if mode == Blend.ADDITION:
+        return below + above
+    if mode == Blend.SUBTRACT:
+        return below - above
+    if mode == Blend.DIVIDE:
+        return _divided(below, above)
+    if mode == Blend.LIGHTEN:
+        return max(below, above)
+    if mode == Blend.DARKEN:
+        return min(below, above)
+    return _light(_perceptual(mode, _number(below), _number(above)))
+
+
+def _number(light: f64) -> f64:
+    """The sRGB number of `light`. Below 0, where modes such as Linear Burn can go, the straight
+    start of the curve goes on, as in GIMP, and not its mirror image as in `encoded`."""
+    return encoded(light) if light > 0.0 else light * 12.92
+
+
+def _light(number: f64) -> f64:
+    """The inverse of `_number`."""
+    return linear(number) if number > 0.0 else number / 12.92
+
+
+def _perceptual(mode: Blend, b: f64, t: f64) -> f64:
+    """One channel of a mode that works on sRGB numbers: `b` of the picture below and `t` of the
+    layer on top."""
+    if mode == Blend.SCREEN:
+        return b + t - b * t
+    if mode == Blend.DODGE:
+        return _divided(b, 1.0 - t)
+    if mode == Blend.BURN:
+        return 1.0 - _divided(1.0 - b, t)
+    if mode == Blend.LINEAR_BURN:
+        return b + t - 1.0
+    if mode == Blend.OVERLAY:
+        return _hard(t, b)
+    if mode == Blend.HARD_LIGHT:
+        return _hard(b, t)
+    if mode == Blend.SOFT_LIGHT:
+        return b * (b + 2.0 * t * (1.0 - b))
+    if mode == Blend.VIVID_LIGHT:
+        if t <= 0.5:
+            return max(0.0, 1.0 - _divided(1.0 - b, 2.0 * t))
+        return min(1.0, _divided(b, 2.0 * (1.0 - t)))
+    if mode == Blend.PIN_LIGHT:
+        return max(b, 2.0 * t - 1.0) if t > 0.5 else min(b, 2.0 * t)
+    if mode == Blend.LINEAR_LIGHT:
+        return b + 2.0 * t - 1.0
+    if mode == Blend.HARD_MIX:
+        return 0.0 if b + t < 1.0 - _TIE else 1.0
+    if mode == Blend.DIFFERENCE:
+        return abs(b - t)
+    if mode == Blend.EXCLUSION:
+        return b + t - 2.0 * b * t
+    if mode == Blend.GRAIN_EXTRACT:
+        return b - t + 0.5
+    return b + t - 0.5
+
+
+def _hard(color: f64, light: f64) -> f64:
+    """Hard Light: `color` multiplied where `light` is dark and screened where it is bright. Overlay
+    is the same with the two changing places."""
+    if light <= 0.5:
+        return 2.0 * color * light
+    return 1.0 - 2.0 * (1.0 - color) * (1.0 - light)
+
+
+def _divided(value: f64, by: f64) -> f64:
+    """`value / by`, no further from 0 than a million, and 0 when both are 0 but for rounding."""
+    if abs(value) < 1e-12:
+        return 0.0
+    if by == 0.0:
+        return _MOST if value > 0.0 else -_MOST
+    return max(-_MOST, min(_MOST, value / by))
+
+
+def _hsv_mixed(
+    mode: Blend, below: tuple[f64, f64, f64], above: tuple[f64, f64, f64]
+) -> tuple[f64, f64, f64]:
+    """The sRGB numbers of `below` with a part of HSV, or HSL for the colour, from `above`. Where
+    the one a hue comes from is a grey, there is none to take and the hue and saturation stay."""
+    if mode == Blend.HSL_COLOR:
+        hue, saturation, _ = rgb_to_hsl(above[0], above[1], above[2])
+        _, _, lightness = rgb_to_hsl(below[0], below[1], below[2])
+        return hsl_to_rgb(hue, saturation, lightness)
+    hue, saturation, value = rgb_to_hsv(below[0], below[1], below[2])
+    new_hue, new_saturation, new_value = rgb_to_hsv(above[0], above[1], above[2])
+    if mode == Blend.HSV_VALUE:
+        return hsv_to_rgb(hue, saturation, new_value)
+    if mode == Blend.HSV_HUE:
+        return hsv_to_rgb(new_hue, saturation, value) if new_saturation > 0.0 else below
+    return hsv_to_rgb(hue, new_saturation, value) if saturation > 0.0 else below
+
+
+def _lch_mixed(
+    mode: Blend, below: tuple[f64, f64, f64], above: tuple[f64, f64, f64]
+) -> tuple[f64, f64, f64]:
+    """The linear light of `below` with a part of LCh from `above`, greys treated as in HSV."""
+    lightness, chroma, hue = light_to_lch(below)
+    new_lightness, new_chroma, new_hue = light_to_lch(above)
+    if mode == Blend.LCH_LIGHTNESS:
+        return lch_to_light((new_lightness, chroma, hue))
+    if mode == Blend.LCH_COLOR:
+        return lch_to_light((lightness, new_chroma, new_hue))
+    if mode == Blend.LCH_HUE:
+        return lch_to_light((lightness, chroma, new_hue)) if new_chroma > _NO_HUE else below
+    return lch_to_light((lightness, new_chroma, hue)) if chroma > _NO_HUE else below
