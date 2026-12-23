@@ -1,17 +1,17 @@
 """Internal file of the image library (roadmap 4.8.11.1): noise with a slope drawn at random at each
 point of a lattice, for `images.render`. A program cannot import this file.
 
-Perlin noise is a lattice of squares, simplex noise one of triangles. The value at a place is the sum
-of what each corner around it says: its slope times the way from it to the place, faded out with the
-distance. Layers of ever finer lattices, the octaves, add detail.
+Perlin noise is a lattice of squares, simplex noise one of triangles. The value at a place is the
+sum of what each corner around it says: its slope times the way from it to the place, faded out with
+the distance. Layers of ever finer lattices, the octaves, add detail.
 
 Sources: Perlin, "Improving noise" (SIGGRAPH 2002), for the squares and their fade; Gustavson and
 McEwan, "Tiling simplex noise and flow noise in two and three dimensions" (Journal of Computer
 Graphics Techniques 11, 2022), for the triangles, their fade, their scale, turning the slopes, and
 tiles; Perlin, "An image synthesizer" (SIGGRAPH 1985), for octaves and turbulence. In place of the
 hashes in these papers the slopes are drawn by `random.Philox` into a table, one row of the lattice
-from a stream of its own, so a wider or taller picture goes on where a smaller one ends. GIMP's source
-was not read.
+from a stream of its own, so a wider or taller picture goes on where a smaller one ends. GIMP's
+source was not read.
 """
 
 from math import cos, floor, pi, sin

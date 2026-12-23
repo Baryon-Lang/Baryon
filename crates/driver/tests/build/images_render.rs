@@ -17,6 +17,20 @@ fn noise_and_cells_follow_their_formulas() -> io::Result<()> {
     Ok(())
 }
 
+/// Patterns cover each pixel by the share worked out by hand, and the sets have their known area
+/// and symmetry.
+#[test]
+fn patterns_and_fractals_are_exact() -> io::Result<()> {
+    let found = printed_beside(
+        "images-render-patterns",
+        include_str!("../fixtures/images/render_patterns.byn"),
+        &[],
+        &[],
+    )?;
+    assert_eq!(found, PATTERNS);
+    Ok(())
+}
+
 /// What `render_noise.byn` prints. The lines of `noise` and `cells` agree with a `NumPy` version
 /// written from the papers, which differs by at most 0.0000002 anywhere in the pictures.
 const NOISE: &str = "\
@@ -54,4 +68,45 @@ turn must be finite
 rank is 1, 2 or 3, not 4
 (150, 90)
 norm is at least 1, not 0.5
+";
+
+/// What `render_patterns.byn` prints.
+const PATTERNS: &str = "\
+tiles of 2.5 pixels, half covered ones as light
+[[255 255 188   0   0 255 255 188]
+ [  0   0 188 255 255   0   0 188]]
+[0. 1. 1. 0. 0. 1.]
+lines
+[[1.  1.  1.  1.  1.  1.  1. ]
+ [1.  0.  0.  1.  0.  0.  1. ]
+ [1.  0.5 0.5 1.  0.5 0.5 1. ]
+ [1.  0.5 0.5 1.  0.5 0.5 1. ]]
+[0. 0. 0. 0.] [1. 0. 0. 1.]
+0.58 is 0.58
+ripples
+True
+sets
+area 1.51, 1.51 by the literature
+0.0
+[0.01528766 1.         1.         1.         0.01528766]
+1.5288 is 1.5288
+0.0
+colours by brightness
+[[0.  0.  0.  1. ]
+ [0.5 0.  0.  1. ]
+ [1.  0.  0.  1. ]
+ [1.  0.5 0.5 1. ]
+ [1.  1.  1.  1. ]
+ [1.  1.  1.  1. ]]
+[0. 0. 0. 0. 1. 1.]
+what is refused
+a pattern repeats after 1 pixel or more, not 0.5
+a pattern must be finite
+a line is at most a step wide, not 4.5
+ripples need a centre
+a pattern must be finite
+width is above 0, not 0.0
+there is at least 1 round, not 0
+a place in the plane must be finite
+repeats is above 0, not 0.0
 ";

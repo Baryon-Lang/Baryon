@@ -132,6 +132,30 @@ def main() -> Raises[None, ValueError]:
  [128 128 128 128 128 128 128 128 128 128 128 128 128 128 128 128]]
 ```
 
+## Colours by brightness
+
+`gradient_map(image, stops, repeats=1.0)` gives each pixel the colour that its brightness has among
+`stops`, black the first and white the last. With `repeats` it goes through them that many times,
+which shows bands of equal height or, on a [fractal](image-render.md#fractals), of equal count.
+
+```python
+from images import Image
+from images.fills import gradient_map
+
+
+def main() -> Raises[None, ValueError]:
+    photo = Image.fromarray(Array([[0, 64, 128, 255]]).astype(u8))
+    warm = gradient_map(photo, [(0.0, "navy"), (0.5, "orange"), (1.0, "white")])
+    print(warm.convert("RGB").to_array(u8)[0, :, :])
+```
+
+```text
+[[  0   0 128]
+ [128  83  64]
+ [255 165   1]
+ [255 255 255]]
+```
+
 ## Errors
 
 | What went wrong | Error |

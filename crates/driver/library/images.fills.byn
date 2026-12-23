@@ -98,22 +98,11 @@ class Gradient(Struct):
                 ahead = (right * across + below * down) / reach / reach
                 aside = (below * across - right * down) / reach / reach
                 share = _spread(_along(self.shape, ahead, aside), self.shape, self.spread)
-                last = 0
-                while last < len(places) and places[last] <= share:
-                    last += 1
-                first = max(last - 1, 0)
-                last = min(last, len(places) - 1)
-                part = 0.0
-                if last > first:
-                    part = (share - places[first]) / (places[last] - places[first])
-                alpha = colors[first, 3] + part * (colors[last, 3] - colors[first, 3])
+                red, green, blue, alpha = _color_at(places, colors, share)
+                samples[row, column, 0] = f32(red)
+                samples[row, column, 1] = f32(green)
+                samples[row, column, 2] = f32(blue)
                 samples[row, column, 3] = f32(alpha)
-                for channel in range(3):
-                    # With alpha multiplied in, so a clear stop does not tint the others.
-                    one = colors[first, channel] * colors[first, 3]
-                    other = colors[last, channel] * colors[last, 3]
-                    if alpha > 0.0:
-                        samples[row, column, channel] = f32((one + part * (other - one)) / alpha)
         return Image.fromarray(samples)
 
 
@@ -197,6 +186,72 @@ def fill(
     for k in range(4):
         layer[:, :, k] = f32(color[k] / 255.0)
     return with_layer(image, Image.fromarray(layer), mode, opacity, selection)
+
+
+def gradient_map(
+    image: Image, stops: list[tuple[f64, str]], repeats: f64 = 1.0
+) -> Raises[Image, ValueError]:
+    """`image` with each pixel in the colour that its brightness has among `stops`: the first of
+    them for black and the last for white. A picture with colours is first made grey, as
+    `convert("L")` does. The result is in mode "RGBA;F", and clear where `image` is.
+
+    With `repeats` the brightness goes through the stops that many times, each time from the
+    start, but white and anything brighter always has the last colour. That shows the bands around
+    a fractal, or the lines of equal height of a landscape.
+
+    ```python
+    def main() -> Raises[None, ValueError]:
+        photo = Image.fromarray(Array([[0, 128, 255]]).astype(u8))
+        warm = gradient_map(photo, [(0.0, "navy"), (0.5, "orange"), (1.0, "white")])
+        print(warm.convert("RGB").to_array(u8)[0, :, :])
+    ```
+
+    # Errors
+
+    `ValueError` when there is no stop, a stop is not from 0 to 1 or comes before the one ahead of
+    it, a colour cannot be read, or `repeats` is not above 0 and finite.
+    """
+    places, colors = _stops(stops)
+    if not (repeats > 0.0 and isfinite(repeats)):
+        raise ValueError(f"repeats is above 0, not {repeats}")
+    greys = image.convert("LA;F").to_array(f32)
+    samples = Array.zeros((image.height, image.width, 4), f32)
+    width = image.width
+    for row in prange(image.height):
+        for column in range(width):
+            share = float(greys[row, column, 0])
+            share = 1.0 if share >= 1.0 else _spread(share * repeats, Shape.LINEAR, Spread.REPEAT)
+            red, green, blue, alpha = _color_at(places, colors, share)
+            samples[row, column, 0] = f32(red)
+            samples[row, column, 1] = f32(green)
+            samples[row, column, 2] = f32(blue)
+            samples[row, column, 3] = f32(alpha * float(greys[row, column, 1]))
+    return Image.fromarray(samples)
+
+
+def _color_at(
+    places: Array[f64, 1], colors: Array[f64, 2], share: f64
+) -> tuple[f64, f64, f64, f64]:
+    """The colour that a gradient has at `share` of its way, with stops at `places`."""
+    last = 0
+    while last < len(places) and places[last] <= share:
+        last += 1
+    first = max(last - 1, 0)
+    last = min(last, len(places) - 1)
+    part = 0.0
+    if last > first:
+        part = (share - places[first]) / (places[last] - places[first])
+    alpha = colors[first, 3] + part * (colors[last, 3] - colors[first, 3])
+    if alpha <= 0.0:
+        return (0.0, 0.0, 0.0, 0.0)
+    # With alpha multiplied in, so a clear stop does not tint the others.
+    one, other = (1.0 - part) * colors[first, 3] / alpha, part * colors[last, 3] / alpha
+    return (
+        one * colors[first, 0] + other * colors[last, 0],
+        one * colors[first, 1] + other * colors[last, 1],
+        one * colors[first, 2] + other * colors[last, 2],
+        alpha,
+    )
 
 
 def _stops(

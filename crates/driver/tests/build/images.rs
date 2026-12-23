@@ -358,7 +358,7 @@ fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
     page_holds(
         "image-fills",
         include_str!("../../../../docs/reference/image-fills.md"),
-        3,
+        4,
     )?;
     page_holds(
         "image-resources",
@@ -378,7 +378,7 @@ fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
     page_holds(
         "image-render",
         include_str!("../../../../docs/reference/image-render.md"),
-        3,
+        5,
     )
 }
 
