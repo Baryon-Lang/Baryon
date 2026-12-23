@@ -1,0 +1,76 @@
+"""Fits of nested compounds: two stars that touch on a sky, a profile moved and scaled through
+`|`, and a cut across a star with a constant under it, by both fitters. Prints the fitted
+parameters of each: `LevMarLSQFitter`'s in full, `TRFLSQFitter`'s to 6 decimals, since by
+differences it stops within 1.1e-7 of SciPy's point."""
+
+from astrobaryon.modeling import fix_inputs
+from astrobaryon.modeling.fitting import LevMarLSQFitter, NonFiniteValueError, TRFLSQFitter
+from astrobaryon.modeling.models import (
+    CompoundModel1D, Const1D, Const2D, Gaussian1D, Gaussian2D, Scale, Shift,
+)
+from math import exp
+
+
+def shown(values: Array[f64, 1]):
+    """Prints `values` on one line."""
+    print(" ".join([f"{values[k]}" for k in range(len(values))]))
+
+
+def rounded(values: Array[f64, 1]):
+    """Prints `values` on one line to 6 decimals."""
+    print(" ".join([f"{values[k]:.6f}" for k in range(len(values))]))
+
+
+def hold(model: InOut[CompoundModel1D], names: list[str]) -> Raises[None, KeyError]:
+    """Fixes the parameters `names`."""
+    for name in names:
+        parameter = model.parameter(name)
+        parameter.fixed = True
+        model.set_parameter(name, parameter)
+
+
+def stars() -> Raises[None, KeyError | NonFiniteValueError | ValueError]:
+    """Two stars that touch, their angles held."""
+    truth = Const2D(10.0) + Gaussian2D(50.0, 5.0, 6.0, 1.3, 1.3)
+    truth = truth + Gaussian2D(30.0, 8.5, 5.0, 1.3, 1.3)
+    x = Array.zeros((12, 15))
+    y = Array.zeros((12, 15))
+    for i in range(12):
+        for j in range(15):
+            x[i, j] = f64(j)
+            y[i, j] = f64(i)
+    z = truth(x, y)
+    for i in range(12):
+        for j in range(15):
+            z[i, j] += 0.5 * f64((i * 7 + j * 3) % 5 - 2)
+    start = Const2D(8.0) + Gaussian2D(40.0, 4.6, 6.3, 1.0, 1.0)
+    start = start + Gaussian2D(20.0, 8.8, 5.3, 1.0, 1.0)
+    for name in ["theta_1", "theta_2"]:
+        angle = start.parameter(name)
+        angle.fixed = True
+        start.set_parameter(name, angle)
+    shown(LevMarLSQFitter()(start, x, y, z).parameters)
+    rounded(TRFLSQFitter()(start, x, y, z).parameters)
+
+
+def lines() -> Raises[None, KeyError | NonFiniteValueError | ValueError]:
+    """A profile through `|`, and a cut across a star."""
+    t = Array.zeros(60)
+    v = Array.zeros(60)
+    for i in range(60):
+        t[i] = 0.1 * i
+        away = (t[i] - 3.0) / 0.5
+        v[i] = 2.0 * exp(-0.5 * away * away) + 0.01 * f64(i * 7 % 5 - 2)
+    moved = Shift(-2.7) | Gaussian1D(1.0, 0.0, 0.4) | Scale(1.5)
+    hold(moved, ["mean_1", "amplitude_1"])
+    shown(LevMarLSQFitter()(moved, t, v).parameters)
+    rounded(TRFLSQFitter()(moved, t, v).parameters)
+    cut = fix_inputs(Gaussian2D(1.5, 2.8, 1.0, 0.4, 1.0), {"y": 1.0}) + Const1D(0.1)
+    hold(cut, ["y_mean_0", "y_stddev_0", "theta_0"])
+    rounded(LevMarLSQFitter()(cut, t, v).parameters)
+    rounded(TRFLSQFitter()(cut, t, v).parameters)
+
+
+def main() -> Raises[None, KeyError | NonFiniteValueError | ValueError]:
+    stars()
+    lines()
