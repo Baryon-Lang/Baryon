@@ -237,3 +237,30 @@ not describe.
 | `lit` | Published: photographic stops, and the lightness of CIE 15. The three ranges of tones are our own: Bernstein's polynomials (1912). Equal to the formula in NumPy |
 
 Not built: GIMP's modes for keeping the strokes of a clone aligned.
+
+## Fonts (`images_fonts_file`, `images_fonts_truetype`, `images_fonts_lines`,
+`images_fonts_tables`, `images_fonts_context`, `images_fonts_shape`, `images_fonts_postscript`,
+`images_fonts_along`, `images_fonts_breaks`, `images_fonts_breakclasses`, `images_fonts_fill`, `images_fonts_folders`)
+
+These are not compared with GIMP, which leaves them to other libraries. FreeType was run to compare: every glyph of 57 TrueType fonts,
+172,397 in all, has the same points, widths and characters, but for FreeType's rounding of scaled
+parts to whole units. HarfBuzz was run too: seven lines of text in 105 fonts have the same glyphs at
+the same places, but in one font, which lacks a letter that HarfBuzz puts together from two; an
+eighth, of accents, differs in 31 fonts that have no rule for some of them.
+
+| Function | Source |
+| --- | --- |
+| `read_font`, `advance`, `bearing` | Published: OpenType 1.9.1, the font file, `head`, `hhea`, `hmtx`, `maxp`, and bit 7 of `fsSelection` in `OS/2` |
+| `glyph_of` | Published: OpenType 1.9.1, `cmap`, layouts 0, 4, 6, 10 and 12 |
+| `truetype_curves` | Published: OpenType 1.9.1, `glyf` and `loca`, and Apple's TrueType Reference Manual, chapter 6. How deep parts may lie in parts is our choice |
+| `laid_out` | Published: OpenType 1.9.1, `hmtx` |
+| `rules_of`, `coverage_of`, `class_of`, `is_passed` | Published: OpenType 1.9.1, "OpenType Layout Common Table Formats", chapter 2, and `GDEF`. Which features are on follows what the registry of features says of each |
+| `found_in` | Published: the sequence contexts of the same chapter |
+| `shaped` | Published: OpenType 1.9.1, `GSUB`, `GPOS` and `kern`. A mark has no width since `GDEF` calls it non-spacing |
+| `read_postscript`, `postscript_curves` | Published: Adobe Technical Notes 5176 and 5177. All 461,409 glyphs of 47 fonts, and 17,936 of a divided Japanese one, have the points FreeType gives. Commands that calculate, which no font at hand uses, are an error; an accent put on a letter by the last command, which the note calls obsolete, is left out |
+| `Font.path_along`, `track_of`, `stand` | Published: SVG 2, section 11.8.3, "Text on a path layout rules". The nodes of 156 letters on three paths are within 0.003 of a pixel of the same rules worked out with svgpathtools and HarfBuzz, but for loose accents, which HarfBuzz first joins to their letters. Chromium sets letters on a circle about a third of a pixel farther along |
+| `breaks_of`, `break_classes` | Published: Unicode Standard Annex 14 and the Unicode Character Database, version 18.0.0. All 13,256 of the examples in `LineBreakTest.txt` that are in the scripts drawn come out right |
+| `filled`, `widen` | Published: Unicode Standard Annex 14, section 5.4, for soft hyphens; CSS Text Module Level 3, `text-justify`, "inter-word". Lines as full as they go are our own choice |
+| `default_font` | The outlines of `dejavu_sans`, whose origin `THIRD-PARTY-NOTICES.md` states, laid out by OpenType 1.9.1. Equal to `DejaVuSans.ttf` read as a file |
+| `font_folders` | Published: the XDG Base Directory Specification, and the folders that Font Book on a Mac installs fonts into |
+| `_needs_shaping` | Our choice, from the Unicode Standard's list of blocks |

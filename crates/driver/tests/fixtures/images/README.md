@@ -58,6 +58,18 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `matting.byn` | The program that compares `images_matting.byn` with `matting_shares.npy` |
 | `matting_in.npy`, `matting_shares.npy` | A soft disc before another pattern, and what is known of its shares, the true ones and those that SciPy finds |
 | `matting.py` | The script that writes those two with NumPy and SciPy |
+| `font_rules.byn` | The program that lays texts out by the rules in `baryon-test.ttf`, and again with every byte damaged in turn |
+| `font_along.byn` | The program that sets text along straight, bent and closed paths with `baryon-test.ttf` |
+| `font_folders.byn` | The program that looks for font files by name in folders of its own |
+| `font_lines.byn` | The program that breaks text into lines and aligns them, with `baryon-test.ttf` |
+| `font_breaks.byn` | The program that finds where the lines of `font_breaks.txt` may break |
+| `font_breaks.txt` | The 200 longest of Unicode's own examples in the scripts that are drawn |
+| `font_breaks.py` | The script that writes those examples, and the library's table of characters, from Unicode's files |
+| `font_postscript.byn` | The program that reads the next two, whole and with every byte damaged in turn |
+| `baryon-postscript.otf`, `baryon-divided.otf` | Fonts of seven glyphs, our own, with PostScript outlines that use every command that draws; the second is divided as large Chinese fonts are |
+| `font_postscript.py` | The script that draws those two with fontTools |
+| `font_file.byn` | The program that reads `baryon-test.ttf`, whole and with every byte damaged in turn |
+| `baryon-test.ttf` | A font of ten glyphs, our own, in each way a TrueType file has of storing an outline, with rules for pairs, ligatures and marks |
 | `brushes.byn` | The program that checks the marks of a brush against formulas, and where a stroke has them |
 | `painting.byn` | The program that paints and erases with `images.brushes`, and every error |
 | `stamps.byn` | The program that paints with brushes made of pictures, and every error |
@@ -67,6 +79,9 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `heal.byn` | The program that checks `heal` against exact solutions of its equation |
 | `smudge.byn` | The program that drags colours with `Brush.smudge` and lightens with `dodge`, against numbers worked out by hand |
 | `symmetry.byn` | The program that checks where mirrored, turned and tiled copies of a path lie |
+| `font_default.byn` | The program that checks the built-in font, and the characters that it lacks |
+| `fonts.byn` | The program that checks `images.fonts` as a program calls it, and every error |
+| `font.py` | The script that draws that font with fontTools |
 | `outlines.byn` | The program that compares the outlines `images_paths_fit.byn` finds with `outlines.npy`, and the curves it fits with the shapes they came from |
 | `outlines_in.npy`, `outlines.npy` | A soft random mask, and how long each line at one half of it is |
 | `outlines.py` | The script that writes those two with NumPy, SciPy and scikit-image |
@@ -98,6 +113,8 @@ python3 matting.py
 python3 outlines.py
 python3 paths.py
 python3 svg.py
+python3 font.py
+python3 font_postscript.py
 python3 transfer.py
 python3 focus.py
 ```
