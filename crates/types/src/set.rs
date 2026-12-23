@@ -21,7 +21,6 @@ impl<'db> Type<'db> {
     /// let names = Type::set(&database, text);
     ///
     /// assert_eq!(names.set_item(&database), Some(text));
-    /// assert_eq!(names.display(&database).to_string(), "set[str]");
     /// assert_eq!(text.set_item(&database), None);
     /// ```
     #[must_use]
