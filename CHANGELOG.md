@@ -328,10 +328,17 @@ Changes merged since 0.5.0. They become the notes of the next release.
 ### Changed
 
 - **`aperture_photometry` returns a data frame**, as Photutils returns a table: `print(table)`,
-  `table["aperture_sum"]` and `table.assign(flux=...)` work. `aperture_sum_err` is NaN without an
-  `error`, where it was `None`; `sky_center` is a column that is there with `wcs=`, now a keyword.
-  `PhotometryTable` is gone
-  ([reference](docs/reference/photutils-aperture.md#aperture_photometry), roadmap 4.7.53).
+  `table["aperture_sum"]` and `table.assign(flux=...)` work. A program written for 0.5.0 changes
+  these lines, and the compiler names each but the first
+  ([reference](docs/reference/photutils-aperture.md#aperture_photometry), roadmap 4.7.53):
+
+  | 0.5.0 | Now |
+  | --- | --- |
+  | `if table.aperture_sum_err is not None:` | leave it out: the column is NaN without `error=` |
+  | `sums = table.aperture_sum` | `sums = table.aperture_sum.copy()` |
+  | `aperture_photometry(image, aperture, None, None, "exact", 5, wcs)` | `aperture_photometry(image, aperture, wcs=wcs)` |
+  | `table.sky_center` of a call without a `wcs`, which was `None` | the column is there only with `wcs=` |
+  | `PhotometryTable` | `DataFrame[ApertureRow]`, or `DataFrame[SkyApertureRow]` with `wcs=` |
 - **A failed `assert` prints the value of its message**, as Python does, where it printed the
   source of the condition and the message: `assert v < 0.0, f"variance {v}"` ends the program
   with `assertion failed: variance 1.25`. The message is computed only when the condition is
