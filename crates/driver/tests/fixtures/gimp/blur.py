@@ -1,11 +1,15 @@
 """The cases of the blurs, for `inside_gimp.py`: GIMP's operation and its settings. Those in `BLURS`
-are for `soft.png` and those in `RECURSIVE`, the fast Gaussian, for `spot.png`, which is flat near
-its edges because GIMP strays there. `blur.byn` works out the same cases in the same order.
+and in `SMOOTHS`, the blurs that keep edges, are for `soft.png`. Those in `RECURSIVE`, the fast
+Gaussian, are for `spot.png`, which is flat near its edges because GIMP strays there. `blur.byn` and
+`smooth.byn` work out the same cases in the same order.
 """
 
 GAUSSIAN = "gegl:gaussian-blur"
 MATRIX = "gegl:convolution-matrix"
 PIXELIZE = "gegl:pixelize"
+MEDIAN = "gegl:median-blur"
+SELECTIVE = "gegl:gaussian-blur-selective"
+CURVATURE = "gegl:mean-curvature-blur"
 WEIGHTS = {"a1": 0.1, "a5": -0.2, "b2": 0.3, "b3": -1.0, "c1": 0.7, "c3": 2.0, "c4": 0.5}
 WEIGHTS |= {"d3": -0.4, "e2": 0.6}
 
@@ -42,4 +46,20 @@ BLURS += [
         {"size-x": 9, "size-y": 8, "norm": norm, "ratio-x": 0.4, "ratio-y": 0.6},
     )
     for norm in ["square", "diamond", "round"]
+]
+SMOOTHS = [
+    (MEDIAN, {"high-precision": True, "neighborhood": shape, "radius": radius} | more)
+    for shape, radius, more in [
+        ("square", 1, {}),
+        ("square", 2, {"percentile": 20.0, "alpha-percentile": 70.0}),
+        ("circle", 2, {}),
+        ("diamond", 3, {}),
+        ("square", 1, {"percentile": 0.0}),
+    ]
+]
+SMOOTHS += [
+    (SELECTIVE, {"blur-radius": 2.7, "max-delta": 1.0}),
+    (SELECTIVE, {"blur-radius": 4.0, "max-delta": 0.15}),
+    (CURVATURE, {"iterations": 1}),
+    (CURVATURE, {"iterations": 6}),
 ]

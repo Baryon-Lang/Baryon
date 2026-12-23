@@ -135,7 +135,7 @@ def main():
     np.save(os.path.join(HERE, "curves.npy"), curves[:, :, 0])
     spread = np.fromfile(os.path.join(work, "spread.raw"), "<f4").reshape(-1, 24, 32, 3)
     np.save(os.path.join(HERE, "spread.npy"), spread)
-    for name, height, width in [("blur", 21, 25), ("recursive", 48, 48)]:
+    for name, height, width in [("blur", 21, 25), ("smooth", 21, 25), ("recursive", 48, 48)]:
         data = np.fromfile(os.path.join(work, name + ".raw"), "<f4")
         np.save(os.path.join(HERE, name + ".npy"), data.reshape(-1, height, width, 4))
     for name in FILES:

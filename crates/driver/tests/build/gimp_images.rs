@@ -139,6 +139,15 @@ pixelize, offset: within 1e-05
 pixelize, square: within 1e-05
 pixelize, diamond: within 1e-05
 pixelize, round: within 1e-05
+median: within 1e-05
+median, other places: within 1e-05
+median, circle: within 1e-05
+median, diamond: within 1e-05
+median, smallest: within 1e-05
+selective gaussian blur: within 1e-05
+selective gaussian blur, narrow: within 1e-05
+mean curvature, once: within 1e-05
+mean curvature, repeated: within 1e-05
 gaussian blur, recursive, even: within 1e-05
 gaussian blur, recursive, uneven: within 1e-05
 gaussian blur, recursive, turned: within 1e-12
@@ -163,6 +172,11 @@ fn results_are_within_the_marks_of_gimp() -> io::Result<()> {
             ("spread.byn", include_str!("../fixtures/gimp/spread.byn")),
             ("blend.byn", include_str!("../fixtures/gimp/blend.byn")),
             ("blur.byn", include_str!("../fixtures/gimp/blur.byn")),
+            ("smooth.byn", include_str!("../fixtures/gimp/smooth.byn")),
+            (
+                "images_smooth.byn",
+                include_str!("../../library/images_smooth.byn"),
+            ),
             (
                 "images_blur.byn",
                 include_str!("../../library/images_blur.byn"),

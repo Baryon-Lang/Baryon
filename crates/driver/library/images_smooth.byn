@@ -1,0 +1,183 @@
+"""Internal file of the image library (roadmap 4.8.7.2): the blurs of GIMP's Filters menu that keep
+edges sharp: Median, Selective Gaussian and Mean Curvature. A program cannot import this file.
+
+Each function takes a picture as rows by columns by red, green, blue and alpha, from 0 to 1 and in
+linear light, with the colours not multiplied by the alpha, and gives a new one of the same size.
+The edge pixels repeat outwards. The channels are treated apart, so new colours can appear.
+
+Sources: GIMP 3.2's manual, <https://docs.gimp.org/3.2/en/>, for what each filter does; Osher and
+Sethian, "Fronts propagating with curvature-dependent speed" (Journal of Computational Physics 79,
+1988), for motion by curvature. What they leave open was settled by measuring what GIMP 3.2.2 gives
+for small pictures, which `crates/driver/tests/fixtures/gimp` holds. GIMP's source was not read.
+"""
+
+from math import exp, floor
+
+from images_colors import encoded, linear
+
+_STEPS: Final = 1024.0  # the steps in which Median counts alpha, from clear to opaque
+
+
+class Neighborhood(Enum):
+    """The shape of the area Median looks at."""
+
+    SQUARE = 0
+    CIRCLE = 1
+    DIAMOND = 2
+
+
+def median_blurred(
+    picture: Array[f64, 3], radius: int, shape: Neighborhood, share: f64, alpha_share: f64
+) -> Array[f64, 3]:
+    """Median Blur: the middle value of the pixels up to `radius` away. `share` and `alpha_share`,
+    0 to 1, take another place in the order: 0 is the smallest value, 0.5 the middle and 1 the
+    largest. A pixel counts for colour by its alpha, so a clear one does not, and where all are
+    clear the result is black.
+
+    The value is exact, as with GIMP's High Precision. Each pixel sorts the whole area for each
+    channel, so the cost grows a little faster than the square of the radius."""
+    rows, columns = picture.shape[0], picture.shape[1]
+    result = Array.zeros((rows, columns, 4), f64)
+    side = 2 * radius + 1
+    for row in prange(rows):
+        values = Array.zeros((4, side * side), f64)
+        for column in range(columns):
+            count = 0
+            for i in range(-radius, radius + 1):
+                for j in range(-radius, radius + 1):
+                    if not _is_near(shape, i, j, radius):
+                        continue
+                    y = max(0, min(rows - 1, row + i))
+                    x = max(0, min(columns - 1, column + j))
+                    for channel in range(4):
+                        values[channel, count] = picture[y, x, channel]
+                    count += 1
+            alphas = values[3, :count].copy()
+            weights = Array.zeros(count, f64)
+            for index in range(count):
+                weights[index] = float(floor(alphas[index] * _STEPS + 0.5))
+            for channel in range(3):
+                line = values[channel, :count].copy()
+                result[row, column, channel] = _placed(line, weights, share)
+            result[row, column, 3] = _placed(alphas, Array.ones(count, f64), alpha_share)
+    return result
+
+
+def selectively_blurred(picture: Array[f64, 3], radius: f64, most: f64) -> Array[f64, 3]:
+    """Selective Gaussian Blur: the weighted mean of the pixels that differ from the middle one by
+    at most `most`, on sRGB numbers, 0 to 1. The square reaches `radius` pixels, fractions left
+    out, and the weights are a Gaussian with the square root of `radius` as its deviation. The
+    alpha stays. The cost grows with the square of the radius."""
+    rows, columns = picture.shape[0], picture.shape[1]
+    numbers = _encoded(picture)
+    result = picture.copy()
+    reach = int(radius)
+    weights = Array.zeros((reach + 1, reach + 1), f64)
+    for i in range(reach + 1):
+        for j in range(reach + 1):
+            weights[i, j] = exp(-(i * i + j * j) / (2.0 * radius))
+    for row in prange(rows):
+        for column in range(columns):
+            for channel in range(3):
+                middle = numbers[row, column, channel]
+                total, light = 0.0, 0.0
+                for i in range(-reach, reach + 1):
+                    y = max(0, min(rows - 1, row + i))
+                    for j in range(-reach, reach + 1):
+                        x = max(0, min(columns - 1, column + j))
+                        value = numbers[y, x, channel]
+                        if abs(value - middle) <= most:
+                            weight = weights[abs(i), abs(j)] * numbers[y, x, 3]
+                            total += weight
+                            light += weight * value
+                if total > 0.0:
+                    result[row, column, channel] = linear(light / total)
+    return result
+
+
+def curvature_blurred(picture: Array[f64, 3], times: int) -> Array[f64, 3]:
+    """Mean Curvature Blur: `times` steps in which each line of equal value moves inwards by a
+    quarter of its curvature, so that small shapes shrink away and edges become smooth but stay
+    sharp. It works on sRGB numbers and takes no notice of the alpha, which stays. The cost grows
+    with the steps.
+
+    The edge pixels are repeated once, before the first step, by as many pixels as there are steps,
+    and what is outside then moves too."""
+    rows, columns = picture.shape[0], picture.shape[1]
+    result = picture.copy()
+    if picture.size == 0:
+        return result
+    numbers = _encoded(picture)
+    now = Array.zeros((rows + 2 * times, columns + 2 * times, 3), f64)
+    for row in range(now.shape[0]):
+        y = max(0, min(rows - 1, row - times))
+        for column in range(now.shape[1]):
+            x = max(0, min(columns - 1, column - times))
+            for channel in range(3):
+                now[row, column, channel] = numbers[y, x, channel]
+    for step in range(1, times + 1):
+        # Each step makes sense of one pixel less at each edge, and leaves the picture at the end.
+        new = now.copy()
+        for row in prange(step, now.shape[0] - step):
+            for column in range(step, now.shape[1] - step):
+                for channel in range(3):
+                    new[row, column, channel] += 0.25 * _curving(now, row, column, channel)
+        now = new
+    for row in range(rows):
+        for column in range(columns):
+            for channel in range(3):
+                result[row, column, channel] = linear(now[row + times, column + times, channel])
+    return result
+
+
+def _encoded(picture: Array[f64, 3]) -> Array[f64, 3]:
+    """`picture` with sRGB numbers in place of its linear light."""
+    result = picture.copy()
+    for row in prange(picture.shape[0]):
+        for column in range(picture.shape[1]):
+            for channel in range(3):
+                result[row, column, channel] = encoded(picture[row, column, channel])
+    return result
+
+
+def _is_near(shape: Neighborhood, i: int, j: int, radius: int) -> bool:
+    """Whether the pixel `i` rows and `j` columns away, both within `radius`, is in the area. The
+    circle reaches half a pixel further, which makes it rounder."""
+    if shape == Neighborhood.DIAMOND:
+        return abs(i) + abs(j) <= radius
+    if shape == Neighborhood.CIRCLE:
+        return i * i + j * j <= radius * radius + radius
+    return True
+
+
+def _placed(values: Array[f64, 1], weights: Array[f64, 1], share: f64) -> f64:
+    """The first of the sorted `values` at which the weights so far come to `share` of them all, or
+    0 where all weights are 0."""
+    order = values.argsort()
+    whole = weights.sum()
+    # A sum that should be just at the share can come out a rounding error below it.
+    wanted = share * whole - 1e-9 * whole
+    so_far = 0.0
+    for index in order:
+        so_far += weights[index]
+        if so_far > 0.0 and so_far >= wanted:
+            return values[index]
+    return 0.0
+
+
+def _curving(now: Array[f64, 3], row: int, column: int, channel: int) -> f64:
+    """The curvature of the line of equal value through a pixel, times how steep the picture is
+    there: the second difference along that line. It is 0 where the picture is flat."""
+    middle = now[row, column, channel]
+    left, right = now[row, column - 1, channel], now[row, column + 1, channel]
+    up, down = now[row - 1, column, channel], now[row + 1, column, channel]
+    across, along = (right - left) / 2.0, (down - up) / 2.0
+    steep = across * across + along * along
+    if steep == 0.0:
+        return 0.0
+    falling = now[row + 1, column + 1, channel] + now[row - 1, column - 1, channel]
+    rising = now[row + 1, column - 1, channel] + now[row - 1, column + 1, channel]
+    twisted = (falling - rising) / 4.0
+    wide = (left + right - 2.0 * middle) * along * along
+    high = (up + down - 2.0 * middle) * across * across
+    return (wide + high - 2.0 * across * along * twisted) / steep

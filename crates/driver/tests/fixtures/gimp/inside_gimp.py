@@ -11,7 +11,7 @@ gi.require_version("Gimp", "3.0")
 sys.path.insert(0, "/work")
 from gi.repository import Gegl, Gimp, Gio  # noqa: E402
 from blend import BLENDS  # noqa: E402
-from blur import BLURS, RECURSIVE  # noqa: E402
+from blur import BLURS, RECURSIVE, SMOOTHS  # noqa: E402
 from hues import CLEAR, HUES  # noqa: E402
 from spread import SPREADS  # noqa: E402
 from tones import CURVES, TONES  # noqa: E402
@@ -150,6 +150,7 @@ def recorded():
         layer.convert_precision(Gimp.Precision.FLOAT_LINEAR)
     soft, spot = opened("soft.png"), opened("spot.png")
     kept("blur.raw", b"".join(blurred(soft, *case) for case in BLURS))
+    kept("smooth.raw", b"".join(blurred(soft, *case) for case in SMOOTHS))
     kept("recursive.raw", b"".join(blurred(spot, *case) for case in RECURSIVE))
     kept("blend.raw", b"".join(blended(below, above, *case) for case in BLENDS))
 

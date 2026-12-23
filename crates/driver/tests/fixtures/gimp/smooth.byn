@@ -1,0 +1,33 @@
+"""The cases of the blurs that keep edges, worked out in Baryon in the order of `SMOOTHS` in
+`blur.py`: `marks.byn` compares them with what GIMP gave.
+"""
+
+from images_smooth import Neighborhood, curvature_blurred, median_blurred, selectively_blurred
+
+
+def smooth_names() -> list[str]:
+    """What each case is called in the output."""
+    return [
+        "median", "median, other places", "median, circle", "median, diamond",
+        "median, smallest", "selective gaussian blur", "selective gaussian blur, narrow",
+        "mean curvature, once", "mean curvature, repeated",
+    ]
+
+
+def smooth(case: int, soft: Array[f64, 3]) -> Array[f64, 3]:
+    """The case numbered `case` on the picture `soft`."""
+    if case == 0:
+        return median_blurred(soft, 1, Neighborhood.SQUARE, 0.5, 0.5)
+    if case == 1:
+        return median_blurred(soft, 2, Neighborhood.SQUARE, 0.2, 0.7)
+    if case == 2:
+        return median_blurred(soft, 2, Neighborhood.CIRCLE, 0.5, 0.5)
+    if case == 3:
+        return median_blurred(soft, 3, Neighborhood.DIAMOND, 0.5, 0.5)
+    if case == 4:
+        return median_blurred(soft, 1, Neighborhood.SQUARE, 0.0, 0.5)
+    if case == 5:
+        return selectively_blurred(soft, 2.7, 1.0)
+    if case == 6:
+        return selectively_blurred(soft, 4.0, 0.15)
+    return curvature_blurred(soft, 1 if case == 7 else 6)
