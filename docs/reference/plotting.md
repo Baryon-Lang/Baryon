@@ -229,7 +229,9 @@ rows split the range from `vmin` to `vmax` into `n` equal parts. For whole numbe
 1, opaque, to 0.
 
 `colorbar` takes 20% of the axes' width on the right, as matplotlib's default does, and draws
-the colormap from `vmin` to `vmax` with ticks placed and labelled by `ticker`. `ticks` places
+the colormap from `vmin` to `vmax` with ticks placed and labelled by `ticker`. When the image has
+one value, such as a blank frame, `vmin` and `vmax` move a tenth of it apart on each side, or to
+-0.1 and 0.1 for zero, as matplotlib's do, and the image takes the middle color. `ticks` places
 them yourself, and `ticklabels` names each one, which suits an image of classes:
 
 ```python
