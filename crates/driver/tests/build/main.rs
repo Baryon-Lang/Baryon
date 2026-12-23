@@ -87,6 +87,7 @@ mod complex;
 mod compressed_edges;
 mod converted_arguments;
 mod cosmology;
+mod csv;
 mod curve_fit;
 mod default_calls;
 mod defaults;

@@ -1,0 +1,31 @@
+import csv
+
+
+def show(lines: list[str]) -> None:
+    for row in csv.reader(lines):
+        print(len(row), row)
+
+
+def main() -> Raises[None, OSError | StopIteration]:
+    with open("planets.csv", "w") as f:
+        f.write("name,mass,note\n\"Sun, the\",1.0,\"a \"\"star\"\"\"\n\n")
+        f.write("Earth,3e-6\nMars,\"3e-7\",\"red\nplanet\",extra")
+    with open("planets.csv") as f:
+        rows = csv.reader(f)
+        header = next(rows)
+        print("header", header)
+        for row in rows:
+            print("|".join(row), len(row))
+    with open("planets.csv") as f:
+        for named in csv.DictReader(f):
+            print(named["name"], named.get("mass"), named.get("note"))
+    with open("planets.csv") as f:
+        reader = csv.DictReader(f, fieldnames=["a", "b"])
+        print(reader.fieldnames, [r["a"] + "" for r in reader])
+    show(["", "\n", "a", "a,", ",", "\"\"", "\"\",", "a\"b\"c,d", "\"a\"b\"c,d", "\"a\"\"\"\"b\",c"])
+    show(["\"open,", "never\"\"\n", "closed"])
+    show(["\"a,b\"c\"d,e\"f", " \"x,y\",z", "\"x\"\r\n", "é,\"ü,ß\"\n"])
+    spaced = ["a;  'b;c'; d", " x;y"]
+    for row in csv.reader(spaced, delimiter=";", quotechar="'", skipinitialspace=True):
+        print(row)
+    print([r for r in csv.reader(["1,2", "3,4"])])

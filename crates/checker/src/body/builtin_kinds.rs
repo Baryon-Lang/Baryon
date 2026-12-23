@@ -70,7 +70,7 @@ impl<'db> Body<'db> {
                     argument,
                     "`list` of an iterator class is not built yet",
                     "not built yet",
-                    Some("loop over it and append each value (roadmap 1.9.442)"),
+                    Some("write a comprehension, `[x for x in it]`"),
                 ));
             }
             "min" | "max" if matches!(ty.kind(self.db), TypeKind::Dict { .. }) => {

@@ -226,8 +226,13 @@ The whole program is the example [`energy_audit.byn`](../examples/energy_audit.b
 - **An iterable gives an iterator.** A class that defines `__iter__` and not `__next__` is
   *iterable*: the loop calls `__iter__` once, in the mode it declares, and loops over the
   iterator it returns. A container can hand out a new iterator each time and keep its data.
-- A comprehension over an iterator, `[x for x in Samples(...)]`, is not built yet; write the
-  loop.
+- **A comprehension follows the same rules.** `[x for t, x in Samples(...)]` makes the list a loop
+  that appends would, at the same cost, and an error other than `StopIteration` is an error of the
+  statement the comprehension stands in.
+- **`next(it)` takes one value**, and is `it.__next__()`: it raises `StopIteration` when the
+  iterator has none left, which a `try` handles or the function declares. A header before a loop
+  is its usual use, `header = next(rows)`. Python's second argument, a value for the end, is not
+  built.
 
 ### `else` on a loop
 

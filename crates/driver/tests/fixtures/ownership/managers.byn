@@ -220,6 +220,39 @@ def for_iterator():
     show(for_iterator_first(2))
 
 
+# site: next_values
+# Values taken from an iterator by `next`, kept in a variable or lent to a call as they come,
+# and the end of the iterator caught.
+def next_values():
+    maker = ForIteratorMaker(0, 2)
+    try:
+        first = next(maker)
+        show(next(maker))
+        show(first)
+        show(next(maker))
+    except StopIteration:
+        print("no more")
+
+
+# site: comprehension_iterator
+# A comprehension over an iterator and over an iterable, which keeps each value or drops it at a
+# condition, and is dropped half built when the iterator fails.
+def comprehension_iterator_kept(n: int) -> Raises[list[ITEM], Oops]:
+    return [v for v in ForIterableItems(n)]
+
+
+def comprehension_iterator():
+    kept = [v for v in ForIteratorMaker(0, 3) if size(v) > 0]
+    print(len(kept))
+    show(kept[-1])
+    print([size(v) for v in ForIteratorMaker(0, 2)])
+    try:
+        print(len(comprehension_iterator_kept(2)))
+        print(len(comprehension_iterator_kept(3)))
+    except Oops as error:
+        print(error.what)
+
+
 # site: for_iterable
 # A loop over an iterable whose `__iter__` makes a new iterator holding a value, which the loop
 # drops at its end, at `continue` and at an error.

@@ -21,8 +21,8 @@ fn check_one(text: &str) -> String {
 }
 
 /// An iterator the loop body changes or moves, a `__next__` that cannot end the loop, an
-/// `__iter__` that returns no iterator, a comprehension over an iterator, and an error from
-/// `__next__` that nothing handles are each explained.
+/// `__iter__` that returns no iterator, and an error from `__next__` that nothing handles, in a
+/// `for` statement and in a comprehension, are each explained.
 #[test]
 fn misused_iterators_are_explained() {
     let program = r"
@@ -70,7 +70,7 @@ def main():
         pass
     for n in Box(1):
         pass
-    squares = [n * n for n in Countdown(3)]
+    squares = [n * n for n in Fragile(3)]
     for n in Fragile(2):
         pass
 ";
@@ -112,12 +112,12 @@ error: `__iter__` returns `i64`, which has no `__next__`
    |              ^^^^^^ not an iterator
    = note: `__iter__` returns an iterator: a class with `def __next__(self: InOut[Self]) -> Raises[T, StopIteration]` (decision 0053)
 
-error: a comprehension over a class with `__next__` or `__iter__` is not built yet
-  --> main.byn:45:31
+error: `__next__` can fail with `Broken`, which is not handled here
+  --> main.byn:45:22
    |
-45 |     squares = [n * n for n in Countdown(3)]
-   |                               ^^^^^^^^^^^^ not built yet
-   = note: write a `for` statement that appends to a list (decision 0053)
+45 |     squares = [n * n for n in Fragile(3)]
+   |                      ^^^^^^^^^^^^^^^^^^^ can fail with `Broken`
+   = note: catch it with `try:` and `except Broken:`, or let it pass on by declaring `-> Raises[None, Broken]`
 
 error: `__next__` can fail with `Broken`, which is not handled here
   --> main.byn:46:5
@@ -125,5 +125,40 @@ error: `__next__` can fail with `Broken`, which is not handled here
 46 |     for n in Fragile(2):
    |     ^^^^^^^^^^^^^^^^^^^^ can fail with `Broken`
    = note: catch it with `try:` and `except Broken:`, or let it pass on by declaring `-> Raises[None, Broken]`"
+    );
+}
+
+/// `next` on what is no iterator, and with Python's second argument, each with what to write.
+#[test]
+fn next_of_another_value_is_explained() {
+    let program = r#"def main() -> Raises[None, OSError]:
+    xs = [1, 2]
+    print(next(xs))
+    with open("a.txt") as f:
+        print(next(f))
+        print(next(f, ""))
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: `next` cannot take a value from `list[i64]`
+ --> main.byn:3:16
+  |
+3 |     print(next(xs))
+  |                ^^ not an iterator
+  = note: an iterator is a class with `def __next__(self: InOut[Self]) -> Raises[T, StopIteration]`; take an element of a list or `str` by its position, `xs[0]`
+
+error: `next` cannot take a value from `File`
+ --> main.byn:5:20
+  |
+5 |         print(next(f))
+  |                    ^ not an iterator
+  = note: read one line with `f.readline()`, which gives `""` at the end of the file
+
+error: `next` takes one argument, an iterator
+ --> main.byn:6:15
+  |
+6 |         print(next(f, ""))
+  |               ^^^^^^^^^^^ one iterator
+  = note: for a value at the end of the iterator, catch the error: `try:` around `x = next(it)`, then `except StopIteration:`"#
     );
 }

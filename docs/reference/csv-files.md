@@ -9,7 +9,8 @@ write it. `DataFrame.read_csv(path)` reads one into a [`DataFrame`](dataframes.m
 `df.to_csv(path)` writes a frame as one, with the names pandas has
 ([decision 0045](../decisions/0045-dataframe.md), roadmap 3.14.4).
 A table of numbers alone, with no header, is read into an `Array` with
-[`Array.loadtxt`](data-files.md#text-tables).
+[`Array.loadtxt`](data-files.md#text-tables). Python's `csv` module, which gives each row as
+text, is [below](#rows-as-text-the-csv-module).
 
 ## Reading a file
 
@@ -286,3 +287,58 @@ took 2.5 s, where pandas took 2.0 s.
 - The keywords of `pandas.read_csv` and of `to_csv` other than the seven under
   [Keywords](#keywords) (roadmap 3.14.4.2).
 - Columns of complex numbers.
+
+## Rows as text: the `csv` module
+
+`import csv` gives the reading half of Python's module of the same name (roadmap 1.7.93), for a
+program that wants the cells as they stand, or a file whose rows have no fixed columns. Where the
+columns have types, `DataFrame.read_csv` is shorter and far faster.
+
+```python
+import csv
+
+
+def main() -> Raises[None, OSError | ValueError | StopIteration]:
+    with open("trades.csv") as f:
+        rows = csv.reader(f)
+        header = next(rows)
+        print(header)
+        for row in rows:
+            print(row[0], float(row[1]) if row[1] != "" else 0.0)
+
+    with open("trades.csv") as f:
+        for trade in csv.DictReader(f):
+            print(trade["symbol"], trade["venue"])
+```
+
+| Call | Gives on each pass |
+| --- | --- |
+| `csv.reader(f)` | The next row as a `list[str]`; a blank line is a row with no cells |
+| `csv.DictReader(f)` | The next row that is not blank as a `dict[str, str]`, whose keys are the first row's cells |
+| `csv.DictReader(f, fieldnames=["a", "b"])` | The same with the keys given, so the first row is a row like the others |
+
+- `f` is an open file or a `list[str]` with one line in each item. The keywords are `delimiter=","`
+  and `quotechar='"'`, one character each, and `skipinitialspace=False`. For tabs, write
+  `delimiter="\t"`.
+- Quotes are read as Python reads them. A cell in quotes may hold the delimiter, a line end, and a
+  quote written twice; a quote inside a bare cell is a character like any other.
+- A reader is an [iterator](syntax.md#iterators): a `for` loop, a comprehension such as
+  `rows = [row for row in csv.reader(f)]`, and `next(rows)` take its rows. `reader.line_num` counts
+  the lines read so far, and `DictReader(f).fieldnames` holds the names.
+
+**Cost.** The rest of the file is read into memory when the reader is made. Then each row costs one
+`split` of its line, or a few when it has quotes. A file of a million rows and 44 MB takes about as
+long as Python's reader takes, half a second.
+
+**Differences from Python.**
+
+- `open` has no `newline=`: leave it out. Every line end is read as `"\n"`, inside quotes too.
+- The file is read when the reader is made, not row by row, so `f` is at its end afterwards and the
+  reader may be used after the `with` block. An error in reading is an `OSError` of the call.
+- A `DictReader` row with fewer cells than names has no entry for the names left over, where Python
+  stores `None`: `row.get(name)` is `None` in both, and `row[name]` panics here. The cells after the
+  last name are left out, where Python keeps them under the key `None`.
+- `DictReader` of an empty file has no names, `[]`, where Python has `None`.
+- `csv.writer` and `csv.DictWriter` are not built: a struct cannot hold a file it does not own.
+  Write each row with `f.write(",".join(cells) + "\n")`, or a table with `df.to_csv(path)`, which
+  puts quotes around the cells that need them. Dialects are not built either.

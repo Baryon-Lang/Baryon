@@ -61,6 +61,7 @@ impl<'db> Body<'db> {
                 self.record_open(node, &arguments, ty);
                 ty
             }
+            Some(Definition::Builtin("next")) => self.next_call(node, &arguments),
             Some(Definition::Builtin(builtin)) => self.builtin(node, builtin, &arguments),
             Some(Definition::Standard {
                 module: "math",

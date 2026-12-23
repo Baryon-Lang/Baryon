@@ -1,0 +1,62 @@
+class Words(Struct):
+    text: list[str]
+    at: int
+
+    def __next__(self: InOut[Self]) -> Raises[str, StopIteration]:
+        if self.at == len(self.text):
+            raise StopIteration()
+        self.at += 1
+        return self.text[self.at - 1].copy()
+
+
+class Bad(Exception):
+    at: int
+
+
+class Fragile(Struct):
+    left: int
+
+    def __next__(self: InOut[Self]) -> Raises[str, StopIteration | Bad]:
+        if self.left == 0:
+            raise StopIteration()
+        self.left -= 1
+        if self.left == 2:
+            raise Bad(self.left)
+        return f"item number {self.left} of the list"
+
+
+class Bag(Struct):
+    words: list[str]
+
+    def __iter__(self) -> Words:
+        return Words(self.words.copy(), 0)
+
+
+def fragile(n: int) -> Raises[list[str], Bad]:
+    return [w + "!" for w in Fragile(n)]
+
+
+def main() -> Raises[None, StopIteration | Bad]:
+    w = Words(["one word long enough", "two words long enough", "three"], 0)
+    print(next(w))
+    rest = [x.upper() for x in w]
+    print(rest)
+    try:
+        print(next(w))
+    except StopIteration:
+        print("done")
+    bag = Bag(["alpha alpha alpha alpha", "beta", "gamma"])
+    kept = [x for x in bag if len(x) > 4]
+    print(kept, len(kept))
+    sizes = {x: len(x) for x in bag}
+    print(sizes)
+    pairs = [a + b for a in bag for b in Words(["1", "2"], 0) if a != "beta"]
+    print(pairs)
+    print(fragile(2))
+    try:
+        print(fragile(5))
+    except Bad as e:
+        print("bad", e.at)
+    print([len(row) for row in [[y for y in bag], [y for y in bag if y == "beta"]]])
+    n = next(Words(["a temporary iterator's text"], 0))
+    print(n)

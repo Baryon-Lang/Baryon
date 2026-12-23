@@ -7,8 +7,8 @@
 //! `[(i, j) for i in range(n) for j in range(i)]` makes the pairs with `j < i`, row by row.
 //!
 //! Each clause loops the way the `loops` module lowers a `for` statement: over `range`, an array,
-//! a list, a tuple, a `str` or a struct with a length and an index, and `enumerate`, `zip` and
-//! `reversed` of them. `simd(range(…))` runs as its plain `range`, since `simd` only asks for
+//! a list, a tuple, a `str`, an iterator or a struct with a length and an index, and `enumerate`,
+//! `zip` and `reversed` of them. `simd(range(…))` runs as its plain `range`, since `simd` only asks for
 //! vectorizing and a comprehension has no sum whose order it could change. `prange` is a
 //! statement's parallel loop, so the checker rejects a comprehension over it and lowering never
 //! sees one. The temporaries a pass makes are dropped when the pass ends, so a pass that builds
@@ -129,7 +129,7 @@ impl<'db> Builder<'db> {
             self.range_loop(clause, target, iterator, pass);
         } else if self.is_dict_loop(iterator) {
             self.dict_loop(clause, target, iterator, pass);
-        } else if !self.class_loop(clause, target, iterator, &mut *pass) {
+        } else if !self.user_loop(clause, target, iterator, &mut *pass) {
             self.collection_loop(clause, target, iterator, pass);
         }
     }

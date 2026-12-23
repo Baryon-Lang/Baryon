@@ -1,0 +1,188 @@
+"""The `csv` module: the rows of comma-separated text, one at a time, with Python's names and
+answers (roadmap 1.7.93).
+
+`csv.reader` gives each row as a `list[str]` and `csv.DictReader` as a `dict[str, str]` whose keys
+are the first row. Both read what Python's do in its default dialect, `excel`: a cell in quotes may
+hold the delimiter, a doubled quote and line ends, and a quote inside a bare cell is a character
+like any other. For a whole table of numbers, `read_csv` is far faster and gives typed columns.
+
+A reader made from a file reads the rest of the file when it is made, so it holds the file's text
+and nothing of the file itself: it may outlive the `with` block. A row whose line has no quote is
+one `split` of that line; only a line with quotes is taken apart piece by piece.
+"""
+
+
+class Reader(Struct):
+    """What `csv.reader` returns: an iterator over the rows of `lines`."""
+
+    # The text of each line, with its line end, which belongs to a quoted cell that goes on.
+    _lines: list[str]
+    # What stands between two cells, one character.
+    _delimiter: str
+    # What a cell that holds the delimiter or a line end is written between, one character.
+    _quotechar: str
+    # Whether spaces after a delimiter are left out.
+    _skipinitialspace: bool
+    # How many lines have been read. A row has more than one when a quoted cell holds a line end.
+    line_num: int
+
+    def __next__(self: InOut[Self]) -> Raises[list[str], StopIteration]:
+        """The cells of the next row; a blank line is a row with none. Raises `StopIteration`
+        after the last. Cost: proportional to the length of the row's text."""
+        if self.line_num == len(self._lines):
+            raise StopIteration()
+        self.line_num += 1
+        if self._quotechar in self._lines[self.line_num - 1]:
+            return _quoted_row(self)
+        line = self._lines[self.line_num - 1].rstrip("\r\n")
+        if line == "":
+            return []
+        cells = line.split(self._delimiter)
+        if self._skipinitialspace:
+            return [cell.lstrip(" ") for cell in cells]
+        return cells
+
+
+def _quoted_row(rows: InOut[Reader]) -> list[str]:
+    """The cells of the row that starts at the line `rows` has just counted, which has a quote.
+
+    The line is split at its quotes, so the pieces are by turns outside and inside quotes. A
+    quote opens a quoted cell only where a cell starts, and one straight after a closing quote is
+    a quote character. Text that ends inside quotes goes on with the next line."""
+    row: list[str] = []
+    cell = ""
+    inside = False
+    # Whether the cell so far had quotes around it, and whether they closed just now.
+    quoted = False
+    closed = False
+    while True:
+        pieces = rows._lines[rows.line_num - 1].split(rows._quotechar)
+        for i, piece in enumerate(pieces):
+            last = i == len(pieces) - 1
+            if inside:
+                cell += piece
+                if not last:
+                    inside = False
+                    closed = True
+                continue
+            if closed and len(piece) == 0 and not last:
+                cell += rows._quotechar
+                inside = True
+                closed = False
+                continue
+            closed = False
+            text = piece.rstrip("\r\n") if last else piece.copy()
+            for j, part in enumerate(text.split(rows._delimiter)):
+                if j > 0:
+                    row.append(cell)
+                    cell = ""
+                    quoted = False
+                if rows._skipinitialspace and len(cell) == 0 and not quoted:
+                    cell += part.lstrip(" ")
+                else:
+                    cell += part
+            if last:
+                continue
+            if len(cell) == 0 and not quoted:
+                inside = True
+                quoted = True
+            else:
+                cell += rows._quotechar
+        if not inside or rows.line_num == len(rows._lines):
+            row.append(cell)
+            return row
+        rows.line_num += 1
+
+
+def reader(
+    csvfile: list[str],
+    *,
+    delimiter: str = ",",
+    quotechar: str = '"',
+    skipinitialspace: bool = False,
+) -> Reader:
+    """The rows of `csvfile`, a list with one line of text in each item, which is copied."""
+    assert len(delimiter) == 1, "`delimiter` must be one character"
+    assert len(quotechar) == 1, "`quotechar` must be one character"
+    return Reader(csvfile.copy(), delimiter.copy(), quotechar.copy(), skipinitialspace, 0)
+
+
+def reader(
+    csvfile: InOut[File],
+    *,
+    delimiter: str = ",",
+    quotechar: str = '"',
+    skipinitialspace: bool = False,
+) -> Raises[Reader, OSError]:
+    """The rows of the rest of `csvfile`, an open file, which is read here. Raises `OSError` when
+    it cannot be read."""
+    assert len(delimiter) == 1, "`delimiter` must be one character"
+    assert len(quotechar) == 1, "`quotechar` must be one character"
+    return Reader(csvfile.readlines(), delimiter.copy(), quotechar.copy(), skipinitialspace, 0)
+
+
+class DictReader(Struct):
+    """An iterator over the rows of a file or a list of lines, each a `dict` from the names in
+    `fieldnames` to the row's cells. Blank lines are left out. A row with fewer cells than names
+    has no entry for the names left over, so `row.get(name)` is `None`, as in Python; the cells
+    after the last name are left out."""
+
+    # The key of each column: the cells of the first row, or the names given.
+    fieldnames: list[str]
+    # The rows after the names.
+    reader: Reader
+
+    def __init__(
+        self,
+        f: list[str],
+        fieldnames: list[str] | None = None,
+        *,
+        delimiter: str = ",",
+        quotechar: str = '"',
+        skipinitialspace: bool = False,
+    ):
+        """The rows of `f`, a list with one line of text in each item, which is copied."""
+        rows = reader(
+            f, delimiter=delimiter, quotechar=quotechar, skipinitialspace=skipinitialspace
+        )
+        self.fieldnames = _first_row(rows) if fieldnames is None else fieldnames.copy()
+        self.reader = rows
+
+    def __init__(
+        self,
+        f: InOut[File],
+        fieldnames: list[str] | None = None,
+        *,
+        delimiter: str = ",",
+        quotechar: str = '"',
+        skipinitialspace: bool = False,
+    ) -> Raises[None, OSError]:
+        """The rows of the rest of `f`, an open file, which is read here. Raises `OSError` when it
+        cannot be read."""
+        rows = reader(
+            f, delimiter=delimiter, quotechar=quotechar, skipinitialspace=skipinitialspace
+        )
+        self.fieldnames = _first_row(rows) if fieldnames is None else fieldnames.copy()
+        self.reader = rows
+
+    def __next__(self: InOut[Self]) -> Raises[dict[str, str], StopIteration]:
+        """The next row that is not blank. Raises `StopIteration` after the last."""
+        row = next(self.reader)
+        while len(row) == 0:
+            row = next(self.reader)
+        # Taken from the back of the row, each cell moves into the `dict` and is not copied.
+        row.reverse()
+        named: dict[str, str] = {}
+        for name in self.fieldnames:
+            if len(row) == 0:
+                break
+            named[name.copy()] = row.pop()
+        return named
+
+
+def _first_row(rows: InOut[Reader]) -> list[str]:
+    """The first row of `rows`, or no names when there is none."""
+    try:
+        return next(rows)
+    except StopIteration:
+        return []
