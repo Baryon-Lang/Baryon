@@ -215,14 +215,14 @@ Baryon and in what order the rows are built.
 | `GriddedPSFModel` | Mapped | [`GriddedPSFModel`](photutils-psf.md#models-from-images); images and places as arguments, not an `NDData`; no `read` |
 | `GriddedPSFModelRead` | Not provided | The class behind `GriddedPSFModel.read`; call `stdpsf_reader` or `webbpsf_reader` |
 | `ImagePSF` | Mapped | [`ImagePSF`](photutils-psf.md#models-from-images); no `interpolator` |
-| `IterativePSFPhotometry` | Mapped | [`IterativePSFPhotometry`](photutils-psf-photometry.md#stars-that-overlap); no `fit_results` or units |
+| `IterativePSFPhotometry` | Mapped | [`IterativePSFPhotometry`](photutils-psf-photometry.md#stars-that-overlap); no `fit_results`; `unit` holds the image's |
 | `LinkedEPSFStar` | Not provided | [`EPSFStars.linked`](photutils-epsf.md#choosing-the-stars) says which images are of one star |
 | `MoffatPRF` | Mapped | [`MoffatPRF`](photutils-psf.md#the-functional-models); numbers without units |
 | `MoffatPSF` | Mapped | [`MoffatPSF`](photutils-psf.md#the-functional-models); numbers without units |
 | `ONE_PLANE` | Not provided | A constant inside `GriddedPSFModel` |
 | `PSFDataProcessor` | Not provided | A part of `PSFPhotometry` that Photutils lets show; Baryon has its own |
 | `PSFFitter` | Not provided | A part of `PSFPhotometry` that Photutils lets show; Baryon has its own |
-| `PSFPhotometry` | Mapped | [`PSFPhotometry`](photutils-psf-photometry.md#fitting-the-stars-of-an-image); starts from a `PSFInitParams`; no units |
+| `PSFPhotometry` | Mapped | [`PSFPhotometry`](photutils-psf-photometry.md#fitting-the-stars-of-an-image); starts from a `PSFInitParams`; `unit` holds the image's |
 | `PSFResultsAssembler` | Not provided | A part of `PSFPhotometry` that Photutils lets show; Baryon has its own |
 | `PSF_FLAGS` | Mapped | [The bits](photutils-psf-photometry.md#the-table) and `decode_psf_flags`; no object of constants |
 | `STDPSFGrid` | Mapped | [`STDPSFGrid`](photutils-psf.md#looking-at-a-grid-of-models) |
@@ -262,7 +262,7 @@ Baryon and in what order the rows are built.
 | `SEGMENTATION_FLAGS` | Not provided | Photutils' registry object of flag definitions: [`decode_segmentation_flags`](photutils-catalog.md#making-a-catalog) names the bits |
 | `Segment` | Mapped | [`Segment`](photutils-segmentation.md#segments-and-outlines); `mask` in place of the masked arrays; its `polygon` is an `Outline` |
 | `SegmentationImage` | Mapped | [`SegmentationImage`](photutils-segmentation.md#segmentationimage); labels are given as lists; `polygons` are `Outline`s with GDAL's rings; patches and `plot_patches` drawn as Photutils draws them; `imshow` and `imshow_map` draw on an axes with matplotlib's pixels; `cmap` is a table of RGBA colours; `segm[10:50, 20:80]`; `to_regions` gives [`Regions`](regions.md) |
-| `SourceCatalog` | Mapped | [`SourceCatalog`](photutils-catalog.md); arrays always, no units; cutouts as lists, `cutout_mask` for the masked forms; sky properties with `wcs=`; `catalog[...]`, `select_label` and `select_labels`; per-source apertures as lists, a Kron one always an ellipse; in 4.7.20, `to_table(columns=...)` waits for a table whose columns are named when the program runs ([idea I.89](../../ROADMAP.md#ideas)); `detection_catalog` as Photutils |
+| `SourceCatalog` | Mapped | [`SourceCatalog`](photutils-catalog.md); arrays always, no units; cutouts as lists, `cutout_mask` for the masked forms; sky properties with `wcs=`; `catalog[...]`, `select_label` and `select_labels`; per-source apertures as lists, a Kron one always an ellipse; other columns than `to_table()`'s go in [a `DataFrame` that names them](photutils-catalog.md#choosing-the-tables-columns); `detection_catalog` as Photutils |
 | `SourceFinder` | Mapped | [`SourceFinder`](photutils-segmentation.md#detecting-and-deblending-in-one-call); one thread |
 | `deblend_sources` | Mapped | [`deblend_sources`](photutils-segmentation.md#deblending); one thread; the result carries Photutils' [deblending record](photutils-segmentation.md#the-deblending-record) |
 | `decode_segmentation_flags` | Mapped | [`SourceCatalog`](photutils-catalog.md#making-a-catalog); names only, no `return_bit_values` |

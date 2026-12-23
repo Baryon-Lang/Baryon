@@ -24,6 +24,7 @@ class ImageParts(Struct):
     error: Array[f64, 2] | None  # their 1-sigma errors, None where the image has none
     mask: Array[bool, 2] | None  # True where a pixel is left out, None for no pixel
     wcs: WCS | None  # its world coordinate system, None without one
+    unit: str  # AstroPy's text of the pixels' unit, `""` for plain numbers
 
     def sky(self) -> Raises[WCS, ValueError]:
         """A copy of the world coordinate system, which sky apertures need: `ValueError` with
@@ -46,13 +47,20 @@ def image_parts(image: AnyImage, every_kind: bool) -> Raises[ImageParts, ValueEr
         case NDData() as nd:
             return ImageParts(
                 nd.data.copy(), _errors(nd.uncertainty, every_kind), _mask_copy(nd.mask),
-                _maybe_wcs(nd.wcs),
+                _maybe_wcs(nd.wcs), _unit_text(nd.unit),
             )
         case CCDData() as ccd:
             return ImageParts(
                 ccd.data.copy(), _errors(ccd.uncertainty, every_kind), _mask_copy(ccd.mask),
-                _maybe_wcs(ccd.wcs),
+                _maybe_wcs(ccd.wcs), ccd.unit.copy(),
             )
+
+
+def _unit_text(unit: str | None) -> str:
+    """A copy of `unit`, or the empty text without one."""
+    if unit is None:
+        return ""
+    return unit.copy()
 
 
 def _errors(uncertainty: Uncertainty | None, every_kind: bool) -> Array[f64, 2] | None:
