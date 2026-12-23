@@ -1,5 +1,5 @@
-"""Changes the headers of `sealed.fits`, which have checksum cards, as `record.py` does with AstroPy,
-and checks that every sum still holds (roadmap 4.2.5.8)."""
+"""Changes the headers of `sealed.fits`, which have checksum cards, as `record.py` does with
+AstroPy, and checks that every sum still holds (roadmap 4.2.5.8)."""
 
 import fits
 
