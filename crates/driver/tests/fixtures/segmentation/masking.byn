@@ -1,7 +1,7 @@
 """`AperturePhotometry`'s segmentation masking against the 80 cases Photutils 3.1.1 recorded in
 `masking.txt` (see `record.py`): every flux, error and area within the relative bound in
-`tolerance.txt`, 0, the last bit, where the C library is glibc, as Photutils' was, NaN meeting
-NaN, and every flag. Prints `done`, or each case that differs."""
+`tolerance.txt`, 0, the last bit, NaN meeting NaN, and every flag. Prints `done`, or each case that
+differs."""
 
 from math import isnan
 
