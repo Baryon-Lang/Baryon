@@ -1,0 +1,162 @@
+"""Internal file of the image library (roadmap 4.6.13.1): turns the packed samples of a `TiffPage`
+into the arrays that an `Image` holds, height by width by channel. A program cannot import this
+file.
+
+A page gives 1 channel for grey or 3 for red, green and blue, and one more when it has alpha. Extra
+channels that are not alpha are left out, as TIFF 6.0 asks of a reader that does not know them.
+"""
+
+from math import inf, nan
+
+from tiff_read import INDEXED, MULTIPLIED, NO_ALPHA, RGB, WHITE_IS_ZERO, TiffPage
+
+
+def tiff_bytes(page: TiffPage) -> Array[u8, 3]:
+    """The samples of a `page` of 8 bits a sample or fewer, 0 to 255: those of 1, 2 and 4 bits are
+    spread over that range, and an index gives its colour."""
+    if page.meaning == INDEXED:
+        return _colored(page)
+    out = _taken(page, _byte_line)
+    if page.meaning == WHITE_IS_ZERO:
+        for row in prange(page.height):
+            for column in range(page.width):
+                out[row, column, 0] = u8(255 - int(out[row, column, 0]))
+    if page.alpha == MULTIPLIED:
+        _divide_bytes(out, 255)
+    return out
+
+
+def tiff_words(page: TiffPage) -> Array[u16, 3]:
+    """The samples of a `page` of 16-bit whole numbers, as they are but for alpha."""
+    out = _taken(page, _word_line)
+    if page.meaning == WHITE_IS_ZERO:
+        for row in prange(page.height):
+            for column in range(page.width):
+                out[row, column, 0] = u16(65535 - int(out[row, column, 0]))
+    if page.alpha == MULTIPLIED:
+        _divide_words(out, 65535)
+    return out
+
+
+def tiff_floats(page: TiffPage) -> Array[f32, 3]:
+    """The samples of a `page` of floats, as they are but for alpha. One of 16 bits has an equal of
+    32 bits always."""
+    out = _taken(page, _float_line)
+    if page.alpha == MULTIPLIED:
+        last = out.shape[2] - 1
+        for row in prange(page.height):
+            for column in range(page.width):
+                alpha = out[row, column, last]
+                if alpha != 0:
+                    for channel in range(last):
+                        out[row, column, channel] = out[row, column, channel] / alpha
+    return out
+
+
+def _from_half(bits: int) -> f32:
+    """The number that the IEEE 754 float of 16 bits with these `bits` is."""
+    power = (bits >> 10) & 31
+    part = bits & 1023
+    if power == 31:
+        size = inf if part == 0 else nan
+    elif power == 0:
+        size = float(part) / 16777216.0
+    else:
+        size = float((1024 + part) << power) / 33554432.0
+    return f32(-size if bits >= 32768 else size)
+
+
+def _byte_line(page: TiffPage, row: int) -> Array[u8, 1]:
+    """The samples in a `row` of `page.rows`, a byte each. One of fewer than 8 bits is multiplied so
+    that the largest is 255, unless it is an index."""
+    bits = page.bits
+    if bits == 8:
+        return page.rows[row, :].copy()
+    largest = (1 << bits) - 1
+    factor = 1 if page.meaning == INDEXED else 255 // largest
+    out: Array[u8, 1] = Array.zeros(
+        page.width if page.is_apart else page.width * page.channels, u8
+    )
+    for i in range(len(out)):
+        byte = int(page.rows[row, i * bits // 8])
+        out[i] = u8(((byte >> (8 - bits - i * bits % 8)) & largest) * factor)
+    return out
+
+
+def _word_line(page: TiffPage, row: int) -> Array[u16, 1]:
+    """The same for samples of 16 bits."""
+    return Array.frombuffer(page.rows[row, :], u16)
+
+
+def _float_line(page: TiffPage, row: int) -> Array[f32, 1]:
+    """The same for floats. Those of 16 bits are widened."""
+    if page.bits == 32:
+        return Array.frombuffer(page.rows[row, :], f32)
+    return Array([_from_half(int(half)) for half in _word_line(page, row)])
+
+
+def _taken[T: Number](
+    page: TiffPage, line_of: Callable[[TiffPage, int], Array[T, 1]]
+) -> Array[T, 3]:
+    """The colours of `page` and its alpha, from its rows as `line_of` gives them."""
+    colours = 3 if page.meaning == RGB else 1
+    wanted = colours if page.alpha == NO_ALPHA else colours + 1
+    out: Array[T, 3] = Array.zeros((page.height, page.width, wanted), T)
+    for row in prange(page.height):
+        if page.is_apart:
+            for channel in range(wanted):
+                source = channel if channel < colours else page.alpha_at
+                plane = line_of(page, source * page.height + row)
+                for column in range(page.width):
+                    out[row, column, channel] = plane[column]
+        else:
+            line = line_of(page, row)
+            for column in range(page.width):
+                for channel in range(wanted):
+                    source = channel if channel < colours else page.alpha_at
+                    out[row, column, channel] = line[column * page.channels + source]
+    return out
+
+
+def _colored(page: TiffPage) -> Array[u8, 3]:
+    """The colours that the samples of `page` name in its palette, and its alpha. A palette holds
+    16 bits a colour, and gives the higher 8."""
+    found = _taken(page, _byte_line)
+    entries = 1 << page.bits
+    channels = 2 + found.shape[2]
+    out: Array[u8, 3] = Array.zeros((page.height, page.width, channels), u8)
+    for row in prange(page.height):
+        for column in range(page.width):
+            index = int(found[row, column, 0])
+            for channel in range(3):
+                out[row, column, channel] = u8(page.palette[channel * entries + index] >> 8)
+            if channels == 4:
+                out[row, column, 3] = found[row, column, 1]
+    return out
+
+
+def _divide_bytes(samples: InOut[Array[u8, 3]], largest: int):
+    """Divides each colour by its alpha, the last channel, where `largest` is 1, to the nearest. A
+    colour larger than its alpha, which no such page should have, becomes `largest`."""
+    height, width, channels = samples.shape
+    last = channels - 1
+    for row in prange(height):
+        for column in range(width):
+            alpha = int(samples[row, column, last])
+            if alpha > 0:
+                for channel in range(last):
+                    whole = (int(samples[row, column, channel]) * largest + alpha // 2) // alpha
+                    samples[row, column, channel] = u8(min(whole, largest))
+
+
+def _divide_words(samples: InOut[Array[u16, 3]], largest: int):
+    """The same for 16-bit samples."""
+    height, width, channels = samples.shape
+    last = channels - 1
+    for row in prange(height):
+        for column in range(width):
+            alpha = int(samples[row, column, last])
+            if alpha > 0:
+                for channel in range(last):
+                    whole = (int(samples[row, column, channel]) * largest + alpha // 2) // alpha
+                    samples[row, column, channel] = u16(min(whole, largest))
