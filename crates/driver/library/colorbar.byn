@@ -8,14 +8,21 @@ program cannot, so a program's own `colorbar.byn` is never hidden by it.
 space on the right of the axes, and `draw_colorbar` draws it there.
 """
 
-from artist import Image
+from artist import Colorbar, Image
 from axis import YAxis
 from backend_bases import RendererBase
-from cm import get_cmap
 from image import colormap_strip
 
 FONT_SIZE: Final = 10.0  # the label, in points
 LABEL_PAD: Final = 4.0  # the gap between the tick labels and the label, in points
+
+
+def make_colorbar(label: str, ticks: Array[f64, 1], ticklabels: list[str]) -> Colorbar:
+    """The `Colorbar` `byplot`'s `Axes.colorbar` records. Panics when `ticklabels` is neither
+    empty nor one per tick, where matplotlib's `set_yticklabels` raises `ValueError`."""
+    matched = len(ticklabels) == 0 or len(ticklabels) == len(ticks)
+    assert matched, f"colorbar has {len(ticks)} ticks but {len(ticklabels)} ticklabels"
+    return Colorbar(label.copy(), ticks.copy(), ticklabels.copy())
 
 
 def draw_colorbar[R: RendererBase](
@@ -24,21 +31,23 @@ def draw_colorbar[R: RendererBase](
     top: f64,
     width: f64,
     height: f64,
-    label: str,
+    colorbar: Colorbar,
     renderer: InOut[R],
 ) -> None:
     """Draws the colorbar of `image` in the rectangle with its top left corner at `(left, top)`,
-    `width` by `height` points: the colormap's 256 colors from `vmin` at the bottom to `vmax`
-    at the top, a black outline, ticks and their labels on the right, placed and written as
-    `ticker` places and writes them, and `label` beside them, reading upwards.
+    `width` by `height` points: the colormap's colors from `vmin` at the bottom to `vmax` at
+    the top, a black outline, ticks and their labels on the right, those `colorbar` names or
+    else placed and written as `ticker` places and writes them, and its label beside them,
+    reading upwards.
     """
-    strip = colormap_strip(get_cmap(image.cmap))
+    strip = colormap_strip(image.cmap, image.alpha)
     renderer.draw_image(left, top, width, height, strip, False, False)
     renderer.draw_rectangle(left, top, width, height, "none", 1.0, "#000000", 0.8, False)
     right = left + width
-    axis = YAxis(image.vmin, image.vmax, top + height, top, right, False)
-    beyond = axis.draw_right(renderer)
-    if label != "":
+    axis = YAxis(image.vmin, image.vmax, top + height, top, right, False, None)
+    beyond = axis.draw_right(renderer, colorbar.ticks, colorbar.ticklabels)
+    if colorbar.label != "":
         _, line, descent = renderer.get_text_width_height_descent("0", FONT_SIZE)
         across = beyond + LABEL_PAD + line - descent
-        renderer.draw_text(across, top + 0.5 * height, label, FONT_SIZE, "middle", True)
+        middle = top + 0.5 * height
+        renderer.draw_text(across, middle, colorbar.label, FONT_SIZE, "middle", True, "#000000")

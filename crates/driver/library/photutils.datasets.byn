@@ -20,6 +20,10 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
 from photutils_gaussians import four_gaussians, hundred_gaussians
+from photutils_model_image import make_model_image as make_model_image
+from photutils_model_params import make_model_params as make_model_params
+from photutils_model_params import make_random_models_table as make_random_models_table
+from photutils_model_params import params_table_to_models as params_table_to_models
 from photutils_noise import POISSON_LAM_MAX, generator, normal_draws, poisson, standard_normal
 from math import cos, isfinite, pi, sin
 

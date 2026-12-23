@@ -1,0 +1,90 @@
+"""Checks that a profile's `plot` and `plot_error` draw what the same calls on the axes do, and
+that its apertures have its sizes. Prints a line for each class."""
+
+import byplot as plt
+from byplot import Axes, Figure
+from photutils.aperture import CircularAnnulus, CircularAperture
+from photutils.profiles import (
+    CurveOfGrowth,
+    EllipticalCurveOfGrowth,
+    EnsquaredCurveOfGrowth,
+    RadialProfile,
+)
+
+
+def by_hand(
+    sizes: Array[f64, 1], profile: Array[f64, 1], error: Array[f64, 1], x: str, y: str,
+) -> Figure:
+    """The figure `drawn` should be."""
+    figure = plt.subplots()
+    figure.axes[0].plot(sizes, profile, color="C1", marker="o", label="star")
+    figure.axes[0].set_xlabel(x)
+    figure.axes[0].set_ylabel(y)
+    figure.axes[0].fill_between(
+        sizes, profile - error, profile + error, color="#808080", alpha=0.3,
+    )
+    return figure
+
+
+def same(drawn: Figure, wanted: Figure, name: str) -> Raises[None, OSError | ValueError]:
+    """Prints whether two figures are saved as the same SVG."""
+    drawn.savefig("drawn.svg")
+    wanted.savefig("wanted.svg")
+    with open("drawn.svg") as first:
+        with open("wanted.svg") as second:
+            print(name, first.read() == second.read())
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    image: Array[f64, 2] = Array.zeros((21, 21))
+    for i in range(21):
+        for j in range(21):
+            image[i, j] = 100.0 / (1.0 + f64((i - 10) * (i - 10) + (j - 10) * (j - 10)))
+    error: Array[f64, 2] = Array.ones((21, 21))
+    center = (10.0, 10.0)
+    sizes = Array([1.0, 2.0, 4.0, 8.0])
+
+    ring = RadialProfile(image, center, Array([0.0, 1.0, 3.0]), error=error)
+    figure = plt.subplots()
+    ring.plot(figure.axes[0], color="C1", marker="o", label="star")
+    ring.plot_error(figure.axes[0])
+    x = "Radius (pixels)"
+    same(figure, by_hand(ring.radius, ring.profile, ring.profile_error, x, "Radial Profile"),
+         "radial")
+    for aperture in ring.apertures:
+        match aperture:
+            case CircularAperture() as circle:
+                print("circle", circle.r)
+            case CircularAnnulus() as annulus:
+                print("annulus", annulus.r_in, annulus.r_out)
+
+    circles = CurveOfGrowth(image, center, sizes, error=error)
+    figure = plt.subplots()
+    circles.plot(figure.axes[0], color="C1", marker="o", label="star")
+    circles.plot_error(figure.axes[0])
+    same(figure, by_hand(sizes, circles.profile, circles.profile_error, x, "Curve of Growth"),
+         "circles")
+    print([aperture.r for aperture in circles.apertures])
+
+    ellipses = EllipticalCurveOfGrowth(image, center, sizes, 0.5, theta=0.3, error=error)
+    figure = plt.subplots()
+    ellipses.plot(figure.axes[0], color="C1", marker="o", label="star")
+    ellipses.plot_error(figure.axes[0])
+    x = "Semimajor Axis (pixels)"
+    y = "Elliptical Curve of Growth"
+    same(figure, by_hand(sizes, ellipses.profile, ellipses.profile_error, x, y), "ellipses")
+    print([(aperture.a, aperture.b, aperture.theta) for aperture in ellipses.apertures])
+
+    squares = EnsquaredCurveOfGrowth(image, center, sizes, error=error)
+    figure = plt.subplots()
+    squares.plot(figure.axes[0], color="C1", marker="o", label="star")
+    squares.plot_error(figure.axes[0])
+    x = "Half-Size (pixels)"
+    y = "Ensquared Curve of Growth"
+    same(figure, by_hand(sizes, squares.profile, squares.profile_error, x, y), "squares")
+    print([(aperture.w, aperture.h) for aperture in squares.apertures])
+
+    bare = CurveOfGrowth(image, center, sizes)
+    figure = plt.subplots()
+    bare.plot_error(figure.axes[0])
+    same(figure, plt.subplots(), "no errors")

@@ -1,0 +1,92 @@
+# Ownership sweep sites (roadmap 1.7.43): Fields read, moved and changed straight off a
+# call's result, which the statement drops.
+# Each `# site:` block is one function the test calls; `once` marks a site that does not use
+# `ITEM` and runs only in the first kind's program. See crates/driver/tests/build/ownership.rs.
+
+
+# site: call_field_lent
+# A field lent to a call.
+def call_field_lent():
+    show(call_fields(1).second)
+    show(call_fields(1).many[2])
+
+
+# site: call_field_moved
+# A field moved into a variable, a list and an `Owned` parameter.
+def call_field_moved_take(x: Owned[ITEM]) -> int:
+    show(x)
+    return 1
+
+
+def call_field_moved():
+    a = call_fields(1).first
+    show(a)
+    a = call_fields(2).second
+    show(a)
+    kept = [call_fields(3).first]
+    kept.append(call_fields(4).second)
+    show(kept[1])
+    print(call_field_moved_take(call_fields(5).first))
+
+
+# site: call_field_returned
+# A field moved out of the function.
+def call_field_returned_pick(k: int) -> ITEM:
+    return call_fields(k).second
+
+
+def call_field_returned():
+    show(call_field_returned_pick(1))
+
+
+# site: call_field_nested
+# A field of a field, of a generic struct a call builds.
+def call_field_nested_hold(k: int) -> Holder[Holder[ITEM]]:
+    return Holder(Holder(make(k)))
+
+
+def call_field_nested():
+    show(call_field_nested_hold(1).item.item)
+    a = call_field_nested_hold(2).item.item
+    show(a)
+
+
+# site: call_field_loop
+# A loop over a list field: to its end, and left early.
+def call_field_loop():
+    for x in call_fields(1).many:
+        show(x)
+    for x in call_fields(1).many:
+        show(x)
+        break
+
+
+# site: call_field_changed
+# A field given a new value and a list field grown, on a result nothing keeps.
+def call_field_changed():
+    call_fields(1).first = NEW2
+    call_fields(1).many.append(NEW3)
+    call_fields(1).many[0] = NEW1
+
+
+# site: call_field_raises
+# A field of a call that can fail, beside another already moved out.
+def call_field_raises_pair(k: int) -> Raises[list[ITEM], Oops]:
+    return [call_fields(k).first, call_fields_or_raise(k).second]
+
+
+def call_field_raises():
+    for k in range(2):
+        try:
+            show(call_field_raises_pair(k)[1])
+        except Oops as error:
+            print(error.what)
+
+
+# site: call_field_chosen
+# A field of a conditional expression that builds its values.
+def call_field_chosen():
+    for k in range(2):
+        show((call_fields(1) if flag(k) else call_fields(2)).first)
+        a = (call_fields(3) if flag(k) else call_fields(4)).second
+        show(a)

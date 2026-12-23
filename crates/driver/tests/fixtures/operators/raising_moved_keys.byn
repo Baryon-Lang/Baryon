@@ -1,0 +1,81 @@
+"""Keys and indices that read a raising property of the value the statement moves (decision 0098):
+the key is read first, and when it fails the value has not moved and is dropped once."""
+
+
+class Node(Struct):
+    name: str
+    at: int
+    next: Node | None
+
+    @property
+    def tag(self) -> Raises[str, ValueError]:
+        if self.at < 0:
+            raise ValueError("no tag: " + self.name)
+        return self.name + "!"
+
+    @property
+    def index(self) -> Raises[int, ValueError]:
+        if self.at < 0:
+            raise ValueError("no index: " + self.name)
+        return self.at
+
+
+def node(name: str, at: int) -> Node | None:
+    if at > 9:
+        return None
+    return Node(name + "_with_a_long_name", at, None)
+
+
+def store(at: int, shelf: InOut[dict[str, Node]]) -> Raises[None, ValueError]:
+    n = node("dict", at)
+    if n is not None:
+        shelf[n.tag] = n
+
+
+def place(at: int, row: InOut[list[Node]]) -> Raises[None, ValueError]:
+    n = node("list", at)
+    if n is not None:
+        row[n.index] = n
+
+
+def rename(at: int, names: InOut[dict[str, str]]) -> Raises[None, ValueError]:
+    n = node("field", at)
+    if n is not None:
+        names[n.tag] = n.name
+
+
+def pair(at: int, pairs: InOut[dict[str, tuple[Node, str]]]) -> Raises[None, ValueError]:
+    other = Node("other" + "_with_a_long_name", at - 1, None)
+    n = Node("pair" + "_with_a_long_name", at, None)
+    pairs[n.tag] = (n, other.tag)
+
+
+def main():
+    shelf: dict[str, Node] = {}
+    row = [Node("old" + "_with_a_long_name", 0, None), Node("kept" + "_with_a_long_name", 1, None)]
+    names: dict[str, str] = {}
+    pairs: dict[str, tuple[Node, str]] = {}
+    for at in [1, -1, 0, 10]:
+        try:
+            store(at, shelf)
+        except ValueError as error:
+            print(error)
+        try:
+            place(at, row)
+        except ValueError as error:
+            print(error)
+        try:
+            rename(at, names)
+        except ValueError as error:
+            print(error)
+        try:
+            pair(at, pairs)
+        except ValueError as error:
+            print(error)
+    for key, kept in shelf.items():
+        print(key, kept.name, kept.at)
+    for kept in row:
+        print(kept.name, kept.at)
+    print(names)
+    for key, both in pairs.items():
+        print(key, both[0].name, both[1])

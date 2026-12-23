@@ -329,23 +329,22 @@ impl<'db> Builder<'db> {
             SyntaxKind::Attribute => {
                 let value = self.tree.child(node, Role::Value)?;
                 let fields = self.field(value, node)?;
-                // A part of any complex value, such as `(z * w).real`, reads the value's
-                // temporary, as does a field of a library call's result, such as
-                // `ds.dimensions["time"].size`, a field of a frame's row, `df[0].price`, and
-                // a field of what a struct's operator gives, `(a - b).x` (roadmap 3.34).
-                let computed = self.is_library_access(value)
-                    || self.is_frame_row(value)
-                    || self.is_operator_call(value);
-                let base = if self.is_complex(self.ty(value)) || computed {
-                    self.borrow(value)
-                } else if matches!(
+                // A field of a value that has no place of its own reads the value's temporary,
+                // which the statement then drops: a call's result, `fitted().slope` (roadmap
+                // 1.7.43), what a struct's operator gives, `(a - b).x` (roadmap 3.34), a part
+                // of any complex value, `(z * w).real`, a library call's result,
+                // `ds.dimensions["time"].size`, and a frame's row, `df[0].price`.
+                let named = matches!(
                     self.tree.kind(value),
                     SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript
-                ) {
+                ) && !self.is_complex(self.ty(value))
+                    && !self.is_library_access(value)
+                    && !self.is_frame_row(value)
+                    && !self.is_operator_call(value);
+                let base = if named {
                     self.place(value)?
                 } else {
-                    self.unsupported(node, "fields of a value that is not a variable");
-                    return None;
+                    self.borrow(value)
                 };
                 Some(
                     fields

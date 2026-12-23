@@ -208,6 +208,9 @@ impl<'db> Body<'db> {
         other: &Passed<'db>,
         secondary: Option<&str>,
     ) -> bool {
+        if claimed.mode == Mode::Owned && self.reads_new_value(claimed.node, claimed.ty) {
+            return false;
+        }
         let (Some((root, steps)), Some((other_root, other_steps))) =
             (self.place(claimed.node), self.place(other.node))
         else {

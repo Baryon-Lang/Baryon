@@ -1,0 +1,176 @@
+"""Photutils-Baryon's `SourceGrouper` (roadmap 4.7.11): which stars are so close together that
+their images overlap and must be fitted at the same time.
+
+Internal to the standard library: `photutils.psf` re-exports the public names. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
+is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from byplot import Axes
+from math import isfinite
+
+from photutils_psf_plots import plot_groups
+from spatial_kdtree import KDTree
+
+
+class SourceGrouper(Struct, Copy):
+    """Groups stars that are linked by gaps of at most `min_separation` pixels, as Photutils'
+    `SourceGrouper`: two stars that close are in one group, and so is everything either is
+    linked to. Call it on the stars' `x` and `y` for each one's group, numbered from 1 in the
+    order the groups first appear.
+
+    ```
+    from photutils.psf import SourceGrouper
+
+
+    def main() -> Raises[None, ValueError]:
+        grouper = SourceGrouper(min_separation=5.0)
+        print(grouper(Array([0.0, 20.0, 4.0, 7.0]), Array([0.0, 20.0, 0.0, 0.0])))  # [1 2 1 1]
+    ```
+    """
+
+    min_separation: f64  # the widest gap between two stars that links them, pixels
+
+    def __init__(self, min_separation: f64) -> Raises[None, ValueError]:
+        """A grouper; `ValueError` for a `min_separation` that is not above 0 and finite."""
+        if not isfinite(min_separation) or min_separation <= 0.0:
+            raise ValueError("min_separation must be a positive finite value")
+        self.min_separation = min_separation
+
+    def __call__(
+        self, x: Array[f64, 1], y: Array[f64, 1]
+    ) -> Raises[Array[int, 1], ValueError]:
+        """The group of each star. Raises `ValueError` with Photutils' messages for `x` and `y`
+        of different lengths, empty or not finite. Costs a k-d tree of the stars and one step
+        for each pair of linked ones."""
+        n = len(x)
+        if len(y) != n:
+            raise ValueError(
+                f"x and y must have the same shape, got x.shape=({n},) and y.shape=({len(y)},)"
+            )
+        if n == 0:
+            raise ValueError("x and y must not be empty")
+        _check_finite(x, y)
+        places: Array[f64, 2] = Array.zeros((n, 2))
+        for i in range(n):
+            places[i, 0] = x[i]
+            places[i, 1] = y[i]
+        # A forest: each star points towards the first of its group.
+        parent = [i for i in range(n)]
+        for i, j in KDTree(places).query_pairs(self.min_separation):
+            first = _root(parent, i)
+            second = _root(parent, j)
+            parent[max(first, second)] = min(first, second)
+        groups: Array[int, 1] = Array.zeros(n, dtype=int)
+        found = 0
+        for i in range(n):
+            root = _root(parent, i)
+            if root == i:
+                found += 1
+                groups[i] = found
+            else:
+                groups[i] = groups[root]
+        return groups
+
+
+class SourceGroups(Struct):
+    """Grouped stars, as Photutils' `SourceGroups`: how many groups there are, how large they
+    are and where. Make one from a grouper's result:
+    `SourceGroups(x, y, SourceGrouper(5.0)(x, y))`."""
+
+    x: Array[f64, 1]  # the stars' `x`
+    y: Array[f64, 1]  # the stars' `y`
+    groups: Array[int, 1]  # each star's group
+    size_map: dict[int, int]  # how many stars each group has
+
+    def __init__(
+        self, x: Array[f64, 1], y: Array[f64, 1], groups: Array[int, 1]
+    ) -> Raises[None, ValueError]:
+        """The stars at `x` and `y` in `groups`; `ValueError` when the lengths differ or a place
+        is not finite."""
+        if len(x) != len(y) or len(x) != len(groups):
+            raise ValueError("x, y, and groups must have the same shape")
+        _check_finite(x, y)
+        sizes: dict[int, int] = {}
+        for group in groups:
+            sizes[group] = sizes.get(group, 0) + 1
+        self.x = x.copy()
+        self.y = y.copy()
+        self.groups = groups.copy()
+        self.size_map = sizes
+
+    @property
+    def n_sources(self) -> int:
+        """How many stars there are."""
+        return len(self.groups)
+
+    @property
+    def n_groups(self) -> int:
+        """How many groups there are."""
+        return len(self.size_map)
+
+    @property
+    def sizes(self) -> Array[int, 1]:
+        """The size of each star's group."""
+        out: Array[int, 1] = Array.zeros(len(self.groups), dtype=int)
+        for i in range(len(self.groups)):
+            out[i] = self.size_map.get(self.groups[i], 0)
+        return out
+
+    @property
+    def group_centers(self) -> dict[int, tuple[f64, f64]]:
+        """The mean place `(x, y)` of each group's stars."""
+        totals: dict[int, tuple[f64, f64]] = {}
+        for i in range(len(self.groups)):
+            x, y = totals.get(self.groups[i], (0.0, 0.0))
+            totals[self.groups[i]] = (x + self.x[i], y + self.y[i])
+        centres: dict[int, tuple[f64, f64]] = {}
+        for group, count in self.size_map.items():
+            x, y = totals.get(group, (0.0, 0.0))
+            centres[group] = (x / f64(count), y / f64(count))
+        return centres
+
+    def get_group_sources(
+        self, group_id: int
+    ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+        """The `x` and `y` of the stars of one group; `ValueError` when there is no such
+        group."""
+        if group_id not in self.size_map:
+            raise ValueError(f"Group ID {group_id} not found in groups")
+        members = [i for i in range(len(self.groups)) if self.groups[i] == group_id]
+        return (Array([self.x[i] for i in members]), Array([self.y[i] for i in members]))
+
+    def plot(
+        self, ax: InOut[Axes], radius: f64, *, cmap: str = "", seed: int = 0,
+        label_groups: bool = False, label_offset: tuple[f64, f64] = (0.0, 0.0), color: str = "",
+        lw: f64 = 1.0,
+    ) -> Raises[None, ValueError]:
+        """Draws a circle of `radius` pixels about each star on `ax`, one color to a group, as
+        Photutils' `plot`: random colors from `seed`, or spread over the colormap named `cmap`,
+        or all in `color`. `lw` is the circles' line width in points. `label_groups` writes each
+        group's number at its centre, moved by `label_offset`. Raises `ValueError` when there
+        are no groups to color."""
+        ids = sorted([group for group in self.size_map])
+        plot_groups(
+            ax, self.x, self.y, self.groups, ids, self.group_centers, radius, cmap, seed,
+            label_groups, label_offset, color, lw,
+        )
+
+
+def _check_finite(x: Array[f64, 1], y: Array[f64, 1]) -> Raises[None, ValueError]:
+    """Photutils' errors for places that are not finite."""
+    for value in x:
+        if not isfinite(value):
+            raise ValueError("x coordinates must be finite (no NaN or inf values)")
+    for value in y:
+        if not isfinite(value):
+            raise ValueError("y coordinates must be finite (no NaN or inf values)")
+
+
+def _root(parent: InOut[list[int]], star: int) -> int:
+    """The first star of the group of `star`, halving the path to it on the way."""
+    at = star
+    while parent[at] != at:
+        parent[at] = parent[parent[at]]
+        at = parent[at]
+    return at

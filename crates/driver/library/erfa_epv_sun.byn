@@ -10,10 +10,11 @@ Copyright (C) 2013-2021, NumFOCUS Foundation. Derived, with permission, from the
 The full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+from erfa_epv_terms import epv_terms
 
 
-def s0x() -> Array[f64, 1]:
-    """`s0x`: the barycentre-to-Sun terms in T^0 of the x-coordinate, 212 triples."""
+def s0x(t: f64, sums: tuple[f64, f64]) -> tuple[f64, f64]:
+    """`sums` with the barycentre-to-Sun terms in T^0 of the x-coordinate, 212 triples, added."""
     values: list[f64] = [
         0.00495675753641, 3.741073751789, 0.5296909721118, 0.002718490072522, 4.016011511425,
         0.2132990797783, 0.001546493974344, 2.170528330642, 0.0381329181312, 8366855276341e-16,
@@ -143,11 +144,11 @@ def s0x() -> Array[f64, 1]:
         0.2526561439362, 2808513492782e-21, 1.418405053408, 0.5636314030725, 2329528932532e-21,
         4.069557545675, 1.056200952181, 9698639532817e-22, 1.074134313634, 78.2637094218,
     ]
-    return Array(values)
+    return epv_terms(values, t, 0, sums)
 
 
-def s1x() -> Array[f64, 1]:
-    """`s1x`: the barycentre-to-Sun terms in T^1 of the x-coordinate, 50 triples."""
+def s1x(t: f64, sums: tuple[f64, f64]) -> tuple[f64, f64]:
+    """`sums` with the barycentre-to-Sun terms in T^1 of the x-coordinate, 50 triples, added."""
     values: list[f64] = [
         -129631036152e-19, 0.0, 0.0, 8975769009438e-21, 1.12889160925, 0.4265981595566,
         7771113441307e-21, 2.706039877077, 0.2061856251104, 7538303866642e-21, 2.191281289498,
@@ -180,11 +181,11 @@ def s1x() -> Array[f64, 1]:
         2827488278556e-23, 2.05605248796, 0.2022531624851, 2515028239756e-23, 0.7411863262449,
         0.0959793578873, 2853033744415e-23, 3.948481024894, 2.118763888447,
     ]
-    return Array(values)
+    return epv_terms(values, t, 1, sums)
 
 
-def s2x() -> Array[f64, 1]:
-    """`s2x`: the barycentre-to-Sun terms in T^2 of the x-coordinate, 9 triples."""
+def s2x(t: f64, sums: tuple[f64, f64]) -> tuple[f64, f64]:
+    """`sums` with the barycentre-to-Sun terms in T^2 of the x-coordinate, 9 triples, added."""
     values: list[f64] = [
         1603551636587e-24, 4.404109410481, 0.2061856251104, 1556935889384e-24, 0.4818040873603,
         0.2204125344462, 1182594414915e-24, 0.9935762734472, 0.5225775174439, 115879458318e-23,
@@ -193,11 +194,11 @@ def s2x() -> Array[f64, 1]:
         0.5296909721118, 3951972655848e-25, 1.981022541805, 1.059381944224, 4478223877045e-25, 0.0,
         0.0,
     ]
-    return Array(values)
+    return epv_terms(values, t, 2, sums)
 
 
-def s0y() -> Array[f64, 1]:
-    """`s0y`: the barycentre-to-Sun terms in T^0 of the y-coordinate, 213 triples."""
+def s0y(t: f64, sums: tuple[f64, f64]) -> tuple[f64, f64]:
+    """`sums` with the barycentre-to-Sun terms in T^0 of the y-coordinate, 213 triples, added."""
     values: list[f64] = [
         0.004955392320126, 2.170467313679, 0.5296909721118, 0.002722325167392, 2.444433682196,
         0.2132990797783, 0.001546579925346, 0.5992779281546, 0.0381329181312, 8363140252966e-16,
@@ -328,11 +329,11 @@ def s0y() -> Array[f64, 1]:
         0.6631692457995, 0.0888659032194, 2330795855941e-21, 2.499435487702, 1.056200952181,
         9757679038404e-22, 5.796846023126, 78.2637094218,
     ]
-    return Array(values)
+    return epv_terms(values, t, 0, sums)
 
 
-def s1y() -> Array[f64, 1]:
-    """`s1y`: the barycentre-to-Sun terms in T^1 of the y-coordinate, 50 triples."""
+def s1y(t: f64, sums: tuple[f64, f64]) -> tuple[f64, f64]:
+    """`sums` with the barycentre-to-Sun terms in T^1 of the y-coordinate, 50 triples, added."""
     values: list[f64] = [
         8989047573576e-21, 5.840593672122, 0.4265981595566, 7815938401048e-21, 1.129664707133,
         0.2061856251104, 755092671328e-20, 0.6196589104845, 0.2204125344462, 6056556925895e-21,
@@ -365,11 +366,11 @@ def s1y() -> Array[f64, 1]:
         2832293240878e-23, 0.4597682717827, 0.2022531624851, 2864348326612e-23, 2.169939928448,
         0.0959793578873, 2852714675471e-23, 2.377659870578, 2.118763888447,
     ]
-    return Array(values)
+    return epv_terms(values, t, 1, sums)
 
 
-def s2y() -> Array[f64, 1]:
-    """`s2y`: the barycentre-to-Sun terms in T^2 of the y-coordinate, 9 triples."""
+def s2y(t: f64, sums: tuple[f64, f64]) -> tuple[f64, f64]:
+    """`sums` with the barycentre-to-Sun terms in T^2 of the y-coordinate, 9 triples, added."""
     values: list[f64] = [
         1609114495091e-24, 2.831096993481, 0.2061856251104, 1560330784946e-24, 5.193058213906,
         0.2204125344462, 1183535479202e-24, 5.70700344389, 0.5225775174439, 1158183066182e-24,
@@ -378,11 +379,11 @@ def s2y() -> Array[f64, 1]:
         0.5296909721118, -5580725052968e-25, 0.0, 0.0, 3946122651015e-25, 0.4108265279171,
         1.059381944224,
     ]
-    return Array(values)
+    return epv_terms(values, t, 2, sums)
 
 
-def s0z() -> Array[f64, 1]:
-    """`s0z`: the barycentre-to-Sun terms in T^0 of the z-coordinate, 69 triples."""
+def s0z(t: f64, sums: tuple[f64, f64]) -> tuple[f64, f64]:
+    """`sums` with the barycentre-to-Sun terms in T^0 of the z-coordinate, 69 triples, added."""
     values: list[f64] = [
         1181255122986e-16, 0.4607918989164, 0.2132990797783, 1127777651095e-16, 0.4169146331296,
         0.5296909721118, 4777754401806e-17, 4.58265700713, 0.0381329181312, 1129354285772e-17,
@@ -427,11 +428,11 @@ def s0z() -> Array[f64, 1]:
         2483527695131e-21, 0.4169069291947, 0.5336234347371, 778877727659e-21, 1.900569908215,
         52.1758062812,
     ]
-    return Array(values)
+    return epv_terms(values, t, 0, sums)
 
 
-def s1z() -> Array[f64, 1]:
-    """`s1z`: the barycentre-to-Sun terms in T^1 of the z-coordinate, 14 triples."""
+def s1z(t: f64, sums: tuple[f64, f64]) -> tuple[f64, f64]:
+    """`sums` with the barycentre-to-Sun terms in T^1 of the z-coordinate, 14 triples, added."""
     values: list[f64] = [
         5444220475678e-21, 1.80382550931, 0.2132990797783, 3883412695596e-21, 4.668616389392,
         0.5296909721118, 1334341434551e-21, 0.0, 0.0, 3730001266883e-22, 5.401405918943,
@@ -443,13 +444,13 @@ def s1z() -> Array[f64, 1]:
         4388552286597e-23, 6.145515047406, 0.0071134546679, 258683521256e-22, 3.019448001809,
         0.6398972393349,
     ]
-    return Array(values)
+    return epv_terms(values, t, 1, sums)
 
 
-def s2z() -> Array[f64, 1]:
-    """`s2z`: the barycentre-to-Sun terms in T^2 of the z-coordinate, 2 triples."""
+def s2z(t: f64, sums: tuple[f64, f64]) -> tuple[f64, f64]:
+    """`sums` with the barycentre-to-Sun terms in T^2 of the z-coordinate, 2 triples, added."""
     values: list[f64] = [
         3749920358054e-25, 3.230285558668, 0.2132990797783, 2735037220939e-25, 6.154322683046,
         0.5296909721118,
     ]
-    return Array(values)
+    return epv_terms(values, t, 2, sums)

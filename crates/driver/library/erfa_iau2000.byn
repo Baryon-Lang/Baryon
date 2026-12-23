@@ -35,12 +35,12 @@ _COLUMNS: Final = 11  # the multiples of l, l′, F, D and Ω, then ps, pst, pc,
 _EPS0: Final = 84381.448 * DAS2R  # the J2000.0 obliquity of Lieske et al. (1977)
 
 
-def _nutation00b() -> Array[f64, 1]:
+def _nutation00b(at: int) -> f64:
     """The 77 luni-solar terms of IAU 2000B in ERFA's order, row after row: the multiples of
     the fundamental arguments l, l′, F, D and Ω, the longitude's sine coefficient, its rate and
     its cosine coefficient, and the obliquity's cosine coefficient, its rate and its sine
     coefficient, in 0.1 microarcseconds and the same per Julian century. Row `i`, column `j` is
-    element `_COLUMNS * i + j`."""
+    number `_COLUMNS * i + j`."""
     values: list[f64] = [
         0.0, 0.0, 0.0, 0.0, 1.0, -172064161.0, -174666.0, 33386.0, 92052331.0, 9086.0, 15377.0, 0.0,
         0.0, 2.0, -2.0, 2.0, -13170906.0, -1675.0, -13696.0, 5730336.0, -3015.0, -4587.0, 0.0, 0.0,
@@ -101,7 +101,7 @@ def _nutation00b() -> Array[f64, 1]:
         0.0, 0.0, 2.0, 1405.0, 0.0, 4.0, -610.0, 0.0, 2.0, 1.0, 1.0, 2.0, -2.0, 2.0, 1290.0, 0.0,
         0.0, -556.0, 0.0, 0.0,
     ]
-    return Array(values)
+    return values[at]
 
 
 def bi00() -> tuple[f64, f64, f64]:
@@ -329,24 +329,25 @@ def nut00b(date1: f64, date2: f64) -> tuple[f64, f64]:
     f = fmod(335779.526232 + (1739527262.8478) * t, TURNAS) * DAS2R
     d = fmod(1072260.70369 + (1602961601.2090) * t, TURNAS) * DAS2R
     om = fmod(450160.398036 + (-6962890.5431) * t, TURNAS) * DAS2R
-    table = _nutation00b()
     dp = 0.0
     de = 0.0
     # The terms from the smallest to the largest, as ERFA sums them.
     for row in range(_TERMS - 1, -1, -1):
         at = row * _COLUMNS
         argument = fmod(
-            table[at] * el
-            + table[at + 1] * elp
-            + table[at + 2] * f
-            + table[at + 3] * d
-            + table[at + 4] * om,
+            _nutation00b(at) * el
+            + _nutation00b(at + 1) * elp
+            + _nutation00b(at + 2) * f
+            + _nutation00b(at + 3) * d
+            + _nutation00b(at + 4) * om,
             D2PI,
         )
         sarg = sin(argument)
         carg = cos(argument)
-        dp += (table[at + 5] + table[at + 6] * t) * sarg + table[at + 7] * carg
-        de += (table[at + 8] + table[at + 9] * t) * carg + table[at + 10] * sarg
+        ps = _nutation00b(at + 5) + _nutation00b(at + 6) * t
+        ec = _nutation00b(at + 8) + _nutation00b(at + 9) * t
+        dp += ps * sarg + _nutation00b(at + 7) * carg
+        de += ec * carg + _nutation00b(at + 10) * sarg
     unit = DAS2R / 1e7
     # The luni-solar terms plus the fixed offsets in lieu of the planetary terms.
     return (dp * unit + -0.135 * DMAS2R, de * unit + 0.388 * DMAS2R)

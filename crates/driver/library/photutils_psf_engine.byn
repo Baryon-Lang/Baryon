@@ -1,0 +1,451 @@
+"""The fits behind Photutils-Baryon's `PSFPhotometry` (roadmap 4.7.11), as Photutils'
+`_FitEngine`, `PSFDataProcessor` and `PSFFitter`: the pixels around each star, one fit for each
+group of stars whose images overlap, and what each fit says of each star. Groups are fitted on
+every core, a chunk of them at a time, and a star's result does not depend on how many cores
+there are.
+
+A group's model is the sum of its stars', and its derivatives are the stars' own, where
+Photutils estimates a group's by differences: fewer evaluations and more digits.
+
+Internal to the standard library: `photutils.psf` re-exports the public names. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
+is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isfinite, nan, sqrt
+
+from astrobaryon_fitting import (
+    DEFAULT_ACC, DEFAULT_EPS, Limits, NonFiniteValueError, Points, derivative_values,
+    free_bounds, free_values, full_values, limits_of, scaled_cov, trf_cov, trf_run_fd,
+    trf_run_jac, weighted,
+)
+from astrobaryon_fitting_runs import Options, trf_checked
+from optimize_least_squares import LeastSquaresResult
+from photutils_psf_flags import FULLY_MASKED, NO_OVERLAP, TOO_FEW_PIXELS
+from photutils_psf_profile import PSFModel
+
+BOUND_TOLERANCE: Final = 0.01  # how near a bound a parameter is flagged, as in Photutils
+STARS_PER_CHUNK: Final = 64  # the stars one copy of the model is fitted to, at least
+MOST_CHUNKS: Final = 64  # the chunks a large field is split into
+
+
+class FitImage(Struct):
+    """The image a fit reads."""
+
+    data: Array[f64, 2]  # its pixels
+    error: Array[f64, 2] | None  # their 1-sigma errors, or None for an unweighted fit
+    masked: Array[bool, 2] | None  # True where a pixel is left out, or None for no pixel
+
+
+class FitPlan(Struct):
+    """What every fit of one run shares."""
+
+    fit_shape: tuple[int, int]  # the rows and columns of the box fitted around each star
+    xy_bounds: tuple[f64 | None, f64 | None]  # how far a star may move along `x` and `y`
+    maxiters: int  # the evaluations a fit may make
+    places: tuple[int, int, int]  # where `x_0`, `y_0` and `flux` are among the parameters
+
+
+class PSFFitInfo(Struct):
+    """How the fit of one star ended, the entries of Photutils' `fit_info` a table does not
+    hold. The stars of a group share a fit, so its status and message."""
+
+    status: int  # why `least_squares` stopped: 1 to 4 converged, 0 ran out of steps
+    message: str  # the same in words, empty for a star that was not fitted
+    param_cov: Array[f64, 2] | None  # the covariance of the star's free parameters
+
+    def copied(self) -> PSFFitInfo:
+        """A copy."""
+        return PSFFitInfo(self.status, self.message.copy(), _copied(self.param_cov))
+
+
+class StarFit(Struct):
+    """What a fit found for one star."""
+
+    values: Array[f64, 1]  # every parameter's value, NaN for a star that was not fitted
+    errors: Array[f64, 1]  # each free parameter's error, NaN without a covariance
+    reason: int  # the flag that says why it was not, or 0
+    n_pixels: int  # the unmasked pixels of its box
+    absolute_residuals: f64  # the sum of the residuals' sizes over its pixels
+    central_residual: f64  # data less model at its first central pixel, NaN without it
+    reduced_chi2: f64  # its pixels' reduced chi-squared, NaN without errors
+    info: PSFFitInfo  # how the fit ended
+    fitted: bool  # whether the star was fitted
+    near_bound: bool  # whether a free parameter ended within 0.01 of a bound
+
+
+class _Cutout(Struct):
+    """The pixels fitted for one star."""
+
+    x: list[int]  # their columns
+    y: list[int]  # their rows
+    centre: int  # which of them holds the star's first place, -1 for none
+    fitted: bool  # whether there are enough to fit
+    reason: int  # the flag that says why not, or 0
+
+
+class _Chunk(Struct):
+    """The fits of one chunk of groups, or the error that ended it."""
+
+    stars: list[int]  # the stars fitted
+    fits: list[StarFit]  # what was found for each
+    error: str  # the message of the error, empty for none
+    non_finite: bool  # whether that error was `NonFiniteValueError`
+
+
+def fit_stars[M: PSFModel](
+    model: M, image: FitImage, starts: Array[f64, 2], background: Array[f64, 1],
+    groups: Array[int, 1], plan: FitPlan,
+) -> Raises[list[StarFit], NonFiniteValueError | ValueError]:
+    """The fit of every star, whose parameters start at a row of `starts`, once its local
+    `background` is subtracted from its pixels, those of one of `groups` together. Raises
+    `ValueError` with Photutils' message for an error image that is not above 0 and finite
+    where it is fitted, and `NonFiniteValueError` for a model that is not finite at the start."""
+    members = _members(groups)
+    chunk_count = max(1, min(min(MOST_CHUNKS, len(groups) // STARS_PER_CHUNK), len(members)))
+    slots: list[_Chunk | None] = []
+    for _ in range(chunk_count):
+        slots.append(None)
+    for c in prange(chunk_count):
+        first = c * len(members) // chunk_count
+        last = (c + 1) * len(members) // chunk_count
+        slots[c] = _fit_chunk(model, image, starts, background, members, (first, last), plan)
+    for slot in slots:
+        if slot is None:
+            continue
+        if slot.non_finite:
+            raise NonFiniteValueError(slot.error.copy())
+        if len(slot.error) > 0:
+            raise ValueError(slot.error.copy())
+    # The fits last star first, so that they are taken off the end in the stars' order.
+    found: list[StarFit | None] = []
+    for _ in range(len(groups)):
+        found.append(None)
+    while len(slots) > 0:
+        slot = slots.pop()
+        if slot is None:
+            continue
+        while len(slot.fits) > 0:
+            star = slot.stars.pop()
+            found[len(groups) - 1 - star] = slot.fits.pop()
+    fits: list[StarFit] = []
+    while len(found) > 0:
+        fit = found.pop()
+        if fit is not None:
+            fits.append(fit)
+    return fits
+
+
+def _members(groups: Array[int, 1]) -> list[list[int]]:
+    """The stars of each group, the groups in the order they first appear."""
+    index: dict[int, int] = {}
+    members: list[list[int]] = []
+    for star in range(len(groups)):
+        at = index.get(groups[star], -1)
+        if at < 0:
+            at = len(members)
+            index[groups[star]] = at
+            members.append([])
+        members[at].append(star)
+    return members
+
+
+def _fit_chunk[M: PSFModel](
+    model: M, image: FitImage, starts: Array[f64, 2], background: Array[f64, 1],
+    members: list[list[int]], span: tuple[int, int], plan: FitPlan,
+) -> _Chunk:
+    """The fits of the groups from `span[0]` up to `span[1]`, with one copy of the model."""
+    chunk = _Chunk([], [], "", False)
+    own = model.with_parameters(starts[0, :].copy())
+    shared = limits_of(model.fit_parameters(), False)
+    try:
+        for g in range(span[0], span[1]):
+            own = _fit_group(own, shared, image, starts, background, members[g], plan, chunk)
+    except NonFiniteValueError as error:
+        chunk.error = error.message.copy()
+        chunk.non_finite = True
+    except ValueError as error:
+        chunk.error = error.message.copy()
+    return chunk
+
+
+def _fit_group[M: PSFModel](
+    own: Owned[M], shared: Limits, image: FitImage, starts: Array[f64, 2],
+    background: Array[f64, 1], stars: list[int], plan: FitPlan, chunk: InOut[_Chunk],
+) -> Raises[M, NonFiniteValueError | ValueError]:
+    """Fits the group `stars` and adds what it finds to `chunk`. `own` is the thread's copy of
+    the model, given back since only its shape is used; `shared` holds the model's constraints."""
+    free = len(shared.free)
+    cutouts: list[_Cutout] = []
+    fitted: list[int] = []
+    for k in range(len(stars)):
+        cutouts.append(_cutout(image.masked, image.data.shape, starts, stars[k], free, plan))
+        if cutouts[k].fitted:
+            fitted.append(k)
+    if len(fitted) == 0:
+        for k in range(len(stars)):
+            chunk.stars.append(stars[k])
+            chunk.fits.append(_unfitted(cutouts[k], starts.shape[1], free))
+        return own
+    points = _points(image, background, stars, cutouts, fitted)
+    group = [stars[k] for k in fitted]
+    limits = _group_limits(shared, starts, group, plan)
+    bounds = free_bounds(limits)
+    options = Options(plan.maxiters, DEFAULT_ACC, DEFAULT_EPS, False, len(points.measured))
+    trf_checked(limits, points, options)
+    start = free_values(limits)
+    one = (points.x[:1].copy(), points.y[:1].copy(), starts[group[0], :].copy())
+    deriving = own.fit_derivatives(one[0], one[1], one[2]) is not None
+    args = (own, points, limits, len(group))
+    if deriving:
+        settings = (options.maxiter, options.acc)
+        fit = trf_run_jac(_residuals[M], _jacobian[M], start, bounds, settings, args)
+    else:
+        settings_fd = (options.maxiter, options.acc, options.epsilon)
+        fit = trf_run_fd(_residuals[M], start, bounds, settings_fd, args)
+    model, used, held, _ = args
+    counts = (len(fit.fun), len(fit.x))
+    covariance = scaled_cov(trf_cov(fit.jac), fit.fun, counts, image.error is None)
+    values = full_values(fit.x, held, False)
+    first = 0
+    at = 0
+    for k in range(len(stars)):
+        chunk.stars.append(stars[k])
+        if not cutouts[k].fitted:
+            chunk.fits.append(_unfitted(cutouts[k], starts.shape[1], free))
+            continue
+        place = (at, first, free)
+        chunk.fits.append(
+            _star_fit(cutouts[k], place, fit, used.weights, held, values, covariance)
+        )
+        first += len(cutouts[k].x)
+        at += 1
+    return model
+
+
+def _cutout(
+    masked: Array[bool, 2] | None, shape: tuple[int, int], starts: Array[f64, 2], star: int,
+    free: int, plan: FitPlan,
+) -> _Cutout:
+    """The unmasked pixels of the box around one star's starting place, trimmed to the image,
+    row by row, as `astropy.nddata`'s `overlap_slices` places it."""
+    x = starts[star, plan.places[0]]
+    y = starts[star, plan.places[1]]
+    if not (isfinite(x) and isfinite(y) and isfinite(starts[star, plan.places[2]])):
+        return _Cutout([], [], -1, False, 0)
+    rows, columns = shape
+    low_x = ceil_of(x - f64(plan.fit_shape[1]) / 2.0)
+    low_y = ceil_of(y - f64(plan.fit_shape[0]) / 2.0)
+    high_x = low_x + f64(plan.fit_shape[1])
+    high_y = low_y + f64(plan.fit_shape[0])
+    if high_x <= 0.0 or high_y <= 0.0 or low_x >= f64(columns) or low_y >= f64(rows):
+        return _Cutout([], [], -1, False, NO_OVERLAP)
+    xs: list[int] = []
+    ys: list[int] = []
+    centre = -1
+    middle_x = ceil_of(x - 0.5)
+    middle_y = ceil_of(y - 0.5)
+    for i in range(int(max(low_y, 0.0)), int(min(high_y, f64(rows)))):
+        for j in range(int(max(low_x, 0.0)), int(min(high_x, f64(columns)))):
+            if masked is not None and masked[i, j]:
+                continue
+            if f64(i) == middle_y and f64(j) == middle_x:
+                centre = len(xs)
+            xs.append(j)
+            ys.append(i)
+    if len(xs) == 0:
+        return _Cutout(xs, ys, -1, False, FULLY_MASKED)
+    enough = len(xs) >= free
+    return _Cutout(xs, ys, centre, enough, 0 if enough else TOO_FEW_PIXELS)
+
+
+def ceil_of(x: f64) -> f64:
+    """The smallest whole number not below `x`, as a float, so that a place far off the image
+    does not overflow a pixel number."""
+    return -((-x) // 1.0)
+
+
+def _points(
+    image: FitImage, background: Array[f64, 1], stars: list[int], cutouts: list[_Cutout],
+    fitted: list[int],
+) -> Raises[Points, ValueError]:
+    """The pixels of every fitted star of a group, one star after another, less each star's own
+    local background where that is finite, and one over their errors."""
+    total = 0
+    for k in fitted:
+        total += len(cutouts[k].x)
+    x: Array[f64, 1] = Array.zeros(total)
+    y: Array[f64, 1] = Array.zeros(total)
+    measured: Array[f64, 1] = Array.zeros(total)
+    at = 0
+    for k in fitted:
+        level = background[stars[k]]
+        if not isfinite(level):
+            level = 0.0
+        for p in range(len(cutouts[k].x)):
+            x[at] = f64(cutouts[k].x[p])
+            y[at] = f64(cutouts[k].y[p])
+            measured[at] = image.data[cutouts[k].y[p], cutouts[k].x[p]] - level
+            at += 1
+    return Points(x, y, measured, _weights(image.error, x, y))
+
+
+def _weights(
+    errors: Array[f64, 2] | None, x: Array[f64, 1], y: Array[f64, 1]
+) -> Raises[Array[f64, 1] | None, ValueError]:
+    """One over the error of each pixel `(x[p], y[p])`, or None without errors."""
+    if errors is None:
+        return None
+    total = len(x)
+    weights: Array[f64, 1] = Array.zeros(total)
+    for p in range(total):
+        error = errors[int(y[p]), int(x[p])]
+        if not (error > 0.0 and isfinite(error)):
+            raise ValueError(
+                "Error array contains nonpositive or nonfinite values within the fit region "
+                + f"centered near x={x.mean():.1f}, y={y.mean():.1f}. Cannot compute fit weights."
+            )
+        weights[p] = 1.0 / error
+    return weights
+
+
+def _group_limits(
+    shared: Limits, starts: Array[f64, 2], group: list[int], plan: FitPlan
+) -> Limits:
+    """The constraints of a group's model, whose parameters are each star's in turn: the
+    model's own, with `x_0` and `y_0` kept within `plan.xy_bounds` of where they start."""
+    count = starts.shape[1]
+    n = count * len(group)
+    start: Array[f64, 1] = Array.zeros(n)
+    lower: Array[f64, 1] = Array.zeros(n)
+    upper: Array[f64, 1] = Array.zeros(n)
+    free: list[int] = []
+    has_lower: list[bool] = []
+    has_upper: list[bool] = []
+    has_bounds = shared.has_bounds
+    for g in range(len(group)):
+        for p in range(count):
+            at = g * count + p
+            start[at] = starts[group[g], p]
+            lower[at] = shared.lower[p]
+            upper[at] = shared.upper[p]
+            has_lower.append(shared.has_lower[p])
+            has_upper.append(shared.has_upper[p])
+            reach: f64 | None = None
+            if p == plan.places[0]:
+                reach = plan.xy_bounds[0]
+            elif p == plan.places[1]:
+                reach = plan.xy_bounds[1]
+            if reach is not None:
+                lower[at] = start[at] - reach
+                upper[at] = start[at] + reach
+                has_lower[at] = True
+                has_upper[at] = True
+                has_bounds = True
+        for p in shared.free:
+            free.append(g * count + p)
+    return Limits(
+        start, free, lower, upper, has_lower, has_upper, shared.has_fixed, has_bounds, False,
+    )
+
+
+def _residuals[M: PSFModel](
+    free: Array[f64, 1], model: M, points: Points, limits: Limits, count: int
+) -> Array[f64, 1]:
+    """The residuals of a group of `count` stars at the free parameter values `free`."""
+    values = full_values(free, limits, False)
+    each = len(values) // count
+    total = model.fit_evaluate(points.x, points.y, values[:each].copy())
+    for g in range(1, count):
+        star = values[g * each:(g + 1) * each].copy()
+        total += model.fit_evaluate(points.x, points.y, star)
+    return weighted(total, points)
+
+
+def _jacobian[M: PSFModel](
+    free: Array[f64, 1], model: M, points: Points, limits: Limits, count: int
+) -> Array[f64, 2]:
+    """The Jacobian of `_residuals`: each star's derivatives at every pixel of the group."""
+    values = derivative_values(free, limits)
+    each = len(values) // count
+    columns = len(limits.free) // count
+    out: Array[f64, 2] = Array.zeros((len(points.measured), len(limits.free)))
+    for g in range(count):
+        star = values[g * each:(g + 1) * each].copy()
+        rows = model.fit_derivatives(points.x, points.y, star)
+        if rows is None:
+            return out
+        for c in range(columns):
+            row = limits.free[c]
+            for p in range(out.shape[0]):
+                out[p, g * columns + c] = rows[row, p]
+    match points.weights:
+        case None:
+            return out
+        case weights:
+            for p in range(out.shape[0]):
+                for c in range(out.shape[1]):
+                    out[p, c] *= weights[p]
+    return out
+
+
+def _star_fit(
+    cutout: _Cutout, place: tuple[int, int, int], fit: LeastSquaresResult,
+    weights: Array[f64, 1] | None,
+    limits: Limits, values: Array[f64, 1], covariance: Array[f64, 2] | None,
+) -> StarFit:
+    """One star's share of its group's `fit`. `place` is its number in the group, its first
+    pixel among the group's, and the free parameters of a star."""
+    star, first, free = place
+    each = len(limits.free) // free
+    each = len(values) // max(each, 1)
+    errors: Array[f64, 1] = Array.zeros(free) + nan
+    own: Array[f64, 2] | None = None
+    if covariance is not None:
+        part: Array[f64, 2] = Array.zeros((free, free))
+        for i in range(free):
+            for j in range(free):
+                part[i, j] = covariance[star * free + i, star * free + j]
+            errors[i] = sqrt(part[i, i])
+        own = part
+    absolute = 0.0
+    squares = 0.0
+    central = nan
+    for p in range(len(cutout.x)):
+        residual = fit.fun[first + p]
+        raw = residual
+        if weights is not None:
+            raw = residual / weights[first + p]
+        absolute += abs(raw)
+        squares += residual * residual
+        if p == cutout.centre:
+            central = -raw
+    spare = len(cutout.x) - free
+    chi2 = squares / f64(spare) if weights is not None and spare > 0 else nan
+    near = False
+    for k in range(star * free, (star + 1) * free):
+        i = limits.free[k]
+        low = limits.has_lower[i] and abs(limits.lower[i] - values[i]) <= BOUND_TOLERANCE
+        high = limits.has_upper[i] and abs(limits.upper[i] - values[i]) <= BOUND_TOLERANCE
+        near = near or low or high
+    return StarFit(
+        values[star * each:(star + 1) * each].copy(), errors, 0, len(cutout.x), absolute,
+        central, chi2, PSFFitInfo(fit.status, fit.message.copy(), own), True, near,
+    )
+
+
+def _unfitted(cutout: _Cutout, parameters: int, free: int) -> StarFit:
+    """What is told of a star that could not be fitted: why, and NaN for the rest."""
+    values: Array[f64, 1] = Array.zeros(parameters) + nan
+    errors: Array[f64, 1] = Array.zeros(free) + nan
+    return StarFit(
+        values, errors, cutout.reason, len(cutout.x), nan, nan, nan, PSFFitInfo(0, "", None),
+        False, False,
+    )
+
+
+def _copied(values: Array[f64, 2] | None) -> Array[f64, 2] | None:
+    """A copy of `values`, or None."""
+    if values is None:
+        return None
+    return values.copy()

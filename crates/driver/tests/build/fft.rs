@@ -448,22 +448,22 @@ fn frequencies_of_no_samples_or_no_spacing_panic() {
         (
             "fftfreq(0)",
             "n >= 1, \"fftfreq needs a length of at least 1\"",
-            95,
+            96,
         ),
         (
             "rfftfreq(0)",
             "n >= 1, \"rfftfreq needs a length of at least 1\"",
-            112,
+            113,
         ),
         (
             "rfftfreq(-3)",
             "n >= 1, \"rfftfreq needs a length of at least 1\"",
-            112,
+            113,
         ),
         (
             "rfftfreq(4, 0.0)",
             "d != 0.0, \"rfftfreq needs a sample spacing that is not 0\"",
-            113,
+            114,
         ),
     ];
     for (index, (call, assertion, line)) in calls.into_iter().enumerate() {
