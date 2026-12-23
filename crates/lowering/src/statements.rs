@@ -124,7 +124,7 @@ impl<'db> Builder<'db> {
                 let condition = self.condition(condition);
                 self.then(statement, |target| TerminatorKind::Assert {
                     condition,
-                    check: Check::Assertion,
+                    check: Check::Assertion { message: None },
                     target,
                 });
             }

@@ -433,7 +433,10 @@ impl Writer<'_> {
                 self.operand(found),
                 self.operand(expected)
             ),
-            Check::Assertion => "assertion".to_owned(),
+            Check::Assertion { message: None } => "assertion".to_owned(),
+            Check::Assertion {
+                message: Some(message),
+            } => format!("assertion: {}", self.operand(message)),
             Check::NotEmpty { list: false } => "not empty".to_owned(),
             Check::NotEmpty { list: true } => "list not empty".to_owned(),
             Check::KeyPresent { key } => format!("key present: {}", self.operand(key)),
