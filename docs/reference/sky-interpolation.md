@@ -102,8 +102,8 @@ on its own line (the chief designer, 2026-12-23).
 `tests/build/sky_interpolated.rs` runs stars, positions with a distance and the Moon into and out
 of every frame above, at a time each and at one time, at two resolutions, beside AstroPy's
 interpolator, with `tests/fixtures/sky_interpolated/generate.py`: 1,165 lines, every digit
-AstroPy's on Linux. In random tests with times in UTC, TT and TAI every digit agreed too, apart
-from two cases:
+AstroPy's. In random tests with times in UTC, TT and TAI every digit agreed too, apart from two
+cases:
 
 - **A resolution of an hour or more**, where a gap between support times crosses midnight. The
   polar motion there is each row's own here and interpolated in AstroPy: 2 × 10⁻⁹ degrees apart

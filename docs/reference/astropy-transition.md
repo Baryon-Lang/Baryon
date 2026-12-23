@@ -26,8 +26,9 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
 
 1. **Units are checked when the program is compiled.** A unit is part of a number's type,
    `Quantity[u.km]`, so adding metres to seconds is a compile error rather than a
-   `UnitConversionError` at run time. Units parsed from text, such as `u.Unit("km / s")`, and
-   equivalencies are not built yet
+   `UnitConversionError` at run time. Only a conversion with `equivalencies=`, such as
+   `u.spectral()`, is checked when the program runs, and raises that error. Units parsed from
+   text, such as `u.Unit("km / s")`, are not built yet
    ([Units](units.md), [AstroPy's units](astrobaryon-units.md#for-astropy-users)).
 2. **The modules keep AstroPy's names under `astrobaryon`.** `from astrobaryon.coordinates import
    SkyCoord`, `from astrobaryon import units as u`; FITS files are the built-in `fits` module,
@@ -44,9 +45,12 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
    u.deg)`, not `unit="deg"`; `Time(2460690.5, format="jd")`, as a bare number raises
    ([Positions on the sky](sky-coordinates.md#for-astropy-users),
    [Time](astrobaryon-time.md#for-astropy-users)).
-6. **One time, one position or one angle per value, for now.** `Time([...])`, `SkyCoord([...],
-   [...])` and `Angle([...])` are not built; the `_many` functions take arrays meanwhile
-   ([Angles and places on Earth](angles-and-locations.md#for-astropy-users)).
+6. **Many values are taken out with `at`, not with brackets.** `Time([...])`,
+   `SkyCoord(Array([...]) * u.deg, ...)` and `Angle(Array([...]) * u.deg)` hold many times,
+   positions or angles, and `stars.at(2)` is AstroPy's `stars[2]`. A plain list has no unit, so
+   write `Array([10.0, 20.0]) * u.deg`, not `[10.0, 20.0] * u.deg`
+   ([Many positions on the sky](sky-coordinate-arrays.md),
+   [Many times at once](astrobaryon-time.md#many-times-at-once)).
 7. **Distances are held in parsecs.** A `SkyCoord`'s distance is kept and printed in parsecs,
    and an `ITRS` position's `x`, `y` and `z` are parsecs that stop the program for a direction
    with no distance ([Positions on the sky](sky-coordinates.md#for-astropy-users)).
@@ -64,8 +68,8 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
     passed, so `z_at_value(cosmo.age, ...)` is `cosmo.z_at_value("age", ...)`; a built-in
     cosmology is a function, `Planck18()`; a method cannot take a unit, so a `TimeDelta`
     converts through `d.quantity.to(u.s)`; and an error Baryon has no class for yet, such as
-    `TypeError`, is a `ValueError` with AstroPy's message, while an error in a property, which
-    cannot raise yet, stops the program
+    `TypeError`, is a `ValueError` with AstroPy's message, while an error in one of the library's
+    properties stops the program
     ([Cosmology](astrobaryon-cosmology.md#for-astropy-users),
     [Time](astrobaryon-time.md#for-astropy-users)).
 
@@ -84,14 +88,16 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
 | `astropy.coordinates`: names | `astrobaryon.coordinates` | [Star catalogs](catalogs.md#for-astropy-users) |
 | `astropy.cosmology` | `astrobaryon.cosmology` | [Cosmology](astrobaryon-cosmology.md#for-astropy-users) |
 | `astropy.io.fits`: tables | `fits` | [FITS tables](fits-tables.md#for-astropy-users) |
+| `astropy.io.fits`: `getval`, `setval`, `delval`, `info` | `fits` | [Changing and listing a file](data-files.md#changing-and-listing-a-file) |
 | `astropy.io.fits`: headers | `fits` | [FITS headers](fits-headers.md#differences-from-astropy) |
-| `astropy.stats` | `astrobaryon.stats` | [Statistics](astrobaryon-stats.md#for-astropy-users), [Bayesian blocks](astrobaryon-blocks.md#for-astropy-users) |
+| `astropy.table` | `astrobaryon.table` and `DataFrame` | [Tables with units](astrobaryon-table.md#for-astropy-users) |
+| `astropy.stats` | `astrobaryon.stats` | [Statistics](astrobaryon-stats.md#for-astropy-users), [Bayesian blocks](astrobaryon-blocks.md#for-astropy-users), [model choice, exposure and clustering](astrobaryon-stats-models.md#what-differs-from-astropy) |
 | `astropy.convolution` | `astrobaryon.convolution` | [Convolution](astrobaryon-convolution.md#for-astropy-users) |
 | `astropy.modeling` | `astrobaryon.modeling` | [Models](astrobaryon-modeling.md#for-astropy-users) |
 | `astropy.wcs` | `astrobaryon.wcs` | [World coordinates](astrobaryon-wcs.md#for-astropy-users) |
-| `astropy.visualization` | `astrobaryon.visualization` | [Stretches](astrobaryon-visualization.md#for-astropy-users) |
+| `astropy.visualization` | `astrobaryon.visualization` | [Stretches, colour images and histograms](astrobaryon-visualization.md#for-astropy-users) |
 | `astropy.visualization.wcsaxes` | `astrobaryon.visualization.wcsaxes` | [Sky axes](astrobaryon-sky-axes.md#for-astropy-users) |
-| `astropy.timeseries` | `astrobaryon.timeseries` | [Lomb-Scargle](astrobaryon-lombscargle.md#for-astropy-users), [Box least squares](astrobaryon-bls.md#for-astropy-users) |
+| `astropy.timeseries` | `astrobaryon.timeseries` | [Time series](astrobaryon-timeseries.md#for-astropy-users), [Lomb-Scargle](astrobaryon-lombscargle.md#for-astropy-users), [Box least squares](astrobaryon-bls.md#for-astropy-users) |
 | `astropy.nddata` | `astrobaryon.nddata` | [Cutouts, CCD images and their arithmetic](astrobaryon-nddata.md#for-astropy-users) |
 | `astropy.utils.iers` | `astrobaryon.utils.iers` | [Earth orientation data](earth-orientation.md#coming-from-astropy), [Settings](astrobaryon-settings.md#coming-from-astropy) |
 | `erfa` | `erfa` | [ERFA](erfa.md#for-astropy-users) |

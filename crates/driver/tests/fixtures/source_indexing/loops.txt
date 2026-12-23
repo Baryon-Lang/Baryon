@@ -1,0 +1,5 @@
+source 1 was taken from its catalog with [i], which keeps the image around it alone; take it with select_label to measure further out
+correct 53 sources, 0 values differ
+mask 53 sources, 0 values differ
+none 53 sources, 0 values differ
+159 refused

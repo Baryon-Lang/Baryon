@@ -1,0 +1,60 @@
+"""What `fft.rfft` and `fft.irfft` do around the complex transform (decision 0040): real samples to
+complex numbers and back, and the half spectrum of a real signal to the whole one. A long vector is
+converted on every core, where making its fresh memory takes longer than the arithmetic.
+
+`fft.byn` imports these (decision 0062).
+"""
+
+from fft_long import LONG
+
+
+def widened(x: Array[f64, 1]) -> Array[complex128, 1]:
+    """`x` as complex numbers with imaginary part zero, made on every core when it is long."""
+    n = len(x)
+    full = Array.zeros(n, complex128)
+    if n >= LONG:
+        for j in prange(n):
+            full[j] = complex(x[j], 0.0)
+    else:
+        for j in range(n):
+            full[j] = complex(x[j], 0.0)
+    return full
+
+
+def whole_spectrum(half: Array[complex128, 1], n: int) -> Array[complex128, 1]:
+    """The n entries of a real signal's transform from its first n // 2 + 1, `half`, as `irfft`
+    reads them, made on every core when there are many."""
+    full = Array.zeros(n, complex128)
+    if n >= LONG:
+        for k in prange(n):
+            full[k] = _spectrum_entry(half, n, k)
+    else:
+        for k in range(n):
+            full[k] = _spectrum_entry(half, n, k)
+    return full
+
+
+def _spectrum_entry(half: Array[complex128, 1], n: int, k: int) -> complex128:
+    """Entry `k` of `whole_spectrum`: past the middle, the conjugate of entry n - k; 0 where `half`
+    ends before it. The first and, for an even n, the middle entry are real, and an imaginary part
+    is dropped here, since a NaN or infinite one would reach the real parts (roadmap 1.9.1325)."""
+    from_start = min(k, n - k)
+    if from_start >= len(half):
+        return complex(0.0, 0.0)
+    value = half[from_start]
+    if k == 0 or 2 * k == n:
+        return complex(value.real, 0.0)
+    return value if k == from_start else value.conjugate()
+
+
+def real_parts(x: Array[complex128, 1], divisor: int) -> Array[f64, 1]:
+    """The real parts of `x` over `divisor`, on every core when `x` is long."""
+    n = len(x)
+    result = Array.zeros(n)
+    if n >= LONG:
+        for j in prange(n):
+            result[j] = x[j].real / divisor
+    else:
+        for j in range(n):
+            result[j] = x[j].real / divisor
+    return result

@@ -437,10 +437,10 @@ fn solve_ivp_events_invalid_inputs_panic_and_reject_bad_calls() {
         "from integrate import solve_ivp\n\n\
          def f(t: f64, y: f64) -> f64:\n    return -y\n\n\
          def main() -> Raises[None, ValueError]:\n    \
-         print(solve_ivp(f, (0.0, 1.0), 1.0, events=f, method=\"BDF\").status)\n",
+         print(solve_ivp(f, (0.0, 1.0), 1.0, events=f, method=\"LSODA\").status)\n",
     )
     .expect("unknown method literal with events should fail compilation");
-    assert!(lit_err.contains("BDF"), "unexpected err:\n{lit_err}");
+    assert!(lit_err.contains("LSODA"), "unexpected err:\n{lit_err}");
 
     let term_err = run_baryon_compile_error(
         "integrate-ev-scalarterm",

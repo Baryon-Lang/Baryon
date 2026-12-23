@@ -232,10 +232,7 @@ with and without an element out of range, and `Latitude` raising for arrays of e
 
 That digit-for-digit check holds when AstroPy runs on Baryon's [correctly rounded
 functions](array-functions.md#correct-rounding); an ordinary AstroPy's `sin`, `cos` and `atan2` can
-round a last bit differently. On macOS the test still allows 1e-14 of each number or of 1,
-whichever is larger, as with [ERFA](erfa.md#accuracy) (roadmap 3.31.3). A height is the exception:
-it comes out of geocentric coordinates near 6,000 km and carries their last-bit error, so its bound
-is 1e-14 of the Earth's equatorial radius, 64 nanometres.
+round a last bit differently.
 
 ## Not built yet
 
@@ -243,7 +240,7 @@ is 1e-14 of the Earth's equatorial radius, 64 nanometres.
   `earth_geocentric_many` and `earth_geodetic_many` are the array path.
 - An angle from a quantity in another angle unit, such as `30.0 * u.arcmin`: convert it to
   degrees first, `(30.0 * u.arcmin).to(u.deg)`.
-- `EarthLocation.lat` as a `Latitude`: a property cannot raise yet, and making a `Latitude`
-  can, so it gives an `Angle`; `to_geodetic().lat` is a `Latitude`.
+- `EarthLocation.lat` as a `Latitude`: making a `Latitude` can raise, and reading the
+  property would then have to handle an error, so it gives an `Angle`; `to_geodetic().lat` is a `Latitude`.
 - `format="latex"` and `"unicode"` in `to_string`, other angle units such as arcminutes, and
   `of_address`.

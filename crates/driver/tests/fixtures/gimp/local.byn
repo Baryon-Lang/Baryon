@@ -1,0 +1,28 @@
+"""The cases of the adjustment of GIMP's Colors menu that looks around each pixel, worked out in
+Baryon in the order of `local.py`: `marks.byn` compares them with what GIMP gave.
+"""
+
+from images_local import locally_thresholded
+
+
+def soft_names() -> list[str]:
+    """What each case of `SOFTS` is called in the output."""
+    return ["local threshold, plain"]
+
+
+def softly(case: int, soft: Array[f64, 3]) -> Raises[Array[f64, 3], RuntimeError | ValueError]:
+    """The case numbered `case` of `SOFTS` on the picture `soft`."""
+    assert case == 0, "there is one case"
+    return locally_thresholded(soft, 0.0, 0.3, 0.8)
+
+
+def spot_names() -> list[str]:
+    """What each case of `SPOTS` is called in the output."""
+    return ["local threshold", "local threshold, a band"]
+
+
+def spotted(case: int, spot: Array[f64, 3]) -> Raises[Array[f64, 3], RuntimeError | ValueError]:
+    """The case numbered `case` of `SPOTS` on the picture `spot`."""
+    if case == 0:
+        return locally_thresholded(spot, 2.0, 0.35, 1.0)
+    return locally_thresholded(spot, 0.8, 0.55, 0.75)

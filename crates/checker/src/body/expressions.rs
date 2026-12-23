@@ -28,35 +28,17 @@ impl<'db> Body<'db> {
             SyntaxKind::Name => self.receiver_or_name(node, expected),
             SyntaxKind::Attribute => self.attribute(node, expected),
             SyntaxKind::Subscript => self.subscript(node, expected),
+            SyntaxKind::Slice => self.slice_value(node),
             SyntaxKind::Call => {
                 let ty = self.call(node, expected);
                 self.fallible(node, ty)
             }
-            SyntaxKind::BinaryOperation => self.binary(node),
+            SyntaxKind::BinaryOperation => self.binary(node, expected),
             SyntaxKind::UnaryOperation => self.unary(node),
             SyntaxKind::BooleanOperation => self.boolean(node),
             SyntaxKind::Compare => self.compare(node),
             SyntaxKind::Conditional => self.conditional(node, expected),
-            SyntaxKind::Tuple => {
-                let expected = self.inside_optional(expected);
-                let expected_items = match expected.map(|ty| ty.kind(self.db)) {
-                    Some(TypeKind::Tuple(items)) => items.clone(),
-                    _ => Vec::new(),
-                };
-                let items: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
-                let items = items
-                    .into_iter()
-                    .enumerate()
-                    .map(|(index, item)| {
-                        // Building a tuple moves each value into it.
-                        let written = expected_items.get(index).copied();
-                        let ty = self.expression(item, written);
-                        self.consume(item, ty);
-                        self.tuple_item(item, written, ty)
-                    })
-                    .collect();
-                Type::new(self.db, TypeKind::Tuple(items))
-            }
+            SyntaxKind::Tuple => self.tuple(node, self.inside_optional(expected)),
             SyntaxKind::List => self.list(node, self.inside_optional(expected)),
             SyntaxKind::Dictionary => self.dictionary(node, self.inside_optional(expected)),
             SyntaxKind::ListComprehension => {
@@ -66,14 +48,12 @@ impl<'db> Body<'db> {
             SyntaxKind::DictionaryComprehension => {
                 self.dict_comprehension(node, self.inside_optional(expected))
             }
+            SyntaxKind::Generator => self.generator(node),
             _ => {
                 // Constructs a later slice types, or the syntax check rejects: their parts are
                 // still checked.
                 let children: Vec<NodeId> = self.tree.children(node).collect();
-                if matches!(
-                    self.tree.kind(node),
-                    SyntaxKind::Generator | SyntaxKind::SetComprehension
-                ) {
+                if self.tree.kind(node) == SyntaxKind::SetComprehension {
                     self.comprehensions(node);
                 }
                 for child in children {
@@ -229,16 +209,25 @@ impl<'db> Body<'db> {
                 member: Some(member),
             }) => {
                 let (module, member) = (*module, member.clone());
-                self.standard_value(node, module, &member)
+                self.standard_value(node, (module, &member), expected)
             }
-            _ => self.lowerer.unknown(),
+            Some(definition) => {
+                let definition = definition.clone();
+                if let Definition::Builtin(name) = &definition
+                    && let Some(ty) = self.number_class_value(name, expected)
+                {
+                    return ty;
+                }
+                self.name_without_value(node, &definition)
+            }
+            None => self.lowerer.unknown(),
         }
     }
 
     /// The type of a module-level definition read as a value: a constant's type, or a
-    /// function's own type, which matches a `Callable` with its signature (decision 0026). An
-    /// alias read as a value, which only a later slice gives a type, is unknown. A class or a
-    /// generic function read as a value is an error at `node`, the name as written.
+    /// function's own type, which matches a `Callable` with its signature (decision 0026). A
+    /// class, an alias or a generic function read as a value is an error at `node`, the name as
+    /// written.
     fn item_value(&mut self, node: NodeId, file: database::File, name: NodeId) -> Type<'db> {
         let kind = outline(self.db, file)
             .get(name)
@@ -285,6 +274,7 @@ impl<'db> Body<'db> {
                 )
             }
             (Some(Kind::Class(class)), _) => self.class_not_called(node, class.base),
+            (Some(Kind::Alias), _) => self.alias_not_called(node),
             _ => self.lowerer.unknown(),
         }
     }
@@ -326,6 +316,11 @@ impl<'db> Body<'db> {
         {
             return self.header_item(node, value, base, expected);
         }
+        if let Some(value) = self.tree.child(node, Role::Value)
+            && let Some(ty) = self.class_item(node, value, base)
+        {
+            return ty;
+        }
         if let Some(ty) = self.frame_or_state_item(node, base) {
             return ty;
         }
@@ -342,17 +337,18 @@ impl<'db> Body<'db> {
         if let &TypeKind::Dict { key, value } = base.kind(self.db) {
             return self.dict_subscript(node, (key, value), &indices);
         }
-        let sliced = indices
-            .iter()
-            .any(|&index| self.tree.kind(index) == SyntaxKind::Slice);
         let is_none = |index: NodeId| self.tree.kind(index) == SyntaxKind::None;
         let new_axes = indices.iter().any(|&index| is_none(index));
         for &index in indices.iter().filter(|&&index| !is_none(index)) {
             self.index(index);
         }
+        if let Some(error) = self.unbuilt_slice_index(base, &indices) {
+            return error;
+        }
         if let Some(element) = self.device_item(node, base, &indices) {
             return element;
         }
+        let sliced = indices.iter().any(|&index| self.takes_range(index));
         if new_axes
             && !matches!(
                 base.kind(self.db),
@@ -382,7 +378,10 @@ impl<'db> Body<'db> {
             return error;
         }
         match (base.kind(self.db), indices.as_slice()) {
-            (TypeKind::List(_), [_]) if sliced => base,
+            (TypeKind::List(_), [_]) if sliced => {
+                self.list_sliced(node, base);
+                base
+            }
             (TypeKind::List(item), [_]) => *item,
             (TypeKind::Str, [_]) => base,
             (TypeKind::TextArray, _) => self.text_array_index(node, sliced, &indices),
@@ -405,7 +404,8 @@ impl<'db> Body<'db> {
                     || self.no_arithmetic(base) =>
             {
                 let message = format!("a value of type `{}` cannot be indexed", self.show(base));
-                self.lowerer.error(node, &message, "not a sequence", None)
+                let hint = self.class_hint(base, "__getitem__");
+                self.lowerer.error(node, &message, "not a sequence", hint)
             }
             _ => unknown,
         }
@@ -448,7 +448,7 @@ impl<'db> Body<'db> {
         }
         let slices = indices
             .iter()
-            .filter(|index| kind(index) == SyntaxKind::Slice)
+            .filter(|&&index| self.takes_range(index))
             .count();
         match u32::try_from(slices + new_axes) {
             Ok(0) => element,
@@ -475,7 +475,7 @@ impl<'db> Body<'db> {
             if self.maybe_none(part, ty) {
                 continue;
             }
-            if !self.indexes(ty, whole) {
+            if !(self.indexes(ty, whole) || whole && self.is_slice(ty)) {
                 let message = format!("an index must be an integer, found `{}`", self.show(ty));
                 let hint = self.index_hint(ty, whole);
                 self.lowerer.error(part, &message, "not an integer", hint);

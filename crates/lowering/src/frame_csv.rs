@@ -101,9 +101,10 @@ impl<'db> Builder<'db> {
         let mut built = Vec::with_capacity(columns.len());
         for (position, column) in (0_i128..).zip(columns) {
             let position = Operand::Constant(Constant::integer(int, position));
-            let position = Place::from(self.held(int, position, node));
-            let Some(column) = self.csv_column(cells, (position, count.clone()), column, node)
-            else {
+            let position = self.held(int, position, node);
+            let label = Place::from(names).project(Projection::Index(vec![position]));
+            let at = (Place::from(position), count.clone());
+            let Some(column) = self.csv_column(cells, at, (label, column), node) else {
                 self.forget();
                 return;
             };
@@ -115,13 +116,15 @@ impl<'db> Builder<'db> {
     }
 
     /// One column of the file whose cells `cells` holds, as the frame stores it: the column
-    /// at `at.0` of the `at.1` columns asked for, with `column`'s name and type. `None` after
-    /// reporting a type the reader does not have, which the checker has refused.
-    fn csv_column(
+    /// at `at.0` of the `at.1` columns asked for, of `column`'s type and named, for an error, by
+    /// the text at `label`. `None` after reporting a type the reader does not have, which the
+    /// checker has refused. `cells` holds the file's bytes and the bounds of its cells first, as
+    /// `csv_cells` and `ecsv_cells` give them.
+    pub(crate) fn csv_column(
         &mut self,
         cells: Local,
         at: (Place, Place),
-        column: &Column<'db>,
+        (label, column): (Place, &Column<'db>),
         node: NodeId,
     ) -> Option<Local> {
         let data = Place::from(cells).project(Projection::Field(0));
@@ -166,15 +169,9 @@ impl<'db> Builder<'db> {
                 value: ConstantValue::Bool(optional),
             });
             let gaps = Place::from(self.held(boolean, gaps, node));
-            let text = Type::new(self.db, TypeKind::Str);
-            let name = Operand::Constant(Constant {
-                ty: text,
-                value: ConstantValue::Str(column.name.clone()),
-            });
-            let name = Place::from(self.held(text, name, node));
             let mut given = vec![data];
             given.extend(places.iter().cloned());
-            given.extend([gaps, name]);
+            given.extend([gaps, label]);
             let given = given.into_iter().map(Argument::Borrow).collect();
             let values = self.temporary(self.array_of(element), node);
             if !self.csv_call(function, given, Place::from(values), node) {

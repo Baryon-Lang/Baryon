@@ -2,8 +2,8 @@
 
 The types a program declares, continuing [Types](types.md): structs with their fields,
 `__init__` and layout, enums, and unions of structs, which `match` takes apart.
-[What builds today](status.md#types) says which parts of this page the compiler builds into
-programs yet.
+[What works and what is coming](status.md#types) says which parts of this page the compiler builds
+into programs yet.
 
 ## Structs
 
@@ -73,7 +73,9 @@ class Particle(Struct):
   the whole value; keep a copy there, `result().names.copy()`. A slice of an array field is a
   view of the result's memory, so it is copied to be kept, as any slice is.
 - A struct answers `+`, `==`, `+=` and the other operators by defining `__add__`, `__eq__`,
-  `__iadd__` and the rest: see [Operators on structs](operators.md).
+  `__iadd__` and the rest: see [Operators on structs](operators.md). It answers `x[i]`, `len(x)`,
+  `in` and `for` by defining `__getitem__` and the rest: see
+  [Indexing, length and loops on classes](class-indexing.md).
 - A method decorated `@property` is read as an attribute, without parentheses: see
   [Properties](properties.md).
 - A struct that defines `__call__` can be called like a function, as a Python object can:
@@ -345,6 +347,59 @@ member of its own enum: `Boundary.PERIODIC == 1` is a compile error, where Pytho
 (roadmap 1.9.424). A value that is one of several
 kinds, each with its own data, is a [union of structs](#unions-of-structs) instead.
 
+A member's `name` is a `str`, the name it has in its class: `boundary.name` is `"REFLECTING"`
+where `boundary` is `Boundary.REFLECTING`. A member's `value` is what is written after it: the `int`
+`2`. Both are computed on every read, by a switch on the member, so neither can be assigned.
+`print(boundary)` writes the class too, `Boundary.REFLECTING`.
+
+Calling the class with a value gives the member that has it, and raises `ValueError` when none
+does, as in Python, so a number or a word read from a file becomes a member in one step:
+
+```python
+from enum import Enum, auto
+
+
+class Filter(Enum):
+    BLUE = "B"
+    VISUAL = "V"
+
+
+class Stage(Enum):
+    RAW = auto()        # 1
+    REDUCED = auto()    # 2
+
+
+def main():
+    print(Filter.VISUAL.value, Stage.REDUCED.value)  # V 2
+    try:
+        print(Filter("B"))                           # Filter.BLUE
+        print(Filter("Z"))
+    except ValueError as error:
+        print(error.message)                         # 'Z' is not a valid Filter
+```
+
+- **The values of a class share one type:** `int`, `f64`, `bool` or `str`. A class may mix them, as
+  in Python, but then reading a `value` or looking one up is a compile error, since the result
+  would have no one type. The same holds for a value of any other kind, such as a tuple, and for
+  a text with a prefix, a backslash, three quotes or several parts. A number may be computed, as
+  `WRITE = 1 << 1` and `BOTH = READ | WRITE` are, from constants and the members before it.
+- **`auto()`** is one more than the highest value before it, and 1 for the first member. After a
+  value that is not a whole number it is a compile error: write the value out.
+- **Cost.** A class whose values nobody reads costs nothing for having them. A lookup is a switch
+  on an integer, and one comparison per member, in order, for the other types.
+
+`Enum` is built in, so a program needs no import for it; `auto` needs its import. The line a Python
+program has, `from enum import Enum`, is accepted and changes nothing. The base of the class must be written
+`Enum`: after `import enum`, or `from enum import Enum as Base`, a class with the base `enum.Enum`
+or `Base` is a compile error that says so.
+
+Give each member its own value. Two members with one value, `RED = 1` and `CRIMSON = 1`, are a
+compile error for now; Python makes `CRIMSON` a second name of `RED`. Values compare as in Python,
+so `1`, `1.0` and `True` are one value, and so are `3` and `READ | WRITE` after `READ = 1` and
+`WRITE = 1 << 1`. Tuples compare item by item. A value that the check does not compute, such as a
+call, `abs(-1)`, is not compared, and a text with a prefix, a backslash, three quotes or several
+parts, such as `"\n"`, is compared only with one written the same way (roadmap 1.9.2157).
+
 A `match` must handle every value of its subject. Over an enum, that means a `case` for each
 member or a final `case _:`; the compiler names a member that is missing, so adding a member to an
 enum points at every `match` that needs a new case. The same holds for `bool` (`True` and `False`),
@@ -406,6 +461,10 @@ Boundary = Periodic | Dirichlet | Neumann | Robin
   `Dirichlet | Periodic` is the same type as `Periodic | Dirichlet`, and `Hit | None` with
   `Hit = Wall | Side` is `Wall | Side | None`.
 - A kind with no data is a struct with no fields, made with `Periodic()`.
+- A wide union costs a program only the members it uses. An arm of a `match`, or of a method called
+  on the union, for a struct that no compiled code makes is left out of the program, with
+  whatever only that arm calls. Every function of the program itself is compiled, called or not,
+  so a struct that any of them makes counts.
 
 A member's value is accepted wherever its union is expected:
 
@@ -427,15 +486,14 @@ those arguments, so `case PI(a=x):` picks the `Pair[i64]` member of a union (roa
 The plain name, `case Pair(a=x):`, matches a `Pair` with any type argument. On a union of two of
 them, `Pair[i64] | Pair[str]`, it is a compile error, since `x` would have two types: name each
 with an alias (roadmap 1.7.30).
-A capture binds the field's value. A field of a copy type is copied; any other field is borrowed
-when the subject is borrowed, such as a read-only parameter or `self`, a loop variable that
-borrows its element (`for cat in cats: match cat:`), a variable a `prange` body shares
-(roadmap 1.9.1153) or another such capture, so the capture can be read in its case but not moved
-or changed, and `name.copy()` keeps it (decision 0032, roadmap 1.9.357). Its name is
+A capture binds the field's value. A field of a copy type is copied; any other field, such as text
+or a list, is borrowed, whoever owns the subject: a parameter, a local variable, or a value made
+for the `match`, `match line.split():`. The capture can be read in its case but not moved or
+changed, and `name.copy()` keeps it (decision 0032, roadmap 1.7.63). The subject is whole after the
+`match`; inside a case that borrows from it, it cannot be moved or changed. The capture's name is
 not stored in the variable yet, so using that name anywhere outside the cases that capture it,
 before or after the `match`, is a compile error, also for a variable declared with a wider type,
-`last: Cat | None` (roadmap 1.9.329, 1.9.358). A capture from
-any other subject, such as a local variable, that is not a copy type is not built yet. A later
+`last: Cat | None` (roadmap 1.9.329, 1.9.358). A later
 `case` may bind the same name again, `case Cat(name=n):` then `case Dog(name=n):`, as Python
 allows: each binds afresh, and the name keeps one type, so both fields must have it. So may a
 later `match`. A `match` nested in a case cannot yet capture the name that case captured; give
@@ -524,4 +582,5 @@ An array of a union is built from members the program names, with `Array.fill` o
 `Array.zeros` and `Array.ones` of a union are errors, since a union has no zero
 ([Creating arrays](arrays.md#creating-arrays)).
 
-What builds today, and what a union cannot do yet, is in [What builds today](status.md#types).
+What a union can do, and what it will do later, is in [What works and what is
+coming](status.md#types).

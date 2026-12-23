@@ -1,0 +1,86 @@
+"""Internal file of `re` (roadmap 3.26): a text as the characters the matcher reads, and parts of
+it as texts again. A program cannot import this file.
+"""
+
+_ASCII: Final = 128  # the characters below are one byte each
+
+
+class Characters(Struct):
+    """The characters of a text."""
+
+    codes: Array[i32, 1]
+    """The code point of each character."""
+    _bytes: Array[u8, 1]  # the text in UTF-8
+    _starts: Array[i64, 1]  # where each character starts in `_bytes`, and the end; empty if ASCII
+
+    def part(self, start: int, end: int) -> str:
+        """The characters from `start` up to `end`. Takes a time that grows with their number, not
+        with that of the text."""
+        if start >= end:
+            return ""
+        first = start
+        last = end
+        if len(self._starts) > 0:
+            first = self._starts[start]
+            last = self._starts[end]
+        return _decoded(self._bytes[first:last])
+
+
+def characters(text: str) -> Characters:
+    """The characters of `text`."""
+    data = text.encode()
+    highest = u8(0)
+    for byte in data:
+        highest = max(highest, byte)
+    if int(highest) < _ASCII:
+        codes = Array[i32, 1].zeros(len(data))
+        for i in range(len(data)):
+            codes[i] = i32(data[i])
+        return Characters(codes, data, Array[i64, 1].zeros(0))
+    count = 0
+    for byte in data:
+        if not _continues(byte):
+            count += 1
+    codes = Array[i32, 1].zeros(count)
+    starts = Array[i64, 1].zeros(count + 1)
+    at = -1
+    for i in range(len(data)):
+        byte = data[i]
+        if _continues(byte):
+            codes[at] = codes[at] * i32(64) + i32(int(byte) & 63)
+        else:
+            at += 1
+            starts[at] = i
+            codes[at] = i32(_leading_bits(int(byte)))
+    starts[count] = len(data)
+    return Characters(codes, data, starts)
+
+
+def character(code: int) -> str:
+    """The character with the code point `code`, below 256: Python's `chr`."""
+    if code < _ASCII:
+        return _decoded(Array([u8(code)]))
+    return _decoded(Array([u8(192 | code >> 6), u8(128 | code & 63)]))
+
+
+def _continues(byte: u8) -> bool:
+    """Whether `byte` is one after the first of a character in UTF-8."""
+    return int(byte) & 192 == 128
+
+
+def _leading_bits(byte: int) -> int:
+    """The part of a character's code that the first of its bytes holds."""
+    if byte < _ASCII:
+        return byte
+    if byte < 224:
+        return byte & 31
+    return byte & 15 if byte < 240 else byte & 7
+
+
+def _decoded(data: Array[u8, 1]) -> str:
+    """The text of `data`, which is whole characters in UTF-8."""
+    try:
+        return data.decode()
+    except ValueError as error:
+        assert False, error.message
+        return ""

@@ -13,36 +13,36 @@ first part says what each status means and how the list is checked.
 | `FitnessFunc` | Not provided | A base class for user fitness functions: `bayesian_blocks` takes AstroPy's three by name ([Bayesian blocks](astrobaryon-blocks.md)) |
 | `PointMeasures` | Mapped | [`PointMeasures`](astrobaryon-blocks.md) |
 | `RegularEvents` | Mapped | [`RegularEvents`](astrobaryon-blocks.md) |
-| `RipleysKEstimator` | Not yet built | Roadmap 4.2.9 |
+| `RipleysKEstimator` | Mapped | [`RipleysKEstimator`](astrobaryon-stats-models.md) |
 | `SigmaClip` | Mapped | [`SigmaClip`](astrobaryon-stats.md) |
-| `SigmaClippedStats` | Not yet built | Roadmap 4.2.9 |
-| `akaike_info_criterion` | Not yet built | Roadmap 4.2.9 |
-| `akaike_info_criterion_lsq` | Not yet built | Roadmap 4.2.9 |
+| `SigmaClippedStats` | Mapped | [`SigmaClippedStats`](astrobaryon-stats-models.md) |
+| `akaike_info_criterion` | Mapped | [`akaike_info_criterion`](astrobaryon-stats-models.md) |
+| `akaike_info_criterion_lsq` | Mapped | [`akaike_info_criterion_lsq`](astrobaryon-stats-models.md) |
 | `bayesian_blocks` | Mapped | [`bayesian_blocks`](astrobaryon-blocks.md) |
-| `bayesian_info_criterion` | Not yet built | Roadmap 4.2.9 |
-| `bayesian_info_criterion_lsq` | Not yet built | Roadmap 4.2.9 |
-| `binned_binom_proportion` | Not yet built | Roadmap 4.2.9 |
+| `bayesian_info_criterion` | Mapped | [`bayesian_info_criterion`](astrobaryon-stats-models.md) |
+| `bayesian_info_criterion_lsq` | Mapped | [`bayesian_info_criterion_lsq`](astrobaryon-stats-models.md) |
+| `binned_binom_proportion` | Mapped | [`binned_binom_proportion`](astrobaryon-stats-models.md) |
 | `binom_conf_interval` | Mapped | [`binom_conf_interval`](astrobaryon-stats-tests.md) |
 | `biweight_location` | Mapped | [`biweight_location`](astrobaryon-stats.md) |
-| `biweight_midcorrelation` | Not yet built | Roadmap 4.2.9 |
-| `biweight_midcovariance` | Not yet built | Roadmap 4.2.9 |
+| `biweight_midcorrelation` | Mapped | [`biweight_midcorrelation`](astrobaryon-stats-models.md) |
+| `biweight_midcovariance` | Mapped | [`biweight_midcovariance`](astrobaryon-stats-models.md) |
 | `biweight_midvariance` | Mapped | [`biweight_midvariance`](astrobaryon-stats.md) |
 | `biweight_scale` | Mapped | [`biweight_scale`](astrobaryon-stats.md) |
 | `bootstrap` | Mapped | [`bootstrap`](astrobaryon-stats-tests.md) |
 | `calculate_bin_edges` | Mapped | [`calculate_bin_edges`](astrobaryon-blocks.md) |
-| `cdf_from_intervals` | Not yet built | Roadmap 4.2.9 |
+| `cdf_from_intervals` | Mapped | [`cdf_from_intervals`](astrobaryon-stats-models.md) |
 | `circcorrcoef` | Mapped | [`circcorrcoef`](astrobaryon-stats-tests.md) |
 | `circmean` | Mapped | [`circmean`](astrobaryon-stats-tests.md) |
 | `circmoment` | Mapped | [`circmoment`](astrobaryon-stats-tests.md) |
 | `circstd` | Mapped | [`circstd`](astrobaryon-stats-tests.md) |
 | `circvar` | Mapped | [`circvar`](astrobaryon-stats-tests.md) |
-| `fold_intervals` | Not yet built | Roadmap 4.2.9 |
+| `fold_intervals` | Mapped | [`fold_intervals`](astrobaryon-stats-models.md) |
 | `freedman_bin_width` | Mapped | [`freedman_bin_width`](astrobaryon-blocks.md) |
 | `gaussian_fwhm_to_sigma` | Mapped | [`gaussian_fwhm_to_sigma`](astrobaryon-stats.md) |
 | `gaussian_sigma_to_fwhm` | Mapped | [`gaussian_sigma_to_fwhm`](astrobaryon-stats.md) |
 | `histogram` | Mapped | [`histogram`](astrobaryon-blocks.md) |
-| `histogram_intervals` | Not yet built | Roadmap 4.2.9 |
-| `interval_overlap_length` | Not yet built | Roadmap 4.2.9 |
+| `histogram_intervals` | Mapped | [`histogram_intervals`](astrobaryon-stats-models.md) |
+| `interval_overlap_length` | Mapped | [`interval_overlap_length`](astrobaryon-stats-models.md) |
 | `jackknife_resampling` | Mapped | [`jackknife_resampling`](astrobaryon-stats-tests.md) |
 | `jackknife_stats` | Mapped | [`jackknife_stats`](astrobaryon-stats-tests.md) |
 | `knuth_bin_width` | Mapped | [`knuth_bin_width`](astrobaryon-blocks.md) |
@@ -56,7 +56,7 @@ first part says what each status means and how the list is checked.
 | `scott_bin_width` | Mapped | [`scott_bin_width`](astrobaryon-blocks.md) |
 | `sigma_clip` | Mapped | [`sigma_clip`](astrobaryon-stats.md) |
 | `sigma_clipped_stats` | Mapped | [`sigma_clipped_stats`](astrobaryon-stats.md) |
-| `signal_to_noise_oir_ccd` | Not yet built | Roadmap 4.2.9 |
+| `signal_to_noise_oir_ccd` | Mapped | [`signal_to_noise_oir_ccd`](astrobaryon-stats-models.md) |
 | `vonmisesmle` | Mapped | [`vonmisesmle`](astrobaryon-stats-tests.md) |
 | `vtest` | Mapped | [`vtest`](astrobaryon-stats-tests.md) |
 
@@ -123,20 +123,20 @@ first part says what each status means and how the list is checked.
 | `BinnedTimeSeries` | Not yet built | Roadmap 4.2.15 |
 | `BoxLeastSquares` | Mapped | [`BoxLeastSquares`](astrobaryon-bls.md) |
 | `BoxLeastSquaresResults` | Mapped | [`BoxLeastSquaresResults`](astrobaryon-bls.md) |
-| `LombScargleMultiband` | Not yet built | Roadmap 4.2.9 |
-| `TimeSeries` | Not yet built | Roadmap 4.2.15 |
-| `aggregate_downsample` | Not yet built | Roadmap 4.2.15 |
+| `LombScargleMultiband` | Mapped | [`LombScargleMultiband`](astrobaryon-lombscargle.md#several-filters) |
+| `TimeSeries` | Mapped | A `DataFrame` with a column of times, and [`TimeSeries.read`](astrobaryon-timeseries.md#timeseriesread) |
+| `aggregate_downsample` | Mapped | [`aggregate_downsample`](astrobaryon-timeseries.md) |
 | `autocheck_required_columns` | Not yet built | Roadmap 4.2.15 |
 | `available_methods` | Not provided | An internal function of the periodograms: `LombScargle(method=...)` and `BoxLeastSquares` choose them ([Lomb-Scargle](astrobaryon-lombscargle.md), [BLS](astrobaryon-bls.md)) |
 | `bls_fast` | Not provided | An internal function of the periodograms: `LombScargle(method=...)` and `BoxLeastSquares` choose them ([Lomb-Scargle](astrobaryon-lombscargle.md), [BLS](astrobaryon-bls.md)) |
 | `bls_slow` | Not provided | An internal function of the periodograms: `LombScargle(method=...)` and `BoxLeastSquares` choose them ([Lomb-Scargle](astrobaryon-lombscargle.md), [BLS](astrobaryon-bls.md)) |
-| `construct_regularization` | Not yet built | Roadmap 4.2.9 |
+| `construct_regularization` | Not provided | An internal function of the periodograms: `LombScargleMultiband` calls it ([Several filters](astrobaryon-lombscargle.md#several-filters)) |
 | `design_matrix` | Not provided | An internal function of the periodograms: `LombScargle(method=...)` and `BoxLeastSquares` choose them ([Lomb-Scargle](astrobaryon-lombscargle.md), [BLS](astrobaryon-bls.md)) |
-| `kepler_fits_reader` | Not yet built | Roadmap 4.2.15 |
+| `kepler_fits_reader` | Mapped | [`TimeSeries.read`](astrobaryon-timeseries.md#timeseriesread), which AstroPy says to call instead |
 | `lombscargle` | Not provided | An internal function of the periodograms: `LombScargle(method=...)` and `BoxLeastSquares` choose them ([Lomb-Scargle](astrobaryon-lombscargle.md), [BLS](astrobaryon-bls.md)) |
-| `lombscargle_mbfast` | Not yet built | Roadmap 4.2.9 |
-| `lombscargle_mbflex` | Not yet built | Roadmap 4.2.9 |
-| `lombscargle_multiband` | Not yet built | Roadmap 4.2.9 |
+| `lombscargle_mbfast` | Not provided | An internal function of the periodograms: `LombScargleMultiband` calls it ([Several filters](astrobaryon-lombscargle.md#several-filters)) |
+| `lombscargle_mbflex` | Not provided | An internal function of the periodograms: `LombScargleMultiband` calls it ([Several filters](astrobaryon-lombscargle.md#several-filters)) |
+| `lombscargle_multiband` | Not provided | An internal function of the periodograms: `LombScargleMultiband` calls it ([Several filters](astrobaryon-lombscargle.md#several-filters)) |
 | `periodic_fit` | Not provided | An internal function of the periodograms: `LombScargle(method=...)` and `BoxLeastSquares` choose them ([Lomb-Scargle](astrobaryon-lombscargle.md), [BLS](astrobaryon-bls.md)) |
 
 ## `astropy.units`
@@ -177,7 +177,7 @@ first part says what each status means and how the list is checked.
 | `Unicode` | Not yet built | Roadmap 4.2.3: unit text formats |
 | `Unit` | Not yet built | Roadmap 4.2.3: units parsed from text or made at run time |
 | `UnitBase` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |
-| `UnitConversionError` | Not provided | A mismatched unit is a compile error ([Units](units.md)) |
+| `UnitConversionError` | Mapped | [`UnitConversionError`](astrobaryon-units.md#equivalencies), raised by a conversion with `equivalencies=`; elsewhere a mismatched unit is a compile error |
 | `UnitLike` | Not provided | A type alias for annotations: a Baryon annotation names `Quantity[u.km]` |
 | `UnitParserWarning` | Not provided | A warning class: nothing here gives it |
 | `UnitPower` | Not provided | A type alias for annotations: a Baryon annotation names `Quantity[u.km]` |
@@ -196,37 +196,37 @@ first part says what each status means and how the list is checked.
 | `add_enabled_units` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
 | `allclose` | Not yet built | Roadmap 4.2.3 |
 | `beam_angular_area` | Not yet built | Roadmap 4.2.3: equivalencies |
-| `brightness_temperature` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `brightness_temperature` | Mapped | [`brightness_temperature`](astrobaryon-units.md#equivalencies) |
 | `can_have_arbitrary_unit` | Not provided | NumPy ufunc machinery: Baryon's maths functions take quantities directly |
 | `check_output` | Not provided | NumPy ufunc machinery: Baryon's maths functions take quantities directly |
 | `converters_and_unit` | Not provided | NumPy ufunc machinery: Baryon's maths functions take quantities directly |
 | `def_unit` | Mapped | [`def_unit`](units.md) |
-| `dimensionless_angles` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `dimensionless_angles` | Mapped | [`dimensionless_angles`](astrobaryon-units.md#equivalencies) |
 | `dimensionless_unscaled` | Mapped | [`dimensionless_unscaled`](astrobaryon-units.md) |
-| `doppler_optical` | Not yet built | Roadmap 4.2.3: equivalencies |
-| `doppler_radio` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `doppler_optical` | Mapped | [`doppler_optical`](astrobaryon-units.md#equivalencies) |
+| `doppler_radio` | Mapped | [`doppler_radio`](astrobaryon-units.md#equivalencies) |
 | `doppler_redshift` | Not yet built | Roadmap 4.2.3: equivalencies |
-| `doppler_relativistic` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `doppler_relativistic` | Mapped | [`doppler_relativistic`](astrobaryon-units.md#equivalencies) |
 | `enable` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
 | `get_current_unit_registry` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
 | `get_format` | Not yet built | Roadmap 4.2.3: unit text formats |
 | `isclose` | Not yet built | Roadmap 4.2.3 |
 | `logarithmic` | Not yet built | Roadmap 4.2.3: equivalencies |
 | `magnetic_flux_field` | Not yet built | Roadmap 4.2.3: equivalencies |
-| `mass_energy` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `mass_energy` | Mapped | [`mass_energy`](astrobaryon-units.md#equivalencies) |
 | `molar_mass_amu` | Not yet built | Roadmap 4.2.3: equivalencies |
 | `one` | Mapped | [`one`](astrobaryon-units.md) |
-| `parallax` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `parallax` | Mapped | [`parallax`](astrobaryon-units.md#equivalencies) |
 | `pixel_scale` | Not yet built | Roadmap 4.2.3: equivalencies |
 | `plate_scale` | Not yet built | Roadmap 4.2.3: equivalencies |
 | `quantity_input` | Not provided | A decorator that checks units at run time: a parameter's type, `Quantity[u.m]`, checks them when the program is compiled |
 | `set_enabled_aliases` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
 | `set_enabled_equivalencies` | Not yet built | Roadmap 4.2.3: equivalencies |
 | `set_enabled_units` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
-| `spectral` | Not yet built | Roadmap 4.2.3: equivalencies |
-| `spectral_density` | Not yet built | Roadmap 4.2.3: equivalencies |
-| `temperature` | Not yet built | Roadmap 4.2.3: equivalencies |
-| `temperature_energy` | Not yet built | Roadmap 4.2.3: equivalencies |
+| `spectral` | Mapped | [`spectral`](astrobaryon-units.md#equivalencies) |
+| `spectral_density` | Mapped | [`spectral_density`](astrobaryon-units.md#equivalencies) |
+| `temperature` | Mapped | [`temperature`](astrobaryon-units.md#equivalencies) |
+| `temperature_energy` | Mapped | [`temperature_energy`](astrobaryon-units.md#equivalencies) |
 | `thermodynamic_temperature` | Not yet built | Roadmap 4.2.3: equivalencies |
 | `zero_point_flux` | Not yet built | Roadmap 4.2.3: equivalencies |
 
@@ -266,9 +266,9 @@ first part says what each status means and how the list is checked.
 
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
-| `AsinhMapping` | Not yet built | Roadmap 4.2.10: colour images |
+| `AsinhMapping` | Mapped | [`AsinhMapping`](astrobaryon-visualization.md#colour-images) |
 | `AsinhStretch` | Mapped | [`AsinhStretch`](astrobaryon-visualization.md) |
-| `AsinhZScaleMapping` | Not yet built | Roadmap 4.2.10: colour images |
+| `AsinhZScaleMapping` | Mapped | [`AsinhZScaleMapping`](astrobaryon-visualization.md#colour-images) |
 | `AsymmetricPercentileInterval` | Mapped | [`AsymmetricPercentileInterval`](astrobaryon-visualization.md) |
 | `BaseFrame` | Not provided | A base class: Baryon has no class inheritance, so each stretch, interval or frame is its own struct |
 | `BaseInterval` | Not provided | A base class: Baryon has no class inheritance, so each stretch, interval or frame is its own struct |
@@ -283,13 +283,13 @@ first part says what each status means and how the list is checked.
 | `EllipticalFrame` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
 | `HistEqStretch` | Mapped | [`HistEqStretch`](astrobaryon-visualization.md) |
 | `ImageNormalize` | Mapped | [`ImageNormalize`](astrobaryon-visualization.md) |
-| `LinearMapping` | Not yet built | Roadmap 4.2.10: colour images |
+| `LinearMapping` | Mapped | [`LinearMapping`](astrobaryon-visualization.md#colour-images) |
 | `LinearStretch` | Mapped | [`LinearStretch`](astrobaryon-visualization.md) |
 | `LogStretch` | Mapped | [`LogStretch`](astrobaryon-visualization.md) |
-| `LuptonAsinhStretch` | Not yet built | Roadmap 4.2.10: colour images |
-| `LuptonAsinhZscaleStretch` | Not yet built | Roadmap 4.2.10: colour images |
+| `LuptonAsinhStretch` | Mapped | [`LuptonAsinhStretch`](astrobaryon-visualization.md#colour-images) |
+| `LuptonAsinhZscaleStretch` | Mapped | [`LuptonAsinhZscaleStretch`](astrobaryon-visualization.md#colour-images) |
 | `ManualInterval` | Mapped | [`ManualInterval`](astrobaryon-visualization.md) |
-| `Mapping` | Not yet built | Roadmap 4.2.10: colour images |
+| `Mapping` | Not provided | A base class: Baryon has no class inheritance, so `LinearMapping` and `AsinhMapping` are each their own struct |
 | `MinMaxInterval` | Mapped | [`MinMaxInterval`](astrobaryon-visualization.md) |
 | `MplQuantityConverter` | Not provided | Matplotlib settings: Baryon's plots are its own, not Matplotlib |
 | `PercentileInterval` | Mapped | [`PercentileInterval`](astrobaryon-visualization.md) |
@@ -319,12 +319,12 @@ first part says what each status means and how the list is checked.
 | `auto_assign_coord_positions` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
 | `custom_ucd_coord_meta_mapping` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
 | `fits2bitmap` | Not provided | A command-line script |
-| `hist` | Not yet built | Roadmap 4.2.10; `histogram` with AstroPy's bin rules is in [`astrobaryon.stats`](astrobaryon-blocks.md) |
+| `hist` | Mapped | [`hist`](astrobaryon-visualization.md#histograms) |
 | `imshow_norm` | Mapped | [`imshow_norm`](astrobaryon-visualization.md) |
 | `imshow_simple_norm` | Mapped | [`imshow_simple_norm`](astrobaryon-visualization.md) |
 | `main` | Not provided | A command-line script |
-| `make_lupton_rgb` | Not yet built | Roadmap 4.2.10: colour images |
-| `make_rgb` | Not yet built | Roadmap 4.2.10: colour images |
+| `make_lupton_rgb` | Mapped | [`make_lupton_rgb`](astrobaryon-visualization.md#colour-images) |
+| `make_rgb` | Mapped | [`make_rgb`](astrobaryon-visualization.md#colour-images) |
 | `quantity_support` | Not provided | Matplotlib settings: Baryon's plots are its own, not Matplotlib |
 | `select_step_degree` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
 | `select_step_hour` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |

@@ -3,18 +3,24 @@ operations (roadmap 4.2.15.2) with AstroPy's names.
 
 `LombScargle` finds periodic signals in unevenly sampled data: the periodogram by any of
 AstroPy's seven methods, the best-fit model at a frequency, and the false-alarm probability
-of a peak. `BoxLeastSquares` finds periodic transits, box-shaped dips such as a planet makes
+of a peak. `LombScargleMultiband` does so with observations in several filters at once (roadmap
+4.2.9.7). `BoxLeastSquares` finds periodic transits, box-shaped dips such as a planet makes
 passing in front of its star, and measures their depth.
 
 `fold` folds times on a period, as `TimeSeries.fold` does; `aggregate_downsample` bins a column
-in time, as AstroPy's function of that name does, giving a `Downsampled`; and
-`light_curve_times` reads the times of a Kepler or TESS light curve, as AstroPy's
-`TimeSeries.read(..., format="tess.fits")` makes them. These work on times and plain arrays:
-the `TimeSeries` and `BinnedTimeSeries` tables that hold the other columns wait for a later
-choice (card 221).
+in time, as AstroPy's function of that name does, giving a `Downsampled`. These work on times and
+plain arrays.
+
+`TimeSeries.read(path, format="tess.fits")` reads a TESS or Kepler light curve into a `DataFrame`
+whose struct has a column `time: Time` (decision 0100, rule 8), and `light_curve_times` reads its
+times alone.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
 from astrobaryon_ls_class import LombScargle as LombScargle
+from astrobaryon_ls_multiband import LombScargleMultiband as LombScargleMultiband
 from astrobaryon_bls_class import BoxLeastSquares as BoxLeastSquares
 from astrobaryon_bls_class import BoxLeastSquaresResults as BoxLeastSquaresResults
 from astrobaryon_bls_stats import BoxLeastSquaresStats as BoxLeastSquaresStats
@@ -23,3 +29,9 @@ from astrobaryon_timeseries_functions import LightCurveTimes as LightCurveTimes
 from astrobaryon_timeseries_functions import aggregate_downsample as aggregate_downsample
 from astrobaryon_timeseries_functions import fold as fold
 from astrobaryon_timeseries_functions import light_curve_times as light_curve_times
+
+
+class TimeSeries(Struct):
+    """The name `TimeSeries.read` is called on. A time series itself is a `DataFrame` with a column
+    of times, so this class has no fields. The compiler knows `read`, since what it gives depends on
+    the frame's struct."""

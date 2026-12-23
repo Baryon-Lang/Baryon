@@ -1,0 +1,215 @@
+"""`find_peaks` with a `centroid_func` against the 60 cases Photutils 3.1.1 recorded in
+`centroids.txt` (see `record_centroids.py`): the four centroids of `photutils.centroids`, with
+boxes, footprints, `min_separation`, borders, `n_peaks`, errors, masks, NaN pixels and
+threshold images. The peaks must be Photutils', and the centroids within the bound in
+`tolerance.txt`, relative to `max(|want|, 1)` pixels, for `centroid_com`, and `fitted.txt` for the
+other three, which solve for a least-squares fit; a fit Photutils says did not converge is not
+compared. Then prints Photutils' message for an error image of another shape, the first row of a
+table with a centroid of the program's own, and `done`, or each case that differs."""
+
+from math import inf, isnan
+
+from photutils.centroids import centroid_1dg, centroid_2dg, centroid_com, centroid_quadratic
+from photutils.detection import CentroidedPeak, find_peaks
+
+
+class Call(Struct):
+    """One recorded call past the image and the function."""
+
+    box: int
+    footprint: Array[bool, 2] | None
+    separation: f64 | None
+    border: int | None
+    n_peaks: int | None
+    error: Array[f64, 2] | None
+    mask: Array[bool, 2] | None
+
+
+def _values(text: str, rows: int, columns: int) -> Raises[Array[f64, 2], ValueError]:
+    """An image written row by row."""
+    words = text.split(" ")
+    image: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            image[i, j] = float(words[i * columns + j])
+    return image
+
+
+def _errors(rows: int, columns: int) -> Array[f64, 2]:
+    """`error_image` of the recorder."""
+    image: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            image[i, j] = 0.5 + float((7 * i + 3 * j) % 13) / 8.0
+    return image
+
+
+def _thresholds(rows: int, columns: int) -> Array[f64, 2]:
+    """`threshold_image` of the recorder."""
+    image: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            image[i, j] = 8.0 + float((5 * i + 11 * j) % 7) / 2.0
+    return image
+
+
+def _ring(side: int) -> Array[bool, 2]:
+    """`ring` of the recorder: a square without its corners."""
+    footprint: Array[bool, 2] = Array.ones((side, side), bool)
+    for i in [0, side - 1]:
+        for j in [0, side - 1]:
+            footprint[i, j] = False
+    return footprint
+
+
+def _call(words: list[str], mask: str, rows: int, columns: int) -> Raises[Call, ValueError]:
+    """The call of a header and its mask line."""
+    call = Call(int(words[1]), None, None, None, None, None, None)
+    if words[2] != "0":
+        call.footprint = _ring(int(words[2]))
+    if words[3] != "none":
+        call.separation = float(words[3])
+    if words[4] != "none":
+        call.border = int(words[4])
+    if words[5] != "none":
+        call.n_peaks = int(words[5])
+    if words[6] == "1":
+        call.error = _errors(rows, columns)
+    if words[7] == "1":
+        call.mask = _values(mask, rows, columns) != 0.0
+    return call
+
+
+def _quadratic(
+    image: Array[f64, 2], mask: Array[bool, 2] | None,
+) -> Raises[Array[f64, 1], ValueError]:
+    """`centroid_quadratic` with its default box, as a function of an image and a mask alone."""
+    return centroid_quadratic(image, mask)
+
+
+def _by_image(
+    name: str, data: Array[f64, 2], threshold: Array[f64, 2], call: Call,
+) -> Raises[DataFrame[CentroidedPeak] | None, RuntimeError | ValueError]:
+    """The call with a threshold image."""
+    if name == "1dg":
+        return find_peaks(
+            data, threshold, box_size=call.box, footprint=call.footprint, mask=call.mask,
+            border_width=call.border, n_peaks=call.n_peaks, min_separation=call.separation,
+            centroid_func=centroid_1dg, error=call.error,
+        )
+    return find_peaks(
+        data, threshold, box_size=call.box, footprint=call.footprint, mask=call.mask,
+        border_width=call.border, n_peaks=call.n_peaks, min_separation=call.separation,
+        centroid_func=centroid_com,
+    )
+
+
+def _by_number(
+    name: str, data: Array[f64, 2], threshold: f64, call: Call,
+) -> Raises[DataFrame[CentroidedPeak] | None, RuntimeError | ValueError]:
+    """The call with one threshold."""
+    if name == "2dg":
+        return find_peaks(
+            data, threshold, box_size=call.box, footprint=call.footprint, mask=call.mask,
+            border_width=call.border, n_peaks=call.n_peaks, min_separation=call.separation,
+            centroid_func=centroid_2dg, error=call.error,
+        )
+    if name == "quadratic":
+        return find_peaks(
+            data, threshold, box_size=call.box, footprint=call.footprint, mask=call.mask,
+            border_width=call.border, n_peaks=call.n_peaks, min_separation=call.separation,
+            centroid_func=_quadratic,
+        )
+    return find_peaks(
+        data, threshold, box_size=call.box, footprint=call.footprint, mask=call.mask,
+        border_width=call.border, n_peaks=call.n_peaks, min_separation=call.separation,
+        centroid_func=centroid_com,
+    )
+
+
+def _near(got: f64, want: f64, bound: f64) -> bool:
+    """Whether `got` is within `bound` of `want`, relative to `max(|want|, 1)`, NaN matching
+    NaN."""
+    if isnan(want):
+        return isnan(got)
+    return abs(got - want) <= bound * max(abs(want), 1.0)
+
+
+def _result(
+    table: DataFrame[CentroidedPeak] | None, want: str, bound: f64,
+) -> Raises[str, ValueError]:
+    """How `table` differs from the recorded line; empty when it does not."""
+    if table is None:
+        return "" if want == "none" else "no peaks"
+    if want == "none":
+        return f"{len(table)} peaks, want none"
+    rows = want.split(" ")
+    if len(rows) != len(table):
+        return f"{len(table)} peaks, want {len(rows)}"
+    for k in range(len(rows)):
+        words = rows[k].split(",")
+        same = table.id[k] == int(words[0]) and table.x_peak[k] == int(words[1])
+        same = same and table.y_peak[k] == int(words[2])
+        same = same and table.peak_value[k] == float(words[3])
+        same = same and _near(table.x_centroid[k], float(words[4]), bound)
+        same = same and _near(table.y_centroid[k], float(words[5]), bound)
+        if not same:
+            return (
+                f"row {k} is {table.x_peak[k]},{table.y_peak[k]},{table.peak_value[k]},"
+                + f"{table.x_centroid[k]},{table.y_centroid[k]}, want {rows[k]}"
+            )
+    return ""
+
+
+def _recorded() -> Raises[None, OSError | RuntimeError | ValueError]:
+    """Checks every recorded call."""
+    exact = float(open("tolerance.txt").read().strip())
+    fitted = float(open("fitted.txt").read().strip())
+    lines = open("centroids.txt").read().strip().split("\n")
+    for case in range(len(lines) // 5):
+        words = lines[5 * case].split(" ")
+        shape = words[9].split("x")
+        rows = int(shape[0])
+        columns = int(shape[1])
+        data = _values(lines[5 * case + 1], rows, columns)
+        call = _call(words, lines[5 * case + 2], rows, columns)
+        want = lines[5 * case + 4].copy()
+        bound = exact if words[0] == "com" else fitted
+        if lines[5 * case + 3] == "1":
+            bound = inf
+        differs = ""
+        try:
+            if words[8] == "image":
+                table = _by_image(words[0], data, _thresholds(rows, columns), call)
+                differs = _result(table, want, bound)
+            else:
+                table = _by_number(words[0], data, float(words[8]), call)
+                differs = _result(table, want, bound)
+        except ValueError as problem:
+            if f"error: {problem.message}" != want:
+                differs = problem.message.copy()
+        if differs != "":
+            print(f"case {case} {words[0]}: {differs}")
+
+
+def _middle(
+    image: Array[f64, 2], mask: Array[bool, 2] | None,
+) -> Raises[Array[f64, 1], ValueError]:
+    """A centroid of the program's own: the middle of the cutout, which must be whole."""
+    if image.shape[0] != image.shape[1]:
+        raise ValueError("cut by the image's edge")
+    return Array([float(image.shape[1] - 1) / 2.0, float(image.shape[0] - 1) / 2.0])
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    _recorded()
+    data: Array[f64, 2] = Array.zeros((20, 30))
+    data[8, 5] = 9.0
+    data[1, 20] = 7.0
+    try:
+        find_peaks(data, 5.0, centroid_func=centroid_2dg, error=_errors(20, 29))
+        print("nothing raised")
+    except ValueError as problem:
+        print(problem.message)
+    print(find_peaks(data, 5.0, box_size=5, centroid_func=_middle))
+    print("done")

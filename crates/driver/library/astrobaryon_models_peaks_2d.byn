@@ -1,0 +1,295 @@
+"""AstroBaryon's round peaks (roadmap 4.2.7.8): `Lorentz2D` and `RickerWavelet2D` of `AstroPy` 8.0's
+`astropy.modeling.models`, evaluated and differentiated in the same order of operations, so every
+value has `AstroPy`'s bits when `AstroPy` runs on correctly rounded functions, as Baryon does.
+
+Internal to the standard library: `astrobaryon.modeling.models` re-exports the public names.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import exp
+
+from astrobaryon_models_compound_2d import CompoundModel2D, joined_2d, piped_2d
+from astrobaryon_models_compound_leaves import Operand1D
+from astrobaryon_models_compound_leaves_2d import Operand2D
+from astrobaryon_models_fittable import Fittable2DModel, copied, holding
+from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
+
+
+class Lorentz2D(Struct, Fittable2DModel):
+    """A round Lorentzian, `amplitude (fwhm / 2)**2 / ((x - x_0)**2 + (y - y_0)**2 + (fwhm /
+    2)**2)`, as `AstroPy`'s `Lorentz2D`: a peak with wide wings.
+
+    ```
+    from astrobaryon.modeling.models import Lorentz2D
+
+    peak = Lorentz2D(amplitude=3.0, x_0=1.0, y_0=2.0, fwhm=2.0)
+    print(peak(1.0, 2.0), peak(2.0, 2.0))
+    ```
+    """
+
+    amplitude: Parameter  # the peak value
+    x_0: Parameter  # the peak's x
+    y_0: Parameter  # the peak's y
+    fwhm: Parameter  # the full width at half maximum
+
+    def __init__(self, amplitude: f64 = 1.0, x_0: f64 = 0.0, y_0: f64 = 0.0, fwhm: f64 = 1.0):
+        """A Lorentzian with `AstroPy`'s defaults: height 1 at the origin, full width 1."""
+        self.amplitude = Parameter("amplitude", amplitude)
+        self.x_0 = Parameter("x_0", x_0)
+        self.y_0 = Parameter("y_0", y_0)
+        self.fwhm = Parameter("fwhm", fwhm)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in `AstroPy`'s order."""
+        return ["amplitude", "x_0", "y_0", "fwhm"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([self.amplitude.value, self.x_0.value, self.y_0.value, self.fwhm.value])
+
+    def __call__(self, x: f64, y: f64) -> f64:
+        """The Lorentzian at `(x, y)`."""
+        return _lorentz2d(
+            x, y, self.amplitude.value, self.x_0.value, self.y_0.value, self.fwhm.value,
+        )
+
+    def __call__(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 1]:
+        """The Lorentzian at each point `(x[k], y[k])`."""
+        return self.evaluate(
+            x, y, self.amplitude.value, self.x_0.value, self.y_0.value, self.fwhm.value,
+        )
+
+    def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
+        """The Lorentzian at each point of a grid, such as the `x` and `y` of `mgrid`."""
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = _lorentz2d(
+                    x[i, j], y[i, j], self.amplitude.value, self.x_0.value, self.y_0.value,
+                    self.fwhm.value,
+                )
+        return out
+
+    def evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], amplitude: f64, x_0: f64, y_0: f64, fwhm: f64,
+    ) -> Array[f64, 1]:
+        """The Lorentzian of the parameters given, not the model's, at each point, as `AstroPy`'s
+        `evaluate`."""
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            out[k] = _lorentz2d(x[k], y[k], amplitude, x_0, y_0, fwhm)
+        return out
+
+    def fit_deriv(
+        self, x: Array[f64, 1], y: Array[f64, 1], amplitude: f64, x_0: f64, y_0: f64, fwhm: f64,
+    ) -> Array[f64, 2]:
+        """The derivatives of the Lorentzian of the parameters given with respect to each parameter,
+        one row per parameter in the order of `param_names`, one column per point, as `AstroPy`'s
+        `fit_deriv`."""
+        out: Array[f64, 2] = Array.zeros((4, x.shape[0]))
+        for k in range(x.shape[0]):
+            gamma = fwhm / 2.0
+            dx = x[k] - x_0
+            dy = y[k] - y_0
+            square = dx * dx + dy * dy
+            below = gamma * gamma + square
+            below_squared = below * below
+            out[0, k] = gamma * gamma / below
+            out[1, k] = amplitude * (gamma * gamma) * 2.0 * dx / below_squared
+            out[2, k] = amplitude * (gamma * gamma) * 2.0 * dy / below_squared
+            out[3, k] = amplitude * gamma * square / below_squared
+        return out
+
+    def __add__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined_2d(self, other, ADD)
+
+    def __sub__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined_2d(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined_2d(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined_2d(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined_2d(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel2D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped_2d(self, other)
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [copied(self.amplitude), copied(self.x_0), copied(self.y_0), copied(self.fwhm)]
+
+    def with_parameters(self, values: Array[f64, 1]) -> Lorentz2D:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        model = Lorentz2D()
+        model.amplitude = holding(self.amplitude, values[0])
+        model.x_0 = holding(self.x_0, values[1])
+        model.y_0 = holding(self.y_0, values[2])
+        model.fwhm = holding(self.fwhm, values[3])
+        return model
+
+    def fit_evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, y, values[0], values[1], values[2], values[3])
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
+        return self.fit_deriv(x, y, values[0], values[1], values[2], values[3])
+
+
+class RickerWavelet2D(Struct, Fittable2DModel):
+    """A round Ricker wavelet, `amplitude (1 - q) exp(-q)` with `q = ((x - x_0)**2 + (y - y_0)**2) /
+    (2 sigma**2)`, as `AstroPy`'s `RickerWavelet2D`: also called a Mexican hat, a filter that finds
+    stars of one width in an image.
+
+    ```
+    from astrobaryon.modeling.models import RickerWavelet2D
+
+    wavelet = RickerWavelet2D(amplitude=1.0, sigma=2.0)
+    print(wavelet(0.0, 0.0), wavelet(2.0, 2.0))
+    ```
+    """
+
+    amplitude: Parameter  # the peak value
+    x_0: Parameter  # the peak's x
+    y_0: Parameter  # the peak's y
+    sigma: Parameter  # the width
+
+    def __init__(self, amplitude: f64 = 1.0, x_0: f64 = 0.0, y_0: f64 = 0.0, sigma: f64 = 1.0):
+        """A wavelet with `AstroPy`'s defaults: height 1 at the origin, `sigma` 1."""
+        self.amplitude = Parameter("amplitude", amplitude)
+        self.x_0 = Parameter("x_0", x_0)
+        self.y_0 = Parameter("y_0", y_0)
+        self.sigma = Parameter("sigma", sigma)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in `AstroPy`'s order."""
+        return ["amplitude", "x_0", "y_0", "sigma"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([self.amplitude.value, self.x_0.value, self.y_0.value, self.sigma.value])
+
+    def __call__(self, x: f64, y: f64) -> f64:
+        """The wavelet at `(x, y)`."""
+        return _ricker2d(
+            x, y, self.amplitude.value, self.x_0.value, self.y_0.value, self.sigma.value,
+        )
+
+    def __call__(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 1]:
+        """The wavelet at each point `(x[k], y[k])`."""
+        return self.evaluate(
+            x, y, self.amplitude.value, self.x_0.value, self.y_0.value, self.sigma.value,
+        )
+
+    def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
+        """The wavelet at each point of a grid, such as the `x` and `y` of `mgrid`."""
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = _ricker2d(
+                    x[i, j], y[i, j], self.amplitude.value, self.x_0.value, self.y_0.value,
+                    self.sigma.value,
+                )
+        return out
+
+    def evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], amplitude: f64, x_0: f64, y_0: f64, sigma: f64,
+    ) -> Array[f64, 1]:
+        """The wavelet of the parameters given, not the model's, at each point, as `AstroPy`'s
+        `evaluate`."""
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            out[k] = _ricker2d(x[k], y[k], amplitude, x_0, y_0, sigma)
+        return out
+
+    def __add__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined_2d(self, other, ADD)
+
+    def __sub__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined_2d(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined_2d(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined_2d(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined_2d(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel2D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped_2d(self, other)
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [copied(self.amplitude), copied(self.x_0), copied(self.y_0), copied(self.sigma)]
+
+    def with_parameters(self, values: Array[f64, 1]) -> RickerWavelet2D:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        model = RickerWavelet2D()
+        model.amplitude = holding(self.amplitude, values[0])
+        model.x_0 = holding(self.x_0, values[1])
+        model.y_0 = holding(self.y_0, values[2])
+        model.sigma = holding(self.sigma, values[3])
+        return model
+
+    def fit_evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, y, values[0], values[1], values[2], values[3])
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """None: as in `AstroPy`, this model has no `fit_deriv`, so a fitter estimates its
+        derivatives by differences."""
+        return None
+
+
+def _lorentz2d(x: f64, y: f64, amplitude: f64, x_0: f64, y_0: f64, fwhm: f64) -> f64:
+    """`AstroPy`'s `amplitude * ((fwhm / 2)**2 / (r**2 + (fwhm / 2)**2))`."""
+    dx = x - x_0
+    dy = y - y_0
+    gamma = fwhm / 2.0
+    return amplitude * (gamma * gamma / (dx * dx + dy * dy + gamma * gamma))
+
+
+def _ricker2d(x: f64, y: f64, amplitude: f64, x_0: f64, y_0: f64, sigma: f64) -> f64:
+    """`AstroPy`'s `amplitude * (1 - q) * exp(-q)`."""
+    dx = x - x_0
+    dy = y - y_0
+    q = (dx * dx + dy * dy) / (2.0 * (sigma * sigma))
+    return amplitude * (1.0 - q) * exp(-q)

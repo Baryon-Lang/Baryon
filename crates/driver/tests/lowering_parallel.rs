@@ -504,3 +504,21 @@ def change(xss: InOut[list[list[int]]], ds: InOut[list[dict[int, int]]]):
         "{lowered}"
     );
 }
+
+/// `remove` changes its receiver as `pop` does, so a body that only removes takes the list
+/// `InOut` too.
+#[test]
+fn a_list_remove_writes_its_receiver() {
+    let program = "
+def change(xss: InOut[list[list[int]]]):
+    for i in prange(len(xss)):
+        xss[i].remove(9)
+";
+    let lowered = lower(program, &["change"]);
+    let body = lowered.lines().find(|line| line.starts_with("body0:"));
+    assert_eq!(
+        body,
+        Some("body0: fn(_1: Owned[i64], _2: InOut[list[list[i64]]]) -> None {"),
+        "{lowered}"
+    );
+}

@@ -1,5 +1,5 @@
 //! The functions compiled code calls for the methods of `str` that make or read a `list[str]`
-//! (roadmap 1.13.12): `split(sep)`, `split()` and `join`.
+//! (roadmap 1.13.12): `split(sep)`, `split()`, `splitlines()` and `join`.
 //!
 //! A `str` argument arrives as the address of its UTF-8 bytes and their count, with the static
 //! flag of decision 0022 already masked off. A new list is written to an [`OwnedList`] the caller
@@ -148,6 +148,31 @@ pub unsafe extern "C" fn baryon_rt_str_split_whitespace(
     let text = unsafe { self::text(text, length) };
     // SAFETY: the caller guarantees `out` is writable.
     unsafe { write_list(&strings::split_whitespace(text), out) };
+}
+
+/// Writes the lines of the text at `text` to `out`, each with its line end when `keep` is true,
+/// as Python's `text.splitlines(keep)`.
+///
+/// # Panics
+///
+/// Ends the program with a panic when the system has no memory left.
+///
+/// # Safety
+///
+/// `text` points to `length` readable bytes of UTF-8, or `length` is 0, and `out` points to a
+/// writable [`OwnedList`].
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_str_split_lines(
+    text: *const u8,
+    length: usize,
+    keep: bool,
+    out: *mut OwnedList,
+) {
+    // SAFETY: the caller guarantees the text is readable UTF-8.
+    let text = unsafe { self::text(text, length) };
+    // SAFETY: the caller guarantees `out` is writable.
+    unsafe { write_list(&strings::split_lines(text, keep), out) };
 }
 
 /// The `count` `str` values at `pieces` joined into a new `str` with the text at `separator`

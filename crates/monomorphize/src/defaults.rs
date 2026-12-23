@@ -9,9 +9,10 @@
 //! of the call, as at a direct call.
 
 use mir::{
-    Argument, BasicBlock, Body, Callee, Constant, ConstantValue, ErrorEdge, LocalKind, Operand,
-    Place, StatementKind, Terminator, TerminatorKind,
+    Argument, BasicBlock, BlockId, Body, Callee, Constant, ConstantValue, ErrorEdge, Local,
+    LocalKind, Operand, Place, StatementKind, Terminator, TerminatorKind,
 };
+use source::Span;
 use types::{Item, Mode, Type};
 
 /// One parameter of a function, as [`extra_defaults`] needs it.
@@ -34,8 +35,9 @@ pub struct Defaulted<'db> {
 /// Adds the left-out defaults to each direct call in `body`, and its outlined `prange` bodies,
 /// that passes fewer arguments than its function takes: a call through a shorter `Callable`.
 /// `parameters` gives a function's parameters in order. The checker lets a function fit a
-/// shorter `Callable` only when every parameter left out has a default and is not `InOut`, and
-/// the function cannot raise, so each default's function is called with no error path.
+/// shorter `Callable` only when every parameter left out has a default and is not `InOut`. A
+/// default's function raises what the function called declares, in the same order (lowering's
+/// `defaults` module), so an error in one takes the call's own error path.
 ///
 /// Cost: one visit of the body's calls, and one call of `parameters` per call that is short.
 pub fn extra_defaults<'db>(
@@ -64,7 +66,8 @@ pub fn extra_defaults<'db>(
 }
 
 /// Puts a call of each of `left_out`'s default functions before the call that ends block
-/// `index`, and passes and drops their values.
+/// `index`, and passes and drops their values. When a default raises, those computed before it
+/// are dropped on the way to where the call's own error goes, and the call is not made.
 fn add_defaults<'db>(body: &mut Body<'db>, index: usize, left_out: &[Defaulted<'db>]) {
     let span = body.blocks[index].terminator.span;
     let unreachable = Terminator {
@@ -73,7 +76,11 @@ fn add_defaults<'db>(body: &mut Body<'db>, index: usize, left_out: &[Defaulted<'
     };
     // The original call moves to a block of its own, reached after every default is computed.
     let call = std::mem::replace(&mut body.blocks[index].terminator, unreachable.clone());
-    let mut temporaries = Vec::new();
+    let edge = match &call.kind {
+        TerminatorKind::Call { error, .. } => error.clone(),
+        _ => None,
+    };
+    let mut temporaries: Vec<Local> = Vec::new();
     let mut current = index;
     let mut extra = Vec::new();
     let mut functions = Vec::new();
@@ -91,6 +98,9 @@ fn add_defaults<'db>(body: &mut Body<'db>, index: usize, left_out: &[Defaulted<'
             return;
         };
         let temporary = body.push_local(parameter.ty, LocalKind::Temporary, span);
+        let error = edge
+            .as_ref()
+            .map(|edge| dropped_first(body, &temporaries, edge, span));
         let next = body.push_block(unreachable.clone());
         body.blocks[current].terminator = Terminator {
             kind: TerminatorKind::Call {
@@ -101,11 +111,11 @@ fn add_defaults<'db>(body: &mut Body<'db>, index: usize, left_out: &[Defaulted<'
                 arguments: Vec::new(),
                 destination: Place::from(temporary),
                 target: next,
-                error: None,
+                error,
             },
             span,
         };
-        temporaries.push((temporary, parameter.mode));
+        temporaries.push(temporary);
         extra.push(match parameter.mode {
             Mode::Owned => Argument::Owned(Operand::Move(Place::from(temporary))),
             Mode::Borrow | Mode::InOut => Argument::Borrow(Place::from(temporary)),
@@ -135,28 +145,8 @@ fn add_defaults<'db>(body: &mut Body<'db>, index: usize, left_out: &[Defaulted<'
     // Each value is dropped on the way out, whichever way the call ends; one moved into an
     // `Owned` parameter is not dropped again (a `Drop` of a moved value does nothing before
     // drop elaboration).
-    let drops = |target| BasicBlock {
-        statements: temporaries
-            .iter()
-            .map(|&(temporary, _)| mir::Statement {
-                kind: StatementKind::Drop(Place::from(temporary)),
-                span,
-            })
-            .collect(),
-        terminator: Terminator {
-            kind: TerminatorKind::Goto(target),
-            span,
-        },
-    };
-    body.blocks.push(drops(target));
-    let after = mir::BlockId::new(body.blocks.len() - 1);
-    let error = error.map(|edge| {
-        body.blocks.push(drops(edge.target));
-        ErrorEdge {
-            error: edge.error,
-            target: mir::BlockId::new(body.blocks.len() - 1),
-        }
-    });
+    let after = drops(body, &temporaries, target, span);
+    let error = error.map(|edge| dropped_first(body, &temporaries, &edge, span));
     body.blocks[current].terminator = Terminator {
         kind: TerminatorKind::Call {
             callee,
@@ -167,4 +157,35 @@ fn add_defaults<'db>(body: &mut Body<'db>, index: usize, left_out: &[Defaulted<'
         },
         span,
     };
+}
+
+/// The error path `edge` with `temporaries` dropped on the way.
+fn dropped_first(
+    body: &mut Body<'_>,
+    temporaries: &[Local],
+    edge: &ErrorEdge,
+    span: Span,
+) -> ErrorEdge {
+    ErrorEdge {
+        error: edge.error,
+        target: drops(body, temporaries, edge.target, span),
+    }
+}
+
+/// A new block that drops `temporaries` and goes on to `target`.
+fn drops(body: &mut Body<'_>, temporaries: &[Local], target: BlockId, span: Span) -> BlockId {
+    body.blocks.push(BasicBlock {
+        statements: temporaries
+            .iter()
+            .map(|&temporary| mir::Statement {
+                kind: StatementKind::Drop(Place::from(temporary)),
+                span,
+            })
+            .collect(),
+        terminator: Terminator {
+            kind: TerminatorKind::Goto(target),
+            span,
+        },
+    });
+    BlockId::new(body.blocks.len() - 1)
 }

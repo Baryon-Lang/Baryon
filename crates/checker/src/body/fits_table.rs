@@ -15,6 +15,7 @@
 //! is not ASCII, as the FITS standard requires.
 
 use super::Body;
+use super::frame_csv::{PLAIN_READ, PLAIN_WRITTEN};
 use syntax::NodeId;
 use types::{Call, Callee, Key, Type, TypeKind};
 
@@ -43,10 +44,7 @@ impl<'db> Body<'db> {
                     node,
                     &message,
                     "not built yet",
-                    Some(
-                        "a column of floats, of whole numbers, of `bool` or of `str` is read, \
-                         and one of those that may be `None`",
-                    ),
+                    Some(self.plain_columns_hint(column.element, PLAIN_READ)),
                 );
             }
         }
@@ -92,10 +90,7 @@ impl<'db> Body<'db> {
                     node,
                     &message,
                     "not built yet",
-                    Some(
-                        "a column of floats, of whole numbers, of `bool` or of `str` is written, \
-                         and one of those that may be `None`",
-                    ),
+                    Some(self.plain_columns_hint(column.element, PLAIN_WRITTEN)),
                 );
             }
         }

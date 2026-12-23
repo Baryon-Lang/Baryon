@@ -70,6 +70,7 @@ fn signature(
         type_parameters: Vec::new(),
         parameters: Vec::new(),
         returns: field.ty,
+        borrows: false,
     };
     Some((class, statement, signature))
 }

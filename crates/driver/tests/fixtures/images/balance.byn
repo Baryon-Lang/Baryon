@@ -1,0 +1,125 @@
+"""The colour filters of `images.filters` that look at the whole picture (roadmap 4.8.10.2): what
+each makes of a hazy picture with a tint, that all depths and a grey picture agree, that alpha
+stays, and that wrong settings raise. The maths behind them is compared with GIMP or SciPy in other
+files.
+"""
+
+from images import Image
+from images.filters import (
+    color_enhance,
+    equalize,
+    local_threshold,
+    match_colors,
+    stretch_contrast,
+    stretch_contrast_hsv,
+    white_balance,
+)
+
+
+def main() -> Raises[None, ValueError]:
+    alike()
+    judged()
+    refused()
+
+
+def names() -> list[str]:
+    """What each case of `changed` is called."""
+    return [
+        "stretch_contrast", "stretch_contrast apart", "stretch_contrast of numbers",
+        "stretch_contrast_hsv", "color_enhance", "white_balance", "equalize",
+        "match_colors", "local_threshold",
+    ]
+
+
+def changed(case: int, image: Image) -> Raises[Image, ValueError]:
+    """`image` after the filter numbered `case`."""
+    if case == 0:
+        return stretch_contrast(image)
+    if case == 1:
+        return stretch_contrast(image, keep_colors=False)
+    if case == 2:
+        return stretch_contrast(image, perceptual=True)
+    if case == 3:
+        return stretch_contrast_hsv(image)
+    if case == 4:
+        return color_enhance(image)
+    if case == 5:
+        return white_balance(image)
+    if case == 6:
+        return equalize(image)
+    if case == 7:
+        return match_colors(image, warm())
+    return local_threshold(image, 4.0, low=0.45)
+
+
+def haze() -> Raises[Image, ValueError]:
+    """A picture 24 by 16, from a dull blue on the left to a dull yellow, half clear."""
+    pixels: Array[u8, 3] = Array.zeros((16, 24, 4), u8)
+    for row in range(16):
+        for column in range(24):
+            pixels[row, column, 0] = u8(60 + 5 * column + row)
+            pixels[row, column, 1] = u8(70 + 4 * column + row)
+            pixels[row, column, 2] = u8(90 + 2 * column + row)
+            pixels[row, column, 3] = u8(128)
+    return Image.fromarray(pixels)
+
+
+def warm() -> Raises[Image, ValueError]:
+    """A small picture of reds, whose mood `match_colors` gives to the other."""
+    pixels: Array[u8, 3] = Array.zeros((4, 4, 3), u8)
+    for row in range(4):
+        for column in range(4):
+            pixels[row, column, 0] = u8(120 + 20 * column)
+            pixels[row, column, 1] = u8(60 + 20 * row)
+            pixels[row, column, 2] = u8(40 + 5 * column)
+    return Image.fromarray(pixels)
+
+
+def alike() -> Raises[None, ValueError]:
+    """What each filter makes of two corners, and that 16 bits and floats give what 8 bits give, in
+    colour and in grey, with the alpha that was there."""
+    for case, name in enumerate(names()):
+        start = haze()
+        made = changed(case, start)
+        print(name, made.mode, made.to_array(u8)[0, 0, :], made.to_array(u8)[15, 23, :])
+        for mode in ["RGBA", "LA", "L"]:
+            deep = "I" if mode == "L" else mode.copy()
+            bytes = changed(case, start.convert(mode))
+            for other in [deep + ";16", mode + ";F"]:
+                fine = changed(case, start.convert(mode).convert(other))
+                wide = fine.to_array(f32).clip(0.0, 1.0)
+                most = 255.0 * f64(abs(wide - bytes.to_array(f32)).max())
+                # White balance finds its ends more finely in deeper pictures, as GIMP's does.
+                if most > 0.6 and case != 6:
+                    print(f"{name}: {other} differs from {mode} by {most:.1f} steps")
+            if mode != "L" and (bytes.convert("LA").to_array(u8)[:, :, 1] != u8(128)).any():
+                print(name, "changes the alpha")
+
+
+def judged() -> Raises[None, ValueError]:
+    """Letters on a page that is lit from one side: every one is found, and nothing else."""
+    pixels: Array[u8, 2] = Array.zeros((40, 200), u8)
+    for row in range(40):
+        for column in range(200):
+            paper = 240 - column
+            pixels[row, column] = u8(paper // 2 if column % 20 < 3 and row > 10 else paper)
+    page = Image.fromarray(pixels)
+    found = local_threshold(page, 15.0, low=0.4).to_array(u8)
+    wrong = 0
+    for row in range(40):
+        for column in range(200):
+            wrong += int((found[row, column, 0] == u8(0)) != (column % 20 < 3 and row > 10))
+    print("letters:", wrong, "pixels wrong")
+
+
+def refused() -> Raises[None, ValueError]:
+    """Each wrong setting raises an error that names it."""
+    image = haze()
+    for case in range(2):
+        try:
+            if case == 0:
+                local_threshold(image, -1.0)
+            else:
+                local_threshold(image, low=0.6, high=0.5)
+        except ValueError as error:
+            print(error.message)

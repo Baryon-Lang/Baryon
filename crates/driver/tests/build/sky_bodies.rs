@@ -5,10 +5,7 @@
 //! `AstroPy` 8.0.2 prints it with the Earth orientation table the release carries.
 //!
 //! The program and its expected output are written by `tests/fixtures/sky_bodies/generate.py`.
-//! Off Linux each number is checked as `sky_coord.rs` checks its own (the chief designer,
-//! 2026-12-13).
 
-use super::sky_coord::close;
 use super::{baryon_build, package, stderr};
 use std::io;
 use std::process::Command;
@@ -23,21 +20,13 @@ fn bodies_match_astropy() -> io::Result<()> {
     assert!(ran.status.success(), "{}", stderr(&ran));
     let printed = String::from_utf8_lossy(&ran.stdout);
     let expected = include_str!("../fixtures/sky_bodies/expected.txt");
-    if cfg!(target_os = "linux") {
-        assert_eq!(printed, expected);
-    } else {
-        assert_eq!(printed.lines().count(), expected.lines().count());
-        for (got, want) in printed.lines().zip(expected.lines()) {
-            close(got, want);
-        }
-    }
+    assert_eq!(printed, expected);
     Ok(())
 }
 
 /// The night-sky example prints what `AstroPy` 8.0.2 prints for the same calls: the Sun's
 /// altitude, the Moon and four planets in azimuth, altitude and au from Cerro Pachón with
-/// refraction, and the Moon's declination from there and from the Earth's centre. Off Linux
-/// each number is checked as above.
+/// refraction, and the Moon's declination from there and from the Earth's centre.
 #[test]
 fn night_sky_example_matches_astropy() -> io::Result<()> {
     let program = include_str!("../../../../docs/examples/night_sky.byn");
@@ -55,13 +44,6 @@ fn night_sky_example_matches_astropy() -> io::Result<()> {
         saturn 257.8807132231579 -9.55385834932736 10.58888363436444 AU\n\
         moon's declination here and from the Earth's centre: 4.924240497816083 \
         4.4199113633279055\n";
-    if cfg!(target_os = "linux") {
-        assert_eq!(printed, expected);
-    } else {
-        assert_eq!(printed.lines().count(), expected.lines().count());
-        for (got, want) in printed.lines().zip(expected.lines()) {
-            close(got, want);
-        }
-    }
+    assert_eq!(printed, expected);
     Ok(())
 }

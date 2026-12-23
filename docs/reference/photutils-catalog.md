@@ -101,6 +101,7 @@ one source. The names are Photutils':
 | Shape | `covariance`, `covariance_eigvals`, `covariance_xx`, `covariance_yy`, `covariance_xy`, `semimajor_axis`, `semiminor_axis`, `fwhm`, `orientation`, `eccentricity`, `elongation`, `ellipticity`, `ellipse_cxx`, `ellipse_cxy`, `ellipse_cyy`, `gini` |
 | Kron | `kron_radius_measured`, `kron_radius` |
 | Quality | `flags` |
+| Apertures | `kron_aperture`, `local_background_aperture`: [one per source](#the-sources-apertures) |
 | Cutouts | `segment_cutout`, `data_cutout`, `conv_data_cutout`, `error_cutout`, `background_cutout`, `cutout_mask` |
 | Sky, with `wcs=` | `sky_centroid`, `sky_centroid_icrs`, `sky_centroid_win`, `sky_centroid_quad`, `sky_centroid_err`, `sky_centroid_ra_err`, `sky_centroid_dec_err` and the `win` and `quad` errors, `sky_bbox_ll`, `sky_bbox_ul`, `sky_bbox_lr`, `sky_bbox_ur`, `sky_orientation` |
 
@@ -111,7 +112,9 @@ And these methods:
 | `kron_photometry(kron_params)` | Each source's `(flux, flux_err)` in Kron apertures of other parameters |
 | `circular_photometry(radius)` | Each source's `(flux, flux_err)` in a circle of `radius` pixels about its centroid |
 | `flux_radius(fraction)` | The radius of the circle about each centroid that holds `fraction` of its Kron flux |
-| `to_table()` | A `DataFrame[CatalogRow]` of Photutils' default columns, one row per source |
+| `make_kron_apertures(kron_params)`, `make_circular_apertures(radius)` | [The apertures](#the-sources-apertures) those photometries measure in |
+| `plot_kron_apertures(ax, kron_params=None)`, `plot_circular_apertures(radius, ax)` | Draws them on a `byplot` axes |
+| `to_table()` | A `DataFrame[CatalogRow]` of Photutils' default columns, one row per source; [other columns](#choosing-the-tables-columns) go in a `DataFrame` of your own |
 | `decode_flags()` | Each label's flag names |
 | `make_cutouts(shape)` | A `CutoutImage` about each centroid, or None |
 
@@ -241,6 +244,57 @@ source 1: centroid (28.098, 11.195), red 625.55, blue 565.11
 source 2: centroid (12.400, 14.700), red 1502.49, blue 378.98
 ```
 
+### The sources' apertures
+
+A catalog hands out the shapes it measures in, to draw them or to measure another image, such as
+the same field through another filter. Each is a list with one aperture per source, `None` for a
+source that has none: no finite centroid or shape, or every pixel masked.
+
+| Property or method | Gives |
+| --- | --- |
+| `kron_aperture` | Each source's Kron ellipse, an [`EllipticalAperture`](photutils-aperture.md#ellipticalaperture-and-ellipticalannulus) |
+| `make_kron_apertures(kron_params)` | The same for other Kron parameters; the catalog keeps its own |
+| `make_circular_apertures(radius)` | A `CircularAperture` about each centroid, of one `radius` or, from an array, of one for each source |
+| `local_background_aperture` | The `RectangularAnnulus` each local background is measured in; `None` for every source when `local_bkg_width` is 0 |
+
+```python
+from photutils.aperture import AperturePhotometry
+from photutils.datasets import make_4gaussians_image
+from photutils.segmentation import SourceCatalog, detect_sources
+
+
+def main() -> Raises[None, ValueError]:
+    red = make_4gaussians_image(noise=False) - 5.0
+    segm = detect_sources(red, 10.0, 5)
+    if segm is None:
+        return
+    blue = 0.5 * red
+    apertures = SourceCatalog(red, segm).kron_aperture
+    for aperture in apertures:
+        if aperture is not None:
+            flux = AperturePhotometry(blue, aperture).flux[0]
+            print(f"{aperture.a:.2f} by {aperture.b:.2f} pixels: {flux:.1f}")
+```
+
+It prints, as Photutils does:
+
+```text
+9.39 by 9.39 pixels: 4207.9
+16.02 by 7.80 pixels: 2782.0
+26.12 by 15.16 pixels: 24975.9
+47.57 by 8.11 pixels: 6159.3
+```
+
+`catalog.plot_kron_apertures(ax, color="w")` draws every Kron ellipse over an image shown on `ax`,
+and `catalog.plot_circular_apertures(5.0, ax)` a circle about every centroid.
+
+**A Kron aperture is always an ellipse.** Where the third of `kron_params`, the smallest circular
+radius, is larger than a source's Kron ellipse, Photutils gives that source a `CircularAperture`.
+Baryon gives an ellipse with both axes that radius, so every entry has one type: read `a` where
+Photutils has `r`. Measuring in either gives the same flux to about 12 digits with the default
+`"exact"` method, and the identical one with `"center"` and `"subpixel"`. `kron_flux` does not
+change: the catalog measures it in the circle, as Photutils does.
+
 ### Sky properties
 
 `SourceCatalog(data, segm, wcs=w)` takes a [world coordinate system](astrobaryon-wcs.md) and
@@ -306,7 +360,12 @@ along `x`, which is east.
 one of the sources 5 and 2, in that order; an array of labels does as well as a list. Each source
 keeps the measurements it has, and the methods, such as `flux_radius`, measure the sources chosen. A
 label the catalog lacks raises Photutils' `ValueError`, such as `label [9] is invalid (not in this
-catalog)`. To keep the sources a property picks out, choose their labels:
+catalog)`.
+
+`catalog[0]` is a catalog of the first source, `catalog[-1]` of the last, `catalog[2:5]` of a slice,
+`catalog[[4, 0]]` of a list or array of places and `catalog[mask]` of the sources where a mask
+is True; `len(catalog)` counts them. A place past the ends panics, as an array's does. To keep the
+sources a property picks out, use it as a mask:
 
 ```python
 from math import exp
@@ -325,17 +384,95 @@ def main() -> Raises[None, ValueError]:
     if segm is None:
         return
     catalog = SourceCatalog(image, segm)
-    flux = catalog.kron_flux
-    labels = catalog.labels
-    bright = catalog.select_labels(labels[flux > 1200.0])
+    bright = catalog[catalog.kron_flux > 1200.0]
     print(bright.labels, bright.x_centroid.round(3))
+    brightest_first = catalog[(-catalog.kron_flux).argsort()]
+    print(brightest_first.labels, len(brightest_first[:2]))
 ```
 
 It prints, as Photutils does:
 
 ```text
 [2 3] [36. 50.]
+[3 2 1 4] 2
 ```
+
+`for source in catalog:` goes through the sources one at a time. A source taken by its place, in a
+loop or as `catalog[3]`, keeps the part of the images around it: its bounding box and 32 pixels about
+it, and twice its Kron aperture about its centroid. That costs 0.018 ms a source, whatever the size
+of the image; Photutils takes 0.26 ms. Every property and method gives what the whole catalog gives,
+but a method asked to measure past that part, such as `source.circular_photometry(200.0)`, raises
+`ValueError`. `catalog.select_label(label)`, a slice, a list and a mask keep the whole images: one
+copy for each such catalog, 22 ms at 2000 x 2000 pixels.
+
+### Choosing the table's columns
+
+`catalog.to_table()` has Photutils' default columns, as plain numbers. For other columns, name them
+in a `DataFrame`: any property, or what you work out from them, with a unit where a column has one. This makes a
+table of positions, sizes and magnitudes and writes it for AstroPy:
+
+```python
+from math import exp, log10
+
+from astrobaryon import units as u
+from astrobaryon.table import Table
+from astrobaryon.wcs import WCS
+from photutils.segmentation import SourceCatalog, detect_sources
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    image: Array[f64, 2] = Array.zeros((30, 60))
+    for i in range(30):
+        for j in range(60):
+            for k in range(4):
+                away = (f64(j) - 8.0 - 14.0 * f64(k)) ** 2 + (f64(i) - 15.0) ** 2
+                image[i, j] += 40.0 * f64(k + 1) * exp(-away / 4.0)
+    w = WCS(naxis=2)
+    w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    w.wcs.crpix = Array([30.5, 15.5])
+    w.wcs.crval = Array([150.1163, 2.2055])
+    w.wcs.cdelt = Array([-0.0002, 0.0002])
+    segm = detect_sources(image, 1.0, 5)
+    if segm is None:
+        return
+    catalog = SourceCatalog(image, segm, wcs=w)
+    places = catalog.sky_centroid
+    if places is None:
+        return
+    table = DataFrame({
+        "label": catalog.label,
+        "ra": Array([place.ra.degree for place in places]) * u.deg,
+        "dec": Array([place.dec.degree for place in places]) * u.deg,
+        "fwhm": catalog.fwhm * 0.72 * u.arcsec,  # a pixel is 0.72 arcseconds wide
+        "flux": catalog.kron_flux * u.electron,
+        "magnitude": (25.0 - 2.5 * log10(catalog.kron_flux)) * u.mag,
+    })
+    print(table)
+    print(table[table.fwhm < 0.05 * u.arcmin].flux.sum())
+    Table.write(table, "sources.ecsv", overwrite=True)
+```
+
+It prints:
+
+```text
+   label          ra     dec      fwhm         flux  magnitude
+                 deg     deg    arcsec     electron        mag
+0      1  150.117801  2.2056  2.335717  1001.731021  17.498122
+1      2  150.114999  2.2056  2.351244  1502.949472  17.057639
+2      3  150.112197  2.2056  2.372405  2004.520424  16.744974
+3      4  150.120603  2.2056  2.274538   500.306928  18.251909
+5009.50784593984 electron
+```
+
+- **A misspelled property or column is a compile error,** where Photutils raises `ValueError` when the
+  program runs.
+- **A column with a unit keeps it** through filters, sorts and sums, and in the file, where AstroPy's
+  `QTable.read` finds it. [Tables with units](astrobaryon-table.md) has the rules.
+- **Some of the default columns** need no more than `catalog.to_table()[["label", "kron_flux"]]`.
+- **A column cannot hold a `SkyCoord` yet,** so the right ascension and the declination are two
+  columns.
+- The same goes for every class with one value per source: `ApertureStats`, `AperturePhotometry` and
+  `IsophoteList`.
 
 ### Cost
 
@@ -364,12 +501,16 @@ up to 16 passes over a Gaussian window per source.
 | `catalog.sky_centroid`, `sky_bbox_*` and the other sky positions | A list of `SkyCoord`s, or None without `wcs` | Within 1e-11 degrees |
 | `catalog.sky_centroid_err` and the other sky errors | Arrays of arcseconds, or None without `wcs` | Plain numbers, no `Quantity` units; within 1e-8 of themselves |
 | `catalog.sky_orientation` | Degrees, or None without `wcs` | Within 1e-6 degrees |
-| `catalog.to_table()` | A `DataFrame[CatalogRow]`, read as `table.kron_flux` | The default columns but `sky_centroid`, as a table column cannot hold a `SkyCoord` until the tables of roadmap 4.2.6; None is NaN |
+| `catalog.to_table()` | A `DataFrame[CatalogRow]`, read as `table.kron_flux` | The default columns but `sky_centroid`, which is None without `wcs`; `w.pixel_to_world` of the centroid columns gives one `SkyCoord` of many, which [a frame can hold](astrobaryon-table.md#columns-of-positions); None is NaN |
+| `catalog.to_table(columns=["label", "kron_flux"])` | `DataFrame({"label": catalog.label, "kron_flux": catalog.kron_flux})` | [The columns are named with their values](#choosing-the-tables-columns), units and names as you like |
 | `catalog.data_cutout_masked` and the other masked cutouts | `data_cutout` with `cutout_mask` | Baryon has no masked arrays; the mask is the same |
 | `catalog.data_cutout` and the other cutouts | The same | Always a list, even for one source; copies, not views |
 | `catalog.make_cutouts(shape)` | The same | Always a list |
+| `catalog.kron_aperture`, `make_kron_apertures(kron_params)` | The same | Always a list; [always ellipses](#the-sources-apertures), where Photutils gives a circle for a source below the smallest circular radius |
+| `catalog.make_circular_apertures(radius)`, `local_background_aperture` | The same | Always a list |
+| `catalog.plot_kron_apertures(ax=ax, color="w")`, `plot_circular_apertures(5, ax=ax)` | `plot_kron_apertures(ax, color="w")`, `plot_circular_apertures(5.0, ax)` | As for [an aperture's `plot`](photutils-aperture.md#drawing-apertures) |
 | `catalog.select_label(3)`, `catalog.select_labels([5, 2])` | The same | `select_label` gives a catalog of one source, whose properties are arrays |
-| `catalog[i]`, `catalog[mask]` | `catalog.select_labels(labels)` | A class cannot take `[...]` yet |
+| `catalog[0]`, `catalog[2:5]`, `catalog[[4, 0]]`, `catalog[mask]`, `len(catalog)`, `for source in catalog` | The same | A catalog of one source keeps its arrays and can be indexed, where Photutils raises `TypeError`; `catalog[0]` and a loop keep the image around the source alone, and measuring past it raises `ValueError`; a place past the ends panics |
 | `SourceCatalog(data, segm, detection_catalog=detection)` | The same | A `detection` of some of the sources raises `ValueError` |
 | Quadratic centroids with a masked pixel in the 3 x 3 box | Within 1e-13 | The pseudo-inverse comes from Baryon's singular value decomposition, not LAPACK's |
 | `decode_segmentation_flags(flags, return_bit_values=True)` | Not built | Names only |
@@ -387,12 +528,19 @@ Photutils' bits, as do `kron_photometry`, `circular_photometry`, `flux_radius`, 
 `make_cutouts` in both modes, and the flags, the deblending flags included: the test deblends
 the same images itself. They do because Baryon sums in Photutils' order: per-source sums as
 NumPy's `add.reduceat`, the perimeter's dot product as NumPy's two-lane `einsum`, and the
-quadratic fit with the very pseudo-inverse NumPy gives. On processors that fuse multiply-adds,
-such as Apple silicon, the perimeter and some fits can differ in the last bit, as can the C
-library's maths functions off Linux, so there the test allows 1e-14 of the value. Quadratic
+quadratic fit with the very pseudo-inverse NumPy gives. Quadratic
 centroids whose box has a masked pixel agree within 1e-13 (3.9e-14 seen), the bound the
 chief designer approved (2026-12-20). Photutils' own error messages are
-checked too, and the page's example runs and prints what the page shows.
+checked too, and the page's examples run and print what the page shows.
+
+The sources' apertures are checked in 24 more catalogs, with masks, detection catalogs and random
+Kron parameters: every position, size and angle has Photutils' bits, and so do the flux, error and
+area of each Kron aperture with every method, 52 of the 181 measured in Photutils as the ellipse of
+equal axes that stands for its circle.
+
+`crates/driver/tests/build/photutils_indexing.rs` indexes a catalog, and the other lists of sources,
+at a place, a slice, a list, an array and a mask: every number has the ten digits that
+`tests/fixtures/source_indexing/record.py` recorded with Photutils 3.1.1.
 
 `crates/driver/tests/build/sky_apertures.rs` checks the sky properties against 20 catalogs that
 `tests/fixtures/sky_apertures/catalog.py` recorded with Photutils 3.1.1 through tangent-plane
@@ -403,17 +551,9 @@ designer approved (2026-12-20). The errors and the orientation take Photutils' J
 differences half a pixel wide, which magnify the systems' last-bit differences; the page's sky
 example prints what Photutils prints.
 
-## Not built yet
+## Not provided
 
-Row 4.7.20 of the [roadmap](../../ROADMAP.md) still has these to add:
-
-- `catalog[i]`, `catalog[2:5]` and `catalog[mask]`: they wait for classes to take indexing
-  (`__getitem__`); `select_labels` chooses sources until then.
-- The per-source aperture objects: `kron_aperture`, `make_circular_apertures`,
-  `make_kron_apertures` and `local_background_aperture`: a catalog's apertures each have their
-  own shape and size, where Baryon's aperture objects hold many positions of one size, so they
-  wait for a design choice.
-- `to_table(columns=...)` and extra properties, which need a table whose columns are named when
-  the program runs ([idea I.89](../../ROADMAP.md#ideas)).
+`to_table(columns=...)`: a [`DataFrame` that names its columns](#choosing-the-tables-columns) does
+the same, with units and with columns of your own.
 
 Photutils 3.1.1's catalog has no Petrosian radius, so neither does Baryon's.

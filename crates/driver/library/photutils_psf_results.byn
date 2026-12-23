@@ -87,6 +87,41 @@ class FitRecord(Struct):
                 kept.append(k)
         return kept
 
+    def init_params[M: PSFModel](
+        self, model: M, remove_invalid: bool, reset_ids: bool
+    ) -> Raises[PSFInitParams | None, ValueError]:
+        """The start of another run from the fitted values, `results_to_init_params`."""
+        kept = self._kept(remove_invalid)
+        if len(kept) == 0:
+            return None
+        start = init_from(model, chosen(self.values, kept))
+        if not (remove_invalid and reset_ids):
+            start.id = Array([self.rows[k].id for k in kept])
+        return start
+
+    def model_params[M: PSFModel](
+        self, model: M, remove_invalid: bool
+    ) -> Raises[dict[str, Array[f64, 1]] | None, ValueError]:
+        """The fitted values by the names of the model's parameters, `results_to_model_params`."""
+        kept = self._kept(remove_invalid)
+        if len(kept) == 0:
+            return None
+        values = chosen(self.values, kept)
+        places = parameter_places(model)
+        free = free_places(model)
+        named: dict[str, Array[f64, 1]] = {}
+        parameters = model.fit_parameters()
+        for p in range(len(parameters)):
+            if p in free or p == places[0] or p == places[1] or p == places[2]:
+                named[parameters[p].name.copy()] = values[:, p].copy()
+        return named
+
+    def _kept(self, remove_invalid: bool) -> list[int]:
+        """The stars whose fitted values are all finite, or every star."""
+        if remove_invalid:
+            return self.finite()
+        return [k for k in range(len(self.rows))]
+
     def flags(self) -> Raises[dict[int, list[str]], ValueError]:
         """The names of each star's quality flags, by its `id`."""
         named: dict[int, list[str]] = {}

@@ -223,6 +223,23 @@ fn update<'db>(target: usize) -> Vec<Statement<'db>> {
     ]
 }
 
+/// `b` read through a lent local may be `t`, or an array another name changes before the reader
+/// runs, so `t = a * b` stays where it is and `t = t * b` is not written over `t`.
+#[test]
+fn an_expression_that_reads_a_lent_array_stays() {
+    let database = Database::default();
+    for statements in [steps(), update(3)] {
+        let build = || {
+            Builder::new(&database, Primitive::Float(Float::F64)).block(statements.clone(), false)
+        };
+        let mut builder = build();
+        builder.body.lent.insert(local(2));
+        let before = builder.body.display(&database).to_string();
+        assert_eq!(builder.fused(), before);
+        assert_ne!(build().fused(), before);
+    }
+}
+
 /// `t = t * 2` becomes a write into a view of all of `t`, wrapped as fused so its lengths are
 /// checked as written; nothing is dropped or allocated.
 #[test]

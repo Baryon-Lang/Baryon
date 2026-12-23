@@ -1,0 +1,45 @@
+"""The names of the quality flags of aperture photometry, as Photutils 3.1.1's
+`decode_aperture_flags` gives them (roadmap 4.7.4).
+
+Internal to the standard library: `photutils.aperture` re-exports `decode_aperture_flags`.
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+
+def decode_aperture_flags(flags: int) -> Raises[list[str], ValueError]:
+    """The names of the flag bits set in `flags`, lowest bit first, as Photutils'
+    `decode_aperture_flags`; `ValueError` for a negative value."""
+    if flags < 0:
+        raise ValueError("Flag value must be a nonnegative integer")
+    return flag_names(flags)
+
+
+def decode_aperture_flags(flags: Array[int, 1]) -> Raises[list[list[str]], ValueError]:
+    """The names of the flag bits set in each of `flags`."""
+    decoded: list[list[str]] = []
+    for k in range(flags.shape[0]):
+        decoded.append(decode_aperture_flags(flags[k]))
+    return decoded
+
+
+def flag_names(flags: int) -> list[str]:
+    """The names of the bits set in `flags`, which is not negative."""
+    every = _flag_names()
+    names: list[str] = []
+    bit = 1
+    for k in range(len(every)):
+        if flags & bit != 0:
+            names.append(every[k].copy())
+        bit *= 2
+    return names
+
+
+def _flag_names() -> list[str]:
+    """Photutils' name for each flag bit, 1, 2, 4, ... 16384 in turn."""
+    return [
+        "no_overlap", "partial_overlap", "no_pixels", "masked_pixels", "non_finite_data",
+        "non_finite_error", "neighbor_pixels", "uncorrected_pixels", "all_masked",
+        "sigma_clipped", "all_clipped", "too_few_pixels", "undefined_shape",
+        "singular_covariance", "centroid_outside_bbox",
+    ]

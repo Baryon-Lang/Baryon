@@ -1,8 +1,9 @@
 //! The methods of `str` a [`Builtin::Text`](crate::Builtin::Text) call performs (roadmap
-//! 1.13.12): taking characters by position, splitting, stripping, joining, searching, replacing
-//! and changing case, each as Python's method of the same name, reading a number from text
-//! for `int(text)` and `float(text)`, and turning text into UTF-8 bytes and back for
-//! `text.encode()` and `data.decode()` (decision 0064).
+//! 1.13.12): taking characters by position, splitting, stripping, joining, searching, counting,
+//! padding, replacing and changing case, each as Python's method of the same name, reading a
+//! number from text for `int(text)` and `float(text)`, turning a code point into a character and
+//! back for `chr` and `ord`, and turning text into UTF-8 bytes and back for `text.encode()` and
+//! `data.decode()` (decision 0064).
 
 /// A method of `str`, called by [`Builtin::Text`](crate::Builtin::Text).
 ///
@@ -46,6 +47,33 @@ pub enum TextMethod {
     /// `text.find(needle)`: two arguments; the destination is an `i64`, the character position
     /// of the first occurrence, 0 for the empty string, or -1. The call cannot fail.
     Find,
+    /// `text.count(needle, start, end)`: four arguments, the text, the needle and two `i64`s
+    /// passed `Owned`, the character positions between which it is counted; the destination is
+    /// an `i64`, the number of occurrences that do not overlap. A negative position counts from
+    /// the end and one outside the text stops at its end, as in a Python slice, so 0 and the
+    /// largest `i64` mean the whole text. An empty needle occurs before every character and at
+    /// the end. The call cannot fail.
+    Count,
+    /// `text.isdigit()`: one argument; the destination is a `bool`, whether the text has a
+    /// character and every one is a digit as Unicode defines it, so `"²"` is one and `"½"` is
+    /// not. The call cannot fail.
+    IsDigit,
+    /// `text.splitlines(keepends)`: two arguments, the text and a `bool` passed `Owned`; the
+    /// destination is a `list[str]` of the lines, each with its line end when the `bool` is
+    /// true. Every line end Python knows separates lines, `"\r\n"` counts as one, and text that
+    /// ends with one has no empty last line. The call cannot fail.
+    SplitLines,
+    /// `text.ljust(width, fill)`: three arguments, the text, an `i64` passed `Owned` and the
+    /// text to pad with; the destination is a `str`, the text followed by enough of `fill` to
+    /// make it `width` characters long. Panics unless `fill` is one character, where Python
+    /// raises `TypeError`.
+    PadEnd,
+    /// `text.rjust(width, fill)`: as [`PadEnd`](Self::PadEnd), with the padding first.
+    PadStart,
+    /// `text.center(width, fill)`: as [`PadEnd`](Self::PadEnd), with the padding on both sides.
+    /// An odd character goes where Python puts it: before the text when `width` is odd, and
+    /// after it when `width` is even.
+    Center,
     /// `text.replace(old, new)`: three arguments; the destination is a `str` with every
     /// occurrence of `old` replaced. An empty `old` matches between every two characters and at
     /// both ends, as in Python. The call cannot fail.
@@ -56,6 +84,18 @@ pub enum TextMethod {
     /// `text.upper()`: one argument; the destination is a `str`, by Unicode's full case mapping,
     /// so `"ß"` becomes `"SS"`. The call cannot fail.
     Upper,
+    /// `text.title()`: one argument; the destination is a `str` in which the first letter of
+    /// each run of letters is in title case and the others in lower case, by Unicode's full case
+    /// mapping. The call cannot fail.
+    Title,
+    /// `chr(code)`: one argument, an `i64` passed `Owned`; the destination is a `str` of the one
+    /// character whose code point it is. Panics when there is none: outside 0 to 0x10ffff, where
+    /// Python raises `ValueError`, and for a surrogate, 0xd800 to 0xdfff, which UTF-8 text
+    /// cannot hold (decision 0022).
+    FromCode,
+    /// `ord(character)`: one argument, a `str`; the destination is an `i64`, the code point of
+    /// its one character. Panics when it is not one character, where Python raises `TypeError`.
+    CodeOf,
     /// `int(text)` (decision 0037): one argument; the destination is an `i64`, the integer the
     /// text writes as Python's `int(text)` reads it, with whitespace around it, a sign, and
     /// ASCII digits with single underscores between them. Text that is not such an integer, or
@@ -88,6 +128,7 @@ impl TextMethod {
     /// assert_eq!(mir::TextMethod::Take.name(), "str slice");
     /// assert_eq!(mir::TextMethod::SplitWhitespace.name(), "str.split");
     /// assert_eq!(mir::TextMethod::StripEnd.name(), "str.rstrip");
+    /// assert_eq!(mir::TextMethod::PadStart.name(), "str.rjust");
     /// assert_eq!(mir::TextMethod::ParseFloat.name(), "float");
     /// assert_eq!(mir::TextMethod::Decode.name(), "Array.decode");
     /// ```
@@ -103,9 +144,18 @@ impl TextMethod {
             Self::StartsWith => "str.startswith",
             Self::EndsWith => "str.endswith",
             Self::Find => "str.find",
+            Self::Count => "str.count",
+            Self::IsDigit => "str.isdigit",
+            Self::SplitLines => "str.splitlines",
+            Self::PadEnd => "str.ljust",
+            Self::PadStart => "str.rjust",
+            Self::Center => "str.center",
             Self::Replace => "str.replace",
             Self::Lower => "str.lower",
             Self::Upper => "str.upper",
+            Self::Title => "str.title",
+            Self::FromCode => "chr",
+            Self::CodeOf => "ord",
             Self::ParseInt => "int",
             Self::ParseFloat => "float",
             Self::Encode => "str.encode",

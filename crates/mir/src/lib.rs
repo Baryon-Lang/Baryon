@@ -38,6 +38,8 @@
 //! - **Unit strides**: [`Body::unit_strides`] lists, block by block, arrays whose last stride
 //!   a pass has proved is 1, so the backend can find their elements without multiplying by it;
 //!   [`Stride`](Rvalue::Stride) reads a stride for that proof.
+//! - **Lent values**: [`Body::lent`] lists the locals that hold a second handle on a value
+//!   another place owns, so no pass frees one or takes it for an array of its own.
 //!
 //! [`Body::validate`] checks the structural rules every body keeps, and [`Body::display`] writes
 //! the text form used in tests and when debugging the compiler.
@@ -140,6 +142,7 @@ pub use validate::Invalid;
 pub use warnings::WarningsFunction;
 
 use source::Span;
+use std::collections::BTreeSet;
 use types::{Mode, Type};
 
 /// One function body: its locals and its basic blocks.
@@ -184,6 +187,12 @@ pub struct Body<'db> {
     /// Empty until bounds-check hoisting runs; passes that add blocks keep every existing
     /// block's id, so the entries stay on their blocks.
     pub unit_strides: Vec<(BlockId, Place)>,
+    /// Locals that hold a second handle on a value another place owns: the branch a conditional
+    /// lent, `a if test else b`, copied bit for bit and never dropped (roadmap 1.7.53). Every
+    /// other local that owns memory is the only name for it. An array read through one of these
+    /// may be the array a statement writes, whatever its name, so a pass that asks whether two
+    /// places can share memory by comparing their locals must treat these as sharing with all.
+    pub lent: BTreeSet<Local>,
 }
 
 impl<'db> Body<'db> {
@@ -230,6 +239,7 @@ impl<'db> Body<'db> {
             chunk_end: None,
             vectorized: Vec::new(),
             unit_strides: Vec::new(),
+            lent: BTreeSet::new(),
         }
     }
 

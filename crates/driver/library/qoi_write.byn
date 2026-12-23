@@ -1,0 +1,91 @@
+"""Internal file of the image library (roadmap 4.8.19.4): writes a QOI file, from "The Quite OK
+Image Format" specification 1.0. A program cannot import this file.
+"""
+
+
+def write_qoi(samples: Array[u8, 3]) -> Raises[Array[u8, 1], ValueError]:
+    """The bytes of a QOI file with the picture `samples`, rows by columns by channels: 3 for red,
+    green and blue, 4 with alpha. `read_qoi` gives the same back. Greys, 1 channel or 2 with alpha,
+    become colours, as the format has no greys. Each pixel takes the first shorter form that fits,
+    in the order of the specification, on one core.
+
+    # Errors
+
+    `ValueError` for a picture without pixels, or wider or higher than 4294967295 pixels.
+    """
+    height, width, channels = samples.shape
+    if not 1 <= width <= 4294967295 or not 1 <= height <= 4294967295:
+        raise ValueError(f"a QOI file cannot be {width} by {height} pixels")
+    depth = 4 if channels % 2 == 0 else 3
+    out: Array[u8, 1] = Array.zeros(14 + width * height * (depth + 1) + 8, u8)
+    out[:4] = "qoif".encode()
+    for i in range(4):
+        out[4 + i] = u8(width >> (24 - 8 * i) & 255)
+        out[8 + i] = u8(height >> (24 - 8 * i) & 255)
+    out[12] = u8(depth)
+    at = _pack(samples, out)
+    out[at + 7] = u8(1)  # seven zeros and a one end the file
+    return out[: at + 8].copy()
+
+
+def _pack(samples: Array[u8, 3], out: InOut[Array[u8, 1]]) -> int:
+    """Writes the pixels into `out` after the header, and gives the place after them."""
+    height, width, channels = samples.shape
+    second, third = (1, 2) if channels >= 3 else (0, 0)
+    seen: Array[int, 1] = Array.zeros(64, int)
+    red, green, blue, alpha = 0, 0, 0, 255  # the pixel before
+    at, run = 14, 0
+    for row in range(height):
+        for column in range(width):
+            new_red = int(samples[row, column, 0])
+            new_green = int(samples[row, column, second])
+            new_blue = int(samples[row, column, third])
+            new_alpha = int(samples[row, column, channels - 1]) if channels % 2 == 0 else 255
+            if new_red == red and new_green == green and new_blue == blue and new_alpha == alpha:
+                run += 1
+                if run == 62:
+                    out[at] = u8(253)
+                    at += 1
+                    run = 0
+                continue
+            if run > 0:
+                out[at] = u8(191 + run)
+                at += 1
+                run = 0
+            pixel = new_red << 24 | new_green << 16 | new_blue << 8 | new_alpha
+            place = (new_red * 3 + new_green * 5 + new_blue * 7 + new_alpha * 11) & 63
+            if seen[place] == pixel:
+                out[at] = u8(place)
+                at += 1
+            else:
+                seen[place] = pixel
+                # The steps from the pixel before, which go round from 255 to 0.
+                step = ((new_green - green + 128) & 255) - 128
+                red_step = ((new_red - red + 128) & 255) - 128
+                blue_step = ((new_blue - blue + 128) & 255) - 128
+                red_apart, blue_apart = red_step - step, blue_step - step
+                if new_alpha != alpha:
+                    out[at] = u8(255)
+                    out[at + 1] = u8(new_red)
+                    out[at + 2] = u8(new_green)
+                    out[at + 3] = u8(new_blue)
+                    out[at + 4] = u8(new_alpha)
+                    at += 5
+                elif -2 <= red_step <= 1 and -2 <= step <= 1 and -2 <= blue_step <= 1:
+                    out[at] = u8(64 | (red_step + 2) << 4 | (step + 2) << 2 | (blue_step + 2))
+                    at += 1
+                elif -32 <= step <= 31 and -8 <= red_apart <= 7 and -8 <= blue_apart <= 7:
+                    out[at] = u8(128 | (step + 32))
+                    out[at + 1] = u8((red_apart + 8) << 4 | (blue_apart + 8))
+                    at += 2
+                else:
+                    out[at] = u8(254)
+                    out[at + 1] = u8(new_red)
+                    out[at + 2] = u8(new_green)
+                    out[at + 3] = u8(new_blue)
+                    at += 4
+            red, green, blue, alpha = new_red, new_green, new_blue, new_alpha
+    if run > 0:
+        out[at] = u8(191 + run)
+        at += 1
+    return at

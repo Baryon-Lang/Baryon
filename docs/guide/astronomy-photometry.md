@@ -426,6 +426,10 @@ print(f"rebuilt from 5 to 25 px within {100 * worst:.1f}%")
 
 ## Where to go next
 
+- [From a raw frame to a catalog](astronomy-survey.md) puts these steps together on one image with
+  galaxies, touching stars and bad pixels, and checks the answer.
+- [Choosing how to measure](astronomy-choices.md) compares the ways to estimate the sky, centre a star,
+  measure its width and match images of different sharpness.
 - [Calibrated frames, crowded stars and spectra](astronomy-calibration.md) carries an error with
   every pixel, measures stars that overlap and fits spectral lines with a model of your own.
 - [Photutils coverage](../reference/photutils-coverage.md) lists every name in Photutils and

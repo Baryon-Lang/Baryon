@@ -1,7 +1,8 @@
 //! Loops of `math.exp`, `math.sin` and `math.cos`, which a release build computes eight
 //! iterations of at once (roadmap 1.13.26): no result may show it.
 
-use super::{BARYON, build_runtime, package, panic_report, stderr};
+use super::{BARYON, build_runtime, package, stderr};
+use std::io;
 use std::process::Command;
 
 /// Loops of every length to 20 and of a few thousand, over ordinary arguments and the ones the
@@ -70,103 +71,302 @@ def main() -> None:
     print(total)
 ";
 
-/// The mathematics of [`PROGRAM`] in `prange` loops, whose chunks are loops too (roadmap 2.20): one
-/// to each chunk and several, from a start, with a step, and into a sum. Each iteration's list,
-/// text and `continue` end with it, and the last loop fails at one index inside a chunk when
-/// there are enough.
-const PARALLEL: &str = "\
+/// Functions behind a test, in loops that skip none, some or all of their calls: an `if`, a
+/// `continue`, `and`, a conditional expression, a `while` loop with two ways back, an early
+/// `break`, and a call after one that can raise. Each prints what the debug build does.
+const BEHIND_A_TEST: &str = "\
 import math
-import sys
 
 
-def fill(x: Array[f64, 1], out: InOut[Array[f64, 1]], first: int) -> f64:
+def near(x: f64) -> Raises[f64, ValueError]:
+    if x > 0.999:
+        raise ValueError(\"too far\")
+    return x
+
+
+def show(x: Array[f64, 1], cutoff: f64) -> None:
+    out = Array.zeros(len(x), f64)
     total = 0.0
-    for i in prange(first, len(x)):
-        y = math.exp(-0.5 * x[i])
-        out[i] = y
-        total += y * math.cos(x[i])
-    for i in prange(first, len(x), 3):
-        out[i] = out[i] + math.sin(x[len(x) - 1 - i])
-    return total
-
-
-def pieces(x: Array[f64, 1], out: InOut[Array[f64, 1]]) -> int:
-    letters = 0
-    for i in prange(len(x)):
-        if i % 5 == 3:
+    for i in range(len(x)):
+        if x[i] < cutoff:
+            total += math.exp(-x[i])
+    for i in range(len(x)):
+        if x[i] >= cutoff:
             continue
-        kept = [x[i]]
-        if i % 2 == 0:
-            kept.append(1.0)
-        word = f\"{i}\"
-        letters += len(word) + len(kept)
-        out[i] = sum(kept)
-    return letters
+        out[i] = math.sin(x[i]) + math.cos(x[i])
+    print(cutoff, total, out.sum())
+    for i in range(len(x)):
+        angle = 30.0 * x[i]
+        if x[i] < cutoff:
+            out[i] = 3.0 * math.cos(angle) - math.sin(angle)
+            total += math.sin(angle) * math.cos(2.0 * angle)
+        if x[i] < 0.5 * cutoff:
+            out[i] += math.cos(angle)
+    print(total, out.sum())
+    count = 0
+    for i in range(len(x)):
+        if x[i] < cutoff and math.exp(-x[i]) > 0.7:
+            count += 1
+        if x[i] < 0.1 or math.sin(x[i]) < cutoff:
+            count += 1
+    for i in range(len(x)):
+        out[i] = math.exp(x[i]) if x[i] < cutoff else math.cos(cutoff)
+    print(count, out.sum())
+    i = 0
+    while i < len(x):
+        i += 1
+        if x[i - 1] >= cutoff:
+            continue
+        total += math.cos(x[i - 1])
+    for i in range(len(x)):
+        if x[i] > cutoff + 0.5:
+            break
+        total += math.sin(x[i])
+    print(total)
+    try:
+        for i in range(len(x)):
+            total += math.exp(-near(x[i] * cutoff))
+    except ValueError as error:
+        print(error)
+    print(total)
+    total = -0.0
+    twice = 0.0
+    left = 10.0
+    for i in range(len(x)):
+        if x[i] < cutoff:
+            total += math.exp(-x[i])
+            twice += x[i]
+            if x[i] > 0.25:
+                twice += math.exp(x[i])
+                left -= 0.5
+    print(total, twice, left)
 
 
-def main() -> Raises[None, ValueError]:
-    n = int(sys.argv[1])
-    x = Array.zeros(n, f64)
-    for i in range(n):
-        x[i] = (f64(i) * 0.6180339887498949) % 1.0 * 40.0 - 20.0
-    out = Array.zeros(n, f64)
-    for first in range(3):
-        total = fill(x, out, first)
-        print(total, out.sum())
-    letters = pieces(x, out)
-    print(letters, out.sum())
-    places = Array.zeros(n, int)
-    if n > 2000:
-        places[2000] = -n - 1
-    for i in prange(n):
-        out[i] = math.exp(x[places[i]])
-    print(out.sum())
+def main() -> None:
+    x = Array.zeros(3001, f64)
+    for i in range(len(x)):
+        x[i] = (f64(i) * 0.6180339887498949) % 1.0
+    for cutoff in [0.0, 0.02, 0.5, 1.0]:
+        show(x, cutoff)
 ";
 
-/// A `prange` loop of `exp` computes eight iterations at once too, prints the digits of the debug
-/// build, whatever the number of iterations, and fails at the same index with the same message.
+/// Functions in a loop that a test of the loop around it guards: each is called, and what it gives
+/// added, many times in one pass of the outer loop. The numbers printed are `CPython`'s.
+const LOOP_BEHIND_A_TEST: &str = "\
+import math
+
+
+def main() -> None:
+    x = Array([1.0, -1.0, 0.05])
+    total = 0.0
+    for v in x:
+        if v > 0.0:
+            t = v
+            while t > 0.01:
+                total += math.exp(-t)
+                t *= 0.5
+    print(total)
+    total = 0.0
+    other = 0.0
+    for i in range(len(x)):
+        if x[i] > 0.0:
+            for j in range(5):
+                if j == 3:
+                    continue
+                total += math.exp(-x[i] * f64(j))
+                other += math.cos(x[i])
+            other += total
+    print(total, other)
+    total = 0.0
+    for i in range(len(x)):
+        if x[i] > 0.0:
+            while True:
+                total += math.sin(x[i])
+                if total > 2.0 * f64(i + 1):
+                    break
+            total += math.exp(-x[i])
+    print(total)
+";
+
+/// A sum in a loop behind a test adds every term, not the last of each pass of the outer loop.
 #[test]
-fn parallel_loops_of_eight_give_the_bits_of_one_at_a_time() {
-    build_runtime();
-    let directory = package("eight-lanes-parallel", &[("main.byn", PARALLEL)]).unwrap();
-    let mut ran = Vec::new();
-    for (mode, name) in [(&[][..], "debug"), (&["--release"][..], "release")] {
-        let executable = directory.join(name);
-        let output = Command::new(BARYON)
-            .arg("build")
-            .args(mode)
-            .arg(directory.join("package"))
-            .arg(&executable)
-            .output()
-            .unwrap();
-        assert!(output.status.success(), "{}", stderr(&output));
-        // The function of eight numbers is in the program only when a loop asks for it.
-        let bytes = std::fs::read(&executable).unwrap();
-        let eight = b"baryon_exp_f64x8";
-        assert!(bytes.windows(eight.len()).any(|held| held == eight));
-        let runs = ["1", "7", "1023", "1999", "5000"].map(|count| {
-            let ran = Command::new(&executable).arg(count).output().unwrap();
-            (
-                ran.status.code(),
-                String::from_utf8(ran.stdout.clone()).unwrap(),
-                panic_report(&ran),
-            )
-        });
-        ran.push(runs);
-    }
-    assert_eq!(ran[0], ran[1]);
-    let [.., ordinary, failed] = &ran[1];
-    assert_eq!((ordinary.0, ordinary.2.as_str()), (Some(0), ""));
-    assert_eq!(failed.0, Some(101));
-    let message = "panic: index -5001 is out of range for dimension 0 of length 5000";
-    assert!(failed.2.starts_with(message), "{}", failed.2);
+fn a_loop_behind_a_test_adds_every_term() -> io::Result<()> {
+    let printed = printed("eight-lanes-inner", LOOP_BEHIND_A_TEST)?;
+    assert_eq!(
+        printed,
+        "8.442967657858233\n5.196327958911445 12.874068587260659\n6.992209484148565\n"
+    );
+    Ok(())
 }
 
 /// The debug build, which vectorizes nothing, and the release build print the same digits.
 #[test]
-fn loops_of_eight_give_the_bits_of_one_at_a_time() {
+fn loops_of_eight_give_the_bits_of_one_at_a_time() -> io::Result<()> {
+    let printed = printed("eight-lanes", PROGRAM)?;
+    assert!(printed.ends_with("\n1.0\n"), "{printed}");
+    Ok(())
+}
+
+/// A call behind a test gives the same results in both builds, however many passes make it.
+#[test]
+fn calls_behind_a_test_give_the_same_results_in_both_builds() -> io::Result<()> {
+    let printed = printed("eight-lanes-tests", BEHIND_A_TEST)?;
+    assert!(printed.starts_with("0.0 0.0 0.0\n"), "{printed}");
+    assert!(printed.contains("\n-0.0 0.0 10.0\n"), "{printed}");
+    assert!(printed.contains("'too far'"), "{printed}");
+    Ok(())
+}
+
+/// Loops that take their mathematics through functions of the program: one that calls another, a
+/// generic one, one with a branch, one that calls itself, one that can raise, one that holds a
+/// loop, one that is called behind a test, and one passed in as an argument.
+const HELPERS: &str = "\
+import math
+
+
+def bell(x: f64, center: f64, width: f64) -> f64:
+    z = (x - center) / width
+    return math.exp(-0.5 * z * z)
+
+
+def bells(x: f64) -> f64:
+    return bell(x, 1.0, 0.5) + 0.5 * bell(x, 2.0, 0.25)
+
+
+def two[T: Float](x: T, scale: T) -> T:
+    return math.exp(-x) * scale + math.sin(x)
+
+
+def turned(x: f64, y: f64, angle: f64) -> f64:
+    return x * math.cos(angle) - y * math.sin(angle)
+
+
+def piece(x: f64) -> f64:
+    if x > 1.2:
+        return math.exp(-x)
+    return x * x
+
+
+def down(x: f64) -> f64:
+    if x < 1.0:
+        return x
+    return math.exp(-x) + down(x - 1.0)
+
+
+def root(x: f64) -> Raises[f64, ValueError]:
+    if x > 2.99:
+        raise ValueError(\"too far\")
+    return math.exp(-x)
+
+
+def series(x: f64) -> f64:
+    total = 0.0
+    for k in range(3):
+        total += math.sin(f64(k) * x)
+    return total
+
+
+def apply(f: Callable[[f64], f64], x: Array[f64, 1]) -> f64:
+    total = 0.0
+    for i in range(len(x)):
+        total += f(x[i]) + math.cos(x[i])
+    return total
+
+
+def show(x: Array[f64, 1]) -> None:
+    out = Array.zeros(len(x), f64)
+    total = 0.0
+    for i in range(len(x)):
+        out[i] = bell(x[i], 1.0, 0.5)
+        total += bells(x[i]) + two(x[i], 0.5) + f64(two(f32(x[i]), 0.25))
+    print(len(x), total, out.sum())
+    for i in range(len(x)):
+        out[i] = piece(x[i]) + down(x[i]) + series(x[i])
+    print(out.sum())
+    for i in range(len(x)):
+        if x[i] < 1.0:
+            total += bell(x[i], 1.0, 0.5)
+            out[i] = math.exp(x[i])
+    print(total, out.sum(), apply(piece, x), apply(down, x))
+    for i in range(len(x)):
+        out[i] = turned(x[i], 2.0, 0.5 * x[i])
+    print(out.sum())
+    try:
+        for i in range(len(x)):
+            total += root(x[i])
+    except ValueError as error:
+        print(error)
+    print(total)
+
+
+def main() -> None:
+    for n in [0, 1, 7, 8, 9, 23, 1001]:
+        x = Array.zeros(n, f64)
+        for i in range(n):
+            x[i] = 3.0 * ((f64(i) * 0.6180339887498949) % 1.0)
+        show(x)
+";
+
+/// Mathematics in a function the loop calls gives the same results in both builds.
+#[test]
+fn helpers_give_the_same_results_in_both_builds() -> io::Result<()> {
+    let printed = printed("eight-lanes-helpers", HELPERS)?;
+    assert!(printed.starts_with("0 0.0 0.0\n"), "{printed}");
+    assert!(printed.contains("'too far'"), "{printed}");
+    Ok(())
+}
+
+/// A loop asks for eight iterations at once for the mathematics of a small function it calls
+/// every time round, directly or through another, and for that of no other function.
+#[test]
+fn only_loops_of_plain_helpers_ask_for_eight_iterations() {
+    let taken = "return math.exp(-x)";
+    let once = "total += helper(x[i])";
+    let cases = [
+        (taken, once, true),
+        ("return other(x) + 1.0", once, true),
+        ("y = math.sin(x)\n    return y * math.exp(y)", once, true),
+        ("return x * x + 1.0", once, false),
+        ("return math.sin(x) + math.cos(x)", once, true),
+        (
+            "if x < 1.0:\n        return x\n    return math.exp(-x)",
+            once,
+            false,
+        ),
+        (
+            "if x < 1.0:\n        return x\n    return math.exp(-x) * helper(x - 1.0)",
+            once,
+            false,
+        ),
+        ("return f64(math.exp(f32(x)))", once, false),
+        ("print(x)\n    return math.exp(-x)", once, false),
+        (taken, "total += helper(x[i]) if x[i] < 1.0 else 0.0", false),
+        (taken, "total += helper(x[i]) / x[i]", true),
+        (taken, "print(helper(x[i]))", false),
+    ];
+    for (body, call, shared) in cases {
+        let program = format!(
+            "import math\n\n\ndef other(x: f64) -> f64:\n    return math.exp(x)\n\n\n\
+             def helper(x: f64) -> f64:\n    {body}\n\n\n\
+             def main() -> None:\n    x = Array.zeros(9, f64)\n    total = 0.0\n    \
+             for i in range(len(x)):\n        {call}\n    print(total)\n"
+        );
+        let mut session = driver::Session::new();
+        session.add_file("main.byn", &program).unwrap();
+        let module = session.compile(None, driver::Profile::Release).unwrap();
+        assert_eq!(module.contains("vectorize.width"), shared, "{program}");
+    }
+}
+
+/// What `program`, built as the package `name`, prints in a debug and in a release build, which
+/// must be the same.
+///
+/// # Errors
+///
+/// When a file cannot be written or a program started.
+fn printed(name: &str, program: &str) -> io::Result<String> {
     build_runtime();
-    let directory = package("eight-lanes", &[("main.byn", PROGRAM)]).unwrap();
+    let directory = package(name, &[("main.byn", program)])?;
     let mut printed = Vec::new();
     for (mode, name) in [(&[][..], "debug"), (&["--release"][..], "release")] {
         let executable = directory.join(name);
@@ -175,13 +375,12 @@ fn loops_of_eight_give_the_bits_of_one_at_a_time() {
             .args(mode)
             .arg(directory.join("package"))
             .arg(&executable)
-            .output()
-            .unwrap();
+            .output()?;
         assert!(output.status.success(), "{}", stderr(&output));
-        let ran = Command::new(&executable).output().unwrap();
+        let ran = Command::new(&executable).output()?;
         assert!(ran.status.success(), "{}", stderr(&ran));
-        printed.push(String::from_utf8(ran.stdout).unwrap());
+        printed.push(String::from_utf8_lossy(&ran.stdout).into_owned());
     }
-    assert!(printed[0].ends_with("\n1.0\n"), "{}", printed[0]);
     assert_eq!(printed[0], printed[1]);
+    Ok(printed.swap_remove(0))
 }

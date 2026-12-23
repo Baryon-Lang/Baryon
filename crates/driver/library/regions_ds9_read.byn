@@ -1,0 +1,182 @@
+"""Reads DS9 region files (roadmap 4.7.35), as AstroPy's `regions` 0.13 does, each region as the
+aperture that Photutils' `region_to_aperture` makes of it. A shape no aperture can hold is kept in
+a list with the reason. Internal to the standard library: `regions` reads files through it.
+
+`regions` is copyright (c) 2015-2026, Regions Developers, and Photutils (c) 2011-2026, Photutils
+Developers, both under the BSD 3-clause license; the full notices are in `THIRD-PARTY-NOTICES.md`.
+"""
+
+import warnings
+
+from astrobaryon.utils.exceptions import AstropyUserWarning
+from regions_ds9_lines import settings, statements
+from regions_ds9_shapes import apertures_of
+from regions_region import Region, SkippedRegion
+
+_PIXEL_FRAMES: Final = " image "
+_SKY_FRAMES: Final = " icrs fk5 j2000 fk4 b1950 galactic ecliptic "
+_OTHER_FRAMES: Final = " linear amplifier detector physical tile wcs wcs0 "
+_SHAPES: Final = " circle ellipse box annulus polygon "
+_NO_AREA: Final = " line point text vector ruler compass projection "
+_PANDAS: Final = " panda epanda bpanda "
+_EDIT_SWITCHES: Final = " select highlite fixed edit move rotate delete "
+_MORE_SWITCHES: Final = " dash include source background fill vector textrotate "
+_POINTS: Final = " circle box diamond cross x arrow boxcircle "
+
+
+class _Reading(Struct):
+    """How far the file is read: what applies to the statements that follow."""
+
+    frame: str  # the frame of the shapes that follow, "" before any
+    shared: dict[str, str]  # the settings of the `global` lines
+    composite: dict[str, str]  # the settings of the composite region being read
+
+
+def parsed(text: str) -> Raises[tuple[list[Region], list[SkippedRegion]], ValueError]:
+    """The regions in `text`, a DS9 region file, and what it holds that no aperture can. Raises
+    `ValueError` for a statement that is not DS9's: one that starts with no name, or a shape with
+    a value that is not a number or with too few or too many of them. Gives an `AstropyUserWarning` for each one skipped."""
+    regions: list[Region] = []
+    skipped: list[SkippedRegion] = []
+    reading = _Reading("", {}, {})
+    for line in statements(text):
+        lowered = line.lower()
+        if len(line) == 0 or (
+            line[0] == "#"
+            and not lowered.startswith("# text(") and not lowered.startswith("# composite(")
+        ):
+            continue
+        if lowered.startswith("global"):
+            _put_all(reading.shared, settings(line[6:]))
+            continue
+        name_start = 0
+        while name_start < len(line) and line[name_start] in "# ":
+            name_start += 1
+        excluded = name_start < len(line) and line[name_start] == "-"
+        if name_start < len(line) and line[name_start] in "+-":
+            name_start += 1
+        end = name_start
+        while end < len(line) and lowered[end] in "abcdefghijklmnopqrstuvwxyz0123456789":
+            end += 1
+        name = lowered[name_start:end].copy()
+        if len(name) == 0:
+            raise ValueError(f"Unable to parse line \"{line}\".")
+        if _is_frame(name):
+            reading.frame = name.copy()
+            if not _known_frame(name):
+                _warn(f"\"{name}\" frame is not supported, skipping its regions.")
+        elif name == "composite":
+            bars = line.find("||")
+            if bars < 0:
+                raise ValueError(f"unable to parse line with composite shape: \"{line}\"")
+            reading.composite = settings(line[bars + 2:])
+        else:
+            _read_shape(regions, skipped, reading, line, name, line[end:], excluded)
+            if "||" not in line:
+                reading.composite = {}
+    return (regions, skipped)
+
+
+def _read_shape(
+    regions: InOut[list[Region]], skipped: InOut[list[SkippedRegion]], reading: _Reading,
+    line: str, name: str, rest: str, excluded: bool,
+) -> Raises[None, ValueError]:
+    """Adds the shape `name` of the statement `line`, `rest` being what follows its name, to
+    `regions`, or to `skipped`."""
+    reason = _unplaced(reading.frame, name)
+    if len(reason) == 0:
+        hash_at = rest.find("#")
+        numbers = rest[:len(rest) if hash_at < 0 else hash_at]
+        shapes = apertures_of(name, numbers, reading.frame, line)
+        reason = shapes.reason.copy()
+        notes = _notes(reading, "" if hash_at < 0 else rest[hash_at + 1:], excluded)
+        while len(shapes.apertures) > 0:
+            tags: list[str] = []
+            if "tag" in notes:
+                tags = notes["tag"].split("\n")
+            text = "" if "text" not in notes else notes["text"].copy()
+            kept: dict[str, str] = {}
+            for key, value in notes.items():
+                if key not in ["tag", "text", "include", "composite"]:
+                    kept[key.copy()] = value.copy()
+            regions.append(Region(
+                shapes.apertures.pop(), include=notes["include"] != "0", text=text, tags=tags,
+                settings=kept,
+            ))
+    if len(reason) > 0:
+        _warn(f"{reason}, skipping: {line}")
+        skipped.append(SkippedRegion(line.copy(), reason))
+
+
+def _unplaced(frame: str, name: str) -> str:
+    """Why the shape `name` in `frame` cannot be an aperture, or "" when it may be."""
+    if _in(name, _NO_AREA):
+        return f"a {name} has no area"
+    if _in(name, _PANDAS):
+        return f"no aperture has the shape of a {name}"
+    if not _in(name, _SHAPES):
+        return f"\"{name}\" is not a frame or a region shape"
+    if len(frame) == 0:
+        return "no coordinate frame comes before it"
+    if not _known_frame(frame):
+        return f"its frame \"{frame}\" is not supported"
+    return ""
+
+
+def _is_frame(name: str) -> bool:
+    """Whether `name` is one of DS9's coordinate frames."""
+    lettered = len(name) == 4 and name.startswith("wcs")
+    return lettered or _known_frame(name) or _in(name, _OTHER_FRAMES)
+
+
+def _known_frame(name: str) -> bool:
+    """Whether regions in the frame `name` can be placed."""
+    return _in(name, _PIXEL_FRAMES) or _in(name, _SKY_FRAMES)
+
+
+def _in(word: str, words: str) -> bool:
+    """Whether `word` is one of `words`, which spaces separate and surround."""
+    return f" {word} " in words
+
+
+def _notes(reading: _Reading, text: str, excluded: bool) -> dict[str, str]:
+    """The settings of a shape: the file's, its composite's, its `-` sign and its own in `text`,
+    a later one in place of an earlier. One with a value DS9 does not have is left out with
+    AstroPy's warning."""
+    every: dict[str, str] = {}
+    _put_all(every, reading.shared)
+    _put_all(every, reading.composite)
+    every["include"] = "0" if excluded else "1"
+    _put_all(every, settings(text))
+    kept: dict[str, str] = {}
+    for key, value in every.items():
+        if _allowed(key, value):
+            kept[key.copy()] = value.copy()
+        else:
+            _warn(f"DS9 \"{key}={value}\" is invalid and will be ignored")
+    if "include" not in kept:
+        kept["include"] = "0" if excluded else "1"
+    return kept
+
+
+def _allowed(key: str, value: str) -> bool:
+    """Whether DS9 has the `value` for the setting `key`."""
+    if key == "point":
+        words = value.split()
+        return len(words) > 0 and _in(words[0], _POINTS)
+    if key == "line":
+        return value in ["0 0", "0 1", "1 0", "1 1"]
+    if _in(key, _EDIT_SWITCHES) or _in(key, _MORE_SWITCHES):
+        return value in ["0", "1"]
+    return True
+
+
+def _put_all(into: InOut[dict[str, str]], more: dict[str, str]) -> None:
+    """Puts each setting of `more` in `into`, in place of one of its name."""
+    for key, value in more.items():
+        into[key.copy()] = value.copy()
+
+
+def _warn(message: str) -> None:
+    """Gives an `AstropyUserWarning`."""
+    warnings.warn(message, AstropyUserWarning)

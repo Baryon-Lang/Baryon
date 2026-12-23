@@ -56,7 +56,7 @@ def main():
     let ran = Command::new(&program).output().unwrap();
     assert_eq!(
         panic_report(&ran),
-        "panic: assertion failed: handled(4) == 3.0, \"last\"\n  --> main.byn:39:5\n"
+        "panic: assertion failed: last\n  --> main.byn:39:5\n"
     );
 }
 

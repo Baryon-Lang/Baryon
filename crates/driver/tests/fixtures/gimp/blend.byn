@@ -1,0 +1,48 @@
+"""The cases of GIMP's layer modes, worked out in Baryon in the order of `blend.py`: `marks.byn`
+compares them with what GIMP gave.
+"""
+
+from images_blend import Blend, Composite, laid_over, usual_composite
+
+
+def modes() -> list[Blend]:
+    """The blend modes, in the order of `blend.py`."""
+    return [
+        Blend.NORMAL, Blend.LIGHTEN, Blend.LUMA_LIGHTEN, Blend.SCREEN, Blend.DODGE,
+        Blend.ADDITION, Blend.DARKEN, Blend.LUMA_DARKEN, Blend.MULTIPLY, Blend.BURN,
+        Blend.LINEAR_BURN, Blend.OVERLAY, Blend.SOFT_LIGHT, Blend.HARD_LIGHT,
+        Blend.VIVID_LIGHT, Blend.PIN_LIGHT, Blend.LINEAR_LIGHT, Blend.HARD_MIX,
+        Blend.DIFFERENCE, Blend.EXCLUSION, Blend.SUBTRACT, Blend.GRAIN_EXTRACT,
+        Blend.GRAIN_MERGE, Blend.DIVIDE, Blend.HSV_HUE, Blend.HSV_SATURATION, Blend.HSL_COLOR,
+        Blend.HSV_VALUE, Blend.LCH_HUE, Blend.LCH_CHROMA, Blend.LCH_COLOR, Blend.LCH_LIGHTNESS,
+        Blend.LUMINANCE,
+    ]
+
+
+def blend_names() -> list[str]:
+    """What each case is called in the output."""
+    return [
+        "normal", "lighten", "luma lighten", "screen", "dodge", "addition", "darken",
+        "luma darken", "multiply", "burn", "linear burn", "overlay", "soft light",
+        "hard light", "vivid light", "pin light", "linear light", "hard mix", "difference",
+        "exclusion", "subtract", "grain extract", "grain merge", "divide", "HSV hue",
+        "HSV saturation", "HSL color", "HSV value", "LCh hue", "LCh chroma", "LCh color",
+        "LCh lightness", "luminance",
+        "normal, union", "multiply, union", "normal, to backdrop", "multiply, to backdrop",
+        "normal, to layer", "multiply, to layer", "normal, intersection",
+        "multiply, intersection",
+    ]
+
+
+def blend(
+    case: int, below: tuple[f64, f64, f64, f64], above: tuple[f64, f64, f64, f64]
+) -> tuple[f64, f64, f64, f64]:
+    """`above` on `below`, both linear light with alpha, as in the case numbered `case`."""
+    all_modes = modes()
+    if case < len(all_modes):
+        mode = all_modes[case]
+        return laid_over(below, above, mode, 1.0, usual_composite(mode))
+    rest = case - len(all_modes)
+    kinds = [Composite.UNION, Composite.BACKDROP, Composite.LAYER, Composite.INTERSECTION]
+    mode = Blend.NORMAL if rest % 2 == 0 else Blend.MULTIPLY
+    return laid_over(below, above, mode, 0.6, kinds[rest // 2])

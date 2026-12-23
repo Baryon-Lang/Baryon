@@ -68,29 +68,63 @@ to the left. A sky size that is not above zero, or an outer size not above its i
 raises Photutils' `ValueError`; so does a position the system cannot place, such as one on the
 far side of a `SIN` projection, and a pixel outside the projection.
 
+## Polygons on the sky
+
 `SkyPolygonAperture(positions, vertex_offsets)` is a polygon of one shape at each position on
 the sky, its corners `vertex_offsets` an `n` by 2 array of angles, `Array([[d_lon, d_lat],
 ...]) * u.arcsec`, each a spherical offset from the position: east along the great circle
 through it, then north. The corners are held in arcseconds, anticlockwise, and checked as
 `PolygonAperture` checks its corners. `n_vertices`, `perimeter` (arcseconds, in the offset
-plane) and `vertices()`, the corners on the sky about each position, describe it. A polygon
+plane) and `vertices`, the corners on the sky about each position, describe it. A polygon
 goes to pixels corner by corner, not through the Jacobian: `to_pixel` carries the corners
 about the first position through the system and takes their pixel offsets from that
 position's pixel as the shape at every position; `PolygonAperture.to_sky` does the reverse.
 `aperture_photometry`, `AperturePhotometry` and `ApertureStats` take it with `wcs=` as they take
 the other sky apertures.
 
+`SkyPolygonAperture.from_vertices(vertices)` makes one from corners on the sky, a `list[SkyCoord]`
+or a `SkyCoord` holding many, all in one frame. Its position is where the corners' offsets average
+to, not the centroid of the area. `SkyPolygonAperture.from_regular_polygon(positions, n_vertices,
+radius, theta=0.0 * u.deg)` makes regular ones, `radius` an angle, the first corner to the north,
+turned `theta` toward the east. `to_polygon` of a `SkyCircularAperture`, a `SkyEllipticalAperture`
+or a `SkyRectangularAperture` gives its polygon. `is_regular`, `outer_radius`, `inner_radius`,
+`side_length`, `interior_angle`, `exterior_angle` and `theta` are [as in
+pixels](photutils-polygon-apertures.md#its-measures), the lengths in arcseconds and `theta` a
+position angle, from north toward east:
+
+```python
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from photutils.aperture import SkyPolygonAperture
+
+
+def main() -> Raises[None, ValueError]:
+    star = SkyCoord(ra=150.1 * u.deg, dec=2.2 * u.deg)
+    hexagon = SkyPolygonAperture.from_regular_polygon(star, 6, 1.5 * u.arcsec, theta=30.0 * u.deg)
+    print(f"{hexagon.side_length:.3f} {hexagon.inner_radius:.3f} {hexagon.theta:.1f}")
+    field = [
+        SkyCoord(ra=150.0 * u.deg, dec=2.0 * u.deg), SkyCoord(ra=150.2 * u.deg, dec=2.0 * u.deg),
+        SkyCoord(ra=150.2 * u.deg, dec=2.3 * u.deg), SkyCoord(ra=150.0 * u.deg, dec=2.3 * u.deg),
+    ]
+    detector = SkyPolygonAperture.from_vertices(field)
+    middle = detector.positions[0]
+    print(f"{middle.ra.degree:.4f} {middle.dec.degree:.4f} {detector.perimeter:.1f}")
+```
+
+It prints `1.500 arcsec 1.299 arcsec 30.0 deg`, then `150.1000 2.1500 3599.0 arcsec`.
+
 ## For Photutils users
 
 | Photutils | Photutils-Baryon | Differences |
 | --- | --- | --- |
 | `SkyCircularAperture(positions, r=1.5 * u.arcsec)` with `positions` one `SkyCoord` holding many | The same, or `positions` a `list[SkyCoord]` | `aperture.positions` is always a list |
+| `sky[0]`, `sky[2:5]`, `sky[mask]`, `len(sky)` | The same | As for [pixel apertures](photutils-aperture.md#pixels-and-positions) |
 | `sky.r`, `sky.a`, `sky.w` and the other sizes | The same, as a `Quantity` in arcseconds; `sky.theta` in degrees | Photutils keeps the unit given; convert with `.to(...)` |
 | `sky.to_pixel(wcs)`, `aperture.to_sky(wcs)` | The same, with an [`astrobaryon.wcs.WCS`](astrobaryon-wcs.md) | The positions within 1e-11 degrees or 1e-8 pixels, sizes within 1e-8 of themselves and angles within 1e-6 degrees of Photutils', but for near-round shapes (see Validation) |
 | `to_pixel(wcs, as_ellipse=True)`, `to_sky(wcs, as_ellipse=True)` on circles and rings | The same: a union of the circle's and the ellipse's type, read with `match` | `as_ellipse` is a keyword without a default; the angle of a nearly round image can differ, see Validation |
 | `SkyPolygonAperture(positions, offsets)` | The same, `offsets` an `Array` times an angle unit | Offsets held in arcseconds |
-| `sky_polygon.vertices` | `sky_polygon.vertices()`, a list of corners per position | A method, as it can raise; always one list per position |
-| `SkyPolygonAperture.from_vertices`, `from_regular_polygon` and the regular-polygon properties | Not yet built | Baryon has no class methods yet, as for `PolygonAperture` |
+| `sky_polygon.vertices` | The same, a list of corners per position | Always one list per position; reading it can raise `ValueError`, as a call can |
+| `SkyPolygonAperture.from_vertices(vertices)`, `from_regular_polygon(positions, 6, 1.5 * u.arcsec, theta=30 * u.deg)` | The same, or `vertices` a `list[SkyCoord]` | None |
 
 ## Validation
 
@@ -120,7 +154,3 @@ round to within a millionth, where its angle means nothing: the Jacobian's last-
 it by up to a quarter of a degree. So the test checks how far the angle moves the ellipse's edge,
 within 1e-8 of the major axis (seen 3e-10), and the angle itself, within 1e-6 degrees, only for
 ellipses more than 1% from round. An angle 180 degrees from Photutils' is the same ellipse.
-
-## Not built yet
-
-- `SkyPolygonAperture.from_vertices`, `from_regular_polygon` and the regular-polygon properties.

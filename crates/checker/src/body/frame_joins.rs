@@ -12,6 +12,7 @@
 
 use super::Body;
 use super::calls::Arguments;
+use crate::frames::ColumnClass;
 use syntax::NodeId;
 use types::{Column, Primitive, Type, TypeKind};
 
@@ -139,6 +140,34 @@ impl<'db> Body<'db> {
                 Type::new(self.db, TypeKind::Optional(column.element))
             }
         };
+        for (side, from) in [(Join::Right, left), (Join::Left, right)] {
+            let Some(column) = from.iter().find(|column| {
+                matches!(gaps(side, column).kind(self.db), TypeKind::Optional(element)
+                    if self.quantity_parts(*element).is_some()
+                        || matches!(element.kind(self.db), TypeKind::Struct(_)))
+            }) else {
+                continue;
+            };
+            let message = format!(
+                "this join would leave gaps in the column `{}`, which holds `{}`",
+                column.name,
+                self.show(column.element)
+            );
+            let held = ColumnClass::of(self.db, column.element)
+                .map_or("a column with a unit".to_owned(), |class| {
+                    format!("a column of {}", class.values())
+                });
+            let label = format!("{held} cannot hold `None` yet");
+            return self.lowerer.error(
+                node,
+                &message,
+                &label,
+                Some(
+                    "`how=\"inner\"`, the default, keeps only the rows both frames have, so it \
+                     leaves none",
+                ),
+            );
+        }
         let mut columns: Vec<Column<'db>> = Vec::with_capacity(left.len() + right.len());
         for column in left {
             let suffix = if shared(&column.name, right) {
@@ -248,16 +277,18 @@ impl<'db> Body<'db> {
             );
             return false;
         }
-        if matches!(
-            key.element.kind(self.db),
-            TypeKind::Primitive(Primitive::Complex(_))
-        ) {
+        let label = match key.element.kind(self.db) {
+            TypeKind::Primitive(Primitive::Complex(_)) => Some(("complex numbers", None)),
+            _ => ColumnClass::of(self.db, key.element)
+                .map(|class| (class.values(), Some(class.as_numbers()))),
+        };
+        if let Some((label, hint)) = label {
             let message = format!(
                 "the column `{}` holds `{}`, which `merge` cannot join on",
                 key.name,
                 self.show(key.element)
             );
-            self.lowerer.error(on, &message, "complex numbers", None);
+            self.lowerer.error(on, &message, label, hint);
             return false;
         }
         true
