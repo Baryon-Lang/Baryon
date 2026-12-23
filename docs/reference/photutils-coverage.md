@@ -49,7 +49,7 @@ Baryon and in what order the rows are built.
 | `EllipticalMaskMixin` | Not provided | A mixin giving `to_mask`: each elliptical aperture has its own `to_mask` |
 | `PixelAperture` | Mapped | A trait the seven pixel apertures have, for [functions that take any](photutils-aperture.md#several-apertures-at-once) |
 | `PixelPositions` | Not provided | A descriptor that checks positions: each aperture checks them in `__init__`, with Photutils' messages |
-| `PolygonAperture` | Mapped | [`PolygonAperture`](photutils-aperture.md) |
+| `PolygonAperture` | Mapped | [`PolygonAperture`](photutils-polygon-apertures.md) |
 | `PositiveScalar` | Not provided | A descriptor that checks a size: each aperture checks its sizes in `__init__`, with Photutils' messages |
 | `PositiveScalarAngle` | Not provided | A descriptor that checks an angular size: each sky aperture checks its sizes in `__init__`, with Photutils' messages |
 | `RectangularAnnulus` | Mapped | [`RectangularAnnulus`](photutils-aperture.md) |
