@@ -46,6 +46,10 @@ each may carry new features as well as fixes.
   `Table.write` keep the three in an ECSV file as AstroPy does, and a time that says more than a
   `Time` holds is an error ([reference](docs/reference/astrobaryon-table.md#columns-of-times),
   roadmap 4.2.6.4).
+- **A `DataFrame` column of sky positions**, `place: SkyCoord`: one frame of reference, with distances,
+  motions and times of observation kept row by row through every operation. Two frames of reference in
+  one column stop the program. Files do not take positions yet
+  ([reference](docs/reference/astrobaryon-table.md#columns-of-positions), roadmap 4.2.6.5).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

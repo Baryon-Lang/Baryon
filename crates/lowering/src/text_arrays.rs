@@ -71,9 +71,9 @@ impl<'db> Builder<'db> {
             }
             return self.text_array_length(&column, node);
         }
-        if stored.is_some_and(|stored| self.is_object(stored)) {
+        if let Some(stored) = stored.filter(|&stored| self.is_object(stored)) {
             let int = self.int_type();
-            return match self.object_call("length", vec![column], int, node) {
+            return match self.object_call(("length", stored), vec![column], int, node) {
                 Some(length) => Operand::Copy(Place::from(length)),
                 None => Operand::Constant(Constant::integer(int, 0)),
             };

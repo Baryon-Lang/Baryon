@@ -166,6 +166,69 @@ bits AstroPy gives it. Two things to know:
   missing time, times taken at a place on Earth, times with their own UT1 offsets or stored in two
   columns (`serialize_method` `"jd1_jd2"`), and the formats `Time` does not have, such as `plot_date`.
 
+## Columns of positions
+
+A field `place: SkyCoord` is a column of [positions on the sky](sky-coordinates.md). Read,
+`stars.place` is one `SkyCoord[Array[f64, 1]]`, a `SkyCoord` of many, with the angles, the transforms and
+the catalog matching such a position has. A column has one frame of reference (decision 0100, rule 7).
+
+```python
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+
+
+class Star(Struct):
+    name: str
+    place: SkyCoord
+    flux: Quantity[u.Jy]
+
+
+def main() -> Raises[None, ValueError]:
+    stars = DataFrame([
+        Star("a", SkyCoord(ra=10.5 * u.deg, dec=41.0 * u.deg), 1.5 * u.Jy),
+        Star("b", SkyCoord("00h42m44.3s", "+41d16m09s"), 0.5 * u.Jy),
+        Star("c", SkyCoord(ra=250.25 * u.deg, dec=36.5 * u.deg), 2.5 * u.Jy),
+    ])
+    print(stars.sort_values("flux"))
+    north = stars[stars.place.dec.degree > 40.0]
+    print(north.place.ra.degree, north.place.galactic.b.degree)
+    andromeda = SkyCoord(ra=10.6847 * u.deg, dec=41.2687 * u.deg)
+    for star in stars.itertuples():
+        if star.place.separation(andromeda).degree < 1.0:
+            print(star.name, star.flux)
+```
+
+```text
+  name                                place  flux
+                                    deg,deg    Jy
+0    b 10.684583333333332,41.26916666666666   0.5
+1    a                            10.5,41.0   1.5
+2    c                          250.25,36.5   2.5
+[10.5        10.68458333] [-21.83659388 -21.57288899]
+a 1.5 Jy
+b 0.5 Jy
+```
+
+- **Every position of a column is in one frame**, with one equinox. A position in another frame
+  stops the program with a message that says so, where AstroPy raises "Input coords are inconsistent."
+  Baryon does not transform it for you, because a transform can depend on a time and a place: use
+  `transform_to`, or `place.icrs`, first. Positions with a time of observation, `obstime`, do not
+  share a column with positions without one.
+- **Distances, proper motions, radial velocities and times of observation** stay with their rows.
+  Where some positions have a distance and others do not, a missing one is NaN;
+  AstroPy refuses to stack those.
+- **`stars[mask]`, a slice, `head`, `itertuples`, `sort_values` by another column, `concat`, the inner
+  `merge`, `dropna`, a loop over groups, `assign`, `drop` and `rename`** keep the positions.
+- **`stars.place = positions` replaces the column**, frame and all: `stars.place = stars.place.galactic`.
+- **`print` shows a position as AstroPy does**, its parts with a comma between them and their units in
+  the second heading line: the two angles in degrees, and the distance where any position has one.
+
+These are compile errors that say what to do instead: `sort_values`, `groupby` or `merge` by a
+position, which has no order, and `agg`, `drop_duplicates` and `describe` of one (make a column of
+numbers first, `stars.assign(ra=stars.place.ra.degree)`); a join that would leave gaps in one, and a
+field `SkyCoord | None`; and every file. The plain files would lose the frame, and `Table.write` and
+`Table.read` do not take positions yet (roadmap 4.2.6.12).
+
 ## `Table.read`
 
 `Table.read(path, format=, columns=)` gives the frame its context names. It raises `OSError` when
@@ -339,8 +402,10 @@ are until a column is asked for; Baryon builds every column the struct names.
 
 ## Not built yet
 
-- Columns of `SkyCoord` (roadmap 4.2.6.5), VOTable files (4.2.6.6), and columns of times in FITS
-  files (4.2.6.11). Each is an error that says so.
+- Columns of positions in files (roadmap 4.2.6.12), VOTable files (4.2.6.6), and columns of times in
+  FITS files (4.2.6.11). Each is an error that says so.
+- Stacking or joining positions in a frame that is itself at many times, such as an `AltAz` with a time
+  for each row, which stops the program.
 - Choosing a table of a FITS file that has several, AstroPy's `hdu=`; `Table.read` reads the first.
 - Grouping and joining by a time, reducing a column of times, and times that may be missing.
 - Columns with several values in a row, and complex columns.
@@ -356,6 +421,8 @@ are until a column is asked for; Baryon builds every column the struct names.
 | `t.write("near.ecsv", overwrite=True)` | `Table.write(near, "near.ecsv", overwrite=True)` | A function, since the table is a frame. `format=` may be left out |
 | `t["B-V"]` | `stars.color`, with `columns={"color": "B-V"}` | A field's name is a Baryon name |
 | `t["seen"] = Time(...)`, `t[t["seen"] > t0]` | `seen: Time` in the struct, `t[t.seen > t0]` | The same |
+| `t["place"] = SkyCoord(...)`, `t["place"].galactic` | `place: SkyCoord` in the struct, `t.place.galactic` | The same |
+| `t[t["place"].separation(c) < r]` | [`search_around_sky`](sky-matching.md), or a loop with `separation` | `separation` of many positions is roadmap 4.2.6.13 |
 | `t["parallax"].mask` | `isnan(stars.parallax.value)` | A missing quantity is NaN |
 | `t.group_by("kind").groups.aggregate(np.mean)` | `stars.groupby("kind").mean()` | [pandas's names](dataframe-operations.md) |
 | `vstack([a, b])`, `join(a, b)` | `concat([a, b])`, `a.merge(b, on="name")` | The same |
@@ -378,6 +445,8 @@ AstroPy's `to_value`. The struct
 `Table.info` writes for a table of odd names and units is built and reads that table.
 `tests/build/frame_units.rs` runs each operation on units above, and
 `tests/build/time_columns.rs` each on times: a file with a column in each of sixteen formats, over six
-scales and every precision, reads with AstroPy's bits and is written back byte for byte. When the module was
+scales and every precision, reads with AstroPy's bits and is written back byte for byte.
+`tests/build/position_columns.rs` runs each operation on positions, whose cells were compared with
+those AstroPy 8.0.3 prints. When the module was
 built, 2,000 random tables were also read and written back, and 60 more of times in those sixteen
 formats, and each gave AstroPy's bytes.
