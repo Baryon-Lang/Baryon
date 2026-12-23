@@ -261,6 +261,7 @@ impl<'db> Builder<'db> {
             (Some(("Array" | "Fixed", method)), _) => {
                 self.array_call(place, method, arguments, node);
             }
+            (Some(("enum", "member")), [value]) => self.member_of_value(&place, *value, node),
             (Some(("math", member)), _) => self.math_function(place, member, arguments, node),
             (Some((owner, member)), _) if STANDARD_OWNERS.contains(&owner) => {
                 self.standard_call(place, (owner, member), arguments, node);

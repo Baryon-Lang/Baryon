@@ -303,6 +303,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([decision 0032](docs/decisions/0032-sum-types-are-unions-of-structs.md)).
 - `for ... else` and `while ... else`: the `else` runs when the loop ends without `break`
   ([`else` on a loop](docs/reference/syntax.md#else-on-a-loop), roadmap 1.7.64).
+- An enum member's `value`, `Phase.GAS.value`; `auto()`, which numbers the members; and the member
+  with a value, `Phase(2)`, which raises `ValueError` when there is none, all as in Python
+  ([Enums](docs/reference/structs.md#enums), roadmap 1.7.52).
 
 ### Changed
 

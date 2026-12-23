@@ -348,12 +348,48 @@ member of its own enum: `Boundary.PERIODIC == 1` is a compile error, where Pytho
 kinds, each with its own data, is a [union of structs](#unions-of-structs) instead.
 
 A member's `name` is a `str`, the name it has in its class: `boundary.name` is `"REFLECTING"`
-where `boundary` is `Boundary.REFLECTING`. It is computed on every read, so it cannot be assigned.
-`print(boundary)` writes the class too, `Boundary.REFLECTING`. A member's `value`, the `2` written
-after it, is not built yet (roadmap 1.7.52).
+where `boundary` is `Boundary.REFLECTING`. A member's `value` is what is written after it: the `int`
+`2`. Both are computed on every read, by a switch on the member, so neither can be assigned.
+`print(boundary)` writes the class too, `Boundary.REFLECTING`.
 
-`Enum` is built in, so a program needs no import for it. The line a Python program has,
-`from enum import Enum`, is accepted and changes nothing. The base of the class must be written
+Calling the class with a value gives the member that has it, and raises `ValueError` when none
+does, as in Python, so a number or a word read from a file becomes a member in one step:
+
+```python
+from enum import Enum, auto
+
+
+class Filter(Enum):
+    BLUE = "B"
+    VISUAL = "V"
+
+
+class Stage(Enum):
+    RAW = auto()        # 1
+    REDUCED = auto()    # 2
+
+
+def main():
+    print(Filter.VISUAL.value, Stage.REDUCED.value)  # V 2
+    try:
+        print(Filter("B"))                           # Filter.BLUE
+        print(Filter("Z"))
+    except ValueError as error:
+        print(error.message)                         # 'Z' is not a valid Filter
+```
+
+- **The values of a class share one type:** `int`, `f64`, `bool` or `str`. A class may mix them, as
+  in Python, but then reading a `value` or looking one up is a compile error, since the result
+  would have no one type. The same holds for a value of any other kind, such as a tuple, and for
+  a text with a prefix, a backslash, three quotes or several parts. A number may be computed, as
+  `WRITE = 1 << 1` and `BOTH = READ | WRITE` are, from constants and the members before it.
+- **`auto()`** is one more than the highest value before it, and 1 for the first member. After a
+  value that is not a whole number it is a compile error: write the value out.
+- **Cost.** A class whose values nobody reads costs nothing for having them. A lookup is a switch
+  on an integer, and one comparison per member, in order, for the other types.
+
+`Enum` is built in, so a program needs no import for it; `auto` needs its import. The line a Python
+program has, `from enum import Enum`, is accepted and changes nothing. The base of the class must be written
 `Enum`: after `import enum`, or `from enum import Enum as Base`, a class with the base `enum.Enum`
 or `Base` is a compile error that says so.
 
@@ -361,8 +397,8 @@ Give each member its own value. Two members with one value, `RED = 1` and `CRIMS
 compile error for now; Python makes `CRIMSON` a second name of `RED`. Values compare as in Python,
 so `1`, `1.0` and `True` are one value, and so are `3` and `READ | WRITE` after `READ = 1` and
 `WRITE = 1 << 1`. Tuples compare item by item. A value that the check does not compute, such as a
-call, `abs(-1)`, is not compared, and a text with a prefix, a quote or a backslash in it, such as
-`"\n"`, is compared only with one written the same way (roadmap 1.9.2157).
+call, `abs(-1)`, is not compared, and a text with a prefix, a backslash, three quotes or several
+parts, such as `"\n"`, is compared only with one written the same way (roadmap 1.9.2157).
 
 A `match` must handle every value of its subject. Over an enum, that means a `case` for each
 member or a final `case _:`; the compiler names a member that is missing, so adding a member to an
