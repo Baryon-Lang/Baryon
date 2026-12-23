@@ -9,6 +9,8 @@
 //! - `x11` is Linux: Xlib, which a Wayland desktop also accepts through its `XWayland`;
 //! - `none` is any other system, where opening a window says that it cannot.
 //!
+//! `open` keeps the open windows, each under the number that compiled code knows it by.
+//!
 //! Nothing is linked. The system's library is opened with the first window, so a program that
 //! opens none starts on a machine with no screen.
 
@@ -21,6 +23,7 @@ mod keys;
 
 #[cfg(not(target_os = "linux"))]
 mod none;
+pub(crate) mod open;
 mod picture;
 #[cfg(target_os = "linux")]
 mod x11;

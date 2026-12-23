@@ -44,7 +44,8 @@ two points below, so the answer approves them.
    - Nothing is linked. The runtime opens `libvulkan.so.1` when a program first asks for a device,
      so a program runs on a machine without it, and asking for a device there is a `DeviceError`.
 
-4. **Windows are called from the runtime too** (Proposed 2026-12-23, D.30, roadmap 4.6.6). The
+4. **Windows are called from the runtime too** (accepted by the chief
+   designer on 2026-12-23, for the preview in 1.0.0; D.30, roadmap 4.6.6). The
    functions of Xlib, and later of AppKit, are declared in `crates/runtime/src/window`, one module
    for each system behind one `Window`, under the three rules of point 3. Xlib comes first because
    every Linux desktop accepts it, a Wayland one through XWayland. `<std>/window.byn` reaches it

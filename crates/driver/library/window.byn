@@ -78,7 +78,7 @@ class Window(Struct):
     width: int  # the width inside the window, in pixels
     height: int  # the height inside the window, in pixels
     scale: f64  # how many pixels the desktop wants for a unit of a design: 2.0 on many laptops
-    _handle: int  # the runtime's window
+    _handle: int  # the runtime's number for the window; any other finds none and does nothing
     _numbers: Array[f64, 1]  # where the runtime writes what happened
 
     def __del__(self: InOut[Self]) -> None:
@@ -247,7 +247,7 @@ def _open(title: str, width: int, height: int) -> int:
 
 @builtin
 def _close(handle: int) -> None:
-    """Closes a window, whose number is not used again."""
+    """Closes a window. Here and below, a number that no open window has does nothing."""
     ...
 
 
@@ -259,7 +259,7 @@ def _set_title(handle: int, title: str) -> None:
 
 @builtin
 def _scale(handle: int) -> f64:
-    """How many pixels the desktop wants for a unit of a design."""
+    """How many pixels the desktop wants for a unit of a design, or 1.0 without a window."""
     ...
 
 
