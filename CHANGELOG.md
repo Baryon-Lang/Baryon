@@ -5,6 +5,21 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+Changes merged since 0.5.0. They become the notes of the next release.
+
+### Fixed
+
+- `linalg.eig` keeps the digits of an eigenvector for far more matrices that mix entries near 1 with
+  ones near 1e-160 or subnormal ones, where it could be wrong in every digit, or NaN; what is left
+  fails about as often as in NumPy. `eig` and `eigvals` now set aside rows and columns of zeros as
+  LAPACK does, so the eigenvalues of a triangular or sparse matrix can come in another order than
+  before, more often NumPy's ([#2171](https://github.com/Baryon-Lang/Baryon/issues/2171), found by
+  Neon, roadmap 1.9.1427).
+- `special.sph_harm_y` gives the right sign for an odd order when the polar angle is below 0 or past
+  π ([#2377](https://github.com/Baryon-Lang/Baryon/issues/2377), found by Neon, roadmap 1.9.1439).
+
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
 Everything merged since 0.4.2. AstroBaryon and Photutils-Baryon, previews until now, become

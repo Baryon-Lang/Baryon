@@ -12,10 +12,10 @@ const PROGRAM: &str = include_str!("../../../../bench/astrobaryon/main.byn");
 const CHECKSUMS: [(&str, f64); 10] = [
     ("angle_parse", 16_691.443_750),
     ("angle_format", 1238.0),
-    ("earth", 4950.000_048),
+    ("earth", 4_950.000_048),
     ("icrs_galactic", 18_803.604_656),
     ("icrs_altaz", 18_137.356_971),
-    ("utc_tdb", 6418.504_000),
+    ("utc_tdb", 6_418.504),
     ("erfa_era00", 3.078_103_123e+02),
     ("erfa_nut00a", -1.554_924_646e-03),
     ("erfa_dtdb", 1.959_103_231e-03),
