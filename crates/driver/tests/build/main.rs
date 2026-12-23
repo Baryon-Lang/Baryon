@@ -246,6 +246,7 @@ mod plotting_log;
 mod plotting_patches;
 mod plotting_pdf;
 mod plotting_png;
+mod png;
 mod powers;
 mod preview_edges;
 mod preview_refusals;

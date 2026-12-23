@@ -1,0 +1,210 @@
+"""Internal file of the image library (roadmap 4.6.3.1): reads a PNG file's chunks, as the PNG
+specification (W3C, third edition, 2025) lays them out. A program cannot import this file.
+
+`read_png` checks the file's structure and gives a `PngImage`: the header, the palette and the
+rows of samples still packed as the file packs them, but with the row filters undone and an
+interlaced image put back in order. `png_rows` does that work, and `png_samples` turns the packed
+rows into arrays of samples. Nothing here decides what a program sees as an image.
+"""
+
+from os import ErrorKind
+from zlib import crc32, decompress
+
+from png_rows import deinterlaced, filtered_size, unfiltered
+
+GREY: Final = 0  # one grey sample a pixel
+RGB: Final = 2  # red, green and blue
+INDEXED: Final = 3  # one index into the palette
+GREY_ALPHA: Final = 4  # grey and alpha
+RGBA: Final = 6  # red, green, blue and alpha
+
+IHDR: Final = 0x49484452  # the chunk of the size and pixel layout, always the first
+PLTE: Final = 0x504C5445  # the chunk of the palette
+IDAT: Final = 0x49444154  # the chunk of compressed rows, or one piece of them
+IEND: Final = 0x49454E44  # the chunk that ends the file
+TRNS: Final = 0x74524E53  # `tRNS`, the chunk that says which colours are transparent
+
+
+class Chunk(Struct):
+    """A chunk that `read_png` checked but did not interpret, such as `gAMA`, `iCCP` or `tEXt`."""
+
+    data: Array[u8, 1]  # the chunk's bytes, without its length, kind and CRC
+    kind: int  # its four letters as one big-endian number, as `IHDR` above is
+
+
+class PngImage(Struct):
+    """What a PNG file holds, before its samples are unpacked."""
+
+    rows: Array[u8, 1]  # `height` rows of `row_size` bytes, each padded to a whole byte
+    palette: Array[u8, 1]  # red, green and blue of each entry in turn; empty without `PLTE`
+    transparency: Array[u8, 1]  # the bytes of the `tRNS` chunk; empty without one
+    extras: list[Chunk]  # every other chunk with a sound CRC, in the file's order
+    width: int
+    height: int
+    depth: int  # bits a sample: 1, 2, 4, 8 or 16
+    layout: int  # the colour type: `GREY`, `RGB`, `INDEXED`, `GREY_ALPHA` or `RGBA`
+
+
+def channels_of(layout: int) -> int:
+    """How many samples a pixel of the colour type `layout` has."""
+    if layout == RGB:
+        return 3
+    if layout == GREY_ALPHA:
+        return 2
+    if layout == RGBA:
+        return 4
+    return 1
+
+
+def bad_png(message: str) -> OSError:
+    """The error for a file that breaks the PNG specification as `message` says."""
+    return OSError(ErrorKind.INVALID_DATA, i32(0), "PNG file: " + message, "")
+
+
+def is_png(data: Array[u8, 1]) -> bool:
+    """Whether `data` starts with the eight bytes every PNG file starts with."""
+    if len(data) < 8:
+        return False
+    signature = [137, 80, 78, 71, 13, 10, 26, 10]
+    for i in range(8):
+        if int(data[i]) != signature[i]:
+            return False
+    return True
+
+
+def word32(data: Array[u8, 1], at: int) -> int:
+    """The big-endian 32-bit number at byte `at` of `data`."""
+    high = (int(data[at]) << 24) | (int(data[at + 1]) << 16)
+    return high | (int(data[at + 2]) << 8) | int(data[at + 3])
+
+
+def read_png(data: Array[u8, 1]) -> Raises[PngImage, OSError]:
+    """The image in `data`, the bytes of a whole PNG file.
+
+    Like libpng, it skips a damaged chunk that the image can be drawn without, and refuses a
+    file with any other damage. Compressed data after the last row is ignored. Costs one pass
+    over the file and one over the pixels, and holds the packed pixels twice at its peak.
+
+    # Errors
+
+    `OSError` with the kind `INVALID_DATA` for a file that is not PNG, is cut short, or breaks
+    the specification. A file cannot make this reserve more than about 1,000 times its own
+    size, the most deflate can shrink by, whatever width and height it claims.
+    """
+    if not is_png(data):
+        raise bad_png("the first eight bytes are not PNG's signature")
+    width, height, depth, layout, interlaced = _header(data)
+    palette: Array[u8, 1] = Array.zeros(0, u8)
+    transparency: Array[u8, 1] = Array.zeros(0, u8)
+    extras: list[Chunk] = []
+    pieces: list[tuple[int, int]] = []  # where each `IDAT` chunk's bytes start and end
+    packed_size = 0
+    data_ended = False  # whether another chunk has followed the `IDAT` chunks
+    ended = False
+    at = 33  # the signature is 8 bytes, and the `IHDR` chunk 25
+    while not ended:
+        if at + 12 > len(data):
+            raise bad_png("it ends before its IEND chunk")
+        size = word32(data, at)
+        kind = word32(data, at + 4)
+        start = at + 8
+        end = start + size
+        if end + 4 > len(data):
+            raise bad_png("it ends inside a chunk")
+        at = end + 4
+        critical = kind & 0x20000000 == 0  # the first letter is a capital
+        if crc32(data[start - 4 : end]) != word32(data, end):
+            if critical:
+                raise bad_png("a chunk's CRC does not match its data")
+            continue
+        if kind != IDAT and len(pieces) > 0:
+            data_ended = True
+        if kind == IDAT:
+            if data_ended:
+                raise bad_png("its IDAT chunks are not together")
+            pieces.append((start, end))
+            packed_size += size
+        elif kind == PLTE:
+            if len(palette) > 0 or len(pieces) > 0:
+                raise bad_png("a PLTE chunk is repeated or follows the image data")
+            if layout == GREY or layout == GREY_ALPHA:
+                raise bad_png("a grey image has a palette")
+            if size == 0 or size % 3 != 0 or size > 768:
+                raise bad_png("its palette is not 1 to 256 colours")
+            if layout == INDEXED and size > 3 << depth:
+                raise bad_png("its palette has more colours than its samples can name")
+            palette = data[start:end].copy()
+        elif kind == TRNS:
+            # libpng ignores a `tRNS` chunk that is out of place or the wrong size, too.
+            fits = size == 2 * channels_of(layout) and (layout == GREY or layout == RGB)
+            if layout == INDEXED:
+                fits = size > 0 and 3 * size <= len(palette)
+            if fits and len(transparency) == 0 and len(pieces) == 0:
+                transparency = data[start:end].copy()
+        elif kind == IEND:
+            ended = True
+        elif critical:
+            raise bad_png("it has a critical chunk of an unknown kind")
+        else:
+            extras.append(Chunk(data[start:end].copy(), kind))
+    if len(pieces) == 0:
+        raise bad_png("it has no image data")
+    if layout == INDEXED and len(palette) == 0:
+        raise bad_png("an indexed image has no palette")
+    bits = depth * channels_of(layout)
+    needed = filtered_size(width, height, bits, interlaced)
+    # Deflate shrinks by at most 1032 to 1, so data this short cannot hold the image.
+    if needed < 0 or needed // 1032 > packed_size:
+        raise bad_png("its image data is too short for its size")
+    packed = _joined(data, pieces, packed_size)
+    try:
+        raw = decompress(packed, bufsize=needed)
+    except OSError as error:
+        raise bad_png("its image data is damaged: " + error.strerror)
+    if len(raw) < needed:
+        raise bad_png("its image data is too short for its size")
+    rows: Array[u8, 1] = Array.zeros(0, u8)
+    if interlaced:
+        rows = deinterlaced(raw, width, height, bits)
+    else:
+        rows = unfiltered(raw, 0, (width * bits + 7) // 8, height, max(bits // 8, 1))
+    if len(rows) == 0:
+        raise bad_png("a row has an unknown filter")
+    return PngImage(rows, palette, transparency, extras, width, height, depth, layout)
+
+
+def _header(data: Array[u8, 1]) -> Raises[tuple[int, int, int, int, bool], OSError]:
+    """The width, height, bits a sample, colour type and interlacing that the `IHDR` chunk of
+    `data` gives, once they are checked against the combinations the specification allows."""
+    if len(data) < 33 or word32(data, 8) != 13 or word32(data, 12) != IHDR:
+        raise bad_png("it does not start with an IHDR chunk")
+    if crc32(data[12:29]) != word32(data, 29):
+        raise bad_png("a chunk's CRC does not match its data")
+    width = word32(data, 16)
+    height = word32(data, 20)
+    if width == 0 or height == 0 or width > 0x7FFFFFFF or height > 0x7FFFFFFF:
+        raise bad_png("its width or height is not from 1 to 2147483647")
+    depth = int(data[24])
+    layout = int(data[25])
+    allowed = depth == 8 or depth == 16
+    if layout == GREY:
+        allowed = allowed or depth == 1 or depth == 2 or depth == 4
+    elif layout == INDEXED:
+        allowed = depth == 1 or depth == 2 or depth == 4 or depth == 8
+    elif layout != RGB and layout != GREY_ALPHA and layout != RGBA:
+        allowed = False
+    if not allowed:
+        raise bad_png(f"it has no colour type {layout} with {depth} bits a sample")
+    if data[26] != 0 or data[27] != 0 or data[28] > 1:
+        raise bad_png("it has an unknown compression, filter or interlace method")
+    return (width, height, depth, layout, data[28] == 1)
+
+
+def _joined(data: Array[u8, 1], pieces: list[tuple[int, int]], size: int) -> Array[u8, 1]:
+    """The `size` bytes of `data` that `pieces` name by start and end, one after another."""
+    joined: Array[u8, 1] = Array.zeros(size, u8)
+    at = 0
+    for start, end in pieces:
+        joined[at : at + end - start] = data[start:end]
+        at += end - start
+    return joined

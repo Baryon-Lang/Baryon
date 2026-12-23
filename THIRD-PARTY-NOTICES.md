@@ -1419,3 +1419,22 @@ mechanisms:
 2) It will contain specific license and restriction terms at the top of every
    file.
 ```
+
+## PngSuite
+
+24 of the PNG test images of Willem van Schaik's PngSuite, as libpng ships them in
+`contrib/pngsuite`, which test the PNG decoder (roadmap 4.6.3.1). None is compiled into Baryon or
+packed into a release. Their notice is:
+
+```text
+Copyright (c) Willem van Schaik, 1999, 2011, 2012
+Two images (ftbbn0g01.png and ftbbn0g02.png) are by Glenn Randers-Pehrson, 2012
+
+Permission to use, copy, modify, and distribute these images for any
+purpose and without fee is hereby granted.
+```
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/tests/fixtures/png/suite/`](crates/driver/tests/fixtures/png/README.md) | The images |
+| [`crates/driver/tests/fixtures/png/images.txt`](crates/driver/tests/fixtures/png/images.txt) | The same images in hexadecimal, beside Baryon's own |
