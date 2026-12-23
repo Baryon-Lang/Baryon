@@ -23,7 +23,7 @@ use syntax::NodeId;
 /// decorator decision 0091 gives a generic class's default type arguments. `Warning` is the base
 /// of a warning category, as `Exception` is of an error type (decision 0082). `Borrow` marks a
 /// `__getitem__` that hands out the element itself (decision 0101).
-pub const BUILTINS: [&str; 68] = [
+pub const BUILTINS: [&str; 74] = [
     "f64",
     "f32",
     "i64",
@@ -64,6 +64,12 @@ pub const BUILTINS: [&str; 68] = [
     "min",
     "max",
     "sum",
+    "any",
+    "all",
+    "divmod",
+    "pow",
+    "chr",
+    "ord",
     "enumerate",
     "zip",
     "sorted",
@@ -174,7 +180,11 @@ pub const BUILTINS: [&str; 68] = [
 /// 4.6.3's image library, with Pillow's names (decision 0102), and `images.filters` and
 /// `images.layers` roadmap 4.8.5.6's filters and blend modes for its pictures.
 /// `images.selections` is roadmap 4.8.13.2's selections.
-pub const STANDARD_MODULES: [&str; 73] = [
+/// `images.transforms` is roadmap 4.8.9's transforms and resampling of pictures and astronomical
+/// frames.
+/// `images.stacking` is roadmap 4.9.10's stacking of frames with rejection of outliers.
+/// `images.paths` and `images.vectors` are roadmap 4.8.14's paths and vector layers.
+pub const STANDARD_MODULES: [&str; 86] = [
     "math",
     "random",
     "sys",
@@ -189,9 +199,22 @@ pub const STANDARD_MODULES: [&str; 73] = [
     "interpolate",
     "ndimage",
     "images",
+    "images.brushes",
+    "images.figures",
+    "images.fills",
     "images.filters",
+    "images.flames",
+    "images.fonts",
     "images.layers",
+    "images.paths",
+    "images.render",
+    "images.resources",
+    "images.retouch",
     "images.selections",
+    "images.stacking",
+    "images.symmetry",
+    "images.transforms",
+    "images.vectors",
     "spatial",
     "optimize",
     "fits",

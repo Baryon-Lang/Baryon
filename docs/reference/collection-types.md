@@ -71,17 +71,25 @@ building up data of unknown length; convert it to an `Array` with `Array(values)
 - **`copy`** makes a new list holding a copy of each element, which is how to keep a list and
   also pass it on, since a list moves ([values and references](values-and-references.md#moves)).
 - **`+`** joins two lists of one type into a new one, and **`*`** repeats a list, so `[0.0] * n` is
-  a list of `n` zeros. A count of 0 or below gives an empty list. As `+` on text does, both leave
-  their lists as they were and copy the elements, which numbers, `bool`s, enums, `str`s and other
-  types that copy allow. Elements of any other type, such as lists, cannot be copied this way yet.
-  They can be added from a list that no variable holds, which gives them up: `rows += [[1, 2]]`.
+  a list of `n` zeros. A count of 0 or below gives an empty list, and one that gives more than
+  memory holds stops the program, where Python raises `MemoryError`. As `+` on text does, both leave
+  their lists as they were and copy the elements: numbers, `bool`s, enums, `str`s and other types
+  that copy.
+- **Structs, arrays, lists and other elements that own memory are copied only where you say so.** A
+  slice, `+` or `*` of a list of them is a compile error, which shows the copies to write:
+  `[stars[i].copy() for i in range(1, len(stars))]` for `stars[1:]`, and `a.copy() + b.copy()` for
+  `a + b`. Python's new list would hold the same objects, which Baryon does not have, and copying
+  a list of images unasked could take gigabytes. To read part of a list, loop over the positions,
+  `for i in range(1, len(stars))`, which copies nothing. A list that no variable holds gives its
+  elements up, so `rows += [[1, 2]]` needs no copy, and a grid is
+  `[[0] * width for _ in range(height)]`, as it should be in Python too.
 - **`values += more`** and **`values.extend(more)`** add the elements of the list `more` to the
   end of `values`, where it is, and `values *= n` repeats it. Only a list can be added: for a
   range, write `[i for i in range(n)]`. A list written out takes the type of the one it joins, so
   `[1.5] + [2]` is `[1.5, 2.0]`.
 - **A slice**, `values[1:n]`, is a new list too, as in Python, unlike an array slice, which is a
   view. Its bounds follow the rules of [array slicing](arrays.md#slicing), so a bound past the
-  end panics.
+  end panics. A slice of structs, arrays or lists needs its copies written, as above.
 - **`x in values`** compares `x` with each element in the type both convert to, as `==` does:
   `2.5 in [1, 2, 3]` is `False`, and `300 in` a `list[u8]` is `False`. A value that can never
   equal an element, such as a `str` in a `list[int]`, is a compile error. A list written out there,
@@ -116,7 +124,8 @@ building up data of unknown length; convert it to an `Array` with `Array(values)
   `list[str]`, moves into the names, as a tuple does; `a, b = names.copy()` keeps it.
 - **`sort`** puts the list itself in order, in the order [`sorted`](#lists) gives, and
   `values.sort(reverse=True)` from the largest. It makes no copy and gives `None`, as in Python.
-  With [`key=`](#sorting-by-a-key) it sorts a list of any type by what a function gives.
+  It takes numbers, `bool`s, `str`s and tuples of those, and with
+  [`key=`](#sorting-by-a-key) a list of any type, sorted by what a function gives.
 - **`reverse`** turns the list itself round, whatever its elements are, in one pass.
 - **`count`** is how many elements equal a value, compared as `x in values` compares them, so
   `[1, 2, 1].count(1.0)` is 2 and a value that could equal none is a compile error.
@@ -148,20 +157,30 @@ def main():
     print(levels)  # [0, 1, 9, 8, 7, 4, 5]
 ```
 
-`sum(values)`, `min(values)` and `max(values)` reduce a list, or a rank-1 array, of numbers;
-Python's `default=` and `key=` of `min` and `max` are not built.
+`sum(values)`, `min(values)` and `max(values)` reduce a list, or a rank-1 array, of numbers.
+`sum` of `bool`s counts the `True`s, and `sum` also takes a
+[generator](built-in-functions.md#generators-in-sum-any-and-all), `sum(x * x for x in xs)`.
+[`min` and `max`](#the-smallest-and-largest-element) also take a list of `bool`s, `str`s or tuples,
+and Python's `key=` and `default=`.
 `sum(values, start)`, or `sum(values, start=...)`, starts from `start`, and its type is the common
 type of the elements and the start, as `+` mixes them. A list sums as CPython 3.12 sums it, bit
 for bit: integers exactly, each `+` checked for overflow; floats with Neumaier's compensation,
 which keeps the rounding error of each addition and adds it back once at the end, so
-`sum([1e16, 1.0, -1e16])` is `1.0` and ten `0.1`s sum to `1.0`. An array sums as
+`sum([1e16, 1.0, -1e16])` is `1.0` and ten `0.1`s sum to `1.0` (the one exception is a running total
+of exactly the largest `f64`, which may lose the kept errors). An array sums as
 [`a.sum()`](array-methods.md#the-order-sum-adds-in) does, in NumPy's pairwise order, so array code
 matches NumPy, and `sum(a, start)` is `start + a.sum()`, as `numpy.sum(a, initial=start)` is. `min` and `max` of an empty list panic, and a NaN anywhere makes them NaN, as for
 an [array](array-methods.md#methods).
 
-`sorted(values)` is a new list of a list's elements from the smallest, and
-`sorted(values, reverse=True)` from the largest; the list itself does not change. Numbers sort by
-value and `str`s by code point, as Python orders them. The sort is stable: equal elements keep
+`list(values)` is a new list of whatever a `for` loop over `values` goes over: the keys of a
+`dict`, `d.values()` and `d.items()`, `range`, `enumerate`, `zip` and `reversed`, the characters of
+a `str`, a tuple whose items have one type, a rank-1 array, or another list. Its elements are
+copies, as `values.copy()` makes them, so changing one leaves `values` as it was.
+
+`sorted(values)` is a new list of the same elements from the smallest, and
+`sorted(values, reverse=True)` from the largest; `values` itself does not change. Numbers sort by
+value and `str`s by code point, as Python orders them, and tuples by their first item, then by the
+second where the first are equal. The sort is stable: equal elements keep
 their order, from the largest too. Every float NaN goes last, either way, as `numpy.sort` puts it.
 It copies the list, then takes O(n log n) comparisons; 4,096 floats or more in no order are sorted
 by their bits instead, in at most seven passes, twice as fast for four million `f64`s and with the
@@ -173,6 +192,10 @@ def main():
     print(sum(energies), sum([1, 2, 3], 10))   # 0.6 16
     print(min(energies), max([3, 1, 2]))       # 0.1 3
     print(sorted(["neon", "argon"]))             # ['argon', 'neon']
+    masses = {"neon": 20.18, "argon": 39.95}
+    print(sorted(masses), list(masses.values()))  # ['argon', 'neon'] [20.18, 39.95]
+    print(sorted([(2, "b"), (1, "z"), (2, "a")]))  # [(1, 'z'), (2, 'a'), (2, 'b')]
+    print(list(range(4)), list("abc"))           # [0, 1, 2, 3] ['a', 'b', 'c']
 ```
 
 ### Sorting by a key
@@ -214,11 +237,55 @@ def main():
 - **A key that can fail** passes its error on through the sort, as a call of it would, and leaves
   the list as it was.
 - **`values.sort(key=f)`** takes a list of any type and copies nothing. `sorted(values, key=f)`
-  copies the elements into a new list, so it takes numbers and other
-  [`Copy` types](copy-types.md) and `str`s; sort a list of anything else itself.
+  copies the elements into a new list, so they need a [copy](copy-types.md#what-copy-makes).
 - **Cost:** one call of `f` for each element, O(n log n) comparisons, and memory for the keys and
   a few integers for each element. A million structs sort by an `f64` in about 0.09 s with
   `--release`, where CPython takes 0.3 s.
+
+### The smallest and largest element
+
+`min(values)` and `max(values)` give an element of a list, compared as `sorted` compares keys:
+numbers, `bool`s, `str`s, or tuples of those. With `key=f` they compare what `f` gives for each
+element, of any type, and give the element itself, the first one where several are equal, as in
+Python.
+
+```python
+class Reading(Struct, Copy):
+    time: float
+    flux: float
+
+
+def flux(reading: Reading) -> float:
+    return reading.flux
+
+
+def main():
+    names = ["Vega", "Sirius", "Altair"]
+    print(min(names), max(names, key=len))   # Altair Sirius
+    print(max([(2, 0.5), (3, 0.1)]))         # (3, 0.1)
+    readings = [Reading(0.0, 4.0), Reading(1.0, 9.0), Reading(2.0, 6.0)]
+    print(max(readings, key=flux).time)      # 1.0
+    late = [r for r in readings if r.time > 5.0]
+    peak = max(late, key=flux, default=None)
+    if peak is None:
+        print("no reading")                  # no reading
+    empty: list[float] = []
+    print(max(empty, default=0.0))           # 0.0
+```
+
+- **An empty list** stops the program, unless `default=` says what to give. `default=` is a value
+  of the elements' type, or `None`, which makes the result a `T | None` to check before use. It
+  takes a rank-1 array of numbers too.
+- **`key=`** takes the functions a [sort](#sorting-by-a-key) takes, and an error from one passes on.
+- **The result is a new value**, so the elements are numbers and other [`Copy` types](copy-types.md)
+  or `str`s, as for `sorted`. For a list of anything else, sort it where it is,
+  `values.sort(key=f)`, and use its first element.
+- **A NaN** among the numbers or keys is the result of both `min` and `max`, and ends the search,
+  so `f` is not called for the elements after it. Inside a tuple a NaN compares as in Python,
+  neither smaller nor larger than any number.
+- **Two or more values**, `max(a, b)`, take no keyword: write `max([a, b], key=f)`.
+- **Cost:** one pass, with one call of `f` for each element and no memory: what a loop written by
+  hand costs. Only the result is copied.
 
 ## Dictionaries
 

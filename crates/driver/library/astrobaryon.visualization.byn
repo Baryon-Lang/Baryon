@@ -9,7 +9,9 @@ to 1 to bring out faint or bright parts: `LinearStretch`, `SqrtStretch`, `Square
 and `ContrastBiasStretch`, each with an `inverse`, the `Inverted...` classes AstroPy keeps in
 `astropy.visualization.stretch`. Adding stretches, `second + first`, chains them; adding an
 interval to a stretch scales first. `ImageNormalize` holds both, `simple_norm` names them in words,
-and `imshow_norm` draws an image through one with byplot.
+and `imshow_norm` draws an image through one with byplot. `make_lupton_rgb` and `make_rgb` combine
+three images into a colour one, and `hist` draws a histogram with bins fitted to the data (roadmap
+4.2.10.4).
 """
 
 from astrobaryon_viz_apply import CompositeStretch as CompositeStretch
@@ -20,6 +22,7 @@ from astrobaryon_viz_curves import InvertedPowerDistStretch as InvertedPowerDist
 from astrobaryon_viz_curves import LogStretch as LogStretch
 from astrobaryon_viz_curves import PowerDistStretch as PowerDistStretch
 from astrobaryon_viz_curves import SinhStretch as SinhStretch
+from astrobaryon_viz_hist import hist as hist
 from astrobaryon_viz_histeq import HistEqStretch as HistEqStretch
 from astrobaryon_viz_histeq import InvertedHistEqStretch as InvertedHistEqStretch
 from astrobaryon_viz_interval import AsymmetricPercentileInterval as AsymmetricPercentileInterval
@@ -27,11 +30,18 @@ from astrobaryon_viz_interval import ManualInterval as ManualInterval
 from astrobaryon_viz_interval import MinMaxInterval as MinMaxInterval
 from astrobaryon_viz_interval import PercentileInterval as PercentileInterval
 from astrobaryon_viz_interval import SymmetricInterval as SymmetricInterval
+from astrobaryon_viz_lupton import AsinhMapping as AsinhMapping
+from astrobaryon_viz_lupton import AsinhZScaleMapping as AsinhZScaleMapping
+from astrobaryon_viz_lupton import LinearMapping as LinearMapping
+from astrobaryon_viz_lupton import LuptonAsinhStretch as LuptonAsinhStretch
+from astrobaryon_viz_lupton import LuptonAsinhZscaleStretch as LuptonAsinhZscaleStretch
 from astrobaryon_viz_normalize import ImageNormalize as ImageNormalize
 from astrobaryon_viz_normalize import SimpleNorm as SimpleNorm
 from astrobaryon_viz_normalize import imshow_norm as imshow_norm
 from astrobaryon_viz_normalize import imshow_simple_norm as imshow_simple_norm
 from astrobaryon_viz_normalize import simple_norm as simple_norm
+from astrobaryon_viz_rgb import make_lupton_rgb as make_lupton_rgb
+from astrobaryon_viz_rgb import make_rgb as make_rgb
 from astrobaryon_viz_stretch import ContrastBiasStretch as ContrastBiasStretch
 from astrobaryon_viz_stretch import InvertedContrastBiasStretch as InvertedContrastBiasStretch
 from astrobaryon_viz_stretch import LinearStretch as LinearStretch

@@ -220,13 +220,46 @@ ERFA's `dtdb` series for every time.
 A time of many changes each run of equal neighbouring times once and copies the result along
 the run, so a million rows taken at 2,000 exposures change scale in 0.04 s on one core.
 
-Intervals hold many too, `TimeDelta[Array[f64, 1]]`, as the light travel time gives them:
-`jd1`, `jd2`, `jd` and `sec` are arrays, `scale` is shared, and `d[i]`, `d[1:3]`, `d[mask]`,
+Intervals hold many too, `TimeDelta[Array[f64, 1]]`, made from many numbers or a quantity of many,
+`TimeDelta(steps * u.min)` or `TimeDelta(steps, format="sec")`, as the light travel time gives them,
+or as the difference of times. `jd1`, `jd2`, `jd`, `sec`, `value` and `quantity` hold one element for
+each, `scale` and `format` are shared, and `d[i]`, `d[1:3]`, `d[mask]`,
 `d[order]`, `len(d)` and a loop choose among them as among times.
-`t + d` adds an interval of many to one time or to as many times, element by element, with
-one interval's rules, and gives a time of many; times and intervals of different lengths stop
-the program. Other arithmetic of many times, comparisons of many intervals, intervals of many made
-directly, and `t.shape` are not built yet.
+
+Sums and differences take one or many on either side, element by element, each with the bits that
+[one time's arithmetic](#arithmetic-and-comparisons) gives:
+
+| Expression | Result |
+| --- | --- |
+| `t + d`, `t - d`, one time and many intervals | A time for each interval |
+| `ts + d`, `ts - d`, many times and one interval | Every time moved by it |
+| `ts + ds`, `ts - ds`, as many of each | Each time moved by its own interval |
+| any of these with a quantity, `t + steps * u.min` | The same, with the quantity as intervals of no scale |
+| `ts - t`, `ts - others` | A `TimeDelta` of many: from the one time, or from the other time of its row, to each |
+
+So the times of a camera that takes a picture every 30 seconds, and the hours since the first one, are:
+
+```python
+from astrobaryon import units as u
+from astrobaryon.time import Time
+
+
+def main() -> Raises[None, ValueError]:
+    start = Time("2025-01-01 22:00:00")
+    times = start + Array.arange(0.0, 4.0) * 30.0 * u.s
+    print(times.iso)
+    print((times - start).quantity.to(u.h))
+```
+
+```text
+['2025-01-01 22:00:00.000' '2025-01-01 22:00:30.000'
+ '2025-01-01 22:01:00.000' '2025-01-01 22:01:30.000']
+[0.         0.00833333 0.01666667 0.025     ] h
+```
+
+The times keep the format and precision of the times they come from. Counts that differ stop the
+program, as for two arrays. The sum and difference of many intervals, their comparisons, one time
+less many (`t - ts`; write `-1.0 * (ts - t).quantity`) and `t.shape` are not built yet.
 
 ## Light travel time
 
@@ -282,7 +315,7 @@ and 76 s for its code with one time per row.
 | `Time(["2025-01-01 00:00:00", "2025-01-02 00:00:00"])`, `Time(array, format="jd")` | The same ([Many times at once](#many-times-at-once)) |
 | `t[i]`, `t[1:3]`, `t[mask]`, `t[order]`, `len(t)` | The same |
 | `t > start`, `t1 == t2` for many | The same |
-| `t1 - t2` for many | Not built |
+| `t1 - t2`, `t + dt * np.arange(n)`, `TimeDelta(array * u.s)` for many | The same, with `Array.arange(0.0, n)` times a unit for the steps |
 | `t.ut1`, `Time(..., scale="ut1")` | The same, from the default table at each use ([UT1](#ut1)) |
 | `iers.earth_orientation_table.set(table)` | `t.to_scale("ut1", table)`, or `iers_file` in the settings file |
 | `Time(..., location=...)` | Not yet: TDB is taken at the geocentre until `EarthLocation` exists (roadmap 4.2.4.1) |

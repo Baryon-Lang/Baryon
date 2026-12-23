@@ -85,3 +85,34 @@ the picture itself, is a method; GIMP's operations are functions. So:
 7. **A move is a `Transform` value and one function, `resample`**, in `images.transforms`. Places
    there count from the middle of the first pixel, where `image.rotate` counts from its corner, as
    Pillow does: half a pixel apart.
+
+## Amendment 3: opening and saving files
+
+Accepted on 2026-12-23:
+
+1. **`Image.open` turns a photograph upright** as its orientation note says. `upright=False` gives it
+   as stored, which is what Pillow gives.
+2. **A picture of more than 178,956,970 pixels is refused**, Pillow's number, in every format.
+   `max_pixels` says otherwise for one call, and there is no global setting.
+3. **`image.save("photo.jpg", quality=75)`** has Pillow's name and default. Alpha, 16 bits and
+   floats are an error for JPEG, because dropping them silently loses data.
+
+Two details follow from these. A page of a TIFF file is an argument, `page=1`, like the others,
+where Pillow keeps a place in an open file. TIFF is written with deflate, which every reader today
+knows and which loses nothing.
+
+## Amendment 4: palettes
+
+Accepted on 2026-12-23: a file with a palette opens in Pillow's mode `"P"`, and saving keeps the
+palette. `to_array` gives the colours, by amendment 1. `image.indexes()`, `image.palette()` and
+`Image.from_indexes(indexes, palette)` are our own names, since Pillow gives the parts only as lists
+and through NumPy.
+
+An operation that makes colours the palette may not hold gives a picture of colours. Pillow instead
+takes the nearest pixel or the nearest colour in the palette, which looks wrong and says nothing.
+
+## Amendment 5: the white of Lab colours
+
+Accepted on 2026-12-23: Lab and LCh numbers are against D50, as in Pillow and in ICC profiles, and
+against D65 by name: `Model.LAB_D65` and `Model.LCH_D65`, for numbers from scikit-image and tables
+of screen colours.

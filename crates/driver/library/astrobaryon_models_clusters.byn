@@ -1,0 +1,285 @@
+"""AstroBaryon's star cluster profiles (roadmap 4.2.7.8): `KingProjectedAnalytic1D` and `Plummer1D`
+of `AstroPy` 8.0's `astropy.modeling.models`, evaluated and differentiated in the same order of
+operations, so every value has `AstroPy`'s bits when `AstroPy` runs on correctly rounded functions,
+as Baryon does.
+
+Internal to the standard library: `astrobaryon.modeling.models` re-exports the public names.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import log10, pi, pow, sqrt
+
+from astrobaryon_models_compound import CompoundModel1D, joined, piped
+from astrobaryon_models_compound_leaves import Operand1D
+from astrobaryon_models_fittable import Fittable1DModel, copied, holding
+from astrobaryon_models_parameter import FLOAT_EPSILON, Parameter
+from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
+
+
+class KingProjectedAnalytic1D(Struct, Fittable1DModel):
+    """A King profile, `amplitude r_core**2 (1 / sqrt(x**2 + r_core**2) - 1 / sqrt(r_tide**2 +
+    r_core**2))**2` for `x` from 0 to `r_tide` and 0 elsewhere, as `AstroPy`'s
+    `KingProjectedAnalytic1D`: the density of a star cluster on the sky at radius `x`. A fitter
+    keeps each parameter at least the smallest normal `f32`, as `AstroPy` does.
+
+    ```
+    from astrobaryon.modeling.models import KingProjectedAnalytic1D
+
+    cluster = KingProjectedAnalytic1D(amplitude=10.0, r_core=1.0, r_tide=5.0)
+    print(cluster(0.0), cluster(5.0), cluster.concentration)
+    ```
+    """
+
+    amplitude: Parameter  # the scale of the density
+    r_core: Parameter  # the core radius
+    r_tide: Parameter  # the tidal radius, where the density ends
+
+    def __init__(self, amplitude: f64 = 1.0, r_core: f64 = 1.0, r_tide: f64 = 2.0):
+        """A King profile with `AstroPy`'s defaults: scale 1, core radius 1, tidal radius 2."""
+        self.amplitude = Parameter("amplitude", amplitude, min=FLOAT_EPSILON)
+        self.r_core = Parameter("r_core", r_core, min=FLOAT_EPSILON)
+        self.r_tide = Parameter("r_tide", r_tide, min=FLOAT_EPSILON)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in `AstroPy`'s order."""
+        return ["amplitude", "r_core", "r_tide"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([self.amplitude.value, self.r_core.value, self.r_tide.value])
+
+    @property
+    def concentration(self) -> f64:
+        """How concentrated the cluster is, `log10(|r_tide / r_core|)`, as `AstroPy`'s."""
+        return log10(abs(self.r_tide.value / self.r_core.value))
+
+    def __call__(self, x: f64) -> f64:
+        """The profile at `x`."""
+        return _king(x, self.amplitude.value, self.r_core.value, self.r_tide.value)
+
+    def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """The profile at each point of `x`."""
+        return self.evaluate(x, self.amplitude.value, self.r_core.value, self.r_tide.value)
+
+    def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
+        """The profile at each point of a grid `x`."""
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = _king(
+                    x[i, j], self.amplitude.value, self.r_core.value, self.r_tide.value,
+                )
+        return out
+
+    def evaluate(self, x: Array[f64, 1], amplitude: f64, r_core: f64, r_tide: f64) -> Array[f64, 1]:
+        """The profile of the parameters given, not the model's, at each point of `x`, as
+        `AstroPy`'s `evaluate`."""
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            out[k] = _king(x[k], amplitude, r_core, r_tide)
+        return out
+
+    def fit_deriv(
+        self, x: Array[f64, 1], amplitude: f64, r_core: f64, r_tide: f64,
+    ) -> Array[f64, 2]:
+        """The derivatives of the profile of the parameters given with respect to each parameter,
+        one row per parameter in the order of `param_names`, one column per point of `x`, as
+        `AstroPy`'s `fit_deriv`."""
+        out: Array[f64, 2] = Array.zeros((3, x.shape[0]))
+        for k in range(x.shape[0]):
+            if x[k] >= r_tide or x[k] < 0.0:
+                continue
+            near = sqrt(x[k] * x[k] + r_core * r_core)
+            edge = sqrt(r_tide * r_tide + r_core * r_core)
+            core = 1.0 / near - 1.0 / edge
+            steep = 1.0 / pow(near, 3.0) - 1.0 / pow(edge, 3.0)
+            out[0, k] = r_core * r_core * (core * core)
+            out[1, k] = (
+                -2.0 * amplitude * pow(r_core, 3.0) * steep * core
+                + 2.0 * amplitude * r_core * (core * core)
+            )
+            out[2, k] = (
+                2.0 * amplitude * (r_core * r_core) * r_tide * core
+                / pow(r_core * r_core + r_tide * r_tide, 1.5)
+            )
+        return out
+
+    def __add__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined(self, other, ADD)
+
+    def __sub__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped(self, other)
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [copied(self.amplitude), copied(self.r_core), copied(self.r_tide)]
+
+    def with_parameters(self, values: Array[f64, 1]) -> KingProjectedAnalytic1D:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        model = KingProjectedAnalytic1D()
+        model.amplitude = holding(self.amplitude, values[0])
+        model.r_core = holding(self.r_core, values[1])
+        model.r_tide = holding(self.r_tide, values[2])
+        return model
+
+    def fit_evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, values[0], values[1], values[2])
+
+    def fit_derivatives(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 2] | None:
+        """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
+        return self.fit_deriv(x, values[0], values[1], values[2])
+
+
+class Plummer1D(Struct, Fittable1DModel):
+    """A Plummer sphere, `3 mass / (4 pi r_plum**3) (1 + (x / r_plum)**2)**(-5 / 2)`, as `AstroPy`'s
+    `Plummer1D`: the density of a star cluster at radius `x` from its middle.
+
+    ```
+    from astrobaryon.modeling.models import Plummer1D
+
+    cluster = Plummer1D(mass=1000.0, r_plum=2.0)
+    print(cluster(0.0), cluster(2.0))
+    ```
+    """
+
+    mass: Parameter  # the total mass
+    r_plum: Parameter  # the radius that sets the size of the core
+
+    def __init__(self, mass: f64 = 1.0, r_plum: f64 = 1.0):
+        """A Plummer sphere with `AstroPy`'s defaults: mass 1, radius 1."""
+        self.mass = Parameter("mass", mass)
+        self.r_plum = Parameter("r_plum", r_plum)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in `AstroPy`'s order."""
+        return ["mass", "r_plum"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([self.mass.value, self.r_plum.value])
+
+    def __call__(self, x: f64) -> f64:
+        """The density at `x`."""
+        return _plummer1d(x, self.mass.value, self.r_plum.value)
+
+    def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """The density at each point of `x`."""
+        return self.evaluate(x, self.mass.value, self.r_plum.value)
+
+    def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
+        """The density at each point of a grid `x`."""
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = _plummer1d(x[i, j], self.mass.value, self.r_plum.value)
+        return out
+
+    def evaluate(self, x: Array[f64, 1], mass: f64, r_plum: f64) -> Array[f64, 1]:
+        """The density of the parameters given, not the model's, at each point of `x`, as
+        `AstroPy`'s `evaluate`."""
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            out[k] = _plummer1d(x[k], mass, r_plum)
+        return out
+
+    def fit_deriv(self, x: Array[f64, 1], mass: f64, r_plum: f64) -> Array[f64, 2]:
+        """The derivatives of the density of the parameters given with respect to each parameter,
+        one row per parameter in the order of `param_names`, one column per point of `x`, as
+        `AstroPy`'s `fit_deriv`."""
+        out: Array[f64, 2] = Array.zeros((2, x.shape[0]))
+        for k in range(x.shape[0]):
+            ratio = x[k] / r_plum
+            spread = 1.0 + ratio * ratio
+            out[0, k] = 3.0 / (4.0 * pi * pow(r_plum, 3.0) * pow(spread, 2.5))
+            out[1, k] = (
+                (6.0 * mass * (x[k] * x[k]) - 9.0 * mass * (r_plum * r_plum))
+                / (4.0 * pi * pow(r_plum, 6.0) * pow(spread, 3.5))
+            )
+        return out
+
+    def __add__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined(self, other, ADD)
+
+    def __sub__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped(self, other)
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [copied(self.mass), copied(self.r_plum)]
+
+    def with_parameters(self, values: Array[f64, 1]) -> Plummer1D:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        model = Plummer1D()
+        model.mass = holding(self.mass, values[0])
+        model.r_plum = holding(self.r_plum, values[1])
+        return model
+
+    def fit_evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, values[0], values[1])
+
+    def fit_derivatives(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 2] | None:
+        """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
+        return self.fit_deriv(x, values[0], values[1])
+
+
+def _king(x: f64, amplitude: f64, r_core: f64, r_tide: f64) -> f64:
+    """`AstroPy`'s King profile, 0 outside the cluster."""
+    if x >= r_tide or x < 0.0:
+        return 0.0
+    core = 1.0 / sqrt(x * x + r_core * r_core) - 1.0 / sqrt(r_tide * r_tide + r_core * r_core)
+    return amplitude * (r_core * r_core) * (core * core)
+
+
+def _plummer1d(x: f64, mass: f64, r_plum: f64) -> f64:
+    """`AstroPy`'s `3 * mass / (4 * pi * r_plum**3) * (1 + (x / r_plum)**2)**(-5 / 2)`."""
+    ratio = x / r_plum
+    return 3.0 * mass / (4.0 * pi * pow(r_plum, 3.0)) * pow(1.0 + ratio * ratio, -2.5)

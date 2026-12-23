@@ -2,12 +2,13 @@
 
 The rest of `math`, such as `math.sqrt` and `math.pi`, is built into the compiler, which calls
 the C math library for each function. What lives here is `fsum`, the exactly rounded sum
-(roadmap 1.13.16), and `f64x2`, the double-double float (decision 0051, roadmap 3.33). The
-compiler checks a call of `math.fsum` and picks the function here that fits its argument:
-`_fsum_list` for a list and `_fsum_array` for a rank-1 array.
+(roadmap 1.13.16), `isclose` (roadmap 1.7.73) and `f64x2`, the double-double float (decision
+0051, roadmap 3.33). The compiler checks a call of `math.fsum` and picks the function here that
+fits its argument: `_fsum_list` for a list and `_fsum_array` for a rank-1 array. A call of
+`math.isclose` is a call of `_isclose`, with the two numbers converted to `f64`.
 """
 
-from math import floor, fma, isfinite, log10, sqrt
+from math import floor, fma, isfinite, isinf, log10, sqrt
 
 
 class _Partials(Struct):
@@ -159,6 +160,23 @@ def _fsum_array(values: Array[f64, 1]) -> f64:
     for i in range(len(values)):
         _add(sums, values[i])
     return _round(sums)
+
+def _isclose(a: f64, b: f64, *, rel_tol: f64 = 1e-09, abs_tol: f64 = 0.0) -> bool:
+    """`math.isclose(a, b)`, decided as CPython decides it: whether `a` and `b` differ by at most
+    `rel_tol` times the larger of their sizes, or by at most `abs_tol`.
+
+    An infinity is close only to itself, and NaN to nothing. A negative tolerance panics, where
+    Python raises `ValueError`. The compiler converts `a` and `b`, which may be any real numbers.
+    """
+    assert not (rel_tol < 0.0 or abs_tol < 0.0), "tolerances must be non-negative"
+    if a == b:
+        return True
+    if isinf(a) or isinf(b):
+        return False
+    difference = abs(b - a)
+    return (
+        difference <= abs(rel_tol * b) or difference <= abs(rel_tol * a) or difference <= abs_tol
+    )
 
 
 class f64x2(Struct, Copy):

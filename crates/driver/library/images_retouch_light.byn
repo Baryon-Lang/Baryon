@@ -1,0 +1,114 @@
+"""Internal file of the image library (roadmap 4.8.17.3): colour dragged along by a brush, and light
+added or taken away, for `images.brushes` and `images.retouch`. A program cannot import this file.
+
+Sources: dragging is the movement of what a stream carries, by the upwind scheme of Courant,
+Isaacson and Rees (1952), "On the solution of nonlinear hyperbolic differential equations by finite
+differences". Light goes by stops, as in a darkroom, each twice the one before. Which tones count as
+dark, middle and light is our own: Bernstein's polynomials (1912) of the lightness of CIE 15, which
+add up to 1.
+"""
+
+from math import ceil, floor
+
+from images_brushes_dabs import Dab, Tip, cover
+from images_tones import luminance
+
+
+class Tones(Enum):
+    """The part of a picture that `dodge` works on, by how light it is."""
+
+    ALL = 0
+    SHADOWS = 1  # in full at black, not at all at white
+    MIDTONES = 2  # in full halfway between
+    HIGHLIGHTS = 3  # in full at white, not at all at black
+
+
+def dragged(pixels: InOut[Array[f64, 3]], tip: Tip, dabs: list[Dab], rate: f64) -> None:
+    """Drags the colours of `pixels`, red, green, blue and alpha with alpha multiplied in, along
+    with `dabs`. At each step a pixel takes the share `rate`, times how much the mark covers it, of
+    the colour that lies as far behind it as the brush has moved."""
+    rows, columns = pixels.shape[0], pixels.shape[1]
+    for k in range(1, len(dabs)):
+        dab = dabs[k]
+        right, down = dab.x - dabs[k - 1].x, dab.y - dabs[k - 1].y
+        # The box in which a mark can cover anything, whichever way it is turned.
+        reach = 1.5 * max(dab.radius, 0.5) + 1.0
+        top = int(floor(min(max(dab.y - reach, 0.0), float(rows))))
+        low = min(rows, int(ceil(max(min(dab.y + reach, float(rows)), 0.0))))
+        left = int(floor(min(max(dab.x - reach, 0.0), float(columns))))
+        last = min(columns, int(ceil(max(min(dab.x + reach, float(columns)), 0.0))))
+        if low <= top or last <= left:
+            continue
+        height, width = low - top, last - left
+        fresh = Array.zeros((height, width, 4), f64)
+        for row in prange(height):
+            for column in range(width):
+                x, y = float(left + column) + 0.5, float(top + row) + 0.5
+                share = rate * dab.opacity * dab.flow * cover(tip, dab, x - dab.x, y - dab.y)
+                for channel in range(4):
+                    here = pixels[top + row, left + column, channel]
+                    if share > 0.0:
+                        behind = _between(pixels, x - right - 0.5, y - down - 0.5, channel)
+                        here += share * (behind - here)
+                    fresh[row, column, channel] = here
+        for row in range(height):
+            for column in range(width):
+                for channel in range(4):
+                    pixels[top + row, left + column, channel] = fresh[row, column, channel]
+
+
+def lit(light: Array[f64, 3], mask: Array[f32, 2], stops: f64, tones: Tones) -> Array[f64, 3]:
+    """`light`, red, green and blue in linear light and alpha, with `stops` more light where `mask`
+    is 1 and in `tones`, and accordingly less elsewhere."""
+    out = light.copy()
+    columns = light.shape[1]
+    for row in prange(light.shape[0]):
+        for column in range(columns):
+            share = f64(mask[row, column])
+            if share == 0.0:
+                continue
+            red, green, blue = light[row, column, 0], light[row, column, 1], light[row, column, 2]
+            share *= _part(_lightness(luminance(red, green, blue)), tones)
+            gain = 2.0 ** (stops * share)
+            for channel in range(3):
+                out[row, column, channel] = gain * light[row, column, channel]
+    return out
+
+
+def _part(lightness: f64, tones: Tones) -> f64:
+    """How much a pixel of `lightness`, 0 to 1, belongs to `tones`."""
+    dark = 1.0 - lightness
+    if tones == Tones.SHADOWS:
+        return dark * dark
+    if tones == Tones.MIDTONES:
+        return 2.0 * lightness * dark
+    if tones == Tones.HIGHLIGHTS:
+        return lightness * lightness
+    return 1.0
+
+
+def _lightness(luminance: f64) -> f64:
+    """The lightness L* of CIE 15 of a luminance, white being 1 in both."""
+    held = min(max(luminance, 0.0), 1.0)
+    if held > 216.0 / 24389.0:
+        return 1.16 * held ** (1.0 / 3.0) - 0.16
+    return held * 243.89 / 27.0
+
+
+def _between(pixels: Array[f64, 3], x: f64, y: f64, channel: int) -> f64:
+    """A channel of `pixels` at a place counted from the middle of the first pixel, between the four
+    nearest. Past an edge the edge's own pixel counts again."""
+    x = min(max(x, -1.0), float(pixels.shape[1]))
+    y = min(max(y, -1.0), float(pixels.shape[0]))
+    left, top = int(floor(x)), int(floor(y))
+    right, low = x - floor(x), y - floor(y)
+    first, second = _held(top, pixels.shape[0]), _held(top + 1, pixels.shape[0])
+    near, far = _held(left, pixels.shape[1]), _held(left + 1, pixels.shape[1])
+    above = (1.0 - right) * pixels[first, near, channel] + right * pixels[first, far, channel]
+    below = (1.0 - right) * pixels[second, near, channel] + right * pixels[second, far, channel]
+    return (1.0 - low) * above + low * below
+
+
+def _held(place: int, length: int) -> int:
+    """`place` brought to 0 to `length` - 1."""
+    return min(max(place, 0), length - 1)

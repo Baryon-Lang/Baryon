@@ -13,7 +13,7 @@
 //! changed below it.
 
 use super::functions::{self, Function, file_functions};
-use crate::compile::{instances, kernels};
+use crate::compile::{helpers, instances, kernels, members};
 use database::{Db, File, Package};
 use diagnostics::Diagnostic;
 use mir::Body;
@@ -28,6 +28,15 @@ pub(super) struct Wanted<'db> {
     /// One concrete type per type parameter; none for a function that is not generic.
     #[returns(ref)]
     pub(super) arguments: Vec<types::Type<'db>>,
+}
+
+/// The structs that a function's body has an arm for and the program never makes, interned so a
+/// query can take them (the `members` module).
+#[salsa::interned(debug)]
+pub(super) struct Unmade<'db> {
+    /// The structs, in the order the body tests for them; none for most functions.
+    #[returns(ref)]
+    pub(super) structs: Vec<types::Type<'db>>,
 }
 
 /// What a build is for, which every function's text depends on.
@@ -85,17 +94,26 @@ pub(super) fn ready_body<'db>(
 
 /// The LLVM text of `wanted`, written by a module of its own and taken out of it, or the
 /// error the backend gives for what it cannot write yet, at the function's name. `None` when
-/// the body itself has errors, which [`ready_body`] reports.
+/// the body itself has errors, which [`ready_body`] reports. The arms for the structs `unmade` are
+/// left out.
 #[salsa::tracked(returns(ref))]
 pub(super) fn written<'db>(
     db: &'db dyn TypeDb,
     settings: Settings<'db>,
     wanted: Wanted<'db>,
+    unmade: Unmade<'db>,
 ) -> Option<Result<llvm_backend::Written, Diagnostic>> {
     let Ready::Body(body) = ready_body(db, settings, wanted) else {
         return None;
     };
     let package = *settings.package(db);
+    let shorter;
+    let body = if unmade.structs(db).is_empty() {
+        body
+    } else {
+        shorter = members::cut(db, &declared(db, package), body, unmade.structs(db));
+        &shorter
+    };
     let item = *wanted.item(db);
     // A default's function raises what the function it belongs to declares.
     let owner = owner(db, package, item);
@@ -131,6 +149,10 @@ pub(super) fn written<'db>(
         kernels::compile(db, settings, &declared, outlined, reductions)
     };
     module.kernels(&compile);
+    let helper = |item: Item<'db>, arguments: &[types::Type<'db>]| {
+        helpers::takes_mathematics(db, settings, item, arguments)
+    };
+    module.helpers(&helper);
     if let Some(root) = settings.root(db) {
         module.debug_info(root);
     }
@@ -413,7 +435,7 @@ pub(super) fn names<'db>(
             Declaration::Struct { fields, .. } => {
                 fields.iter().map(|field| field.name.clone()).collect()
             }
-            Declaration::Enum { variants } => variants.clone(),
+            Declaration::Enum { variants, .. } => variants.clone(),
             _ => Vec::new(),
         };
         llvm_backend::ClassNames {

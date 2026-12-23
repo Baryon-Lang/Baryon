@@ -18,7 +18,7 @@
 //!
 //! The copy costs nothing until a value is lost: LLVM keeps it apart from the loop that runs.
 
-use crate::eight_lanes::successors;
+use crate::flow::successors;
 use crate::late_checks::Replay;
 use crate::late_loops::{Loop, operands};
 use mir::{

@@ -19,6 +19,7 @@ Cost: the file's bytes are held in memory, and one pass over them for each read.
 """
 
 from astrobaryon_table_cds import cds_header
+from astrobaryon_table_cds_readme import described_table
 from astrobaryon_table_columns import TableColumns, checked_columns
 from astrobaryon_table_text_header import (
     BAR, HASH, IPAC, MACHINE, SLASH, TextTable, text_form, text_header,
@@ -37,6 +38,7 @@ _POINT: Final = 46
 _WHOLE: Final = 0
 _REAL: Final = 1
 _TEXT: Final = 2
+_LARGE: Final = 3
 
 
 def table_is_text(format: str) -> bool:
@@ -45,14 +47,19 @@ def table_is_text(format: str) -> bool:
     return text_form(format) >= 0
 
 
-def _open(path: str, format: str) -> Raises[TextTable, OSError | ValueError]:
-    """Reads the file `path` and its header, up to its first row."""
+def _open(
+    path: str, format: str, readme: str
+) -> Raises[TextTable, OSError | ValueError]:
+    """Reads the file `path` and its header, which the file `readme` holds unless that is empty, up
+    to its first row."""
     data = table_bytes(path)
     # The columns of text are built from these bytes, so they must be UTF-8 as a whole.
     try:
         data.decode()
     except ValueError as error:
         raise ValueError(f"{path}: this is not a table of text: {error.message}")
+    if readme != "":
+        return described_table(path, data, readme)
     form = text_form(format)
     if form == MACHINE:
         return cds_header(path, data)
@@ -208,6 +215,7 @@ def _data_of(file: Owned[TextTable]) -> Array[u8, 1]:
 def text_cells(
     path: str,
     format: str,
+    readme: str,
     names: list[str],
     datatypes: list[str],
     quantities: list[bool],
@@ -221,7 +229,7 @@ def text_cells(
     lacks one of `names`, when a column's type or unit does not fit its field, and for a row with
     something outside the columns."""
     no_objects(path, names, datatypes, format)
-    file = _open(path, format)
+    file = _open(path, format, readme)
     for index in range(len(names)):
         for at in range(len(file.columns.names)):
             if file.columns.names[at] == names[index]:
@@ -242,12 +250,13 @@ def text_cells(
         for position in positions:
             bounds.append(fields[2 * position])
             bounds.append(fields[2 * position + 1])
-    return (_data_of(file), csv_one_part(bounds, len(positions)), factors, kinds, len(positions))
+    bounded = csv_one_part(bounds, len(positions))
+    return (_data_of(file), bounded, factors, kinds, len(positions))
 
 
 def _kind_of(data: Array[u8, 1], start: int, end: int) -> int:
-    """What the cell from `start` to `end`, which is not empty, holds, `_WHOLE` to `_TEXT`, as
-    AstroPy tells them apart: a whole number past an `i64` is a text."""
+    """What the cell from `start` to `end`, which is not empty, holds, `_WHOLE` to `_TEXT`, or
+    `_LARGE` for a whole number past an `i64`."""
     at = start
     if int(data[at]) == 43 or int(data[at]) == 45:  # + or -
         at += 1
@@ -255,16 +264,16 @@ def _kind_of(data: Array[u8, 1], start: int, end: int) -> int:
     for index in range(at, end):
         byte = int(data[index])
         whole = whole and 48 <= byte <= 57
-        if byte == 95:  # `_`, which Baryon takes inside a number and NumPy does not
+        if byte == 95:  # `_`, which `Table.read` takes in no number, unlike AstroPy
             return _TEXT
     try:
         text = data[start:end].decode()
         if whole:
-            return _WHOLE if f"{int(text)}" != "" else _TEXT
+            return _WHOLE if f"{int(text)}" != "" else _LARGE
         float(text)
         return _REAL
     except ValueError:
-        return _TEXT
+        return _LARGE if whole else _TEXT
 
 
 def _columns_of(file: Owned[TextTable]) -> TableColumns:
@@ -273,17 +282,19 @@ def _columns_of(file: Owned[TextTable]) -> TableColumns:
 
 
 def text_info(
-    path: str, format: str
+    path: str, format: str, readme: str
 ) -> Raises[tuple[TableColumns, int, list[int]], OSError | ValueError]:
     """What the table of text `path` holds, for `Table.info`: its columns, how many rows it has, and
     how many values of each column are missing. A column whose type the file does not give has the
-    narrowest of `int64`, `float64` and `string` that all its cells are."""
-    file = _open(path, format)
+    narrowest of `int64`, `float64` and `string` that all its cells are. Whole numbers of which one
+    is past an `i64` are texts, as AstroPy has them, but not among floats."""
+    file = _open(path, format, readme)
     width = len(file.columns.names)
     wanted = [1 for _ in range(width)]
     fields = [0 for _ in range(2 * width)]
     missing = [0 for _ in range(width)]
     found = [_WHOLE for _ in range(width)]
+    large = [False for _ in range(width)]
     rows = 0
     while _row(path, file, wanted, fields):
         rows += 1
@@ -292,9 +303,13 @@ def text_info(
                 missing[at] += 1
             elif file.columns.types[at] == "" and found[at] != _TEXT:
                 kind = _kind_of(file.data, fields[2 * at], fields[2 * at + 1])
-                found[at] = max(found[at], kind)
+                if kind == _LARGE:
+                    large[at] = True
+                else:
+                    found[at] = max(found[at], kind)
     for at in range(width):
         if file.columns.types[at] == "":
-            kind = _TEXT if missing[at] == rows else found[at]
+            texts = missing[at] == rows or (large[at] and found[at] == _WHOLE)
+            kind = _TEXT if texts else found[at]
             file.columns.types[at] = ["int64", "float64", "string"][kind].copy()
     return (_columns_of(file), rows, missing)

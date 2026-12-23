@@ -308,6 +308,12 @@ The reference rules already prove that arrays never alias, so most simple loops 
 `simd`. Write `simd` where vectorization matters enough that a silent failure to vectorize should be
 an error; the error is also the quickest way to learn why a loop is slow.
 
+That holds for two parts of one array as well when the indices show that they differ. A loop over
+`j` that stores `a[i, j]` and reads `a[i - 1, j]`, another row, or `a[i, j]` itself runs several
+iterations at once. One that reads `a[i, j - 1]`, the element the iteration before stored, cannot.
+Where the indices do not tell, as with `a[i, j]` and `a[k, j - 1]`, the program compares the
+addresses before the loop and picks one of two versions of it.
+
 ### What a `simd` body may do
 
 A `simd` body follows [the rules of a `prange` body](#what-a-prange-body-may-do), with the loop

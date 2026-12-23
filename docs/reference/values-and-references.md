@@ -230,6 +230,20 @@ arrays moves two pointers and copies no data:
 u, out = out, u
 ```
 
+Two elements, or two fields, swap the same way, though a value cannot otherwise be moved out of an
+element: both places are filled again, so the list never holds a freed value.
+
+```python
+names[i], names[j] = names[j], names[i]
+node.left, node.right = node.right, node.left
+```
+
+Nothing is copied or destroyed, and `i == j` leaves the list as it was. The rule is for exactly
+two places of one type, each in a list or a struct, written the same on both sides. Their indices
+may use numbers, variables, fields, elements of other lists, `len` and arithmetic, but call no
+function, since it could give another place the second time. Anything else, such as three elements
+or two values of a `dict`, is the error above.
+
 ## Parameters
 
 A function says, for each parameter, how it receives its argument
@@ -419,8 +433,11 @@ Common Python idioms the rule rejects, each with a rewrite that keeps Python's m
 `target op= value` changes `target`, and `value` may read it: `residual -= alpha * residual`. The
 result is as if `value` were computed in full before `target` changes. On arrays, the compiler
 writes the result in place, with no temporary array, when every read of `target` in `value` is at
-the same index being written, which is the common case. Otherwise it computes `value` into a
-temporary array first. NumPy behaves the same way. A single element of `target` that `value`
+the same index being written, which is the common case, or at another part of the array: a different
+row, or a range that ends before the other starts, as in `a[i, :] -= f * a[k, :]`. The program
+compares the indices when the statement runs. Otherwise it computes `value` into a temporary array
+first. NumPy behaves the same way, and so does a plain assignment such as
+`a[i, :] = 0.5 * (a[i, :] + a[i - 1, :])`. A single element of `target` that `value`
 reads, such as `a[0]` in `a /= a[0]`, is read once before any element changes, so
 `a = Array([2.0, 4.0, 6.0]); a /= a[0]` gives `[1. 2. 3.]`.
 

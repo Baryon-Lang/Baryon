@@ -144,3 +144,41 @@ declare zeroext i1 @baryon_rt_str_parse_int(ptr, i64, ptr, ptr) nounwind
 "
     );
 }
+
+/// `def dots(name: str) -> str: return name.ljust(8, ".")`: the fill is checked to be one
+/// character, then the runtime pads the text on the side the last argument names.
+#[test]
+fn padding_checks_the_fill() {
+    let database = Database::default();
+    let str = Type::new(&database, TypeKind::Str);
+    let int = primitive(&database, Primitive::Integer(Integer::I64));
+    let mut body = Body::new(str, span());
+    let name = body.push_local(str, parameter("name", Mode::Borrow), span());
+    let dot = Operand::Constant(Constant {
+        ty: str,
+        value: ConstantValue::Str(".".to_owned()),
+    });
+    body.push_block(end(TerminatorKind::Call {
+        callee: Callee::Builtin(Builtin::Text(TextMethod::PadEnd)),
+        arguments: vec![
+            Argument::Borrow(name.into()),
+            Argument::Owned(Operand::Constant(Constant::integer(int, 8))),
+            Argument::Owned(dot),
+        ],
+        destination: Local::RETURN.into(),
+        target: BlockId::new(1),
+        error: None,
+    }));
+    body.push_block(end(TerminatorKind::Return));
+    let written = module(&database, &[("dots", body)]);
+    for expected in [
+        "  %t7 = call i64 @baryon_rt_str_length(ptr %t4, i64 %t6)\n  %t8 = icmp eq i64 %t7, 1\n",
+        "@baryon_rt_str_pad(ptr %t1, i64 %t3, i64 8, ptr %t4, i64 %t6, i32 2)\n",
+        "the fill character must be exactly one character long",
+    ] {
+        assert!(
+            written.contains(expected),
+            "{expected} missing from\n{written}"
+        );
+    }
+}

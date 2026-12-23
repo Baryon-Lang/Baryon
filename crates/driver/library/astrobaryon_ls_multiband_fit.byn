@@ -1,0 +1,218 @@
+"""The fits of AstroBaryon's multiband Lomb-Scargle periodogram (roadmap 4.2.9.7), from AstroPy
+8.0.3's `lombscargle_multiband/implementations/`: the regularized least-squares fit of
+VanderPlas and Ivezic (2015), a Fourier model shared by every band plus one for each band, and
+the periodogram that fits it at each frequency. Internal to `astrobaryon.timeseries`.
+
+The parameters are in AstroPy's order: the base model's offset, then the sine and cosine of
+each of its harmonics, then the same for each band in turn. Both models use the same sines and
+cosines, so the sums of their products are taken once for each band and placed wherever the
+normal equations need them; AstroPy multiplies the whole matrix out. The results agree to the
+rounding the fit's conditioning allows.
+
+Cost: for n observations and h harmonics in the longer of the two models, n h sines and cosines
+and about 2 n h^2 products per frequency, then a system with a row for every parameter.
+"""
+
+from linalg import LinAlgError, solve, svd
+from math import cos, pi, sin
+
+from astrobaryon_ls_direct import dot
+
+
+class BandData(Struct):
+    """Observations ready to fit: their errors filled in and their bands numbered."""
+
+    t: Array[f64, 1]  # the times
+    y: Array[f64, 1]  # the values, less their band's mean when the data is centred
+    dy: Array[f64, 1]  # each observation's error
+    band: Array[int, 1]  # each observation's band, as its place in the sorted names
+    bands: int  # how many bands there are
+
+
+class BandTerms(Struct):
+    """The two models' lengths and how strongly their parameters are held to 0."""
+
+    base: int  # the number of harmonics in the model the bands share
+    band: int  # the number of harmonics in each band's own model
+    reg_base: f64 | None  # the regularization of the shared model's parameters
+    reg_band: f64 | None  # the regularization of the bands' parameters
+    by_trace: bool  # whether both are multiplied by the trace of the normal equations
+
+
+def band_names(bands: list[str]) -> list[str]:
+    """The different names in `bands`, sorted, as `np.unique` gives them."""
+    names: list[str] = []
+    for name in sorted(bands):
+        if len(names) == 0 or names[len(names) - 1] != name:
+            names.append(name.copy())
+    return names
+
+
+def band_numbers(bands: list[str], names: list[str]) -> Array[int, 1]:
+    """Each band's place in `names`, or -1 for one that is not there."""
+    out: Array[int, 1] = Array.fill(len(bands), -1)
+    for j in range(len(bands)):
+        for k in range(len(names)):
+            if names[k] == bands[j]:
+                out[j] = k
+    return out
+
+
+def band_means(
+    y: Array[f64, 1], dy: Array[f64, 1], band: Array[int, 1], bands: int
+) -> Array[f64, 1]:
+    """The mean of `y` in each band, each value weighted by `1 / dy**2`."""
+    sums = Array.zeros(bands)
+    totals = Array.zeros(bands)
+    for j in range(len(y)):
+        w = 1.0 / (dy[j] * dy[j])
+        sums[band[j]] += y[j] * w
+        totals[band[j]] += w
+    for k in range(bands):
+        sums[k] = sums[k] / totals[k]
+    return sums
+
+
+def _harmonics(row: InOut[Array[f64, 1]], t: f64, frequency: f64):
+    """Fills `row` with 1, then `sin(2 pi i f t)` and `cos(2 pi i f t)` for each harmonic `i`."""
+    row[0] = 1.0
+    for i in range(1, len(row) // 2 + 1):
+        angle = f64(i) * (2.0 * pi * frequency) * t
+        row[2 * i - 1] = sin(angle)
+        row[2 * i] = cos(angle)
+
+
+def normal_equations(
+    data: BandData, terms: BandTerms, frequency: f64
+) -> tuple[Array[f64, 2], Array[f64, 1]]:
+    """The regularized `X.T X` and the `X.T y` of the fit at `frequency`, each row divided by its
+    observation's error."""
+    base = 1 + 2 * terms.base
+    own = 1 + 2 * terms.band
+    longer = max(base, own)
+    # Each band's sums of products of its columns, only the upper triangle filled.
+    products: Array[f64, 3] = Array.zeros((data.bands, longer, longer))
+    sums: Array[f64, 2] = Array.zeros((data.bands, longer))
+    row = Array.zeros(longer)
+    for j in range(len(data.t)):
+        _harmonics(row, data.t[j], frequency)
+        for a in range(longer):
+            row[a] = row[a] / data.dy[j]
+        k = data.band[j]
+        value = data.y[j] / data.dy[j]
+        for a in range(longer):
+            left = row[a]
+            sums[k, a] += left * value
+            for b in range(a, longer):
+                products[k, a, b] += left * row[b]
+    size = base + data.bands * own
+    matrix: Array[f64, 2] = Array.zeros((size, size))
+    vector = Array.zeros(size)
+    for k in range(data.bands):
+        start = base + k * own
+        for a in range(base):
+            vector[a] += sums[k, a]
+            for b in range(base):
+                matrix[a, b] += products[k, min(a, b), max(a, b)]
+            for b in range(own):
+                product = products[k, min(a, b), max(a, b)]
+                matrix[a, start + b] = product
+                matrix[start + b, a] = product
+        for a in range(own):
+            vector[start + a] = sums[k, a]
+            for b in range(own):
+                matrix[start + a, start + b] = products[k, min(a, b), max(a, b)]
+    _regularize(matrix, terms, base)
+    return (matrix, vector)
+
+
+def _regularize(matrix: InOut[Array[f64, 2]], terms: BandTerms, base: int):
+    """Adds the regularization to the diagonal, which holds the parameters near 0: the first
+    `base` belong to the shared model."""
+    size = matrix.shape[0]
+    scale = 1.0
+    if terms.by_trace:
+        scale = 0.0
+        for a in range(size):
+            scale += matrix[a, a]
+    shared = 0.0
+    match terms.reg_base:
+        case None:
+            pass
+        case given:
+            shared = given
+    own = 0.0
+    match terms.reg_band:
+        case None:
+            pass
+        case given:
+            own = given
+    for a in range(size):
+        matrix[a, a] += scale * (shared if a < base else own)
+
+
+def band_parameters(
+    data: BandData, terms: BandTerms, frequency: f64
+) -> Raises[Array[f64, 1], LinAlgError]:
+    """The best fit's parameters at `frequency`. Raises `LinAlgError` when the fit is singular."""
+    matrix, vector = normal_equations(data, terms, frequency)
+    return solve(matrix, vector)
+
+
+def _shortest(matrix: Array[f64, 2], vector: Array[f64, 1]) -> Raises[Array[f64, 1], LinAlgError]:
+    """The shortest least-squares solution of a singular system, as `np.linalg.lstsq` gives it:
+    singular values below the machine epsilon times the size and the largest count as 0."""
+    u, s, vh = svd(matrix)
+    size = len(vector)
+    out = Array.zeros(size)
+    for k in range(size):
+        if s[k] > 2.220446049250313e-16 * f64(size) * s[0]:
+            share = 0.0
+            for a in range(size):
+                share += u[a, k] * vector[a]
+            for a in range(size):
+                out[a] += vh[k, a] * share / s[k]
+    return out
+
+
+def flexible_power(
+    data: BandData, terms: BandTerms, frequency: Array[f64, 1], center_data: bool
+) -> Raises[Array[f64, 1], ValueError | LinAlgError]:
+    """AstroPy's `lombscargle_mbflex`: at each frequency the share of chi-squared the fit
+    removes. Raises AstroPy's `ValueError` when neither model has a harmonic, and `LinAlgError`
+    for data that is not finite."""
+    if terms.base == 0 and terms.band == 0:
+        raise ValueError("At least one of nterms_base and nterms_band must be greater than 0.")
+    weighted = Array.zeros(len(data.y))
+    for j in range(len(data.y)):
+        weighted[j] = data.y[j] / data.dy[j]
+    reference = dot(weighted, weighted)
+    out = Array.zeros(len(frequency))
+    for k in range(len(frequency)):
+        matrix, vector = normal_equations(data, terms, frequency[k])
+        gain = 0.0
+        try:
+            gain = dot(vector, solve(matrix, vector))
+        except LinAlgError:
+            gain = dot(vector, _shortest(matrix, vector))
+        if center_data:
+            out[k] = gain / reference
+        else:
+            out[k] = 1.0 + (gain - reference) / reference
+    return out
+
+
+def band_model(
+    theta: Array[f64, 1], terms: BandTerms, frequency: f64, t: f64, k: int
+) -> f64:
+    """The fit `theta` at the time `t` in band `k`: the shared model plus the band's own."""
+    base = 1 + 2 * terms.base
+    own = 1 + 2 * terms.band
+    row = Array.zeros(max(base, own))
+    _harmonics(row, t, frequency)
+    total = 0.0
+    for a in range(base):
+        total += row[a] * theta[a]
+    for a in range(own):
+        total += row[a] * theta[base + k * own + a]
+    return total

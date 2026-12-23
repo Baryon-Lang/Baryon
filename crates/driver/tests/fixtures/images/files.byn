@@ -1,0 +1,147 @@
+"""JPEG and TIFF files through `Image.open` and `Image.save` (roadmap 4.6.4.4 and 4.6.13.3): the
+turns of `turns.txt`, which `record_files.py` wrote, every mode saved and opened again, the pages of
+a TIFF file, and what is refused.
+"""
+
+from zlib import crc32
+
+from images import Image
+
+
+def digit(code: u8) -> int:
+    """The value of a hexadecimal digit given as its byte."""
+    return int(code) - 48 if code < 58 else int(code) - 87
+
+
+def from_hex(text: str) -> Array[u8, 1]:
+    """The bytes `text` spells, two digits each."""
+    codes = text.encode()
+    data: Array[u8, 1] = Array.zeros(len(codes) // 2, u8)
+    for i in range(len(data)):
+        data[i] = u8(16 * digit(codes[2 * i]) + digit(codes[2 * i + 1]))
+    return data
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    turns()
+    round_trips()
+    pages()
+    refusals()
+
+
+def turns() -> Raises[None, OSError | ValueError]:
+    """Every file is as Pillow turns it: a TIFF file exactly, a JPEG file within 4 steps. As stored
+    it has the size it had before."""
+    good = 0
+    with open("turns.txt") as file:
+        for line in file:
+            words = line.split()
+            from_hex(words[1]).tofile("held")
+            image = Image.open("held")
+            wanted = from_hex(words[4])
+            most = 0
+            pixels = image.to_array(u8)
+            for row in range(image.height):
+                for column in range(image.width):
+                    for channel in range(3):
+                        one = int(pixels[row, column, channel])
+                        place = 3 * (row * image.width + column) + channel
+                        most = max(most, abs(one - int(wanted[place])))
+            fits = image.width == int(words[2]) and image.height == int(words[3])
+            stored = Image.open("held", upright=False)
+            is_near = most <= (0 if words[0].startswith("tiff") else 4)
+            if fits and is_near and stored.width > stored.height:
+                good += 1
+            else:
+                print(f"{words[0]}: {image.size}, {most} steps, stored {stored.size}")
+    print(f"{good} files turned as Pillow turns them")
+
+
+def checks(image: Image) -> list[int]:
+    """The size of `image` and the CRC-32 of its samples in its own number type."""
+    mode = image.mode
+    if mode.endswith("16"):
+        return [image.width, image.height, crc32(image.to_array(u16).tobytes())]
+    if mode.endswith("F"):
+        return [image.width, image.height, crc32(image.to_array(f32).tobytes())]
+    return [image.width, image.height, crc32(image.to_array(u8).tobytes())]
+
+
+def round_trips() -> Raises[None, OSError | ValueError]:
+    """TIFF gives every mode back as it was, and JPEG grey and RGB nearly so."""
+    samples: Array[f32, 3] = Array.zeros((30, 50, 4), f32)
+    for row in range(30):
+        for column in range(50):
+            samples[row, column, 0] = f32(column) / 49
+            samples[row, column, 1] = f32(row) / 29
+            samples[row, column, 2] = f32(row + column) / 78
+            samples[row, column, 3] = f32(row * column) / 1421
+    whole = Image.fromarray(samples)
+    same: list[str] = []
+    modes = [
+        "L", "LA", "RGB", "RGBA", "I;16", "LA;16", "RGB;16", "RGBA;16", "L;F", "LA;F", "RGB;F",
+        "RGBA;F",
+    ]
+    for mode in modes:
+        image = whole.convert(mode)
+        image.save("held.TIF")
+        again = Image.open("held.TIF")
+        before, after = checks(image), checks(again)
+        if again.mode == mode and before[2] == after[2] and before[0] == after[0]:
+            same.append(mode.copy())
+    print("the same as TIFF:", " ".join(same))
+    for mode in ["L", "RGB"]:
+        for quality in [75, 95]:
+            image = whole.convert(mode)
+            image.save("held.jpg", quality=quality)
+            again = Image.open("held.jpg")
+            apart = abs(again.to_array(f32) - image.to_array(f32)).astype(f64).mean() * 255.0
+            size = len(Array.fromfile("held.jpg", u8))
+            print(f"{again.mode} at {quality}: {apart < 2.0}, smaller {size < 4500}")
+
+
+def pages() -> Raises[None, OSError | ValueError]:
+    """`page` picks one of the two pages of `pages.txt`."""
+    with open("pages.txt") as file:
+        for line in file:
+            from_hex(line.strip()).tofile("held.tiff")
+    print("pages:", Image.open("held.tiff").size, Image.open("held.tiff", page=1).size)
+    for page in [2, -1]:
+        try:
+            Image.open("held.tiff", page=page)
+        except OSError as error:
+            print(error.strerror)
+
+
+def refusals() -> Raises[None, OSError | ValueError]:
+    """A picture over the limit, none over the largest one, a page that is not there, and what a format cannot hold."""
+    grey = Image.fromarray(Array.fill((20, 30), u8(90)))
+    for name in ["held.png", "held.jpg", "held.tif"]:
+        grey.save(name)
+        print(Image.open(name, max_pixels=600).size, end=" ")
+        try:
+            Image.open(name, max_pixels=599)
+        except OSError as error:
+            print(error.strerror)
+        Image.open(name, max_pixels=0x7FFFFFFFFFFFFFFF)
+    try:
+        Image.open("held.jpg", page=1)
+    except OSError as error:
+        print(error.strerror)
+    attempt(grey.convert("RGBA"), "held.jpg", 75)
+    attempt(grey.convert("I;16"), "held.jpeg", 75)
+    attempt(grey.convert("L;F"), "held.png", 75)
+    attempt(grey, "held.jpg", 0)
+    attempt(grey, "held.webp", 75)
+    attempt(grey.crop((3, 3, 3, 3)), "held.tif", 75)
+
+
+def attempt(image: Image, name: str, quality: int) -> None:
+    """Prints the error that saving `image` as `name` raises."""
+    try:
+        image.save(name, quality=quality)
+        print("saved")
+    except OSError as error:
+        print("OSError", error.strerror)
+    except ValueError as error:
+        print("ValueError", error)

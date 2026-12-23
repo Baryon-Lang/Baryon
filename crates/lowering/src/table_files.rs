@@ -89,11 +89,12 @@ impl<'db> Builder<'db> {
             return self.unsupported(node, "`Table.read` without the frame's type");
         };
         let path = self.borrow(path);
-        let format = self.table_format(node);
+        let format = self.table_keyword("format", node);
+        let readme = self.table_keyword("readme", node);
         let Some(fields) = self.table_fields(checked, node) else {
             return;
         };
-        let file = [path.clone(), format];
+        let file = [path.clone(), format, readme];
         let into = place.clone();
         self.table_by_format(
             &file,
@@ -103,14 +104,14 @@ impl<'db> Builder<'db> {
         );
     }
 
-    /// `Table.read` of the ECSV file whose path and `format=` are at `file` into `place`: the
-    /// columns `columns` of the frame, as the checker found them `checked`, with `fields` what
+    /// `Table.read` of the ECSV file whose path, `format=` and `readme=` are at `file` into `place`:
+    /// the columns `columns` of the frame, as the checker found them `checked`, with `fields` what
     /// the library is told of each.
     fn table_read_ecsv(
         &mut self,
         place: Place,
         (checked, columns): (&[Column<'db>], &[Column<'db>]),
-        file: &[Place; 2],
+        file: &[Place; 3],
         fields: &TableFields,
         node: NodeId,
     ) {
@@ -176,7 +177,8 @@ impl<'db> Builder<'db> {
         };
         let stored = self.borrow(frame);
         let path = self.borrow(path);
-        let format = self.table_format(node);
+        let format = self.table_keyword("format", node);
+        let readme = self.table_keyword("readme", node);
         let boolean = self.boolean_type();
         let overwrite = if let Some(written) = self.keyword_of(node, "overwrite") {
             self.borrow(written)
@@ -190,7 +192,7 @@ impl<'db> Builder<'db> {
         let Some(fields) = self.table_fields(checked, node) else {
             return;
         };
-        let file = [path.clone(), format];
+        let file = [path.clone(), format, readme];
         let into = place.clone();
         let source = (frame, stored);
         let given = (source.clone(), overwrite.clone());
@@ -202,7 +204,7 @@ impl<'db> Builder<'db> {
                 builder.table_write_ecsv(
                     place,
                     (source, columns),
-                    (&file, overwrite),
+                    (&file[..2], overwrite),
                     &fields,
                     node,
                 );
@@ -217,7 +219,7 @@ impl<'db> Builder<'db> {
         &mut self,
         place: Place,
         ((frame, stored), columns): ((NodeId, Place), &[Column<'db>]),
-        (file, overwrite): (&[Place; 2], Place),
+        (file, overwrite): (&[Place], Place),
         fields: &TableFields,
         node: NodeId,
     ) {
@@ -453,9 +455,10 @@ impl<'db> Builder<'db> {
             .collect()
     }
 
-    /// The place of what the call `node` gives as `format=`, and of an empty text without it.
-    pub(crate) fn table_format(&mut self, node: NodeId) -> Place {
-        if let Some(written) = self.keyword_of(node, "format") {
+    /// The place of the text that the call `node` gives as `keyword=`, and of an empty one without
+    /// it.
+    pub(crate) fn table_keyword(&mut self, keyword: &str, node: NodeId) -> Place {
+        if let Some(written) = self.keyword_of(node, keyword) {
             return self.borrow(written);
         }
         let empty = self.table_text_constant("");

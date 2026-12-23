@@ -3,7 +3,9 @@
 //! `xs[::2] = ys` writes over the elements the slice takes, in place.
 //!
 //! The range follows the rules of an array slice (the `slices` module). The elements copied are
-//! copy types and `str`s, whose text is copied; other elements are not lowered yet.
+//! copy types and `str`s, whose text is copied. The checker refuses a slice of other elements
+//! (roadmap 1.7.83), so one reaches here only in a generic function's instance, which is not
+//! lowered.
 
 use crate::builder::Builder;
 use mir::{

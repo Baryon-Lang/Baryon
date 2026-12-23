@@ -1,12 +1,25 @@
 //! The text processing behind `str`'s methods (roadmap 1.13.12): taking characters by position,
-//! splitting, stripping, joining, searching, replacing and changing case, each as Python's `str`
-//! method of the same name does it.
+//! splitting, stripping, joining, searching, counting, padding, replacing and changing case, each
+//! as Python's `str` method of the same name does it.
 //!
-//! These functions are safe Rust over `&str`. The exported functions in `abi::string_methods` and `abi::string_lists`
-//! turn compiled code's pointers into `&str`s, call these, and hand the results back as owned
-//! text. Positions are counted in characters, code points, as Python counts them, never in
+//! These functions are safe Rust over `&str`. The exported functions in `abi::string_methods`,
+//! `abi::string_words` and `abi::string_lists` turn compiled code's pointers into `&str`s, call
+//! these, and hand the results back as owned text. Positions are counted in characters, code points, as Python counts them, never in
 //! bytes, so each function that takes or gives a position reads the text from its start: the
 //! cost is linear in the length.
+
+mod digits;
+mod title;
+
+/// `text.title()`: see [`title::title`].
+pub(crate) fn title(text: &str) -> String {
+    title::title(text)
+}
+
+/// Whether `text` has a character and every one is a digit, as Python's `text.isdigit()`.
+pub(crate) fn is_digits(text: &str) -> bool {
+    !text.is_empty() && text.chars().all(digits::is_digit)
+}
 
 /// Whether `character` is whitespace as Python's `str.isspace`, `str.split()` and `str.strip()`
 /// see it: Unicode's `White_Space` characters, which Rust's [`char::is_whitespace`] tests, and
@@ -102,52 +115,107 @@ pub(crate) fn find(text: &str, needle: &str) -> i64 {
     })
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{Side, find, is_python_whitespace, split, split_whitespace, strip, take};
-
-    /// Indexing and slicing count characters, with any step, as Python's do.
-    #[test]
-    fn take_counts_characters() {
-        assert_eq!(take("Ångström", 0, 1, 1), "Å");
-        assert_eq!(take("Ångström", 5, 1, 1), "r");
-        assert_eq!(take("Ångström", 1, 3, 1), "ngs");
-        assert_eq!(take("abcdef", 0, 3, 2), "ace");
-        assert_eq!(take("abcdef", 5, 6, -1), "fedcba");
-        assert_eq!(take("abc", 0, 0, 1), "");
-        assert_eq!(take("abc", 2, 5, 1), "c");
-    }
-
-    /// `split(sep)` keeps empty pieces; `split()` drops them and splits on any whitespace run.
-    #[test]
-    fn split_matches_python() {
-        assert_eq!(split("a,,b", ","), ["a", "", "b"]);
-        assert_eq!(split("", ","), [""]);
-        assert_eq!(split("1.0 :: 2.0", " :: "), ["1.0", "2.0"]);
-        assert_eq!(split_whitespace("  1.0\t2.0\n 3 "), ["1.0", "2.0", "3"]);
-        assert!(split_whitespace(" \t\n").is_empty());
-        assert!(split_whitespace("").is_empty());
-        assert_eq!(split_whitespace("a\x1fb\u{3000}c"), ["a", "b", "c"]);
-    }
-
-    /// Stripping removes whitespace, or the given characters, from the chosen ends.
-    #[test]
-    fn strip_matches_python() {
-        assert_eq!(strip("  x y \n", Side::Both, is_python_whitespace), "x y");
-        assert_eq!(strip("  x ", Side::Start, is_python_whitespace), "x ");
-        assert_eq!(strip("  x ", Side::End, is_python_whitespace), "  x");
-        assert_eq!(strip("xxaxbxx", Side::Both, |c| "x".contains(c)), "axb");
-        assert_eq!(Side::from_code(1), Side::Start);
-        assert_eq!(Side::from_code(2), Side::End);
-        assert_eq!(Side::from_code(0), Side::Both);
-    }
-
-    /// `find` gives a character position, 0 for the empty string and -1 when nothing matches.
-    #[test]
-    fn find_counts_characters() {
-        assert_eq!(find("Ångström", "ö"), 6);
-        assert_eq!(find("abc", ""), 0);
-        assert_eq!(find("abc", "d"), -1);
-        assert_eq!(find("abcabc", "c"), 2);
-    }
+/// How many times `needle` occurs in the characters of `text` from `start` up to `end`, with no
+/// two occurrences overlapping, as Python's `text.count(needle, start, end)`. A negative position
+/// counts from the end, and one outside the text stops at its end, so 0 and `i64::MAX` mean the
+/// whole text. The empty needle occurs before each character and at the end, but nowhere when
+/// the range starts past the text or ends before its own start.
+///
+/// Cost: one pass over the text, and one more to find the positions when either is given.
+pub(crate) fn count(text: &str, needle: &str, start: i64, end: i64) -> i64 {
+    let Some(part) = part(text, start, end) else {
+        return 0;
+    };
+    let mut characters = needle.chars();
+    // A single character is found faster by itself than as a text of one.
+    let found = match (characters.next(), characters.next()) {
+        (Some(one), None) => part.matches(one).count(),
+        _ => part.matches(needle).count(),
+    };
+    i64::try_from(found).unwrap_or(i64::MAX)
 }
+
+/// The characters of `text` from `start` up to `end`, by Python's rules for the bounds of its
+/// searches, or `None` when `start` is past the end of the text or of the range.
+fn part(text: &str, start: i64, end: i64) -> Option<&str> {
+    if start == 0 && end == i64::MAX {
+        return Some(text);
+    }
+    let length = i64::try_from(text.chars().count()).unwrap_or(i64::MAX);
+    let position = |given: i64| match given {
+        i64::MIN..0 => given.saturating_add(length).max(0),
+        _ => given,
+    };
+    let (start, end) = (position(start), position(end).min(length));
+    let count = usize::try_from(end.checked_sub(start)?).ok()?;
+    let mut characters = text.chars();
+    if let Some(skipped) = usize::try_from(start).ok()?.checked_sub(1) {
+        characters.nth(skipped);
+    }
+    let rest = characters.as_str();
+    let length = rest
+        .char_indices()
+        .nth(count)
+        .map_or(rest.len(), |(byte, _)| byte);
+    Some(&rest[..length])
+}
+
+/// The lines of `text`, each with its line end when `keep` says so, as Python's
+/// `text.splitlines(keep)`. A line ends at any of the characters Python ends one at, not only
+/// `"\n"`, and `"\r\n"` is one end. Text that ends with a line end has no empty line after it, and
+/// empty text has no lines.
+pub(crate) fn split_lines(text: &str, keep: bool) -> Vec<&str> {
+    let mut lines = Vec::new();
+    let mut rest = text;
+    while !rest.is_empty() {
+        let (line, end) = match rest.find(is_line_end) {
+            Some(line) => {
+                let after = &rest[line..];
+                let end = after.chars().next().map_or(0, char::len_utf8);
+                (line, if after.starts_with("\r\n") { 2 } else { end })
+            }
+            None => (rest.len(), 0),
+        };
+        lines.push(&rest[..if keep { line + end } else { line }]);
+        rest = &rest[line + end..];
+    }
+    lines
+}
+
+/// Whether a line of Python's `splitlines` ends at `character`.
+fn is_line_end(character: char) -> bool {
+    matches!(
+        character,
+        '\n'..='\r' | '\x1c'..='\x1e' | '\u{85}' | '\u{2028}' | '\u{2029}'
+    )
+}
+
+/// `text` made `width` characters long with `fill` around it, as Python's `ljust`, `rjust` and
+/// `center`: after it for [`Side::End`], before it for [`Side::Start`], and on both sides for
+/// [`Side::Both`], where an odd character goes before the text when `width` is odd and after it
+/// when `width` is even, as in Python. Text already that long is unchanged.
+///
+/// # Errors
+///
+/// The number of bytes the result needs, when there is no memory for them.
+pub(crate) fn pad(text: &str, width: i64, fill: char, side: Side) -> Result<String, usize> {
+    let length = text.chars().count();
+    let missing = usize::try_from(width).unwrap_or(0).saturating_sub(length);
+    let before = match side {
+        Side::Start => missing,
+        Side::End => 0,
+        Side::Both => missing / 2 + usize::from(missing % 2 == 1 && width % 2 == 1),
+    };
+    let bytes = missing
+        .saturating_mul(fill.len_utf8())
+        .saturating_add(text.len());
+    let mut padded = String::new();
+    padded.try_reserve_exact(bytes).map_err(|_| bytes)?;
+    padded.extend(std::iter::repeat_n(fill, before));
+    padded.push_str(text);
+    padded.extend(std::iter::repeat_n(fill, missing - before));
+    Ok(padded)
+}
+
+#[cfg(test)]
+mod tests;

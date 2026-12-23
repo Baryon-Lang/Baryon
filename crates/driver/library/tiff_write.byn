@@ -1,0 +1,263 @@
+"""Internal file of the image library (roadmap 4.6.13.2): writes TIFF files, as TIFF 6.0 and the
+BigTIFF layout have them. A program cannot import this file.
+
+`page_of_bytes` and those beside it turn an array into a `TiffPage`, and
+`write_tiff` makes a file of one or more. Any `TiffPage` that `read_tiff` gives can be written too.
+The lowest byte always comes first, and pages are cut into strips, which every reader takes.
+"""
+
+from tiff_codes import DEFLATE, DIFFERENCES, FLOAT_DIFFERENCES, LZW, PACKBITS, RAW
+from tiff_encode import differences, most_room, packed
+from tiff_read import BLACK_IS_ZERO, INDEXED, NO_ALPHA, PLAIN, RGB, TiffPage
+
+LARGEST: Final = 0xFFFFFFFF  # a file of more bytes needs BigTIFF's longer offsets
+_STRIP: Final = 65536  # about how many bytes a strip has before it is compressed
+
+_SHORT: Final = 3  # the kinds of number that a tag holds
+_LONG: Final = 4
+_RATIONAL: Final = 5
+_LONG8: Final = 16
+
+
+class _File(Struct):
+    """The file so far."""
+
+    data: Array[u8, 1]
+    length: int
+    is_wide: bool  # whether it is BigTIFF
+
+
+class _Tag(Struct):
+    """One entry of a page's directory."""
+
+    values: Array[int, 1]
+    number: int
+    kind: int
+
+
+class _Strips(Struct):
+    """A page's strips, compressed."""
+
+    data: Array[u8, 2]  # each in a row of its own, with room to spare
+    sizes: Array[int, 1]  # the bytes used of each row
+    rows: int  # how many rows of samples a strip has; the last of a picture may have fewer
+    predictor: int
+
+
+def page_of_bytes(samples: Array[u8, 3]) -> TiffPage:
+    """The page that holds `samples`, height by width by channel: grey, grey and alpha, RGB, or RGB
+    and alpha."""
+    height, width, channels = samples.shape
+    rows: Array[u8, 2] = Array.zeros((height, width * channels), u8)
+    for row in prange(height):
+        rows[row, :] = samples[row, :, :].tobytes()
+    return _page(rows, (width, height, channels), 8, False)
+
+
+def page_of_indexes(indexes: Array[u8, 3], palette: Array[u8, 2]) -> TiffPage:
+    """The page whose pixels, rows by columns by one channel, name colours of `palette`, at most 256
+    by red, green and blue."""
+    page = page_of_bytes(indexes)
+    page.meaning = INDEXED
+    page.palette = Array.zeros(768, u16)
+    for index in range(palette.shape[0]):
+        for channel in range(3):
+            page.palette[256 * channel + index] = 257 * u16(palette[index, channel])
+    return page
+
+
+def page_of_words(samples: Array[u16, 3]) -> TiffPage:
+    """The same for samples of 16 bits."""
+    height, width, channels = samples.shape
+    rows: Array[u8, 2] = Array.zeros((height, 2 * width * channels), u8)
+    for row in prange(height):
+        rows[row, :] = samples[row, :, :].tobytes()
+    return _page(rows, (width, height, channels), 16, False)
+
+
+def page_of_floats(samples: Array[f32, 3]) -> TiffPage:
+    """The same for floats."""
+    height, width, channels = samples.shape
+    rows: Array[u8, 2] = Array.zeros((height, 4 * width * channels), u8)
+    for row in prange(height):
+        rows[row, :] = samples[row, :, :].tobytes()
+    return _page(rows, (width, height, channels), 32, True)
+
+
+def _page(
+    rows: Owned[Array[u8, 2]], size: tuple[int, int, int], bits: int, is_float: bool
+) -> TiffPage:
+    """The upright page of `rows`, `size` its width, height and channels."""
+    width, height, channels = size
+    assert 1 <= channels <= 4, "a page of an image has 1 to 4 channels"
+    meaning = RGB if channels > 2 else BLACK_IS_ZERO
+    has_alpha = channels % 2 == 0
+    return TiffPage(
+        rows, Array.zeros(0, u16), width, height, bits, channels, meaning,
+        PLAIN if has_alpha else NO_ALPHA, channels - 1 if has_alpha else 0, 1, is_float, False,
+    )
+
+
+def write_tiff(
+    pages: list[TiffPage],
+    compression: int = DEFLATE,
+    level: int = 6,
+    predicted: bool = True,
+    largest: int = LARGEST,
+) -> Array[u8, 1]:
+    """The bytes of a TIFF file holding `pages`, in `compression`, one that `tiff_codes` names.
+
+    `level` is `zlib`'s, 0 to 9, for deflate. `predicted` stores LZW and deflate as differences
+    between neighbours, which makes most pictures smaller; a page with a palette or of fewer than 8
+    bits a sample is never stored so. A file that may pass `largest` bytes is BigTIFF; only a test
+    asks for fewer than an offset of 4 bytes can reach. Strips are compressed on every core at once,
+    and the file does not depend on how many there are. Holds the pages twice more at its peak.
+
+    # Panics
+
+    When there are no pages, a page has no pixels or rows of another size, `level` is not 0 to 9, or
+    `compression` is not one to write.
+    """
+    assert len(pages) > 0, "a TIFF file has at least one page"
+    assert 0 <= level <= 9, "a compression level is 0 to 9"
+    is_known = compression == RAW or compression == PACKBITS
+    is_known = is_known or compression == LZW or compression == DEFLATE
+    assert is_known, "a compression that is not written"
+    strips = [_strips(page, compression, level, predicted) for page in pages]
+    size = 16
+    for i in range(len(pages)):
+        # A page's entries take fewer than 512 bytes, and a palette 1536 at most; three tags have 2
+        # bytes a channel; each strip has two numbers of 8 bytes and may need one to end evenly.
+        size += 2048 + 6 * pages[i].channels
+        size += int(strips[i].sizes.sum()) + 17 * len(strips[i].sizes)
+    is_wide = size > largest
+    file = _File(Array.zeros(size, u8), 0, is_wide)
+    _put(file, 0x4949, 2)
+    _put(file, 43 if is_wide else 42, 2)
+    if is_wide:
+        _put(file, 8, 4)
+    link = file.length  # where the offset of the next page goes
+    _put(file, 0, 8 if is_wide else 4)
+    for i in range(len(pages)):
+        link = _add_page(file, pages[i], strips[i], compression, link)
+    return file.data[: file.length].copy()
+
+
+def _strips(page: TiffPage, compression: int, level: int, predicted: bool) -> _Strips:
+    """The rows of `page` cut into strips and compressed."""
+    down, row_size = page.rows.shape
+    pictures = page.channels if page.is_apart else 1
+    across = page.width if page.is_apart else page.width * page.channels
+    assert page.width > 0 and page.height > 0, "a page of a TIFF file has at least one pixel"
+    assert down == page.height * pictures, "the rows do not match the page's height"
+    assert row_size == (across * page.bits + 7) // 8, "the rows do not match the page's width"
+    predictor = 1
+    if predicted and (compression == LZW or compression == DEFLATE):
+        if page.is_float:
+            predictor = FLOAT_DIFFERENCES
+        elif page.bits >= 8 and page.meaning != INDEXED:
+            predictor = DIFFERENCES
+    rows = min(max(_STRIP // row_size, 1), page.height)
+    each = (page.height + rows - 1) // rows
+    count = each * pictures
+    held: Array[u8, 2] = Array.zeros((count, most_room(compression, rows * row_size, row_size)), u8)
+    sizes = Array.zeros(count, int)
+    step = 1 if page.is_apart else page.channels
+    for i in prange(count):
+        first = i // each * page.height + i % each * rows
+        last = min(first + rows, (i // each + 1) * page.height)
+        raw = page.rows[first:last, :].tobytes()
+        if predictor != 1:
+            raw = differences(raw, predictor, page.bits // 8, row_size, step)
+        found = packed(raw, compression, level, row_size)
+        held[i, : len(found)] = found
+        sizes[i] = len(found)
+    return _Strips(held, sizes, rows, predictor)
+
+
+def _add_page(
+    file: InOut[_File], page: TiffPage, strips: _Strips, compression: int, link: int
+) -> int:
+    """Writes `page`, with its `strips`, at the end of `file`, and its place at byte `link`. Gives
+    where the place of the page after it goes."""
+    starts = Array.zeros(len(strips.sizes), int)
+    for i in range(len(starts)):
+        size = strips.sizes[i]
+        starts[i] = file.length
+        file.data[file.length : file.length + size] = strips.data[i, :size]
+        file.length += size + size % 2
+    long = _LONG8 if file.is_wide else _LONG
+    tags = [
+        _Tag(Array([page.width]), 256, _LONG),
+        _Tag(Array([page.height]), 257, _LONG),
+        _Tag(Array.fill((page.channels,), page.bits), 258, _SHORT),
+        _Tag(Array([compression]), 259, _SHORT),
+        _Tag(Array([page.meaning]), 262, _SHORT),
+        _Tag(starts, 273, long),
+        _Tag(Array([page.orientation]), 274, _SHORT),
+        _Tag(Array([page.channels]), 277, _SHORT),
+        _Tag(Array([strips.rows]), 278, _LONG),
+        _Tag(strips.sizes.copy(), 279, long),
+        _Tag(Array([1, 1]), 282, _RATIONAL),  # pixels as high as wide, of no size in inches
+        _Tag(Array([1, 1]), 283, _RATIONAL),
+        _Tag(Array([2 if page.is_apart else 1]), 284, _SHORT),
+        _Tag(Array([1]), 296, _SHORT),
+    ]
+    if strips.predictor != 1:
+        tags.append(_Tag(Array([strips.predictor]), 317, _SHORT))
+    if page.meaning == INDEXED:
+        tags.append(_Tag(page.palette.astype(int), 320, _SHORT))
+    colours = 3 if page.meaning == RGB else 1
+    if page.channels > colours:
+        extras = Array.zeros(page.channels - colours, int)
+        if page.alpha != NO_ALPHA:
+            extras[page.alpha_at - colours] = page.alpha
+        tags.append(_Tag(extras, 338, _SHORT))
+    tags.append(_Tag(Array.fill((page.channels,), 3 if page.is_float else 1), 339, _SHORT))
+    offset = 8 if file.is_wide else 4
+    places = [_put_values(file, tag, offset) for tag in tags]
+    end = file.length
+    file.length = link
+    _put(file, end, offset)
+    file.length = end
+    _put(file, len(tags), 8 if file.is_wide else 2)
+    for i in range(len(tags)):
+        _put(file, tags[i].number, 2)
+        _put(file, tags[i].kind, 2)
+        _put(file, 1 if tags[i].kind == _RATIONAL else len(tags[i].values), offset)
+        if places[i] > 0:
+            _put(file, places[i], offset)
+        else:
+            after = file.length + offset
+            for value in tags[i].values:
+                _put(file, value, _size_of(tags[i].kind))
+            file.length = after
+    _put(file, 0, offset)
+    return file.length - offset
+
+
+def _size_of(kind: int) -> int:
+    """The bytes of a number of `kind`; a rational is two numbers of 4 bytes."""
+    if kind == _SHORT:
+        return 2
+    return 8 if kind == _LONG8 else 4
+
+
+def _put_values(file: InOut[_File], tag: _Tag, offset: int) -> int:
+    """Writes the values of `tag` at the end of `file` when they do not fit in its entry, which has
+    `offset` bytes for them, and gives where they are, or 0."""
+    size = _size_of(tag.kind)
+    if size * len(tag.values) <= offset:
+        return 0
+    place = file.length
+    for value in tag.values:
+        _put(file, value, size)
+    file.length += file.length % 2
+    return place
+
+
+def _put(file: InOut[_File], value: int, size: int):
+    """Writes `value` at the end of `file` in `size` bytes, lowest first."""
+    for i in range(size):
+        file.data[file.length + i] = u8((value >> (8 * i)) & 255)
+    file.length += size

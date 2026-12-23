@@ -302,7 +302,7 @@ error: `reversed` takes one sequence
 
 /// `sum` adds a list or a rank-1 array of numbers, from a number `start` given second or as
 /// `start=` (roadmap 1.13.13). `min` and `max` of a list of `str`s are accepted, as Python orders
-/// them, and are left to lowering.
+/// them.
 #[test]
 fn sum_checks_its_sequence_and_start() {
     let program = "
@@ -443,11 +443,11 @@ error: `sorted` has no parameter `order`
   |                                                               ^^^^^ unknown parameter
   = note: `sorted` takes the values, then `key=` and `reverse=`
 
-error: `sorted` sorts a list, found `i64`
+error: `sorted` needs a sequence of one type, found `i64`
  --> main.byn:5:18
   |
 5 |     print(sorted(3), sorted(zs), round(2.5, 1.0))
-  |                  ^ not a list
+  |                  ^ not a sequence
 
 error: `sorted` is not defined on complex numbers
  --> main.byn:5:29

@@ -106,7 +106,8 @@ def votable_cells(
         for position in positions:
             bounds.append(fields[2 * position])
             bounds.append(fields[2 * position + 1])
-    return (votable_bytes(file), csv_one_part(bounds, len(positions)), factors, kinds, len(positions))
+    bounded = csv_one_part(bounds, len(positions))
+    return (votable_bytes(file), bounded, factors, kinds, len(positions))
 
 
 def votable_info(
