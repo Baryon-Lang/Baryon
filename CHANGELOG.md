@@ -191,6 +191,19 @@ Changes merged since 0.5.0. They become the notes of the next release.
   Photutils gives a circle for a source below the smallest circular radius
   ([The sources' apertures](docs/reference/photutils-catalog.md#the-sources-apertures), roadmap
   4.7.20).
+- `SigmaClip`, `sigma_clip` and `sigma_clipped_stats` take `grow=`, which clips the neighbours of a
+  clipped value too ([Clipping that grows](docs/reference/astrobaryon-stats.md#clipping-that-grows)),
+  in every part of Photutils-Baryon that takes a clipper. The background and RMS estimators take
+  `axis=`; `Background2D` takes `filter_size=3` and draws its boxes with `plot_meshes`; and
+  `LocalBackground` takes lists of positions and runs on every core: 20,000 rings take 0.10 s on 4
+  cores, where Photutils takes 0.20 s with 4 threads
+  ([Background estimation](docs/reference/photutils-background.md), roadmap 4.7.27).
+- `make_model_image` draws each source on its own bounding box, on one of `bbox_factor` widths, or
+  on one from `model_shapes`
+  ([The box of each source](docs/reference/photutils-datasets.md#the-box-of-each-source)). It and the
+  kernels of `astrobaryon.convolution` take `"integrate"`, the model integrated over each pixel,
+  with AstroPy's bits for a smooth model: 1,000 stars in boxes of 25 by 25 take 2.8 s on 4 cores.
+  `Gaussian2D` and `Box2D` have `bounding_box` (roadmap 4.7.28).
 
 ### Fixed
 

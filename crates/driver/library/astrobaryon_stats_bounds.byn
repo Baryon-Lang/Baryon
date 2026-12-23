@@ -31,6 +31,7 @@ class Clipping(Struct):
     unlimited: bool  # whether passes go on until nothing changes
     use_median: bool  # the centre is the median; the mean otherwise
     use_mad_std: bool  # the spread is `mad_std`; the standard deviation otherwise
+    grow: f64  # how far about a clipped value others are clipped too, or 0 for none
 
 
 def _kth_smallest(a: InOut[Array[f64, 1]], n: int, k: int) -> f64:
