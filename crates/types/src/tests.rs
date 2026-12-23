@@ -102,6 +102,13 @@ fn types_display_as_programs_spell_them() {
         "Array[f64, 3]"
     );
     assert_eq!(
+        shown(TypeKind::DeviceArray {
+            element: f64,
+            rank: 2
+        }),
+        "DeviceArray[f64, 2]"
+    );
+    assert_eq!(
         fixed(&database, f64, vec![3, 3])
             .display(&database)
             .to_string(),
@@ -189,6 +196,13 @@ fn layouts_follow_the_documented_rules() {
             rank: 3
         }),
         Ok((56, 8))
+    );
+    assert_eq!(
+        of(TypeKind::DeviceArray {
+            element: f64,
+            rank: 3
+        }),
+        Ok((64, 8))
     );
     assert_eq!(of(TypeKind::List(f64)), Ok((24, 8)));
     assert_eq!(
