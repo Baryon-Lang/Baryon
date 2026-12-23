@@ -163,6 +163,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "photutils_catalog",
     "photutils_catalog_core",
     "photutils_catalog_values",
+    "photutils_catapertures",
     "photutils_catcutout",
     "photutils_catdetect",
     "photutils_catflags",

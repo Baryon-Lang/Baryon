@@ -170,6 +170,12 @@ Changes merged since 0.4.2. They become the notes of the next release.
   circles take 0.12 s on 4 cores, where they took 0.33 s
   ([Several apertures at once](docs/reference/photutils-aperture.md#several-apertures-at-once),
   roadmap 4.7.24).
+- `SourceCatalog` gives each source's own apertures, to draw or to measure another image in:
+  `kron_aperture`, `make_kron_apertures`, `make_circular_apertures`, `local_background_aperture`,
+  `plot_kron_apertures` and `plot_circular_apertures`. A Kron aperture is always an ellipse, where
+  Photutils gives a circle for a source below the smallest circular radius
+  ([The sources' apertures](docs/reference/photutils-catalog.md#the-sources-apertures), roadmap
+  4.7.20).
 - `SourceCatalog.select_label` and `select_labels` make a catalog of some of the sources, in any
   order, with nothing measured again
   ([Choosing sources](docs/reference/photutils-catalog.md#choosing-sources), roadmap 4.7.20).
