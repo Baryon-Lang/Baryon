@@ -33,6 +33,7 @@ chapter, which features `baryon build` compiles into a working program and which
 | [Structs, enums and unions](structs.md) | Structs, `__init__`, field layout, enums, unions of structs and `match` |
 | [Properties](properties.md) | A struct's read-only computed attributes, `@property`, read without parentheses |
 | [Operators on structs](operators.md) | `+`, `==`, `+=` and the rest on a struct through `__add__`, `__eq__`, `__iadd__`: how an operator finds its method, reflected and in-place forms, several operand types |
+| [Indexing, length and loops on classes](class-indexing.md) | `x[i]`, `x[1:3]`, `x[i] = v`, `del x[i]`, `in`, `len` and `for` on a class through `__getitem__` and the rest: overloads by index type, `slice`, and `Borrow[T]`, which hands out the element itself |
 | [Units of measure](units.md) | Quantities, `5.0 * u.km` and `Quantity[u.km / u.s]`: what units allow, where a unit is converted for you, `to`, `value` and `unit`, defining units |
 | [Functions as values](function-types.md) | Default parameter values, functions as arguments, extra arguments for a callback |
 | [Generics and traits](generics.md) | Generic functions and structs, traits, embedded structs |

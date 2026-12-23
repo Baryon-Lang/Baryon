@@ -1,0 +1,66 @@
+error: `Good` defines no `__getitem__` that takes `slice`
+  --> main.byn:13:13
+   |
+13 |     print(g[1:3])
+   |             ^^^ type `slice`
+   = note: it defines `def __getitem__(self, i: int) -> str`
+
+error: an index must be an integer, found `str`
+  --> main.byn:14:13
+   |
+14 |     print(g["a":3])
+   |             ^^^ not an integer
+
+error: `None` in the index of a class is not built yet
+  --> main.byn:15:13
+   |
+15 |     print(g[None])
+   |             ^^^^ not built yet
+   = note: an index is an `int`, a `str` or another value, or a tuple of them
+
+error: expected `str`, found `slice`
+  --> main.byn:17:13
+   |
+17 |     print(d[s])
+   |             ^ the dict's keys are `str`
+
+error: a `slice` value cannot index `Array[str, 1]`
+  --> main.byn:19:17
+   |
+19 |     print(names[s])
+   |                 ^ a `slice` value
+   = note: a `slice` value indexes a list, a `str`, an array of numbers, or a class whose `__getitem__` takes one; elsewhere write the range: `x[1:3]`
+
+error: a `slice` value cannot index `tuple[i64, i64]`
+  --> main.byn:21:13
+   |
+21 |     print(t[s])
+   |             ^ a `slice` value
+   = note: a `slice` value indexes a list, a `str`, an array of numbers, or a class whose `__getitem__` takes one; elsewhere write the range: `x[1:3]`
+
+error: a `slice` value cannot index `i64`
+  --> main.byn:23:13
+   |
+23 |     print(n[s])
+   |             ^ a `slice` value
+   = note: a `slice` value indexes a list, a `str`, an array of numbers, or a class whose `__getitem__` takes one; elsewhere write the range: `x[1:3]`
+
+error: `slice` is missing the argument `stop`
+  --> main.byn:24:11
+   |
+24 |     print(slice(3))
+   |           ^^^^^^^^ missing arguments
+
+error: a slice of an array cannot be kept
+  --> main.byn:26:9
+   |
+26 |     a = f[s]
+   |         ^^^^ a view of the array's memory
+   = note: a slice can be passed to a call or assigned to, but to keep it, copy it: `f[s].copy()`
+
+error: `del` removes a dict entry, not an element of `list[list[str]]`
+  --> main.byn:31:9
+   |
+31 |     del xs[s]
+   |         ^^^^^ not a dict
+   = note: a list shrinks with `xs.pop()`; an array keeps its length

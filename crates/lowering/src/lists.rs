@@ -233,7 +233,7 @@ impl<'db> Builder<'db> {
             && self
                 .tree
                 .child(node, Role::Index)
-                .is_some_and(|index| self.tree.kind(index) == SyntaxKind::Slice)
+                .is_some_and(|index| self.takes_range(index))
             && self
                 .tree
                 .child(node, Role::Value)
@@ -304,6 +304,9 @@ impl<'db> Builder<'db> {
         ) else {
             return;
         };
+        if self.tree.kind(slice) != SyntaxKind::Slice {
+            return self.unsupported(target, "assigning into a list at a `slice` value");
+        }
         if self.tree.child(slice, Role::Step).is_some() {
             return self.unsupported(target, "assigning into a list slice with a step");
         }

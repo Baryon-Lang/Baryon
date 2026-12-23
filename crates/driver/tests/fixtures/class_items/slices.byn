@@ -1,0 +1,65 @@
+# `x[1:3]` on a class, and a `slice` value indexing a list, a text and an array (decision 0101).
+
+class Track(Struct):
+    names: list[str]
+    text: str
+    values: Array[f64, 1]
+
+    def __getitem__(self, i: int) -> str:
+        return self.names[i].copy()
+
+    def __getitem__(self, i: slice) -> Track:
+        return Track(self.names[i], self.text[i], self.values[i].copy())
+
+    def __getitem__(self, i: tuple[slice, int]) -> str:
+        return f"{i[0].start} {i[0].stop} {i[0].step} {i[1]}"
+
+    def __setitem__(self: InOut[Self], i: slice, value: f64):
+        self.values[i] = value
+
+    def __delitem__(self: InOut[Self], i: slice):
+        self.names = self.names[i]
+
+
+def show(t: Track):
+    print(t.names, t.text, t.values)
+
+
+def say(n: int) -> int:
+    print("say", n)
+    return n
+
+
+def middle() -> slice:
+    print("middle")
+    return slice(2, 4)
+
+
+def main():
+    t = Track(["a", "b", "c", "d", "e", "f"], "αbcdéf", Array.arange(6.0))
+    show(t[1:3])
+    show(t[:])
+    show(t[::-1])
+    show(t[-2:])
+    show(t[:-1:2])
+    show(t[4:1:-2])
+    show(t[3:3])
+    show(t[5:0])
+    show(t[say(1) : say(5) : say(3)])
+    show(t[middle()])
+    print(t[1:3, 4], t[::2, say(9)])
+    print(t[0], t.names[middle()], t.text[slice(None, None, -1)])
+    t[1:3] = 9.0
+    t[-1:] = 7.0
+    print(t.values)
+    grid = Array.zeros((4, 5))
+    s = slice(1, -1)
+    grid[s, 2] = 3.0
+    grid[s, s] += 1.0
+    print(grid[s, :], grid[0, s], sum(t.values[s]))
+    del t[2:]
+    print(t.names)
+    e = Track([], "", Array.arange(0.0))
+    show(e[::-1])
+    show(e[:])
+    print(s)

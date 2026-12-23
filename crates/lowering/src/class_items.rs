@@ -1,0 +1,100 @@
+//! Indexing and length on a struct of the program's own, each of which the checker recorded as a
+//! call of the struct's method (decision 0101): `x[i]` as `x.__getitem__(i)`, `x[i] = v` as
+//! `x.__setitem__(i, v)`, `del x[i]` as `x.__delitem__(i)` and `len(x)` as `x.__len__()`.
+//!
+//! A read is built as a struct's operator is (the `struct_operators` module), and so is
+//! `v in x`. An assignment and a `del` are built as a library's store is
+//! ([`Builder::library_store`]): the value is computed first, then `x`, then the index, as in
+//! Python. What needs a form of its own is here: `x[i] += v`, which computes `x` and `i` once for
+//! two calls, and the check that a length is not negative.
+
+use crate::builder::Builder;
+use crate::evaluation_order::Evaluated;
+use mir::{BinaryOperator, Check, Constant, Local, Operand, Place, Rvalue, TerminatorKind};
+use syntax::{NodeId, Role, SyntaxKind};
+use types::{Type, TypeKind};
+
+impl Builder<'_> {
+    /// Whether `node` is a subscript the checker recorded as a call of a struct's method: a
+    /// read, or the target of an assignment or a `del`.
+    pub(crate) fn is_class_item(&self, node: NodeId) -> bool {
+        self.tree.kind(node) == SyntaxKind::Subscript && self.is_operator_call(node)
+    }
+
+    /// Whether `node` is `len(x)` on a struct, which calls its `__len__`. Calling the method by
+    /// name, `x.__len__()`, is an ordinary call.
+    pub(crate) fn is_class_length(&self, node: NodeId) -> bool {
+        self.operator_method(node) == Some("__len__")
+            && self
+                .tree
+                .child(node, Role::Function)
+                .is_some_and(|function| self.tree.kind(function) == SyntaxKind::Name)
+    }
+
+    /// `len(x)` on a struct into `place`: what `__len__` gives, after a check that it is not
+    /// negative, where Python raises `ValueError`.
+    pub(crate) fn class_length(&mut self, place: Place, node: NodeId) {
+        let int = self.int_type();
+        let length = self.temporary(int, node);
+        self.call(Place::from(length), node);
+        self.non_negative_length(length, node);
+        self.assign(place, Rvalue::Use(Operand::Copy(Place::from(length))), node);
+    }
+
+    /// Checks at `node` that `length`, what a struct's `__len__` gave, is not negative.
+    pub(crate) fn non_negative_length(&mut self, length: Local, node: NodeId) {
+        let int = self.int_type();
+        let length = Operand::Copy(Place::from(length));
+        let valid = self.temporary(self.boolean_type(), node);
+        let zero = Operand::Constant(Constant::integer(int, 0));
+        let test = Rvalue::Binary(BinaryOperator::GreaterEqual, length, zero);
+        self.assign(Place::from(valid), test, node);
+        self.then(node, |target| TerminatorKind::Assert {
+            condition: Operand::Copy(Place::from(valid)),
+            check: Check::NonNegativeLength,
+            target,
+        });
+    }
+
+    /// `target op= value` where `target` is `x[i]` on a struct. In order: `x` and `i`, the read
+    /// of the item into a temporary, `value`, the operator, in place on the temporary, and the
+    /// call of `__setitem__`, which the checker recorded at `statement` with `target` standing
+    /// for the new value. `x` and `i` are read from where they were computed both times.
+    pub(crate) fn class_item_augmented(&mut self, statement: NodeId, target: NodeId) {
+        let (Some(receiver), Some(index)) = (
+            self.tree.child(target, Role::Value),
+            self.tree.child(target, Role::Index),
+        ) else {
+            return;
+        };
+        let holder = self.borrow(receiver);
+        self.evaluated.insert(receiver, Evaluated::Place(holder));
+        if !self.is_literal(index) {
+            self.evaluate_index(index);
+        }
+        let ty = self.ty(target);
+        let item = self.temporary(ty, target);
+        self.build_temporary(item, ty, target);
+        self.evaluated.insert(target, Evaluated::Value(item));
+        self.augmented(statement);
+        let nothing = Type::new(self.db, TypeKind::None);
+        let result = self.temporary(nothing, statement);
+        self.call(Place::from(result), statement);
+        self.forget_evaluated(&[receiver, index, target]);
+    }
+
+    /// Computes `index` once, for the two calls of an in-place operator: a copy type into a
+    /// temporary, so the operator's value cannot change it in between, and anything else where
+    /// it is, or into a temporary the statement drops.
+    fn evaluate_index(&mut self, index: NodeId) {
+        let ty = self.ty(index);
+        let found = if self.is_copy(ty) {
+            let local = self.temporary(ty, index);
+            self.write(Place::from(local), ty, index);
+            Evaluated::Value(local)
+        } else {
+            Evaluated::Place(self.borrow(index))
+        };
+        self.evaluated.insert(index, found);
+    }
+}

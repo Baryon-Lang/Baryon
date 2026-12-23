@@ -208,6 +208,17 @@ impl<'db> Classes<'db> {
             .collect();
         let returns = match signature.returns.kind(self.db) {
             TypeKind::None => String::new(),
+            TypeKind::Fallible { value, errors } if signature.borrows => {
+                let errors: Vec<String> = errors
+                    .iter()
+                    .map(|error| error.display(self.db).to_string())
+                    .collect();
+                let value = value.display(self.db);
+                format!(" -> Raises[Borrow[{value}], {}]", errors.join(" | "))
+            }
+            _ if signature.borrows => {
+                format!(" -> Borrow[{}]", signature.returns.display(self.db))
+            }
             _ => format!(" -> {}", signature.returns.display(self.db)),
         };
         format!("def {name}({}){returns}", parameters.join(", "))
@@ -240,6 +251,7 @@ pub(crate) fn signature_matches<'db>(
                 wanted.mode == found.mode && (position == 0 || same(wanted.ty, found.ty))
             })
         && same(required.returns, defined.returns)
+        && required.borrows == defined.borrows
 }
 
 /// Whether the first parameter of `signature`, a method the struct `owner` declares, takes a

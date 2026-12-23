@@ -25,6 +25,9 @@ impl<'db> Builder<'db> {
     /// tuple with a constant names the item. A subscript with a slice or a `None` names a view
     /// (the `slices` module).
     pub(crate) fn subscript(&mut self, node: NodeId) -> Option<Place> {
+        if self.is_class_element(node) {
+            return self.class_element(node);
+        }
         let (value, index) = (
             self.tree.child(node, Role::Value)?,
             self.tree.child(node, Role::Index)?,
@@ -42,7 +45,7 @@ impl<'db> Builder<'db> {
         };
         if indices
             .iter()
-            .any(|&index| matches!(self.tree.kind(index), SyntaxKind::Slice | SyntaxKind::None))
+            .any(|&index| self.tree.kind(index) == SyntaxKind::None || self.takes_range(index))
         {
             // `v.unchecked[0:2]` views `v`: viewed as written, `.unchecked` was read as a
             // field (roadmap 1.9.1015).

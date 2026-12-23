@@ -1,0 +1,81 @@
+# Reads, writes, `del`, `in`, `len` and in-place operators on a class with each of its methods
+# defined for several types of index (decision 0101).
+
+class Node(Struct):
+    text: str
+    marks: list[f64]
+    names: list[str]
+    count: int
+
+    def __getitem__(self, index: int) -> f64:
+        return self.marks[index if index >= 0 else index + len(self.marks)]
+
+    def __getitem__(self, index: tuple[int, int]) -> str:
+        return self.names[index[0] + index[1]].copy()
+
+    def __getitem__(self, index: str) -> Raises[str, KeyError]:
+        for name in self.names:
+            if name == index:
+                return f"<{name}>"
+        raise KeyError(index.copy())
+
+    def __setitem__(self: InOut[Self], index: int, value: f64):
+        self.marks[index] = value
+
+    def __setitem__(self: InOut[Self], index: str, value: Owned[str]):
+        self.names.append(index + "=" + value)
+
+    def __delitem__(self: InOut[Self], index: int):
+        self.names.pop()
+        self.count = index
+
+    def __contains__(self, name: str) -> bool:
+        return name in self.names
+
+    def __contains__(self, mark: f64) -> bool:
+        return mark in self.marks
+
+    def __len__(self) -> int:
+        return self.count
+
+
+class Holder(Struct):
+    nodes: list[Node]
+
+
+def pick(n: InOut[int]) -> int:
+    print("pick", n)
+    n += 1
+    return n - 1
+
+
+def loud(x: f64) -> f64:
+    print("loud", x)
+    return x
+
+
+def main():
+    node = Node("a", [1.0, 2.0, 3.0], ["x", "y", "z"], 3)
+    print(node[0], node[-1], node[1, 1], len(node))
+    node[0] = 5
+    node[1] = node[2]
+    node[node.count - 1] += 1.5
+    print(node.marks)
+    k = 0
+    node[pick(k)] += loud(10.0)
+    node[pick(k)] = loud(7.0)
+    print(node.marks, k)
+    kept = node[0, 1]
+    print(kept, "x" in node, "q" not in node, 7 in node, 8.0 in node)
+    try:
+        print(node["y"])
+        print(node["nope"])
+    except KeyError as e:
+        print("missing", e)
+    node["k"] = kept
+    del node[1]
+    print(node.names, len(node), node[0, 0].upper())
+    h = Holder([node])
+    h.nodes[0][2] = h.nodes[0][0] * 2.0
+    h.nodes[0]["w"] = "long enough text to be on the heap"
+    print(h.nodes[0].marks, h.nodes[0].names, h.nodes[0][0, 3])

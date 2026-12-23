@@ -382,6 +382,26 @@ back at the start exactly: False
     .unwrap();
 }
 
+/// Light curves in classes that are indexed, sliced, searched and looped over (roadmap 3.34.3,
+/// decision 0101).
+#[test]
+fn light_curves_builds_and_runs() {
+    prints(
+        "example-light-curves",
+        include_str!("../../../../docs/examples/light_curves.byn"),
+        "\
+3 stars, True False
+transit: [2. 3. 4.] [1.   0.98 1.  ]
+last night: (11.0, 1.0)
+error: no star vega
+  host: 12 nights, faintest 0.98 on day 3
+ quiet:  6 nights, faintest 1.00 on day 0
+cloudy:  8 nights, faintest 0.98 on day 3
+",
+    )
+    .unwrap();
+}
+
 /// The units example prints what the same program prints in `AstroPy` 8.0.3: a period in
 /// millions of years from kiloparsecs and kilometres per second, a ratio whose units cancel,
 /// and an array of periods (roadmap 3.35).

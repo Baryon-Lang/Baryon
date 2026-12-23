@@ -1,0 +1,144 @@
+//! Indexing, membership, length and loops on the program's own classes (roadmap 3.34.3, decision
+//! 0101), built and run: every value printed is what Python prints for the same class. The
+//! programs and their output are in `tests/fixtures/class_items/`; the ownership sweep's `items`
+//! sites run the same paths under Valgrind for every kind of value.
+
+use super::examples::prints;
+use super::{baryon_build, package, panic_report, program_command, stderr};
+use std::io;
+
+/// Builds the program `text` as the `main.byn` of the package `name`, runs it, and returns the
+/// report of the panic it ends in, without the backtrace.
+///
+/// # Errors
+///
+/// When writing the package or starting `baryon` or the program fails.
+fn panics(name: &str, text: &str) -> io::Result<String> {
+    let directory = package(name, &[("main.byn", text)])?;
+    let (output, program) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = program_command(&program).output()?;
+    assert_ne!(ran.status.code(), Some(0));
+    Ok(panic_report(&ran))
+}
+
+/// `x[i]`, `x[i] = v`, `del x[i]`, `v in x` and `len(x)` pick the method by the index's type;
+/// `x[i] += v` computes `x` and `i` once, before the value.
+#[test]
+fn a_class_answers_indexing_membership_and_length() {
+    prints(
+        "class-items-methods",
+        include_str!("../fixtures/class_items/methods.byn"),
+        include_str!("../fixtures/class_items/methods.expected"),
+    )
+    .unwrap();
+}
+
+/// A generic class, items that own memory and move into `__setitem__`, methods that raise, and
+/// items that are lists and arrays, indexed and changed themselves.
+#[test]
+fn items_that_own_memory_are_read_and_stored() {
+    prints(
+        "class-items-holders",
+        include_str!("../fixtures/class_items/holders.byn"),
+        include_str!("../fixtures/class_items/holders.expected"),
+    )
+    .unwrap();
+}
+
+/// A class with `__len__` and a `__getitem__` that takes an `int` is looped over in order.
+#[test]
+fn a_class_with_a_length_is_looped_over() {
+    prints(
+        "class-items-loops",
+        include_str!("../fixtures/class_items/loops.byn"),
+        include_str!("../fixtures/class_items/loops.expected"),
+    )
+    .unwrap();
+}
+
+/// `-> Borrow[T]` hands out the element where it is: reading copies nothing, and a change
+/// through `x[i]` changes the class.
+#[test]
+fn borrowed_elements_are_changed_in_place() {
+    prints(
+        "class-items-elements",
+        include_str!("../fixtures/class_items/elements.byn"),
+        include_str!("../fixtures/class_items/elements.expected"),
+    )
+    .unwrap();
+}
+
+/// `x[1:3]` passes a `slice`, which indexes a list, a text and an array as the range written
+/// there would.
+#[test]
+fn slices_are_passed_on() {
+    prints(
+        "class-items-slices",
+        include_str!("../fixtures/class_items/slices.byn"),
+        include_str!("../fixtures/class_items/slices.expected"),
+    )
+    .unwrap();
+}
+
+/// A `slice` value outside what it indexes, or with a step of 0, panics as the written range
+/// does; a negative bound is counted from the end first.
+#[test]
+fn a_slice_out_of_range_panics() {
+    let program = |slice: &str| format!("def main():\n    print([1, 2, 3][{slice}])\n");
+    for (name, slice, message) in [
+        ("step", "slice(5, 1, 0)", "slice step cannot be zero"),
+        (
+            "start",
+            "slice(-9, None)",
+            "slice -6:3 is out of range for dimension 0 of length 3",
+        ),
+        (
+            "stop",
+            "slice(1, 4)",
+            "slice 1:4 is out of range for dimension 0 of length 3",
+        ),
+        (
+            "back",
+            "slice(3, None, -1)",
+            "slice 3:-1 is out of range for dimension 0 of length 3",
+        ),
+    ] {
+        let report = panics(&format!("class-items-slice-{name}"), &program(slice)).unwrap();
+        assert_eq!(report, format!("panic: {message}\n  --> main.byn:2:21\n"));
+    }
+}
+
+/// A negative `__len__` panics, where Python raises `ValueError`, in `len(x)` and in a loop.
+#[test]
+fn a_negative_length_panics() {
+    let class = "\
+class Odd(Struct):
+    size: int
+
+    def __getitem__(self, i: int) -> int:
+        return i
+
+    def __len__(self) -> int:
+        return self.size
+
+
+def main():
+";
+    let measured = panics(
+        "class-items-negative-length",
+        &format!("{class}    print(len(Odd(-4)))\n"),
+    );
+    let looped = panics(
+        "class-items-negative-loop",
+        &format!("{class}    for i in Odd(-1):\n        print(i)\n"),
+    );
+    assert_eq!(
+        measured.unwrap(),
+        "panic: the length `len(Odd(-4))` gives is negative\n  --> main.byn:12:11\n"
+    );
+    assert_eq!(
+        looped.unwrap(),
+        "panic: the length `Odd(-1)` gives is negative\n  --> main.byn:12:14\n"
+    );
+}

@@ -59,6 +59,9 @@ impl<'db> Body<'db> {
             if self.netcdf_store(target, value) || self.h5by_store(target, value) {
                 return;
             }
+            if self.class_store(target, value) {
+                return;
+            }
             let held = self.expression(target, None);
             self.change(target);
             if self.array_element_unassignable(target) || self.frame_attribute_assigned(target) {
@@ -266,12 +269,14 @@ impl<'db> Body<'db> {
         ) else {
             return;
         };
-        let operator = self.tree.node(statement).operator();
         if self.path_part_changed(target) || self.property_changed(target) {
             self.expression(value, None);
             return;
         }
         let current = self.expression(target, None);
+        if self.is_class_item(target) || self.is_class_element(target) {
+            return self.class_item_augmented(statement, (target, current), value);
+        }
         self.change(target);
         // `q.value += 5.0` changes a quantity's part as `q.value = ...` does (roadmap
         // 1.9.1008, Neon's issue #1379).
@@ -290,6 +295,18 @@ impl<'db> Body<'db> {
         }
         self.assigned_complex_part(target);
         self.assigned_state_element(target);
+        self.augmented_value(statement, (target, current), value);
+    }
+
+    /// Checks the arithmetic of `target op= value`, the statement `statement`, once `target`, of
+    /// type `current`, is known to be a place it can change: the result must keep that type.
+    pub(super) fn augmented_value(
+        &mut self,
+        statement: NodeId,
+        (target, current): (NodeId, Type<'db>),
+        value: NodeId,
+    ) {
+        let operator = self.tree.node(statement).operator();
         if self.maybe_none(target, current) {
             self.expression(value, None);
             return;
@@ -480,6 +497,13 @@ impl<'db> Body<'db> {
     /// index (roadmap 1.9.109). Refuses the targets an assignment does (roadmap 1.9.882).
     fn bind_part(&mut self, target: NodeId, ty: Type<'db>, value: Option<NodeId>) {
         let held = self.expression(target, None);
+        if self.is_class_item(target) || self.is_class_element(target) {
+            let message = "storing an item of a class this way is not built yet";
+            let hint = "assign it on its own, `x[i] = value`";
+            self.lowerer
+                .error(target, message, "not built yet", Some(hint));
+            return;
+        }
         if self.unit_part_changed(target, held) || self.shared_part_target(target) {
             return;
         }
