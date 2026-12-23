@@ -156,13 +156,16 @@ def main():
 ```
 
 `sum(values)`, `min(values)` and `max(values)` reduce a list, or a rank-1 array, of numbers.
+`sum` of `bool`s counts the `True`s, and `sum` also takes a
+[generator](built-in-functions.md#generators-in-sum-any-and-all), `sum(x * x for x in xs)`.
 [`min` and `max`](#the-smallest-and-largest-element) also take a list of `bool`s, `str`s or tuples,
 and Python's `key=` and `default=`.
 `sum(values, start)`, or `sum(values, start=...)`, starts from `start`, and its type is the common
 type of the elements and the start, as `+` mixes them. A list sums as CPython 3.12 sums it, bit
 for bit: integers exactly, each `+` checked for overflow; floats with Neumaier's compensation,
 which keeps the rounding error of each addition and adds it back once at the end, so
-`sum([1e16, 1.0, -1e16])` is `1.0` and ten `0.1`s sum to `1.0`. An array sums as
+`sum([1e16, 1.0, -1e16])` is `1.0` and ten `0.1`s sum to `1.0` (the one exception is a running total
+of exactly the largest `f64`, which may lose the kept errors). An array sums as
 [`a.sum()`](array-methods.md#the-order-sum-adds-in) does, in NumPy's pairwise order, so array code
 matches NumPy, and `sum(a, start)` is `start + a.sum()`, as `numpy.sum(a, initial=start)` is. `min` and `max` of an empty list panic, and a NaN anywhere makes them NaN, as for
 an [array](array-methods.md#methods).
