@@ -42,8 +42,8 @@ const PART: usize = 2_000_000;
 /// no running time and took longer to compile.
 const COPIED: usize = 20_000;
 
-/// The largest function kept beside its only caller, in bytes of text: about 1,000 instructions,
-/// a third of what LLVM inlines of a function called once.
+/// The largest function kept beside its only caller, in bytes of text: about 4,000 instructions,
+/// near the most LLVM inlines of a function called once.
 const FOLLOWS: usize = 400_000;
 
 impl Module<'_, '_> {

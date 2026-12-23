@@ -16,7 +16,8 @@ impl Module<'_, '_> {
     /// Makes every function but the C `main` private to the program when the program is written as
     /// one module, as a release build's is, so LLVM can fit each function to its calls: inline
     /// one called from a single place whatever its size, and leave out one nothing calls. A
-    /// program written as several modules is unchanged, since each calls into the others.
+    /// program written as several modules keeps to one module only what no other calls, and only in
+    /// a release build (the `optimized_parts` module).
     ///
     /// A function in a cycle of calls stays as it is, because LLVM must not draw conclusions
     /// from its body (the `cycles` module).
