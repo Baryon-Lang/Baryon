@@ -97,6 +97,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `sorted(values, key=f)` and `values.sort(key=f)`, with a function you write, `len`, `abs`,
   `str.lower` or `str.upper`, and keys that may be tuples; and `sum(array, start)`
   ([Sorting by a key](docs/reference/collection-types.md#sorting-by-a-key), roadmap 1.7.56).
+- The operators on a class of the program's own that were left: `a < b < c`, `abs(x)` through
+  `__abs__`, an operand taken as `Owned` or `InOut`, a method with type parameters of its own,
+  `items[next()] += b` without an `__iadd__`, and operators on a type parameter through a trait
+  that lists their methods, `[T: Ring]`. A chain with `in` or `is` may share a computed operand,
+  `0 < rank(name) in ranks`
+  ([reference](docs/reference/operators.md), roadmap 3.34.1).
 
 ### Changed
 

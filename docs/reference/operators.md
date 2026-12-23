@@ -49,7 +49,7 @@ def main():
 | Bitwise | `&` `__and__`, `\|` `__or__`, `^` `__xor__`, `<<` `__lshift__`, `>>` `__rshift__` |
 | Reflected | The same names with `r`: `__radd__`, `__rsub__`, `__rmul__` and the rest |
 | In place | The same names with `i`: `__iadd__` for `+=`, `__isub__` for `-=` and the rest |
-| Unary | `-x` `__neg__`, `+x` `__pos__`, `~x` `__invert__` |
+| Unary | `-x` `__neg__`, `+x` `__pos__`, `~x` `__invert__`, `abs(x)` `__abs__` |
 | Comparison | `==` `__eq__`, `!=` `__ne__`, `<` `__lt__`, `<=` `__le__`, `>` `__gt__`, `>=` `__ge__` |
 
 A binary method takes `self` and one other operand, and a unary method takes `self` alone. Both
@@ -57,6 +57,32 @@ operands are read, as any parameter is by default
 ([values and references](values-and-references.md)), so `a + b` neither moves nor copies `a` or
 `b`, and a struct that owns a list or an array works as a `Copy` struct does. The method returns
 any type: `__matmul__` of two polynomials may return an `Array`.
+
+A method may take an operand another way, and may have type parameters of its own. The operator
+follows, as a call would: an `Owned` operand is moved, so it cannot be used afterwards, and an
+`InOut` one is changed. Taking `self` over lets a chain of additions reuse one buffer instead of
+making a new one each time:
+
+```python
+class Samples(Struct):
+    values: list[f64]
+
+    def __add__(self: Owned[Self], other: Samples) -> Samples:
+        for i in range(len(other.values)):
+            self.values[i] += other.values[i]
+        return self
+
+    def __mul__[S: Number](self, scale: S) -> S:
+        return scale * S(len(self.values))
+
+
+def main():
+    a = Samples([1.0, 2.0])
+    b = Samples([10.0, 20.0])
+    c = a + b + b        # `a` is moved into the first `+`; `b` is only read
+    print(c.values)      # [21.0, 42.0]
+    print(b * 3, b * 0.5)    # 6 1.0
+```
 
 An operator method may raise. `a / b` whose `__truediv__` returns `Raises[Series, DivisionError]`
 is used as a call that raises is: inside `try`, or in a function that returns `Raises` itself
@@ -149,7 +175,13 @@ def main():
     print(bright, bright.sum())  # [False  True  True] 2
 ```
 
-Such a class defines its own `__ne__` if it wants `!=`: `not (a == b)` needs a `bool`.
+A chain, `a < b < c`, is `a < b and b < c`, as in Python: `b` is computed once, and `c` only when
+the first comparison held. Each comparison in it must give a `bool`, and its method must read its
+operands, since the next one reads `b` again. So `0.0 < speed(ball) < limit` works for a struct as
+it does for numbers, and so does a chain with `in` or `is`, `0 < rank(name) in open_ranks`.
+
+A class whose `__eq__` gives something other than a `bool` defines its own `__ne__` if it wants
+`!=`: `not (a == b)` needs a `bool`.
 
 A struct that defines no `__eq__` cannot be compared with `==`. Python would ask whether the two
 are the same object, which a Baryon value, having no identity, cannot answer.
@@ -162,27 +194,55 @@ place that can be changed: a variable, a field, `p.position += step`, or an elem
 `forces[i] += f`. Python's `return self` is left out, and writing it is an error that says so.
 
 Without an `__iadd__`, `a += b` is `a = a + b`: the operator's result replaces the target, and
-the target's old value is dropped once.
+the target's old value is dropped once. An index in the target is computed once, before `b`:
+`items[next()] += b` calls `next()` one time.
 
 The target follows the rules of any value a call changes
 ([the exclusivity check](values-and-references.md#places-and-overlap)): a read-only parameter
 cannot be a target, and the target cannot also be the other operand, as in `a += a`, when the
 method changes it in place.
 
+## Operators on a type parameter
+
+A [trait](generics.md#traits) may list operator methods. A value of a type parameter bounded by it
+then answers those operators, and each type the function is compiled for calls its own method:
+
+```python
+class Ring(Protocol):
+    def __add__(self, other: Self) -> Self: ...
+
+    def __mul__(self, other: Self) -> Self: ...
+
+
+class Mod7(Struct, Copy, Ring):
+    n: int
+
+    def __add__(self, other: Self) -> Self:
+        return Mod7((self.n + other.n) % 7)
+
+    def __mul__(self, other: Self) -> Self:
+        return Mod7(self.n * other.n % 7)
+
+
+def dot[T: Ring](xs: list[T], ys: list[T], zero: T) -> T:
+    total = zero + zero
+    for i in range(len(xs)):
+        total += xs[i] * ys[i]
+    return total
+
+
+def main():
+    xs = [Mod7(3), Mod7(5)]
+    print(dot(xs, xs, Mod7(0)).n)    # 6
+```
+
+Only what the trait lists is allowed: `a - b` in `dot` is an error that says `Ring` lists no
+`__sub__`. A trait that lists `__eq__` alone still gives `!=`, as `not (a == b)`. A number type
+does not have a trait of the program's own; for numbers, bound the parameter by `Number` or `Float`
+([generics](generics.md)).
+
 ## What is not built yet
 
-Each of these is reported where it is written (roadmap 3.34.1):
-
-- An operator on a type parameter, through a trait that lists the operator's method.
-- A chain of comparisons with a struct in it, `a < b < c`: write `a < b and b < c`.
-- A chain with `in`, `not in`, `is` or `is not` whose operand shared by two links is computed,
-  `0 < f(s) in xs`: compute it into a variable first. A variable, a field or a constant is fine.
-- `abs(x)` through `__abs__`.
-- An operator method whose operand is `Owned` or `InOut`, or that has type parameters of its
-  own. A method of a generic struct, using the struct's type parameters, is built.
-- `a += b` without an in-place method where the target's index is computed, as in
-  `items[next()] += b`: name the index first.
-- Calling by name a method the class defines more than once, `a.__add__(b)`: write the operator.
-
-Indexing, `len`, `in` and loops have [a page of their own](class-indexing.md). Truth and hashing
-on a struct are not built. [`__call__`](structs.md#structs) is described with structs.
+Truth and hashing on a struct are not built. Indexing, `len`, `in` and loops have
+[a page of their own](class-indexing.md), with the forms of those that are left.
+[`__call__`](structs.md#structs) is described with structs.
