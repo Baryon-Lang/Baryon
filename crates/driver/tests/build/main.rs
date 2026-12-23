@@ -107,6 +107,7 @@ mod evaluation_order;
 mod examples;
 mod expression_extremes;
 mod extreme_arguments;
+mod extremes;
 mod fft;
 mod fft_lines;
 mod fft_long;
