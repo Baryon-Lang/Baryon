@@ -52,6 +52,13 @@ Vega B 0.02
 | `e.findtext(path)` | `str \| None` | the text of the first element at `path`, as in `"table/name"`, or `None` when there is none |
 | `e.findtext(path, default)` | `str` | the same, or `default` |
 
+A path is read as in Python: names divided by `/` lead from the element to its children, theirs and
+so on, `*` stands for any name, `.` for the element itself and `//` for any depth, so `".//mag"` is
+the first `mag` anywhere below `e`. The first element is the one whose start tag comes first. Any
+other form stops the program with a message, since it would otherwise look like a missing element:
+`star[2]`, `star[@name]`, `..`, `{*}star`, `prefix:star`, and a path that starts with `/`, which
+Python refuses too.
+
 An element owns its children, so a tree is freed with its root. Copying a whole tree is not built
 yet: read the document again, or `fromstring(tostring(e))`.
 
@@ -66,7 +73,8 @@ written with it in braces, as in Python: `<v:TABLE xmlns:v="http://x.org/v1">` h
 - **A malformed document raises `ValueError`** with Python's message and the place:
   `mismatched tag: line 1, column 5`. Lines count from 1 and columns from 0, in characters. The
   same documents are accepted and refused as by Python 3.13, apart from the limits below. In a
-  document cut off or broken in more than one place, the message can name another of the faults.
+  document cut off or broken in more than one place, the message can name another of the faults, and
+  for a fault inside a tag it can name another place in that tag.
 - **Bytes are UTF-8 or ASCII.** A file that declares another encoding raises `ValueError`. The
   encoding a `str` declares means nothing and is passed over, as in Python.
 
@@ -113,6 +121,7 @@ Whatever is written reads back as the same tree: a name or a character XML canno
 | --- | --- | --- |
 | `root[0]`, `len(root)`, `for child in root` | `root.children[0]`, `len(root.children)`, `for child in root.children` | A struct cannot define indexing yet |
 | `tree.getroot()` | `tree.root` | A method cannot give back a borrow of a field |
+| `findtext` takes `[...]`, `..` and `{*}` in a path | It stops the program | Not built yet |
 | `find`, `findall`, `iter`, `SubElement` | `findtext`, or a loop over `children`; build an element, then append it | They would give copies, and a change to a copy would not reach the tree |
 | `e.text` and `e.tail` are `None` when there is none | `""` | XML does not tell them apart |
 | `ET.ParseError`, with `position` | `ValueError`, with the place in its message | |
