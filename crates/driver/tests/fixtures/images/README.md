@@ -47,6 +47,17 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `font_file.byn` | The program that reads `baryon-test.ttf`, whole and with every byte damaged in turn |
 | `baryon-test.ttf` | A font of ten glyphs, our own, in each way a TrueType file has of storing an outline, with rules for pairs, ligatures and marks |
 | `brushes.byn` | The program that checks the marks of a brush against formulas, and where a stroke has them |
+| `painting.byn` | The program that paints and erases with `images.brushes`, and every error |
+| `stamps.byn` | The program that paints with brushes made of pictures, and every error |
+| `fills.byn` | The program that checks gradients, patterns and fills against numbers worked out by hand |
+| `resources.byn` | The program that reads palettes, gradients, patterns and brushes written byte by byte, whole and damaged |
+| `retouch.byn` | The program that checks where `clone` copies from and to, also in perspective |
+| `heal.byn` | The program that checks `heal` against exact solutions of its equation |
+| `smudge.byn` | The program that drags colours with `Brush.smudge` and lightens with `dodge`, against numbers worked out by hand |
+| `symmetry.byn` | The program that checks where mirrored, turned and tiled copies of a path lie |
+| `render_noise.byn` | The program that checks noise and cells: their values, tiles and errors |
+| `render_patterns.byn` | The program that checks patterns, the Mandelbrot and Julia sets, and `gradient_map` |
+| `font_default.byn` | The program that checks the built-in font, and the characters that it lacks |
 | `fonts.byn` | The program that checks `images.fonts` as a program calls it, and every error |
 | `font.py` | The script that draws that font with fontTools |
 | `outlines.byn` | The program that compares the outlines `images_paths_fit.byn` finds with `outlines.npy`, and the curves it fits with the shapes they came from |

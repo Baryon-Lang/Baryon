@@ -22,21 +22,44 @@ right, by rules that are not here yet.
 from math import isfinite
 from images.paths import Path
 from images_fonts_along import stand, track_of
+from images_fonts_default import default_font
 from images_fonts_fill import filled, widen
 from images_fonts_file import FontFile, bad_font, read_font
 from images_fonts_folders import place_of
-from images_fonts_lines import Placed, laid_out, lines_of
+from images_fonts_lines import Placed, is_invisible, laid_out, lines_of
 from images_fonts_postscript import PostScript, postscript_curves, read_postscript
 from images_fonts_truetype import truetype_curves
 from images_paths_curves import Curve, Node
 
 
 class Font(Struct):
-    """A font at a size. `Font.truetype` reads one."""
+    """A font at a size. `Font.truetype` reads one, and `Font.default` needs no file."""
 
     size: f64  # the height of the font's em in pixels, which is about that of a line of text
     _file: FontFile
     _outlines: PostScript  # where they are in a font with PostScript ones, else all 0
+    _few: bool  # whether it is the default font, where a character that it lacks is an error
+
+    def default(size: f64) -> Raises[Font, ValueError]:
+        """The font that plots are labelled with, `size` pixels large. It is part of Baryon, so it
+        is the same on every computer and needs no file.
+
+        It is DejaVu Sans with 138 characters: the English letters, digits and signs, the Greek
+        letters, and `°`, `±`, `×`, `µ`, `·` and the minus sign. Text with any other is a
+        `ValueError` that names it; read a font from a file for that. Take one font for many
+        texts, since making it costs a few milliseconds.
+
+        ```python
+        def main() -> Raises[None, OSError | ValueError]:
+            print(Font.default(20.0).getlength("Tycho"))
+        ```
+
+        # Errors
+
+        `ValueError` when `size` is not above 0.
+        """
+        _check_size(size)
+        return Font(size, default_font(), PostScript(0, 0, 0, 0, 0), True)
 
     def truetype(path: str, size: f64, index: int = 0) -> Raises[Font, OSError | ValueError]:
         """The font in the TrueType or OpenType file at `path`, a `.ttf` or `.otf`, `size` pixels
@@ -65,7 +88,7 @@ class Font(Struct):
                 outlines = read_postscript(file)
             elif file.tables.get("glyf", -1) < 0:
                 raise bad_font("it has no outlines that can be read")
-            return Font(size, file, outlines)
+            return Font(size, file, outlines, False)
         except OSError as error:
             raise OSError(error.kind, error.errno, error.strerror.copy(), place)
 
@@ -96,6 +119,7 @@ class Font(Struct):
         """
         _check_size(self.size)
         longest = 0.0
+        _check_letters(self, text)
         for line in lines_of(text):
             _, width = laid_out(self._file, line)
             longest = max(longest, width)
@@ -110,7 +134,8 @@ class Font(Struct):
     ) -> Raises[Path, OSError | ValueError]:
         """The outlines of `text`. Its baseline, the line that letters stand on, begins at `start`,
         and a new line begins below, as far as the font says. A character that the font lacks is
-        drawn as the font's sign for that, most often an empty box.
+        drawn as the font's sign for that, most often an empty box; in the default font it is an
+        error.
 
         With a `width`, in pixels, text that is longer goes on in the next line. Lines break where
         Unicode's rules allow it, at most spaces, after a hyphen and between Chinese characters. A
@@ -127,7 +152,8 @@ class Font(Struct):
 
         # Errors
 
-        `ValueError` for text in a script that is not drawn yet, a `size` or `width` that is not
+        `ValueError` for text in a script that is not drawn yet, a character that the default font
+        lacks, a `size` or `width` that is not
         above 0, a place that is not finite, an `align` of another name, or "justify" without a
         `width`; `OSError` when the font is damaged where a letter is.
         """
@@ -178,6 +204,7 @@ class Font(Struct):
         lines = lines_of(text)
         if len(lines) > 1:
             raise ValueError("text along a path must be one line")
+        _check_letters(self, text)
         track = track_of(path.curves[0])
         scale = self.size / self._file.units
         found: list[Curve] = []
@@ -212,6 +239,7 @@ def _set(
         whole = width * font._file.units / font.size
     elif align == "justify":
         raise ValueError("justify needs a width")
+    _check_letters(font, text)
     lines: list[list[Placed]] = []
     lengths: list[f64] = []
     for part in lines_of(text):
@@ -241,6 +269,20 @@ def _outline(font: Font, glyph: int) -> Raises[list[Curve], OSError]:
     if font._outlines.outlines != 0:
         return postscript_curves(font._file, font._outlines, glyph)
     return truetype_curves(font._file, glyph)
+
+
+def _check_letters(font: Font, text: str) -> Raises[None, OSError | ValueError]:
+    """`ValueError` for a character of `text` that the default font lacks."""
+    if not font._few:
+        return
+    for letter in text:
+        for line in lines_of(letter):
+            for code in line:
+                if not is_invisible(code) and font._file.glyph_of(code) == 0:
+                    raise ValueError(
+                        f"the default font has no '{letter}', U+{code:04X}: name a font file with "
+                        + "Font.truetype"
+                    )
 
 
 def _check_size(size: f64) -> Raises[None, ValueError]:

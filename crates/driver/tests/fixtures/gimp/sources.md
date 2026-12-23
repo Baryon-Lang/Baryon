@@ -258,5 +258,6 @@ eighth, of accents, differs in 31 fonts that have no rule for some of them.
 | `Font.path_along`, `track_of`, `stand` | Published: SVG 2, section 11.8.3, "Text on a path layout rules". The nodes of 156 letters on three paths are within 0.003 of a pixel of the same rules worked out with svgpathtools and HarfBuzz, but for loose accents, which HarfBuzz first joins to their letters. Chromium sets letters on a circle about a third of a pixel farther along |
 | `breaks_of`, `break_classes` | Published: Unicode Standard Annex 14 and the Unicode Character Database, version 18.0.0. All 13,256 of the examples in `LineBreakTest.txt` that are in the scripts drawn come out right |
 | `filled`, `widen` | Published: Unicode Standard Annex 14, section 5.4, for soft hyphens; CSS Text Module Level 3, `text-justify`, "inter-word". Lines as full as they go are our own choice |
+| `default_font` | The outlines of `dejavu_sans`, whose origin `THIRD-PARTY-NOTICES.md` states, laid out by OpenType 1.9.1. Equal to `DejaVuSans.ttf` read as a file |
 | `font_folders` | Published: the XDG Base Directory Specification, and the folders that Font Book on a Mac installs fonts into |
 | `_needs_shaping` | Our choice, from the Unicode Standard's list of blocks |

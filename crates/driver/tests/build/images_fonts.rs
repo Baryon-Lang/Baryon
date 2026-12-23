@@ -35,6 +35,49 @@ fn font_files_give_outlines_and_never_panic() -> io::Result<()> {
     Ok(())
 }
 
+/// The default font is `DejaVu` Sans to the last digit, and names a character that it lacks.
+#[test]
+fn the_default_font_needs_no_file() -> io::Result<()> {
+    let found = printed_beside(
+        "images-font-default",
+        include_str!("../fixtures/images/font_default.byn"),
+        &[],
+        &[],
+    )?;
+    assert_eq!(found, DEFAULT);
+    Ok(())
+}
+
+/// What `font_default.byn` prints. Up to the characters that are refused, `DejaVuSans.ttf` itself,
+/// read with `Font.truetype`, gives the same lines.
+const DEFAULT: &str = "\
+(37.12890625, 9.43359375)
+AVATAR To Type, LT: 376.40625
+Crater Tycho 43.3° S: 411.9140625
+Ty. We. αβ: 200.7421875
+183 bytes, 195 curves through 2193 points
+(20.3125, 30.83984375, 169.19921875, 114.8828125)
+(1.07421875, -28.0859375, 117.20703125, 47.12890625)
+6
+the default font has no 'ö', U+00F6: name a font file with Font.truetype
+the default font has no 'ö', U+00F6: name a font file with Font.truetype
+the default font has no 'ö', U+00F6: name a font file with Font.truetype
+the default font has no 'Ł', U+0141: name a font file with Font.truetype
+the default font has no 'Ł', U+0141: name a font file with Font.truetype
+the default font has no 'Ł', U+0141: name a font file with Font.truetype
+the default font has no '	', U+0009: name a font file with Font.truetype
+the default font has no '	', U+0009: name a font file with Font.truetype
+the default font has no '	', U+0009: name a font file with Font.truetype
+the default font has no '日', U+65E5: name a font file with Font.truetype
+the default font has no '日', U+65E5: name a font file with Font.truetype
+the default font has no '日', U+65E5: name a font file with Font.truetype
+cannot draw the script of the character U+0634 yet
+cannot draw the script of the character U+0634 yet
+cannot draw the script of the character U+0634 yet
+True
+size must be above 0, not 0.0
+";
+
 /// `images.fonts` as a program calls it: lines of text, sizes, characters the font lacks, scripts
 /// that cannot be drawn yet, and every error.
 #[test]

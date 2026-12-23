@@ -67,7 +67,7 @@ def laid_out(font: FontFile, line: list[int]) -> Raises[tuple[list[Placed], f64]
     glyphs: list[int] = []
     script = "DFLT"  # OpenType's name for no script in particular
     for code in line:
-        if _is_invisible(code) and code != _NON_JOINER:
+        if is_invisible(code) and code != _NON_JOINER:
             continue
         own = _script_of(code)
         if code == _NON_JOINER or (own != "" and script != "DFLT" and own != script):
@@ -101,7 +101,7 @@ def _add_run(placed: InOut[list[Placed]], start: f64, letters: list[Letter]) -> 
     return pen
 
 
-def _is_invisible(code: int) -> bool:
+def is_invisible(code: int) -> bool:
     """Whether the character `code` only says how its neighbours are set: a soft hyphen, one of no
     width, the end of a line in a file from Windows, or a choice between forms of a sign."""
     return code == 0x0D or code == 0xAD or 0x200B <= code <= 0x200F or 0x2060 <= code <= 0x2064 or (

@@ -1,11 +1,12 @@
 # Image text
 
-`images.fonts` turns text into a [path](image-paths.md), from a font file of your choice. The path
+`images.fonts` turns text into a [path](image-paths.md), in a built-in font or one from a file. The path
 is filled, stroked, turned or made larger as any other, so letters stay sharp at any size. It is a
 first draft; [roadmap](../../ROADMAP.md) 4.8.15 lists what follows.
 
 | Name | What it does |
 | --- | --- |
+| [`Font.default(size)`](#the-built-in-font) | The font of Baryon's plots, `size` pixels large; needs no file |
 | [`Font.truetype(path, size, index=0)`](#drawing-text) | Reads a font, a `.ttf`, `.otf` or `.ttc` file, `size` pixels large |
 | [`font.path(text, start=(0.0, 0.0))`](#drawing-text) | The outlines of `text`, whose baseline begins at `start` |
 | [`font.path(..., width=None, align="left")`](#several-lines) | The same in lines no wider than `width`, aligned |
@@ -61,6 +62,39 @@ inside the o [28 41 81]
 
 `start` is where the baseline begins, the line that letters stand on. A `p` hangs below it. A line
 break in the text, `"\n"`, starts a new line below, as far down as the font says.
+
+## The built-in font
+
+`Font.default` needs no file, and gives the same letters on every computer. It is DejaVu Sans, as in
+[plots](plotting.md), with 138 characters: the English letters, the digits and signs of a keyboard,
+the Greek letters but for the final `ς`, and `° ± × µ ·` and the minus sign.
+
+```python
+from images import Image
+from images.fills import fill
+from images.fonts import Font
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    font = Font.default(24.0)
+    print(font.getlength("Tycho, 43.3° S"))
+    paper: Array[u8, 2] = Array.zeros((40, 200), u8)
+    words = font.path("Tycho, 43.3° S", (10.0, 28.0))
+    photo = fill(Image.fromarray(paper).convert("RGB"), "gold", words.to_selection((200, 40)))
+    photo.save("caption.png")
+    try:
+        print(font.getlength("Größe"))
+    except ValueError as error:
+        print(error.message)
+```
+
+```text
+171.7734375
+the default font has no 'ö', U+00F6: name a font file with Font.truetype
+```
+
+It draws no box for a character that it lacks, as a font from a file does: that is a `ValueError`, so
+no wrong picture goes out unseen.
 
 ## Which font file
 
@@ -219,6 +253,7 @@ divided by a dictionary; and scripts that need shaping.
 | An `index` that a file of several fonts does not have | `OSError` |
 | A font with no table of Unicode characters, or with no outlines, only pictures | `OSError` |
 | A script that cannot be drawn yet | `ValueError`, with the character's number |
+| A character that the built-in font lacks | `ValueError`, with the character and its number |
 | A `size` that is not above 0, or a `start` that is not finite | `ValueError` |
 | A `width` that is not above 0, an `align` of another name, or `"justify"` without a `width` | `ValueError` |
 | `path_along` with several lines of text, or a path that is not one curve with a length | `ValueError` |
@@ -228,7 +263,8 @@ letter can have no more points than the format allows.
 
 ## Cost
 
-Reading a font reads its whole file: 0.7 megabytes for DejaVu Sans, and up to 20 or so for a Chinese
+Making the built-in font takes 3 milliseconds, so make it once for many texts. Reading a font reads its
+whole file: 0.7 megabytes for DejaVu Sans, and up to 20 or so for a Chinese
 one. A letter's outline is read each time it is drawn.
 On 4 cores, a page of 5,700 letters becomes a path in 0.04 seconds, and filling it on a picture of
 3 million pixels takes 0.13. Breaking 18,000 letters into lines of 90 takes 0.4 seconds.

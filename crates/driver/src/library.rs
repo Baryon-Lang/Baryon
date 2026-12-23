@@ -248,6 +248,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_fonts_breakclasses",
     "images_fonts_breaks",
     "images_fonts_context",
+    "images_fonts_default",
     "images_fonts_file",
     "images_fonts_fill",
     "images_fonts_folders",
