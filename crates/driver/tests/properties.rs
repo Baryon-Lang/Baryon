@@ -1,6 +1,6 @@
 //! `@property` on a struct (roadmap 3.34.2, decision 0083): what the checker says where a
 //! property is defined in a form the record does not allow, and where one is called,
-//! assigned or given a setter. The rendered diagnostics are compared in full.
+//! assigned, changed in place or given a setter. The rendered diagnostics are compared in full.
 //!
 //! These tests live in the driver because they need several implementations, and only an
 //! application crate may depend on more than one (decision 0001).
@@ -88,6 +88,106 @@ error: a property cannot be assigned
 14 |     t.jd += 1.0
    |     ^^^^ computed on every read
    = note: assign the fields it is computed from; a property has no setter"
+    );
+}
+
+/// The start of a program with a property that gives a list, one that gives an array and one that
+/// gives a struct, for the tests of changes to what a property gives. `main` starts at line 32.
+const HOLDER: &str = r"class Point(Struct):
+    x: f64
+
+
+class Holder(Struct):
+    kept: list[f64]
+
+    @property
+    def values(self) -> list[f64]:
+        return self.kept.copy()
+
+    @property
+    def grid(self) -> Array[f64, 2]:
+        return Array([[1.0, 2.0], [3.0, 4.0]])
+
+    @property
+    def point(self) -> Point:
+        return Point(1.0)
+
+
+class Outer(Struct):
+    holder: Holder
+
+
+def grow(values: InOut[list[f64]]):
+    values.append(1.0)
+
+
+def main():
+    a = Holder([1.0])
+    b = Outer(Holder([1.0]))
+    several = [Holder([1.0])]
+";
+
+/// Checks `line` as the last line of `HOLDER`'s `main`.
+fn change(line: &str) -> String {
+    check(&format!("{HOLDER}    {line}\n"))
+}
+
+/// A property gives a new value on every read, so a change to part of it would be lost without a
+/// word: it is an error that says to name the value first.
+#[test]
+fn a_change_to_part_of_a_property_is_an_error() {
+    assert_eq!(
+        change("a.values[0] = 5.0"),
+        r"error: `a.values` is a property, so a change to what it gives would be lost
+  --> main.byn:33:5
+   |
+33 |     a.values[0] = 5.0
+   |     ^^^^^^^^^^^ a new value on every read
+   = note: name the value first, `value = a.values`, then change `value`"
+    );
+}
+
+/// Every other way to change what a property gives is the same error, reported once: an augmented
+/// assignment, a slice, a field, a view, a method that changes its receiver, an `InOut`
+/// argument, one target of several, and a property reached through a field or an element.
+#[test]
+fn every_way_to_change_what_a_property_gives_is_an_error() {
+    for (line, read) in [
+        ("a.values[0] += 5.0", "a.values"),
+        ("a.grid[0, :] = 5.0", "a.grid"),
+        ("a.grid[0, 1] *= 5.0", "a.grid"),
+        ("a.grid.T[0, 1] = 5.0", "a.grid"),
+        ("a.point.x = 5.0", "a.point"),
+        ("a.point.x += 5.0", "a.point"),
+        ("a.values.append(5.0)", "a.values"),
+        ("a.values.sort()", "a.values"),
+        ("grow(a.values)", "a.values"),
+        ("x, a.values[0] = 1.0, 2.0", "a.values"),
+        ("b.holder.values[0] = 5.0", "b.holder.values"),
+        ("several[0].values[0] = 5.0", "several[0].values"),
+    ] {
+        let report = change(line);
+        let message =
+            format!("error: `{read}` is a property, so a change to what it gives would be lost");
+        assert!(report.starts_with(&message), "{line}:\n{report}");
+        assert_eq!(report.matches("error:").count(), 1, "{line}:\n{report}");
+    }
+}
+
+/// Reading part of a property, calling a method that changes nothing and changing a named value
+/// or a field stay as they were.
+#[test]
+fn a_named_value_of_a_property_can_be_changed() {
+    assert_eq!(
+        change(
+            r"value = a.values
+    value[0] = 5.0
+    value.append(a.values[0] + a.grid.sum())
+    grow(value)
+    a.kept[0] = 2.0
+    print(value, a.values.count(2.0), a.point.x, b.holder.kept, len(several))"
+        ),
+        ""
     );
 }
 
