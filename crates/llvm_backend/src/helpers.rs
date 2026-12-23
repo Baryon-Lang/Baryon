@@ -15,7 +15,7 @@ use crate::Module;
 use crate::eight_lanes::{has_eight, mathematics};
 use crate::flow::{passed_by, predecessors, successors};
 use crate::math::is_intrinsic;
-use mir::{Body, Callee, MathFunction, TerminatorKind};
+use mir::{Body, Callee, TerminatorKind};
 use types::{Float, Item, Primitive, Type, TypeKind};
 
 /// The most statements and calls a [`Helper`] may have. LLVM puts a function of more into its
@@ -62,8 +62,8 @@ pub struct Helper<'db> {
 impl<'db> Helper<'db> {
     /// What a caller needs to know of the function of `body`, or `None` when LLVM could not
     /// compute eight of its calls at once: it is large, holds a loop or a check that can stop the
-    /// program, calls a function that can fail or is not known, makes a call behind a test, or
-    /// takes both a sine and a cosine, which one call gives.
+    /// program, calls a function that can fail or is not known, or makes a call behind a
+    /// test.
     ///
     /// Cost: a look at each block, and for each call a walk over the blocks.
     #[must_use]
@@ -77,7 +77,6 @@ impl<'db> Helper<'db> {
             mathematics: false,
             calls: Vec::new(),
         };
-        let mut taken = Vec::new();
         let mut ends = Vec::new();
         let mut called = Vec::new();
         for index in 0..body.blocks.len() {
@@ -103,7 +102,6 @@ impl<'db> Helper<'db> {
                     let function = mathematics(terminator)?;
                     helper.mathematics |=
                         has_eight(terminator) && gives_f64(database, body, terminator);
-                    taken.push(function);
                     if !is_intrinsic(function) {
                         called.push(index);
                     }
@@ -111,13 +109,12 @@ impl<'db> Helper<'db> {
             }
         }
         let predecessors = predecessors(body);
-        let both = taken.contains(&MathFunction::Sin) && taken.contains(&MathFunction::Cos);
         let tested = || {
             called
                 .iter()
                 .any(|&call| passed_by(&predecessors, call, &ends, 0))
         };
-        (!both && !has_loop(body) && !tested()).then_some(helper)
+        (!has_loop(body) && !tested()).then_some(helper)
     }
 }
 
