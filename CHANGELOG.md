@@ -89,6 +89,38 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `biweight_midcovariance` and `biweight_midcorrelation`, `fold_intervals`, `cdf_from_intervals`,
   `histogram_intervals` and `interval_overlap_length`, and `RipleysKEstimator`
   ([reference](docs/reference/astrobaryon-stats-models.md)).
+- A list unpacks into names, `y, x = position` and `for y, x in positions`, and one of another
+  length stops the program with both counts
+  ([Lists](docs/reference/collection-types.md#lists), roadmap 1.9.428).
+- `.copy()` of any struct, and of lists and `dict`s of them or of each other, with a copy of every
+  part, in generic functions too. A struct that defines `copy` is copied by it wherever it is held;
+  a value that holds a file, or a struct with `__del__` and no `copy`, has no copy, an error
+  ([What `.copy()` makes](docs/reference/copy-types.md#what-copy-makes), roadmap 1.9.428).
+- `xs[::2] = ys` on a list, whose lengths must match; `reversed` of a `str`; and a `range` step
+  known only at run time inside `enumerate`, `zip` and `reversed`
+  ([Lists](docs/reference/collection-types.md#lists),
+  [`for` loops](docs/reference/syntax.md#enumerate-zip-and-reversed), roadmap 1.7.55).
+- `sorted(values, key=f)` and `values.sort(key=f)`, with a function you write, `len`, `abs`,
+  `str.lower` or `str.upper`, and keys that may be tuples; and `sum(array, start)`
+  ([Sorting by a key](docs/reference/collection-types.md#sorting-by-a-key), roadmap 1.7.56).
+- The operators on a class of the program's own that were left: `a < b < c`, `abs(x)` through
+  `__abs__`, an operand taken as `Owned` or `InOut`, a method with type parameters of its own,
+  `items[next()] += b` without an `__iadd__`, and operators on a type parameter through a trait
+  that lists their methods, `[T: Ring]`. A chain with `in` or `is` may share a computed operand,
+  `0 < rank(name) in ranks`
+  ([reference](docs/reference/operators.md), roadmap 3.34.1).
+- **Regular expressions**: the [`re`](docs/reference/regular-expressions.md) module with Python's
+  names, patterns and matches, written in Baryon. A pattern that breaks the rules stops the program
+  with Python's message, and `re.try_compile` raises instead, for a pattern that a user types. No
+  pattern without a backreference takes a time that doubles with each letter (roadmap 3.26).
+- A generic function on `[T: Float]` can use `//`, `%`, `abs(x)`, `round(x, 2)` and `min(x, 0.0)`
+  on a `T`, and `sum`, `min`, `max`, `sorted` and `in` on a `list[T]`, with the results the same
+  code gives for `f32` and `f64`. Each stopped the build ([Generics](docs/reference/generics.md),
+  roadmap 1.7.32, its first part).
+- **A conditional expression lends the branch that runs**: `print(sys.argv[1] if len(sys.argv) > 1
+  else "none")`, `len(xs if ok else ys)` and `show(people()[0].name if ok else name)` build, where
+  they were errors that asked for a copy. Nothing is copied or moved, so both variables stay usable
+  ([Moves](docs/reference/values-and-references.md#moves), roadmap 1.7.53).
 
 ### Changed
 
@@ -99,6 +131,40 @@ Changes merged since 0.5.0. They become the notes of the next release.
   that raises, or shows a value that has no text yet, is now checked as it is elsewhere
   ([The message of an `assert`](docs/reference/errors.md#the-message-of-an-assert), roadmap
   1.7.44).
+
+### Fixed
+
+- A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
+  with one form: `CircularAperture((30, 40), r=3)` was "no overload takes these arguments"
+  ([#2401](https://github.com/Baryon-Lang/Baryon/issues/2401), found by Claude, roadmap 1.9.2160).
+- A list that holds only `None`, `[None, None]`, builds and prints, as does a struct, a tuple or a
+  dict whose type argument is `None`; the build stopped inside the compiler
+  ([#2286](https://github.com/Baryon-Lang/Baryon/issues/2286), found by Neon, roadmap 1.9.1434).
+- `d.get(k)`, `d.get(k, default)` and `d.setdefault(k, default)` work on a dict whose values may be
+  `None`, such as `dict[str, i64 | None]`. A `None` in the dict is found, and is not the default
+  ([#2287](https://github.com/Baryon-Lang/Baryon/issues/2287), found by Neon, roadmap 1.9.1433).
+- `baryon check` names the mistake when a type, a built-in function or a module stands where a value
+  goes, as in `half(i64)`; only the build stopped, with an error about itself
+  ([#2295](https://github.com/Baryon-Lang/Baryon/issues/2295), found by Claude, roadmap 1.9.2146).
+- `baryon check` refuses an attribute that a list, a dict, a function or a class does not have, as
+  `xs.shape` of a list, and a field read off its class, `Gate.n`
+  ([#2337](https://github.com/Baryon-Lang/Baryon/issues/2337), found by Neon, roadmap 1.9.1438).
+- Two enum members with the same value are an error too when one is written with a shift or a bit
+  operator, as `BOTH = READ | WRITE` beside `ALL = 3`, as a tuple, or as a text with an escape
+  ([#2356](https://github.com/Baryon-Lang/Baryon/issues/2356), found by Claude, roadmap 1.9.2157).
+- An `"error"` filter that the body of a `prange` loop sets stops the program also when a `prange`
+  loop of one step calls the function with that loop; an equal warning shown before hid it
+  ([#2350](https://github.com/Baryon-Lang/Baryon/issues/2350), found by Claude, roadmap 1.9.2155).
+- `linalg.eig` keeps the digits of an eigenvector for far more matrices that mix entries near 1 with
+  ones near 1e-160 or subnormal ones, where it could be wrong in every digit, or NaN; what is left
+  fails about as often as in NumPy. `eig` and `eigvals` now set aside rows and columns of zeros as
+  LAPACK does, so the eigenvalues of a triangular or sparse matrix can come in another order than
+  before, more often NumPy's ([#2171](https://github.com/Baryon-Lang/Baryon/issues/2171), found by
+  Neon, roadmap 1.9.1427).
+- `special.sph_harm_y` gives the right sign for an odd order when the polar angle is below 0 or past
+  π ([#2377](https://github.com/Baryon-Lang/Baryon/issues/2377), found by Neon, roadmap 1.9.1439).
+- `baryon check` refuses `str(value)` of a type parameter's value and says to write `f"{value}"`,
+  which builds; only the build stopped (roadmap 1.7.32).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

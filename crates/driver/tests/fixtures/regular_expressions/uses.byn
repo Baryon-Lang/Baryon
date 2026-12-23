@@ -1,0 +1,61 @@
+"""Uses each pattern of the file named on the command line in every way `re` has, and prints what
+comes out as `record_uses.py` prints Python's."""
+
+import re
+import sys
+
+
+def place(m: re.Match) -> str:
+    """Where a match starts, which takes its place."""
+    return f"<{m.start()}>"
+
+
+def shown(m: re.Match | None) -> str:
+    """Where a match is, or `no`."""
+    if m is None:
+        return "no"
+    return f"{m.span()}"
+
+
+def described(m: re.Match) -> str:
+    """Where a match is, its last group, and the texts of all groups, `~` for none."""
+    number = m.lastindex
+    last = -1
+    if number is not None:
+        last = number
+    name = m.lastgroup
+    texts = "|".join(m.groups("~"))
+    if name is None:
+        return f"{m.span()} {last} - {texts}"
+    return f"{m.span()} {last} {name} {texts}"
+
+
+def uses(p: re.Pattern, text: str, replacement: str, count: int, splits: bool) -> list[str]:
+    """What the pattern gives on `text` in each way it can be used."""
+    results = [described(m) for m in p.finditer(text)]
+    results.append(shown(p.search(text, 1, 4)))
+    results.append(shown(p.match(text, 2)))
+    results.append(shown(p.fullmatch(text, 1)))
+    if p.groups < 2:
+        results.append(";".join(p.findall(text)))
+    changed, number = p.subn(place, text, count)
+    results.append(f"{number} {changed}")
+    if splits:
+        results.append(";".join(p.split(text, count)))
+    results.append(p.sub(replacement, text, count))
+    return results
+
+
+def main() -> Raises[None, OSError]:
+    with open(sys.argv[1]) as file:
+        for line in file:
+            fields = line.strip("\n").split("\t")
+            text = fields[2].replace("␤", "\n")
+            try:
+                p = re.try_compile(fields[0].replace("␤", "\n"), int(fields[1]))
+                results = uses(p, text, fields[3], int(fields[4]), fields[5] == "1")
+                print(" ## ".join(results).replace("\n", "␤"))
+            except re.PatternError as error:
+                print("error: " + error.message)
+            except ValueError as error:
+                print(error)

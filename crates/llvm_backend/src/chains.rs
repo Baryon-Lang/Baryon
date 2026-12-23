@@ -50,7 +50,7 @@
 
 use crate::Unsupported;
 use crate::chain_steps::{Guard, Hop, Step};
-use crate::chain_worklist::{ENTRY, INLINE, Worklist};
+use crate::chain_worklist::Worklist;
 use crate::function::Function;
 use std::fmt::Write as _;
 use types::Type;
@@ -139,19 +139,9 @@ impl<'db> Function<'_, '_, 'db> {
     /// The body of `release` for `root`: the steps of each type the links reach, then the top
     /// of the loop, which goes to the state in hand, and the block that pops the next entry.
     fn sweep(&mut self, root: Type<'db>) -> Result<(), Unsupported> {
-        let list = Worklist {
-            link: self.slot("ptr"),
-            state: self.slot("i64"),
-            entries: self.slot("ptr"),
-            inline: self.slot(&format!("[{INLINE} x {ENTRY}]")),
-            length: self.slot("i64"),
-            capacity: self.slot("i64"),
-        };
+        let list = self.worklist();
         self.line(&format!("store ptr %value, ptr {}", list.link));
         self.line(&format!("store i64 %state, ptr {}", list.state));
-        self.line(&format!("store ptr {}, ptr {}", list.inline, list.entries));
-        self.line(&format!("store i64 0, ptr {}", list.length));
-        self.line(&format!("store i64 {INLINE}, ptr {}", list.capacity));
         let [top, next, done] = [(); 3].map(|()| self.fresh_block());
         self.line(&format!("br label %{top}"));
         let kinds = self.reached(root);
@@ -190,26 +180,7 @@ impl<'db> Function<'_, '_, 'db> {
         ));
         // The next value: one off the worklist, else the end.
         self.line_label(&next);
-        let list = &sweep.list;
-        let length = self.emit(&format!("load i64, ptr {}", list.length));
-        let waiting = self.emit(&format!("icmp ne i64 {length}, 0"));
-        let take = self.fresh_block();
-        self.line(&format!("br i1 {waiting}, label %{take}, label %{done}"));
-        self.line_label(&take);
-        let remaining = self.emit(&format!("sub i64 {length}, 1"));
-        self.line(&format!("store i64 {remaining}, ptr {}", list.length));
-        let entries = self.emit(&format!("load ptr, ptr {}", list.entries));
-        let entry = self.emit(&format!(
-            "getelementptr inbounds {ENTRY}, ptr {entries}, i64 {remaining}"
-        ));
-        let pointer = self.emit(&format!("load ptr, ptr {entry}"));
-        let state_at = self.emit(&format!(
-            "getelementptr inbounds {ENTRY}, ptr {entry}, i32 0, i32 1"
-        ));
-        let popped = self.emit(&format!("load i64, ptr {state_at}"));
-        self.line(&format!("store ptr {pointer}, ptr {}", list.link));
-        self.line(&format!("store i64 {popped}, ptr {}", list.state));
-        self.line(&format!("br label %{top}"));
+        self.take_next(&sweep.list, &top, &done);
         self.line_label(&done);
         self.free_worklist(&sweep.list);
         Ok(())
@@ -359,7 +330,7 @@ impl<'db> Function<'_, '_, 'db> {
 
     /// The types of the values the links of a `root` reach, through links of each of them in
     /// turn: `root` first, then each in the order first met.
-    fn reached(&self, root: Type<'db>) -> Vec<Type<'db>> {
+    pub(crate) fn reached(&self, root: Type<'db>) -> Vec<Type<'db>> {
         /// Adds the types the links among `steps` hold to `kinds`.
         fn linked<'db>(steps: &[Step<'db>], kinds: &mut Vec<Type<'db>>) {
             for step in steps {

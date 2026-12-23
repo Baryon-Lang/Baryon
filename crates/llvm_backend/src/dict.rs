@@ -21,6 +21,7 @@
 //! | [`DictRemove`](mir::Builtin::DictRemove) | the value moved out, the key dropped, then `baryon_rt_dict_remove` |
 //! | [`DictNext`](mir::Builtin::DictNext) | `baryon_rt_dict_next(table, layout, position)` |
 //! | `Length` of a `dict` | `baryon_rt_dict_length(table)` |
+//! | a copy | `baryon_rt_dict_copy`, then what each key and value owns copied (the `copies` module) |
 //! | a drop | each key and value dropped when they own memory, then `baryon_rt_dict_free` |
 
 use crate::Unsupported;
@@ -218,52 +219,71 @@ impl<'db> Function<'_, '_, 'db> {
         let table = self.emit(&format!("load ptr, ptr {address}"));
         let (key_owns, value_owns) = (self.owns_memory(shape.key), self.owns_memory(shape.value));
         if key_owns || value_owns {
-            self.declare(
-                "baryon_rt_dict_next",
-                "declare i64 @baryon_rt_dict_next(ptr, ptr, i64) nounwind readonly",
-            );
-            let llvm = self.types.value(shape.pair)?;
-            let [enter, test, body, done] = [(); 4].map(|()| self.fresh_block());
-            let (from, position, after) = (self.fresh(), self.fresh(), self.fresh());
-            self.line(&format!("br label %{enter}"));
-            self.line_label(&enter);
-            self.line(&format!("br label %{test}"));
-            self.line_label(&test);
-            self.line(&format!(
-                "{from} = phi i64 [ 0, %{enter} ], [ {after}, %{body}_end ]"
-            ));
-            self.line(&format!(
-                "{position} = call i64 @baryon_rt_dict_next(ptr {table}, ptr {}, i64 {from})",
-                shape.layout
-            ));
-            let more = self.emit(&format!("icmp sge i64 {position}, 0"));
-            self.line(&format!("br i1 {more}, label %{body}, label %{done}"));
-            self.line_label(&body);
-            let entries = self.emit(&format!("load ptr, ptr {table}"));
-            let offset = self.emit(&format!("mul i64 {position}, {}", shape.entry_size));
-            let offset = self.emit(&format!("add i64 {offset}, 8"));
-            let pair = self.emit(&format!(
-                "getelementptr inbounds i8, ptr {entries}, i64 {offset}"
-            ));
-            for (field, owns, part) in [(0, key_owns, shape.key), (1, value_owns, shape.value)] {
-                if owns {
-                    let at = self.emit(&format!(
-                        "getelementptr inbounds {llvm}, ptr {pair}, i32 0, i32 {field}"
-                    ));
-                    self.drop_value(&at, part)?;
+            self.each_entry(&table, &shape, &mut |function, key, value| {
+                if key_owns {
+                    function.drop_value(key, shape.key)?;
                 }
-            }
-            self.line(&format!("br label %{body}_end"));
-            self.line_label(&format!("{body}_end"));
-            self.line(&format!("{after} = add i64 {position}, 1"));
-            self.line(&format!("br label %{test}"));
-            self.line_label(&done);
+                if value_owns {
+                    function.drop_value(value, shape.value)?;
+                }
+                Ok(())
+            })?;
         }
         self.declare(
             "baryon_rt_dict_free",
             "declare void @baryon_rt_dict_free(ptr) nounwind",
         );
         self.line(&format!("call void @baryon_rt_dict_free(ptr {table})"));
+        Ok(())
+    }
+
+    /// Runs `body` once for each entry of the table `table`, a `dict` of `shape`, in insertion
+    /// order, passing the addresses of the entry's key and value. `body` must not add or remove
+    /// an entry.
+    pub(crate) fn each_entry(
+        &mut self,
+        table: &str,
+        shape: &Shape<'db>,
+        body: &mut dyn FnMut(&mut Self, &str, &str) -> Result<(), Unsupported>,
+    ) -> Result<(), Unsupported> {
+        self.declare(
+            "baryon_rt_dict_next",
+            "declare i64 @baryon_rt_dict_next(ptr, ptr, i64) nounwind readonly",
+        );
+        let llvm = self.types.value(shape.pair)?;
+        let [enter, test, inside, step, done] = [(); 5].map(|()| self.fresh_block());
+        let (from, position, after) = (self.fresh(), self.fresh(), self.fresh());
+        self.line(&format!("br label %{enter}"));
+        self.line_label(&enter);
+        self.line(&format!("br label %{test}"));
+        self.line_label(&test);
+        self.line(&format!(
+            "{from} = phi i64 [ 0, %{enter} ], [ {after}, %{step} ]"
+        ));
+        self.line(&format!(
+            "{position} = call i64 @baryon_rt_dict_next(ptr {table}, ptr {}, i64 {from})",
+            shape.layout
+        ));
+        let more = self.emit(&format!("icmp sge i64 {position}, 0"));
+        self.line(&format!("br i1 {more}, label %{inside}, label %{done}"));
+        self.line_label(&inside);
+        let entries = self.emit(&format!("load ptr, ptr {table}"));
+        let offset = self.emit(&format!("mul i64 {position}, {}", shape.entry_size));
+        let offset = self.emit(&format!("add i64 {offset}, 8"));
+        let pair = self.emit(&format!(
+            "getelementptr inbounds i8, ptr {entries}, i64 {offset}"
+        ));
+        let [key, value] = [0, 1].map(|field| {
+            self.emit(&format!(
+                "getelementptr inbounds {llvm}, ptr {pair}, i32 0, i32 {field}"
+            ))
+        });
+        body(self, &key, &value)?;
+        self.line(&format!("br label %{step}"));
+        self.line_label(&step);
+        self.line(&format!("{after} = add i64 {position}, 1"));
+        self.line(&format!("br label %{test}"));
+        self.line_label(&done);
         Ok(())
     }
 

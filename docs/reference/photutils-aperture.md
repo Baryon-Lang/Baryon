@@ -37,7 +37,7 @@ named.
 | Form | Gives |
 | --- | --- |
 | `CircularAperture(positions, r)` | Circles of radius `r` pixels about each row `(x, y)` of `positions`, an `N` by 2 `Array[f64, 2]` |
-| `CircularAperture((x, y), r)` | One circle |
+| `CircularAperture((x, y), r)` | One circle; `(30, 40)` as well as `(30.0, 40.0)` |
 | `aperture.positions` | The positions, `N` by 2 |
 | `aperture.r` | The radius |
 | `aperture.area` | The circle's exact area, `pi * r**2`, in square pixels |

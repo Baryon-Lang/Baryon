@@ -1,0 +1,100 @@
+"""Internal file of `re` (roadmap 3.26): the text that `sub` puts in place of a match, in which
+`\\1` and `\\g<name>` stand for groups. A program cannot import this file.
+
+The messages, and the places they name, are Python 3.13's.
+"""
+
+from argparse_text import quoted
+from re_groups import DIGITS, OCTAL_DIGITS, check_name, control, is_letter, is_number, number, octal
+from re_match import Matcher
+from re_source import PatternError, Source, pattern_error, read
+from re_text import Characters, character
+
+_LITERAL: Final = -1  # in `Template.groups`, stands for the next of `Template.literals`
+
+
+class Template(Struct):
+    """A replacement text that has been read."""
+
+    literals: list[str]
+    groups: list[int]  # what comes one after the other: the number of a group, or `_LITERAL`
+
+    def _add(self: InOut[Self], literal: InOut[str], group: int):
+        """Adds the text `literal`, which becomes empty, and then the group `group`."""
+        if literal != "":
+            self.literals.append(literal.copy())
+            self.groups.append(_LITERAL)
+            literal = ""
+        self.groups.append(group)
+
+    def filled(self, matcher: Matcher, text: Characters) -> str:
+        """The replacement for the match that `matcher` has just found in `text`. A group that
+        took no part is empty."""
+        result = ""
+        literal = 0
+        for group in self.groups:
+            if group == _LITERAL:
+                result += self.literals[literal]
+                literal += 1
+            else:
+                result += text.part(matcher.slots[2 * group], matcher.slots[2 * group + 1])
+        return result
+
+
+def template(replacement: str, names: list[str]) -> Raises[Template, PatternError]:
+    """Reads `replacement` for a pattern whose groups have `names`, group 0 first."""
+    source = read(replacement)
+    result = Template([], [])
+    literal = ""
+    while source.next != "":
+        token = source.get()
+        if len(token) < 2:
+            literal += token
+        elif token[1] == "g":
+            group, length = _named(source, names)
+            if group >= len(names):
+                raise source.error(f"invalid group reference {group}", length + 1)
+            result._add(literal, group)
+        elif token[1] == "0":
+            token += source.get_while(2, OCTAL_DIGITS)
+            literal += character(number(token[1:], 8) & 255)
+        elif token[1] in DIGITS:
+            token += source.get_while(1, DIGITS)
+            last = ""
+            if len(token) == 3 and token[1] in OCTAL_DIGITS and token[2] in OCTAL_DIGITS:
+                last = source.get_while(1, OCTAL_DIGITS)
+            if last != "":
+                literal += character(octal(source, token + last))
+                continue
+            group = number(token[1:])
+            if group >= len(names):
+                raise source.error(f"invalid group reference {group}", len(token) - 1)
+            result._add(literal, group)
+        else:
+            code = control(token)
+            if code < 0 and is_letter(token[1]):
+                raise source.error("bad escape " + token, len(token))
+            if code >= 0:
+                token = character(code)
+            literal += token
+    if literal != "":
+        result.literals.append(literal)
+        result.groups.append(_LITERAL)
+    return result
+
+
+def _named(
+    source: InOut[Source], names: list[str]
+) -> Raises[tuple[int, int], PatternError]:
+    """The group that `\\g<...>` names, whose first two characters have been taken, and the
+    length of its name."""
+    if not source.match("<"):
+        raise source.error("missing <")
+    name = source.get_until(">", "group name")
+    if is_number(name):
+        return (number(name), len(name))
+    check_name(source, name, 1)
+    for i in range(1, len(names)):
+        if names[i] == name:
+            return (i, len(name))
+    raise pattern_error("unknown group name " + quoted(name), source.text, -1)

@@ -46,7 +46,10 @@ impl<'db> Body<'db> {
                 );
                 item
             }
-            ("copy", []) => base,
+            ("copy", []) => {
+                self.refuse_no_copy(node, base);
+                base
+            }
             ("sort", []) => self.list_sort(node, base, item, arguments),
             ("reverse", []) => nothing,
             ("count", &[value]) => {
@@ -62,8 +65,8 @@ impl<'db> Body<'db> {
                 self.untyped(arguments);
                 let (message, hint) = match name {
                     "sort" => (
-                        "`list.sort` takes only `reverse=`",
-                        "write `xs.sort()` or `xs.sort(reverse=True)`",
+                        "`list.sort` takes only `key=` and `reverse=`",
+                        "write `xs.sort()`, `xs.sort(key=f)` or `xs.sort(reverse=True)`",
                     ),
                     "reverse" => ("`list.reverse` takes no arguments", "write `xs.reverse()`"),
                     "extend" => ("`list.extend` takes one list", "write `xs.extend(ys)`"),
@@ -85,8 +88,9 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// Checks `xs.sort()` or `xs.sort(reverse=flag)` on `base`, a list of `item`s, which gives
-    /// `None` as in Python: the elements need an order, and `reverse` is a `bool`.
+    /// Checks `xs.sort()`, `xs.sort(reverse=flag)` or `xs.sort(key=f)` on `base`, a list of
+    /// `item`s, which gives `None` as in Python: `reverse` is a `bool`, `key` a function of one
+    /// element (the `sort_keys` module), and without one the elements need an order.
     fn list_sort(
         &mut self,
         node: NodeId,
@@ -95,6 +99,8 @@ impl<'db> Body<'db> {
         arguments: &Arguments,
     ) -> Type<'db> {
         let boolean = Type::new(self.db, TypeKind::Primitive(Primitive::Bool));
+        let nothing = Type::new(self.db, TypeKind::None);
+        let mut key = None;
         for &(name, value) in &arguments.keywords {
             let written = self.tree.text(name, self.text).to_owned();
             if written == "reverse" {
@@ -108,19 +114,17 @@ impl<'db> Body<'db> {
                 }
                 continue;
             }
+            if written == "key" {
+                key = Some((value, self.sort_key(value)));
+                continue;
+            }
             self.expression(value, None);
-            let (message, label) = if written == "key" {
-                (
-                    "`list.sort` with `key=` is not built yet".to_owned(),
-                    "not built yet",
-                )
-            } else {
-                (
-                    format!("`list.sort` has no parameter `{written}`"),
-                    "unknown parameter",
-                )
-            };
-            self.lowerer.error(name, &message, label, None);
+            let message = format!("`list.sort` has no parameter `{written}`");
+            self.lowerer
+                .error(name, &message, "unknown parameter", None);
+        }
+        if let Some(key) = key {
+            return self.sorted_by("list.sort", key, item, nothing);
         }
         let ordered = match item.kind(self.db) {
             TypeKind::Primitive(_) | TypeKind::Str => true,
@@ -131,14 +135,15 @@ impl<'db> Body<'db> {
                 node,
                 "`list.sort` is not defined on complex numbers",
                 "complex numbers",
-                Some("complex numbers have no order; sort by their moduli, `abs(z)`"),
+                Some("complex numbers have no order; sort by their moduli, `key=abs`"),
             );
         } else if !ordered {
             let message = format!("`list.sort` of a `{}` is not built yet", self.show(base));
-            let hint = "a list of numbers, `bool`s or `str`s can be sorted";
+            let hint =
+                "a list of numbers, `bool`s or `str`s can be sorted; give `key=` for any other";
             self.lowerer
                 .error(node, &message, "not built yet", Some(hint));
         }
-        Type::new(self.db, TypeKind::None)
+        nothing
     }
 }

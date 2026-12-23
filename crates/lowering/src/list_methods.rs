@@ -23,41 +23,33 @@ impl Builder<'_> {
             ("append", &[value]) => self.list_append(place, list, value, node),
             ("extend", &[other]) => self.list_extend(place, list, other, node),
             ("pop", []) => self.list_pop(place, list, node),
-            ("copy", []) => self.list_copy(&place, list, node),
-            ("sort", [] | [_]) => self.list_sort(place, list, arguments.first().copied(), node),
+            ("copy", []) => self.built_copy(place, list, node),
+            ("sort", _) => self.list_sort(place, list, node),
             ("reverse", []) => self.list_reverse(&place, list, node),
             ("count", &[value]) => self.list_count(&place, list, value, node),
             _ => self.unsupported(node, "this method of a list"),
         }
     }
 
-    /// `xs.sort()` or `xs.sort(reverse=flag)`, its `None` result written into `place`: the list
-    /// sorted where it is, in the order `sorted` gives.
+    /// `xs.sort()`, its `None` result written into `place`: the list sorted where it is, in the
+    /// order `sorted` gives, with `reverse=` from the largest and with `key=` by what a function
+    /// gives (the `sort_keys` module).
     ///
     /// Cost: O(n log n) comparisons, and no copy of the list.
-    fn list_sort(&mut self, place: Place, list: NodeId, reverse: Option<NodeId>, node: NodeId) {
-        if let Some(list) = self.changed_place(list) {
-            self.sort_in_place(place, list, reverse, node);
+    fn list_sort(&mut self, place: Place, list: NodeId, node: NodeId) {
+        let Some(list_place) = self.changed_place(list) else {
+            return;
+        };
+        match self.keyword_of(node, "key") {
+            Some(key) => self.sort_by_key(&place, (&list_place, self.ty(list)), key, node),
+            None => self.sort_in_place(place, list_place, node),
         }
     }
 
     /// Sorts the list at `list` with [`Builtin::Sort`], which is stable and puts every float NaN
-    /// last, writing `None` into `place`. `reverse` is a `bool`, `False` when left out.
-    pub(crate) fn sort_in_place(
-        &mut self,
-        place: Place,
-        list: Place,
-        reverse: Option<NodeId>,
-        node: NodeId,
-    ) {
-        let boolean = self.boolean_type();
-        let flag = match reverse {
-            Some(reverse) => self.operand_as(reverse, boolean),
-            None => Operand::Constant(Constant {
-                ty: boolean,
-                value: ConstantValue::Bool(false),
-            }),
-        };
+    /// last, writing `None` into `place`. The call `node` may give `reverse=`.
+    pub(crate) fn sort_in_place(&mut self, place: Place, list: Place, node: NodeId) {
+        let flag = self.reversed_flag(node);
         self.then(node, |next| TerminatorKind::Call {
             callee: Callee::Builtin(Builtin::Sort),
             arguments: vec![Argument::InOut(list), Argument::Owned(flag)],

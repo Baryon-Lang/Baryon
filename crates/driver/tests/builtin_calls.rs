@@ -454,7 +454,7 @@ error: `sorted` is not defined on complex numbers
   |
 5 |     print(sorted(3), sorted(zs), round(2.5, 1.0))
   |                             ^^ complex numbers
-  = note: complex numbers have no order; sort by their moduli, `abs(z)`
+  = note: complex numbers have no order; sort by their moduli, `key=abs`
 
 error: `round` takes a whole number of digits, found `f64`
  --> main.byn:5:45

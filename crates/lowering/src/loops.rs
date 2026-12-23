@@ -245,7 +245,7 @@ impl<'db> Builder<'db> {
     /// Computes the run-time step at `node` into a new local of the counter type `ty`, panics
     /// when it is zero, and returns it with a new `bool` local that holds whether it is above
     /// zero.
-    fn runtime_step(&mut self, ty: Type<'db>, node: NodeId) -> (Local, Local) {
+    pub(crate) fn runtime_step(&mut self, ty: Type<'db>, node: NodeId) -> (Local, Local) {
         let step = self.temporary(ty, node);
         self.write(Place::from(step), ty, node);
         let zero = || Operand::Constant(Constant::integer(ty, 0));
