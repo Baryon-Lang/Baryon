@@ -50,8 +50,8 @@ opened it. It has:
 
 ## Showing pixels
 
-`view.show(picture)` draws rows of columns of red, green and blue, each 0 to 255. A fourth channel is
-ignored, and fewer than three raise `ValueError`. What does not fit in the window is left out.
+`view.show(picture)` draws rows of columns of red, green and blue, each 0 to 255. A fourth channel
+is ignored, and fewer than three raise `ValueError`. What does not fit in the window is left out.
 
 The window keeps what it shows, so it repairs itself after another window covered it, and a program
 draws again only what changed. Pass a slice to draw a part, at the place it belongs:
