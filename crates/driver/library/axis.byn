@@ -10,8 +10,9 @@ places and labels the ticks. A logarithmic axis also has minor ticks, shorter an
 to 9 times each power of ten, as matplotlib's `"log"` scale draws them.
 """
 
+from artist import Ticks
 from backend_bases import RendererBase
-from math import log10
+from math import isfinite, log10
 from ticker import LogFormatterSciNotation, LogLocator, MaxNLocator, ScalarFormatter
 
 FONT_SIZE: Final = 10.0  # tick labels and the offset text, in points
@@ -34,19 +35,21 @@ class XAxis(Struct):
     right: f64  # where the right end is, in points
     bottom: f64  # where the axis line is, in points from the top
     log: bool  # whether the scale is logarithmic, as `set_xscale("log")` makes it
+    ticks: Ticks | None  # the ticks a program fixed, or `None` for `ticker`'s
 
     def get_majorticklocs(self: Self) -> list[f64]:
-        """The tick positions, as matplotlib's `get_majorticklocs`: `MaxNLocator` with as many
-        intervals as fit one per three font sizes of length, 1 to 9, as matplotlib's
-        `get_tick_space` allows, or on a logarithmic axis `LogLocator` with as many decades,
-        2 to 9. The first and last may fall outside the range."""
-        return _locate(self.vmin, self.vmax, self.right - self.left, 3.0, self.log)
+        """The tick positions, as matplotlib's `get_majorticklocs`: those a
+        program fixed, or `MaxNLocator`'s with as many intervals as fit one per three font sizes
+        of length, 1 to 9, as matplotlib's `get_tick_space` allows, or on a logarithmic axis
+        `LogLocator`'s with as many decades, 2 to 9. The first and last may fall outside the
+        range."""
+        return _locate(self.ticks, self.vmin, self.vmax, self.right - self.left, 3.0, self.log)
 
     def get_minorticklocs(self: Self) -> list[f64]:
         """The minor tick positions, as matplotlib's `get_minorticklocs`: none on an even
         axis, and `LogLocator`'s with `"auto"` multiples on a logarithmic one, less any at a
         major tick."""
-        return _minor(self.vmin, self.vmax, self.right - self.left, 3.0, self.log)
+        return _minor(self.ticks, self.vmin, self.vmax, self.right - self.left, 3.0, self.log)
 
     def draw[R: RendererBase](self: Self, renderer: InOut[R]) -> f64:
         """Draws the ticks inside the range, pointing down, their labels under them and the
@@ -54,7 +57,9 @@ class XAxis(Struct):
         points, where an x label goes."""
         ticks = self.get_majorticklocs()
         minor = self.get_minorticklocs()
-        labels = _labels(self.vmin, self.vmax, ticks, self.log)
+        names = _names(self.ticks)
+        named = len(names) > 0
+        labels = names.copy() if named else _labels(self.vmin, self.vmax, ticks, self.log)
         for label in _labels(self.vmin, self.vmax, minor, self.log):
             labels.append(label.copy())
         _, height, descent = renderer.get_text_width_height_descent("0", FONT_SIZE)
@@ -72,14 +77,15 @@ class XAxis(Struct):
                 renderer.draw_path(Array([at, at]), ends, "#000000", width, [], "butt", False)
                 top = self.bottom + length + (TICK_PAD if major else MINOR_PAD)
                 _, tall, deep = renderer.get_text_width_height_descent(labels[k], FONT_SIZE)
-                renderer.draw_text(at, top + tall - deep, labels[k], FONT_SIZE, "middle", False)
+                baseline = top + tall - deep
+                renderer.draw_text(at, baseline, labels[k], FONT_SIZE, "middle", False, "#000000")
                 if labels[k] != "":
                     reach = max(reach, top + tall)
-        if not self.log:
+        if not self.log and not named:
             offset = ScalarFormatter(self.vmin, self.vmax).get_offset(ticks)
             if offset != "":
                 under = reach - descent + height + OFFSET_PAD
-                renderer.draw_text(self.right, under, offset, FONT_SIZE, "end", False)
+                renderer.draw_text(self.right, under, offset, FONT_SIZE, "end", False, "#000000")
         return reach
 
 
@@ -95,35 +101,45 @@ class YAxis(Struct):
     top: f64  # where the top end is, in points from the top
     left: f64  # where the axis line is, in points from the left
     log: bool  # whether the scale is logarithmic, as `set_yscale("log")` makes it
+    ticks: Ticks | None  # the ticks a program fixed, or `None` for `ticker`'s
 
     def get_majorticklocs(self: Self) -> list[f64]:
         """The tick positions, as `XAxis.get_majorticklocs`, with one interval per two font
         sizes of length, as matplotlib allows a vertical axis."""
-        return _locate(self.vmin, self.vmax, self.bottom - self.top, 2.0, self.log)
+        return _locate(self.ticks, self.vmin, self.vmax, self.bottom - self.top, 2.0, self.log)
 
     def get_minorticklocs(self: Self) -> list[f64]:
         """The minor tick positions, as `XAxis.get_minorticklocs`."""
-        return _minor(self.vmin, self.vmax, self.bottom - self.top, 2.0, self.log)
+        return _minor(self.ticks, self.vmin, self.vmax, self.bottom - self.top, 2.0, self.log)
 
     def draw[R: RendererBase](self: Self, renderer: InOut[R]) -> f64:
         """Draws the ticks inside the range, pointing left, their labels left of them and the
         offset text, if any, above the top end; returns how far left the labels reach, in
         points, where a y label goes."""
-        return self._draw_side(renderer, -1.0)
+        return self._draw_side(renderer, -1.0, self.get_majorticklocs(), _names(self.ticks))
 
-    def draw_right[R: RendererBase](self: Self, renderer: InOut[R]) -> f64:
+    def draw_right[R: RendererBase](
+        self: Self, renderer: InOut[R], ticks: Array[f64, 1], ticklabels: list[str]
+    ) -> f64:
         """Draws the axis on the right of the line at `left`, as matplotlib's
         `set_ticks_position("right")` puts it on a colorbar: ticks pointing right, their labels
         right of them, and the offset text, if any, above the top end, ending at the line;
-        returns how far right the labels reach, in points, where a colorbar's label goes."""
-        return self._draw_side(renderer, 1.0)
+        returns how far right the labels reach, in points, where a colorbar's label goes. The
+        ticks are at `ticks`, or where `get_majorticklocs` puts them when it is empty, and their
+        labels are `ticklabels`, or the numbers when it is empty."""
+        if len(ticks) == 0:
+            return self._draw_side(renderer, 1.0, self.get_majorticklocs(), ticklabels)
+        return self._draw_side(renderer, 1.0, [tick for tick in ticks], ticklabels)
 
-    def _draw_side[R: RendererBase](self: Self, renderer: InOut[R], outward: f64) -> f64:
-        """Draws the axis with its ticks and labels on the side `outward` points to: -1 for
-        the left, 1 for the right; returns how far out the labels reach."""
-        ticks = self.get_majorticklocs()
+    def _draw_side[R: RendererBase](
+        self: Self, renderer: InOut[R], outward: f64, ticks: list[f64], ticklabels: list[str]
+    ) -> f64:
+        """Draws the axis with its major `ticks` and labels on the side `outward` points to: -1
+        for the left, 1 for the right. `ticklabels` are the labels, and then there is no offset
+        text; empty, the numbers are. Returns how far out the labels reach."""
         minor = self.get_minorticklocs()
-        labels = _labels(self.vmin, self.vmax, ticks, self.log)
+        named = len(ticklabels) > 0
+        labels = ticklabels.copy() if named else _labels(self.vmin, self.vmax, ticks, self.log)
         for label in _labels(self.vmin, self.vmax, minor, self.log):
             labels.append(label.copy())
         anchor = "end" if outward < 0.0 else "start"
@@ -142,28 +158,52 @@ class YAxis(Struct):
                 edge = self.left + outward * (length + (TICK_PAD if major else MINOR_PAD))
                 wide, tall, deep = renderer.get_text_width_height_descent(labels[k], FONT_SIZE)
                 middle = at + 0.5 * (tall - deep)
-                renderer.draw_text(edge, middle, labels[k], FONT_SIZE, anchor, False)
+                renderer.draw_text(edge, middle, labels[k], FONT_SIZE, anchor, False, "#000000")
                 if labels[k] != "":
                     reach = min(reach, edge - wide) if outward < 0.0 else max(reach, edge + wide)
-        if not self.log:
+        if not self.log and not named:
             offset = ScalarFormatter(self.vmin, self.vmax).get_offset(ticks)
             if offset != "":
                 above = self.top - OFFSET_PAD
                 side = "start" if outward < 0.0 else "end"
-                renderer.draw_text(self.left, above, offset, FONT_SIZE, side, False)
+                renderer.draw_text(self.left, above, offset, FONT_SIZE, side, False, "#000000")
         return reach
 
 
-def _locate(vmin: f64, vmax: f64, length: f64, spacing: f64, log: bool) -> list[f64]:
-    """The ticks for `vmin` to `vmax` on an axis `length` points long, with one interval per
-    `spacing` font sizes, 1 to 9, or on a logarithmic axis that many decades, 2 to 9."""
+def make_ticks(ticks: Array[f64, 1], labels: list[str]) -> Ticks:
+    """The `Ticks` `byplot`'s `Axes.set_xticks` records. Panics when `labels` is neither empty nor
+    one per tick, or a tick is not finite, where matplotlib raises `ValueError`."""
+    matched = len(labels) == 0 or len(labels) == len(ticks)
+    assert matched, f"there are {len(ticks)} ticks but {len(labels)} labels"
+    for tick in ticks:
+        assert isfinite(tick), f"a tick at {tick} is nowhere on an axis"
+    return Ticks(ticks.copy(), labels.copy())
+
+
+def _names(ticks: Ticks | None) -> list[str]:
+    """The labels a program fixed, or none."""
+    if ticks is not None:
+        return ticks.labels.copy()
+    return []
+
+
+def _locate(
+    fixed: Ticks | None, vmin: f64, vmax: f64, length: f64, spacing: f64, log: bool,
+) -> list[f64]:
+    """The `fixed` ticks, or those for `vmin` to `vmax` on an axis `length` points long, with one
+    interval per `spacing` font sizes, 1 to 9, or on a logarithmic axis that many decades, 2 to
+    9."""
+    if fixed is not None:
+        return [tick for tick in fixed.at]
     space = int(length / (spacing * FONT_SIZE))
     if log:
         return LogLocator([1.0], min(9, max(2, space))).tick_values(vmin, vmax)
     return MaxNLocator(min(9, max(1, space)), [1.0, 2.0, 2.5, 5.0, 10.0]).tick_values(vmin, vmax)
 
 
-def _minor(vmin: f64, vmax: f64, length: f64, spacing: f64, log: bool) -> list[f64]:
+def _minor(
+    fixed: Ticks | None, vmin: f64, vmax: f64, length: f64, spacing: f64, log: bool,
+) -> list[f64]:
     """The minor ticks for `vmin` to `vmax` on an axis `length` points long: none on an even
     axis, and on a logarithmic one `LogLocator`'s with `"auto"` multiples, as many decades
     apart as `_locate` allows, less any within 1e-5 of the axis's length of a major tick, as
@@ -171,7 +211,7 @@ def _minor(vmin: f64, vmax: f64, length: f64, spacing: f64, log: bool) -> list[f
     if not log:
         return []
     space = min(9, max(2, int(length / (spacing * FONT_SIZE))))
-    ticks = [log10(tick) for tick in _locate(vmin, vmax, length, spacing, log)]
+    ticks = [log10(tick) for tick in _locate(fixed, vmin, vmax, length, spacing, log)]
     tolerance = abs(log10(vmax) - log10(vmin)) * 1e-5
     minor: list[f64] = []
     for value in LogLocator([], space).tick_values(vmin, vmax):

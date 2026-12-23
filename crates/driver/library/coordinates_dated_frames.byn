@@ -29,9 +29,10 @@ class GCRS[V](Struct, Copy):
     rows: Rows[V]  # for many times, each time's Earth orientation values; zeros for one
     frame: DatedFrame  # what a transform needs, made once; for many times, the first time's
 
-    def __init__(self: GCRS[f64], obstime: Time[f64]):
+    def __init__(self: GCRS[f64], obstime: Time[f64]) -> Raises[None, ValueError]:
         """The frame at `obstime`: `GCRS(obstime=Time("2025-03-01 03:00:00"))`. It needs no
-        Earth orientation table."""
+        Earth orientation table. Raises `ValueError` when the settings file names a JPL
+        ephemeris that cannot be read or does not cover `obstime`."""
         self.obstime = obstime
         self.rows = Rows(0.0, 0.0, 0.0, 0.0, 0.0)
         self.frame = gcrs_frame(obstime)

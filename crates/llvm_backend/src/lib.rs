@@ -165,6 +165,8 @@ mod convert;
 mod copies;
 mod debug;
 mod destructors;
+mod device;
+mod device_loop;
 mod dict;
 mod eight_lanes;
 mod entry;
@@ -200,11 +202,14 @@ mod text_arrays;
 mod ty;
 mod unions;
 mod view;
+mod warnings;
 mod written;
 
+use source::Span;
 use std::fmt;
 use types::Type;
 
+pub use device_loop::{CompileKernel, DeviceCheck, DeviceFailure, DeviceKernel, KernelError};
 pub use module::Module;
 pub use written::Written;
 
@@ -246,17 +251,44 @@ pub struct Destructor<'db> {
 pub struct Unsupported {
     /// What is not supported, as a phrase: "values of type `Array[f64, 1]`".
     what: String,
+    /// Whether `what` is a whole sentence already, as a [`KernelError`] holds one.
+    whole: bool,
+    /// The statement at fault, when it is known.
+    span: Option<Span>,
 }
 
 impl Unsupported {
     /// The error for `what`.
     fn new(what: impl Into<String>) -> Self {
-        Self { what: what.into() }
+        Self {
+            what: what.into(),
+            whole: false,
+            span: None,
+        }
+    }
+
+    /// The error of a loop that cannot run on a device.
+    fn kernel(error: KernelError) -> Self {
+        Self {
+            what: error.message,
+            whole: true,
+            span: error.span,
+        }
+    }
+
+    /// The statement at fault, when it is known: one of a loop that cannot run on a device
+    /// (decision 0093).
+    #[must_use]
+    pub fn span(&self) -> Option<Span> {
+        self.span
     }
 }
 
 impl fmt::Display for Unsupported {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.whole {
+            return formatter.write_str(&self.what);
+        }
         write!(
             formatter,
             "the LLVM backend does not compile {} yet",

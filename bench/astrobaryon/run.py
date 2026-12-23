@@ -43,6 +43,9 @@ SIZES = {
 # holds copies of them, as their own tests do.
 LIBRARY = HERE.parents[1] / "crates" / "driver" / "library"
 ENGINE = [
+    "astrobaryon_config.byn",
+    "astrobaryon_ephemeris.byn",
+    "astrobaryon_ephemeris_earth.byn",
     "astrobaryon_frames.byn",
     "astrobaryon_frames_bodies.byn",
     "astrobaryon_frames_dated.byn",

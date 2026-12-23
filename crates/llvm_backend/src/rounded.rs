@@ -98,8 +98,8 @@ impl<'db> Function<'_, '_, 'db> {
         }
     }
 
-    /// How `operand` is computed: the operation that fills its local, if there is only one such, with the
-    /// operands of that one looked up in the same way, up to `depth` steps back.
+    /// How `operand` is computed: the operation that fills its local, if there is only one such,
+    /// with the operands of that one looked up in the same way, up to `depth` steps back.
     fn origin(&self, operand: &Operand<'db>, depth: u32) -> String {
         let (Operand::Copy(place) | Operand::Move(place)) = operand else {
             return format!("{operand:?}");

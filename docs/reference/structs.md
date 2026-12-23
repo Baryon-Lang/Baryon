@@ -21,8 +21,8 @@ class Particle(Struct):
         return 0.5 * self.mass * self.velocity.dot(self.velocity)
 ```
 
-- A class with the base `Struct` is a struct. It lists every field with a type annotation and no
-  default.
+- A class with the base `Struct` is a struct. It lists every field with a type annotation, and
+  may give a field a [default](field-defaults.md).
 - `Particle(p, v, 1.0)` builds one, with arguments in field order, by position or by name.
 - Methods are `def` inside the class, with `self` first. How `self` is passed is in
   [Values and references](values-and-references.md#methods).
@@ -49,6 +49,29 @@ class Particle(Struct):
   start = Point.origin()
   end = Point.on_axis(2.5)
   ```
+- A field is read off any expression that gives a struct, a call's result included:
+  `fitted().slope`. The rest of the result is dropped when the statement ends. Each such read
+  makes the call again, so name the result to read two of its fields:
+
+  ```python
+  class Line(Struct):
+      slope: f64
+      intercept: f64
+
+
+  def fitted() -> Line:
+      return Line(2.0, 1.0)
+
+
+  print(fitted().slope)                    # 2.0
+  line = fitted()                          # one call for both fields
+  print(line.slope, line.intercept)        # 2.0 1.0
+  ```
+
+  A field that owns memory moves out, `names = result().names`, unless the struct's class has
+  [`__del__`](values-and-references.md#code-that-runs-when-a-value-is-dropped-__del__), which needs
+  the whole value; keep a copy there, `result().names.copy()`. A slice of an array field is a
+  view of the result's memory, so it is copied to be kept, as any slice is.
 - A struct answers `+`, `==`, `+=` and the other operators by defining `__add__`, `__eq__`,
   `__iadd__` and the rest: see [Operators on structs](operators.md).
 - A method decorated `@property` is read as an attribute, without parentheses: see
@@ -401,6 +424,8 @@ it is one. A union is not accepted where a wider union is expected yet, such as 
 fields by position, in declaration order, or by keyword; fields it does not name match anything.
 An alias of a generic struct with its type arguments, `PI = Pair[i64]`, names that struct with
 those arguments, so `case PI(a=x):` picks the `Pair[i64]` member of a union (roadmap 1.9.366).
+`case Pair(a=x):` without them matches the one `Pair` a union has; a union with two needs an
+alias for each, or the build stops (roadmap 4.2.7.6).
 A capture binds the field's value. A field of a copy type is copied; any other field is borrowed
 when the subject is borrowed, such as a read-only parameter or `self`, a loop variable that
 borrows its element (`for cat in cats: match cat:`), a variable a `prange` body shares

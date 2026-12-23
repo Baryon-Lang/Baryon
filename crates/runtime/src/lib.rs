@@ -58,6 +58,7 @@
 //! | [`baryon_rt_subprocess_run`] | Run another program from an argument list, with no shell, wait for it and write a [`CompletedProcess`]: its exit status and, when asked, its output, for `subprocess.run` (decision 0036) |
 //! | [`baryon_rt_monotonic_clock`], [`baryon_rt_wall_clock`] | Read a clock that never goes back and the system's date, as `f64` seconds, for `time.perf_counter`, `time.monotonic` and `time.time` (roadmap 1.13.19) |
 //! | [`baryon_rt_flush`] | Write out a line `print(..., end="")` left unended, before the C `main` returns |
+//! | [`baryon_rt_warn`], [`baryon_rt_warn_counted`], [`baryon_rt_warnings_filter`], [`baryon_rt_warnings_reset`], [`baryon_rt_warnings_save`], [`baryon_rt_warnings_restore`], [`baryon_rt_warnings_record`], [`baryon_rt_warnings_recorded`], [`baryon_rt_warnings_record_text`], [`baryon_rt_warnings_record_line`], [`baryon_rt_warnings_close`], [`baryon_rt_warnings_fail`] | Issue a warning, shown on standard error, recorded, ignored or turned into a panic as the thread's filters decide, change those filters, and read what a `catch_warnings(record=True)` block recorded, and fail a `bytest.warns` block, for the `warnings` and `bytest` modules (decision 0082) |
 //!
 //! A panic prints its message, the [`Location`] of the check and, when the program has debug
 //! information, a backtrace of its `.byn` frames to standard error, then exits with status 101. Panics cannot be caught (decision 0005), so the runtime never unwinds.
@@ -102,6 +103,7 @@ mod complex;
 mod dict;
 mod files;
 mod format;
+mod gpu;
 mod location;
 mod memory;
 mod numbers;
@@ -111,17 +113,20 @@ mod paths;
 mod philox;
 mod print;
 mod print_array;
+mod radix;
 mod rounded;
 mod shortest;
 mod streams;
 mod strings;
 mod subprocess;
 mod sum;
+mod warnings;
 
 pub use abi::{
-    ArrayHeader, CompletedProcess, ELEMENT_BOOL, ELEMENT_COMPLEX64, ELEMENT_COMPLEX128,
-    ELEMENT_F32, ELEMENT_F64, ELEMENT_I8, ELEMENT_I16, ELEMENT_I32, ELEMENT_I64, ELEMENT_U8,
-    ELEMENT_U16, ELEMENT_U32, ELEMENT_U64, ElementLayout, Gemm, OsError, OwnedList, OwnedText,
+    ArrayHeader, CompletedProcess, DeviceBuffer, DeviceError, DeviceKernel, DeviceMemory,
+    ELEMENT_BOOL, ELEMENT_COMPLEX64, ELEMENT_COMPLEX128, ELEMENT_F32, ELEMENT_F64, ELEMENT_I8,
+    ELEMENT_I16, ELEMENT_I32, ELEMENT_I64, ELEMENT_U8, ELEMENT_U16, ELEMENT_U32, ELEMENT_U64,
+    ElementLayout, FailedDeviceCheck, Gemm, OsError, OwnedList, OwnedText, RaisedDeviceError,
     RaisedEndOfInput, RaisedError, RaisedValueError, SineAndCosine, TextBuilder, TextValue,
     ValueError, baryon_rt_accumulator_chunk_done, baryon_rt_accumulator_finish,
     baryon_rt_accumulator_new, baryon_rt_accumulator_slot, baryon_rt_accumulator_table,
@@ -140,6 +145,8 @@ pub use abi::{
     baryon_rt_file_open, baryon_rt_file_print, baryon_rt_file_read, baryon_rt_file_read_line,
     baryon_rt_file_read_lines, baryon_rt_file_standard, baryon_rt_file_write, baryon_rt_fits_cards,
     baryon_rt_fits_read, baryon_rt_fits_verify, baryon_rt_fits_write, baryon_rt_flush,
+    baryon_rt_gpu_allocate, baryon_rt_gpu_allocate_like, baryon_rt_gpu_copy, baryon_rt_gpu_device,
+    baryon_rt_gpu_free, baryon_rt_gpu_read, baryon_rt_gpu_run, baryon_rt_gpu_write,
     baryon_rt_hdf5_change, baryon_rt_hdf5_chunks, baryon_rt_hdf5_create, baryon_rt_hdf5_drop,
     baryon_rt_hdf5_open, baryon_rt_hdf5_read, baryon_rt_hypot_f32, baryon_rt_hypot_f64,
     baryon_rt_input, baryon_rt_log_f32, baryon_rt_log_f64, baryon_rt_log2_f32, baryon_rt_log2_f64,
@@ -168,7 +175,10 @@ pub use abi::{
     baryon_rt_tanh_f64, baryon_rt_text_bool, baryon_rt_text_captured, baryon_rt_text_complex64,
     baryon_rt_text_complex128, baryon_rt_text_f32, baryon_rt_text_f64, baryon_rt_text_finish,
     baryon_rt_text_i64, baryon_rt_text_new, baryon_rt_text_str, baryon_rt_text_u64,
-    baryon_rt_wall_clock,
+    baryon_rt_wall_clock, baryon_rt_warn, baryon_rt_warn_counted, baryon_rt_warnings_close,
+    baryon_rt_warnings_fail, baryon_rt_warnings_filter, baryon_rt_warnings_record,
+    baryon_rt_warnings_record_line, baryon_rt_warnings_record_text, baryon_rt_warnings_recorded,
+    baryon_rt_warnings_reset, baryon_rt_warnings_restore, baryon_rt_warnings_save,
 };
 pub use accumulate::Accumulator;
 pub use dict::{DictLayout, KeyPart, STR_PART, Table};

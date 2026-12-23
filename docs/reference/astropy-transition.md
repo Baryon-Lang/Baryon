@@ -54,7 +54,9 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
    file the settings file names, and `SkyCoord.from_name` looks names up in the program's own
    catalogs ([Settings](astrobaryon-settings.md#coming-from-astropy),
    [Star catalogs](catalogs.md#for-astropy-users)).
-9. **There are no run-time warnings yet.** Where AstroPy warns, AstroBaryon either says nothing,
+9. **Only `erfa` and `Time` warn yet.** They give `pyerfa`'s `ErfaWarning`s with its text and
+   counts ([Errors and warnings](erfa.md#errors-and-warnings)). Elsewhere, where AstroPy warns,
+   AstroBaryon either says nothing,
    as when it writes a long keyword as a HIERARCH card, or raises, as when an integral misses
    its tolerance or a FITS checksum does not match
    ([FITS headers](fits-headers.md#differences-from-astropy),
@@ -77,6 +79,8 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
 | `astropy.time` | `astrobaryon.time` | [Time](astrobaryon-time.md#for-astropy-users) |
 | `astropy.coordinates`: angles and places | `astrobaryon.coordinates` | [Angles and places on Earth](angles-and-locations.md#for-astropy-users) |
 | `astropy.coordinates`: positions and frames | `astrobaryon.coordinates` | [Positions on the sky](sky-coordinates.md#for-astropy-users) |
+| `astropy.coordinates`: `match_coordinates_sky`, `search_around_sky` | The same, and the methods of `SkyCoord` | [Matching catalogs](sky-matching.md#for-astropy-users) |
+| `astropy.coordinates`: `solar_system_ephemeris` | The settings file, and `get_body`'s `ephemeris=` | [JPL ephemeris files](jpl-ephemeris.md#for-astropy-users) |
 | `astropy.coordinates`: names | `astrobaryon.coordinates` | [Star catalogs](catalogs.md#for-astropy-users) |
 | `astropy.cosmology` | `astrobaryon.cosmology` | [Cosmology](astrobaryon-cosmology.md#for-astropy-users) |
 | `astropy.io.fits`: tables | `fits` | [FITS tables](fits-tables.md#for-astropy-users) |
@@ -87,7 +91,7 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
 | `astropy.wcs` | `astrobaryon.wcs` | [World coordinates](astrobaryon-wcs.md#for-astropy-users) |
 | `astropy.visualization` | `astrobaryon.visualization` | [Stretches](astrobaryon-visualization.md#for-astropy-users) |
 | `astropy.timeseries` | `astrobaryon.timeseries` | [Lomb-Scargle](astrobaryon-lombscargle.md#for-astropy-users), [Box least squares](astrobaryon-bls.md#for-astropy-users) |
-| `astropy.nddata` | `astrobaryon.nddata` | [Cutouts](astrobaryon-nddata.md#for-astropy-users) |
+| `astropy.nddata` | `astrobaryon.nddata` | [Cutouts, CCD images and their arithmetic](astrobaryon-nddata.md#for-astropy-users) |
 | `astropy.utils.iers` | `astrobaryon.utils.iers` | [Earth orientation data](earth-orientation.md#coming-from-astropy), [Settings](astrobaryon-settings.md#coming-from-astropy) |
 | `erfa` | `erfa` | [ERFA](erfa.md#for-astropy-users) |
 

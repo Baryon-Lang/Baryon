@@ -15,6 +15,7 @@ names where AstroPy has the setting (the chief designer, 2026-12-08):
 
     [coordinates]
     openngc = /data/catalogs/openngc.csv
+    solar_system_ephemeris = /data/jpl/de440.bsp
 
     [coordinates.catalogs.hipparcos]
     path = /data/catalogs/hip_main.fits
@@ -182,7 +183,7 @@ def _check_key(section: ConfigSection, number: int, key: str) -> Raises[None, Va
     if section.name == iers_section():
         known = _iers_keys()
     elif section.name == coordinates_section():
-        known = ["openngc"]
+        known = ["openngc", "solar_system_ephemeris"]
     if key not in known:
         raise ValueError(
             f"{section.path}, line {number}: [{section.name}] has no setting `{key}`; its"

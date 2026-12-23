@@ -29,10 +29,26 @@ The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
 """
 
 from math import atan2, cos, nan, sin, sqrt
-from erfa_common import Vec3
+from erfa_common import Vec3, notice
 from erfa_vector import anp
 
 _TINY: Final = 1e-6  # the least distance to the plane a projection divides by
+
+
+def _checked(name: str, d: f64) -> f64:
+    """The distance `d` from the plane through the sphere's centre, parallel to the tangent
+    plane, to a star, kept at least `_TINY` in size, with the `ErfaWarning` of the routine
+    `name`, `tpxes` or `tpxev`, for a star too near that plane or beyond it."""
+    if d > _TINY:
+        return d
+    if d >= 0.0:
+        notice(name, "star too far from axis")
+        return _TINY
+    if d > -_TINY:
+        notice(name, "antistar on tangent plane")
+        return -_TINY
+    notice(name, "antistar too far from axis")
+    return d
 
 
 def tpxes(a: f64, b: f64, a0: f64, b0: f64) -> tuple[f64, f64]:
@@ -43,8 +59,7 @@ def tpxes(a: f64, b: f64, a0: f64, b0: f64) -> tuple[f64, f64]:
     The projection is sound while the star is more than about 0.06° short of 90° from the
     tangent point. Past that, ξ and η are still returned, as ERFA returns them: computed with
     the distance to the plane clamped to ±1e-6 near 90°, and at the mirrored point when the star
-    is on the far side of the sphere. ERFA's status for those cases, which `pyerfa` turns into a
-    warning, is not returned, as `erfa` returns no warning status.
+    is on the far side of the sphere. Each of those cases issues an `ErfaWarning`.
 
     ```python
     from erfa import tpxes
@@ -63,10 +78,7 @@ def tpxes(a: f64, b: f64, a0: f64, b0: f64) -> tuple[f64, f64]:
     sda = sin(da)
     cda = cos(da)
     d = sb * sb0 + cb * cb0 * cda
-    if d >= 0.0 and d <= _TINY:
-        d = _TINY
-    elif d < 0.0 and d > -_TINY:
-        d = -_TINY
+    d = _checked("tpxes", d)
     xi = cb * sda / d
     eta = (sb * cb0 - cb * sb0 * cda) / d
     return xi, eta
@@ -173,10 +185,7 @@ def tpxev(v: Vec3, v0: Vec3) -> tuple[f64, f64]:
         x0 = r
     w = x * x0 + y * y0
     d = w + z * z0
-    if d >= 0.0 and d <= _TINY:
-        d = _TINY
-    elif d < 0.0 and d > -_TINY:
-        d = -_TINY
+    d = _checked("tpxev", d)
     d *= r
     xi = (y * x0 - x * y0) / d
     eta = (z * r2 - z0 * w) / d

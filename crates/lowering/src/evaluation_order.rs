@@ -220,6 +220,28 @@ impl<'db> Builder<'db> {
                 .any(|child| self.calls_within(child))
     }
 
+    /// Whether `target = value` computes the value before the target's place, as Python does:
+    /// when the target holds a written call, or a [hidden call](Self::is_hidden_call), such as
+    /// a property read, and the value any call, so the order shows when both print or panic
+    /// (roadmap 1.9.2102). With no call in the value the target goes first: after a check for
+    /// `None`, moving `n` frees its box, and `d[n.label] = n` would read the key from freed
+    /// memory. The checker's `key_after_narrowed_move` refuses such a read by the same rule, so
+    /// the two change together.
+    pub(crate) fn value_before_target(&self, target: NodeId, value: NodeId) -> bool {
+        self.calls_within(target)
+            || self.hidden_call_within(target)
+                && (self.calls_within(value) || self.hidden_call_within(value))
+    }
+
+    /// Whether `node` is or holds a [hidden call](Self::is_hidden_call).
+    fn hidden_call_within(&self, node: NodeId) -> bool {
+        self.is_hidden_call(node)
+            || self
+                .tree
+                .children(node)
+                .any(|child| self.hidden_call_within(child))
+    }
+
     /// Whether computing `node` runs code: it holds a call, outside a lambda or a generator,
     /// whose code runs later, or a [hidden call](Self::is_hidden_call).
     fn runs_code(&self, node: NodeId) -> bool {

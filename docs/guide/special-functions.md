@@ -189,7 +189,7 @@ argument, to the accuracy the reference states. The differences:
 | `gamma(np.array([1.0, 2.5]))` applies to each element | Takes one `f64`; call it in a loop | Array arguments come with roadmap 3.18.13 |
 | `hankel1(v, x)` with `x` an `f64` variable | `hankel1(v, complex(x, 0.0))` | The Hankel functions take a `complex128`, and Baryon converts a number only when asked; a literal `hankel1(0.5, 3.0)` works |
 | `gamma(n)` with `n` an `int` variable | `gamma(f64(n))` | Baryon converts a number only when asked; a literal `gamma(5)` works ([Types](../reference/types.md#conversions)) |
-| `with special.errstate(...)`, `special.geterr()` | Not there | Baryon has no warnings. A value out of the domain gives NaN, as SciPy's does |
+| `with special.errstate(...)`, `special.geterr()` | Not there | A value out of the domain gives NaN, as SciPy's does |
 | `roots_legendre(0)` raises `ValueError` | Panics | A bad count is a bug in the program, not an error to handle |
 | NaN, ∞ or no answer at the ends of some ranges: `hyp1f1(2, 3, inf)` never returns, `airy(104.0)` gives NaN for Bi | The limit, such as ∞ or 0 | Each case is listed under "At the ends" in the reference |
 | Values off by more than 64 ULP in some cases | Within the stated accuracy everywhere it is tested | Each function is checked against values recorded with mpmath; the [accuracy table](../reference/special-functions.md#accuracy) gives SciPy's worst error beside Baryon's |

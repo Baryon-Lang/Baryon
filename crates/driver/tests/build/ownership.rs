@@ -30,6 +30,7 @@
 //! and print every site's name, so a double free that the system allocator catches fails here
 //! too.
 
+use super::gpu::on_device;
 use super::{baryon_build, package, stderr};
 use std::io;
 use std::process::Command;
@@ -51,8 +52,9 @@ struct Kind {
 
 /// Every kind the sweep covers: text, lists, dicts and arrays, structs, unions and tuples that
 /// hold them, an optional, containers nested two deep, a struct whose class has `__del__`
-/// (decision 0063), alone and in a list, and a generic `Copy` struct holding a list, which
-/// moves (decision 0090).
+/// (decision 0063), alone and in a list, a generic `Copy` struct holding a list, which moves
+/// (decision 0090), and an array on a GPU (decision 0093), whose program builds everywhere and
+/// runs where there is one.
 const KINDS: &[Kind] = &[
     Kind {
         name: "str",
@@ -203,6 +205,13 @@ const KINDS: &[Kind] = &[
         show: &["print(len(v.value), v.value[0], v.weight)"],
         size: "len(v.value)",
     },
+    Kind {
+        name: DEVICE_ARRAY,
+        annotation: "DeviceArray[f64, 1]",
+        new: "on_device(@)",
+        show: &["print(len(v))"],
+        size: "len(v)",
+    },
 ];
 
 /// The types and helpers every site uses.
@@ -214,6 +223,7 @@ const SITES: &[&str] = &[
     include_str!("../fixtures/ownership/loops.byn"),
     include_str!("../fixtures/ownership/containers.byn"),
     include_str!("../fixtures/ownership/calls.byn"),
+    include_str!("../fixtures/ownership/call_fields.byn"),
     include_str!("../fixtures/ownership/errors.byn"),
     include_str!("../fixtures/ownership/managers.byn"),
     include_str!("../fixtures/ownership/files.byn"),
@@ -330,6 +340,13 @@ fn sites_named(errors: &str, starts: &[(usize, String)]) -> Vec<String> {
 /// harness, not the compiler, has gone wrong.
 const MINIMUM_BUILT: usize = 40;
 
+/// The kind whose values are in a GPU's memory.
+const DEVICE_ARRAY: &str = "device-array";
+
+/// What the prelude's `on_device` asserts, seen where a machine has no GPU. Those pass without
+/// running unless `BARYON_REQUIRE_GPU` is set, as it is in CI.
+const NO_DEVICE: &str = "this machine has no GPU";
+
 /// Whether Valgrind can run here.
 fn valgrind() -> bool {
     Command::new("valgrind")
@@ -380,8 +397,9 @@ fn sweep(index: usize) -> io::Result<()> {
         skipped.extend(named);
     };
     let checked = valgrind();
-    let ran = if checked {
-        Command::new("valgrind")
+    let mut command = if checked {
+        let mut command = Command::new("valgrind");
+        command
             .args([
                 "--quiet",
                 "--error-exitcode=99",
@@ -389,13 +407,20 @@ fn sweep(index: usize) -> io::Result<()> {
                 "--errors-for-leak-kinds=definite",
                 "--show-leak-kinds=definite",
             ])
-            .arg(&program)
-            .current_dir(&directory)
-            .output()?
+            .arg(&program);
+        command
     } else {
-        Command::new(&program).current_dir(&directory).output()?
+        Command::new(&program)
     };
+    if kind.name == DEVICE_ARRAY {
+        command = on_device(command)?;
+    }
+    let ran = command.current_dir(&directory).output()?;
     let printed = String::from_utf8_lossy(&ran.stdout);
+    let required = std::env::var_os("BARYON_REQUIRE_GPU").is_some();
+    if !required && stderr(&ran).contains(NO_DEVICE) {
+        return Ok(());
+    }
     assert_eq!(
         ran.status.code(),
         Some(0),
@@ -455,12 +480,13 @@ sweeps! {
     ownership_of_linked_list => 15,
     ownership_of_boxed_optional => 16,
     ownership_of_copy_struct_of_list => 17,
+    ownership_of_device_array => 18,
 }
 
 /// The kinds and the test functions agree: one test per kind.
 #[test]
 fn every_kind_has_a_test() {
-    assert_eq!(KINDS.len(), 18);
+    assert_eq!(KINDS.len(), 19);
     assert!(sites().len() > 100);
     assert!(
         KNOWN

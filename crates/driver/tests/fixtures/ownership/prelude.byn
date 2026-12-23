@@ -3,6 +3,9 @@
 # `ITEM` with that kind's type and `NEW1`, `NEW2` and `NEW3` with expressions that build a new
 # value of it. See crates/driver/tests/build/ownership.rs.
 
+import gpu
+from gpu import DeviceArray, DeviceError
+
 
 class Rec(Struct):
     name: str
@@ -65,6 +68,18 @@ def make_shape(k: int) -> Shape:
     return Square(k, [f"q{k}"])
 
 
+# The kind `device-array`: an array in a GPU's memory (decision 0093). Making one can raise, and
+# the sweep's `make` cannot, so a machine with no GPU stops here with words the test knows.
+def on_device(k: int) -> DeviceArray[f64, 1]:
+    made: DeviceArray[f64, 1] | None = None
+    try:
+        made = gpu.zeros(k + 2)
+    except DeviceError as error:
+        print(error.message)
+    assert made is not None, "this machine has no GPU"
+    return made
+
+
 def flag(k: int) -> bool:
     return k % 2 == 1
 
@@ -74,3 +89,20 @@ def make_list(n: int) -> list[ITEM]:
     for i in range(n):
         result.append(make(i))
     return result
+
+
+# Two values and a list of them, so a move of one field leaves others to drop.
+class CallFields(Struct):
+    first: ITEM
+    second: ITEM
+    many: list[ITEM]
+
+
+def call_fields(k: int) -> CallFields:
+    return CallFields(make(k), make(k + 1), make_list(3))
+
+
+def call_fields_or_raise(k: int) -> Raises[CallFields, Oops]:
+    if flag(k):
+        raise Oops("odd")
+    return call_fields(k)

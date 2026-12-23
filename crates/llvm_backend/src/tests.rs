@@ -8,6 +8,7 @@ mod arrays;
 mod bytes;
 mod copies;
 mod debug;
+mod device;
 mod dicts;
 mod eight_lanes;
 mod errors;

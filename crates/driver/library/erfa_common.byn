@@ -1,5 +1,5 @@
-"""What every part of `erfa` shares (roadmap 3.31.1): the error type, the vector and matrix types,
-ERFA's constants from `erfam.h`, and its rounding helpers.
+"""What every part of `erfa` shares (roadmap 3.31.1): the error type, the warning category, the
+vector and matrix types, ERFA's constants from `erfam.h`, and its rounding helpers.
 
 ERFA (Essential Routines for Fundamental Astronomy) is the BSD-3-Clause fork of the IAU's SOFA
 library; `erfa` is its port to Baryon, from ERFA 2.0.1. The names follow `pyerfa`, the Python
@@ -11,6 +11,7 @@ Copyright (C) 2013-2021, NumFOCUS Foundation. Derived, with permission, from the
 The full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+import warnings
 from math import ceil, fabs, floor, isnan
 
 Vec3 = Fixed[f64, (3,)]  # a p-vector: a position, or any 3-vector
@@ -23,6 +24,11 @@ class ErfaError(Exception):
     `ErfaError`, with `pyerfa`'s message, such as `"bad year"` from `cal2jd`."""
 
     message: str
+
+
+class ErfaWarning(Warning):
+    """An ERFA routine's warning: what ERFA reports as a positive status, as `pyerfa`'s
+    `ErfaWarning`, with `pyerfa`'s message. The result is returned all the same."""
 
 
 DPI: Final = 3.141592653589793238462643  # π
@@ -96,3 +102,11 @@ def failure(name: str, text: str) -> ErfaError:
     """The `ErfaError` that `pyerfa` raises when ERFA's routine `name` returns the negative status
     that `pyerfa` describes as `text`, with `pyerfa`'s message for one value."""
     return ErfaError('ERFA function "' + name + '" yielded 1 of "' + text + '"')
+
+
+def notice(name: str, text: str):
+    """Issues the `ErfaWarning` that `pyerfa` issues when ERFA's routine `name` returns the
+    positive status that `pyerfa` describes as `text`, with `pyerfa`'s message for one value.
+    In a `prange` loop the notices are added up and shown as one, as `pyerfa` shows one for an
+    array: `yielded 512 of "dubious year (Note 3)"` (decision 0082, rule 8)."""
+    warnings._warn_counted(f'ERFA function "{name}" yielded ', f' of "{text}"', ErfaWarning)

@@ -115,7 +115,8 @@ fn main_program() -> String {
             }
             let _ = write!(
                 checks,
-                "    {{ {ty} x[N]; for (int n = 0; n < N; n++) x[n] = ({ty})values[n] * one;\n      \
+                "    {{ {ty} x[N];\n      \
+                 for (int n = 0; n < N; n++) x[n] = ({ty})values[n] * one;\n      \
                  {loops}{{ {ty} got = {name}({arguments}), want = {library};\n        \
                  if (!same(got, want)) printf(\"{c}{suffix}: %a gives %a, not %a\\n\", \
                  (double)x[i], (double)got, (double)want); }} }}\n"
@@ -135,8 +136,8 @@ fn main_program() -> String {
     )
 }
 
-/// Each function at `f64` and `f32` gives the bits of the function of its name on ordinary values, signed
-/// zeros, values outside its domain, infinities and NaN, so lowering can rely on a
+/// Each function at `f64` and `f32` gives the bits of the function of its name on ordinary values,
+/// signed zeros, values outside its domain, infinities and NaN, so lowering can rely on a
 /// [`MathFunction`] meaning exactly the C function it is named after.
 #[test]
 fn every_math_function_is_the_one_it_is_named_after() {

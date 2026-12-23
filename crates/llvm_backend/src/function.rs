@@ -228,10 +228,11 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
         Ok(text)
     }
 
-    /// Adds the loop metadata to the back edges among the jumps to an earlier block, to each of
-    /// `headers` from a line that ends at the same position of `ends` in the text: a back edge is where LLVM reads the request to
-    /// vectorize a `simd` loop, or to run one eight iterations to a step (the `eight_lanes`
-    /// module). Each loop has one node, whatever the number of its back edges.
+    /// Writes the loop metadata of the loops that have a request for LLVM: to vectorize a `simd`
+    /// loop, or to run a loop eight iterations to a step (the `eight_lanes` module). LLVM reads it
+    /// on a back edge, a jump to the loop's first block. `headers` holds the block each jump to an
+    /// earlier block goes to, and `ends`, at the same index, where that jump's line ends in the
+    /// text. Each loop has one node, whatever the number of its back edges.
     fn mark_loops(&mut self, headers: &[BlockId], ends: &[usize]) {
         let mut nodes: BTreeMap<BlockId, String> = BTreeMap::new();
         for &header in headers {
@@ -375,6 +376,18 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
                 reductions,
                 accumulations,
                 target,
+                device: Some(edge),
+            } if accumulations.is_empty() => {
+                self.device_loop(*body, count, arguments, reductions, (*target, edge))?;
+            }
+            TerminatorKind::ParallelFor {
+                body,
+                count,
+                arguments,
+                reductions,
+                accumulations,
+                target,
+                device: _,
             } => self.parallel_for(*body, count, arguments, reductions, accumulations, *target)?,
         }
         Ok(())

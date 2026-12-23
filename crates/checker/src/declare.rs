@@ -154,6 +154,7 @@ impl<'db> Lowerer<'db> {
             let (ty, mode) = match self.tree.child(node, Role::Annotation) {
                 Some(annotation) => {
                     let (ty, mode) = self.parameter(annotation);
+                    self.class_parameter(annotation, ty);
                     let receives = name == "self" || always_receives;
                     let ty =
                         self.written_receiver(annotation, ty, (position == 0, receives, &name));
@@ -195,14 +196,17 @@ impl<'db> Lowerer<'db> {
 
     /// A struct or error type: its fields, in order, its methods, and the traits it names.
     fn structure(&mut self, class: NodeId, copy: bool, base: Base) -> Declaration<'db> {
-        let traits = self
+        let traits: Vec<Item<'db>> = self
             .named_traits(class)
             .into_iter()
             .map(|(_, found)| found.item(self.db, self.package))
             .collect();
         let mut fields = Vec::new();
-        let mut methods = Vec::new();
+        let mut methods = self.fields_methods(class, &traits);
         let statements: Vec<NodeId> = self.tree.children_with(class, Role::Body).collect();
+        let initializer = self.initializer(class).is_some();
+        // The first field with a default, once there is one: every later field needs one too.
+        let mut defaulted: Option<String> = None;
         for statement in statements {
             match self.tree.kind(statement) {
                 SyntaxKind::AnnotatedAssign => {
@@ -221,18 +225,19 @@ impl<'db> Lowerer<'db> {
                         }
                         None => ty,
                     };
-                    if let Some(value) = self.tree.child(statement, Role::Value) {
-                        self.error(
-                            value,
-                            "a struct field has no default value",
-                            "remove this default",
-                            Some("every field is given when a struct is built: `Particle(position, velocity, 1.0)`"),
-                        );
+                    let default = self.field_default(statement, &name, (initializer, &defaulted));
+                    if default && defaulted.is_none() {
+                        defaulted = Some(name.clone());
                     }
                     if copy && let Some(annotation) = self.tree.child(statement, Role::Annotation) {
                         self.copy_field(class, &name, ty, annotation);
                     }
-                    fields.push(Field { name, ty, embedded });
+                    fields.push(Field {
+                        name,
+                        ty,
+                        embedded,
+                        default,
+                    });
                 }
                 SyntaxKind::Assign => {
                     self.error(

@@ -99,12 +99,14 @@ impl<'db> Substitution<'_, 'db> {
                 key: self.ty(*key),
                 value: self.ty(*value),
             },
-            // `T | None` with `T` the type `None` is `None`: a union's repeats do not matter.
-            TypeKind::Optional(value) => match self.ty(*value) {
-                none if matches!(none.kind(self.db), TypeKind::None) => return none,
-                value => TypeKind::Optional(value),
-            },
+            // `T | None` with a `T` that admits `None` is `T`: a union's repeats do not matter.
+            // The `optionals` module has taken the second level out of the body's values.
+            TypeKind::Optional(value) => return types::optional(self.db, self.ty(*value)),
             TypeKind::Array { element, rank } => TypeKind::Array {
+                element: self.ty(*element),
+                rank: *rank,
+            },
+            TypeKind::DeviceArray { element, rank } => TypeKind::DeviceArray {
                 element: self.ty(*element),
                 rank: *rank,
             },

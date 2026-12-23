@@ -1,0 +1,66 @@
+"""What `CCDData` arithmetic does where `AstroPy` raises other errors or stops (roadmap 4.2.15.5):
+its messages, a smaller image's mask and uncertainty, a correlation with an exact image, and
+`handle_meta`."""
+
+from astrobaryon.nddata import CCDData, InverseVariance, StdDevUncertainty, Uncertainty
+from astrobaryon.nddata import VarianceUncertainty
+import fits
+
+
+def tried(first: CCDData, second: CCDData):
+    """Prints the message of `first.add(second)`, or its pixels."""
+    try:
+        print(first.add(second).data)
+    except ValueError as error:
+        print(error.message)
+
+
+def held(mask: Array[bool, 2] | None, uncertainty: Uncertainty | None):
+    """Prints a mask, and an uncertainty with its kind and unit."""
+    if mask is not None:
+        print(mask)
+    if uncertainty is not None:
+        print(uncertainty.uncertainty_type, uncertainty.unit)
+        print(uncertainty.array)
+
+
+def described(ccd: CCDData):
+    """Prints the pixels, mask and uncertainty of `ccd`."""
+    print(ccd.data)
+    held(ccd.mask, ccd.uncertainty)
+
+
+def main() -> Raises[None, ValueError]:
+    ones: Array[f64, 2] = Array.ones((2, 2))
+    std = CCDData(ones, StdDevUncertainty(ones), ones > 0.5, unit="adu")
+    # Different units, kinds of uncertainty and shapes.
+    tried(std, CCDData(ones, unit="electron"))
+    tried(CCDData(ones, unit="Jy"), CCDData(ones, unit="mJy"))
+    tried(std, CCDData(ones, VarianceUncertainty(ones), unit="adu"))
+    tried(std, CCDData(Array.ones((3, 3)), unit="adu"))
+    # Keeping an uncertainty whose unit the result's does not go with.
+    try:
+        print(std.multiply(std, propagate_uncertainties=False).unit)
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(std.add(std, handle_meta="last").unit)
+    except ValueError as error:
+        print(error.message)
+    # A smaller image's uncertainty and mask are repeated, as its pixels are.
+    row: Array[f64, 2] = Array.ones((1, 2))
+    row[0, 1] = 3.0
+    small = CCDData(row, StdDevUncertainty(row), row > 2.0, unit="adu")
+    described(small.add(CCDData(ones, unit="adu")))
+    # A correlation with an exact image changes nothing.
+    exact = CCDData(ones * 2.0, unit="adu")
+    described(std.multiply(exact, uncertainty_correlation=0.5))
+    inverse = CCDData(ones, InverseVariance(ones * 4.0), unit="adu")
+    described(inverse.add(exact))
+    # The cards are the first image's that has any.
+    meta = fits.Header()
+    meta["FILTER"] = "r"
+    named = CCDData(ones, None, None, None, meta, unit="adu")
+    kept = std.add(named, handle_meta="first_found").meta
+    dropped = named.add(std).meta
+    print("FILTER" in kept, "FILTER" in dropped)

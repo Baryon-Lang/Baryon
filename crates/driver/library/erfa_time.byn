@@ -26,7 +26,7 @@ from math import cos, fabs, fmod, sin
 
 from erfa_calendar import cal2jd_status, dat_status, jd2cal_status
 from erfa_common import D2PI, DAYSEC, DD2R, DJ00, DJM, DJM0, DJM77, ELB, ELG, TDB0, TTMTAI
-from erfa_common import ErfaError, failure
+from erfa_common import ErfaError, failure, notice
 from erfa_fairhead import fairhead_number
 
 _BATCH: Final = 64  # the terms of `dtdb`'s series whose sines are computed in one loop
@@ -170,7 +170,7 @@ def utctai_status(utc1: f64, utc2: f64) -> tuple[int, f64, f64]:
 def utctai(utc1: f64, utc2: f64) -> Raises[tuple[f64, f64], ErfaError]:
     """TAI from UTC, as `eraUtctai`, with ERFA's convention for a leap-second day (see the
     module's documentation). Before 1960, where UTC did not exist, TAI − UTC is taken as 0,
-    and `pyerfa` warns "dubious year"; so it does after 2028.
+    with an `ErfaWarning`, "dubious year"; a date after 2028 warns too.
 
     # Errors
 
@@ -185,6 +185,8 @@ def utctai(utc1: f64, utc2: f64) -> Raises[tuple[f64, f64], ErfaError]:
     status, tai1, tai2 = utctai_status(utc1, utc2)
     if status < 0:
         raise failure("utctai", "unacceptable date")
+    if status > 0:
+        notice("utctai", "dubious year (Note 3)")
     return (tai1, tai2)
 
 
@@ -209,7 +211,7 @@ def taiutc_status(tai1: f64, tai2: f64) -> tuple[int, f64, f64]:
 
 def taiutc(tai1: f64, tai2: f64) -> Raises[tuple[f64, f64], ErfaError]:
     """UTC from TAI, as `eraTaiutc`: the inverse of `utctai`, found by three rounds of
-    correcting a guess with `utctai`.
+    correcting a guess with `utctai`. It warns of a "dubious" year as `utctai` does.
 
     # Errors
 
@@ -218,6 +220,8 @@ def taiutc(tai1: f64, tai2: f64) -> Raises[tuple[f64, f64], ErfaError]:
     status, utc1, utc2 = taiutc_status(tai1, tai2)
     if status < 0:
         raise failure("taiutc", "unacceptable date")
+    if status > 0:
+        notice("taiutc", "dubious year (Note 4)")
     return (utc1, utc2)
 
 
@@ -241,7 +245,7 @@ def utcut1_status(utc1: f64, utc2: f64, dut1: f64) -> tuple[int, f64, f64]:
 
 def utcut1(utc1: f64, utc2: f64, dut1: f64) -> Raises[tuple[f64, f64], ErfaError]:
     """UT1 from UTC, as `eraUtcut1`, given `dut1` = UT1 − UTC in seconds, which the IERS
-    publishes and roadmap 4.2.2.1 reads.
+    publishes and roadmap 4.2.2.1 reads. It warns of a "dubious" year as `utctai` does.
 
     # Errors
 
@@ -250,6 +254,8 @@ def utcut1(utc1: f64, utc2: f64, dut1: f64) -> Raises[tuple[f64, f64], ErfaError
     status, ut11, ut12 = utcut1_status(utc1, utc2, dut1)
     if status < 0:
         raise failure("utcut1", "unacceptable date")
+    if status > 0:
+        notice("utcut1", "dubious year (Note 3)")
     return (ut11, ut12)
 
 
@@ -297,7 +303,7 @@ def ut1utc_status(ut11: f64, ut12: f64, dut1: f64) -> tuple[int, f64, f64]:
 def ut1utc(ut11: f64, ut12: f64, dut1: f64) -> Raises[tuple[f64, f64], ErfaError]:
     """UTC from UT1, as `eraUt1utc`, given `dut1` = UT1 − UTC in seconds: the inverse of
     `utcut1`, with UT1 − UTC ramped across a leap-second day to match ERFA's convention for
-    the Julian date of such a day.
+    the Julian date of such a day. It warns of a "dubious" year as `utctai` does.
 
     # Errors
 
@@ -306,6 +312,8 @@ def ut1utc(ut11: f64, ut12: f64, dut1: f64) -> Raises[tuple[f64, f64], ErfaError
     status, utc1, utc2 = ut1utc_status(ut11, ut12, dut1)
     if status < 0:
         raise failure("ut1utc", "unacceptable date")
+    if status > 0:
+        notice("ut1utc", "dubious year (Note 5)")
     return (utc1, utc2)
 
 

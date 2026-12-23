@@ -286,11 +286,11 @@ program against Python to the last digit, compare it with Python
 [running on these functions](../../crates/driver/tests/fixtures/rounded/README.md), as this
 repository's own tests do.
 
-**Cost.** On one 2.1 GHz x86-64 core a call takes 6 to 17 ns. That is between a third of and twice the time
-of the C library's, which is fastest when arguments rise smoothly, as a time series does, and
-slowest when they come in random order. A processor without fused multiply-add, an x86-64 one from
-before about 2013, takes up to twice as long again. The algorithms and every measurement are in the
-[study](../design/correctly-rounded-maths-study.md).
+**Cost.** On one 2.1 GHz x86-64 core a call takes 6 to 17 ns. That is between a third of and twice
+the time of the C library's, which is fastest when arguments rise smoothly, as a time series does,
+and slowest when they come in random order. A processor without fused multiply-add, an x86-64 one
+from before about 2013, takes up to twice as long again. The algorithms and every measurement are in
+the [study](../design/correctly-rounded-maths-study.md).
 
 ### In loops
 

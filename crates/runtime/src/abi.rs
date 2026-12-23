@@ -14,6 +14,7 @@ mod complex;
 mod dict;
 mod files;
 mod fits;
+mod gpu;
 mod hdf5;
 mod lanes;
 mod memory;
@@ -39,6 +40,7 @@ mod subprocess;
 mod sum;
 mod text;
 mod utf8;
+mod warnings;
 
 pub use accumulate::{
     baryon_rt_accumulator_chunk_done, baryon_rt_accumulator_finish, baryon_rt_accumulator_new,
@@ -64,6 +66,11 @@ pub use files::{
 };
 pub use fits::{
     baryon_rt_fits_cards, baryon_rt_fits_read, baryon_rt_fits_verify, baryon_rt_fits_write,
+};
+pub use gpu::{
+    DeviceBuffer, DeviceError, DeviceKernel, DeviceMemory, FailedDeviceCheck, RaisedDeviceError,
+    baryon_rt_gpu_allocate, baryon_rt_gpu_allocate_like, baryon_rt_gpu_copy, baryon_rt_gpu_device,
+    baryon_rt_gpu_free, baryon_rt_gpu_read, baryon_rt_gpu_run, baryon_rt_gpu_write,
 };
 pub use hdf5::{
     baryon_rt_hdf5_change, baryon_rt_hdf5_chunks, baryon_rt_hdf5_create, baryon_rt_hdf5_drop,
@@ -143,6 +150,12 @@ pub use text::{
     baryon_rt_text_i64, baryon_rt_text_new, baryon_rt_text_str, baryon_rt_text_u64,
 };
 pub use utf8::{baryon_rt_array_decode, baryon_rt_str_encode};
+pub use warnings::{
+    baryon_rt_warn, baryon_rt_warn_counted, baryon_rt_warnings_close, baryon_rt_warnings_fail,
+    baryon_rt_warnings_filter, baryon_rt_warnings_record, baryon_rt_warnings_record_line,
+    baryon_rt_warnings_record_text, baryon_rt_warnings_recorded, baryon_rt_warnings_reset,
+    baryon_rt_warnings_restore, baryon_rt_warnings_save,
+};
 
 use crate::Location;
 

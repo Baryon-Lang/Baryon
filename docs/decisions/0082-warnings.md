@@ -44,6 +44,10 @@ Baryon gets a standard-library `warnings` module with Python's names, and these 
    is the one `stacklevel` points at. A function that passes `stacklevel` above 1 receives its
    caller's location from the compiler as a hidden argument. Inside
    `catch_warnings(record=True)` warnings go to a list of records the block can read instead.
+   A record's `category` is a `str` holding the category's bare class name, such as
+   `"ErfaWarning"`, and `warnings.is_category(w.category, ErfaWarning)` tests it against a class
+   the compiler checks is a category, so a misspelt class is a compile error rather than a test
+   that is quietly false (the chief designer, 2026-12-09).
 3. **Filters and actions.** `simplefilter` and `filterwarnings` take Python's actions:
    `"default"` (the first time per location, the default), `"once"`, `"module"`, `"always"`,
    `"ignore"` and `"error"`. A filter matches one category, a tuple of categories, a module name
@@ -65,7 +69,9 @@ Baryon gets a standard-library `warnings` module with Python's names, and these 
    at run time.
 8. **Libraries warn once per call.** The standard library's guide for ports says: count per
    element, warn once after the loop with the counts, as `pyerfa` does. A port adds warnings
-   without changing any value it returns.
+   without changing any value it returns. A scalar routine cannot see the loop around it, so a
+   standard-library warning about one of many values is issued in two parts around its number,
+   and the runtime adds those of one `prange` loop up into one.
 
 The departures from Python (panic on `"error"`, flat categories, module filters by prefix) are
 listed in [Differences from Python](../reference/differences-from-python.md) when the module is
@@ -84,6 +90,11 @@ thread pool.
 - A program cannot catch a promoted warning as an error. It records warnings and raises its own
   error, or checks the value the library returns. Tests that promote every warning, as
   `-W error` in pytest does, panic at the first one, which fails the test with the warning shown.
+- Tests check a warning with `bytest.warns(Category, match=...)`, as `pytest.warns`, from a
+  standard module named `bytest` for pytest's helpers, with no "py" in its name (the chief
+  designer, 2026-12-09). The class is checked when compiling, `match=` is the start of the
+  message, and a block with no matching warning fails its test with pytest's "DID NOT WARN"
+  text.
 - A filter on a base category such as `AstropyUserWarning` that relies on subclasses becomes a
   module filter or a tuple. The transition guides list each such case.
 - Decision 0065 stands: `quad` keeps raising `IntegrationError`. Its silent `rtol` clamp can warn

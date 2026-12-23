@@ -14,7 +14,7 @@ from coordinates_frames import ICRS
 from coordinates_sky import SkyCoord
 
 from astrobaryon_wcs_wcs import WCS
-from photutils_skyapertures import sky_positions
+from photutils_to_sky import sky_positions
 from photutils_skywcs import RADIANS_TO_DEGREES, forward_jacobian
 
 
