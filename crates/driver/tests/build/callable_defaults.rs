@@ -231,3 +231,90 @@ def main() -> None:
 fn a_union_receiver_passes_functions_to_each_member() {
     prints("union_callables", UNION_RECEIVER, "18 18\n13 13\n18 18\n").unwrap();
 }
+
+/// Functions that can raise, passed where a shorter `Callable` that raises the same is expected
+/// (roadmap 1.7.49): an error of the function, or of a default computed for the call, reaches
+/// the caller, and what was computed before it is dropped.
+const RAISING: &str = "\
+def risky(n: int) -> Raises[str, ValueError]:
+    print(\"risky\", n)
+    if n > 2:
+        raise ValueError(f\"no {n}\")
+    return f\"t{n}\"
+
+
+def one(x: f64, label: str = risky(1), other: str = risky(3)) -> Raises[f64, ValueError]:
+    return x + f64(len(label))
+
+
+def two(x: f64, label: str = risky(1), other: str = risky(2)) -> Raises[f64, ValueError]:
+    if x < 0.0:
+        raise ValueError(f\"negative {label}\")
+    return x + f64(len(label) + len(other))
+
+
+def owned(x: f64, label: Owned[str] = \"a\".copy(), scale: f64 = 2.0) -> Raises[f64, ValueError]:
+    if x < 0.0:
+        raise ValueError(label)
+    return x * scale
+
+
+def apply(f: Callable[[f64], Raises[f64, ValueError]], x: f64) -> Raises[f64, ValueError]:
+    kept = f\"kept{x}\"
+    y = f(x)
+    print(kept)
+    return y
+
+
+def caught(f: Callable[[f64], Raises[f64, ValueError]], x: f64) -> f64:
+    held = f\"held{x}\"
+    try:
+        return f(x)
+    except ValueError as e:
+        print(\"caught\", e.message, held)
+    return -1.0
+
+
+def main() -> Raises[None, ValueError]:
+    for x in [1.0, -1.0]:
+        print(caught(one, x))
+        print(caught(two, x))
+        print(caught(owned, x))
+    print(apply(two, 1.0))
+    g = owned
+    print(g(3.0), g(3.0, \"b\"))
+";
+
+#[test]
+fn a_function_that_raises_fits_a_shorter_callable() {
+    prints(
+        "raising-callable-defaults",
+        RAISING,
+        "\
+risky 1
+risky 3
+caught no 3 held1.0
+-1.0
+risky 1
+risky 2
+5.0
+2.0
+risky 1
+risky 3
+caught no 3 held-1.0
+-1.0
+risky 1
+risky 2
+caught negative t1 held-1.0
+-1.0
+caught a held-1.0
+-1.0
+risky 1
+risky 2
+kept1.0
+5.0
+6.0 6.0
+",
+    )
+    .unwrap();
+}

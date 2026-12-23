@@ -1,9 +1,8 @@
-"""The background estimators called on their own against the 200 cases Photutils 3.1.1
-recorded in `calc.txt` (see `record_calc.py`): lines and images with NaN and infinite values,
-every estimator with Photutils' default clipper, none, or a random one, each called with no
-axis. Every estimate must have Photutils' bits, NaN matching NaN, except that the biweight
-scale goes through the C library's `pow`, so where it is not glibc it may stray by the relative
-bound in `tolerance.txt`. Prints `done`, or each value that differs."""
+"""The background estimators called on their own against the 200 cases Photutils 3.1.1 recorded in
+`calc.txt` (see `record_calc.py`): lines and images with NaN and infinite values, every estimator
+with Photutils' default clipper, none, or a random one, each called with no axis. Every estimate
+must have Photutils' bits, NaN matching NaN, the biweight scale's, which goes through `pow`, to the
+relative bound in `tolerance.txt`, 0. Prints `done`, or each value that differs."""
 
 from math import isnan
 

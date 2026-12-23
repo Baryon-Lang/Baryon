@@ -138,14 +138,12 @@ says the same of nonsensical arguments). It does so wherever a program writes on
 | Bad input | The panic's message |
 | --- | --- |
 | A float that is not a number, or is infinite | `"Floating point nan values are not allowed in FITS headers."`, or `inf` or `-inf` |
-| Text or a comment that is not printable ASCII | AstroPy's message, `FITS header values must contain standard printable ASCII characters; {text!r} contains ...` |
-| A keyword with `=` in it | AstroPy's message, `Illegal keyword name: {name!r}.` |
+| Text or a comment that is not printable ASCII | AstroPy's message, `FITS header values must contain standard printable ASCII characters; 'café' contains ...` |
+| A keyword with `=` in it | AstroPy's message, `Illegal keyword name: 'KEY=BAD'.` |
 | The keyword `END` | `"Keyword 'END' not allowed."` |
 
-A panic prints the failed `assert` as its source text, so where AstroPy's message names the
-text or the keyword, the panic shows the placeholder, `{text!r}`, with the backtrace's line in
-the program (idea I.28 prints the value). An error that depends on what the header holds is
-raised, as in AstroPy:
+The backtrace under the message gives the line in the program. An error that depends on what the
+header holds is raised, as in AstroPy:
 
 | Error | Raised by | Message |
 | --- | --- | --- |

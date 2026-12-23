@@ -3,10 +3,10 @@
 
 use super::{Database, assign, end, primitive, span};
 use crate::{
-    Argument, BlockId, Body, Callee, Check, Elementwise, Invalid, Local, LocalKind, Operand, Place,
-    Projection, Rvalue, SliceIndex, Statement, StatementKind, TerminatorKind,
+    Argument, BlockId, Body, Callee, Check, Elementwise, Invalid, Local, LocalKind, Operand, Piece,
+    Place, Projection, Rvalue, SliceIndex, Statement, StatementKind, TerminatorKind,
 };
-use types::{Float, Integer, Mode, Primitive, Type, TypeKind};
+use types::{Float, FormatSpec, Integer, Mode, Primitive, Type, TypeKind};
 
 /// A body of `None` with one `InOut[Array[f64, 2]]` parameter `grid` (local 1) and `i64`
 /// locals 2 to 5, and the view `grid[_2 for _3 by _4, _5]`: a column of the matrix.
@@ -169,6 +169,19 @@ fn a_view_may_be_lent_in_an_optional() {
         };
         assert_eq!(body.validate(&database), expected);
     }
+}
+
+/// A view may be written as text, `f"{a[1, :]}"`, which reads it where it stands (issue #2383).
+#[test]
+fn a_view_may_be_written_as_text() {
+    let database = Database::default();
+    let (mut body, view) = column(&database);
+    let text = Type::new(&database, TypeKind::Str);
+    let text = body.push_local(text, LocalKind::Temporary, span());
+    let entry = body.push_block(end(TerminatorKind::Return));
+    let piece = Piece::Value(view, FormatSpec::default());
+    body.blocks[entry.index()].statements = vec![assign(text, Rvalue::Format(vec![piece]))];
+    assert_eq!(body.validate(&database), Vec::new());
 }
 
 /// A slice's locals are checked to exist like an index's.

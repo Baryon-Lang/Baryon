@@ -1,0 +1,51 @@
+# Loops over classes with `__len__` and `__getitem__` (decision 0101): a generic class, new values,
+# tuple targets, `continue`, `break`, and a method that raises.
+
+class Bag[T: Copy](Struct):
+    items: list[T]
+
+    def __getitem__(self, name: str) -> T:
+        return self.items[len(name)]
+
+    def __getitem__(self, i: int) -> T:
+        return self.items[i]
+
+    def __len__(self) -> int:
+        return len(self.items)
+
+
+class Words(Struct):
+    words: list[str]
+    size: int
+
+    def __getitem__(self, i: int) -> Raises[tuple[int, str], IndexError]:
+        if i == 4:
+            raise IndexError("four")
+        return (i, self.words[i % len(self.words)] + "!")
+
+    def __len__(self) -> int:
+        return self.size
+
+
+def make(n: int) -> Words:
+    return Words(["alpha is a long enough word", "b"], n)
+
+
+def main():
+    total = 0.0
+    for x in Bag([1.5, 2.5, 3.0]):
+        total += x
+    print(total)
+    try:
+        kept: list[str] = []
+        for i, w in make(3):
+            if i == 1:
+                continue
+            for j, v in make(2):
+                kept.append(v + w)
+                break
+        print(kept)
+        for i, w in make(6):
+            print(i, w)
+    except IndexError as e:
+        print("index", e)

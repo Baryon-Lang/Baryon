@@ -1,0 +1,174 @@
+"""AstroBaryon's tools for uneven exposure (roadmap 4.2.9.6), from AstroPy 8.0.3's
+`astropy/stats/funcs.py`: `fold_intervals`, `cdf_from_intervals`, `histogram_intervals` and
+`interval_overlap_length`. Internal to `astrobaryon.stats`, which re-exports it.
+
+Folding a pulsar's photons on its period needs the time spent looking at each phase: gaps in the
+observation make some phases look faint. `fold_intervals` adds up that time, `histogram_intervals`
+gives it for each phase bin, and `cdf_from_intervals` turns it into the distribution that
+`kuiper` tests the photons against. Each follows AstroPy's arithmetic to the bit.
+"""
+
+from math import ceil, floor
+
+
+class IntervalsCDF(Struct):
+    """The cumulative distribution `cdf_from_intervals` returns: call it on a number or an array
+    to get the fraction of the exposure below each. It rises in straight lines between `breaks`.
+    AstroPy returns a plain function, which is called the same way."""
+
+    breaks: Array[f64, 1]  # the ends of the intervals, rising from 0 to 1
+    heights: Array[f64, 1]  # the distribution at each break, from 0 to 1
+
+    def __call__(self, x: f64) -> f64:
+        """The distribution at `x`: 0 below 0, 1 above 1, and NaN at NaN."""
+        return self(Array([x]))[0]
+
+    def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """The distribution at each element of `x`, as NumPy's `interp` gives it."""
+        return Array.interp(x, self.breaks, self.heights, left=0.0, right=1.0)
+
+
+def cdf_from_intervals(
+    breaks: Array[f64, 1], totals: Array[f64, 1]
+) -> Raises[IntervalsCDF, ValueError]:
+    """The cumulative distribution of events that arrive evenly in time when the interval from
+    `breaks[i]` to `breaks[i + 1]` was watched for `totals[i]`, as AstroPy's
+    `cdf_from_intervals`. Pass it to `kuiper` to test folded phases against the exposure
+    `fold_intervals` found. Raises AstroPy's `ValueError` for breaks that do not rise from 0 to
+    1, for a negative total and for totals that are all 0, and `ValueError` for a number of
+    totals other than one less than the breaks.
+
+    ```
+    from astrobaryon.stats import cdf_from_intervals
+
+
+    def main() -> Raises[None, ValueError]:
+        # The second half of the cycle was watched three times as long as the first.
+        cdf = cdf_from_intervals(Array([0.0, 0.5, 1.0]), Array([1.0, 3.0]))
+        print(cdf(0.5), cdf(0.75))
+    ```
+    """
+    if len(breaks) == 0 or breaks[0] != 0.0 or breaks[len(breaks) - 1] != 1.0:
+        raise ValueError("Intervals must be restricted to [0,1]")
+    if len(totals) != len(breaks) - 1:
+        raise ValueError(f"{len(breaks)} breaks need {len(breaks) - 1} totals, not {len(totals)}")
+    for i in range(len(totals)):
+        if breaks[i + 1] - breaks[i] <= 0.0:
+            raise ValueError("Breaks must be strictly increasing")
+    exposed = False
+    for i in range(len(totals)):
+        if totals[i] < 0.0:
+            raise ValueError("Total weights in each subinterval must be nonnegative")
+        exposed = exposed or totals[i] != 0.0
+    if not exposed:
+        raise ValueError("At least one interval must have positive exposure")
+    heights = Array.zeros(len(breaks))
+    for i in range(len(totals)):
+        heights[i + 1] = heights[i] + totals[i] * (breaks[i + 1] - breaks[i])
+    whole = heights[len(totals)]
+    for i in range(len(heights)):
+        heights[i] /= whole
+    return IntervalsCDF(breaks=breaks.copy(), heights=heights)
+
+
+def _index(breaks: list[f64], value: f64) -> int:
+    """The place of `value` in the rising `breaks`, which hold it."""
+    low = 0
+    high = len(breaks)
+    while high - low > 1:
+        middle = (low + high) // 2
+        if breaks[middle] <= value:
+            low = middle
+        else:
+            high = middle
+    return low
+
+
+def fold_intervals(
+    intervals: list[tuple[f64, f64, f64]]
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The exposure at each phase from 0 to 1 of the weighted `intervals`, each a start, an end
+    and a weight in cycles, folded on a period of 1, as AstroPy's `fold_intervals`: the phases
+    `breaks` where it changes, 0 and 1 among them, and the total weight between each two.
+    Subtract the time of phase 0 and divide by the period first.
+
+    ```
+    from astrobaryon.stats import fold_intervals
+
+    print(fold_intervals([(0.25, 1.5, 1.0), (3.0, 3.5, 2.0)]))
+    ```
+    """
+    total = 0.0
+    phases = [0.0, 1.0]
+    for start, end, weight in intervals:
+        total += (ceil(end) - floor(start)) * weight
+        phases.append(start % 1.0)
+        phases.append(end % 1.0)
+    breaks: list[f64] = []
+    for phase in sorted(phases):
+        if len(breaks) == 0 or breaks[len(breaks) - 1] != phase:
+            breaks.append(phase)
+    totals = Array.fill(len(breaks) - 1, total)
+    # The whole cycles are counted above; what lies outside each interval is taken off.
+    for start, end, weight in intervals:
+        for i in range(_index(breaks, start % 1.0)):
+            totals[i] -= weight
+        for i in range(_index(breaks, end % 1.0), len(totals)):
+            totals[i] -= weight
+    return (Array(breaks), totals)
+
+
+def interval_overlap_length(i1: tuple[f64, f64], i2: tuple[f64, f64]) -> f64:
+    """The length of the overlap of the intervals `i1` and `i2`, each a start and an end, as
+    AstroPy's `interval_overlap_length`: 0 when they are apart.
+
+    ```
+    from astrobaryon.stats import interval_overlap_length
+
+    print(interval_overlap_length((0.0, 2.0), (1.5, 4.0)))
+    ```
+    """
+    a, b = i1
+    c, d = i2
+    if a < c:
+        if b < c:
+            return 0.0
+        return b - c if b < d else d - c
+    if a < d:
+        return b - a if b < d else d - a
+    return 0.0
+
+
+def histogram_intervals(
+    n: int, breaks: Array[f64, 1], totals: Array[f64, 1]
+) -> Raises[Array[f64, 1], ValueError]:
+    """The mean exposure in each of `n` equal phase bins of the breaks and totals that
+    `fold_intervals` gives, as AstroPy's `histogram_intervals`: divide the counts of
+    `histogram(phases, n, (0.0, 1.0))` by it to correct them. Raises `ValueError` for fewer than
+    one bin, for breaks outside 0 to 1 and for a number of totals other than one less than the
+    breaks.
+
+    ```
+    from astrobaryon.stats import histogram_intervals
+
+
+    def main() -> Raises[None, ValueError]:
+        print(histogram_intervals(4, Array([0.0, 0.5, 1.0]), Array([2.0, 1.0])))
+    ```
+    """
+    if n < 1:
+        raise ValueError("n must be positive")
+    if len(totals) != len(breaks) - 1:
+        raise ValueError(f"{len(breaks)} breaks need {len(breaks) - 1} totals, not {len(totals)}")
+    for i in range(len(breaks)):
+        if not (breaks[i] >= 0.0 and breaks[i] <= 1.0):
+            raise ValueError("Intervals must be restricted to [0,1]")
+    exposure = Array.zeros(n)
+    start = f64(n) * breaks[0]
+    for i in range(len(totals)):
+        end = f64(n) * breaks[i + 1]
+        for j in range(int(floor(start)), int(ceil(end))):
+            bin = (f64(j), f64(j + 1))
+            exposure[j] += totals[i] * interval_overlap_length(bin, (start, end))
+        start = end
+    return exposure

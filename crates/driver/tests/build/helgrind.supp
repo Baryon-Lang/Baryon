@@ -33,3 +33,15 @@
    ...
    fun:baryon_rt_file_*
 }
+
+# A worker that panics inside a `prange` loop ends the process while the loop's own thread holds
+# the lock that lets one loop run at a time. As above, Helgrind reports that thread as exiting
+# with a lock held when it is cut off inside the loop, in every run of a loop that panics while
+# its other chunks work; ending a process does this to every thread, and none runs on to need the
+# lock (issue #2299). A race is another kind, `Helgrind:Race`, which this entry cannot hide.
+{
+   exit-while-another-thread-runs-a-loop
+   Helgrind:Misc
+   ...
+   fun:baryon_rt_parallel_for
+}

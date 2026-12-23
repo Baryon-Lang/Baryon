@@ -47,6 +47,7 @@ impl<'db> Body<'db> {
                 mode: Mode::Borrow,
                 default: false,
             }],
+            borrows: false,
             returns: self.raises_library_error(node, member, "ValueError"),
         };
         let builtin = Callee::Builtin("enum.member".to_owned());

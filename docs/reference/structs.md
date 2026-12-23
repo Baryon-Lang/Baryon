@@ -2,8 +2,8 @@
 
 The types a program declares, continuing [Types](types.md): structs with their fields,
 `__init__` and layout, enums, and unions of structs, which `match` takes apart.
-[What builds today](status.md#types) says which parts of this page the compiler builds into
-programs yet.
+[What works and what is coming](status.md#types) says which parts of this page the compiler builds
+into programs yet.
 
 ## Structs
 
@@ -73,7 +73,9 @@ class Particle(Struct):
   the whole value; keep a copy there, `result().names.copy()`. A slice of an array field is a
   view of the result's memory, so it is copied to be kept, as any slice is.
 - A struct answers `+`, `==`, `+=` and the other operators by defining `__add__`, `__eq__`,
-  `__iadd__` and the rest: see [Operators on structs](operators.md).
+  `__iadd__` and the rest: see [Operators on structs](operators.md). It answers `x[i]`, `len(x)`,
+  `in` and `for` by defining `__getitem__` and the rest: see
+  [Indexing, length and loops on classes](class-indexing.md).
 - A method decorated `@property` is read as an attribute, without parentheses: see
   [Properties](properties.md).
 - A struct that defines `__call__` can be called like a function, as a Python object can:
@@ -379,7 +381,8 @@ def main():
 - **The values of a class share one type:** `int`, `f64`, `bool` or `str`. A class may mix them, as
   in Python, but then reading a `value` or looking one up is a compile error, since the result
   would have no one type. The same holds for a value of any other kind, such as a tuple, and for
-  one written with a shift, a bit operator or, in a text, a backslash.
+  a text with a prefix, a backslash, three quotes or several parts. A number may be computed, as
+  `WRITE = 1 << 1` and `BOTH = READ | WRITE` are, from constants and the members before it.
 - **`auto()`** is one more than the highest value before it, and 1 for the first member. After a
   value that is not a whole number it is a compile error: write the value out.
 - **Cost.** A class whose values nobody reads costs nothing for having them. A lookup is a switch
@@ -392,9 +395,10 @@ or `Base` is a compile error that says so.
 
 Give each member its own value. Two members with one value, `RED = 1` and `CRIMSON = 1`, are a
 compile error for now; Python makes `CRIMSON` a second name of `RED`. Values compare as in Python,
-so `1`, `1.0` and `True` are one value. The check does not yet compare a value written with a shift
-or a bit operator, such as `1 << 2`, nor one that is not a number, a `bool` or a `str`, such as a
-tuple (roadmap 1.9.2157).
+so `1`, `1.0` and `True` are one value, and so are `3` and `READ | WRITE` after `READ = 1` and
+`WRITE = 1 << 1`. Tuples compare item by item. A value that the check does not compute, such as a
+call, `abs(-1)`, is not compared, and a text with a prefix, a backslash, three quotes or several
+parts, such as `"\n"`, is compared only with one written the same way (roadmap 1.9.2157).
 
 A `match` must handle every value of its subject. Over an enum, that means a `case` for each
 member or a final `case _:`; the compiler names a member that is missing, so adding a member to an
@@ -575,4 +579,5 @@ An array of a union is built from members the program names, with `Array.fill` o
 `Array.zeros` and `Array.ones` of a union are errors, since a union has no zero
 ([Creating arrays](arrays.md#creating-arrays)).
 
-What builds today, and what a union cannot do yet, is in [What builds today](status.md#types).
+What a union can do, and what it will do later, is in [What works and what is
+coming](status.md#types).

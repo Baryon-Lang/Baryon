@@ -116,7 +116,13 @@ class Empty(Enum):
     pass
 
 
+class Bits(Enum):
+    ON = True
+    OFF = ON & False
+
+
 def main():
+    print(Bits.OFF.value)
     print(Mixed.A.name, Mixed.A.value)
     print(Mixed(1))
     print(Unread.A.value)
@@ -132,37 +138,44 @@ def main():
    |         ^^^^^^ no next value
    = note: write the value out
 
-error: cannot read a `value` of `Mixed`, whose values are not of one type
-  --> main.byn:23:25
+error: cannot read a `value` of `Bits`: Baryon does not read the value of `OFF`
+  --> main.byn:28:11
    |
-23 |     print(Mixed.A.name, Mixed.A.value)
+28 |     print(Bits.OFF.value)
+   |           ^^^^^^^^^^^^^^ has no type
+   = note: a member's value is a number, a `bool`, `auto()` or a `str` in one piece and without a backslash
+
+error: cannot read a `value` of `Mixed`, whose values are not of one type
+  --> main.byn:29:25
+   |
+29 |     print(Mixed.A.name, Mixed.A.value)
    |                         ^^^^^^^^^^^^^ has no one type
    = note: `A` is of type `i64` and `B` of type `str`; give every member a value of one type
 
 error: cannot look a member up in `Mixed`, whose values are not of one type
-  --> main.byn:24:11
+  --> main.byn:30:11
    |
-24 |     print(Mixed(1))
+30 |     print(Mixed(1))
    |           ^^^^^^^^ has no one type
    = note: `A` is of type `i64` and `B` of type `str`; give every member a value of one type
 
 error: cannot read a `value` of `Unread`: Baryon does not read the value of `A`
-  --> main.byn:25:11
+  --> main.byn:31:11
    |
-25 |     print(Unread.A.value)
+31 |     print(Unread.A.value)
    |           ^^^^^^^^^^^^^^ has no type
    = note: a member's value is a number, a `bool`, `auto()` or a `str` in one piece and without a backslash
 
 error: cannot look a member up in `Empty`, which has no members
-  --> main.byn:26:11
+  --> main.byn:32:11
    |
-26 |     print(Empty(1))
+32 |     print(Empty(1))
    |           ^^^^^^^^ has no type
 
 error: `auto()` is the value of an enum member
-  --> main.byn:27:11
+  --> main.byn:33:11
    |
-27 |     print(auto())
+33 |     print(auto())
    |           ^^^^^^ not a member's value
    = note: write it in the class, such as `GAS = auto()`"
     );

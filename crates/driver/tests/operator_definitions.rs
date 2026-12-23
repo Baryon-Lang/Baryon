@@ -96,7 +96,7 @@ def main():
     assert_eq!(check(program.strip_prefix('\n').unwrap_or(program)), "");
 }
 
-/// Without an in-place method, `ws[pick()] -= w` would compute the index twice. A method
+/// Without an in-place method, `ws[pick()] -= w` is a subtraction and an assignment. A method
 /// defined twice may be called by name, picked by its argument (decision 0086).
 #[test]
 fn fallback_on_a_computed_index_and_calls_by_name() {
@@ -121,15 +121,7 @@ def main():
     ws[0] -= 1.0
     h = ws[0].__sub__(1.0)
 ";
-    assert_eq!(
-        check(program.strip_prefix('\n').unwrap_or(program)),
-        r"error: `-=` on a struct at a computed index is not built yet without an in-place method
-  --> main.byn:17:5
-   |
-17 |     ws[pick()] -= W(1.0)
-   |     ^^^^^^^^^^^^^^^^^^^^ not built yet
-   = note: the index would be computed twice; name it first, `i = ...`, or define the in-place method, such as `__iadd__` for `+=`"
-    );
+    assert_eq!(check(program.strip_prefix('\n').unwrap_or(program)), "");
 }
 
 /// An operand two definitions hold equally well, `A` in both `A | B` and `A | C`, is an

@@ -177,6 +177,47 @@ yes
     )
 }
 
+/// A value may be computed from constants, bit operators and the members before it, and `auto()`
+/// counts on from it. Every line is what Python 3.13 prints.
+#[test]
+fn a_computed_value_is_read_and_looked_up() -> std::io::Result<()> {
+    let program = "\
+from enum import Enum, auto
+
+LIMIT: Final = 40
+
+
+class Access(Enum):
+    READ = 1
+    WRITE = 1 << 1
+    BOTH = READ | WRITE
+    NONE = READ & WRITE
+    INVERTED = ~BOTH
+    LARGE = LIMIT + 2
+    NEXT = auto()
+
+
+def main():
+    print([a.value for a in [Access.WRITE, Access.BOTH, Access.NONE, Access.INVERTED]])
+    print(Access.LARGE.value, Access.NEXT.value)
+    try:
+        print(Access(3), Access(0), Access(-4), Access(43))
+        print(Access(5))
+    except ValueError as e:
+        print(e.message)
+";
+    prints(
+        "enum-computed",
+        program,
+        "\
+[2, 3, 0, -4]
+42 43
+Access.BOTH Access.NONE Access.INVERTED Access.NEXT
+5 is not a valid Access
+",
+    )
+}
+
 /// Values are read off a field, a call's result, a narrowed optional and a member named in place,
 /// and serve as a default, a dict's key and a `match`'s subject; the looked-up value may be a text
 /// made for the call, and lists made before a failed lookup are dropped. Members may themselves be
