@@ -10,10 +10,11 @@ Copyright (C) 2013-2021, NumFOCUS Foundation. Derived, with permission, from the
 The full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+from erfa_epv_terms import epv_terms
 
 
-def e0z() -> Array[f64, 1]:
-    """`e0z`: the Sun-to-Earth terms in T^0 of the z-coordinate, 137 triples."""
+def e0z(t: f64, sums: tuple[f64, f64]) -> tuple[f64, f64]:
+    """`sums` with the Sun-to-Earth terms in T^0 of the z-coordinate, 137 triples, added."""
     values: list[f64] = [
         2796207639075e-18, 3.198701560209, 84.33466158131, 1016042198142e-18, 5.422360395913,
         5.507553240374, 8044305033647e-19, 3.880222866652, 5.223693906222, 4385347909274e-19,
@@ -98,11 +99,11 @@ def e0z() -> Array[f64, 1]:
         169.7170704744, 1719227671416e-22, 1.887203025202, 226.5204242912, 1527846879755e-22,
         3.982183931157, 334.19540439, 1128229264847e-22, 2.787457156298, 311.9028331842,
     ]
-    return Array(values)
+    return epv_terms(values, t, 0, sums)
 
 
-def e1z() -> Array[f64, 1]:
-    """`e1z`: the Sun-to-Earth terms in T^1 of the z-coordinate, 12 triples."""
+def e1z(t: f64, sums: tuple[f64, f64]) -> tuple[f64, f64]:
+    """`sums` with the Sun-to-Earth terms in T^1 of the z-coordinate, 12 triples, added."""
     values: list[f64] = [
         2278290449966e-18, 3.413716033863, 6.283075850446, 542945820983e-19, 0.0, 0.0,
         1903240492525e-20, 3.370592358297, 12.56615170089, 2385409276743e-22, 3.327914718416,
@@ -112,13 +113,13 @@ def e1z() -> Array[f64, 1]:
         0.5296909721118, 3828035865021e-23, 2.156710933584, 6.279552690824, 3824857220427e-23,
         1.529755219915, 6.286599010068, 3286995181628e-23, 4.879512900483, 10.21328554739,
     ]
-    return Array(values)
+    return epv_terms(values, t, 1, sums)
 
 
-def e2z() -> Array[f64, 1]:
-    """`e2z`: the Sun-to-Earth terms in T^2 of the z-coordinate, 3 triples."""
+def e2z(t: f64, sums: tuple[f64, f64]) -> tuple[f64, f64]:
+    """`sums` with the Sun-to-Earth terms in T^2 of the z-coordinate, 3 triples, added."""
     values: list[f64] = [
         9722666114891e-23, 5.152219582658, 6.283075850446, -3494819171909e-24, 0.0, 0.0,
         6713034376076e-25, 0.6440188750495, 12.56615170089,
     ]
-    return Array(values)
+    return epv_terms(values, t, 2, sums)

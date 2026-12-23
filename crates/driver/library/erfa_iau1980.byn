@@ -29,11 +29,11 @@ _TERMS: Final = 106  # the terms of the IAU 1980 nutation
 _COLUMNS: Final = 9  # the multiples of l, l′, F, D and Ω, then sp, spt, ce and cet
 
 
-def _nutation80() -> Array[f64, 1]:
+def _nutation80(at: int) -> f64:
     """The 106 terms of the IAU 1980 nutation in ERFA's order, row after row: the multiples of
     the fundamental arguments l, l′, F, D and Ω, the longitude's sine coefficient and its rate,
     and the obliquity's cosine coefficient and its rate, in 0.1 milliarcseconds and the same per
-    Julian century. Row `i`, column `j` is element `_COLUMNS * i + j`."""
+    Julian century. Row `i`, column `j` is number `_COLUMNS * i + j`."""
     values: list[f64] = [
         0.0, 0.0, 0.0, 0.0, 1.0, -171996.0, -174.2, 92025.0, 8.9, 0.0, 0.0, 0.0, 0.0, 2.0, 2062.0,
         0.2, -895.0, 0.5, -2.0, 0.0, 2.0, 0.0, 1.0, 46.0, 0.0, -24.0, 0.0, 2.0, 0.0, -2.0, 0.0, 0.0,
@@ -92,7 +92,7 @@ def _nutation80() -> Array[f64, 1]:
         0.0, 0.0, 2.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 2.0, 4.0, 2.0, -1.0, 0.0, 0.0, 0.0, 0.0,
         1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0,
     ]
-    return Array(values)
+    return values[at]
 
 
 def _argument(constant: f64, linear: f64, square: f64, cube: f64, turns: f64, t: f64) -> f64:
@@ -123,21 +123,20 @@ def nut80(date1: f64, date2: f64) -> tuple[f64, f64]:
     f = _argument(335778.877, 295263.137, -13.257, 0.011, 1342.0, t)
     d = _argument(1072261.307, 1105601.328, -6.891, 0.019, 1236.0, t)
     om = _argument(450160.280, -482890.539, 7.455, 0.008, -5.0, t)
-    table = _nutation80()
     dp = 0.0
     de = 0.0
     # The terms from the smallest to the largest, as ERFA sums them.
     for row in range(_TERMS - 1, -1, -1):
         at = row * _COLUMNS
         argument = (
-            table[at] * el
-            + table[at + 1] * elp
-            + table[at + 2] * f
-            + table[at + 3] * d
-            + table[at + 4] * om
+            _nutation80(at) * el
+            + _nutation80(at + 1) * elp
+            + _nutation80(at + 2) * f
+            + _nutation80(at + 3) * d
+            + _nutation80(at + 4) * om
         )
-        s = table[at + 5] + table[at + 6] * t
-        c = table[at + 7] + table[at + 8] * t
+        s = _nutation80(at + 5) + _nutation80(at + 6) * t
+        c = _nutation80(at + 7) + _nutation80(at + 8) * t
         if s != 0.0:
             dp += s * sin(argument)
         if c != 0.0:

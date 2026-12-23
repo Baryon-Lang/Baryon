@@ -21,7 +21,7 @@ The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
 """
 
 from math import cos
-from erfa_cio import fundamental_arguments, fundamental_series
+from erfa_cio import FundamentalArguments, fundamental_arguments, fundamental_series
 from erfa_common import DAS2R, DJ00, DJC
 from erfa_iau2000 import nut00b, pr00
 from erfa_nutation import nut00a
@@ -30,8 +30,11 @@ from erfa_rotation import era00, gmst06, gst06a
 from erfa_vector import anp, anpm
 
 
-def _complementary() -> Array[f64, 1]:
-    """The 34 terms of `eect00`'s series in ERFA's order, ten numbers a term: rows 0 to 32
+def _complementary(
+    arguments: FundamentalArguments, first: int, last: int, start: f64
+) -> f64:
+    """`start` plus the terms `first` down to `last` of the 34 of `eect00`'s series, in ERFA's
+    order, ten numbers a term: rows 0 to 32
     multiply t⁰ and row 33 t¹. Each row holds the multiples of l, l′, F, D, Ω, the longitudes
     of Venus and Earth and p_A, then the sine and cosine coefficients in arcseconds."""
     values: list[f64] = [
@@ -59,7 +62,7 @@ def _complementary() -> Array[f64, 1]:
         0.00e-6, 1.0, 0.0, -2.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.11e-6, 0.00e-6, 0.0, 0.0, 0.0, 0.0,
         1.0, 0.0, 0.0, 0.0, -0.87e-6, 0.00e-6,
     ]
-    return Array(values)
+    return fundamental_series(values, arguments, first, last, start)
 
 
 def eect00(date1: f64, date2: f64) -> f64:
@@ -77,9 +80,8 @@ def eect00(date1: f64, date2: f64) -> f64:
     """
     t = ((date1 - DJ00) + date2) / DJC
     arguments = fundamental_arguments(t)
-    table = _complementary()
-    s0 = fundamental_series(table, arguments, 32, 0, 0.0)
-    s1 = fundamental_series(table, arguments, 33, 33, 0.0)
+    s0 = _complementary(arguments, 32, 0, 0.0)
+    s1 = _complementary(arguments, 33, 33, 0.0)
     return (s0 + s1 * t) * DAS2R
 
 

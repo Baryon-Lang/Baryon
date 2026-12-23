@@ -93,17 +93,16 @@ def s06(date1: f64, date2: f64, x: f64, y: f64) -> f64:
     arguments = _Arguments(
         fal03(t), falp03(t), faf03(t), fad03(t), faom03(t), fave03(t), fae03(t), fapa03(t)
     )
-    table = _series()
-    w0 = _sum(table, arguments, 32, 0, 94.00e-6)
-    w1 = _sum(table, arguments, 35, 33, 3808.65e-6)
-    w2 = _sum(table, arguments, 60, 36, -122.68e-6)
-    w3 = _sum(table, arguments, 64, 61, -72574.11e-6)
-    w4 = _sum(table, arguments, 65, 65, 27.98e-6)
+    w0 = _series(arguments, 32, 0, 94.00e-6)
+    w1 = _series(arguments, 35, 33, 3808.65e-6)
+    w2 = _series(arguments, 60, 36, -122.68e-6)
+    w3 = _series(arguments, 64, 61, -72574.11e-6)
+    w4 = _series(arguments, 65, 65, 27.98e-6)
     w5 = 15.62e-6
     return (w0 + (w1 + (w2 + (w3 + (w4 + w5 * t) * t) * t) * t) * t) * DAS2R - x * y / 2.0
 
 
-def _sum(table: Array[f64, 1], arguments: _Arguments, first: int, last: int, start: f64) -> f64:
+def _sum(table: list[f64], arguments: _Arguments, first: int, last: int, start: f64) -> f64:
     """`start` plus the terms of `table` from row `first` down to row `last`, each the sine and
     cosine coefficients times the sine and cosine of the arguments' combination."""
     total = start
@@ -152,8 +151,9 @@ def c2tcio(rc2i: Mat3, era: f64, rpom: Mat3) -> Mat3:
     return rxr(rpom, rz(era, rc2i))
 
 
-def _series() -> Array[f64, 1]:
-    """The 66 terms of `s06`'s series for s + XY/2, in ERFA's order, ten numbers a term: rows 0
+def _series(arguments: _Arguments, first: int, last: int, start: f64) -> f64:
+    """`start` plus the terms `first` down to `last` of the 66 of `s06`'s series for s + XY/2,
+    in ERFA's order, ten numbers a term: rows 0
     to 32 multiply t⁰, 33 to 35 t¹, 36 to 60 t², 61 to 64 t³ and 65 t⁴. Each row holds the
     multiples of l, l', F, D, Ω, the longitudes of Venus and Earth and p_A, then the sine and
     cosine coefficients in arcseconds."""
@@ -203,4 +203,4 @@ def _series() -> Array[f64, 1]:
         2.0, 0.0, 0.0, 0.0, -0.01e-6, -0.25e-6, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.00e-6,
         0.23e-6, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, -0.26e-6, -0.01e-6,
     ]
-    return Array(values)
+    return _sum(values, arguments, first, last, start)
