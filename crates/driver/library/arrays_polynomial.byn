@@ -80,7 +80,8 @@ def _triangular(table: InOut[Array[f64, 2]], terms: int) -> None:
     """Reduces the first `terms` rows of `table`, the columns of a least-squares problem, to a
     triangle by Householder reflections, and applies each to the row after them, the measured
     values: then entry `[j, i]` with `i <= j` is that of `R` in row `i` and column `j`, and what is
-    left of the problem has at most `terms` equations. The rows have length 1, so no square overflows.
+    left of the problem has at most `terms` equations. The rows have length 1, so no square
+    overflows.
     """
     count = table.shape[1]
     for k in range(min(terms, count - 1)):
