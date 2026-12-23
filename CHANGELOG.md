@@ -716,6 +716,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([Lists](docs/reference/collection-types.md#lists), issue #2524, roadmap 1.9.1441).
 - `Image.rectangle` and `Image.ellipse` with a `fill` and a wrong `outline` raise before they draw, so
   the picture stays as it was ([Drawing](docs/reference/images.md), issue #2542, roadmap 1.9.1444).
+- `re` refuses the flags that Python refuses, `re.A | re.U` and the flag 4, given with the pattern or
+  written in it, `(?u)` ([Regular expressions](docs/reference/regular-expressions.md), issue #2527,
+  roadmap 1.9.1443).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
