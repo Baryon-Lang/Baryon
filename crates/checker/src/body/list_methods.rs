@@ -90,7 +90,7 @@ impl<'db> Body<'db> {
 
     /// Checks `xs.sort()`, `xs.sort(reverse=flag)` or `xs.sort(key=f)` on `base`, a list of
     /// `item`s, which gives `None` as in Python: `reverse` is a `bool`, `key` a function of one
-    /// element (the `sort_keys` module), and without one the elements need an order.
+    /// element (the `sort_keys` module), and without one the elements need an order (`sorts`).
     fn list_sort(
         &mut self,
         node: NodeId,
@@ -126,24 +126,7 @@ impl<'db> Body<'db> {
         if let Some(key) = key {
             return self.sorted_by("list.sort", key, item, nothing);
         }
-        let ordered = match item.kind(self.db) {
-            TypeKind::Primitive(_) | TypeKind::Str => true,
-            _ => relations::is_open(self.db, item),
-        };
-        if self.complex(item).is_some() {
-            self.lowerer.error(
-                node,
-                "`list.sort` is not defined on complex numbers",
-                "complex numbers",
-                Some("complex numbers have no order; sort by their moduli, `key=abs`"),
-            );
-        } else if !ordered {
-            let message = format!("`list.sort` of a `{}` is not built yet", self.show(base));
-            let hint =
-                "a list of numbers, `bool`s or `str`s can be sorted; give `key=` for any other";
-            self.lowerer
-                .error(node, &message, "not built yet", Some(hint));
-        }
+        self.sorts(node, "list.sort", base, item);
         nothing
     }
 }

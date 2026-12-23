@@ -73,7 +73,7 @@ impl<'db> Body<'db> {
                     Some("loop over it and append each value (roadmap 1.9.442)"),
                 ));
             }
-            "list" | "min" | "max" if matches!(ty.kind(self.db), TypeKind::Dict { .. }) => {
+            "min" | "max" if matches!(ty.kind(self.db), TypeKind::Dict { .. }) => {
                 return Some(self.not_walked(name, argument, "a `dict`", LIST_FIRST));
             }
             "list"
@@ -228,7 +228,7 @@ impl<'db> Body<'db> {
     /// what a `for` loop or comprehension walks, which is not built yet (roadmap I.103).
     pub(super) fn iterator_value(&mut self, node: NodeId, name: &str) -> Type<'db> {
         let message = format!("`{name}` outside a `for` loop is not built yet");
-        let hint = "loop over it, or make a list: `[i for i in range(n)]` (roadmap I.103)";
+        let hint = "loop over it, or make a list: `list(range(n))` (roadmap I.103)";
         self.lowerer
             .error(node, &message, "not built yet", Some(hint))
     }

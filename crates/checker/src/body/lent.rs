@@ -30,13 +30,13 @@ impl Body<'_> {
         read
     }
 
-    /// Lends the displays in `arguments` when the built-in `name` only reads them, `len`,
+    /// Lends the displays in `arguments` when the built-in `name` only reads them, `len`, `list`,
     /// `sorted`, `sum`, `min`, `max`, `str` or `print`, as a read-only parameter of a user
     /// function lends them, so the two follow one rule (roadmap 1.9.420).
     pub(super) fn lend_to_builtin(&mut self, name: &str, arguments: &[NodeId]) {
         if matches!(
             name,
-            "len" | "sorted" | "sum" | "min" | "max" | "str" | "print"
+            "len" | "list" | "sorted" | "sum" | "min" | "max" | "str" | "print"
         ) {
             for &argument in arguments {
                 self.lend(argument);

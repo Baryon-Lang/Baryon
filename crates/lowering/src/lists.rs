@@ -150,29 +150,42 @@ impl<'db> Builder<'db> {
         Some(element)
     }
 
-    /// `sorted(list)`, with `reverse=` and `key=`, into `place` (roadmap 1.13.13): a copy of the
-    /// list, as `copy()` makes, sorted in place by [`Builtin::Sort`], which is stable and puts
-    /// every float NaN last (chief designer, 2026-11-10). With `key=`, the `sort_keys` module.
+    /// `sorted(source)`, with `reverse=` and `key=`, into `place` (roadmap 1.13.13, 1.7.65): a
+    /// new list of the elements a `for` loop over `source` gives, in rising order. Numbers,
+    /// `bool`s and `str`s are sorted by [`Builtin::Sort`], which is stable and puts every float
+    /// NaN last (chief designer, 2026-11-10); tuples, and any element with `key=`, by the
+    /// `sort_keys` module.
     ///
-    /// Cost: the copy, then O(n log n) comparisons.
-    pub(crate) fn sorted(&mut self, place: &Place, list: NodeId, node: NodeId) {
-        let ty = self.ty(list);
-        let TypeKind::List(element) = ty.kind(self.db) else {
-            return self.unsupported(node, "`sorted` of anything but a list");
+    /// Cost: a copy of each element, then O(n log n) comparisons.
+    pub(crate) fn sorted(&mut self, place: &Place, source: NodeId, node: NodeId) {
+        let Some(ty) = self.made_list(node) else {
+            return self.unsupported(node, "`sorted` of these values");
         };
-        if let Some(key) = self.keyword_of(node, "key") {
-            return self.sorted_by_key(place, list, key, node);
-        }
-        let orderable = matches!(
+        let Some(element) = self.list_element(ty, node) else {
+            return;
+        };
+        let key = self.keyword_of(node, "key");
+        let whole = matches!(
             element.kind(self.db),
             TypeKind::Str | TypeKind::Primitive(_)
-        ) && !self.is_complex(*element);
-        if !orderable {
-            return self.unsupported(node, "`sorted` of a list of these elements");
+        ) && !self.is_complex(element);
+        if key.is_none() && whole {
+            self.new_list(place, source, ty, node);
+            let nothing = self.temporary(Type::new(self.db, TypeKind::None), node);
+            return self.sort_in_place(Place::from(nothing), place.clone(), node);
         }
-        self.built_copy(place.clone(), list, node);
-        let nothing = self.temporary(Type::new(self.db, TypeKind::None), node);
-        self.sort_in_place(Place::from(nothing), place.clone(), node);
+        // The order first, then a copy of each element in that order, saves the swaps.
+        let listed = matches!(self.ty(source).kind(self.db), TypeKind::List(_));
+        if listed && (self.is_copy(element) || matches!(element.kind(self.db), TypeKind::Str)) {
+            return self.sorted_by_key(place, source, key, node);
+        }
+        let made = self.temporary(ty, node);
+        self.new_list(&Place::from(made), source, ty, node);
+        self.drop_later(made);
+        let made = Place::from(made);
+        let nothing = Place::from(self.temporary(Type::new(self.db, TypeKind::None), node));
+        self.sort_by_key(&nothing, (&made, ty), key, node);
+        self.assign(place.clone(), Rvalue::Use(Operand::Move(made)), node);
     }
 
     /// Whether the elements of the list type `ty` can be copied into a new list: copy types and
