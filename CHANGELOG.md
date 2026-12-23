@@ -10,6 +10,11 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.2. They become the notes of the next release.
 
+### Added
+
+- **[`hashlib`](docs/reference/hashlib.md)**: `sha1`, `sha256` and `sha512`, with Python's names and
+  digests, on byte arrays (roadmap 1.13.22).
+
 ### Changed
 
 - Faster builds of functions with many loops: a 71-line program of array reductions builds in 1.3

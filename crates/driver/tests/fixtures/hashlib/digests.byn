@@ -1,0 +1,42 @@
+"""Digests of data whose end falls about a block's edge, whole, in pieces and from a copy."""
+
+from hashlib import Hash, sha1, sha256, sha512
+
+
+def data(count: int) -> Array[u8, 1]:
+    """`count` bytes with no pattern."""
+    out = Array.zeros(count, u8)
+    x = 17
+    for i in range(count):
+        x = (x * 1103515245 + 12345) % 2147483648
+        out[i] = u8((x >> 16) & 255)
+    return out
+
+
+def check(h: InOut[Hash], text: Array[u8, 1], step: int):
+    """Adds `text` to `h` in pieces of `step` bytes and prints what `h` then says."""
+    at = 0
+    while at < len(text):
+        h.update(text[at : min(at + step, len(text))])
+        at += step
+    print(h.name, h.digest_size, h.block_size, h.hexdigest())
+
+
+def main():
+    """Every digest, a line each."""
+    print(sha1().hexdigest(), sha256().hexdigest(), sha512().hexdigest())
+    for first in [1, 54, 110, 182, 238]:
+        for n in range(first, first + 20):
+            text = data(n)
+            print(sha1(text).hexdigest(), sha256(text).hexdigest(), sha512(text).hexdigest())
+    text = data(5000)
+    for step in [1, 7, 63, 64, 65, 128, 129, 1000, 6000]:
+        a = sha1()
+        check(a, text, step)
+        b = sha256()
+        check(b, text, step)
+        c = sha512()
+        check(c, text, step)
+        other = c.copy()
+        other.update(text)
+        print(c.hexdigest(), other.hexdigest())

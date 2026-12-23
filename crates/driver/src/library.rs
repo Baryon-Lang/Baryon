@@ -195,6 +195,8 @@ const GENERAL: &[(&str, &str)] = library! {
     "h5by_deflate",
     "h5by_lines",
     "h5by_writing",
+    "hashlib",
+    "hashlib_rounds",
     "image",
     "iers_finals",
     "integrate",

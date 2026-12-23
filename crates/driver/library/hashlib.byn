@@ -1,0 +1,141 @@
+"""The `hashlib` module: SHA-1, SHA-256 and SHA-512 with Python's names and Python's digests
+(roadmap 1.13.22), written in Baryon from FIPS 180-4.
+
+    from hashlib import sha256
+
+    print(sha256("Baryon".encode()).hexdigest())
+
+A digest is a short number worked out from any amount of data, such that a change of one bit
+changes about half its bits. It names a file's content and shows that a download arrived whole.
+Bytes are `Array[u8, 1]` where Python has `bytes`, as in `zlib`. The rounds of each algorithm are
+in `hashlib_rounds`.
+
+SHA-1 is broken as a signature: two files with one SHA-1 can be made on purpose. It is here to
+read formats that use it. None of these is a way to store passwords.
+"""
+
+from hashlib_rounds import round_constants, rounds_sha1, rounds_sha256, rounds_sha512, wide_words
+
+
+class Hash(Struct):
+    """A digest under way, as `sha1`, `sha256` and `sha512` make it: `update` adds data, and
+    `digest` and `hexdigest` give the digest of all data so far, which more may follow."""
+
+    name: str
+    """The algorithm: `"sha1"`, `"sha256"` or `"sha512"`."""
+    digest_size: int
+    """The bytes in a digest: 20, 32 or 64."""
+    block_size: int
+    """The bytes the algorithm takes at a time: 64, or 128 for SHA-512."""
+    _state: Array[u64, 1]  # the words worked on, each in the low 32 bits but for SHA-512
+    _constants: Array[u64, 1]  # the constant each round adds
+    _held: Array[u8, 1]  # the last data, short of a block
+    _count: int  # how many bytes of `_held` are in use
+    _length: int  # how many bytes of data there were
+
+    def update(self: InOut[Self], data: Array[u8, 1]):
+        """Adds `data` after the data so far: `h.update(a)` and `h.update(b)` give the digest of
+        `a` followed by `b`. Data in whole blocks is read where it lies, not copied."""
+        size = self.block_size
+        self._length += len(data)
+        start = 0
+        if self._count > 0:
+            start = min(size - self._count, len(data))
+            self._held[self._count : self._count + start] = data[:start]
+            self._count += start
+            if self._count < size:
+                return
+            _blocks(self._state, self._constants, self._held, 0, 1, self.name)
+            self._count = 0
+        blocks = (len(data) - start) // size
+        _blocks(self._state, self._constants, data, start, blocks, self.name)
+        start += blocks * size
+        self._count = len(data) - start
+        self._held[: self._count] = data[start:]
+
+    def digest(self) -> Array[u8, 1]:
+        """The digest of the data so far, `digest_size` bytes. The hash is unchanged, so `update`
+        may go on."""
+        # The data ends with the byte 128, zeros, and its length in bits, big end first, in the
+        # last 8 bytes of a block; SHA-512 keeps 16 for it, of which the first 8 stay zero here.
+        size = self.block_size
+        blocks = 1 if self._count + 1 + size // 8 <= size else 2
+        end = Array.zeros(blocks * size, u8)
+        end[: self._count] = self._held[: self._count]
+        end[self._count] = u8(128)
+        for k in range(8):
+            end[len(end) - 1 - k] = u8((self._length * 8 >> 8 * k) & 255)
+        state = self._state.copy()
+        _blocks(state, self._constants, end, 0, blocks, self.name)
+        width = size // 16
+        out = Array.zeros(self.digest_size, u8)
+        for k in range(len(out)):
+            out[k] = u8((state[k // width] >> u64(8 * (width - 1 - k % width))) & u64(255))
+        return out
+
+    def hexdigest(self) -> str:
+        """The digest as text, two digits from `0` to `f` for each byte."""
+        return "".join([f"{int(byte):02x}" for byte in self.digest()])
+
+    def copy(self) -> Hash:
+        """A second hash of the same data so far, to go on from separately, as when many files
+        start with the same bytes."""
+        return Hash(
+            self.name.copy(), self.digest_size, self.block_size, self._state.copy(),
+            self._constants.copy(), self._held.copy(), self._count, self._length,
+        )
+
+
+def _blocks(
+    state: InOut[Array[u64, 1]], constants: Array[u64, 1], data: Array[u8, 1], start: int,
+    blocks: int, name: str,
+):
+    """Works `blocks` blocks of `data`, from the byte `start`, into `state` by the algorithm
+    `name`."""
+    if name == "sha512":
+        rounds_sha512(state, constants, data, start, blocks)
+    elif name == "sha256":
+        rounds_sha256(state, constants, data, start, blocks)
+    else:
+        rounds_sha1(state, data, start, blocks)
+
+
+def _started(
+    name: str, size: int, block: int, state: Array[u64, 1], data: Array[u8, 1] | None
+) -> Hash:
+    """The hash `name` with digests of `size` bytes and blocks of `block`, from the words `state`,
+    after `data`."""
+    made = Hash(
+        name.copy(), size, block, state.copy(), round_constants(), Array.zeros(block, u8), 0, 0
+    )
+    if data is not None:
+        made.update(data)
+    return made
+
+
+def sha1(data: Array[u8, 1] | None = None) -> Hash:
+    """A SHA-1 hash of `data`, of nothing without it: 20 bytes. For formats that ask for it; use
+    `sha256` where the choice is yours."""
+    state = Array([0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0]).astype(u64)
+    return _started("sha1", 20, 64, state, data)
+
+
+def sha256(data: Array[u8, 1] | None = None) -> Hash:
+    """A SHA-256 hash of `data`, of nothing without it: 32 bytes, what most download pages and
+    checksum files give."""
+    state = Array([
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+        0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+    ]).astype(u64)
+    return _started("sha256", 32, 64, state, data)
+
+
+def sha512(data: Array[u8, 1] | None = None) -> Hash:
+    """A SHA-512 hash of `data`, of nothing without it: 64 bytes, and quicker than `sha256` on
+    long data, as it works on 64 bits at a time."""
+    state = wide_words([
+        0x6a09e667, 0xf3bcc908, 0xbb67ae85, 0x84caa73b, 0x3c6ef372, 0xfe94f82b,
+        0xa54ff53a, 0x5f1d36f1, 0x510e527f, 0xade682d1, 0x9b05688c, 0x2b3e6c1f,
+        0x1f83d9ab, 0xfb41bd6b, 0x5be0cd19, 0x137e2179,
+    ])
+    return _started("sha512", 64, 128, state, data)
