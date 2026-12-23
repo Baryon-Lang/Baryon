@@ -57,7 +57,15 @@ fn the_tess_search_finds_what_astropy_finds() -> io::Result<()> {
         .output()?;
     assert!(made.status.success(), "{}", stderr(&made));
     let ran = Command::new(search)
-        .args(["sector", "catalog.fits", "--figure", "folded.png", "--stars", "11", "22"])
+        .args([
+            "sector",
+            "catalog.fits",
+            "--figure",
+            "folded.png",
+            "--stars",
+            "11",
+            "22",
+        ])
         .current_dir(&directory)
         .output()?;
     assert!(ran.status.success(), "{}", stderr(&ran));

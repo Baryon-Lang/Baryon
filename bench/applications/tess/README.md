@@ -1,8 +1,9 @@
 # TESS period search
 
 A search of real light curves from NASA's TESS satellite for waves and for planets, written in
-Baryon and in AstroPy, timed on the same files and held against the truth. It is part of the
-1.0.0 release demo; [the plan](../../../docs/design/tess-period-search-demo.md) says why it looks
+Baryon and in AstroPy, timed on the same files and held against the truth. **Both find the same
+planets, and Baryon takes 61% of the time** on four cores ([results](#results),
+[accuracy](#accuracy)). It is part of the 1.0.0 release demo; [the plan](../../../docs/design/tess-period-search-demo.md) says why it looks
 the way it does and what each step computes.
 
 | File | What it is |
@@ -41,3 +42,113 @@ python3 plant.py /tmp/tess /tmp/catalogs/baryon-4.fits /tmp/planted
 python3 search.py /tmp/planted planted-astropy.fits --processes 4
 python3 accuracy.py planted /tmp/planted/truth.csv planted-*.fits
 ```
+
+`main --help` lists the program's options, among them `--period-step`, which spaces the trial
+periods more finely.
+
+## The stars
+
+1,000 of the 19,967 stars TESS measured every 2 minutes in sector 20 (2019-12-24 to 2020-01-20):
+six with a published planet, chosen so that the right answer is known, and every k-th of the
+others by star number, so nothing else about them was chosen. A star has about 16,500 good points,
+and its search tries about 3,150 waves and 33,000 transit periods by 7 lengths.
+
+## Results
+
+Measured on 2026-12-23 with release builds on a 4-core virtual machine, an Intel Xeon at 2.1 GHz
+shared with others, against AstroPy 8.0.3, SciPy 1.18.1 and NumPy 2.5.5. The Baryon library is the
+one with [#2480](https://github.com/Baryon-Lang/Baryon/pull/2480) and
+[#2510](https://github.com/Baryon-Lang/Baryon/pull/2510).
+
+| 1,000 stars | AstroPy, 4 processes | Baryon, 4 cores | AstroPy, 1 core | Baryon, 1 core |
+| --- | --- | --- | --- | --- |
+| **Whole run** | **1,020 s** | **625 s** | **@A1@ s** | **@B1@ s** |
+| Per star | 1.02 s | 0.63 s | @A1S@ s | @B1S@ s |
+| Read the files | 10.4 s | 3.9 s | @A1R@ s | @B1R@ s |
+| Clean and flatten | 2.7 s | 5.8 s | @A1C@ s | @B1C@ s |
+| Wave search | 78.6 s | 39.9 s | @A1W@ s | @B1W@ s |
+| Transit search | 3,982 s | 2,447 s | @A1X@ s | @B1X@ s |
+
+The steps are summed over the cores, so on four cores they add up to about four times the run.
+Each column is the fastest of its runs: two for AstroPy on four processes, three for Baryon on
+four cores, one each on one core. The machine is shared, and its speed moved by about a tenth
+between runs.
+
+- **On four cores Baryon takes 61% of the time** that AstroPy takes on four processes, which is
+  how an astronomer would run 20,000 independent stars. Against the AstroPy program as first
+  written, on one core, Baryon on four cores is @RX@ times faster.
+- **AstroPy's transit search is compiled C,** not Python, and it is 97% of the run. The lead is
+  Baryon over C.
+- **What limits it now** is adding each point to its bin at each trial period, in the order that
+  keeps AstroPy's bits, and one division for each point and period.
+- **Cleaning is slower than SciPy's.** The running median, 721 points wide, moves many values for
+  each new point, where SciPy keeps two heaps. It costs about half a second of the run.
+
+## Accuracy
+
+**The two programs give the same answers.** For all 1,000 stars, every transit's period, length,
+time, depth, signal to noise and count is the same to the bit, and so is every wave's period. The
+heights of the wave peaks differ by at most 1e-13 on a scale of 0 to 1. Whatever one program
+finds or misses, so does the other. Baryon writes the same catalog, byte for byte, on one core and
+on four.
+
+**Planted transits.** 500 transits of known period (0.6 to 12 days), depth and length, rounded as
+a star like the Sun makes them, in the real light curves of quiet stars:
+
+| Signal to noise | Planted | Found by both programs | Found by Baryon with a finer grid |
+| --- | --- | --- | --- |
+| 5 to 8 | 96 | 30 | 29 |
+| 8 to 11 | 112 | 96 | 95 |
+| 11 to 14 | 94 | 89 | 89 |
+| 14 to 17 | 100 | 100 | 100 |
+| 17 to 20 | 98 | 98 | 98 |
+| All | 500 | 413 | 411 |
+
+A transit counts as found when its period stays within the transit's length of the true one over
+the whole sector and its middle falls within one length of the true middle. Six more came out at a
+multiple of their period. For those found, two thirds of the periods are within about 0.05% of the
+true ones. Depths come out 10% too shallow at the median: a flat box is fitted to a rounded dip, and
+the running median, which bends a little into each transit, probably takes some more.
+
+**A finer grid finds no more planets.** Baryon's last column spaced the trial periods at 0.53 of
+AstroPy's step, to spend the time it saves. The weak transits are lost in the noise, not between
+trial periods, so Baryon's speed buys more stars in the same time, not better answers for each.
+More trial lengths were not tried.
+
+**NASA's own search.** The mission's pipeline, whose method is another one, reports a signal
+within the trial periods for 24 of the stars. Both programs find:
+
+| Signal | At NASA's period | At a multiple of it | Not found |
+| --- | --- | --- | --- |
+| 6 published planets | 6 | 0 | 0 |
+| 10 probable eclipsing binaries | 5 | 2 | 3 |
+| 8 others, not vouched for | 1 | 0 | 7 |
+
+The binaries are those with a dip over 3% deep or a second dip at the same period, not taken from a
+published catalog. Most of the misses are stars whose own light changes over hours: a box of the
+longest trial length fits those changes better than the dip. NASA's method takes them out first.
+
+| Planet | Published period | Found | NASA's depth | Found | NASA's length | Found |
+| --- | --- | --- | --- | --- | --- | --- |
+| WASP-12 b | 1.0914 d | 1.0914 d | 1.55% | 1.29% | 2.96 h | 2.88 h |
+| XO-2 N b | 2.6159 d | 2.6168 d | 1.32% | 1.21% | 2.65 h | 1.92 h |
+| HAT-P-33 b | 3.4745 d | 3.4825 d | 1.21% | 0.99% | 4.36 h | 3.84 h |
+| XO-6 b | 3.7650 d | 3.7651 d | 1.35% | 1.06% | 3.03 h | 2.88 h |
+| HAT-P-9 b | 3.9228 d | 3.9229 d | 1.28% | 1.12% | 3.30 h | 2.88 h |
+| XO-4 b | 4.1251 d | 4.1251 d | 0.85% | 0.76% | 4.43 h | 3.84 h |
+
+NASA fits a planet's rounded transit after the search, which is why its depths are larger.
+
+**Against exact arithmetic.** For the 40 stars where the two programs' wave heights differ most, the
+exact height was worked out in 50-digit arithmetic. Baryon is the closer one for 26 of them and
+AstroPy for 14; the median distances are 5e-15 and 1.2e-14. The first run had Baryon behind on all
+40, up to 1e-12 off, which found a mean that lost digits; #2510 fixes it.
+
+## The candidates
+
+With `--figure` the program lists the stars whose dip is strong, seen at least three times,
+shallower than 3%, and the same at odd and even transits. It lists 18,
+and the six published planets are the strongest five and the seventh. The other twelve are not
+claimed as planets: eleven repeat within 1.1 days, as the waves of a pulsating or spotted star do. The cuts were chosen after looking
+at these results, so they say what a planet looks like here, not how well the cuts would do on
+other stars.
