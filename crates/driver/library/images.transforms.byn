@@ -34,6 +34,7 @@ from images_points import Motion as Motion
 from images_points import fitted
 from images_resample import divided
 from images_resample import multiplied as with_alpha
+from images_solid import solid_mode
 from images_warp import Clamp as Clamp
 from images_warp import Matrix, Rules, determinant, inverted, multiplied, warped
 from spatial import KDTree
@@ -375,10 +376,10 @@ def resample(
     back = inverted(transform._forward)
     if pixels.shape[2] % 2 == 1:
         moved = warped(pixels, back, height, width, rules, from_float, to_float)
-        return Image.fromarray(moved).convert(image.mode)
+        return Image.fromarray(moved).convert(solid_mode(image))
     whole = with_alpha(pixels, 1.0, from_float, to_float)
     moved = warped(whole, back, height, width, rules, from_float, to_float)
-    return Image.fromarray(divided(moved, 1.0, from_float, to_float)).convert(image.mode)
+    return Image.fromarray(divided(moved, 1.0, from_float, to_float)).convert(solid_mode(image))
 
 
 def resample(
