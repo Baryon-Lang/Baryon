@@ -156,6 +156,72 @@ midpoint must be > 0 and < 1
 radius must be >= 0
 ";
 
+/// The filters for edges, detail and noise give the same at every depth, measure in the units their
+/// documentation names, and refuse wrong settings.
+#[test]
+fn detail_filters_agree_at_every_depth() -> io::Result<()> {
+    let found = printed(
+        "images-detail",
+        include_str!("../fixtures/images/detail.byn"),
+        &[],
+    )?;
+    assert_eq!(found, DETAIL);
+    Ok(())
+}
+
+/// What `detail.byn` prints.
+const DETAIL: &str = "\
+high_pass RGB [194 198 201] [120 119 117]
+difference_of_gaussians RGB [91 92 93] [58 58 59]
+edge RGB [0 0 0] [255 255 255]
+edge PREWITT RGB [0 0 0] [47 49 53]
+sobel RGB [0 0 0] [151 153 154]
+sobel signed RGB [188 188 188] [220 221 222]
+laplace RGB [0 0 0] [77 82 87]
+dilate RGB [255 255 255] [255 255 255]
+erode RGB [100  90  80] [100  90  80]
+normal_map RGB [128 128 255] [  6 128 166]
+symmetric_nearest_neighbor RGB [149 145 140] [100  90  80]
+deinterlace RGB [100  90  80] [100  90  80]
+noise_reduction RGB [255 255 255] [100  90  80]
+rgb_noise RGB [238 255 233] [ 96 115  69]
+hurl RGB [255 255 255] [205 100 229]
+pick RGB [100  90  80] [100  90  80]
+slur RGB [100  90  80] [100  90  80]
+spread RGB [100  90  80] [100  90  80]
+distance L;F 5.656854
+distance L;F 8.0
+distance L;F 4.0
+nothing dark 18.0
+a dark frame 5.0
+gradient L;F 0.1414 towards -2.3562
+detail below 0: True
+RGB 4 RGB;F True
+L 4 L;F True
+RGBA;16 4 RGB;F True
+added 0.100 left 0.004
+True False
+hurled 0.25
+radius must be >= 0
+a setting must be finite
+wide must be <= 1000000
+amount must be >= 0
+across or down must be True
+steps is 0 to 10000, not -1
+low is 0 to 1, not 2.0
+levels is 0 to 256, not 257
+a setting must be finite
+strength must be >= 0
+levels is 1 to 16, not 64
+radius is 0 to 1000000, not -1
+levels is 1 to 16, not 0
+amount is 0 to 1, not 1.5
+share is 0 to 1, not 1.5
+repeat is 0 to 10000, not -1
+share is 0 to 1, not nan
+across is 0 to 1000000, not -1
+";
+
 /// Each program of the page on colours prints what the page says.
 #[test]
 fn the_page_on_colours_prints_what_it_says() -> io::Result<()> {
@@ -173,5 +239,15 @@ fn the_page_on_blurs_prints_what_it_says() -> io::Result<()> {
         "image-blurs",
         include_str!("../../../../docs/reference/image-blurs.md"),
         1,
+    )
+}
+
+/// The programs of the page on detail, edges and noise print what the page says.
+#[test]
+fn the_page_on_detail_prints_what_it_says() -> io::Result<()> {
+    page_holds(
+        "image-detail",
+        include_str!("../../../../docs/reference/image-detail.md"),
+        2,
     )
 }

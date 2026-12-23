@@ -1,0 +1,250 @@
+"""Internal file of `images.filters` (roadmap 4.8.10.4): the filters that find edges and detail, and
+those that look at shapes. A program imports the functions from `images.filters`.
+
+The maths is in `images_edges` and `images_maps`, which name their sources, and is compared there
+with what GIMP gives.
+"""
+
+from images import Image
+from images_blur import Border
+from images_checks import check_count, check_finite, check_radius, check_share
+from images_edges import (
+    Edge, edges, gaussian_difference, gradient, high_passed, laplace_lines, sobel as slopes
+)
+from images_maps import Metric, distance_map as distances_in, normal_map as normals_of
+from images_maps import spread_by_one
+from images_modes import channels_in, depth_in, mode_name
+from images_whole import closed, opened
+
+
+def high_pass(
+    image: Image, radius: f64 = 4.0, contrast: f64 = 1.0
+) -> Raises[Image, ValueError]:
+    """The fine detail alone, on a middling grey: what a Gaussian blur of `radius` pixels takes
+    away, `contrast` times as strong. Laid over the picture it sharpens, as strongly as `opacity`
+    says:
+
+    ```python
+    from images.layers import Blend, with_layer
+
+
+    def main() -> Raises[None, OSError | ValueError]:
+        photo = Image.open("moon.png")
+        with_layer(photo, high_pass(photo, 3.0), Blend.OVERLAY, opacity=0.6).save("sharp.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `radius` is not from 0 to 1000000 or `contrast` is not finite.
+    """
+    check_radius(radius)
+    check_finite(contrast)
+    return closed(image, high_passed(opened(image, True, 4), radius, contrast), True)
+
+
+def difference_of_gaussians(
+    image: Image, narrow: f64 = 1.0, wide: f64 = 2.0
+) -> Raises[Image, ValueError]:
+    """What a Gaussian blur of `narrow` pixels keeps and one of `wide` pixels takes away: the detail
+    of the sizes between, bright on black. Works on light.
+
+    Detail darker than what is around it is below 0. Only the modes that end in `";F"` can hold
+    that, and the others have black there.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        difference_of_gaussians(Image.open("cells.png"), 2.0, 4.0).save("spots.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `narrow` or `wide` is not from 0 to 1000000.
+    """
+    check_radius(narrow, "narrow")
+    check_radius(wide, "wide")
+    return closed(image, gaussian_difference(opened(image, True, 4), narrow, wide), True)
+
+
+def edge(
+    image: Image,
+    algorithm: Edge = Edge.SOBEL,
+    amount: f64 = 2.0,
+    border: Border = Border.CLAMP,
+) -> Raises[Image, ValueError]:
+    """How much each channel changes around each pixel, bright where there is an edge, times `amount`
+    or, for `SOBEL`, `GRADIENT` and `ROBERTS`, its root. `border` says what is past the edges of the
+    picture. Works on the sRGB numbers.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        edge(Image.open("street.png"), Edge.PREWITT).save("outlines.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `amount` is below 0 or not finite.
+    """
+    check_finite(amount)
+    if amount < 0.0:
+        raise ValueError("amount must be >= 0")
+    return closed(image, edges(opened(image, True, 4), algorithm, amount, border), True)
+
+
+def sobel(
+    image: Image, across: bool = True, down: bool = True, keep_sign: bool = False
+) -> Raises[Image, ValueError]:
+    """How fast the light changes from one pixel to the next, going `across` the picture, `down` it,
+    or both. With only one of them and `keep_sign`, no change is a middling 0.5 of the light, a rise
+    is brighter and a fall darker, which looks like a relief. Black is taken to lie past the edges,
+    so a bright picture gets a frame.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        sobel(Image.open("dunes.png"), down=False, keep_sign=True).save("relief.png")
+    ```
+
+    # Errors
+
+    `ValueError` when both `across` and `down` are False.
+    """
+    if not across and not down:
+        raise ValueError("across or down must be True")
+    return closed(image, slopes(opened(image, True, 4), across, down, keep_sign), True)
+
+
+def laplace(image: Image) -> Raises[Image, ValueError]:
+    """Thin lines where the picture is steepest, on black. Works on the sRGB numbers.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        laplace(gaussian_blur(Image.open("leaf.png"), 1.5)).save("veins.png")
+    ```
+    """
+    return closed(image, laplace_lines(opened(image, True, 4)), True)
+
+
+def image_gradient(image: Image) -> Raises[tuple[Image, Image], ValueError]:
+    """How steeply the sRGB numbers change at each pixel, and which way: two pictures of the mode
+    `"L;F"`, whose numbers `to_array(f32)` gives. The first is the difference between the pixels
+    on the two sides, across and down joined as the sides of a right angle, for the channel that
+    changes most. It spans two pixels, so half of it is the change a pixel. The second is the direction towards the darker side, in
+    radians, clockwise from the right as seen on the screen.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        steepness, direction = image_gradient(Image.open("grain.png"))
+        print(steepness.to_array(f32).max())
+        print(direction.to_array(f32)[0, 0, 0])
+    ```
+    """
+    both = gradient(opened(image, True, 4))
+    return (
+        Image.fromarray(both[:, :, 0].copy().astype(f32)),
+        Image.fromarray(both[:, :, 1].copy().astype(f32)),
+    )
+
+
+def dilate(image: Image, steps: int = 1) -> Raises[Image, ValueError]:
+    """The picture with its light shapes `steps` pixels larger on each side, and its dark ones
+    smaller: in each step a pixel takes the colour of the lightest around it. The time grows with
+    the steps.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        dilate(Image.open("scan.png")).save("thin_letters.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `steps` is not from 0 to 10000.
+    """
+    return _grown(image, steps, True)
+
+
+def erode(image: Image, steps: int = 1) -> Raises[Image, ValueError]:
+    """`dilate` the other way round: the dark shapes grow by `steps` pixels on each side, and small
+    light specks go.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        dilate(erode(Image.open("mask.png"), 2), 2).save("no_specks.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `steps` is not from 0 to 10000.
+    """
+    return _grown(image, steps, False)
+
+
+def _grown(image: Image, steps: int, light: bool) -> Raises[Image, ValueError]:
+    """`dilate` with `light`, and else `erode`."""
+    check_count("steps", steps, 0, 10000)
+    now = opened(image, True, 4)
+    for step in range(steps):
+        now = spread_by_one(now, light)
+    return closed(image, now, True)
+
+
+def distance_map(
+    image: Image,
+    low: f64 = 0.0,
+    metric: Metric = Metric.EUCLIDEAN,
+    levels: int = 0,
+    is_open: bool = True,
+) -> Raises[Image, ValueError]:
+    """How many pixels it is from each pixel to the nearest dark one, as a picture of the mode
+    `"L;F"`, whose numbers `to_array(f32)` gives. A pixel is dark, and 0 away, when its light is
+    `low` or less, on a scale of 1. `metric` says how to measure.
+
+    With `is_open` nothing dark lies past the edges. If there is no dark pixel at all then, each
+    distance is the width and the height together. `levels` above 0 gives the mean of the maps for
+    that many shares of the light from `low` to 1, so that greys count in part.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        distances = distance_map(Image.open("coins.png"), 0.2).to_array(f32)
+        print("the largest coin has a radius of", distances.max(), "pixels")
+    ```
+
+    # Errors
+
+    `ValueError` when `low` is outside 0 to 1 or `levels` is not from 0 to 256.
+    """
+    check_share("low", low)
+    check_count("levels", levels, 0, 256)
+    far = distances_in(opened(image, True, 4), low, metric, levels, is_open)
+    return Image.fromarray(far.astype(f32))
+
+
+def normal_map(
+    image: Image,
+    scale: f64 = 10.0,
+    flip: tuple[bool, bool] = (False, False),
+    full_range: bool = False,
+    tiled: bool = False,
+) -> Raises[Image, ValueError]:
+    """Which way each place faces when the picture is taken for a landscape, high where it is light:
+    a colour picture by which a game or a renderer lights a flat surface as if it had relief. White
+    is `scale` pixels higher than black.
+
+    Red points right, green down and blue out of the picture, each from -1 as black to 1 as full.
+    `flip` turns red and green round, as some programs want them. With `full_range` blue goes from
+    0 to 1. `tiled` is for a texture that is laid beside itself. A grey picture gives a colour one
+    of as many bits.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        normal_map(Image.open("bricks.png"), 6.0, tiled=True).save("bricks_normal.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `scale` is not finite.
+    """
+    check_finite(scale)
+    # A landscape has 1 or 3 colours, and an alpha of its own beside them.
+    channels = 3 if channels_in(image.mode) % 2 == 1 else 4
+    result = image.convert(mode_name(depth_in(image.mode), channels))
+    normals = normals_of(opened(image, True, 4), scale, flip, full_range, tiled)
+    return closed(result, normals, True)

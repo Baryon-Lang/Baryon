@@ -27,6 +27,7 @@ gives. `images.layers` puts one picture on another.
 
 from images_blur import Block as Block
 from images_blur import Border as Border
+from images_edges import Edge as Edge
 from images_filters_areas import box_blur as box_blur
 from images_filters_areas import convolve as convolve
 from images_filters_areas import mean_curvature_blur as mean_curvature_blur
@@ -43,6 +44,16 @@ from images_filters_auto import white_balance as white_balance
 from images_filters_blurs import gaussian_blur as gaussian_blur
 from images_filters_blurs import median_blur as median_blur
 from images_filters_blurs import unsharp_mask as unsharp_mask
+from images_filters_edges import difference_of_gaussians as difference_of_gaussians
+from images_filters_edges import dilate as dilate
+from images_filters_edges import distance_map as distance_map
+from images_filters_edges import edge as edge
+from images_filters_edges import erode as erode
+from images_filters_edges import high_pass as high_pass
+from images_filters_edges import image_gradient as image_gradient
+from images_filters_edges import laplace as laplace
+from images_filters_edges import normal_map as normal_map
+from images_filters_edges import sobel as sobel
 from images_filters_hues import color_balance as color_balance
 from images_filters_hues import color_temperature as color_temperature
 from images_filters_hues import color_to_alpha as color_to_alpha
@@ -54,6 +65,15 @@ from images_filters_hues import hue_chroma as hue_chroma
 from images_filters_hues import hue_saturation as hue_saturation
 from images_filters_hues import palette_map as palette_map
 from images_filters_hues import rotate_colors as rotate_colors
+from images_filters_noise import deinterlace as deinterlace
+from images_filters_noise import hurl as hurl
+from images_filters_noise import noise_reduction as noise_reduction
+from images_filters_noise import pick as pick
+from images_filters_noise import rgb_noise as rgb_noise
+from images_filters_noise import slur as slur
+from images_filters_noise import spread as spread
+from images_filters_noise import symmetric_nearest_neighbor as symmetric_nearest_neighbor
+from images_filters_noise import wavelet_decompose as wavelet_decompose
 from images_filters_places import circular_blur as circular_blur
 from images_filters_places import focus_blur as focus_blur
 from images_filters_places import lens_blur as lens_blur
@@ -76,6 +96,7 @@ from images_filters_tones import sepia as sepia
 from images_filters_tones import threshold as threshold
 from images_filters_tones import value_invert as value_invert
 from images_focus import Shape as Shape
+from images_maps import Metric as Metric
 from images_parts import Model as Model
 from images_recolor import Greys as Greys
 from images_recolor import HueRange as HueRange
