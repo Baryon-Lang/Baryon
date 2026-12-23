@@ -422,6 +422,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   elements still go through a new array
   ([Compound assignment](docs/reference/values-and-references.md#compound-assignment), roadmap
   2.23).
+- `BoxLeastSquares`' `"fast"` method is faster than AstroPy's compiled C, with the same answers to
+  the bit: one TESS sector's light curve takes 3.24 s on one core against 3.65 s, where Baryon was
+  the slower one before ([cost](docs/reference/astrobaryon-bls.md#cost)).
 
 ### Fixed
 
