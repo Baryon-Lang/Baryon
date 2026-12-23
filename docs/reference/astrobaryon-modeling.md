@@ -405,12 +405,11 @@ costs is what its methods cost: they are called directly.
 ## Accuracy
 
 Every model gives the bits of AstroPy 8.0.3 on Baryon's [correctly rounded
-functions](array-functions.md#correct-rounding), values and derivatives; on macOS the tests still
-allow 1e-14 of the value, or of the amplitude where the value is smaller (roadmap 3.31.3). A black
-body given a unit it converts to another first is within 1e-15 of its largest value in the recorded
-cases, and is held to 1e-14 ([black bodies](#black-bodies)). Four models use special functions
-whose last bits differ from SciPy's, and are held to wider bounds, each of the value or of the
-amplitude where the value is smaller, on every platform (the chief designer, 2026-12-20, card 214):
+functions](array-functions.md#correct-rounding), values and derivatives. A black body given a unit
+it converts to another first is within 1e-15 of its largest value in the recorded cases, and is
+held to 1e-14 ([black bodies](#black-bodies)). Four models use special functions whose last bits
+differ from SciPy's, and are held to wider bounds, each of the value or of the amplitude where the
+value is smaller, on every platform (the chief designer, 2026-12-20, card 214):
 
 | Models | Bound | Why |
 | --- | --- | --- |

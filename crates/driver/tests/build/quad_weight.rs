@@ -5,12 +5,10 @@
 //! `SciPy`'s message where it raises `ValueError`. A weight that is not a literal, an unknown
 //! weight, `points=` beside one, or no `wvar=` is a compile error.
 //!
-//! The integrands use additions, multiplications and divisions alone, but the weights call
-//! `cos`, `sin`, `pow` and `log`, which glibc rounds as `SciPy` saw them on Linux and other
-//! systems' libraries may not. On Linux the output must be `SciPy`'s to the bit; elsewhere each
-//! number must be within a relative 1e-9 of it and each message the same. The expected lines
-//! were printed by `SciPy` for the same calls, with each `IntegrationWarning` turned into an
-//! error and its message printed with `|` for each line break.
+//! The integrands use additions, multiplications and divisions alone, and the weights call `cos`,
+//! `sin`, `pow` and `log`, which Baryon rounds correctly on every platform, so the output must be
+//! `SciPy`'s to the bit. Each expected line was printed by `SciPy` for the same calls, with each
+//! `IntegrationWarning` turned into an error and its message printed with `|` for each line break.
 
 use super::{baryon_build, package, panic_report, stderr};
 use std::process::Command;
@@ -107,15 +105,7 @@ const SCIPY: &str = concat!(
     "integrator |  on the subranges.  Perhaps a special-purpose integrator should be used.\n",
 );
 
-/// The two numbers of a printed `(integral, error)` line, or `None` for a message.
-fn pair(line: &str) -> Option<(f64, f64)> {
-    let inside = line.strip_prefix('(')?.strip_suffix(')')?;
-    let (integral, error) = inside.split_once(", ")?;
-    Some((integral.parse().ok()?, error.parse().ok()?))
-}
-
-/// Each weight gives `SciPy`'s integral and error, and each failure its message: to the bit on
-/// Linux, and to a relative 1e-9 where the mathematical library may round differently.
+/// Each weight gives `SciPy`'s integral and error, and each failure its message, to the bit.
 #[test]
 fn weights_give_scipys_results() {
     let directory = package("quad-weights", &[("main.byn", PROGRAM)]).unwrap();
@@ -124,21 +114,7 @@ fn weights_give_scipys_results() {
     let ran = Command::new(&program).output().unwrap();
     assert_eq!(stderr(&ran), "");
     let printed = String::from_utf8_lossy(&ran.stdout);
-    if cfg!(target_os = "linux") {
-        assert_eq!(printed, SCIPY);
-        return;
-    }
-    assert_eq!(printed.lines().count(), SCIPY.lines().count(), "{printed}");
-    for (found, expected) in printed.lines().zip(SCIPY.lines()) {
-        match (pair(found), pair(expected)) {
-            (Some(found), Some(expected)) => {
-                for (got, want) in [(found.0, expected.0), (found.1, expected.1)] {
-                    assert!((got - want).abs() <= 1e-9 * want.abs(), "{got} {want}");
-                }
-            }
-            _ => assert_eq!(found, expected),
-        }
-    }
+    assert_eq!(printed, SCIPY);
 }
 
 /// Input `SciPy` rejects with `ValueError` panics with its message: each line is a call and

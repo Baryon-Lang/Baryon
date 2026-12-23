@@ -134,3 +134,4 @@ What becomes easier, what becomes harder, and what we give up.
 | [0099. A `prange` loop over device arrays runs on the GPU, under six rules](0099-parallel-loops-on-a-gpu.md) | Accepted |
 | [0101. How a class defines indexing, membership and length](0101-indexing-on-user-classes.md) | Accepted |
 | [0103. The maths functions of GPU loops are one library file, written in Baryon](0103-maths-functions-for-gpu-loops.md) | Accepted |
+| [0102. The image library is `images`, with Pillow's names](0102-image-library-named-images.md) | Accepted |

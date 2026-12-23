@@ -1,9 +1,8 @@
 """Checks Photutils-Baryon's `RadialProfile`, `CurveOfGrowth`, `EllipticalCurveOfGrowth` and
 `EnsquaredCurveOfGrowth` against the results Photutils 3.1.1 recorded in `profiles.txt` (see
-`record.py`): every value within the relative bound in `tolerance.txt`, 0, the bit, where the C
-library is glibc's, as Photutils' was, NaN matching NaN, except a size found from an enclosed
-flux, to 1e-14 relative, and the values of a fit, to 1e-12. Prints `done`, or each
-case that differs."""
+`record.py`): every value within the relative bound in `tolerance.txt`, 0, the bit, NaN matching
+NaN, except a size found from an enclosed flux, to 1e-14 relative, and the values of a fit, to
+1e-12. Prints `done`, or each case that differs."""
 
 from math import isnan, nan
 

@@ -1,8 +1,8 @@
-"""The noiseless `make_4gaussians_image` and `make_100gaussians_image` against the row sums,
-column sums and every 97th pixel Photutils 3.1.1 recorded in `gaussians.txt`. Prints `done`, or
-each value that differs by more than 1e-14 of the recorded value or of 1, whichever is larger:
-NumPy adds a column's values in another order than `sum` of the column does. Every pixel and row
-sum has Photutils' bits on Linux."""
+"""The noiseless `make_4gaussians_image` and `make_100gaussians_image` against the row sums, column
+sums and every 97th pixel Photutils 3.1.1 recorded in `gaussians.txt`. Prints `done`, or each value
+that differs by more than 1e-14 of the recorded value or of 1, whichever is larger: NumPy adds a
+column's values in another order than `sum` of the column does. Every pixel and row sum has
+Photutils' bits."""
 
 from photutils.datasets import make_4gaussians_image, make_100gaussians_image
 
