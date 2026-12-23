@@ -10,18 +10,6 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.2. They become the notes of the next release.
 
-### Added
-
-- A struct field may have a default, as a Python dataclass field does: `radius: f64 = 3.0`
-  lets the struct be built without it, and each struct built gets a fresh value (decision
-  0097). Error types, `Copy` structs and generic structs take defaults too; a struct that
-  defines `__init__` cannot yet.
-- `argparse.parse_args(Options)` reads a tool's command line into an options struct, a struct
-  that names the new trait `Fields`: fields with no default are positional arguments, the rest
-  options and flags, as Typer maps them, with the help screen and errors Python's `argparse`
-  prints, word for word ([Command-line tools](docs/reference/command-line-tools.md), decision
-  0096). Such a struct gets the class functions `fields()`, `from_texts()` and `docstring()`.
-
 ### Changed
 
 - Faster builds of functions with many loops: a 71-line program of array reductions builds in 1.3
@@ -32,6 +20,15 @@ Changes merged since 0.4.2. They become the notes of the next release.
   cutting it into pieces, with the same values and messages (roadmap 4.2.4.15).
 - Faster: `x in [a, b, c]` with the list written out there compares `x` with each item and makes
   no list, for numbers, `bool`s, enum members and text literals (roadmap 4.2.4.15).
+- Added: a struct field may have a default, as a Python dataclass field does: `radius: f64 = 3.0`
+  lets the struct be built without it, and each struct built gets a fresh value (decision
+  0097). Error types, `Copy` structs and generic structs take defaults too; a struct that
+  defines `__init__` cannot yet.
+- Added: `argparse.parse_args(Options)` reads a tool's command line into an options struct, a struct
+  that names the new trait `Fields`: fields with no default are positional arguments, the rest
+  options and flags, as Typer maps them, with the help screen and errors Python's `argparse`
+  prints, word for word ([Command-line tools](docs/reference/command-line-tools.md), decision
+  0096). Such a struct gets the class functions `fields()`, `from_texts()` and `docstring()`.
 - Faster builds of functions with many ways out, a `raise` or a call that can fail: the code that
   frees what a function owns is written once and shared, not repeated at each exit. `clang` takes
   a third less time over a program that reads a FITS file (roadmap 2.12).
