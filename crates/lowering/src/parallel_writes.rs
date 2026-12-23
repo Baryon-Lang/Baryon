@@ -20,6 +20,7 @@ const CHANGES_RECEIVER: &[&str] = &[
     "list.insert",
     "list.extend",
     "list.pop",
+    "list.remove",
     "list.clear",
     "list.sort",
     "list.reverse",
