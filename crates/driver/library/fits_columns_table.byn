@@ -1,0 +1,220 @@
+"""`fits.BinTableHDU.from_columns`, which makes a table of a list of `fits.Column`s, and
+`hdu.columns`, which tells a table's (roadmap 4.2.19.7), as AstroPy 8.0.3's
+`astropy/io/fits/hdu/table.py` and `fitsrec.py` do. The compiler turns the first into
+`from_columns` below (the checker's `fits_make` module), and `<std>/fits_open.byn` calls
+`columns_told` for the second. A program cannot import this file.
+
+AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from fits import Header
+from fits_card_format import py_repr
+from fits_column_cells import file_width, first_letter, stored_width
+from fits_columns import Cells, ColDefs, Column, named
+from fits_make import int_of, table_header
+from fits_open import HDU, hdu_made
+from fits_tiles_header import plain, text, value
+from frame_fits_write import fits_card, fits_text, fits_whole
+
+
+def from_columns(
+    columns: list[Column], header: Header | None = None, name: str | None = None, *,
+    ver: int | None = None,
+) -> Raises[HDU, OSError | ValueError]:
+    """`fits.BinTableHDU.from_columns` of a list of columns: a binary table of them, in order. Its
+    header has their cards, then those of `header` that do not say how a table is laid out, then
+    `name` in capitals as `EXTNAME`, and `ver` as `EXTVER`.
+
+    A column shorter than the longest is filled up with zeros, or with empty text, as in AstroPy.
+    Raises `ValueError` for two columns of one name, a column without a name, a name, a unit or a
+    `disp` that a card cannot hold, or more than 999 columns, and `OSError` when the file of a
+    column of `hdu.columns` cannot be read. Cost: a copy of the cells, and for columns of a file a
+    read of its table."""
+    _checked(columns)
+    rows = 0
+    width = 0
+    for column in columns:
+        rows = max(rows, column._cells.rows)
+        width += column._cells.width
+    cards = [
+        fits_card("XTENSION", fits_text("BINTABLE"), "binary table extension"),
+        fits_card("BITPIX", fits_whole(8), "array data type"),
+        fits_card("NAXIS", fits_whole(2), "number of array dimensions"),
+        fits_card("NAXIS1", fits_whole(width), "length of dimension 1"),
+        fits_card("NAXIS2", fits_whole(rows), "length of dimension 2"),
+        fits_card("PCOUNT", fits_whole(0), "number of group parameters"),
+        fits_card("GCOUNT", fits_whole(1), "number of groups"),
+        fits_card("TFIELDS", fits_whole(len(columns)), "number of table fields"),
+    ]
+    for at in range(len(columns)):
+        _describe(cards, columns[at], at + 1)
+    version: list[int] = []
+    if ver is not None:
+        version.append(ver)
+    title = ""
+    if name is not None:
+        title = name.copy()
+    made: list[str] = []
+    if header is not None:
+        made = table_header(cards, header._cards, (title, version))
+    else:
+        made = table_header(cards, None, (title, version))
+    return hdu_made(made, _rows(columns, rows, width), False, "")
+
+
+def from_columns(
+    columns: ColDefs, header: Header | None = None, name: str | None = None, *,
+    ver: int | None = None,
+) -> Raises[HDU, OSError | ValueError]:
+    """`fits.BinTableHDU.from_columns` of the columns of a `fits.ColDefs`, as of a list."""
+    return from_columns(columns._columns, header, name, ver=ver)
+
+
+def _checked(columns: list[Column]) -> Raises[None, ValueError]:
+    """Raises `ValueError` for columns no table can hold."""
+    if len(columns) > 999:
+        raise ValueError(f"A FITS table holds at most 999 columns, not {len(columns)}")
+    seen: dict[str, int] = {}
+    for column in columns:
+        if column.name == "":
+            raise ValueError("field names must be strings")
+        for written in [
+            column.name.copy(), column.unit.copy(), column.disp.copy(), column.dim.copy()
+        ]:
+            named(written)
+        if column.name in seen:
+            raise ValueError("name already used as a name or title")
+        seen[column.name.copy()] = 1
+        if column._cells.width < 0:
+            raise ValueError(
+                f"the column {py_repr(column.name)} of the format {py_repr(column.format)} cannot "
+                + "be put in a new table yet: its cells are not in the table's rows, or are text"
+            )
+
+
+def _describe(cards: InOut[list[str]], column: Column, number: int):
+    """Adds the cards of the column `column`, the table's `number`th, in AstroPy's order."""
+    cards.append(fits_card(f"TTYPE{number}", fits_text(column.name), ""))
+    cards.append(fits_card(f"TFORM{number}", fits_text(column._cells.format), ""))
+    if column.unit != "":
+        cards.append(fits_card(f"TUNIT{number}", fits_text(column.unit), ""))
+    missing = column.null
+    if missing is not None:
+        cards.append(fits_card(f"TNULL{number}", fits_whole(missing), ""))
+    if column._cells.scale != "":
+        cards.append(fits_card(f"TSCAL{number}", f"{column._cells.scale:>20}", ""))
+    if column._cells.zero != "":
+        cards.append(fits_card(f"TZERO{number}", f"{column._cells.zero:>20}", ""))
+    if column.disp != "":
+        cards.append(fits_card(f"TDISP{number}", fits_text(column.disp), ""))
+    if column.dim != "":
+        cards.append(fits_card(f"TDIM{number}", fits_text(column.dim), ""))
+
+
+def _rows(
+    columns: list[Column], rows: int, width: int
+) -> Raises[Array[u8, 1], OSError | ValueError]:
+    """The table's bytes, row after row, each cell as its column stores it."""
+    out: Array[u8, 1] = Array.zeros(rows * width, u8)
+    to = 0
+    # Columns of one table, next to each other in most uses, share one read of it.
+    file: Array[u8, 1] = Array.zeros(0, u8)
+    path = ""
+    start = -1
+    for column in columns:
+        if column._cells.path == "":
+            _put(out, (to, width), column._cells.held, (0, column._cells.width), column._cells.width, column._cells.rows)
+        elif column._cells.rows > 0:
+            if column._cells.path != path or column._cells.start != start:
+                size = column._cells.rows * column._cells.stride
+                file = Array.fromfile(column._cells.path, u8, count=size, offset=column._cells.start)
+                path = column._cells.path.copy()
+                start = column._cells.start
+            _put(out, (to, width), file, (column._cells.offset, column._cells.stride), column._cells.width, column._cells.rows)
+        if column._cells.rows < rows:
+            _fill(out, (to, width), column, rows)
+        to += column._cells.width
+    return out
+
+
+def _put(
+    out: InOut[Array[u8, 1]], to: tuple[int, int], cells: Array[u8, 1], of: tuple[int, int],
+    width: int, rows: int,
+):
+    """Copies `rows` cells of `width` bytes from `cells` to `out`. `to` and `of` hold where the
+    first one starts and the bytes from one to the next."""
+    for row in range(rows):
+        put = to[0] + row * to[1]
+        take = of[0] + row * of[1]
+        for at in range(width):
+            out[put + at] = cells[take + at]
+
+
+def _fill(
+    out: InOut[Array[u8, 1]], to: tuple[int, int], column: Column, rows: int
+) -> Raises[None, ValueError]:
+    """Fills the rows after the column's last with the stored form of 0: a zero, or for unsigned
+    numbers in a signed type, and signed bytes, the top bit alone. A column of `bool`s without any
+    cells is all `F`, as in AstroPy; otherwise 0 says that a `bool` is missing."""
+    zero = column._cells.zero.strip()
+    code = first_letter(column._cells.format.strip().lstrip("0123456789"))
+    false = code == "L" and column._cells.rows == 0
+    if zero == "" and column._cells.scale == "" and not false:
+        return
+    size = stored_width(code)
+    shifts = {"B": "-128", "I": "32768", "J": "2147483648", "K": "9223372036854775808"}
+    if not false and (
+        column._cells.scale != "" or code not in shifts or shifts[code] != zero
+    ):
+        raise ValueError(
+            f"the column {py_repr(column.name)} is shorter than another, and its scaled numbers "
+            + "cannot be filled up with zeros"
+        )
+    for row in range(column._cells.rows, rows):
+        for at in range(0, column._cells.width, size):
+            out[to[0] + row * to[1] + at] = u8(70) if false else u8(128)
+
+
+def columns_told(
+    cards: list[str], path: str, start: int, held: Array[u8, 1]
+) -> Raises[ColDefs, ValueError]:
+    """The columns of the table whose header is `cards`: in the file `path` its rows start at
+    `start`, and for a table a program made `path` is `""` and `held` has the rows."""
+    kind = text(value(cards, "XTENSION"))
+    if kind != "BINTABLE" and kind != "TABLE":
+        raise ValueError("the HDU is an image and has no columns")
+    stride = int_of(plain(value(cards, "NAXIS1")))
+    rows = int_of(plain(value(cards, "NAXIS2")))
+    columns: list[Column] = []
+    offset = 0
+    for number in range(1, int_of(plain(value(cards, "TFIELDS"))) + 1):
+        column = Column()
+        column.name = text(value(cards, f"TTYPE{number}"))
+        column.unit = text(value(cards, f"TUNIT{number}"))
+        column.disp = text(value(cards, f"TDISP{number}"))
+        column.dim = text(value(cards, f"TDIM{number}"))
+        missing = plain(value(cards, f"TNULL{number}")).strip()
+        if missing != "":
+            column.null = int_of(missing)
+        format = text(value(cards, f"TFORM{number}"))
+        width, movable = file_width(format.strip()) if kind == "BINTABLE" else (0, False)
+        cells = column._cells.copy()
+        cells.format = format
+        cells.scale = plain(value(cards, f"TSCAL{number}")).strip()
+        cells.zero = plain(value(cards, f"TZERO{number}")).strip()
+        cells.rows = rows
+        cells.width = width if movable and offset + width <= stride else -1
+        if path != "":
+            cells.path = path.copy()
+            cells.start = start
+            cells.stride = stride
+            cells.offset = offset
+        elif cells.width >= 0:
+            own: Array[u8, 1] = Array.zeros(rows * width, u8)
+            _put(own, (0, width), held, (offset, stride), width, rows)
+            cells.held = own
+        column._cells = cells
+        offset += width
+        columns.append(column)
+    return ColDefs(columns)

@@ -107,6 +107,7 @@ mod files;
 mod fitpack_splines;
 mod fits;
 mod fits_checksum;
+mod fits_columns;
 mod fits_compressed;
 mod fits_edges;
 mod fits_files;

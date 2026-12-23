@@ -275,10 +275,10 @@ where.
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
 | `BITPIX2DTYPE` | Not provided | NumPy dtype tables: an array's element type gives its `BITPIX` ([FITS files](data-files.md#fits-files)) |
-| `BinTableHDU` | Mapped | [`BinTableHDU`](data-files.md#writing-a-file-of-several-hdus), of a frame |
+| `BinTableHDU` | Mapped | [`BinTableHDU`](data-files.md#writing-a-file-of-several-hdus), of a frame or [`from_columns`](fits-tables.md#tables-made-of-columns) |
 | `Card` | Mapped | [FITS headers](fits-headers.md#index-access-comments-and-cards): `fits.Card`, `value` typed by the context (card 206) |
-| `ColDefs` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
-| `Column` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `ColDefs` | Mapped | [`ColDefs`](fits-tables.md#tables-made-of-columns) |
+| `Column` | Mapped | [`Column`](fits-tables.md#tables-made-of-columns) |
 | `CompImageHDU` | Mapped | [`CompImageHDU`](fits-compressed.md#compressed-images) |
 | `CompImageHeader` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
 | `CompImageSection` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
