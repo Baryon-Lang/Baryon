@@ -34,6 +34,9 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `matting.byn` | The program that compares `images_matting.byn` with `matting_shares.npy` |
 | `matting_in.npy`, `matting_shares.npy` | A soft disc before another pattern, and what is known of its shares, the true ones and those that SciPy finds |
 | `matting.py` | The script that writes those two with NumPy and SciPy |
+| `font_file.byn` | The program that reads `baryon-test.ttf`, whole and with every byte damaged in turn |
+| `baryon-test.ttf` | A font of ten glyphs, our own, in each way a TrueType file has of storing an outline |
+| `font.py` | The script that draws that font with fontTools |
 | `outlines.byn` | The program that compares the outlines `images_paths_fit.byn` finds with `outlines.npy`, and the curves it fits with the shapes they came from |
 | `outlines_in.npy`, `outlines.npy` | A soft random mask, and how long each line at one half of it is |
 | `outlines.py` | The script that writes those two with NumPy, SciPy and scikit-image |
@@ -49,8 +52,8 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 
 ## Regenerating
 
-With Pillow 13.0.0, `pypng` 0.20220715.0, NumPy, SciPy, scikit-image, Shapely and
-svgpathtools installed, run this from this directory:
+With Pillow 13.0.0, `pypng` 0.20220715.0, NumPy, SciPy, scikit-image, Shapely,
+svgpathtools and fontTools installed, run this from this directory:
 
 ```sh
 python3 record.py
@@ -64,4 +67,5 @@ python3 matting.py
 python3 outlines.py
 python3 paths.py
 python3 svg.py
+python3 font.py
 ```

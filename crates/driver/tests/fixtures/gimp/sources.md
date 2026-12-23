@@ -163,3 +163,16 @@ Stroking with a paint tool waits for the brushes of roadmap 4.8.11. GIMP's ready
 are left out, since the author remembers some; a program gives the lengths.
 
 Distort is left out. Its steps are in a script that GIMP ships, which nobody read.
+
+## Fonts (`images_fonts_file`, `images_fonts_truetype`)
+
+These are not compared with GIMP, which leaves them to other libraries. Nobody read the code of
+those, FreeType, HarfBuzz and Pango. FreeType was run to compare: every glyph of 57 TrueType fonts,
+172,397 in all, has the same points, widths and characters, but for FreeType's rounding of scaled
+parts to whole units.
+
+| Function | Source |
+| --- | --- |
+| `read_font`, `advance`, `bearing` | Published: OpenType 1.9.1, the font file, `head`, `hhea`, `hmtx`, `maxp`, and bit 7 of `fsSelection` in `OS/2` |
+| `glyph_of` | Published: OpenType 1.9.1, `cmap`, layouts 0, 4, 6, 10 and 12 |
+| `truetype_curves` | Published: OpenType 1.9.1, `glyf` and `loca`, and Apple's TrueType Reference Manual, chapter 6. How deep parts may lie in parts is our choice |

@@ -233,6 +233,8 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_colors",
     "images_depth",
     "images_edges",
+    "images_fonts_file",
+    "images_fonts_truetype",
     "images_hues",
     "images_lens",
     "images_local",
