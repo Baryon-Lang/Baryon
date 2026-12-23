@@ -99,8 +99,7 @@ Points 1 to 7 hold whichever option is chosen. Point 8 is option 2.
    takes an `int`, can be looped over: `for v in x` visits `x[0]` to `x[len(x) - 1]`. Python instead
    counts up until `IndexError`.
 6. **Errors and modes.** A method may return `Raises[T, KeyError]`, handled as any call's error.
-   Under
-   every option the exclusivity checks treat `x[i]` as they treat a list's element, so
+   Under every option the exclusivity checks treat `x[i]` as they treat a list's element, so
    `push(x, x[0])` is an error when `push` changes `x`, even where `x[0]` is a new value.
 7. **Found as operators are:** on the class itself, at compile time, as one direct call. An
    `Embed` field's methods are not used. A trait may list these methods.
