@@ -1,0 +1,233 @@
+"""The `tight_layout` library file: finds the edges of a figure's grid of axes that leave room for
+every label, as matplotlib's `_tight_layout` does (decision 0046).
+
+It is internal to the standard library: `figure` imports it, and a program cannot, so a program's
+own `tight_layout.byn` is never hidden by it.
+
+`Extent` is a renderer that draws nothing and keeps the box around all it is asked to draw. `figure`
+draws each axes through one, so what is measured is what `savefig` draws, and `tight_edges` turns
+the boxes into the grid's edges and gaps.
+"""
+
+import warnings
+
+from backend_bases import RendererBase
+from font import Font, is_math_label, load, math_layout
+from math import inf, isfinite
+
+FONT_SIZE: Final = 10.0  # matplotlib's `font.size`, in points, which the padding is counted in
+
+
+class SubplotParams(Struct, Copy):
+    """Where a figure's grid of axes lies, as matplotlib's `SubplotParams`: its edges as fractions
+    of the figure's width and of its height from the bottom, and the gaps between cells as
+    fractions of a cell."""
+
+    left: f64  # the left edge
+    right: f64  # the right edge
+    bottom: f64  # the bottom edge
+    top: f64  # the top edge
+    wspace: f64  # the gap between columns, as a fraction of a column's width
+    hspace: f64  # the gap between rows, as a fraction of a row's height
+
+
+def default_params() -> SubplotParams:
+    """matplotlib's default edges and gaps, its `figure.subplot` settings."""
+    return SubplotParams(0.125, 0.9, 0.11, 0.88, 0.2, 0.2)
+
+
+class Extent(Struct, RendererBase):
+    """The box around everything drawn into it, in points. Make one with `extent`. What is cut off
+    at the axes, a call with `clip` true, cannot reach outside them and is not counted."""
+
+    font: Font  # DejaVu Sans, read once
+    left: f64  # the leftmost point drawn, `inf` before the first
+    top: f64  # the topmost, y growing downwards
+    right: f64  # the rightmost
+    bottom: f64  # the lowest
+
+    def include(self: InOut[Self], left: f64, top: f64, right: f64, bottom: f64) -> None:
+        """Widens the box to hold the rectangle given by its sides."""
+        self.left = min(self.left, left)
+        self.top = min(self.top, top)
+        self.right = max(self.right, right)
+        self.bottom = max(self.bottom, bottom)
+
+    def set_clip(self: InOut[Self], x: f64, y: f64, width: f64, height: f64) -> None:
+        """Counts the axes themselves, which every clip rectangle is."""
+        self.include(x, y, x + width, y + height)
+
+    def draw_path(
+        self: InOut[Self],
+        x: Array[f64, 1],
+        y: Array[f64, 1],
+        color: str,
+        linewidth: f64,
+        dashes: list[f64],
+        capstyle: str,
+        opacity: f64,
+        clip: bool,
+    ) -> None:
+        """Counts each finite point of a line that is not clipped."""
+        self._points(x, y, 0.0, clip)
+
+    def draw_polygon(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], fill: str, opacity: f64, clip: bool
+    ) -> None:
+        """Counts each finite corner of polygons that are not clipped."""
+        self._points(x, y, 0.0, clip)
+
+    def draw_markers(
+        self: InOut[Self],
+        x: Array[f64, 1],
+        y: Array[f64, 1],
+        marker: str,
+        size: f64,
+        color: str,
+        edgewidth: f64,
+        opacity: f64,
+        clip: bool,
+    ) -> None:
+        """Counts a square `size` points across at each finite point, unless clipped."""
+        self._points(x, y, 0.5 * size, clip)
+
+    def draw_rectangle(
+        self: InOut[Self],
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+        fill: str,
+        opacity: f64,
+        edge: str,
+        edgewidth: f64,
+        clip: bool,
+    ) -> None:
+        """Counts a rectangle that is not clipped, without its edge's width."""
+        if not clip:
+            self.include(x, y, x + width, y + height)
+
+    def draw_image(
+        self: InOut[Self],
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+        pixels: Array[u8, 3],
+        smooth: bool,
+        clip: bool,
+    ) -> None:
+        """Counts an image that is not clipped, such as a colorbar's."""
+        if not clip:
+            self.include(x, y, x + width, y + height)
+
+    def draw_text(
+        self: InOut[Self], x: f64, y: f64, text: str, size: f64, anchor: str, rotate: bool,
+        color: str,
+    ) -> None:
+        """Counts the layout box of `text`, turned to read upwards when `rotate` is true."""
+        width, height, descent = self.get_text_width_height_descent(text, size)
+        before = 0.0  # how much of the width lies before the anchor
+        if anchor == "middle":
+            before = 0.5 * width
+        elif anchor == "end":
+            before = width
+        above = height - descent
+        if rotate:
+            self.include(x - above, y + before - width, x + descent, y + before)
+        else:
+            self.include(x - before, y - above, x - before + width, y + descent)
+
+    def get_text_width_height_descent(self: Self, text: str, size: f64) -> tuple[f64, f64, f64]:
+        """How wide and tall `text` is and how far it reaches below its baseline, as
+        `RendererAgg` measures it."""
+        if is_math_label(text):
+            return (math_layout(text, size)[4], 1.1762 * size, 0.3224 * size)
+        return (self.font.width(text) / 2048.0 * size, size, 492.0 / 2048.0 * size)
+
+    def _points(
+        self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], around: f64, clip: bool
+    ) -> None:
+        """Counts each finite point and `around` points on every side of it, unless `clip`."""
+        if clip:
+            return
+        for i in range(len(x)):
+            if isfinite(x[i]) and isfinite(y[i]):
+                self.include(x[i] - around, y[i] - around, x[i] + around, y[i] + around)
+
+
+def extent() -> Extent:
+    """An `Extent` that nothing has been drawn into."""
+    return Extent(load(), inf, inf, -inf, -inf)
+
+
+class Overhang(Struct, Copy):
+    """How far an axes' labels reach past each side of its cell of the grid, in points; negative
+    where they stay inside, as an image narrowed to keep its shape can."""
+
+    left: f64  # past the left side
+    top: f64  # past the top
+    right: f64  # past the right side
+    bottom: f64  # past the bottom
+
+
+def tight_edges(
+    overhangs: list[Overhang],
+    grid: tuple[int, int],
+    figure: tuple[f64, f64],
+    heading: f64,
+    pads: tuple[f64, f64, f64],
+) -> SubplotParams | None:
+    """The edges and gaps that leave just enough room for the `overhangs` of every axes, row by row
+    in a `grid` of rows and columns, with the paddings `pads` around the grid, between its rows and
+    between its columns, in font sizes, as matplotlib's `_auto_adjust_subplotpars` finds them. The
+    `figure` is its width and height, and `heading` the height of its title, 0 for none, in points.
+    `None`, with matplotlib's warning, when the labels leave no room for the axes.
+    """
+    rows, columns = grid
+    width, height = figure
+    pad = pads[0] * FONT_SIZE
+    # The room needed before each column and after the last, and above each row and below the last:
+    # the most that any axes there needs, two neighbours' needs added.
+    beside = Array.zeros((rows, columns + 1))
+    between = Array.zeros((rows + 1, columns))
+    for k in range(len(overhangs)):
+        row = k // columns
+        column = k % columns
+        beside[row, column] += overhangs[k].left
+        beside[row, column + 1] += overhangs[k].right
+        between[row, column] += overhangs[k].top
+        between[row + 1, column] += overhangs[k].bottom
+    left = (max(beside[:, 0].max(), 0.0) + pad) / width
+    right = (max(beside[:, columns].max(), 0.0) + pad) / width
+    top = (max(between[0, :].max(), 0.0) + pad) / height
+    if heading > 0.0:
+        top += (heading + pad) / height
+    bottom = (max(between[rows, :].max(), 0.0) + pad) / height
+    refused = "Tight layout not applied. "
+    if left + right >= 1.0:
+        refused += "The left and right margins cannot be made large enough to "
+        warnings.warn(refused + "accommodate all Axes decorations.", UserWarning)
+        return None
+    if bottom + top >= 1.0:
+        refused += "The bottom and top margins cannot be made large enough to "
+        warnings.warn(refused + "accommodate all Axes decorations.", UserWarning)
+        return None
+    found = SubplotParams(left, 1.0 - right, bottom, 1.0 - top, 0.2, 0.2)
+    if columns > 1:
+        gap = (beside[:, 1:columns].max() + pads[2] * FONT_SIZE) / width
+        cell = (1.0 - right - left - gap * f64(columns - 1)) / f64(columns)
+        if cell <= 0.0:
+            refused += "tight_layout cannot make Axes width small enough to "
+            warnings.warn(refused + "accommodate all Axes decorations", UserWarning)
+            return None
+        found.wspace = gap / cell
+    if rows > 1:
+        gap = (between[1:rows, :].max() + pads[1] * FONT_SIZE) / height
+        cell = (1.0 - top - bottom - gap * f64(rows - 1)) / f64(rows)
+        if cell <= 0.0:
+            refused += "tight_layout cannot make Axes height small enough to "
+            warnings.warn(refused + "accommodate all Axes decorations.", UserWarning)
+            return None
+        found.hspace = gap / cell
+    return found
