@@ -162,6 +162,7 @@ mod frame_stack;
 mod frame_units;
 mod frames;
 mod from_name;
+mod fstring_forms;
 mod fusion;
 mod generic_methods;
 mod gimp_images;
