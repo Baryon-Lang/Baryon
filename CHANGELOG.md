@@ -190,6 +190,14 @@ Changes merged since 0.4.2. They become the notes of the next release.
   written there did; it ran before the value, which showed when the two print or panic
   ([#2096](https://github.com/Baryon-Lang/Baryon/issues/2096), roadmap 1.9.2102).
 
+### Fixed
+
+- A `SkyCoord` whose `pm_ra_cosdec` is NaN and whose `pm_dec` is a number has a proper motion, as
+  in AstroPy. It counted as having none, so `.galactic.pm_b` gave the old `pm_dec` and
+  `apply_space_motion` raised, where it now gives NaN; `pm_b` stops the program, as it does for
+  every motion after a change of frame
+  ([#2114](https://github.com/Baryon-Lang/Baryon/issues/2114)).
+
 ## 0.4.2: 480 fixes, and more of AstroBaryon and Photutils-Baryon
 
 Everything merged since 0.4.1. Most of it is fixes: every real bug that 0.4.1 listed as known, and

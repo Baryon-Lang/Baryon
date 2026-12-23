@@ -51,8 +51,9 @@ def main() -> Raises[None, ValueError]:
 - **`distance=`** is a quantity of length, `pm_ra_cosdec=` and `pm_dec=` (or `pm_l_cosb=` and
   `pm_b=`, `pm_lon_coslat=` and `pm_lat=`, `pm_sgl_cossgb=` and `pm_sgb=`) a proper motion in
   any unit of angle per time, and `radial_velocity=` a speed. Each is optional; a proper
-  motion needs both its components. A negative distance raises `ValueError`, as in AstroPy; a
-  distance of zero is a distance.
+  motion needs both its components. One of them may be NaN, a rate that is not known: the
+  position still has a motion, as in AstroPy, and `apply_space_motion` gives NaN for it. A
+  negative distance raises `ValueError`, as in AstroPy; a distance of zero is a distance.
 - **`equinox=`** sets the equinox of FK5, FK4 and the ecliptics as a Julian epoch,
   `"J2025.5"`, or a Besselian one, `"B1975"`: B1950 in FK4 and FK4NoETerms unless given, J2000
   in the rest. **`obstime=`** is the `Time` the position was observed at, which
