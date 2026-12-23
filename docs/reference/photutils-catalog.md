@@ -553,12 +553,9 @@ designer approved (2026-12-20). The errors and the orientation take Photutils' J
 differences half a pixel wide, which magnify the systems' last-bit differences; the page's sky
 example prints what Photutils prints.
 
-## Not built yet
+## Not provided
 
-Row 4.7.20 of the [roadmap](../../ROADMAP.md) still has this to add:
-
-- `to_table(columns=...)`, if it is wanted beside the
-  [`DataFrame` that names its columns](#choosing-the-tables-columns), which does the same today. Extra
-  properties need nothing more: they are columns worked out in that `DataFrame`.
+`to_table(columns=...)`: a [`DataFrame` that names its columns](#choosing-the-tables-columns) does
+the same, with units and with columns of your own.
 
 Photutils 3.1.1's catalog has no Petrosian radius, so neither does Baryon's.

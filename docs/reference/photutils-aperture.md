@@ -334,7 +334,7 @@ def main() -> Raises[None, ValueError]:
     frame = CCDData(image, unit="adu", uncertainty=error, mask=dead)
     ellipse = EllipticalAperture((150.0, 25.0), 10.0, 6.0, theta=30.0 * u.deg)
     phot = AperturePhotometry(frame, ellipse)
-    print(f"{phot.flux[0]:.3f} {phot.flux_err[0]:.3f} {phot.area[0]:.3f} {frame.unit}")
+    print(f"{phot.flux[0]:.3f} {phot.flux_err[0]:.3f} {phot.area[0]:.3f} {phot.unit}")
     print(phot.decode_flags())
 ```
 
@@ -343,7 +343,12 @@ def main() -> Raises[None, ValueError]:
 {1: ['masked_pixels']}
 ```
 
-The measurements are plain numbers in the image's unit, where Photutils gives a `Quantity`. As in
+The measurements are plain numbers in the image's unit, where Photutils gives a `Quantity`, and
+`phot.unit` is that unit's name, as `stats.unit` is. It is the image's own text, `""` for an
+array. The unit of an image is known only when the program runs, and a
+[quantity's](units.md) when it is compiled, so a program that wants one names the unit itself:
+`flux = phot.flux * u.adu`. Nothing checks that it is the image's; compare `phot.unit == "adu"`
+first where files may differ. As in
 Photutils, a `VarianceUncertainty` or an `InverseVariance` gives no errors here;
 [PSF photometry](photutils-psf-photometry.md) turns them into standard deviations. `error=`, `mask=`
 and `wcs=` are not arguments of this form: Photutils ignores them with a warning. It costs a copy of
@@ -464,7 +469,7 @@ outside `"exact"`, a pass over the off-image pixels of each box the image's edge
 | `aperture_photometry(data, aperture, wcs=w)` with a pixel aperture; `table["sky_center"]`, `phot.sky_center` | `table.sky_center`, `phot.sky_center` | A `list[SkyCoord]`, or `None` without `wcs` or a sky aperture |
 | `AperturePhotometry(nddata, aperture)` | The same, for an `NDData` or a `CCDData` | [Plain numbers in its unit](#images-that-carry-their-own-mask-and-errors); `error=`, `mask=` and `wcs=` beside it are a compile error, where Photutils ignores them with a warning |
 | `aperture_photometry(nddata, aperture)` | `AperturePhotometry(nddata, aperture)` | None |
-| `Quantity` data | Not yet built | Roadmap 4.7.32 |
+| `Quantity` data; `phot.flux.unit` | An `NDData` or a `CCDData` with its unit; `phot.unit` | [Plain numbers and the unit's name](#images-that-carry-their-own-mask-and-errors); `phot.flux * u.electron` makes a quantity |
 | `aperture.to_mask()` for one position | `aperture.to_mask().pop()` | Baryon always gives a list, one mask per position |
 | `aperture.bbox` for one position | `aperture.bbox[0]` | A list, as for masks |
 | `BoundingBox.from_float(xmin, xmax, ymin, ymax)` | The same | An edge that is not finite raises `ValueError`, also where Photutils raises `OverflowError` |

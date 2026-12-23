@@ -47,7 +47,7 @@ each statistic is then a property holding one value per position, in the order o
 positions.
 
 `data` can also be an `NDData` or a `CCDData`, whose own mask, errors and world coordinate system
-are then used ([Images that carry their own mask and
+are then used, and whose unit's name is `stats.unit` ([Images that carry their own mask and
 errors](photutils-aperture.md#images-that-carry-their-own-mask-and-errors)).
 
 - `error` is each pixel's 1-sigma error, for `sum_err`.
@@ -212,6 +212,7 @@ pixels and for the pixels of the sums, `no_overlap` only when both have it, and 
 | `n_threads=4` | Left out | Every core is used, with the same bits |
 | `stats.select_id(2)`, `stats.select_ids([3, 1])` | The same | They work on one position too, where Photutils raises `TypeError` |
 | `stats.to_table()` | A `DataFrame[ApertureStatsRow]`, read as `table.fwhm` | The default columns but `sky_centroid`, as a table column cannot hold a `SkyCoord` until the tables of roadmap 4.2.6; None is NaN |
+| `stats.sum.unit` | `stats.unit` | The name of the unit of an `NDData` or a `CCDData`; the statistics are plain numbers in it |
 | `stats.to_table(columns=[...])` | `DataFrame({"id": stats.id, "sum": stats.sum})` | [The columns are named with their values](photutils-catalog.md#choosing-the-tables-columns), with a unit where one has it |
 | `stats[0]`, `stats[1:3]`, `stats[mask]`, `len(stats)`, `for one in stats` | The same | One aperture's statistics are arrays of one value and can be indexed, where Photutils raises `TypeError`; a place past the ends panics |
 | `stats.ids`, `stats.n_apertures` | `stats.id`, `stats.n_positions` | Deprecated in Photutils 3.1, so not ported |
