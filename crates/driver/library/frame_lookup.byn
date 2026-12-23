@@ -11,9 +11,13 @@ smallest one is its place in the table. Other keys go to the place a hash of the
 the next free one.
 
 A key of floats is given as `float_codes`, whole numbers that are equal and ordered as the
-floats are. The rows are looked up on every core, and the pairs and their order are the same
-on any number of cores.
+floats are. The rows of a long frame are looked up on every core, and the pairs and their order
+are the same on any number of cores.
 """
+
+# Below this many rows the work is done on one core: it is over before the others have woken,
+# which takes them up to 0.3 ms.
+SHORT: Final = 50000
 
 
 def float_codes(column: Array[f64, 1]) -> Array[i64, 1]:
@@ -22,29 +26,42 @@ def float_codes(column: Array[f64, 1]) -> Array[i64, 1]:
     float read as a whole number have that order, but for the negative floats, which are turned
     round. Cost: two passes, and the column's bytes once more while it runs."""
     codes = Array.frombuffer(column.tobytes(), i64)
-    # The bits of `-0.0`, the smallest `i64`.
-    lowest = -9223372036854775807 - 1
+    if len(codes) < SHORT:
+        for at in range(len(codes)):
+            codes[at] = _float_code(column[at], codes[at])
+        return codes
     for at in prange(len(codes)):
-        value = column[at]
-        if value != value:
-            codes[at] = 9223372036854775807
-        elif codes[at] < 0:
-            codes[at] = lowest - codes[at]
+        codes[at] = _float_code(column[at], codes[at])
     return codes
+
+
+def _float_code(value: f64, bits: i64) -> i64:
+    """The number `float_codes` gives `value`, whose bits are `bits`."""
+    if value != value:
+        return 9223372036854775807
+    # The bits of `-0.0` are the smallest `i64`.
+    return -9223372036854775807 - 1 - bits if bits < 0 else bits
 
 
 def unsigned_codes(column: Array[u64, 1]) -> Array[i64, 1]:
     """A whole number of type `i64` for each element of `column`, in the same order: the
     element less `2 ** 63`. Cost: one pass."""
-    half = u64(1) << u64(63)
     codes = Array.zeros(len(column), dtype=i64)
+    if len(codes) < SHORT:
+        for at in range(len(codes)):
+            codes[at] = _unsigned_code(column[at])
+        return codes
     for at in prange(len(codes)):
-        value = column[at]
-        if value >= half:
-            codes[at] = i64(value - half)
-        else:
-            codes[at] = i64(value) - 9223372036854775807 - 1
+        codes[at] = _unsigned_code(column[at])
     return codes
+
+
+def _unsigned_code(value: u64) -> i64:
+    """`value` less `2 ** 63`."""
+    half = u64(1) << u64(63)
+    if value >= half:
+        return i64(value - half)
+    return i64(value) - 9223372036854775807 - 1
 
 
 def _hashed(key: i64, shift: u64) -> int:
@@ -59,14 +76,20 @@ def _hashed(key: i64, shift: u64) -> int:
 
 def _span(keys: Array[i64, 1]) -> tuple[int, int]:
     """The smallest of `keys` and how many whole numbers there are from it to the largest, or
-    the largest `i64` when that is more: `(0, 0)` for no keys. One pass, on every core."""
+    the largest `i64` when that is more: `(0, 0)` for no keys. One pass, on every core for many
+    keys."""
     if len(keys) == 0:
         return (0, 0)
     low = keys[0]
     high = low
-    for at in prange(len(keys)):
-        low = min(low, keys[at])
-        high = max(high, keys[at])
+    if len(keys) < SHORT:
+        for key in keys:
+            low = min(low, key)
+            high = max(high, key)
+    else:
+        for at in prange(len(keys)):
+            low = min(low, keys[at])
+            high = max(high, keys[at])
     # Inside (-2**62, 2**62) the difference fits in `i64`.
     if low <= -4611686018427387904 or high >= 4611686018427387904:
         return (low, 9223372036854775807)
@@ -87,6 +110,11 @@ def _direct(
     heads = Array.zeros(len(read), dtype=i64)
     # Compared before the subtraction, which could overflow for a key far from the others.
     top = low + (span - 1)
+    if len(read) < SHORT:
+        for at in range(len(read)):
+            key = read[at]
+            heads[at] = table[key - low] if low <= key <= top else -1
+        return heads
     for at in prange(len(read)):
         key = read[at]
         heads[at] = table[key - low] if low <= key <= top else -1
@@ -108,20 +136,38 @@ def _searched(
     for back in range(len(kept)):
         row = len(kept) - 1 - back
         key = kept[row]
-        place = _hashed(key, shift)
-        while table[place] >= 0 and keys[place] != key:
-            place = (place + 1) & last
+        place = _place(table, keys, key, shift)
         follows[row] = table[place]
         table[place] = row
         keys[place] = key
     heads = Array.zeros(len(read), dtype=i64)
+    if len(read) < SHORT:
+        for at in range(len(read)):
+            heads[at] = table[_place(table, keys, read[at], shift)]
+        return heads
     for at in prange(len(read)):
-        key = read[at]
-        place = _hashed(key, shift)
-        while table[place] >= 0 and keys[place] != key:
-            place = (place + 1) & last
-        heads[at] = table[place]
+        heads[at] = table[_place(table, keys, read[at], shift)]
     return heads
+
+
+def _place(table: Array[i64, 1], keys: Array[i64, 1], key: i64, shift: u64) -> int:
+    """The place of `key` in the hash table of `_searched`, or the free one it would take."""
+    place = _hashed(key, shift)
+    while table[place] >= 0 and keys[place] != key:
+        place = (place + 1) & (len(table) - 1)
+    return place
+
+
+def _negatives(rows: Array[i64, 1]) -> int:
+    """How many of `rows` are -1, no row. One pass, on every core for many rows."""
+    count = 0
+    if len(rows) < SHORT:
+        for row in rows:
+            count += 1 if row < 0 else 0
+        return count
+    for at in prange(len(rows)):
+        count += 1 if rows[at] < 0 else 0
+    return count
 
 
 def _heads(
@@ -146,12 +192,8 @@ def _pairs(
     all: the first array is left empty, and the caller copies that frame's columns whole."""
     follows = Array.zeros(len(kept), dtype=i64)
     heads = _heads(read, kept, follows)
-    repeated = 0
-    for row in prange(len(follows)):
-        repeated += 1 if follows[row] >= 0 else 0
-    alone = 0
-    for at in prange(len(heads)):
-        alone += 1 if heads[at] < 0 else 0
+    repeated = len(follows) - _negatives(follows)
+    alone = _negatives(heads)
     if repeated == 0 and (every or alone == 0):
         return (Array.zeros(0, dtype=i64), heads)
     # How many rows of `kept` with its key there are from each row on.
@@ -160,8 +202,8 @@ def _pairs(
         row = len(kept) - 1 - back
         sizes[row] = 1 + (sizes[follows[row]] if follows[row] >= 0 else 0)
     count = alone if every else 0
-    for at in prange(len(heads)):
-        count += sizes[heads[at]] if heads[at] >= 0 else 0
+    for row in heads:
+        count += sizes[row] if row >= 0 else 0
     read_rows = Array.zeros(count, dtype=i64)
     kept_rows = Array.zeros(count, dtype=i64)
     next = 0
