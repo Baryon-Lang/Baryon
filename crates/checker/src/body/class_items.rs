@@ -428,8 +428,8 @@ impl<'db> Body<'db> {
         self.fallible_at(node, signature.returns, &format!("`{name}` can fail with"));
     }
 
-    /// Reports `index` when it is a form a class's index does not take yet, a slice, `None` or
-    /// `...`, alone or in a tuple, and gives the unknown type; `None` for any other index.
+    /// Reports `index` when it is a form a class's index does not take yet, `None` or `...`,
+    /// alone or in a tuple, and gives the unknown type; `None` for any other index.
     fn unbuilt_index(&mut self, index: NodeId) -> Option<Type<'db>> {
         let parts: Vec<NodeId> = match self.tree.kind(index) {
             SyntaxKind::Tuple => self.tree.children_with(index, Role::Item).collect(),
@@ -437,7 +437,6 @@ impl<'db> Body<'db> {
         };
         let (part, what) = parts.into_iter().find_map(|part| {
             let what = match self.tree.kind(part) {
-                SyntaxKind::Slice => "a slice",
                 SyntaxKind::None => "`None`",
                 SyntaxKind::Ellipsis => "`...`",
                 _ => return None,

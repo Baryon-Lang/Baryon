@@ -43,6 +43,7 @@ impl<'db> Builder<'db> {
             SyntaxKind::Attribute | SyntaxKind::Subscript if self.is_array_attribute(node) => {
                 self.array_attribute(place, node);
             }
+            SyntaxKind::Slice => self.slice_value(place, node),
             SyntaxKind::Subscript if self.is_list_slice(node) => self.list_slice(&place, node),
             SyntaxKind::Subscript if self.is_selection(node) => self.selection(place, node),
             SyntaxKind::Name | SyntaxKind::Attribute if self.is_argv(node) => {

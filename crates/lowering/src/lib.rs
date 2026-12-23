@@ -383,6 +383,7 @@ mod range_walks;
 mod reductions;
 mod selection;
 mod shown_holders;
+mod slice_values;
 mod slices;
 mod spread;
 mod statements;

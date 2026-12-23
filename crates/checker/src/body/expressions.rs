@@ -28,6 +28,7 @@ impl<'db> Body<'db> {
             SyntaxKind::Name => self.receiver_or_name(node, expected),
             SyntaxKind::Attribute => self.attribute(node, expected),
             SyntaxKind::Subscript => self.subscript(node, expected),
+            SyntaxKind::Slice => self.slice_value(node),
             SyntaxKind::Call => {
                 let ty = self.call(node, expected);
                 self.fallible(node, ty)
@@ -343,14 +344,12 @@ impl<'db> Body<'db> {
         if let &TypeKind::Dict { key, value } = base.kind(self.db) {
             return self.dict_subscript(node, (key, value), &indices);
         }
-        let sliced = indices
-            .iter()
-            .any(|&index| self.tree.kind(index) == SyntaxKind::Slice);
         let is_none = |index: NodeId| self.tree.kind(index) == SyntaxKind::None;
         let new_axes = indices.iter().any(|&index| is_none(index));
         for &index in indices.iter().filter(|&&index| !is_none(index)) {
             self.index(index);
         }
+        let sliced = indices.iter().any(|&index| self.takes_range(index));
         if new_axes
             && !matches!(
                 base.kind(self.db),
@@ -364,6 +363,9 @@ impl<'db> Body<'db> {
                 "not an array",
                 Some("`None` in a subscript adds a dimension of length 1 to an array"),
             );
+        }
+        if let Some(error) = self.unbuilt_slice_index(base, &indices) {
+            return error;
         }
         if let Some(chosen) = self.selection(node, base, &indices) {
             return chosen;
@@ -446,7 +448,7 @@ impl<'db> Body<'db> {
         }
         let slices = indices
             .iter()
-            .filter(|index| kind(index) == SyntaxKind::Slice)
+            .filter(|&&index| self.takes_range(index))
             .count();
         match u32::try_from(slices + new_axes) {
             Ok(0) => element,
@@ -473,7 +475,7 @@ impl<'db> Body<'db> {
             if self.maybe_none(part, ty) {
                 continue;
             }
-            if !self.indexes(ty, whole) {
+            if !(self.indexes(ty, whole) || whole && self.is_slice(ty)) {
                 let message = format!("an index must be an integer, found `{}`", self.show(ty));
                 let hint = self.index_hint(ty, whole);
                 self.lowerer.error(part, &message, "not an integer", hint);

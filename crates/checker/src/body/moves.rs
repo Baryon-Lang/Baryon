@@ -329,7 +329,7 @@ impl<'db> Body<'db> {
             return false;
         };
         let slice =
-            |part: NodeId| matches!(self.tree.kind(part), SyntaxKind::Slice | SyntaxKind::None);
+            |part: NodeId| self.tree.kind(part) == SyntaxKind::None || self.takes_range(part);
         slice(index)
             || (self.tree.kind(index) == SyntaxKind::Tuple
                 && self.tree.children_with(index, Role::Item).any(slice))

@@ -45,7 +45,7 @@ impl<'db> Builder<'db> {
         };
         if indices
             .iter()
-            .any(|&index| matches!(self.tree.kind(index), SyntaxKind::Slice | SyntaxKind::None))
+            .any(|&index| self.tree.kind(index) == SyntaxKind::None || self.takes_range(index))
         {
             // `v.unchecked[0:2]` views `v`: viewed as written, `.unchecked` was read as a
             // field (roadmap 1.9.1015).
