@@ -19,7 +19,8 @@ from time import time
 
 from stats_select import quantile_of
 
-from astrobaryon_viz_steps import finite_values, flat, largest, limits_scaled, shaped, smallest
+from astrobaryon_viz_steps import finite_values, flat, image_scaled, largest, limits_scaled
+from astrobaryon_viz_steps import smallest
 from astrobaryon_viz_zscale import ZScaleInterval
 
 Interval = (
@@ -67,14 +68,13 @@ class ManualInterval(Struct):
         self, values: Array[f64, 2], clip: bool = True,
     ) -> Raises[Array[f64, 2], ValueError]:
         """The scaled image."""
-        return shaped(self(flat(values), clip), values)
+        return image_scaled(values, self.get_limits(values), clip)
 
     def __call__(
         self, values: Array[f64, 1], clip: bool = True,
     ) -> Raises[Array[f64, 1], ValueError]:
         """`values` scaled so the limits fall on 0 and 1."""
-        limits = self.get_limits(values)
-        return limits_scaled(values, limits[0], limits[1], clip)
+        return limits_scaled(values, self.get_limits(values), clip)
 
 
 class MinMaxInterval(Struct):
@@ -103,14 +103,13 @@ class MinMaxInterval(Struct):
         self, values: Array[f64, 2], clip: bool = True,
     ) -> Raises[Array[f64, 2], ValueError]:
         """The scaled image."""
-        return shaped(self(flat(values), clip), values)
+        return image_scaled(values, self.get_limits(values), clip)
 
     def __call__(
         self, values: Array[f64, 1], clip: bool = True,
     ) -> Raises[Array[f64, 1], ValueError]:
         """`values` scaled so the limits fall on 0 and 1."""
-        limits = self.get_limits(values)
-        return limits_scaled(values, limits[0], limits[1], clip)
+        return limits_scaled(values, self.get_limits(values), clip)
 
 
 class AsymmetricPercentileInterval(Struct):
@@ -158,14 +157,13 @@ class AsymmetricPercentileInterval(Struct):
         self, values: Array[f64, 2], clip: bool = True,
     ) -> Raises[Array[f64, 2], ValueError]:
         """The scaled image."""
-        return shaped(self(flat(values), clip), values)
+        return image_scaled(values, self.get_limits(values), clip)
 
     def __call__(
         self, values: Array[f64, 1], clip: bool = True,
     ) -> Raises[Array[f64, 1], ValueError]:
         """`values` scaled so the limits fall on 0 and 1."""
-        limits = self.get_limits(values)
-        return limits_scaled(values, limits[0], limits[1], clip)
+        return limits_scaled(values, self.get_limits(values), clip)
 
 
 class PercentileInterval(Struct):
@@ -205,14 +203,13 @@ class PercentileInterval(Struct):
         self, values: Array[f64, 2], clip: bool = True,
     ) -> Raises[Array[f64, 2], ValueError]:
         """The scaled image."""
-        return shaped(self(flat(values), clip), values)
+        return image_scaled(values, self.get_limits(values), clip)
 
     def __call__(
         self, values: Array[f64, 1], clip: bool = True,
     ) -> Raises[Array[f64, 1], ValueError]:
         """`values` scaled so the limits fall on 0 and 1."""
-        limits = self.get_limits(values)
-        return limits_scaled(values, limits[0], limits[1], clip)
+        return limits_scaled(values, self.get_limits(values), clip)
 
 
 class SymmetricInterval(Struct):
@@ -253,14 +250,13 @@ class SymmetricInterval(Struct):
         self, values: Array[f64, 2], clip: bool = True,
     ) -> Raises[Array[f64, 2], ValueError]:
         """The scaled image."""
-        return shaped(self(flat(values), clip), values)
+        return image_scaled(values, self.get_limits(values), clip)
 
     def __call__(
         self, values: Array[f64, 1], clip: bool = True,
     ) -> Raises[Array[f64, 1], ValueError]:
         """`values` scaled so the limits fall on 0 and 1."""
-        limits = self.get_limits(values)
-        return limits_scaled(values, limits[0], limits[1], clip)
+        return limits_scaled(values, self.get_limits(values), clip)
 
 
 def limits_of(interval: Interval, values: Array[f64, 1]) -> Raises[tuple[f64, f64], ValueError]:
@@ -309,8 +305,7 @@ def scaled(
     interval: Interval, values: Array[f64, 1], clip: bool,
 ) -> Raises[Array[f64, 1], ValueError]:
     """`values` scaled by `interval` so its limits fall on 0 and 1, clipped with `clip`."""
-    limits = limits_of(interval, values)
-    return limits_scaled(values, limits[0], limits[1], clip)
+    return limits_scaled(values, limits_of(interval, values), clip)
 
 
 def percentile_limits(

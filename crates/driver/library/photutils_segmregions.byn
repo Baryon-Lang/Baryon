@@ -1,0 +1,22 @@
+"""The outline of a label as regions, for `SegmentationImage.to_regions` (roadmap 4.7.35), as
+Photutils 3.1.1's `_shapely_polygon_to_region` makes them: a polygon round each piece, without its
+holes, with the label as its text.
+
+Internal to the standard library. Photutils is copyright (c) 2011-2026 Photutils Developers, under
+the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from photutils_outline import Outline
+from photutils_pinched import ring_aperture
+from regions import Region, Regions
+
+
+def add_regions(
+    regions: InOut[Regions], shape: Outline, label: int, settings: dict[str, str],
+) -> Raises[None, ValueError]:
+    """Adds a region with the text `label` and DS9's `settings` to `regions` for each piece of
+    `shape`. A piece whose pixels touch only at a corner has a ring that meets itself there."""
+    for piece in range(shape.n_pieces):
+        ring = shape.exterior(piece)
+        aperture = ring_aperture(ring[:ring.shape[0] - 1, :].copy())
+        regions.append(Region(aperture, text=f"{label}", settings=settings.copy()))

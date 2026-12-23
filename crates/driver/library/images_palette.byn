@@ -1,0 +1,301 @@
+"""Internal file of `images` (roadmap 4.6.5.3): chooses at most 256 colours for a picture and gives
+each pixel the nearest one. A program cannot import this file.
+
+A picture with few enough colours keeps them exactly. For the rest, the colours are counted in a
+grid of 32 steps a side. The grid is cut in two again and again, always the box whose colours are
+furthest from their mean and always where that leaves the least error, as Wu does ("Efficient
+statistical computations for optimal color quantization", Graphics Gems II, 1991). The means of the
+boxes then move to the means of the colours nearest to them, a few steps of Lloyd's method ("Least
+squares quantization in PCM", IEEE Transactions on Information Theory 28, 1982).
+"""
+
+SIDE: Final = 32  # the steps of the grid along each of red, green and blue
+CELLS: Final = 32768  # and how many places it has
+STEPS: Final = 4  # of Lloyd's method; the error hardly falls after these
+
+
+class Paletted(Struct):
+    """A picture as indexes into a table of colours."""
+
+    indexes: Array[u8, 1]  # row by row
+    palette: Array[u8, 2]  # each colour's red, green and blue
+    clear: int  # the index of transparent pixels, or -1 when there are none
+
+
+class Box(Struct, Copy):
+    """A box of the grid: its first and last place in red, green and blue."""
+
+    red: tuple[int, int]
+    green: tuple[int, int]
+    blue: tuple[int, int]
+
+
+class Cut(Struct, Copy):
+    """The best way to cut a box in two."""
+
+    gain: f64  # how much the squared error falls; 0 when the box cannot be cut
+    axis: int  # 0, 1 or 2, for red, green and blue
+    last: int  # the last place of the first half along it
+
+
+def paletted(samples: Array[u8, 3], most: int) -> Paletted:
+    """The picture of `samples`, red, green and blue with or without alpha, in at most `most`
+    colours, 2 to 256. A pixel less than half opaque becomes fully transparent and the others
+    opaque; the transparent colour is one of the `most`.
+
+    # Panics
+
+    When there are not 3 or 4 channels, or `most` is out of range.
+    """
+    height, width, channels = samples.shape
+    assert channels == 3 or channels == 4, "a palette is chosen for red, green and blue"
+    assert most >= 2 and most <= 256, "a palette has 2 to 256 colours"
+    clear = False
+    if channels == 4:
+        clear = int(samples[:, :, 3].min()) < 128 if height * width > 0 else False
+    room = most - 1 if clear else most
+    colors, exact = _exact(samples, room)
+    if exact:
+        return _looked_up(samples, colors, clear)
+    counts, sums = _counted(samples)
+    means = _refined(_boxed(counts, sums, room), counts, sums)
+    return _nearest(samples, means, counts, sums, clear)
+
+
+def _opaque(samples: Array[u8, 3], row: int, column: int) -> bool:
+    """Whether a pixel is at least half opaque."""
+    return samples.shape[2] == 3 or samples[row, column, 3] >= u8(128)
+
+
+def _key(samples: Array[u8, 3], row: int, column: int) -> int:
+    """A pixel's colour as one number."""
+    red = int(samples[row, column, 0])
+    return red << 16 | int(samples[row, column, 1]) << 8 | int(samples[row, column, 2])
+
+
+def _exact(samples: Array[u8, 3], room: int) -> tuple[list[int], bool]:
+    """The colours of `samples` as numbers, smallest first, and whether there are at most `room`.
+    With more, it stops looking."""
+    found: dict[int, bool] = {}
+    last = -1
+    for row in range(samples.shape[0]):
+        for column in range(samples.shape[1]):
+            key = _key(samples, row, column)
+            if key == last or not _opaque(samples, row, column):
+                continue
+            last = key
+            if key not in found:
+                if len(found) == room:
+                    return [], False
+                found[key] = True
+    return sorted([key for key in found]), True
+
+
+def _looked_up(samples: Array[u8, 3], colors: list[int], clear: bool) -> Paletted:
+    """The picture whose every colour is in `colors`."""
+    height, width, _ = samples.shape
+    index: dict[int, int] = {}
+    entries = len(colors) + (1 if clear else 0)
+    palette: Array[u8, 2] = Array.zeros((max(entries, 1), 3), u8)
+    for i in range(len(colors)):
+        index[colors[i]] = i
+        for channel in range(3):
+            palette[i, channel] = u8((colors[i] >> (16 - 8 * channel)) & 255)
+    indexes: Array[u8, 1] = Array.zeros(height * width, u8)
+    last = -1
+    held = 0
+    for row in range(height):
+        for column in range(width):
+            if not _opaque(samples, row, column):
+                indexes[row * width + column] = u8(len(colors))
+                continue
+            key = _key(samples, row, column)
+            if key != last:
+                last = key
+                held = index[key]
+            indexes[row * width + column] = u8(held)
+    return Paletted(indexes, palette, len(colors) if clear else -1)
+
+
+def _cell(samples: Array[u8, 3], row: int, column: int) -> int:
+    """The place in the grid of a pixel's colour."""
+    key = _key(samples, row, column)
+    return key >> 19 << 10 | (key >> 11 & 31) << 5 | key >> 3 & 31
+
+
+def _counted(samples: Array[u8, 3]) -> tuple[Array[f64, 1], Array[f64, 2]]:
+    """How many opaque pixels each place of the grid has, and the sums of their red, green and
+    blue."""
+    counts = Array.zeros(CELLS, f64)
+    sums = Array.zeros((CELLS, 3), f64)
+    for row in range(samples.shape[0]):
+        for column in range(samples.shape[1]):
+            if _opaque(samples, row, column):
+                cell = _cell(samples, row, column)
+                counts[cell] += 1.0
+                for channel in range(3):
+                    sums[cell, channel] += f64(samples[row, column, channel])
+    return counts, sums
+
+
+def _boxed(counts: Array[f64, 1], sums: Array[f64, 2], most: int) -> Array[f64, 2]:
+    """The mean colours of up to `most` boxes the grid is cut into."""
+    whole = (0, SIDE - 1)
+    boxes = [Box(whole, whole, whole)]
+    cuts = [_best_cut(boxes[0], counts, sums)]
+    while len(boxes) < most:
+        worst = 0
+        for i in range(len(boxes)):
+            if cuts[i].gain > cuts[worst].gain:
+                worst = i
+        cut = cuts[worst]
+        if cut.gain <= 0.0:
+            break
+        first, second = _halves(boxes[worst], cut)
+        boxes[worst] = first
+        cuts[worst] = _best_cut(first, counts, sums)
+        boxes.append(second)
+        cuts.append(_best_cut(second, counts, sums))
+    means = Array.zeros((len(boxes), 3), f64)
+    for i in range(len(boxes)):
+        box = boxes[i]
+        total = 0.0
+        for red in range(box.red[0], box.red[1] + 1):
+            for green in range(box.green[0], box.green[1] + 1):
+                for blue in range(box.blue[0], box.blue[1] + 1):
+                    cell = red << 10 | green << 5 | blue
+                    total += counts[cell]
+                    for channel in range(3):
+                        means[i, channel] += sums[cell, channel]
+        for channel in range(3):
+            means[i, channel] /= total
+    return means
+
+
+def _halves(box: Box, cut: Cut) -> tuple[Box, Box]:
+    """The two boxes `cut` makes of `box`."""
+    if cut.axis == 0:
+        first = Box((box.red[0], cut.last), box.green, box.blue)
+        return first, Box((cut.last + 1, box.red[1]), box.green, box.blue)
+    if cut.axis == 1:
+        first = Box(box.red, (box.green[0], cut.last), box.blue)
+        return first, Box(box.red, (cut.last + 1, box.green[1]), box.blue)
+    first = Box(box.red, box.green, (box.blue[0], cut.last))
+    return first, Box(box.red, box.green, (cut.last + 1, box.blue[1]))
+
+
+def _best_cut(box: Box, counts: Array[f64, 1], sums: Array[f64, 2]) -> Cut:
+    """The cut that lowers the squared error of `box` most. With the sums S₁ and S₂ and the counts
+    n₁ and n₂ of the halves, and S and n of the whole, the error falls by
+    S₁²/n₁ + S₂²/n₂ - S²/n."""
+    # For each axis and place along it, the count and the three sums of that slice.
+    slices = Array.zeros((3, SIDE, 4), f64)
+    for red in range(box.red[0], box.red[1] + 1):
+        for green in range(box.green[0], box.green[1] + 1):
+            for blue in range(box.blue[0], box.blue[1] + 1):
+                cell = red << 10 | green << 5 | blue
+                if counts[cell] == 0.0:
+                    continue
+                _add_slice(slices, 0, red, counts[cell], sums, cell)
+                _add_slice(slices, 1, green, counts[cell], sums, cell)
+                _add_slice(slices, 2, blue, counts[cell], sums, cell)
+    best = Cut(0.0, 0, 0)
+    for axis in range(3):
+        whole = Array.zeros(4, f64)
+        for place in range(SIDE):
+            for i in range(4):
+                whole[i] += slices[axis, place, i]
+        held = Array.zeros(4, f64)
+        for place in range(SIDE):
+            for i in range(4):
+                held[i] += slices[axis, place, i]
+            if held[0] == 0.0 or held[0] == whole[0]:
+                continue
+            gain = 0.0
+            for i in range(1, 4):
+                rest = whole[i] - held[i]
+                gain += held[i] * held[i] / held[0] + rest * rest / (whole[0] - held[0])
+                gain -= whole[i] * whole[i] / whole[0]
+            if gain > best.gain:
+                best = Cut(gain, axis, place)
+    return best
+
+
+def _add_slice(
+    slices: InOut[Array[f64, 3]], axis: int, place: int, count: f64, sums: Array[f64, 2],
+    cell: int,
+) -> None:
+    """Adds one place of the grid to the slice `place` along `axis`."""
+    slices[axis, place, 0] += count
+    for channel in range(3):
+        slices[axis, place, channel + 1] += sums[cell, channel]
+
+
+def _closest(means: Array[f64, 2], red: f64, green: f64, blue: f64) -> int:
+    """The index of the colour of `means` nearest to a colour, by the squares of the
+    differences."""
+    best = 0
+    least = 1e300
+    for i in range(means.shape[0]):
+        a = means[i, 0] - red
+        b = means[i, 1] - green
+        c = means[i, 2] - blue
+        error = a * a + b * b + c * c
+        if error < least:
+            least = error
+            best = i
+    return best
+
+
+def _refined(
+    means: Owned[Array[f64, 2]], counts: Array[f64, 1], sums: Array[f64, 2]
+) -> Array[f64, 2]:
+    """`means`, each moved to the mean of the colours nearest to it, `STEPS` times."""
+    for _ in range(STEPS):
+        nearest = _assigned(means, counts, sums)
+        totals = Array.zeros(means.shape[0], f64)
+        moved = Array.zeros((means.shape[0], 3), f64)
+        for cell in range(CELLS):
+            i = int(nearest[cell])
+            totals[i] += counts[cell]
+            for channel in range(3):
+                moved[i, channel] += sums[cell, channel]
+        for i in range(means.shape[0]):
+            if totals[i] > 0.0:
+                for channel in range(3):
+                    means[i, channel] = moved[i, channel] / totals[i]
+    return means
+
+
+def _assigned(means: Array[f64, 2], counts: Array[f64, 1], sums: Array[f64, 2]) -> Array[u8, 1]:
+    """For each place of the grid with pixels, the index of the colour nearest to their mean."""
+    nearest: Array[u8, 1] = Array.zeros(CELLS, u8)
+    for cell in prange(CELLS):
+        n = counts[cell]
+        if n > 0.0:
+            nearest[cell] = u8(
+                _closest(means, sums[cell, 0] / n, sums[cell, 1] / n, sums[cell, 2] / n)
+            )
+    return nearest
+
+
+def _nearest(
+    samples: Array[u8, 3], means: Array[f64, 2], counts: Array[f64, 1], sums: Array[f64, 2],
+    clear: bool,
+) -> Paletted:
+    """The picture with each pixel in the colour of `means` nearest to its place in the grid."""
+    height, width, _ = samples.shape
+    colors = means.shape[0]
+    palette: Array[u8, 2] = Array.zeros((colors + (1 if clear else 0), 3), u8)
+    for i in range(colors):
+        for channel in range(3):
+            palette[i, channel] = u8(int(means[i, channel] + 0.5))
+    nearest = _assigned(means, counts, sums)
+    indexes: Array[u8, 1] = Array.zeros(height * width, u8)
+    for row in range(height):
+        for column in range(width):
+            index = u8(colors) if clear else u8(0)
+            if _opaque(samples, row, column):
+                index = nearest[_cell(samples, row, column)]
+            indexes[row * width + column] = index
+    return Paletted(indexes, palette, colors if clear else -1)

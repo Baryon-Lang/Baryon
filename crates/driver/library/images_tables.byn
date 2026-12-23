@@ -1,0 +1,167 @@
+"""Internal file of the image library (roadmap 4.8.5.7): tables between the samples of 8-bit and
+16-bit pictures and the light they stand for. A program cannot import this file.
+
+The curve of sRGB is a power, which takes many times as long as a multiplication. A picture of
+8 bits has only 256 samples to change, so a table answers at once. The way back from light has no
+such short list; for 8 bits it is a table of steps, narrow enough that the nearest sample is that of
+the step or the next one.
+
+A function for any number type takes a `load`, which gives the light of a sample, and a `store`,
+which gives the sample nearest to a light, with the tables that both look into.
+"""
+
+from images_colors import encoded, linear
+
+
+class Tables(Struct):
+    """Light for each sample of 8 or 16 bits, and the way back for 8 bits."""
+
+    light: Array[f64, 1]  # for each sample
+    ends: Array[f64, 1]  # the light from which on the next sample is nearer
+    starts: Array[i64, 1]  # the sample for each 4096th of light
+
+
+def byte_tables() -> Tables:
+    """The tables for 8-bit samples."""
+    ends = Array.zeros(256, f64)
+    for i in range(256):
+        ends[i] = linear((i + 0.5) / 255.0)
+    # A 4096th is less than the light between any two samples, so the nearest one is that of the
+    # last whole step or the one after it.
+    starts = Array.zeros(4097, int)
+    for i in range(1, 4097):
+        starts[i] = starts[i - 1]
+        while starts[i] < 255 and ends[starts[i]] <= i / 4096.0:
+            starts[i] += 1
+    return Tables(_lights(255), ends, starts)
+
+
+def word_tables() -> Tables:
+    """The tables for 16-bit samples, from sample to light only."""
+    return Tables(_lights(65535), Array.zeros(0, f64), Array.zeros(0, int))
+
+
+def no_tables() -> Tables:
+    """For numbers that need none."""
+    return Tables(Array.zeros(0, f64), Array.zeros(0, f64), Array.zeros(0, int))
+
+
+def load_byte(sample: u8, tables: Tables) -> f64:
+    """The light of an 8-bit sample."""
+    return tables.light[int(sample)]
+
+
+def load_word(sample: u16, tables: Tables) -> f64:
+    """The light of a 16-bit sample."""
+    return tables.light[int(sample)]
+
+
+def load_float(sample: f32, tables: Tables) -> f64:
+    """The light of a float sample."""
+    return linear(f64(sample))
+
+
+def store_byte(light: f64, tables: Tables) -> u8:
+    """The 8-bit sample nearest to `light`."""
+    kept = max(0.0, min(light, 1.0))
+    near = tables.starts[int(kept * 4096.0)]
+    return u8(near + int(near < 255 and kept >= tables.ends[near]))
+
+
+def store_word(light: f64, tables: Tables) -> u16:
+    """The 16-bit sample nearest to `light`."""
+    return to_word(encoded(light) * 65535.0)
+
+
+def store_float(light: f64, tables: Tables) -> f32:
+    """The float sample for `light`."""
+    return f32(encoded(light))
+
+
+def number_in_byte(sample: u8, tables: Tables) -> f64:
+    """The sRGB number, 0 to 1, of an 8-bit sample. It needs no table. This and the five
+    below take the place of `load_byte` and the like where numbers are wanted and not light."""
+    return f64(sample) / 255.0
+
+
+def number_in_word(sample: u16, tables: Tables) -> f64:
+    """The sRGB number of a 16-bit sample."""
+    return f64(sample) / 65535.0
+
+
+def number_in_float(sample: f32, tables: Tables) -> f64:
+    """The sRGB number of a float sample."""
+    return f64(sample)
+
+
+def byte_for_number(number: f64, tables: Tables) -> u8:
+    """The 8-bit sample nearest to an sRGB number."""
+    return to_byte(255.0 * number)
+
+
+def word_for_number(number: f64, tables: Tables) -> u16:
+    """The 16-bit sample nearest to an sRGB number."""
+    return to_word(65535.0 * number)
+
+
+def float_for_number(number: f64, tables: Tables) -> f32:
+    """The float sample for an sRGB number."""
+    return to_float(number)
+
+
+def same(light: f64, tables: Tables) -> f64:
+    """`light` as it is."""
+    return light
+
+
+def same_float(light: f32, tables: Tables) -> f64:
+    """`light` as an `f64`, for a picture that holds light and no sRGB numbers."""
+    return f64(light)
+
+
+def to_float_light(light: f64, tables: Tables) -> f32:
+    """The way back from `same_float`."""
+    return f32(light)
+
+
+def from_byte(sample: u8) -> f64:
+    """`sample` as an `f64`."""
+    return f64(sample)
+
+
+def from_word(sample: u16) -> f64:
+    """`sample` as an `f64`."""
+    return f64(sample)
+
+
+def from_float(sample: f32) -> f64:
+    """`sample` as an `f64`."""
+    return f64(sample)
+
+
+def to_byte(number: f64) -> u8:
+    """The 8-bit number nearest to `number`."""
+    return u8(int(max(0.0, min(number, 255.0)) + 0.5))
+
+
+def to_word(number: f64) -> u16:
+    """The 16-bit number nearest to `number`."""
+    return u16(int(max(0.0, min(number, 65535.0)) + 0.5))
+
+
+def to_float(number: f64) -> f32:
+    """`number` as an `f32`."""
+    return f32(number)
+
+
+def unchanged(number: f64) -> f64:
+    """`number` as it is."""
+    return number
+
+
+def _lights(white: int) -> Array[f64, 1]:
+    """The light for each sample from 0 to `white`."""
+    result = Array.zeros(white + 1, f64)
+    for i in range(white + 1):
+        result[i] = linear(i / white)
+    return result

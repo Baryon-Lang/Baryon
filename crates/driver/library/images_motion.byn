@@ -1,0 +1,254 @@
+"""Internal file of the image library (roadmap 4.8.7.9): Zoom and Circular Motion Blur in a time
+that does not grow with their length. A program cannot import this file.
+
+`images_lens` takes the mean of up to a few hundred samples for each pixel. Here the picture is
+first read along rays, or along rings, around the centre. Of each the sums up to every sample are
+kept, so that the sum over any part is the difference of two numbers. This is the summed table of
+Crow, "Summed-area tables for texture mapping" (SIGGRAPH 1984), in one dimension and in polar
+coordinates. It gives the mean over the whole line, where samples can leave gaps.
+
+Pictures are rows by columns by channels of linear light, 0 to 1: red, green and blue, and an alpha
+where there is one. A pixel counts by its alpha.
+"""
+
+from math import atan2, ceil, cos, floor, hypot, pi, radians, sin
+
+_Some = tuple[f64, f64, f64, f64, f64]  # red, green, blue, alpha, and how much was inside
+
+_SHORT: Final = 8.0  # pixels; a shorter way is sampled, as a table is no faster and softer there
+_FINENESS: Final = 2.0  # samples for each pixel of a way that is sampled
+_RAYS: Final = 8.0  # the numbers a table of rays may have for each pixel, 16 bytes each
+_RINGS: Final = 4.0  # the same for rings, 32 or 40 bytes each
+_SMALL: Final = 1000000.0  # and a table of this many is fine for any picture
+
+
+def zoomed(
+    picture: Array[f32, 3], center: tuple[f64, f64], factor: f64
+) -> Array[f32, 3] | None:
+    """The mean along the line from each pixel towards `center`, over `factor` of the way, -1 to 1;
+    a negative one goes away from it. The centre is a share of the width and of the height. Outside
+    the picture it is clear. None when the centre is so far to one side that the table would take
+    more than 128 bytes a pixel."""
+    rows, columns, channels = picture.shape
+    middle, across = center[1] * rows, center[0] * columns
+    far = _farthest(rows, columns, middle, across)
+    if 2.0 * pi * far * far > _RAYS * rows * columns + _SMALL:
+        return None
+    # Rays a pixel apart at the farthest corner, and one more that is the first again.
+    count, length = int(ceil(2.0 * pi * far)) + 1, int(ceil(far)) + 3
+    sums = _along_rays(picture, middle, across, count, length)
+    result = Array.zeros((rows, columns, channels), f32)
+    for row in prange(rows):
+        for column in range(columns):
+            y, x = row - middle, column - across
+            away = hypot(x, y)
+            size = away * abs(factor)
+            total = _nothing()
+            if size < _SHORT:
+                steps = int(ceil(_FINENESS * size)) + 1
+                for step in range(steps):
+                    part = factor * (step + 0.5) / steps
+                    some = _sample(picture, row - part * y, column - part * x)
+                    total = _added(total, some, 1.0 / steps)
+            else:
+                near, end = away, min(away * (1.0 - factor), far + 1.0)
+                if near > end:
+                    near, end = end, near
+                toward = _turns(y, x) * count
+                ray = min(count - 1, int(toward))
+                beside = toward - ray
+                total = _added(total, _of_ray(sums, ray, end), (1.0 - beside) / size)
+                total = _added(total, _of_ray(sums, ray, near), (beside - 1.0) / size)
+                total = _added(total, _of_ray(sums, ray + 1, end), beside / size)
+                total = _added(total, _of_ray(sums, ray + 1, near), -beside / size)
+            if total[3] > 0.0:
+                result[row, column, 0] = f32(total[0] / total[3])
+                result[row, column, 1] = f32(total[1] / total[3])
+                result[row, column, 2] = f32(total[2] / total[3])
+            if channels == 4:
+                result[row, column, 3] = f32(max(0.0, total[3]))
+    return result
+
+
+def turned(
+    picture: Array[f32, 3], center: tuple[f64, f64], angle: f64
+) -> Array[f32, 3] | None:
+    """The mean along an arc of `angle` degrees, 0 to 360, round `center` with each pixel in its
+    middle. The centre is a share of the width and of the height. The part of an arc outside the
+    picture is left out. None when the centre is so far to one side that the table would take more
+    than 160 bytes a pixel."""
+    rows, columns, channels = picture.shape
+    middle, across = center[1] * rows, center[0] * columns
+    far = _farthest(rows, columns, middle, across)
+    if pi * (far + 2.0) ** 2 > _RINGS * rows * columns + _SMALL:
+        return None
+    # Odd, so that rings pair up.
+    last = 2 * (int(ceil(far)) // 2) + 3
+    sums = _along_rings(picture, middle, across, last)
+    arc = radians(angle)
+    result = Array.zeros((rows, columns, channels), f32)
+    for row in prange(rows):
+        for column in range(columns):
+            y, x = row - middle, column - across
+            away = hypot(x, y)
+            total = _nothing()
+            if away * arc < _SHORT:
+                steps = int(ceil(_FINENESS * away * arc)) + 1
+                for step in range(steps):
+                    turn = arc * ((step + 0.5) / steps - 0.5)
+                    down = middle + x * sin(turn) + y * cos(turn)
+                    some = _sample(picture, down, across + x * cos(turn) - y * sin(turn))
+                    total = _added(total, some, 1.0)
+            else:
+                turn, half = _turns(y, x), 0.5 * angle / 360.0
+                ring = int(away)
+                beside = away - ring
+                for side in range(2):
+                    # Longer rings have more samples, and must not count for more.
+                    share = (beside if side == 1 else 1.0 - beside) / f64(_in_ring(ring + side))
+                    end = _of_ring(sums, ring + side, last, turn + half)
+                    start = _of_ring(sums, ring + side, last, turn - half)
+                    total = _added(_added(total, end, share), start, -share)
+            if total[3] > 0.0:
+                result[row, column, 0] = f32(total[0] / total[3])
+                result[row, column, 1] = f32(total[1] / total[3])
+                result[row, column, 2] = f32(total[2] / total[3])
+                if channels == 4:
+                    result[row, column, 3] = f32(total[3] / total[4])
+    return result
+
+
+def _along_rays(
+    picture: Array[f32, 3], middle: f64, across: f64, count: int, length: int
+) -> Array[f32, 3]:
+    """The table of `zoomed`: for each of `count` rays from the centre, and for the first once more,
+    the sums of its first 0, 1, 2 and so on up to `length` samples, a pixel apart. A sum is as
+    exact in 32 bits as is needed, because a way of the same share is the longer, the larger the
+    sums are."""
+    sums = Array.zeros((count + 1, length, 4), f32)
+    for ray in prange(count + 1):
+        angle = 2.0 * pi * (ray % count) / count
+        down, right = sin(angle), cos(angle)
+        total = _nothing()
+        for place in range(length - 1):
+            some = _sample(picture, middle + place * down, across + place * right)
+            total = _added(total, some, 1.0)
+            sums[ray, place + 1, 0] = f32(total[0])
+            sums[ray, place + 1, 1] = f32(total[1])
+            sums[ray, place + 1, 2] = f32(total[2])
+            sums[ray, place + 1, 3] = f32(total[3])
+    return sums
+
+
+def _along_rings(
+    picture: Array[f32, 3], middle: f64, across: f64, last: int
+) -> Array[f64, 3]:
+    """The table of `turned`: for each ring the sums of its first 0, 1, 2 and so on samples, those
+    of what was inside after the colours, and the alpha last where there is one. Row i holds ring i
+    and then ring `last - i`, which together are about as long in every row."""
+    width = _in_ring(last) + _in_ring(0) + 10
+    sums = Array.zeros((last // 2 + 1, width, picture.shape[2] + 1), f64)
+    for i in prange(sums.shape[0]):
+        for other in range(2):
+            ring = last - i if other == 1 else i
+            count, first = _in_ring(ring), (_in_ring(i) + 1) * other
+            total = _nothing()
+            for place in range(first, first + count):
+                turn = 2.0 * pi * (place - first) / count
+                some = _sample(picture, middle + ring * sin(turn), across + ring * cos(turn))
+                total = _added(total, some, 1.0)
+                sums[i, place + 1, 0] = total[0]
+                sums[i, place + 1, 1] = total[1]
+                sums[i, place + 1, 2] = total[2]
+                sums[i, place + 1, 3] = total[4]
+                if picture.shape[2] == 4:
+                    sums[i, place + 1, 4] = total[3]
+    return sums
+
+
+def _farthest(rows: int, columns: int, middle: f64, across: f64) -> f64:
+    """How far the farthest corner of a picture is from a place."""
+    return hypot(max(abs(middle), abs(rows - middle)), max(abs(across), abs(columns - across)))
+
+
+def _turns(y: f64, x: f64) -> f64:
+    """The direction of a place from the centre in turns, 0 to 1, clockwise from the right as seen
+    on the screen."""
+    turn = atan2(y, x) / (2.0 * pi)
+    return turn if turn >= 0.0 else turn + 1.0
+
+
+def _in_ring(away: int) -> int:
+    """How many samples the ring `away` pixels from the centre has: one a pixel, and 8 at least."""
+    return max(8, int(ceil(2.0 * pi * away)))
+
+
+def _nothing() -> _Some:
+    """What a sum starts from."""
+    return (0.0, 0.0, 0.0, 0.0, 0.0)
+
+
+def _added(total: _Some, more: _Some, share: f64) -> _Some:
+    """`total` and `share` of `more`."""
+    return (
+        total[0] + share * more[0], total[1] + share * more[1], total[2] + share * more[2],
+        total[3] + share * more[3], total[4] + share * more[4],
+    )
+
+
+def _of_ray(sums: Array[f32, 3], ray: int, away: f64) -> _Some:
+    """The sum along a ray from the centre to `away`. Each sample stands for the pixel around it."""
+    low = int(away + 0.5)
+    part = away + 0.5 - low
+    rest = 1.0 - part
+    return (
+        rest * f64(sums[ray, low, 0]) + part * f64(sums[ray, low + 1, 0]),
+        rest * f64(sums[ray, low, 1]) + part * f64(sums[ray, low + 1, 1]),
+        rest * f64(sums[ray, low, 2]) + part * f64(sums[ray, low + 1, 2]),
+        rest * f64(sums[ray, low, 3]) + part * f64(sums[ray, low + 1, 3]),
+        0.0,
+    )
+
+
+def _of_ring(sums: Array[f64, 3], ring: int, last: int, turn: f64) -> _Some:
+    """The sum along a ring from the right to `turn`, -1 to 2, which goes round again past 1."""
+    count = _in_ring(ring)
+    i, first = ring, 0
+    if ring > last - ring:
+        i = last - ring
+        first = _in_ring(i) + 1
+    place = turn * count + 0.5
+    round = floor(place / count)
+    place -= round * count
+    low = min(count - 1, int(place))
+    part = place - low
+    rest, all = 1.0 - part, first + count
+    low += first
+    alpha = 3 if sums.shape[2] == 4 else 4
+    return (
+        rest * sums[i, low, 0] + part * sums[i, low + 1, 0] + round * sums[i, all, 0],
+        rest * sums[i, low, 1] + part * sums[i, low + 1, 1] + round * sums[i, all, 1],
+        rest * sums[i, low, 2] + part * sums[i, low + 1, 2] + round * sums[i, all, 2],
+        rest * sums[i, low, alpha] + part * sums[i, low + 1, alpha] + round * sums[i, all, alpha],
+        rest * sums[i, low, 3] + part * sums[i, low + 1, 3] + round * sums[i, all, 3],
+    )
+
+
+def _sample(picture: Array[f32, 3], y: f64, x: f64) -> _Some:
+    """The bilinear mean of the four pixels round a place, each colour times its alpha, which is 1
+    where the picture has none. Those outside the picture are clear."""
+    rows, columns, channels = picture.shape
+    total = _nothing()
+    if y <= -1.0 or x <= -1.0 or y >= rows or x >= columns:
+        return total
+    top, left = int(y + 1.0) - 1, int(x + 1.0) - 1
+    down, right = y - top, x - left
+    for i in range(max(0, top), min(rows, top + 2)):
+        for j in range(max(0, left), min(columns, left + 2)):
+            share = (down if i > top else 1.0 - down) * (right if j > left else 1.0 - right)
+            alpha = share * f64(picture[i, j, 3]) if channels == 4 else share
+            total = (
+                total[0] + alpha * f64(picture[i, j, 0]), total[1] + alpha * f64(picture[i, j, 1]),
+                total[2] + alpha * f64(picture[i, j, 2]), total[3] + alpha, total[4] + share,
+            )
+    return total
