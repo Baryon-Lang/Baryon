@@ -15,6 +15,7 @@ from astrobaryon.time import Time
 from astrobaryon.utils.iers import IERS_A, IERSRangeError
 from astrobaryon_ephemeris_earth import Ephemeris, configured_ephemeris, earth_values
 from astrobaryon_frames_dated import Instant, celestial_pole, instant_in, scales_in
+from coordinates_altaz_blocks import altaz_in_blocks, in_blocks
 from coordinates_dated import DatedFrame, frame_with, gcrs_frame_in
 from coordinates_dated_many import BETWEEN, FROM_ICRS, TOWARD, HeldMany, held_at
 from coordinates_dated_more import between_any, to_icrs_toward
@@ -225,7 +226,10 @@ def rows_moved(h: HeldMany, kind: int, source: RowFrames, target: RowFrames) -> 
     """Every position of `h` moved by `kind`, `FROM_ICRS` into its `target` frame, `TO_ICRS`
     out of its `source` frame, `BETWEEN` the two, or `TOWARD` FK4, out of its `source` frame
     through the GCRS `target`, in parallel. Where some end held as vectors and others as angles,
-    as when only some are in the target's frame already, all are held as vectors."""
+    as when only some are in the target's frame already, all are held as vectors. Directions into
+    `AltAz` go in blocks when positions of one frame lie together, as in a time series."""
+    if kind == FROM_ICRS and in_blocks(h, target.group, target.frames):
+        return altaz_in_blocks(h, target.group, target.frames)
     n = h.lon.shape[0]
     out_lon = Array.zeros(n)
     out_lat = Array.zeros(n)
