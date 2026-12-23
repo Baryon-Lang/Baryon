@@ -1,7 +1,7 @@
 """AstroBaryon's Gaussian models (roadmap 4.2.7.1): `Gaussian1D` and `Gaussian2D` of `AstroPy`
 8.0's `astropy.modeling.models`, evaluated and differentiated in the same order of operations,
-so every value has `AstroPy`'s bits where the C library's `exp`, `sin`, `cos` and `pow` are
-glibc's, as NumPy's are on a processor without AVX-512.
+so every value has `AstroPy`'s bits when `AstroPy` runs on correctly rounded `exp`, `sin`, `cos`
+and `pow`, as Baryon does.
 
 Internal to the standard library: `astrobaryon.modeling.models` re-exports the public names.
 `AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
@@ -389,10 +389,8 @@ def _gaussian2d(
 
 
 def _rates(x_stddev: f64, y_stddev: f64, theta: f64) -> _Rates:
-    """The terms of `Gaussian2D.fit_deriv` that do not depend on the point. `AstroPy`'s
-    `fit_deriv` takes its parameters as numbers, whose `**2` is the C library's `pow`, where
-    `evaluate` takes arrays, whose `**2` is a product: the two can differ in the last bit, so the
-    squares here are `pow` and those of `_shape` products."""
+    """The terms of `Gaussian2D.fit_deriv` that do not depend on the point. The squares are `pow`,
+    correctly rounded, so each is the product `_shape` takes, to the last bit."""
     cost = cos(theta)
     sint = sin(theta)
     cost2 = pow(cost, 2.0)

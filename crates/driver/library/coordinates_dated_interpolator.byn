@@ -1,0 +1,51 @@
+"""AstroPy's `ErfaAstromInterpolator` (roadmap 4.2.4.6), which
+`astrobaryon.coordinates.erfa_astrom` re-exports, and the paths between frames it can speed up.
+`coordinates_dated_interpolated` makes the frames.
+"""
+
+from astrobaryon import units as u
+from coordinates_frames import ALTAZ_FRAME, CIRS_FRAME, GCRS_FRAME, ITRS_FRAME, frame_name
+from coordinates_frames import is_geocentric, is_heliocentric
+from math import inf
+
+
+class ErfaAstromInterpolator(Struct, Copy):
+    """How far apart in time the Earth's place and orientation are worked out for a transform
+    into or out of `GCRS`, `CIRS`, `ITRS` or `AltAz`: `ErfaAstromInterpolator(300 * u.s)`. The
+    times between take values on the straight line between the two nearest."""
+
+    mjd_resolution: f64  # the time between two support times, days, under AstroPy's name
+
+    def __init__(self, time_resolution: Quantity[u.day]) -> Raises[None, ValueError]:
+        """An interpolator with support times `time_resolution` apart, in any unit of time.
+        Raises `ValueError` unless it is positive and finite. AstroPy warns below 10
+        microseconds, where an MJD's own rounding shows; here nothing is said."""
+        days = time_resolution.value
+        if not (days > 0.0 and days < inf):
+            raise ValueError(f"time_resolution must be positive and finite, got {days} days")
+        self.mjd_resolution = days
+
+
+def is_interpolated(code: int) -> bool:
+    """Whether the interpolator makes the frame numbered `code` itself."""
+    return code == GCRS_FRAME or code == CIRS_FRAME or code == ITRS_FRAME or code == ALTAZ_FRAME
+
+
+def check_path(source: int, target: int) -> Raises[None, ValueError]:
+    """Raise `ValueError` for a transform between the frames numbered `source` and `target`
+    whose steps in AstroPy use the interpolator where `coordinates_dated_interpolated` has no
+    frame for them: those that do not go through ICRS, and those of the geocentric ecliptics
+    and `PrecessedGeocentric`, which hang off the GCRS."""
+    geocentric = is_geocentric(source) or is_geocentric(target)
+    both = is_interpolated(source) and is_interpolated(target)
+    apart = source == target or source + target == GCRS_FRAME + ALTAZ_FRAME
+    beside_sun = (
+        (is_interpolated(source) and is_heliocentric(target))
+        or (is_interpolated(target) and is_heliocentric(source))
+    )
+    if geocentric or beside_sun or (both and not apart):
+        ends = f"{frame_name(source)} to {frame_name(target)}"
+        way = "" if geocentric else "transform to icrs first, or "
+        raise ValueError(
+            f"erfa_astrom cannot interpolate {ends}: {way}leave it out for the exact transform"
+        )

@@ -79,7 +79,7 @@ maxrit=None, fix_center=False, fix_pa=False, fix_eps=False)` fits isophotes as P
    from the first ellipse inward to `minsma`, and the central pixel when `minsma` is 0.
 
 The result is an `IsophoteList` sorted by semimajor axis. With every parameter fixed, or when
-no first fit means anything, it is empty, where Photutils also warns. `fit_image` changes the
+no first fit means anything, it is empty, with an `AstropyUserWarning`. `fit_image` changes the
 `Ellipse`'s own ellipse as Photutils' does: `linear` and the fixed flags stay for the next fit.
 
 `ellipse.fit_isophote(sma, ...)` fits one isophote, with the same keywords, from the first
@@ -119,8 +119,9 @@ deviations where their fit fails. `iso.fix_geometry(other)` gives it `other`'s e
 
 An `IsophoteList` holds `.isophotes`, a `list[Isophote]`. Each field above, `sma` to `b4_err`,
 is also a property of the list: an `Array[f64, 1]` with one value per isophote, NaN for None
-and 1 or 0 for `valid`. `.sort()` sorts by semimajor axis, `.append(iso)` adds one and
-`.get_closest(sma)` gives a copy of the nearest, or raises `ValueError` for an empty list.
+and 1 or 0 for `valid`; `.get_names()` lists the names of these properties. `.sort()` sorts by
+semimajor axis, `.append(iso)` adds one and `.get_closest(sma)` gives a copy of the nearest, or
+raises `ValueError` for an empty list.
 
 ## `build_ellipse_model`
 
@@ -236,14 +237,15 @@ that ellipse with this axis; otherwise the ellipse about (`x0`, `y0`), or about 
 centre when either is missing or 0, as in Photutils. `mask` marks pixels to leave out.
 
 Samples are taken from a small polar angle round the ellipse, one pixel of arc apart (or one
-sector apart), each read by the integrator `integrmode`:
+sector apart), each read by the integrator `integrmode`, a string or the constant of
+`photutils.isophote` that holds it:
 
 | `integrmode` | Each sample is |
 | --- | --- |
-| `"bilinear"` | The bilinear interpolation of the four pixels about the point |
-| `"nearest_neighbor"` | The value of the pixel the point falls in |
-| `"mean"` | The mean of the pixels of the ring's sector about the point; a sector of fewer than 7 pixels reads the point bilinearly, and a ring whose first sector is under one square pixel reads every point bilinearly |
-| `"median"` | The median of those pixels, the same way |
+| `"bilinear"`, `BILINEAR` | The bilinear interpolation of the four pixels about the point |
+| `"nearest_neighbor"`, `NEAREST_NEIGHBOR` | The value of the pixel the point falls in |
+| `"mean"`, `MEAN` | The mean of the pixels of the ring's sector about the point; a sector of fewer than 7 pixels reads the point bilinearly, and a ring whose first sector is under one square pixel reads every point bilinearly |
+| `"median"`, `MEDIAN` | The median of those pixels, the same way |
 
 A sample off the image or touching a masked pixel is skipped. `n_clip` passes of sigma
 clipping then keep the samples within `sclip` standard deviations of their mean.
@@ -303,12 +305,14 @@ area integrators; an ellipse of semimajor axis `a` takes about `2 pi a` samples,
 | `isolist[2:5]`, `isolist + other` | Slice or join `isolist.isophotes` | Not built on the list |
 | `iso.sample` | `iso.values`, `iso.geometry`, `iso.sampled_coordinates()` | An isophote keeps its samples, not the image |
 | `isolist.to_table()`, `iso.to_table()` | The same, a `DataFrame[IsophoteRow]` | The main columns only, read as `table.sma`; angles are plain numbers of degrees; None is NaN |
-| `isolist.to_table(columns="all")`, `get_names()`, `print(iso)` | Not built yet | See below |
+| `print(iso)` | `print(iso.to_table())` | `print` shows a struct's fields |
+| `isolist.to_table(columns="all")` | `isolist.rms` and the other properties | See below |
+| `INTEGRATORS` | Not provided | A dictionary of Photutils' internal classes; `integrmode` takes their names |
 | `build_ellipse_model(image.shape, isolist)` | The same | A spline the knots do not suit panics, where SciPy raises `ValueError` |
 | `geometry.find_center(image)` near an edge | `ValueError` | Photutils raises `MaskError` |
 | `Isophote(sample, n_iter, valid, stop_code)`, `EllipseFitter`, `CentralPixel` | Made by `fit_image` and `fit_isophote` only | The central pixel is an `Isophote` of semimajor axis 0 |
 | `fit_isophote(..., isophote_list=lst)` | Fits from `lst`'s last ellipse | Does not add to `lst` |
-| `fit_image` warnings (nothing fixed, no meaningful fit) | No warning | The empty list alone |
+| `fit_image` warnings (everything fixed, no meaningful fit) | The same | None |
 | `fit_image` whose first isophote fails, or `maxit=0` | `IndexError`, or `ValueError` for `maxit` | Photutils raises `IndexError`, or `AttributeError` for `maxit` |
 | `fit_image` where an outer isophote has too few samples to be kept (code 3) | Goes on to the inner isophotes | Photutils fits the same axis again without end |
 | `fit_image(maxrit=r)` with no `maxsma`, or an infinite one | Goes on to the inner isophotes once an ellipse no longer meets the image | Photutils never ends |
@@ -329,13 +333,10 @@ does every pixel of `build_ellipse_model` of every fifth fit, high harmonics or 
 
 Photutils checks its fit against tables from IRAF's `ellipse` task, on images in the
 photutils-datasets repository that Baryon does not copy. Baryon's `fit_image` of
-`synth_highsnr.fits` was checked by hand against both: its 69 isophotes are Photutils' to the
-last bit, and every one is within the tolerances of Photutils' regression test against IRAF's
+`synth_highsnr.fits` was checked by hand against both: its 69 isophotes are Photutils' to the last
+bit, and every one is within the tolerances of Photutils' regression test against IRAF's
 `synth_highsnr_table.fits` (at worst 0.03% in intensity, 0.3% in ellipticity, 0.2 degrees in
-position angle and 0.002 pixels in the centre). They
-do because Baryon squares as Photutils does: a Python float's `x**2` is the C library's `pow`,
-which can differ in the last bit from `x * x`, the square a NumPy array takes; Baryon uses
-each where Photutils does.
+position angle and 0.002 pixels in the centre).
 
 It also checks the pieces against 60 cases that
 `tests/fixtures/isophote/record.py` recorded with Photutils 3.1.1 and SciPy 1.18.1: images of
@@ -348,14 +349,14 @@ inverts and multiplies in the order of the OpenBLAS that SciPy ships, fused mult
 included; on processors without FMA it can differ in the last bit. The page's example runs and
 prints what the page shows.
 
-Those bits hold on Linux, whose C library is glibc, as Photutils' was when recording. On other
-platforms the sines, cosines, arctangents and exponentials can differ in their last bit, and
-each fit iterates on samples those bits have moved, so it can stop a few iterations earlier or
-later, at a slightly different isophote. On macOS some fitted isophotes differ from Linux by
-up to about 1e-2 in intensity and 0.3 relative in ellipticity, inside each fit's own stated
-error. Photutils behaves the same way: run on Linux with those functions changed by one last
-bit, it moves from its own answers by as much. There the tests, as the chief designer approved
-(2026-12-21), allow:
+Those bits are of Photutils on Baryon's [correctly rounded
+functions](array-functions.md#correct-rounding). An ordinary Photutils' sines, cosines, arctangents
+and exponentials can differ in their last bit, and each fit iterates on samples those bits have
+moved, so it can stop a few iterations earlier or later, at a slightly different isophote. On macOS
+some fitted isophotes differ from Linux by up to about 1e-2 in intensity and 0.3 relative in
+ellipticity, inside each fit's own stated error. Photutils behaves the same way: run on Linux with
+those functions changed by one last bit, it moves from its own answers by as much. There the tests,
+as the chief designer approved (2026-12-21), allow:
 
 | Result | Allowed off Linux | Worst seen on macOS |
 | --- | --- | --- |
@@ -367,10 +368,7 @@ bit, it moves from its own answers by as much. There the tests, as the chief des
 
 ## Not built yet
 
-Row 4.7.17 of the [roadmap](../../ROADMAP.md) adds these:
-
-- `to_table(columns=...)` beyond the main columns, `IsophoteList.get_names`, and printing an
-  isophote as its table.
-- The integrator name constants `BILINEAR`, `MEAN`, `MEDIAN`, `NEAREST_NEIGHBOR` and
-  `INTEGRATORS`, once a string constant can be lowered (row 1.9.3). Until then the integrators
-  are named by plain strings, such as `integrmode="mean"`.
+`to_table(columns=...)` beyond the main columns: a table's columns are fixed when the program
+compiles, and one whose columns are named by strings waits for a design (idea I.89 of the
+[roadmap](../../ROADMAP.md)). Until then each quantity is an array, such as `isolist.rms`, and a
+struct of your own holds the ones you want as a row of a `DataFrame`.

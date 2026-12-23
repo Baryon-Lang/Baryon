@@ -1,4 +1,4 @@
-# recorded with AstroPy 8.0.2, pyerfa 2.0.1.5, NumPy 2.5.3, SciPy 1.18.1
+# recorded with AstroPy 8.0.3, pyerfa 2.0.1.5, NumPy 2.5.5, SciPy 1.18.1
 # IERS_A.open(finals2000A.all): ut1_utc(jd1, jd2) in s, pm_xy(jd1, jd2) in arcsec
 # utc_jd1 utc_jd2 ut1_utc pm_x pm_y
 2457204.0 -5.786970058208052e-06 -0.6763367465214523 0.14148849234383862 0.4485310042129142
