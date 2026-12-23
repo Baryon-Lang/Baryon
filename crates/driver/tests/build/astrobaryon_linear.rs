@@ -78,14 +78,14 @@ fn linear_fitter_settings_are_astropys() -> io::Result<()> {
 fn one_dimensional_polynomials_name_their_coefficients() -> io::Result<()> {
     super::examples::prints(
         "astrobaryon-polynomial-names",
-        r#"from astrobaryon.modeling.models import Chebyshev1D, Legendre1D, Polynomial1D
+        r"from astrobaryon.modeling.models import Chebyshev1D, Legendre1D, Polynomial1D
 
 
 def main():
     print(Polynomial1D(2).param_names, Polynomial1D(0).param_names)
     print(Chebyshev1D(1).param_names)
     print(Legendre1D(3).param_names)
-"#,
+",
         "['c0', 'c1', 'c2'] ['c0']\n\
          ['c0', 'c1']\n\
          ['c0', 'c1', 'c2', 'c3']\n",
