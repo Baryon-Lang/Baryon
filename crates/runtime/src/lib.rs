@@ -120,7 +120,9 @@ mod streams;
 mod strings;
 mod subprocess;
 mod sum;
+mod system_library;
 mod warnings;
+mod window;
 
 pub use abi::{
     ArrayHeader, CompletedProcess, DeviceBuffer, DeviceError, DeviceKernel, DeviceMemory,
@@ -178,8 +180,7 @@ pub use abi::{
     baryon_rt_wall_clock, baryon_rt_warn, baryon_rt_warn_counted, baryon_rt_warnings_close,
     baryon_rt_warnings_fail, baryon_rt_warnings_filter, baryon_rt_warnings_record,
     baryon_rt_warnings_record_line, baryon_rt_warnings_record_text, baryon_rt_warnings_recorded,
-    baryon_rt_warnings_reset, baryon_rt_warnings_restore, baryon_rt_warnings_save,
-};
+    baryon_rt_warnings_reset, baryon_rt_warnings_restore, baryon_rt_warnings_save,WindowNumbers, WindowPicture, WindowTitle, baryon_rt_window_close, baryon_rt_window_next, baryon_rt_window_open, baryon_rt_window_scale, baryon_rt_window_set_title, baryon_rt_window_show,};
 pub use accumulate::Accumulator;
 pub use dict::{DictLayout, KeyPart, STR_PART, Table};
 pub use files::OpenFile;

@@ -5,18 +5,9 @@
 
 use super::structures as vk;
 use super::{Fault, FaultKind};
+use crate::system_library::{SystemLibrary, functions};
 use std::ffi::{CStr, c_char, c_void};
 use std::ptr::null;
-
-unsafe extern "C" {
-    /// `dlopen(3)`: opens a shared library.
-    fn dlopen(name: *const c_char, flags: i32) -> *mut c_void;
-    /// `dlsym(3)`: finds a function in one.
-    fn dlsym(library: *mut c_void, name: *const c_char) -> *mut c_void;
-}
-
-/// `RTLD_NOW`, the same on Linux and macOS: find every function the library needs at once.
-const NOW: i32 = 2;
 
 /// The loader's file name, as the Vulkan loader for Linux installs it.
 const LIBRARY: &CStr = c"libvulkan.so.1";
@@ -36,44 +27,6 @@ pub(super) type Answer = i32;
 
 /// Allocation callbacks, which this backend never passes: always null.
 type Callbacks = *const c_void;
-
-/// Declares a structure of driver functions, each found by its name.
-macro_rules! functions {
-    (
-        $(#[$outer:meta])*
-        $name:ident {
-            $($(#[$inner:meta])* $field:ident: $symbol:literal => $ty:ty,)*
-        }
-    ) => {
-        $(#[$outer])*
-        pub(super) struct $name {
-            $($(#[$inner])* pub(super) $field: $ty,)*
-        }
-
-        impl $name {
-            /// Finds every function with `find`.
-            ///
-            /// # Safety
-            ///
-            /// `find` gives null or the function of Vulkan its argument names.
-            unsafe fn find(
-                find: impl Fn(&CStr) -> *const c_void,
-            ) -> Result<Self, Fault> {
-                Ok(Self {
-                    $($field: {
-                        let function = find($symbol);
-                        if function.is_null() {
-                            return Err(missing($symbol));
-                        }
-                        // SAFETY: the function is not null, and the caller guarantees it is
-                        // the one the Vulkan specification declares with this type.
-                        unsafe { std::mem::transmute::<*const c_void, $ty>(function) }
-                    },)*
-                })
-            }
-        }
-    };
-}
 
 /// The fault of a driver without a function every Vulkan 1.2 driver has.
 fn missing(symbol: &CStr) -> Fault {
@@ -224,25 +177,18 @@ type FindFunction = unsafe extern "C" fn(Handle, *const c_char) -> *const c_void
 /// [`FaultKind::NoDevice`] when there is no loader, no driver, or only old ones.
 pub(super) fn connect() -> Result<(Handle, InstanceCalls), Fault> {
     let none = |why: &str| Fault::new(FaultKind::NoDevice, format!("no GPU: {why}"));
-    // SAFETY: the name is a constant ended by a zero byte. Opening the loader runs its own
-    // start-up code, which any Vulkan program trusts.
-    let library = unsafe { dlopen(LIBRARY.as_ptr(), NOW) };
-    if library.is_null() {
-        return Err(none(
-            "this machine has no Vulkan driver (`libvulkan.so.1` was not found)",
-        ));
-    }
-    // SAFETY: the library is open and the name is a constant ended by a zero byte.
-    let find = unsafe { dlsym(library, c"vkGetInstanceProcAddr".as_ptr()) };
+    let library = SystemLibrary::open(LIBRARY)
+        .ok_or_else(|| none("this machine has no Vulkan driver (`libvulkan.so.1` was not found)"))?;
+    let find = library.function(c"vkGetInstanceProcAddr");
     if find.is_null() {
         return Err(missing(c"vkGetInstanceProcAddr"));
     }
     // SAFETY: the loader exports this function with this type.
-    let find = unsafe { std::mem::transmute::<*mut c_void, FindFunction>(find) };
+    let find = unsafe { std::mem::transmute::<*const c_void, FindFunction>(find) };
     // SAFETY: a null instance is allowed for the functions that need none.
     let global = |name: &CStr| unsafe { find(Handle::NONE, name.as_ptr()) };
     // SAFETY: `vkGetInstanceProcAddr` gives null or the function named.
-    let loader = unsafe { Loader::find(global) }?;
+    let loader = unsafe { Loader::find(global) }.map_err(missing)?;
     let application = vk::Application {
         kind: vk::kind::APPLICATION,
         next: null(),
@@ -273,7 +219,7 @@ pub(super) fn connect() -> Result<(Handle, InstanceCalls), Fault> {
     // SAFETY: the instance was just made.
     let local = |name: &CStr| unsafe { find(instance, name.as_ptr()) };
     // SAFETY: `vkGetInstanceProcAddr` gives null or the function named.
-    let calls = unsafe { InstanceCalls::find(local) }?;
+    let calls = unsafe { InstanceCalls::find(local) }.map_err(missing)?;
     Ok((instance, calls))
 }
 
@@ -289,5 +235,5 @@ pub(super) unsafe fn device_calls(
     // SAFETY: the caller guarantees the device is open.
     let find = |name: &CStr| unsafe { (calls.device_function)(device, name.as_ptr()) };
     // SAFETY: `vkGetDeviceProcAddr` gives null or the function named.
-    unsafe { DeviceCalls::find(find) }
+    unsafe { DeviceCalls::find(find) }.map_err(missing)
 }

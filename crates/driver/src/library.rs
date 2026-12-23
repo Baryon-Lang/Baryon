@@ -372,6 +372,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "ticker",
     "transforms",
     "warnings",
+    "window",
     "xml.etree.ElementTree",
     "xml_names",
     "xml_reader",
