@@ -154,6 +154,39 @@ damaged
 6580 still read, 844 refused
 ";
 
+/// A font file is found by its name, in the first folder that has it.
+#[test]
+fn installed_fonts_are_found_by_name() -> io::Result<()> {
+    let found = printed_beside(
+        "images-font-folders",
+        include_str!("../fixtures/images/font_folders.byn"),
+        &[(
+            "images_fonts_folders.byn",
+            include_str!("../../library/images_fonts_folders.byn"),
+        )],
+        &["baryon-test.ttf"],
+    )?;
+    assert_eq!(found, FOLDERS);
+    Ok(())
+}
+
+/// What `font_folders.byn` prints.
+const FOLDERS: &str = "\
+'One.ttf' own/One.ttf
+'One' own/One.ttf
+'Two' shared/deep/Two.ttf
+'Two.otf' shared/Two.otf
+'Three.TTC' shared/deep/deeper/Three.TTC
+'Three' nowhere
+'notes.txt' nowhere
+'notes' nowhere
+'e.ttf' nowhere
+'' nowhere
+True own/Two.ttf baryon-test.ttf
+no such font of ours No such file or directory
+nowhere/DejaVuSans.ttf No such file or directory
+";
+
 /// Unicode's own examples break where it says they may.
 #[test]
 fn lines_break_where_unicode_says() -> io::Result<()> {

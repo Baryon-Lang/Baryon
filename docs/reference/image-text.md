@@ -17,16 +17,17 @@ first draft; [roadmap](../../ROADMAP.md) 4.8.15 lists what follows.
 `truetype`, `getlength`, `getmetrics` and `size` mean what they mean in Pillow's `ImageFont`.
 
 > **Not every script can be drawn yet.** Text in Latin, Greek, Cyrillic, Chinese, Japanese and
-> Korean letters, from the left to the right, works. Arabic, Hebrew, Devanagari and the other scripts of
-> India, Thai, Khmer, Burmese and the like do not: their letters join, change, move or run from the
-> right, by rules that are not here yet. They are a `ValueError`, since they would be drawn wrongly.
+> Korean letters, from the left to the right, works. Arabic, Hebrew, Devanagari and the other
+> scripts of India, Thai, Khmer, Burmese and the like do not: their letters join, change, move or
+> run from the right, by rules that are not here yet. They are a `ValueError`, since they would be
+> drawn wrongly.
 
 ## Drawing text
 
 The programs on this page use `baryon-test.ttf`, a tiny font that has just the letters they need and
-lies in the repository under `crates/driver/tests/fixtures/images`. Put the path of any TrueType or
-OpenType font in its place, such as `/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf` on many Linux
-systems or `/System/Library/Fonts/Supplemental/Arial.ttf` on a Mac.
+lies in the repository under `crates/driver/tests/fixtures/images`. Put any TrueType or OpenType
+font in its place: the path of a file, or the name of an installed one, such as `"DejaVuSans"` on
+many Linux systems or `"Arial"` on a Mac.
 
 This one writes a word in gold with a dark rim. A [`VectorLayer`](image-paths.md#vector-layers)
 holds the colours:
@@ -60,6 +61,21 @@ inside the o [28 41 81]
 
 `start` is where the baseline begins, the line that letters stand on. A `p` hangs below it. A line
 break in the text, `"\n"`, starts a new line below, as far down as the font says.
+
+## Which font file
+
+`truetype` first takes `path` as it is. When there is no such file, and `path` names no folder, it
+looks for a file of that name among the installed fonts, as Pillow does. The ending can be left out:
+`.ttf` is tried first, then `.otf`, then `.ttc`. Upper and lower case count.
+
+| Computer | Folders, with those inside them, in this order |
+| --- | --- |
+| Linux | `~/.local/share/fonts`, `~/.fonts`, `/usr/local/share/fonts`, `/usr/share/fonts`; `XDG_DATA_HOME` and `XDG_DATA_DIRS` change them |
+| Mac | `~/Library/Fonts`, `/Library/Fonts`, `/System/Library/Fonts` |
+
+The name is that of the file, which is not always that of the font: the file of DejaVu Sans Bold is
+`DejaVuSans-Bold.ttf`. A program that must run on other computers should bring its font along, since
+no font is on all of them.
 
 ## Placing text
 
@@ -125,7 +141,8 @@ justify: from (10.8, 11.2) to (206.8, 89.6)
   take no room.
 - A line break in the text always starts a new line. In justified text the line before it keeps its
   own width, as the last line of a paragraph does.
-- `"justify"` widens the spaces of a line. A line without any, such as one of Chinese, stays as it is.
+- `"justify"` widens the spaces of a line. A line without any, such as one of Chinese, stays as it
+  is.
 - A word wider than `width` is not cut. It sticks out on the right.
 - A soft hyphen, `"\u00ad"`, marks where a long word may break, and shows as a hyphen only there:
   `"kilo\u00admetres"`. Words are not divided without one. A no-break space, `"\u00a0"`, keeps two
@@ -184,21 +201,21 @@ looks softer than in a window, and looks right in print.
 
 - A character that the font lacks is drawn as the font's sign for that, most often an empty box.
 - The font's own rules are followed, as a good typesetter would: pairs such as `AV` move closer,
-  letters such as `ffi` join into one sign where the font has it, and an accent that is a character of
-  its own sits on the letter before it. `getlength` counts all of this.
-- A font without a rule for an accent draws it where it stands, which may not be over the letter. The
-  letter that has the accent, `é` as one character, is always right.
+  letters such as `ffi` join into one sign where the font has it, and an accent that is a character
+  of its own sits on the letter before it. `getlength` counts all of this.
+- A font without a rule for an accent draws it where it stands, which may not be over the letter.
+  The letter that has the accent, `é` as one character, is always right.
 - Variable fonts are drawn in their default form, and coloured ones without their colours.
 
-Not built yet: a font's optional features, such as small capitals, and a way to turn the standard ones
-off; finding installed fonts by name (roadmap 4.8.15.6); spacing between letters and lines of your
-choice; words divided by a dictionary; and scripts that need shaping.
+Not built yet: a font's optional features, such as small capitals, and a way to turn the standard
+ones off; fonts by the name of their family; spacing between letters and lines of your choice; words
+divided by a dictionary; and scripts that need shaping.
 
 ## Errors
 
 | What went wrong | Error |
 | --- | --- |
-| A file that cannot be read, is not a font, or is damaged | `OSError`, with the path |
+| A file that is not there, cannot be read, is not a font, or is damaged | `OSError`, with the path |
 | An `index` that a file of several fonts does not have | `OSError` |
 | A font with no table of Unicode characters, or with no outlines, only pictures | `OSError` |
 | A script that cannot be drawn yet | `ValueError`, with the character's number |

@@ -24,6 +24,7 @@ from images.paths import Path
 from images_fonts_along import stand, track_of
 from images_fonts_fill import filled, widen
 from images_fonts_file import FontFile, bad_font, read_font
+from images_fonts_folders import place_of
 from images_fonts_lines import Placed, laid_out, lines_of
 from images_fonts_postscript import PostScript, postscript_curves, read_postscript
 from images_fonts_truetype import truetype_curves
@@ -42,6 +43,9 @@ class Font(Struct):
         large. Of a file with several fonts, a `.ttc`, `index` picks one. Reads the whole file, and
         keeps it.
 
+        Where there is no file at `path` and it names no folder, such as "DejaVuSans.ttf" or
+        "Arial", the file of that name among the fonts installed on the computer is read.
+
         ```python
         def main() -> Raises[None, OSError | ValueError]:
             print(Font.truetype("DejaVuSans.ttf", 20.0).getmetrics())
@@ -53,8 +57,9 @@ class Font(Struct):
         `ValueError` when `size` is not above 0.
         """
         _check_size(size)
+        place = place_of(path)
         try:
-            file = read_font(Array.fromfile(path, u8), index)
+            file = read_font(Array.fromfile(place, u8), index)
             outlines = PostScript(0, 0, 0, 0, 0)
             if file.tables.get("CFF ", -1) >= 0:
                 outlines = read_postscript(file)
@@ -62,7 +67,7 @@ class Font(Struct):
                 raise bad_font("it has no outlines that can be read")
             return Font(size, file, outlines)
         except OSError as error:
-            raise OSError(error.kind, error.errno, error.strerror.copy(), path.copy())
+            raise OSError(error.kind, error.errno, error.strerror.copy(), place)
 
     def getmetrics(self) -> tuple[f64, f64]:
         """How far a line of text reaches above its baseline and below it, in pixels, as the font
