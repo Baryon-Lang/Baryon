@@ -165,6 +165,7 @@ mod integrate_validation;
 mod interpolation;
 mod ir_agreement;
 mod isophote;
+mod jpeg;
 mod jpl_ephemeris;
 mod kernels;
 mod least_squares;

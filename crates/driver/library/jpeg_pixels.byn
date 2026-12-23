@@ -1,0 +1,174 @@
+"""Internal file of the image library (roadmap 4.6.4.1): turns the coefficients of a JPEG file into
+colours. A program cannot import this file.
+
+`plane` undoes the cosine transform of ITU-T T.81 (A.3.3) in floating point and rounds each sample
+once, so it is as near to the exact one as 8 bits can be. libjpeg does it in whole numbers and can
+be one level off it. `colored` follows JFIF (ITU-T T.871): a colour channel with fewer samples has
+them in the middle of the pixels that each covers. T.81 does not say how to fill in the pixels
+between; here it is the straight line between the nearest samples, as in libjpeg.
+"""
+
+_C1: Final = 0.4903926402016152  # half the cosine of 1/16 of a half turn
+_C2: Final = 0.46193976625564337  # half the cosine of 2/16 of a half turn
+_C3: Final = 0.4157348061512726  # half the cosine of 3/16 of a half turn
+_C4: Final = 0.3535533905932738  # half the cosine of 4/16 of a half turn
+_C5: Final = 0.27778511650980114  # half the cosine of 5/16 of a half turn
+_C6: Final = 0.19134171618254492  # half the cosine of 6/16 of a half turn
+_C7: Final = 0.09754516100806417  # half the cosine of 7/16 of a half turn
+
+
+class Component(Struct):
+    """One channel of the file: grey, or lightness or a colour, with its size and its tables."""
+
+    divisors: Array[int, 1]  # what each of the 64 coefficients is multiplied by, in rows of 8
+    first: int  # where the component's blocks start among those of the frame
+    blocks_down: int  # how many rows of blocks it has, with those that fill up a group
+    blocks_across: int  # how many blocks there are in a row
+    rows: int  # its height in samples
+    columns: int  # its width in samples
+    down: int  # how many samples it has down for each group of pixels, 1 to 4
+    across: int  # and how many across
+    name: int  # the number that scans call it by
+    table: int  # which quantization table it uses
+
+
+def plane(numbers: Array[i16, 2], part: Component) -> Array[u8, 3]:
+    """The samples of `part`, from the frame's coefficients: row `8 * i + j` is at `[i, j]`. There
+    are as many as its blocks hold, so a few rows and columns may lie past the picture."""
+    result: Array[u8, 3] = Array.zeros((part.blocks_down, 8, 8 * part.blocks_across), u8)
+    factors = Array.zeros(64, f64)
+    for i in range(64):
+        factors[i] = float(part.divisors[i])
+    first, stride = part.first, part.blocks_across
+    for down in prange(part.blocks_down):
+        half = Array.zeros(64, f64)  # a block transformed along its columns only
+        for across in range(stride):
+            block = first + down * stride + across
+            for i in range(8):
+                a = _waves(
+                    factors[i] * float(numbers[block, i]),
+                    factors[8 + i] * float(numbers[block, 8 + i]),
+                    factors[16 + i] * float(numbers[block, 16 + i]),
+                    factors[24 + i] * float(numbers[block, 24 + i]),
+                    factors[32 + i] * float(numbers[block, 32 + i]),
+                    factors[40 + i] * float(numbers[block, 40 + i]),
+                    factors[48 + i] * float(numbers[block, 48 + i]),
+                    factors[56 + i] * float(numbers[block, 56 + i]),
+                )
+                half[i], half[8 + i], half[16 + i], half[24 + i] = a[0], a[1], a[2], a[3]
+                half[32 + i], half[40 + i], half[48 + i], half[56 + i] = a[4], a[5], a[6], a[7]
+            for i in range(8):
+                k = 8 * i
+                b = _waves(
+                    half[k], half[k + 1], half[k + 2], half[k + 3],
+                    half[k + 4], half[k + 5], half[k + 6], half[k + 7],
+                )
+                column = 8 * across
+                result[down, i, column] = _level(b[0] + 128.0)
+                result[down, i, column + 1] = _level(b[1] + 128.0)
+                result[down, i, column + 2] = _level(b[2] + 128.0)
+                result[down, i, column + 3] = _level(b[3] + 128.0)
+                result[down, i, column + 4] = _level(b[4] + 128.0)
+                result[down, i, column + 5] = _level(b[5] + 128.0)
+                result[down, i, column + 6] = _level(b[6] + 128.0)
+                result[down, i, column + 7] = _level(b[7] + 128.0)
+    return result
+
+
+def _waves(
+    a: f64, b: f64, c: f64, d: f64, e: f64, f: f64, g: f64, h: f64
+) -> tuple[f64, f64, f64, f64, f64, f64, f64, f64]:
+    """The sum of eight cosine waves at eight places, for waves that are `a` to `h` high, the
+    slowest first (T.81, A.3.3, along one side). The even waves are the same on both halves and the
+    odd ones have the other sign, so each is worked out once."""
+    mean, step = _C4 * (a + e), _C4 * (a - e)
+    wide, narrow = _C2 * c + _C6 * g, _C6 * c - _C2 * g
+    even0, even1, even2, even3 = mean + wide, step + narrow, step - narrow, mean - wide
+    odd0 = _C1 * b + _C3 * d + _C5 * f + _C7 * h
+    odd1 = _C3 * b - _C7 * d - _C1 * f - _C5 * h
+    odd2 = _C5 * b - _C1 * d + _C7 * f + _C3 * h
+    odd3 = _C7 * b - _C5 * d + _C3 * f - _C1 * h
+    return (
+        even0 + odd0, even1 + odd1, even2 + odd2, even3 + odd3,
+        even3 - odd3, even2 - odd2, even1 - odd1, even0 - odd0,
+    )
+
+
+def _level(value: f64) -> u8:
+    """`value` as the nearest number of 8 bits."""
+    return u8(int(max(0.0, min(255.0, value)) + 0.5))
+
+
+def _nearest(value: f32) -> u8:
+    """`value` as the nearest number of 8 bits."""
+    return u8(i32(max(f32(0), min(f32(255), value)) + f32(0.5)))
+
+
+def colored(
+    planes: list[Array[u8, 3]], parts: list[Component], height: int, width: int, is_ycc: bool
+) -> Array[u8, 3]:
+    """The picture from the samples of its one or three channels. With `is_ycc` three channels are
+    lightness, blue less lightness and red less lightness, as JFIF defines them from BT.601, and
+    else red, green and blue."""
+    if len(planes) == 1:
+        grey: Array[u8, 3] = Array.zeros((height, width, 1), u8)
+        for row in prange(height):
+            for column in range(width):
+                grey[row, column, 0] = planes[0][row // 8, row % 8, column]
+        return grey
+    result: Array[u8, 3] = Array.zeros((height, width, 3), u8)
+    most_across = max(parts[0].across, parts[1].across, parts[2].across)
+    most_down = max(parts[0].down, parts[1].down, parts[2].down)
+    for row in prange(height):
+        light = _row(planes[0], parts[0], width, row, most_across, most_down)
+        blue = _row(planes[1], parts[1], width, row, most_across, most_down)
+        red = _row(planes[2], parts[2], width, row, most_across, most_down)
+        for column in range(width):
+            y, cb, cr = light[column], blue[column], red[column]
+            if is_ycc:
+                cb, cr = cb - f32(128), cr - f32(128)
+                result[row, column, 0] = _nearest(y + f32(1.402) * cr)
+                green = y - f32(0.344136286201022) * cb - f32(0.714136286201022) * cr
+                result[row, column, 1] = _nearest(green)
+                result[row, column, 2] = _nearest(y + f32(1.772) * cb)
+            else:
+                result[row, column, 0] = _nearest(y)
+                result[row, column, 1] = _nearest(cb)
+                result[row, column, 2] = _nearest(cr)
+    return result
+
+
+def _row(
+    samples: Array[u8, 3], part: Component, width: int, row: int, most_across: int, most_down: int
+) -> Array[f32, 1]:
+    """The samples of a channel for the `width` pixels of `row`. The channel has `part.across` of
+    them for every `most_across` pixels across, and `part.down` for every `most_down` down."""
+    above, below, share = _between(row, part.down, most_down, part.rows)
+    count = part.columns
+    known = Array.zeros(count, f32)
+    for column in range(count):
+        high = f32(samples[above // 8, above % 8, column])
+        low = f32(samples[below // 8, below % 8, column])
+        known[column] = high + share * (low - high)
+    if part.across == most_across:
+        return known
+    result = Array.zeros(width, f32)
+    if most_across == 2:  # nearly every photograph: a quarter of the way to one side or the other
+        for place in range(1, count - 1):
+            result[2 * place] = f32(0.25) * known[place - 1] + f32(0.75) * known[place]
+            result[2 * place + 1] = f32(0.75) * known[place] + f32(0.25) * known[place + 1]
+    done = max(0, 2 * count - 4) if most_across == 2 else 0
+    for place in range(width - done):
+        column = place if place < 2 else place + done
+        left, right, part_right = _between(column, part.across, most_across, count)
+        result[column] = known[left] + part_right * (known[right] - known[left])
+    return result
+
+
+def _between(pixel: int, count: int, most: int, size: int) -> tuple[int, int, f32]:
+    """The two of `size` samples that the middle of `pixel` lies between, when there are `count` of
+    them for every `most` pixels, and how far it is from the first to the second."""
+    twice = (2 * pixel + 1) * count - most  # the place among the samples, times 2 * most
+    first = max(0, twice) // (2 * most)
+    share = f32(max(0, twice) % (2 * most)) / f32(2 * most)
+    return (min(first, size - 1), min(first + 1, size - 1), share)
