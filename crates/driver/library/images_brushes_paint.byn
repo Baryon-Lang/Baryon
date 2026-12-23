@@ -15,6 +15,7 @@ from images_modes import channels_in, depth_in, mode_name
 from images_named import color_of
 from images_paths_curves import FARTHEST, Curve, check_place, flattened
 from images_retouch_light import dragged
+from images_solid import solid_mode
 
 # How far the lines that stand for a curve may stray from it, in pixels.
 _AWAY: Final = 0.01
@@ -60,8 +61,9 @@ def painted(
 
 def cleared(image: Image, stroke: Selection) -> Raises[Image, ValueError]:
     """`image` with less alpha where `stroke` is, in its own mode with alpha."""
-    channels = channels_in(image.mode)
-    mode = mode_name(depth_in(image.mode), channels + channels % 2)
+    solid = solid_mode(image)
+    channels = channels_in(solid)
+    mode = mode_name(depth_in(solid), channels + channels % 2)
     mask = stroke.to_array()
     box = box_of(mask)
     if box[2] == 0:

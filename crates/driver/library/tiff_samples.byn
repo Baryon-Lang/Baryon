@@ -135,6 +135,27 @@ def _colored(page: TiffPage) -> Array[u8, 3]:
     return out
 
 
+def is_indexed(page: TiffPage) -> bool:
+    """Whether every pixel of `page` is one index into its palette, with no alpha beside it."""
+    return page.meaning == INDEXED and page.alpha == NO_ALPHA and page.bits <= 8
+
+
+def tiff_indexes(page: TiffPage) -> Array[u8, 3]:
+    """The indexes of a `page` that `is_indexed`."""
+    return _taken(page, _byte_line)
+
+
+def tiff_palette(page: TiffPage) -> Array[u8, 2]:
+    """The colours of its palette by red, green and blue. It holds 16 bits a colour, and gives the
+    higher 8."""
+    entries = 1 << page.bits
+    out: Array[u8, 2] = Array.zeros((entries, 3), u8)
+    for index in range(entries):
+        for channel in range(3):
+            out[index, channel] = u8(page.palette[channel * entries + index] >> 8)
+    return out
+
+
 def _divide_bytes(samples: InOut[Array[u8, 3]], largest: int):
     """Divides each colour by its alpha, the last channel, where `largest` is 1, to the nearest. A
     colour larger than its alpha, which no such page should have, becomes `largest`."""
