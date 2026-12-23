@@ -145,9 +145,11 @@ impl<'db> Body<'db> {
     /// literal goes to the nearest number type, an integer type, then `f64`, then another
     /// float, then a complex type (decision 0067 point 4), so `a + 1` with an `__add__` for
     /// `f64` and one for `complex128` adds an `f64`; a parameter written with a type parameter
-    /// fits last. Two methods that fit equally well, such as one taking `A | B` and one taking
-    /// `A`, are reported as an ambiguous operator, and the first of them is returned so the
-    /// operator gets no second error.
+    /// fits last. A tuple or list written out is taken whole, at its own type:
+    /// its literals are not converted, since the operand is not checked again as an argument
+    /// is. Two methods that fit equally well, such as one taking `A | B` and one taking `A`, are
+    /// reported as an ambiguous operator, and the first of them is returned so the operator gets
+    /// no second error.
     pub(super) fn operator_method(
         &mut self,
         ty: Type<'db>,
@@ -155,14 +157,16 @@ impl<'db> Body<'db> {
         operand: Operand<'db>,
     ) -> Option<Method<'db>> {
         let methods = self.operator_methods(ty, name);
-        let given = self.given_as(operand.0, operand.1);
+        let mut given = self.given_as(operand.0, operand.1);
+        given.parts.clear();
         let mut fitting: Vec<(u8, usize)> = methods
             .iter()
             .enumerate()
             .filter_map(
                 |(index, (item, signature))| match signature.parameters.as_slice() {
                     [_, parameter] => self
-                        .parameter_rank(*item, 1, parameter.ty, &given)
+                        .parameter_ranks(*item, 1, parameter.ty, &given)
+                        .and_then(|ranks| ranks.into_iter().max())
                         .map(|rank| (rank, index)),
                     _ => None,
                 },

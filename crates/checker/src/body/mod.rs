@@ -55,6 +55,7 @@ mod default_calls;
 mod device;
 mod device_loops;
 mod dicts;
+mod display_overloads;
 mod early_moves;
 mod elementwise;
 mod errors;
