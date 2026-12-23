@@ -193,9 +193,9 @@ def main() -> Raises[None, ValueError]:
     north = stars[stars.place.dec.degree > 40.0]
     print(north.place.ra.degree, north.place.galactic.b.degree)
     andromeda = SkyCoord(ra=10.6847 * u.deg, dec=41.2687 * u.deg)
-    for star in stars.itertuples():
-        if star.place.separation(andromeda).degree < 1.0:
-            print(star.name, star.flux)
+    near = stars[stars.place.separation(andromeda).degree < 1.0]
+    for star in near.itertuples():
+        print(star.name, star.flux)
 ```
 
 ```text
@@ -208,6 +208,11 @@ def main() -> Raises[None, ValueError]:
 a 1.5 Jy
 b 0.5 Jy
 ```
+
+`near` is a cone search, the stars within 1° of Andromeda: `separation` gives the angle from each
+position to the center, in whatever frame each side is
+([Comparing many positions](sky-coordinate-arrays.md#comparing-many-positions)). Near many centers at
+once, [`search_around_sky`](sky-matching.md) is faster.
 
 - **Every position of a column is in one frame**, with one equinox. A position in another frame
   stops the program with a message that says so, where AstroPy raises "Input coords are inconsistent."
@@ -458,7 +463,7 @@ are until a column is asked for; Baryon builds every column the struct names.
 | `t["B-V"]` | `stars.color`, with `columns={"color": "B-V"}` | A field's name is a Baryon name |
 | `t["seen"] = Time(...)`, `t[t["seen"] > t0]` | `seen: Time` in the struct, `t[t.seen > t0]` | The same |
 | `t["place"] = SkyCoord(...)`, `t["place"].galactic` | `place: SkyCoord` in the struct, `t.place.galactic` | The same |
-| `t[t["place"].separation(c) < r]` | [`search_around_sky`](sky-matching.md), or a loop with `separation` | `separation` of many positions is roadmap 4.2.6.13 |
+| `t[t["place"].separation(c) < r]` | `t[t.place.separation(c).degree < 1.0]` | An `Angle` is compared by its number of degrees |
 | `t["parallax"].mask` | `isnan(stars.parallax.value)` | A missing quantity is NaN |
 | `t.group_by("kind").groups.aggregate(np.mean)` | `stars.groupby("kind").mean()` | [pandas's names](dataframe-operations.md) |
 | `vstack([a, b])`, `join(a, b)` | `concat([a, b])`, `a.merge(b, on="name")` | The same |

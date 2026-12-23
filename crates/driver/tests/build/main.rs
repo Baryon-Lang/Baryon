@@ -295,6 +295,7 @@ mod sky_itrs;
 mod sky_light_time;
 mod sky_many;
 mod sky_match;
+mod sky_separation;
 mod sky_solar;
 mod slices;
 mod snappy;
