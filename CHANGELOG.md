@@ -228,6 +228,11 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Fixed
 
+- Fixed: on Apple silicon a debug build could give a function with a `prange` loop wrong values for
+  its parameters, with no error: the small ones of a tuple, a struct or an optional, such as
+  `tuple[bool, bool]`, and those after them, when eight others came first. It could also
+  crash. `--release` was right. 0.4.0 to 0.4.2 have it; there, build with `--release`
+  ([#2169](https://github.com/Baryon-Lang/Baryon/issues/2169), found by Claude, roadmap 1.9.2120).
 - Fixed: checking a `match` on a union of structs no longer takes time that multiplies with every
   optional field inside them: one on four structs of eight parameters each took 24 seconds, and
   one on AstroBaryon's 29 models nearly five minutes (issue #2113, found by Claude, roadmap

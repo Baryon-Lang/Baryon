@@ -54,6 +54,9 @@ The chief designer chose this on 2026-11-12.
 - **A debug build is for the edit-run loop and is not optimized.** `baryon build`, `run` and
   `test` without `--release` compile at `clang -O0` (roadmap 2.5). A release build stays at
   `-O2`. This replaces one point of 0030, "both are optimized"; its overflow rules are unchanged.
+  Since 2026-12-23 `-fno-global-isel` goes with `-O0`: on an Arm CPU it keeps `clang` from
+  compiling some functions by one path and some by another, which on macOS disagree on where small
+  parameters are (roadmap 1.9.2120).
 - **A debug build's run time is won back in the backend, not in `clang`.** The LLVM backend
   writing scalar locals as registers instead of stack slots should give `-O0` much of what `sroa` gave
   the second row above, with no extra tool; it is part of roadmap 2.3.
