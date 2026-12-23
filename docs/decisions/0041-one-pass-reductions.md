@@ -119,8 +119,8 @@ so each row has the bits it has today; the buffer is one row, not the whole expr
 The chief designer accepted this amendment on 2026-12-23 (card 259, roadmap 3.9.2).
 
 `abs(a - b).max()` is the convergence test of most solvers, and it still stores the expression.
-Measured with the release driver on 4 million `f64` elements, `abs(a).max()` takes 18 to 25 ms, where
-NumPy takes 6 to 7 and `(a * a).sum()`, which this record fuses, 2.6 to 6.5.
+Measured with the release driver on 4 million `f64` elements, `abs(a).max()` takes 18 to 25 ms,
+where NumPy takes 6 to 7 and `(a * a).sum()`, which this record fuses, 2.6 to 6.5.
 
 ### In `mir`: two new built-ins
 
