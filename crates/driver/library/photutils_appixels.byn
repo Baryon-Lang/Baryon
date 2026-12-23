@@ -1,0 +1,279 @@
+"""The pixels of one aperture of Photutils-Baryon's `ApertureStats` (roadmap 4.7.5): gathered
+from the image with the mask and the segmentation image applied, then sigma clipped, as
+Photutils 3.1.1's `aperture/_batch_stats.pyx` does. The statistics (`photutils_apstats.byn`) and
+the cutouts (`photutils_apcutout.byn`) both read them, so both see the same pixels. Internal to
+`photutils.aperture`.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import fabs, isfinite, nan, sqrt
+
+from astrobaryon_stats_bounds import Clipping
+from astrobaryon_stats_clip import SigmaClip
+from astrobaryon_stats_grow import grown
+from photutils_apsegment import EXCLUDED, NEIGHBOUR, SOURCE, UNCORRECTED, active, classify
+from photutils_apsegment import round_half_away
+from photutils_photometry import MASKED_PIXELS, NON_FINITE_DATA, Shape, pixel_frac, source_grid
+
+MAD_STD_SCALE: Final = 1.482602218505602  # `mad_std` is the unscaled MAD times this
+
+
+class Pixels(Struct):
+    """One aperture's gathered pixels: their values with the local background subtracted, in
+    row order, and where each sits in the box, with the fractions and squared errors the sums
+    need."""
+
+    values: Array[f64, 1]  # `data - local_bkg` of each pixel kept
+    x: Array[int, 1]  # its column, counted from the box's first column on the image
+    y: Array[int, 1]  # its row, counted from the box's first row on the image
+    fracs: Array[f64, 1]  # the fraction of it inside the aperture
+    errors: Array[f64, 1]  # its error squared, 0 without an error image
+    count: int  # how many of the entries above are in use
+    weighted: int  # how many pixels had a positive fraction, masked or not
+    neighbours: int  # how many unmasked pixels belong to other sources
+    uncorrected: int  # how many of those have no mirror pixel to read
+    bits: int  # `MASKED_PIXELS` and `NON_FINITE_DATA`, for the pixels left out
+    rows: int  # the rows of the box on the image; 0 when it misses the image
+    columns: int  # the box's columns on the image; 0 when it misses the image
+
+
+def median_sorted(s: Array[f64, 1], lo: int, n: int) -> f64:
+    """The median of the `n` ascending values from `s[lo]`, as `np.median`."""
+    if n % 2 == 1:
+        return s[lo + n // 2]
+    return 0.5 * (s[lo + n // 2 - 1] + s[lo + n // 2])
+
+
+def mad_sorted(s: Array[f64, 1], lo: int, n: int) -> f64:
+    """The unscaled median absolute deviation of the `n` ascending values from `s[lo]`: the
+    deviations below the median and those above it are two ascending runs from the middle,
+    and walking their merge to its middle gives the median deviation with no second sort."""
+    center = median_sorted(s, lo, n)
+    half = n // 2
+    low = half - 1
+    high = half
+    count = 0
+    dev_lo = 0.0
+    dev_hi = 0.0
+    previous = 0.0
+    current = 0.0
+    while count <= half:
+        if low >= 0:
+            dev_lo = fabs(s[lo + low] - center)
+        if high < n:
+            dev_hi = fabs(s[lo + high] - center)
+        previous = current
+        if low < 0 or (high < n and dev_hi < dev_lo):
+            current = dev_hi
+            high += 1
+        else:
+            current = dev_lo
+            low -= 1
+        count += 1
+    if n % 2 == 1:
+        return current
+    return 0.5 * (previous + current)
+
+
+def clip_bounds(s: Array[f64, 1], n: int, clip: SigmaClip) -> tuple[f64, f64]:
+    """The final bounds of sigma clipping the `n` ascending values `s`, as Photutils'
+    `_sigma_clip_bounds`: each pass finds the centre and spread of the values kept so far,
+    summed in ascending order, and keeps those within the bounds, until a pass drops nothing
+    or `maxiters` passes have run, with no limit when it is negative (roadmap 1.9.1379). A value
+    survives when it lies within the final bounds."""
+    lo = 0
+    hi = n
+    passes = 0
+    changed = 1
+    low_bound = nan
+    high_bound = nan
+    limit = clip.maxiters
+    while changed != 0 and (limit is None or limit < 0 or passes < limit):
+        passes += 1
+        kept = hi - lo
+        if kept == 0:
+            break
+        center = 0.0
+        if clip.cenfunc == "median":
+            center = median_sorted(s, lo, kept)
+        else:
+            total = 0.0
+            for i in range(lo, hi):
+                total += s[i]
+            center = total / float(kept)
+        spread = 0.0
+        if clip.stdfunc == "std":
+            total = 0.0
+            for i in range(lo, hi):
+                total += s[i]
+            mu = total / float(kept)
+            squares = 0.0
+            for i in range(lo, hi):
+                squares += (s[i] - mu) * (s[i] - mu)
+            spread = sqrt(squares / float(kept))
+        else:
+            spread = mad_sorted(s, lo, kept) * MAD_STD_SCALE
+        low_bound = center - spread * clip.sigma_lower
+        high_bound = center + spread * clip.sigma_upper
+        new_lo = lo
+        while new_lo < hi and s[new_lo] < low_bound:
+            new_lo += 1
+        new_hi = hi
+        while new_hi > new_lo and s[new_hi - 1] > high_bound:
+            new_hi -= 1
+        changed = (hi - lo) - (new_hi - new_lo)
+        lo = new_lo
+        hi = new_hi
+    return (low_bound, high_bound)
+
+
+def _ascending(values: Array[f64, 1], count: int) -> Array[f64, 1]:
+    """The first `count` of `values`, sorted ascending."""
+    used = values[0:count].copy()
+    return used[used.argsort()]
+
+
+def gather(
+    data: Array[f64, 2], error: Array[f64, 2] | None, mask: Array[bool, 2] | None, cx: f64,
+    cy: f64, shape: Shape, background: f64, use_exact: bool, subpixels: int,
+    segmentation: Array[int, 2] | None, method: int, label: int,
+    origin: tuple[int, int] = (0, 0),
+) -> Pixels:
+    """The pixels of the aperture `shape` about (`cx`, `cy`) on the image, row by row, with a
+    positive fraction by `use_exact` and `subpixels`, that `mask` does not mark and whose data
+    is finite, as Photutils' `batch_aperture_gather` and `batch_aperture_sums` walk them. With
+    `segmentation` and the `photutils_apsegment` code `method`, a pixel of another source than
+    `label` is left out, or keeps its place and reads its mirror pixel's data and error.
+    `origin` is the column and row of the image that the images' first pixel is, when they are
+    a part of it that holds the whole of the box on the image."""
+    ox, oy = origin
+    grid = source_grid(cx, cy, shape)
+    x0 = max(grid.ixmin, ox)
+    x1 = min(grid.ixmax, ox + data.shape[1])
+    y0 = max(grid.iymin, oy)
+    y1 = min(grid.iymax, oy + data.shape[0])
+    rows = max(y1 - y0, 0)
+    columns = max(x1 - x0, 0)
+    size = rows * columns
+    values: Array[f64, 1] = Array.zeros(size)
+    x: Array[int, 1] = Array.zeros(size, int)
+    y: Array[int, 1] = Array.zeros(size, int)
+    fracs: Array[f64, 1] = Array.zeros(size)
+    errors: Array[f64, 1] = Array.zeros(size)
+    count = 0
+    weighted = 0
+    neighbours = 0
+    uncorrected = 0
+    bits = 0
+    segmenting = segmentation is not None and active(method, label)
+    box = (x0 - ox, x1 - ox, y0 - oy, y1 - oy)
+    centre_x = round_half_away(cx) - ox
+    centre_y = round_half_away(cy) - oy
+    for iy in range(y0, y1):
+        for ix in range(x0, x1):
+            frac = pixel_frac(shape.code, shape.params, grid, ix, iy, use_exact, subpixels)
+            if frac <= 0.0:
+                continue
+            weighted += 1
+            sx = ix - ox
+            sy = iy - oy
+            if mask is not None:
+                if mask[sy, sx]:
+                    bits |= MASKED_PIXELS
+                    continue
+            if not isfinite(data[sy, sx]):
+                bits |= NON_FINITE_DATA
+                continue
+            if segmenting and segmentation is not None:
+                outcome, sx, sy = classify(
+                    segmentation, mask, method, label, sx, sy, box, centre_x, centre_y,
+                )
+                if outcome == EXCLUDED:
+                    continue
+                if outcome != SOURCE:
+                    neighbours += 1
+                if outcome == UNCORRECTED or not isfinite(data[sy, sx]):
+                    uncorrected += 1
+                    continue
+                if outcome == NEIGHBOUR:
+                    continue
+            values[count] = data[sy, sx] - background
+            x[count] = ix - x0
+            y[count] = iy - y0
+            fracs[count] = frac
+            if error is not None:
+                errors[count] = error[sy, sx] * error[sy, sx]
+            count += 1
+    return Pixels(
+        values=values, x=x, y=y, fracs=fracs, errors=errors, count=count, weighted=weighted,
+        neighbours=neighbours, uncorrected=uncorrected, bits=bits, rows=rows, columns=columns,
+    )
+
+
+def overlaps(data: Array[f64, 2], cx: f64, cy: f64, shape: Shape) -> bool:
+    """Whether the bounding box of `shape` about (`cx`, `cy`) touches the image."""
+    grid = source_grid(cx, cy, shape)
+    return not (
+        grid.ixmin >= data.shape[1] or grid.ixmax <= 0 or grid.iymin >= data.shape[0]
+        or grid.iymax <= 0
+    )
+
+
+def clipped(pixels: Owned[Pixels], clip: SigmaClip | None) -> tuple[Pixels, Array[f64, 1]]:
+    """`pixels` with the values sigma clipping drops left out, still in row order, and the
+    values left sorted ascending, as Photutils' `batch_sigma_clip_center`. Without a clipper,
+    every pixel stays."""
+    s = _ascending(pixels.values, pixels.count)
+    if clip is None:
+        return (pixels, s)
+    if clip.grow > 0.0:
+        left = grown_pixels(pixels, clip._clipping())
+        s = _ascending(left.values, left.count)
+        return (left, s)
+    bounds = clip_bounds(s, pixels.count, clip)
+    low = bounds[0]
+    high = bounds[1]
+    kept = 0
+    for i in range(pixels.count):
+        v = pixels.values[i]
+        if not (v < low) and not (v > high):
+            _keep(pixels, i, kept)
+            kept += 1
+    pixels.count = kept
+    lo = 0
+    hi = s.shape[0]
+    while lo < hi and s[lo] < low:
+        lo += 1
+    while hi > lo and s[hi - 1] > high:
+        hi -= 1
+    return (pixels, s[lo:hi].copy())
+
+
+def grown_pixels(pixels: Owned[Pixels], clipping: Clipping) -> Pixels:
+    """`pixels` clipped by a clipper with `grow`: laid out in their box, so a clipped pixel takes
+    with it those near it on the image, as Photutils clips each aperture's cutout."""
+    size = pixels.rows * pixels.columns
+    if pixels.count == 0:
+        return pixels
+    cutout = Array.fill(size, nan)
+    for i in range(pixels.count):
+        cutout[pixels.y[i] * pixels.columns + pixels.x[i]] = pixels.values[i]
+    left = grown(cutout, pixels.columns, clipping).values
+    kept = 0
+    for i in range(pixels.count):
+        if isfinite(left[pixels.y[i] * pixels.columns + pixels.x[i]]):
+            _keep(pixels, i, kept)
+            kept += 1
+    pixels.count = kept
+    return pixels
+
+
+def _keep(pixels: InOut[Pixels], i: int, place: int) -> None:
+    """Moves pixel `i` to `place`, at or before it."""
+    pixels.values[place] = pixels.values[i]
+    pixels.x[place] = pixels.x[i]
+    pixels.y[place] = pixels.y[i]
+    pixels.fracs[place] = pixels.fracs[i]
+    pixels.errors[place] = pixels.errors[i]

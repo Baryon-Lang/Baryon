@@ -17,8 +17,8 @@ def make_2dgaussian_kernel(
     """A circular Gaussian kernel of full width at half maximum `fwhm` pixels, `size[0]` rows
     by `size[1]` columns, normalized to sum to 1, as Photutils' `make_2dgaussian_kernel`: each
     pixel the mean over an `oversampling` by `oversampling` grid by default, or by `mode`,
-    `"center"` or `"linear_interp"`. Raises Photutils' `ValueError` for an even size or one not
-    above 0, and `AstroPy`'s for an unknown mode."""
+    `"center"`, `"linear_interp"` or `"integrate"`. Raises Photutils' `ValueError` for an even
+    size or one not above 0, and `AstroPy`'s for an unknown mode."""
     if size[0] % 2 != 1 or size[1] % 2 != 1:
         raise ValueError("size must have an odd value for both axes")
     if size[0] <= 0 or size[1] <= 0:

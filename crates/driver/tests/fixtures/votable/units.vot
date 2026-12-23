@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Produced with astropy.io.votable version 8.0.3
+     http://www.astropy.org/ -->
+<VOTABLE version="1.4" xmlns="http://www.ivoa.net/xml/VOTable/v1.3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.ivoa.net/xml/VOTable/v1.3 http://www.ivoa.net/xml/VOTable/VOTable-1.4.xsd">
+ <RESOURCE type="results">
+  <TABLE>
+   <FIELD ID="speed" datatype="double" name="speed" unit="km.s**-1"/>
+   <FIELD ID="motion" datatype="double" name="motion" unit="mas.yr**-1"/>
+   <FIELD ID="flux" datatype="float" name="flux" unit="erg.Angstrom**-1.s**-1.cm**-2"/>
+   <FIELD ID="wave" datatype="double" name="wave" unit="um"/>
+   <FIELD ID="pressure" datatype="double" name="pressure" unit="100000Pa"/>
+   <FIELD ID="volume" datatype="double" name="volume" unit="1000cm**3"/>
+   <FIELD ID="angle" datatype="double" name="angle" unit="1e-06arcsec"/>
+   <FIELD ID="ratio" datatype="double" name="ratio" unit=""/>
+   <FIELD ID="count" datatype="double" name="count" unit="count.s**-1"/>
+   <FIELD ID="mass" datatype="double" name="mass" unit="solMass.yr**-1"/>
+   <FIELD ID="root" datatype="double" name="root" unit="Jy**(1/2).Hz**(-1/2)"/>
+   <FIELD ID="far" datatype="double" name="far" unit="Mpc"/>
+   <FIELD ID="energy" datatype="double" name="energy" unit="MeV"/>
+   <FIELD ID="force" datatype="double" name="force" unit="cm.g.s**-2"/>
+   <FIELD ID="tone" datatype="double" name="tone" unit="Ms"/>
+   <FIELD ID="bright" datatype="double" name="bright" unit="mag.arcsec**-2"/>
+   <FIELD ID="depth" datatype="double" name="depth" unit="0.1m"/>
+   <FIELD ID="light" datatype="double" name="light" unit="photon.pixel**-1"/>
+   <DATA>
+    <TABLEDATA>
+     <TR>
+      <TD>0.1</TD>
+      <TD>1.1</TD>
+      <TD>2.1</TD>
+      <TD>3.1</TD>
+      <TD>4.1</TD>
+      <TD>5.1</TD>
+      <TD>6.1</TD>
+      <TD>7.1</TD>
+      <TD>8.1</TD>
+      <TD>9.1</TD>
+      <TD>10.1</TD>
+      <TD>11.1</TD>
+      <TD>12.1</TD>
+      <TD>13.1</TD>
+      <TD>14.1</TD>
+      <TD>15.1</TD>
+      <TD>16.1</TD>
+      <TD>17.1</TD>
+     </TR>
+     <TR>
+      <TD>0</TD>
+      <TD>-333333.3333333333</TD>
+      <TD>-666666.7</TD>
+      <TD>-1000000</TD>
+      <TD>-1333333.3333333333</TD>
+      <TD>-1666666.6666666667</TD>
+      <TD>-2000000</TD>
+      <TD>-2333333.3333333335</TD>
+      <TD>-2666666.6666666665</TD>
+      <TD>-3000000</TD>
+      <TD>-3333333.3333333335</TD>
+      <TD>-3666666.6666666665</TD>
+      <TD>-4000000</TD>
+      <TD>-4333333.333333333</TD>
+      <TD>-4666666.666666667</TD>
+      <TD>-5000000</TD>
+      <TD>-5333333.333333333</TD>
+      <TD>-5666666.666666667</TD>
+     </TR>
+     <TR>
+      <TD>NaN</TD>
+      <TD>NaN</TD>
+      <TD>NaN</TD>
+      <TD>NaN</TD>
+      <TD>NaN</TD>
+      <TD>NaN</TD>
+      <TD>NaN</TD>
+      <TD>NaN</TD>
+      <TD>NaN</TD>
+      <TD>NaN</TD>
+      <TD>NaN</TD>
+      <TD>NaN</TD>
+      <TD>NaN</TD>
+      <TD>NaN</TD>
+      <TD>NaN</TD>
+      <TD>NaN</TD>
+      <TD>NaN</TD>
+      <TD>NaN</TD>
+     </TR>
+    </TABLEDATA>
+   </DATA>
+  </TABLE>
+ </RESOURCE>
+</VOTABLE>

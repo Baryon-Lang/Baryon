@@ -49,30 +49,50 @@ def _size(name: str) -> Raises[tuple[float, list[str]], ValueError]:
     return (0.0, [])
 
 
-def fits_unit(text: str) -> Raises[str, ValueError]:
-    """How a FITS file writes the unit AstroPy writes as `text`: `km / s` gives `km s-1`, and empty
-    text gives empty text. Raises `ValueError` for a unit that FITS has no way to write."""
+def fits_parts(text: str, votable: bool) -> Raises[UnitParts, ValueError]:
+    """The unit AstroPy writes as `text` in units that a FITS file has. With `votable`, in units
+    that a VOTable has, which are those, but for `deg_C`: it writes a tenth or ten times a unit as a
+    number, and keeps a unit with no other way to say it, in quotes. Raises `ValueError` for a unit
+    that FITS has no way to write."""
     given = unit_parts(text)
     parts = UnitParts(given.scale, [], [], [])
     for index in range(len(given.names)):
         name = given.names[index].copy()
         top = given.tops[index]
         bottom = given.bottoms[index]
-        if _known(name):
+        tenth = votable and _is_tenth(name)
+        if _known(name) and not tenth and not (votable and name == "deg_C"):
             parts.names.append(name)
             parts.tops.append(top)
             parts.bottoms.append(bottom)
             continue
         size, units = _size(name)
-        if size == 0.0:
-            raise ValueError(f"FITS has no unit '{name}'")
+        if size == 0.0 or (votable and name == "deg_C"):
+            if not votable:
+                raise ValueError(f"FITS has no unit '{name}'")
+            size = 1.0
+            units = [f"'{name}'", "1"]
         parts.scale = parts.scale * size ** (float(top) / float(bottom))
         for at in range(0, len(units), 2):
             power = units[at + 1].split("/")
             parts.names.append(units[at].copy())
             parts.tops.append(top * int(power[0]))
             parts.bottoms.append(bottom * (int(power[1]) if len(power) == 2 else 1))
-    parts = gathered(parts, text)
+    return gathered(parts, text)
+
+
+def _is_tenth(name: str) -> bool:
+    """Whether the unit `name` is a tenth or ten times another, as `dm` and `dam` are."""
+    if len(unit_entry(unit_fits_names(), name)) > 0:
+        return False
+    base = name[2:] if name.startswith("da") else name[1:]
+    return name.startswith("d") and len(unit_entry(unit_fits_names(), base)) == 2
+
+
+def fits_unit(text: str) -> Raises[str, ValueError]:
+    """How a FITS file writes the unit AstroPy writes as `text`: `km / s` gives `km s-1`, and empty
+    text gives empty text. Raises `ValueError` for a unit that FITS has no way to write."""
+    parts = fits_parts(text, False)
     words: list[str] = []
     exponent = round(log10(parts.scale)) if parts.scale > 0.0 else 0
     # The number is a product of rounded ones, so a power of 10 may be off in its last digits.

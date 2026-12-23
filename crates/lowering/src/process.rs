@@ -21,11 +21,14 @@ use types::{FormatSpec, Primitive, Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// Whether `node` is a class passed as a value, `Options` in `argparse.parse_args(Options)`,
-    /// which the checker typed `type[Options]` (decision 0096): a struct with no fields, built
-    /// where the class is named.
+    /// which the checker typed `type[Options]` (decision 0096), or a number type passed as one:
+    /// a struct with no fields, built where the class is named.
     pub(crate) fn is_class_value(&self, node: NodeId) -> bool {
         self.tree.kind(node) == SyntaxKind::Name
-            && matches!(self.definition(node), Some(Definition::Item(..)))
+            && matches!(
+                self.definition(node),
+                Some(Definition::Item(..) | Definition::Builtin(_))
+            )
             && matches!(self.ty(node).kind(self.db), TypeKind::Struct(nominal)
                 if nominal.file.source(self.db).name() == "<std>/builtins.byn"
                     && nominal.arguments.len() == 1

@@ -65,19 +65,36 @@ pub(crate) fn applies<'db>(db: &'db dyn TypeDb, method: Item<'db>, nominal: &Nom
     }
 }
 
-/// The types of the parameters the method `method` takes after its receiver, or `None` when
-/// it is not a function.
+/// Whether the method `method` of the struct `class` takes a receiver, and the types of the
+/// parameters after it. A class function takes none: its first parameter is of another type
+/// (roadmap 1.9.2121). `None` when it is not a function.
 pub(crate) fn parameter_types<'db>(
     db: &'db dyn TypeDb,
+    class: Item<'db>,
     method: Item<'db>,
-) -> Option<Vec<Type<'db>>> {
+) -> Option<(bool, Vec<Type<'db>>)> {
     let Declaration::Function(signature) = &db.declaration(method).declaration else {
         return None;
     };
     // An `__init__`'s signature has no `self` already (the `initializers` module).
-    let skip = usize::from(!is_initializer_name(db, method));
+    let receives = !is_initializer_name(db, method)
+        && signature
+            .parameters
+            .first()
+            .is_some_and(|first| is_receiver(db, class, first.ty));
+    let skip = usize::from(receives);
     let parameters = signature.parameters.get(skip..).unwrap_or_default();
-    Some(parameters.iter().map(|parameter| parameter.ty).collect())
+    let types = parameters.iter().map(|parameter| parameter.ty).collect();
+    Some((receives, types))
+}
+
+/// Whether a method of the struct `class` whose first parameter is a `ty` is called through a
+/// value, `image.crop()`: `ty` is the struct, whatever its type arguments.
+fn is_receiver<'db>(db: &'db dyn TypeDb, class: Item<'db>, ty: Type<'db>) -> bool {
+    matches!(
+        ty.kind(db),
+        TypeKind::Struct(own) if (own.file, own.name) == (class.file(db), class.name(db))
+    )
 }
 
 /// Why the struct `nominal` has no method `wanted` when it defines one for other receiver

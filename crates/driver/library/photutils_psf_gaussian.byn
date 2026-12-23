@@ -9,6 +9,7 @@ is in `THIRD-PARTY-NOTICES.md`.
 
 from math import pi
 
+from astrobaryon.units import deg as _deg
 from astrobaryon_models_fittable import copied, holding
 from astrobaryon_models_parameter import FLOAT_EPSILON, Parameter
 from photutils_psf_profile import (
@@ -52,6 +53,19 @@ class GaussianPSF(Struct, PSFModel):
         self.x_fwhm = Parameter("x_fwhm", x_fwhm, fixed=True, min=FLOAT_EPSILON)
         self.y_fwhm = Parameter("y_fwhm", y_fwhm, fixed=True, min=FLOAT_EPSILON)
         self.theta = Parameter("theta", theta, fixed=True)
+        self.bbox_factor = bbox_factor
+
+    def __init__(
+        self, *, theta: Quantity[_deg], flux: f64 = 1.0, x_0: f64 = 0.0, y_0: f64 = 0.0,
+        x_fwhm: f64 = 1.0, y_fwhm: f64 = 1.0, bbox_factor: f64 = 5.5,
+    ):
+        """The same with `theta` as an angle with a unit, such as `0.5 * u.rad`."""
+        self.flux = Parameter("flux", flux)
+        self.x_0 = Parameter("x_0", x_0)
+        self.y_0 = Parameter("y_0", y_0)
+        self.x_fwhm = Parameter("x_fwhm", x_fwhm, fixed=True, min=FLOAT_EPSILON)
+        self.y_fwhm = Parameter("y_fwhm", y_fwhm, fixed=True, min=FLOAT_EPSILON)
+        self.theta = Parameter("theta", theta.value, fixed=True)
         self.bbox_factor = bbox_factor
 
     @property

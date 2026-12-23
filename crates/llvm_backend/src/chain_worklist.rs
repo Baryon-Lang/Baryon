@@ -1,18 +1,19 @@
-//! The worklist of a `release` loop of the `chains` module: the values, and the states in them,
-//! that wait while the loop drops the chain below a link. Its first [`INLINE`] entries are on
+//! The worklist of a loop that follows links: a `release` loop of the `chains` module, or a copy
+//! of the `copies::links` module. It holds the values, and the states in them, that wait while
+//! the loop works on the chain below a link. Its first [`INLINE`] entries are on
 //! the stack; a push that finds them full moves them onto the heap at twice the room.
 
 use crate::function::Function;
 
 /// The LLVM type of a worklist entry: a value's pointer and the state to go on from.
-pub(crate) const ENTRY: &str = "{ ptr, i64 }";
+const ENTRY: &str = "{ ptr, i64 }";
 
 /// How many worklist entries a `release` loop holds on the stack before it moves them onto the
 /// heap: enough for a balanced tree of 16 values. A larger tree allocates once or a few times,
 /// which costs nothing measurable beside freeing its values; 32 entries, 512 bytes, cost a
 /// debug build two thirds of the depth a `__del__` that clears its own link reaches (roadmap
 /// 1.9.308).
-pub(crate) const INLINE: u32 = 4;
+const INLINE: u32 = 4;
 
 /// The declaration of the intrinsic that copies the entries of a worklist that grows.
 const MEMCPY: &str = "declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)";
@@ -36,6 +37,46 @@ pub(crate) struct Worklist {
 }
 
 impl Function<'_, '_, '_> {
+    /// The slots of a new, empty worklist. The caller sets the value in hand and its state.
+    pub(crate) fn worklist(&mut self) -> Worklist {
+        let list = Worklist {
+            link: self.slot("ptr"),
+            state: self.slot("i64"),
+            entries: self.slot("ptr"),
+            inline: self.slot(&format!("[{INLINE} x {ENTRY}]")),
+            length: self.slot("i64"),
+            capacity: self.slot("i64"),
+        };
+        self.line(&format!("store ptr {}, ptr {}", list.inline, list.entries));
+        self.line(&format!("store i64 0, ptr {}", list.length));
+        self.line(&format!("store i64 {INLINE}, ptr {}", list.capacity));
+        list
+    }
+
+    /// Takes the last entry off the worklist as the value and the state in hand and goes to
+    /// `top`, or goes to `done` when no entry waits.
+    pub(crate) fn take_next(&mut self, list: &Worklist, top: &str, done: &str) {
+        let length = self.emit(&format!("load i64, ptr {}", list.length));
+        let waiting = self.emit(&format!("icmp ne i64 {length}, 0"));
+        let take = self.fresh_block();
+        self.line(&format!("br i1 {waiting}, label %{take}, label %{done}"));
+        self.line_label(&take);
+        let remaining = self.emit(&format!("sub i64 {length}, 1"));
+        self.line(&format!("store i64 {remaining}, ptr {}", list.length));
+        let entries = self.emit(&format!("load ptr, ptr {}", list.entries));
+        let entry = self.emit(&format!(
+            "getelementptr inbounds {ENTRY}, ptr {entries}, i64 {remaining}"
+        ));
+        let pointer = self.emit(&format!("load ptr, ptr {entry}"));
+        let state_at = self.emit(&format!(
+            "getelementptr inbounds {ENTRY}, ptr {entry}, i32 0, i32 1"
+        ));
+        let popped = self.emit(&format!("load i64, ptr {state_at}"));
+        self.line(&format!("store ptr {pointer}, ptr {}", list.link));
+        self.line(&format!("store i64 {popped}, ptr {}", list.state));
+        self.line(&format!("br label %{top}"));
+    }
+
     /// Pushes `pointer`, with the loop's `state` for it, onto the worklist, growing it first
     /// when it is full: onto
     /// the heap at twice its size, its entries copied over, the old ones freed unless they were

@@ -190,7 +190,7 @@ error: `ww` borrows part of `u`, so it cannot be moved
    |
 19 |                 out[i] = eat(ww)
    |                              ^^ moved here
-   = note: a capture borrows from a borrowed subject (decision 0032); read the parts you need \
-inside the case, as `ww.copy()` is not built yet for a struct"
+   = note: a capture borrows from a borrowed subject (decision 0032); work on a copy: \
+`ww.copy()`"
     );
 }
