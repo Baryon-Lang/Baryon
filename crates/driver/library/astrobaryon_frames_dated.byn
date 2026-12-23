@@ -26,7 +26,7 @@ from math import cos, hypot, sin, sqrt
 from astrobaryon_frames import DEG_TO_RAD, RAD_TO_DEG, matmul, rotation_matrix_radians
 from astrobaryon_ephemeris_earth import Ephemeris, earth_values
 from astrobaryon_frames import wrap_angle, wrap_longitude
-from astrobaryon_time_scales import convert
+from astrobaryon_time_scales import convert, convert_marked, notices
 from erfa import Astrom, ErfaError, Mat3, PV, Vec3, ab, anp, apco, apcs, atioq, atoiq, bpn2xy
 from erfa import c2s, fairhead
 from erfa import c2tcio, epv00, era00, fw2m, gc2gde, gd2gce, ir, ld, nut06a, obl06, pfw06
@@ -153,9 +153,10 @@ def _scales(
 ) -> Raises[Instant, ErfaError]:
     """`_instant` without the Earth's place, zeros."""
     table = fairhead()
-    tt1, tt2 = convert(table, utc1, utc2, "utc", "tt", dut1, elong, u, v)
-    ut11, ut12 = convert(table, utc1, utc2, "utc", "ut1", dut1, elong, u, v)
-    tdb1, tdb2 = convert(table, utc1, utc2, "utc", "tdb", dut1, elong, u, v)
+    tt1, tt2, m1 = convert_marked(table, utc1, utc2, "utc", "tt", dut1, elong, u, v)
+    ut11, ut12, m2 = convert_marked(table, utc1, utc2, "utc", "ut1", dut1, elong, u, v)
+    tdb1, tdb2, m3 = convert_marked(table, utc1, utc2, "utc", "tdb", dut1, elong, u, v)
+    notices(m1 | m2 | m3)
     return Instant(
         tt1, tt2, ut11, ut12, tdb1, tdb2, xp * ARCSEC_TO_RAD, yp * ARCSEC_TO_RAD, PV.zeros(),
         Vec3.zeros(),

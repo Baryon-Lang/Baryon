@@ -1,6 +1,6 @@
 # 0046. Plots are drawn with matplotlib's object-oriented names, in a `byplot` module, to SVG first
 
-Status: Accepted (chief designer, 2026-11-12), amended twice on 2026-11-13
+Status: Accepted (chief designer, 2026-11-12), amended twice on 2026-11-13 and on 2026-12-23
 Date: 2026-11-12
 Roadmap: 3.15
 
@@ -141,3 +141,13 @@ this record reads with that name. Everything inside keeps matplotlib's names, `A
 already knows. Only the import line of a moved script changes, from `import matplotlib.pyplot as
 plt` to `import byplot as plt`, and a script that keeps the old name fails to compile at the import
 instead of drawing anything.
+
+## Amendment, 2026-12-23: sky axes are a class of their own
+
+The chief designer accepted this amendment on 2026-12-23 (card 240, "The class only").
+
+The consequences above say that AstroBaryon's sky axes are added to the same `Axes`. They are a
+separate class instead, `astrobaryon.visualization.wcsaxes.WCSAxes`, built around an `Axes`, and a
+program makes one by its name, `ax = WCSAxes(wcs)`. `byplot` therefore knows nothing of astronomy:
+no function or class of it takes or names a `WCS`. AstroPy's line, `plt.axes(projection=wcs)`, is
+left out; it can be added later without breaking a program.

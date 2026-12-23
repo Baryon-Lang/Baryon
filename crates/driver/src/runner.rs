@@ -29,8 +29,9 @@ use std::path::Path;
 use std::process::{Command, ExitCode};
 
 /// Runs each of `tests`, the names of the test program `program`'s tests in the order its
-/// command line numbers them, whose name contains `filter` when there is one, and writes the
-/// report to `out`. Returns success when every test run passed, including when none ran.
+/// command line numbers them, whose name contains `filter` when there is one, with
+/// `BARYON_WARNINGS` set to `warnings` when there is one (`-W`), and writes the report to
+/// `out`. Returns success when every test run passed, including when none ran.
 ///
 /// # Errors
 ///
@@ -38,7 +39,7 @@ use std::process::{Command, ExitCode};
 pub(crate) fn run(
     program: &Path,
     tests: &[String],
-    filter: Option<&str>,
+    (filter, warnings): (Option<&str>, Option<&str>),
     out: &mut impl Write,
 ) -> Result<ExitCode, String> {
     let written = |error: io::Error| error.to_string();
@@ -52,7 +53,7 @@ pub(crate) fn run(
     writeln!(out, "running {} test{plural}", chosen.len()).map_err(written)?;
     let mut failures = Vec::new();
     for &(position, name) in &chosen {
-        let finished = Command::new(program)
+        let finished = crate::arguments::with_warnings(&mut Command::new(program), warnings)
             .arg(position.to_string())
             .output()
             .map_err(|error| format!("{}: {error}", program.display()))?;

@@ -5,9 +5,9 @@ use crate::{Checker, Scope};
 use source::Span;
 use syntax::{Flags, NodeId, Role, SyntaxKind};
 
-/// The bases that say what a class is: a struct, a copy struct, an error type, an enum or a
-/// trait.
-const KIND_BASES: [&str; 5] = ["Struct", "Copy", "Exception", "Enum", "Protocol"];
+/// The bases that say what a class is: a struct, a copy struct, an error type, a warning
+/// category (decision 0082), an enum or a trait.
+const KIND_BASES: [&str; 6] = ["Struct", "Copy", "Exception", "Warning", "Enum", "Protocol"];
 
 /// The function decorators the language has: `@test` and `@bench` mark functions for the test
 /// runner, and `@elementwise` marks a standard-library function that applies to arrays element
@@ -45,9 +45,26 @@ impl Checker<'_> {
         self.decorators(id, scope);
     }
 
-    /// Checks a function's decorators: only `@test`, `@bench` and `@elementwise` exist, and
-    /// `@property` on a method (decision 0083). A setter, `@jd.setter`, gets an error of its
-    /// own: a property is read-only.
+    /// Whether the decorator `value` is `deprecated(...)` or `warnings.deprecated(...)`, which
+    /// marks a function, method or class as deprecated (decision 0082). The type checker reads
+    /// its message and warns at each call.
+    fn is_deprecated(&self, value: NodeId) -> bool {
+        self.tree.kind(value) == SyntaxKind::Call
+            && self
+                .tree
+                .child(value, Role::Function)
+                .is_some_and(|function| {
+                    matches!(
+                        (self.tree.kind(function), self.text(function)),
+                        (SyntaxKind::Name, "deprecated")
+                            | (SyntaxKind::Attribute, "warnings.deprecated")
+                    )
+                })
+    }
+
+    /// Checks a function's decorators: only `@test`, `@bench`, `@elementwise` and
+    /// `@deprecated` exist, and `@property` on a method (decision 0083). A setter, `@jd.setter`,
+    /// gets an error of its own: a property is read-only.
     fn decorators(&mut self, id: NodeId, scope: Scope) {
         let decorators: Vec<NodeId> = self.tree.children_with(id, Role::Decorator).collect();
         for decorator in decorators {
@@ -58,6 +75,7 @@ impl Checker<'_> {
                 })
             };
             let known = DECORATORS.iter().any(|name| named(name))
+                || value.is_some_and(|value| self.is_deprecated(value))
                 || (scope == Scope::Class && named("property"));
             let setter = value.is_some_and(|value| {
                 self.tree.kind(value) == SyntaxKind::Attribute
@@ -91,8 +109,9 @@ impl Checker<'_> {
                     self.tree.span(decorator),
                     "",
                     &[
-                        "the only function decorators are `@test` and `@bench`, which mark test \
-                         and benchmark functions, and `@property` on a struct's method",
+                        "the function decorators are `@test` and `@bench`, which mark test and \
+                         benchmark functions, `@deprecated(\"message\")`, and `@property` on a \
+                         struct's method",
                     ],
                 );
             }
@@ -161,10 +180,11 @@ impl Checker<'_> {
                 }
             }
         }
-        let allowed: [&[&str]; 5] = [
+        let allowed: [&[&str]; 6] = [
             &["Struct"],
             &["Struct", "Copy"],
             &["Exception"],
+            &["Warning"],
             &["Enum"],
             &["Protocol"],
         ];
@@ -176,10 +196,13 @@ impl Checker<'_> {
                 self.tree.span(arguments),
                 "",
                 &[
-                    "a class's bases are `Struct`, `Struct, Copy`, `Exception`, `Enum` or \
-                     `Protocol`, and the traits it implements",
+                    "a class's bases are `Struct`, `Struct, Copy`, `Exception`, `Warning`, \
+                     `Enum` or `Protocol`, and the traits it implements",
                 ],
             );
+        }
+        if bases == ["Warning"] {
+            self.category_body(id);
         }
         let last = items.last().copied();
         if bases == ["Protocol"]
@@ -198,8 +221,42 @@ impl Checker<'_> {
         }
     }
 
+    /// Checks the body of a warning category, a class with the base `Warning` (decision 0082):
+    /// a category only names a kind of warning, so its body holds a docstring, `pass` or `...`,
+    /// and no fields or methods.
+    fn category_body(&mut self, id: NodeId) {
+        let statements: Vec<NodeId> = self.tree.children_with(id, Role::Body).collect();
+        for statement in statements {
+            let plain = match self.tree.kind(statement) {
+                SyntaxKind::Pass => true,
+                SyntaxKind::ExpressionStatement => self
+                    .tree
+                    .child(statement, Role::Value)
+                    .is_some_and(|value| {
+                        matches!(
+                            self.tree.kind(value),
+                            SyntaxKind::StringLiteral | SyntaxKind::Ellipsis
+                        )
+                    }),
+                _ => false,
+            };
+            if !plain {
+                self.error(
+                    "a warning category has no fields or methods",
+                    self.tree.span(statement),
+                    "not allowed in a category",
+                    &[
+                        "a category only names a kind of warning; the message says what \
+                         happened: `warnings.warn(\"dubious year\", ErfaWarning)` (decision 0082)",
+                    ],
+                );
+            }
+        }
+    }
+
     /// Checks a class's decorators: `@layout("C")`, only on a class with the base `Struct`
-    /// (decision 0017), and `@default_types(...)`, only on a generic class (decision 0091).
+    /// (decision 0017), `@default_types(...)`, only on a generic class (decision 0091), and
+    /// `@deprecated(...)`.
     /// Which bases may be combined is checked with the bases.
     fn class_decorators(&mut self, id: NodeId) {
         let is_struct = self
@@ -214,6 +271,9 @@ impl Checker<'_> {
             let Some(value) = self.tree.child(decorator, Role::Value) else {
                 continue;
             };
+            if self.is_deprecated(value) {
+                continue;
+            }
             let call = (self.tree.kind(value) == SyntaxKind::Call)
                 .then(|| self.tree.child(value, Role::Function))
                 .flatten();
@@ -230,9 +290,9 @@ impl Checker<'_> {
                     "",
                     &[
                         "the class decorators are `@layout(\"C\")`, which keeps a struct's fields \
-                         in the order written without the padding warning, and \
+                         in the order written without the padding warning, \
                          `@default_types(...)`, which gives a generic class's default type \
-                         arguments",
+                         arguments, and `@deprecated(\"message\")`",
                     ],
                 );
                 continue;

@@ -15,6 +15,10 @@ from stats import percentile
 
 from astrobaryon_stats_blocks import bayesian_blocks
 
+# The most elements an array of `f64` can have: 2**60, as NumPy's arrays, whose size in bytes
+# must fit in an `i64`.
+_MOST_BINS: Final = 1152921504606846976
+
 
 def _sorted(data: Array[f64, 1]) -> Array[f64, 1]:
     """The elements of `data` that are not NaN, rising."""
@@ -268,10 +272,14 @@ def histogram(
     print(histogram(data, "blocks"))
     ```
 
-    Raises NumPy's `ValueError`s for fewer than one bin, a range whose end is below its start
-    or that is not finite, and data with NaN or infinite elements and no range."""
+    Raises NumPy's `ValueError`s for fewer than one bin or more than an array holds, a range
+    whose end is below its start or that is not finite, and data with NaN or infinite elements
+    and no range."""
     if bins < 1:
         raise ValueError("`bins` must be positive, when an integer")
+    # The `bins + 1` edges must be countable (roadmap 1.9.1396).
+    if bins > _MOST_BINS:
+        raise ValueError("Maximum allowed dimension exceeded")
     first = 0.0
     last = 1.0
     match range:

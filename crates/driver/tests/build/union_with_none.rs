@@ -105,11 +105,10 @@ caught 1
     assert_eq!(out, printed);
 }
 
-/// A generic's `T | None` with `T` fixed to `Cat | Dog` is held apart from `Cat | Dog | None`
-/// and does not convert to it yet (roadmap 1.9.314), so the message shows it with the union in
-/// parentheses rather than printing two types that read the same.
+/// A generic's `T | None` with `T` fixed to `Cat | Dog` is `Cat | Dog | None`, and goes where that
+/// is expected (roadmap 1.7.29); it was a type of its own, shown as `(Cat | Dog) | None`.
 #[test]
-fn a_generic_optional_of_a_union_is_shown_apart() {
+fn a_generic_optional_of_a_union_is_the_union_with_none() {
     let program = "\
 class Cat(Struct):
     name: str
@@ -132,18 +131,15 @@ def main():
     print(show(opt(pet)))
 ";
     let (out, err) = run("generic-optional-of-union", program).unwrap();
-    assert_eq!(out, "");
-    assert!(
-        err.contains("`v` has type `Cat | Dog | None`, found `(Cat | Dog) | None`"),
-        "{err}"
-    );
+    assert_eq!(err, "");
+    assert_eq!(out, "some\n");
 }
 
 /// One generic function called with `A | B | None` and with a `T | None` whose `T` is `A | B`
-/// builds two instances of two layouts, each with its own name (roadmap 1.9.1148, Neon's issue
-/// #1566): both were named `inspect[main.A | main.B | None]`, and clang refused the second.
+/// builds one instance, since the two are one type (roadmap 1.7.29). They were two instances of
+/// one name, which clang refused (roadmap 1.9.1148, Neon's issue #1566).
 #[test]
-fn a_generic_optional_of_a_union_has_its_own_instance() {
+fn a_generic_optional_of_a_union_shares_its_instance() {
     let program = "\
 class A(Struct):
     s: str

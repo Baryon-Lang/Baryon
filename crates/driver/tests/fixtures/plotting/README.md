@@ -154,7 +154,7 @@ glyf = font["glyf"]
 hmtx = font["hmtx"]
 chars = (
     [chr(c) for c in range(32, 127)] + list("×−°±µ·")
-    + [chr(c) for c in range(0x3B1, 0x3CA) if c != 0x3C2] + list("ΓΔΘΛΞΠΣΦΨΩ")
+    + [chr(c) for c in range(0x3B1, 0x3CA) if c != 0x3C2] + list("ΓΔΘΛΞΠΣΦΨΩʰᵐˢ")
 )
 B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 

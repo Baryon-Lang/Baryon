@@ -179,7 +179,7 @@ more during a transform. The transforms run on every core. A 2000 by 2000 image 
 | `kernel1 * kernel2` | Does not compile | AstroPy raises `KernelArithmeticError` |
 | `Model1DKernel(Gaussian1D(1, 0, 2), x_size=9)`, `Model2DKernel(model, x_size=9)` | `Model1DKernel(Gaussian1D(1.0, 0.0, 2.0), 9)` | None, to the last bit where the model's values are AstroPy's; `x_size` must be given, where AstroPy raises `AttributeError` without it; a polynomial makes a kernel, where AstroPy raises `TypeError` since its polynomials are not `Fittable1DModel`s |
 | `convolve(kernel1, kernel2)`, `discretize_model` with your own model | Not yet | Convolve their `array`s; sample a model through `Model1DKernel` |
-| `convolve_fft(data, kernel, ...)` | The same | Within about 1e-15 of the largest value, not to the bit; no warnings, so `boundary=None` and `boundary="fill", psf_pad=False` run without AstroPy's; an unknown boundary raises `ValueError`, where AstroPy runs it without padding; `"extend"` raises `ValueError`, not `NotImplementedError` |
+| `convolve_fft(data, kernel, ...)` | The same | Within about 1e-15 of the largest value, not to the bit; an unknown boundary raises `ValueError`, where AstroPy runs it without padding; `"extend"` raises `ValueError`, not `NotImplementedError` |
 | `convolve_fft(..., return_fft=True)`, `fftn=`, `ifftn=`, `complex_dtype=`, `normalize_kernel=my_function` | Not yet | The result in real space only |
 | `interpolate_replace_nans(data, kernel, convolve=convolve_fft)` | `interpolate_replace_nans(data, kernel, fft=True)` | A switch, not a function |
 | `Gaussian2DKernel(0.0)`, or any kernel of width, standard deviation or radius 0 | Raises `ValueError` | `AstroPy` divides by the width and raises `ZeroDivisionError`, which Baryon does not have |
@@ -199,11 +199,9 @@ same kernels and convolutions and compares every value bit for bit, then checks 
 the kernels' properties.
 
 The convolution is sums of products, the same bits on every processor. The Gaussian kernels go
-through the C library's `exp`, `sin` and `cos`: on Linux they are glibc's, as NumPy's are on a
-processor without AVX-512, and the weights match to the last bit; `record.py` turns NumPy's
-AVX-512 code off to record them, since its own vector code can differ in the last bit. On macOS
-the test allows 1e-14 relative, the bound the chief designer approved for the platform's maths
-library.
+through `exp`, `sin` and `cos`: the recorder runs NumPy on Baryon's [correctly rounded
+functions](array-functions.md#correct-rounding), and the weights match to the last bit. On macOS
+the test still allows 1e-14 relative (roadmap 3.31.3).
 
 [`record.py`](../../crates/driver/tests/fixtures/astrobaryon_convolution/record.py) of roadmap
 4.2.9.4 runs AstroPy 8.0.3 and writes 140 of the other kernels, 80 cases of kernel arithmetic,

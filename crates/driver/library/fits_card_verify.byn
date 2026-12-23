@@ -10,7 +10,7 @@ cannot read as a string. `AstroPy` checks and fixes every card it read before it
 card's text, so `Header.tostring` writes the fixed cards; `card_checked` does both here. A
 HIERARCH card's keyword is not checked, and a card that follows no convention is left as it is.
 
-Baryon has no warnings yet (roadmap 1.7.23): where `AstroPy` warns, the messages are dropped.
+The messages go back to the caller, which raises or warns with them.
 A program cannot import this file.
 """
 

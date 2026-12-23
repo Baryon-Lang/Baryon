@@ -12,17 +12,20 @@ labelled after the image's largest label in the order the sources are deblended;
 
 A source can fall back to another mode: the exponential mode on a source with a value of 0 or
 below uses the hyperbolic sine, and a source with more than 200 markers is cut again linearly.
-Photutils warns; Baryon has no warnings, so the fallbacks are only recorded, as Photutils also
-records them: the result's deblending record (`photutils_segmrecord`) lists those input labels
-and flags their labels, and marks every label a source was split into as deblended.
+One `DeblendWarning` says so for every such source together, as in Photutils, and the result's
+deblending record (`photutils_segmrecord`) lists those input labels and flags their labels, and
+marks every label a source was split into as deblended.
 
 Internal to the standard library: `photutils.segmentation` re-exports the public names.
 Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+import warnings
+
 from math import inf, isnan, nan, pow, sinh
 
+from photutils_exceptions import DeblendWarning
 from photutils_labels import LabelStats, apply_numbers, index_of, label_stats
 from photutils_markers import deblend_markers
 from photutils_segmimage import SegmentationImage
@@ -331,7 +334,8 @@ def deblend_sources(
     detected with. Raises Photutils' `ValueError` for an image of another shape, an image with
     no labels, `n_pixels` or `n_levels` below 1, a `contrast` outside 0 to 1, an unknown
     `contrast_method` or `mode`, a connectivity other than 4 or 8, a label the image lacks,
-    and a source detected with another connectivity. The sources are cut on every core."""
+    and a source detected with another connectivity. Gives one `DeblendWarning` when any source
+    fell back to another mode. The sources are cut on every core."""
     method = "basin"
     if contrast_method is not None:
         method = contrast_method.copy()
@@ -374,6 +378,13 @@ def deblend_sources(
                 result[row, source.column_start + p % columns] = outcome.basins[p] + offset
         _recorded(record, source, outcome, count, offset)
         offset += count
+    if len(record.non_positive_min) > 0 or len(record.too_many_markers) > 0:
+        warnings.warn(
+            "The deblending mode of one or more source labels from the input segmentation image "
+            + f'was changed from "{mode}" to a fallback mode. See the "info" attribute of the '
+            + "returned segmentation image for the affected input labels and the "
+            + '"mode" documentation for the fallback rules.', DeblendWarning,
+        )
     if relabel:
         return _consecutive(result, record)
     stats = label_stats(result)

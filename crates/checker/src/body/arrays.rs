@@ -147,7 +147,7 @@ impl<'db> Body<'db> {
 
     /// The rank a shape argument gives: the length of a tuple written out, or 1 for a single
     /// integer. Reports a shape that is neither, and an entry that is not an integer.
-    fn shape(&mut self, shape: NodeId) -> Option<u32> {
+    pub(super) fn shape(&mut self, shape: NodeId) -> Option<u32> {
         let entries: Vec<NodeId> = if self.tree.kind(shape) == SyntaxKind::Tuple {
             self.tree.children_with(shape, Role::Item).collect()
         } else {

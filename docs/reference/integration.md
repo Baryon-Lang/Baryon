@@ -237,7 +237,7 @@ has three of its own:
 Where SciPy warns with an `IntegrationWarning` and still returns a value, `quad` raises
 `IntegrationError`, whose `message` is SciPy's text
 ([decision 0065](../decisions/0065-integrate-api.md) point 3). A large error estimate is easy to
-miss, and Baryon has no warnings. Each of QUADPACK's five failures raises it:
+miss, and a warning can be hidden by a filter. Each of QUADPACK's five failures raises it:
 
 | Failure | `message` begins |
 | --- | --- |

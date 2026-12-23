@@ -1,0 +1,136 @@
+"""Calls that make Photutils warn, with the warnings ours give (roadmap 1.7.26): utils.
+Written by `record_warnings.py`, whose Photutils 3.1.1 gives `warnings_utils.txt`."""
+
+import byplot as plt
+import warnings
+from astrobaryon.modeling.fitting import NonFiniteValueError
+from astrobaryon.wcs import WCS
+from math import exp, nan, sin
+from photutils.background import LocalBackground, MeanBackground, StdBackgroundRMS
+from photutils.profiles import CurveOfGrowth
+from photutils.segmentation import SegmentationImage
+from photutils.utils import ImageDepth, compute_pixel_area_map
+
+
+def stars(places: list[tuple[f64, f64]], shape: tuple[int, int]) -> Array[f64, 2]:
+    """An image of `shape` with a round star of height 100 at each of `places`, `(x, y)`."""
+    image: Array[f64, 2] = Array.zeros((shape[0], shape[1]))
+    for i in range(shape[0]):
+        for j in range(shape[1]):
+            for x, y in places:
+                far = (f64(j) - x) ** 2 + (f64(i) - y) ** 2
+                image[i, j] += 100.0 * exp(-far / 4.5)
+    return image
+
+
+def numbered(shape: tuple[int, int]) -> Array[f64, 2]:
+    """An image of `shape` whose pixels are all different, and small."""
+    image: Array[f64, 2] = Array.zeros((shape[0], shape[1]))
+    for i in range(shape[0]):
+        for j in range(shape[1]):
+            image[i, j] = sin(f64(7 * i + 13 * j)) + 2.0
+    return image
+
+
+def show(name: str, log: list[warnings.WarningMessage]) -> None:
+    """Prints the name of a case, and the category and text of each of its warnings."""
+    print(name)
+    for warning in log:
+        print(f"    {warning.category}: {warning.message}")
+
+
+def case_area_step() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `area_step`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        wcs = WCS(naxis=2)
+        wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+        wcs.wcs.cdelt = Array([-0.01, 0.01])
+        compute_pixel_area_map(wcs, (40, 40), step=16)
+        compute_pixel_area_map(wcs, (12, 12), step=4)
+        compute_pixel_area_map(wcs, (40, 40), step=5)
+    show("area_step", log.records())
+
+
+def case_depth_crowded() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `depth_crowded`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        depth = ImageDepth(5.0, n_apertures=50, n_iters=2, overlap=False, seed=1)
+        depth(numbered((41, 41)), Array.zeros((41, 41), bool))
+    show("depth_crowded", log.records())
+
+
+def case_depth_flat() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `depth_flat`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        depth = ImageDepth(3.0, n_apertures=20, n_iters=2, seed=1)
+        depth(Array.zeros((61, 61)), Array.zeros((61, 61), bool))
+    show("depth_flat", log.records())
+
+
+def case_depth() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `depth`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        depth = ImageDepth(3.0, n_apertures=20, n_iters=2, seed=1)
+        depth(numbered((61, 61)), Array.zeros((61, 61), bool))
+    show("depth", log.records())
+
+
+def case_too_many_labels() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `too_many_labels`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        labels: Array[int, 2] = Array.zeros((6, 6), int)
+        for k in range(6):
+            labels[k, k] = k + 1
+        ax = plt.axes()
+        SegmentationImage(labels).imshow_map(ax, max_labels=5)
+        SegmentationImage(labels).imshow_map(ax, max_labels=6)
+    show("too_many_labels", log.records())
+
+
+def case_no_errors() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `no_errors`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        image = stars([(10.0, 10.0)], (21, 21))
+        curve = CurveOfGrowth(image, (10.0, 10.0), Array([1.0, 3.0, 5.0]))
+        ax = plt.axes()
+        curve.plot_error(ax)
+    show("no_errors", log.records())
+
+
+def case_estimators_not_finite() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `estimators_not_finite`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        image = numbered((21, 21))
+        image[3, 4] = nan
+        MeanBackground()(image)
+        StdBackgroundRMS()(image)
+    show("estimators_not_finite", log.records())
+
+
+def case_local_background_not_finite() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `local_background_not_finite`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        image = numbered((21, 21))
+        image[3, 4] = nan
+        LocalBackground(3.0, 8.0)(image, 10.0, 10.0)
+    show("local_background_not_finite", log.records())
+
+
+def main() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """Every case."""
+    case_area_step()
+    case_depth_crowded()
+    case_depth_flat()
+    case_depth()
+    case_too_many_labels()
+    case_no_errors()
+    case_estimators_not_finite()
+    case_local_background_not_finite()

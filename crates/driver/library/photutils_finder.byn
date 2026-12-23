@@ -96,6 +96,12 @@ class SourceFinder(Struct):
         found = detect_sources(
             data, threshold, self.n_pixels[0], connectivity=self.connectivity, mask=mask,
         )
+        return self._split(data, found)
+
+    def _split(
+        self, data: Array[f64, 2], found: Owned[SegmentationImage | None],
+    ) -> Raises[SegmentationImage | None, ValueError]:
+        """The sources `found` in `data` split where they blend, when `deblend` asks for it."""
         if found is None or not self.deblend:
             return found
         segm = found
@@ -110,5 +116,7 @@ class SourceFinder(Struct):
     ) -> Raises[SegmentationImage | None, ValueError]:
         """The sources of `data` above one `threshold` for every pixel, split where they
         blend."""
-        level = Array.zeros((data.shape[0], data.shape[1])) + threshold
-        return self(data, level, mask)
+        found = detect_sources(
+            data, threshold, self.n_pixels[0], connectivity=self.connectivity, mask=mask,
+        )
+        return self._split(data, found)
