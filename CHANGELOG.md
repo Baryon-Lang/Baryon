@@ -330,6 +330,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   goes and builds no list, and `any(x < 0.0 for x in xs)` stops at the first `True`. `sum` of
   `bool`s counts the `True`s ([Everyday built-in
   functions](docs/reference/built-in-functions.md#any-and-all), roadmap 1.7.69 and 1.7.70).
+- f-strings take their format from variables, `f"{x:{width}.{digits}f}"`, as fast as one written
+  out, and `!r` and `{x=}` take a value of any type, an array or a struct included
+  ([Text](docs/reference/types.md#indexing-slicing-and-methods), roadmap 1.7.75 and 1.7.76).
 
 ### Changed
 

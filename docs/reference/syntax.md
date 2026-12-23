@@ -272,7 +272,7 @@ Rules:
 | Expression | Accepted | Notes |
 | --- | --- | --- |
 | Number, string, `True`, `False`, `None` literals | yes | `1_000_000`, `0x1F`, `1e-10`, `2j`; see [number literals](types.md#number-literals) |
-| f-strings with format specifications | yes | `f"{energy:10.4f}"` |
+| f-strings with format specifications | yes | `f"{energy:10.4f}"`, `f"{energy:{width}.4f}"`, `f"{energy=}"` and `f"{name!r}"`; see [`str`](types.md#indexing-slicing-and-methods) |
 | Arithmetic `+ - * / // % **` and unary `-` `+` | yes | See [number mixing](types.md#number-mixing) |
 | Matrix product `@` | yes | On rank-2 arrays and `Fixed` matrices |
 | Bitwise `& \| ^ ~ << >>` | yes | Integers only |
