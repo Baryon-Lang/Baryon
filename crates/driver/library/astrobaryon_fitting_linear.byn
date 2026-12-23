@@ -132,8 +132,11 @@ def linear_fit(
 
 
 def unbounded(limits: Limits) -> Raises[None, ValueError]:
-    """Nothing where no parameter has a bound; `AstroPy`'s `UnsupportedConstraintError`, a
-    `ValueError`, otherwise, since `LinearLSQFitter` holds parameters only `fixed`."""
+    """Nothing where no parameter is tied or has a bound; `AstroPy`'s
+    `UnsupportedConstraintError`, a `ValueError`, otherwise, since `LinearLSQFitter` holds
+    parameters only `fixed`."""
+    if limits.has_tied:
+        raise ValueError("Optimizer cannot handle tied parameter constraints.")
     if limits.has_bounds:
         raise ValueError("Optimizer cannot handle bound parameter constraints.")
 

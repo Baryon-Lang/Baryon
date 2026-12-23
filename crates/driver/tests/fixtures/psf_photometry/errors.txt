@@ -11,6 +11,7 @@ sub_shape must have an odd value for both axes
 finder must be defined if init_params is not input
 aperture_radius must be defined if a flux column is not in init_params
 psf_model has no free parameters to fit. At least one model parameter must not be fixed.
+The PSF model's parameter 'fwhm' is tied, and PSF photometry does not take tied parameters yet.
 data and mask must have the same shape
 data and error must have the same shape
 Error array contains nonpositive or nonfinite values within the fit region centered near x=10.0, y=9.0. Cannot compute fit weights.

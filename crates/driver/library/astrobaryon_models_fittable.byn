@@ -102,7 +102,9 @@ class Linear2DModel(Fittable2DModel, Protocol):
 
 def holding(parameter: Parameter, value: f64) -> Parameter:
     """A copy of `parameter` holding `value`, with its name and constraints."""
-    return Parameter(parameter.name, value, parameter.fixed, parameter.min, parameter.max)
+    return Parameter(
+        parameter.name, value, parameter.fixed, parameter.min, parameter.max, parameter.tied,
+    )
 
 
 def copied(parameter: Parameter) -> Parameter:
