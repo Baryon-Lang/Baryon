@@ -31,7 +31,7 @@ impl Builder<'_> {
             return self.unsupported(node, "`TimeSeries.read` without the frame's type");
         };
         let path = self.borrow(path);
-        let format = self.table_format(node);
+        let format = self.table_keyword("format", node);
         let Some(fields) = self.table_fields(checked, node) else {
             return;
         };
