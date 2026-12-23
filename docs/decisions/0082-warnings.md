@@ -69,7 +69,9 @@ Baryon gets a standard-library `warnings` module with Python's names, and these 
    at run time.
 8. **Libraries warn once per call.** The standard library's guide for ports says: count per
    element, warn once after the loop with the counts, as `pyerfa` does. A port adds warnings
-   without changing any value it returns.
+   without changing any value it returns. A scalar routine cannot see the loop around it, so a
+   standard-library warning about one of many values is issued in two parts around its number,
+   and the runtime adds those of one `prange` loop up into one.
 
 The departures from Python (panic on `"error"`, flat categories, module filters by prefix) are
 listed in [Differences from Python](../reference/differences-from-python.md) when the module is

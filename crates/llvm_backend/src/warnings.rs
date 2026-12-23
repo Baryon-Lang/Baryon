@@ -15,6 +15,7 @@
 //!
 //! | [`CallSite`](WarningsFunction::CallSite) | none: the location constant of the call, as an `i64` |
 //! | [`WarnAtCaller`](WarningsFunction::WarnAtCaller) | `baryon_rt_warn` with the location the `i64` argument holds |
+//! | [`WarnCounted`](WarningsFunction::WarnCounted) | `baryon_rt_warn_counted(before, length, after, length, category, length, location)` |
 //! | [`Fail`](WarningsFunction::Fail) | `baryon_rt_warnings_fail`, which panics |
 //!
 //! The location is the constant for the call's own span, as a panic's is, so a warning names
@@ -58,11 +59,7 @@ impl<'db> Function<'_, '_, 'db> {
                     Argument::Owned(append),
                 ],
             ) => {
-                let mut texts = Vec::new();
-                for text in [action, message, category, module] {
-                    let (bytes, length) = self.text_argument(text)?;
-                    texts.push(format!("ptr {bytes}, i64 {length}"));
-                }
+                let texts = self.warning_texts([action, message, category, module])?;
                 let (line, _) = self.value(line)?;
                 let (append, _) = self.value(append)?;
                 let location = self.constants.location(self.span);
@@ -72,9 +69,20 @@ impl<'db> Function<'_, '_, 'db> {
                      i64, i64, i1 zeroext, ptr) nounwind",
                 );
                 self.line(&format!(
-                    "call void @baryon_rt_warnings_filter({}, i64 {line}, i1 zeroext {append}, \
-                     ptr {location})",
-                    texts.join(", ")
+                    "call void @baryon_rt_warnings_filter({texts}, i64 {line}, \
+                     i1 zeroext {append}, ptr {location})"
+                ));
+            }
+            (WarningsFunction::WarnCounted, [before, after, category]) => {
+                let texts = self.warning_texts([before, after, category])?;
+                let location = self.constants.location(self.span);
+                self.declare(
+                    "baryon_rt_warn_counted",
+                    "declare void @baryon_rt_warn_counted(ptr, i64, ptr, i64, ptr, i64, ptr) \
+                     nounwind",
+                );
+                self.line(&format!(
+                    "call void @baryon_rt_warn_counted({texts}, ptr {location})"
                 ));
             }
             (WarningsFunction::Fail, [message]) => {
@@ -123,16 +131,25 @@ impl<'db> Function<'_, '_, 'db> {
                     "call void @baryon_rt_warnings_record_text({numbers}, ptr {out})"
                 ));
             }
-            _ => {
-                return Err(Unsupported::new(format!(
-                    "`{}` with these arguments",
-                    function.name()
-                )));
-            }
+            _ => return Err(unexpected(function)),
         }
         self.line(&format!("br label %{}", block_label(target)));
         Ok(())
     }
+
+    /// The runtime arguments of `texts`, a pointer and a length for each.
+    fn warning_texts<const COUNT: usize>(
+        &mut self,
+        texts: [&Argument<'db>; COUNT],
+    ) -> Result<String, Unsupported> {
+        let mut written = Vec::new();
+        for text in texts {
+            let (bytes, length) = self.text_argument(text)?;
+            written.push(format!("ptr {bytes}, i64 {length}"));
+        }
+        Ok(written.join(", "))
+    }
+
     /// Writes a call of `baryon_rt_warn` for `warn` (`arguments` are the message and the
     /// category) or `warn` at the caller (a third argument holds the caller's location, as an
     /// `i64` made by a `CallSite`); a plain `warn` names this call's own location.
@@ -144,12 +161,7 @@ impl<'db> Function<'_, '_, 'db> {
         let (message, category, caller) = match arguments {
             [message, category] => (message, category, None),
             [message, category, Argument::Owned(caller)] => (message, category, Some(caller)),
-            _ => {
-                return Err(Unsupported::new(format!(
-                    "`{}` with these arguments",
-                    function.name()
-                )));
-            }
+            _ => return Err(unexpected(function)),
         };
         let (message, message_length) = self.text_argument(message)?;
         let (category, category_length) = self.text_argument(category)?;
@@ -212,4 +224,9 @@ impl<'db> Function<'_, '_, 'db> {
         }
         Ok(written.join(", "))
     }
+}
+
+/// The error for a `warnings` operation whose arguments are not the ones lowering gives it.
+fn unexpected(function: WarningsFunction) -> Unsupported {
+    Unsupported::new(format!("`{}` with these arguments", function.name()))
 }

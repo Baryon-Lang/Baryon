@@ -1,0 +1,349 @@
+"""The warnings of `astrobaryon.time` against AstroPy 8.0.3 (roadmap 1.7.26), written by
+`record_warnings.py`. Prints each operation whose warnings differ, then `done`.
+
+AstroPy can call one `erfa` routine more than once for an operation and repeats its warning,
+which Python then shows once; here each warning comes once."""
+
+import warnings
+
+from astrobaryon.time import Time
+from erfa import ErfaWarning
+
+
+def check(name: str, log: list[warnings.WarningMessage], expected: list[str]):
+    """Prints `name` unless `log` holds the `ErfaWarning`s `expected`, in any order."""
+    same = len(log) == len(expected)
+    for warning in log:
+        same = same and warning.message in expected
+        same = same and warnings.is_category(warning.category, ErfaWarning)
+    if not same:
+        print(name)
+
+
+def main():
+    try:
+        utc = Time(Array([2466154.5, 2466155.5, 2450000.5]), format="jd", scale="utc")
+        tdb = Time(Array([2466154.5, 2466155.5, 2450000.5]), format="jd", scale="tdb")
+        tcb = Time(Array([2466154.5, 2466155.5, 2450000.5]), format="jd", scale="tcb")
+        one = Time(2466154.5, format="jd", scale="utc")
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made0 = utc.tai
+        check("utc.tai", log.records(), [
+            'ERFA function "utctai" yielded 2 of "dubious year (Note 3)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made1 = utc.tt
+        check("utc.tt", log.records(), [
+            'ERFA function "utctai" yielded 2 of "dubious year (Note 3)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made2 = utc.tdb
+        check("utc.tdb", log.records(), [
+            'ERFA function "taiutc" yielded 2 of "dubious year (Note 4)"',
+            'ERFA function "utctai" yielded 2 of "dubious year (Note 3)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made3 = utc.tcg
+        check("utc.tcg", log.records(), [
+            'ERFA function "utctai" yielded 2 of "dubious year (Note 3)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made4 = utc.tcb
+        check("utc.tcb", log.records(), [
+            'ERFA function "taiutc" yielded 2 of "dubious year (Note 4)"',
+            'ERFA function "utctai" yielded 2 of "dubious year (Note 3)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made5 = tdb.utc
+        check("tdb.utc", log.records(), [
+            'ERFA function "taiutc" yielded 2 of "dubious year (Note 4)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made6 = tdb.tt
+        check("tdb.tt", log.records(), [
+            'ERFA function "taiutc" yielded 2 of "dubious year (Note 4)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made7 = tdb.tai
+        check("tdb.tai", log.records(), [
+            'ERFA function "taiutc" yielded 2 of "dubious year (Note 4)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made8 = tdb.tcb
+        check("tdb.tcb", log.records(), [])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made9 = tcb.utc
+        check("tcb.utc", log.records(), [
+            'ERFA function "taiutc" yielded 2 of "dubious year (Note 4)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made10 = one.tai
+        check("one.tai", log.records(), [
+            'ERFA function "utctai" yielded 1 of "dubious year (Note 3)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made11 = one.tt
+        check("one.tt", log.records(), [
+            'ERFA function "utctai" yielded 1 of "dubious year (Note 3)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made12 = one.tdb
+        check("one.tdb", log.records(), [
+            'ERFA function "taiutc" yielded 1 of "dubious year (Note 4)"',
+            'ERFA function "utctai" yielded 1 of "dubious year (Note 3)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made13 = one.tcg
+        check("one.tcg", log.records(), [
+            'ERFA function "utctai" yielded 1 of "dubious year (Note 3)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made14 = one.tcb
+        check("one.tcb", log.records(), [
+            'ERFA function "taiutc" yielded 1 of "dubious year (Note 4)"',
+            'ERFA function "utctai" yielded 1 of "dubious year (Note 3)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made15 = utc.iso
+        check("utc.iso", log.records(), [
+            'ERFA function "d2dtf" yielded 2 of "dubious year (Note 5)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made16 = utc.isot
+        check("utc.isot", log.records(), [
+            'ERFA function "d2dtf" yielded 2 of "dubious year (Note 5)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made17 = utc.yday
+        check("utc.yday", log.records(), [
+            'ERFA function "d2dtf" yielded 2 of "dubious year (Note 5)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made18 = utc.fits
+        check("utc.fits", log.records(), [
+            'ERFA function "d2dtf" yielded 2 of "dubious year (Note 5)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made19 = utc.datetime
+        check("utc.datetime", log.records(), [
+            'ERFA function "d2dtf" yielded 2 of "dubious year (Note 5)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made20 = utc.decimalyear
+        check("utc.decimalyear", log.records(), [
+            'ERFA function "d2dtf" yielded 2 of "dubious year (Note 5)"',
+            'ERFA function "dtf2d" yielded 2 of "dubious year (Note 6)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made21 = utc.jyear
+        check("utc.jyear", log.records(), [])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made22 = utc.byear
+        check("utc.byear", log.records(), [])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made23 = utc.unix
+        check("utc.unix", log.records(), [])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made24 = utc.unix_tai
+        check("utc.unix_tai", log.records(), [
+            'ERFA function "utctai" yielded 2 of "dubious year (Note 3)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made25 = utc.gps
+        check("utc.gps", log.records(), [
+            'ERFA function "utctai" yielded 2 of "dubious year (Note 3)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made26 = utc.cxcsec
+        check("utc.cxcsec", log.records(), [
+            'ERFA function "utctai" yielded 2 of "dubious year (Note 3)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made27 = utc.jyear_str
+        check("utc.jyear_str", log.records(), [])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made28 = utc.mjd
+        check("utc.mjd", log.records(), [])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made29 = one.iso
+        check("one.iso", log.records(), [
+            'ERFA function "d2dtf" yielded 1 of "dubious year (Note 5)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made30 = one.isot
+        check("one.isot", log.records(), [
+            'ERFA function "d2dtf" yielded 1 of "dubious year (Note 5)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made31 = one.yday
+        check("one.yday", log.records(), [
+            'ERFA function "d2dtf" yielded 1 of "dubious year (Note 5)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made32 = one.fits
+        check("one.fits", log.records(), [
+            'ERFA function "d2dtf" yielded 1 of "dubious year (Note 5)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made33 = one.datetime
+        check("one.datetime", log.records(), [
+            'ERFA function "d2dtf" yielded 1 of "dubious year (Note 5)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made34 = one.decimalyear
+        check("one.decimalyear", log.records(), [
+            'ERFA function "d2dtf" yielded 1 of "dubious year (Note 5)"',
+            'ERFA function "dtf2d" yielded 1 of "dubious year (Note 6)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made35 = one.jyear
+        check("one.jyear", log.records(), [])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made36 = one.byear
+        check("one.byear", log.records(), [])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made37 = one.unix
+        check("one.unix", log.records(), [])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made38 = one.unix_tai
+        check("one.unix_tai", log.records(), [
+            'ERFA function "utctai" yielded 1 of "dubious year (Note 3)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made39 = one.gps
+        check("one.gps", log.records(), [
+            'ERFA function "utctai" yielded 1 of "dubious year (Note 3)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made40 = one.cxcsec
+        check("one.cxcsec", log.records(), [
+            'ERFA function "utctai" yielded 1 of "dubious year (Note 3)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made41 = one.jyear_str
+        check("one.jyear_str", log.records(), [])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made42 = one.mjd
+        check("one.mjd", log.records(), [])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made43 = Time(Array([2040.5, 2041.5, 2000.5]), format="decimalyear", scale="utc")
+        check(
+"Time(Array([2040.5, 2041.5, 2000.5]), format='decimalyear', scale='utc')",
+            log.records(), [
+            'ERFA function "dtf2d" yielded 2 of "dubious year (Note 6)"',
+            'ERFA function "taiutc" yielded 2 of "dubious year (Note 4)"',
+            'ERFA function "utctai" yielded 2 of "dubious year (Note 3)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made44 = Time(2040.5, format="decimalyear", scale="utc")
+        check("Time(2040.5, format='decimalyear', scale='utc')", log.records(), [
+            'ERFA function "dtf2d" yielded 1 of "dubious year (Note 6)"',
+            'ERFA function "taiutc" yielded 1 of "dubious year (Note 4)"',
+            'ERFA function "utctai" yielded 1 of "dubious year (Note 3)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made45 = Time(Array([2040.5]), format="decimalyear", scale="tt")
+        check("Time(Array([2040.5]), format='decimalyear', scale='tt')", log.records(), [])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made46 = Time(Array([2.3e9, 2.4e9]), format="unix_tai", scale="utc")
+        check("Time(Array([2.3e9, 2.4e9]), format='unix_tai', scale='utc')", log.records(), [
+            'ERFA function "taiutc" yielded 2 of "dubious year (Note 4)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made47 = Time(2.3e9, format="gps", scale="utc")
+        check("Time(2.3e9, format='gps', scale='utc')", log.records(), [
+            'ERFA function "taiutc" yielded 1 of "dubious year (Note 4)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made48 = Time(Array([2040.5]), format="jyear", scale="utc")
+        check("Time(Array([2040.5]), format='jyear', scale='utc')", log.records(), [])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made49 = Time(["2040-01-01", "2041-01-01", "2020-01-01"])
+        check("Time(['2040-01-01', '2041-01-01', '2020-01-01'])", log.records(), [
+            'ERFA function "dtf2d" yielded 2 of "dubious year (Note 6)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made50 = Time(["2040:001", "2041:001"])
+        check("Time(['2040:001', '2041:001'])", log.records(), [
+            'ERFA function "dtf2d" yielded 2 of "dubious year (Note 6)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made51 = Time(["2040-01-01T00:00:00", "2041-01-01T00:00:00"], format="fits")
+        check(
+"Time(['2040-01-01T00:00:00', '2041-01-01T00:00:00'], format='fits')",
+            log.records(), [
+            'ERFA function "dtf2d" yielded 2 of "dubious year (Note 6)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made52 = Time("2040-01-01T00:00:00")
+        check("Time('2040-01-01T00:00:00')", log.records(), [
+            'ERFA function "dtf2d" yielded 1 of "dubious year (Note 6)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made53 = Time("2010-01-01 23:59:60.5")
+        check("Time('2010-01-01 23:59:60.5')", log.records(), [
+            'ERFA function "dtf2d" yielded 1 of "time is after end of day (Note 5)"',
+        ])
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            made54 = Time("2040-01-01 23:59:60.5")
+        check("Time('2040-01-01 23:59:60.5')", log.records(), [
+            'ERFA function "dtf2d" yielded 1 of "both of next two"',
+        ])
+    except ValueError as error:
+        print(error.message)
+    print("done")

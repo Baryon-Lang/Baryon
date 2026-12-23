@@ -11,7 +11,7 @@ use super::strings::text;
 use super::text::{OwnedText, owned};
 use crate::Location;
 use crate::panic::{Failure, panic};
-use crate::warnings::{Action, Filter, bare, warn, with_state};
+use crate::warnings::{Action, Filter, Message, bare, warn, with_state};
 
 /// Where a warning compiled code passed no location is blamed.
 static UNKNOWN: Location = Location::new("<unknown>", 0, 0);
@@ -54,7 +54,55 @@ pub unsafe extern "C" fn baryon_rt_warn(
     let category = unsafe { text(category, category_length) };
     // SAFETY: the caller's promise about `location`, passed on.
     let location = unsafe { super::location(location) }.unwrap_or(&UNKNOWN);
-    warn(message, category, location);
+    warn(Message::Plain(message), category, location);
+}
+
+/// Issues a standard-library warning about one of many values, whose text is `before`, the
+/// number of values, then `after`. It is [`baryon_rt_warn`] with the number 1, but the issues
+/// in one `prange` loop are added up and shown as one warning when the loop ends, as a Python
+/// library warns once for an array (decision 0082, rule 8).
+///
+/// # Safety
+///
+/// `before`, `after` and `category` each point to their length of UTF-8 bytes, or the length
+/// is 0; `location` is as [`baryon_rt_warn`] requires.
+///
+/// # Example
+///
+/// ```
+/// use runtime::{Location, baryon_rt_warn_counted};
+///
+/// static HERE: Location = Location::new("<std>/erfa_common.byn", 90, 5);
+/// let (before, after) = ("ERFA function \"dat\" yielded ", " of \"dubious year (Note 1)\"");
+/// let category = "erfa.ErfaWarning";
+/// // SAFETY: the texts and the location are constants that live as long as the program.
+/// unsafe {
+///     baryon_rt_warn_counted(
+///         before.as_ptr(), before.len(), after.as_ptr(), after.len(), category.as_ptr(),
+///         category.len(), &HERE,
+///     )
+/// };
+/// ```
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_warn_counted(
+    before: *const u8,
+    before_length: usize,
+    after: *const u8,
+    after_length: usize,
+    category: *const u8,
+    category_length: usize,
+    location: *const Location,
+) {
+    // SAFETY: the caller guarantees UTF-8 text at `before` for its length.
+    let before = unsafe { text(before, before_length) };
+    // SAFETY: the caller guarantees UTF-8 text at `after` for its length.
+    let after = unsafe { text(after, after_length) };
+    // SAFETY: the caller guarantees UTF-8 text at `category` for its length.
+    let category = unsafe { text(category, category_length) };
+    // SAFETY: the caller's promise about `location`, passed on.
+    let location = unsafe { super::location(location) }.unwrap_or(&UNKNOWN);
+    warn(Message::Counted { before, after }, category, location);
 }
 
 /// Adds a warnings filter, as `warnings.filterwarnings(action, message, category, module,

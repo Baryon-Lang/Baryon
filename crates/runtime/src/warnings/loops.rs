@@ -14,12 +14,17 @@
 //! works on its thread's copy of the filters, and one that records keeps the body's warnings
 //! itself.
 //!
+//! A counted warning, [`Message::Counted`], is kept once for the whole loop with the number of
+//! times it was issued, and shown once with that number where it was first issued. So
+//! `erfa.utctai` called in a loop over many dates warns as `pyerfa` does over an array:
+//! `ERFA function "utctai" yielded 512 of "dubious year (Note 3)"` (decision 0082, rule 8).
+//!
 //! A loop costs nothing measurable until a chunk warns: [`LoopWarnings::new`] shares the loop
 //! thread's filters only when that thread has set some, each thread sets up once per loop and
 //! makes its own state on its first warning, and moving to the next chunk is one thread-local
 //! write.
 
-use super::{Action, Filter, STATE, State, Warning, finish, module_of};
+use super::{Action, Filter, Message, STATE, State, Warning, finish, module_of};
 use crate::Location;
 use std::cell::RefCell;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -27,14 +32,53 @@ use std::sync::{Arc, Mutex, PoisonError};
 /// A warning a chunk held back for the loop's thread.
 #[derive(Debug)]
 struct Held {
-    /// The text passed to `warn`.
+    /// The text passed to `warn`, or a counted warning's text before its number.
     message: String,
+    /// A counted warning's text after its number, and the number; `None` for a plain warning.
+    counted: Option<(String, u64)>,
     /// The category's qualified name.
     category: String,
     /// Where the warning is blamed.
     location: &'static Location,
     /// What the chunk's filters chose for it: never [`Action::Ignore`].
     action: Action,
+}
+
+impl Held {
+    /// Whether this holds the counted warning `message` of `category`, issued at `location`.
+    fn counts(&self, message: Message<'_>, category: &str, location: &'static Location) -> bool {
+        let Message::Counted { before, after } = message else {
+            return false;
+        };
+        std::ptr::eq(self.location, location)
+            && self.message == before
+            && self.category == category
+            && self.counted.as_ref().is_some_and(|(held, _)| held == after)
+    }
+
+    /// Adds the counted warning `other` to this one when both are the same warning, or gives
+    /// it back.
+    fn absorb(&mut self, other: Held) -> Result<(), Held> {
+        let same = self.action == other.action
+            && std::ptr::eq(self.location, other.location)
+            && self.message == other.message
+            && self.category == other.category;
+        match (&mut self.counted, &other.counted) {
+            (Some((after, count)), Some((other_after, more))) if same && after == other_after => {
+                *count += more;
+                Ok(())
+            }
+            _ => Err(other),
+        }
+    }
+
+    /// The whole text of the warning, with its number written in when it is counted.
+    fn text(&self) -> String {
+        match &self.counted {
+            Some((after, count)) => format!("{}{count}{after}", self.message),
+            None => self.message.clone(),
+        }
+    }
 }
 
 /// The warnings side of one `prange` loop: the filters its chunks start with, and the warnings
@@ -58,6 +102,9 @@ struct Chunk {
     /// The thread's own state for this loop, made on its first warning or filter change and
     /// kept from one of its chunks to the next, as a plain loop keeps one state throughout.
     state: Option<State>,
+    /// Whether the body changed the filters or opened a `catch_warnings` block, so that two
+    /// equal warnings may get different actions.
+    refiltered: bool,
     /// The warnings the current chunk held, in iteration order.
     held: Vec<Held>,
 }
@@ -99,6 +146,7 @@ impl LoopWarnings {
             index: 0,
             filters: self.filters.clone(),
             state: None,
+            refiltered: false,
             held: Vec::new(),
         }));
     }
@@ -140,11 +188,12 @@ impl LoopWarnings {
         let mut held =
             std::mem::take(&mut *self.held.lock().unwrap_or_else(PoisonError::into_inner));
         held.sort_unstable_by_key(|(index, _)| *index);
-        for held in held.into_iter().flat_map(|(_, held)| held) {
+        for held in merged(held.into_iter().flat_map(|(_, held)| held)) {
             let file = held.location.file();
             let module = module_of(&file);
+            let text = held.text();
             let warning = Warning {
-                message: &held.message,
+                message: &text,
                 category: &held.category,
                 file: &file,
                 module: &module,
@@ -156,11 +205,41 @@ impl LoopWarnings {
     }
 }
 
+/// The warnings `held`, in iteration order, with each counted warning kept once, where it was
+/// first issued, with the sum of its numbers.
+fn merged(held: impl Iterator<Item = Held>) -> Vec<Held> {
+    let mut plain = Vec::new();
+    // Where each counted warning is in `plain`: a loop has few that differ.
+    let mut counted: Vec<usize> = Vec::new();
+    for next in held {
+        let is_counted = next.counted.is_some();
+        let left = counted.iter().try_fold(next, |next, &place| {
+            match plain
+                .get_mut(place)
+                .map(|kept: &mut Held| kept.absorb(next))
+            {
+                Some(Err(next)) => Ok(next),
+                _ => Err(()),
+            }
+        });
+        if let Ok(next) = left {
+            if is_counted {
+                counted.push(plain.len());
+            }
+            plain.push(next);
+        }
+    }
+    plain
+}
+
 /// Runs `change` on the state of the chunk this thread is running, as filter changes and
 /// `catch_warnings` blocks in a loop body do, or gives `change` back outside a chunk.
 pub(super) fn with_chunk<T, Change: FnOnce(&mut State) -> T>(change: Change) -> Result<T, Change> {
     CHUNK.with_borrow_mut(|chunk| match chunk.as_mut() {
-        Some(chunk) => Ok(change(chunk.state())),
+        Some(chunk) => {
+            chunk.refiltered = true;
+            Ok(change(chunk.state()))
+        }
         None => Err(change),
     })
 }
@@ -168,15 +247,24 @@ pub(super) fn with_chunk<T, Change: FnOnce(&mut State) -> T>(change: Change) -> 
 /// Holds a warning for the loop's thread when this thread is running a chunk, and gives
 /// whether it did. A `catch_warnings(record=True)` block inside the body records the warning
 /// at once instead, as a plain loop would.
-pub(super) fn hold(message: &str, category: &str, location: &'static Location) -> bool {
+pub(super) fn hold(message: Message<'_>, category: &str, location: &'static Location) -> bool {
     CHUNK.with_borrow_mut(|chunk| {
         let Some(chunk) = chunk.as_mut() else {
             return false;
         };
+        if !chunk.refiltered {
+            let mut held = chunk.held.iter_mut();
+            let same = held.find(|held| held.counts(message, category, location));
+            if let Some((_, count)) = same.and_then(|held| held.counted.as_mut()) {
+                *count += 1;
+                return true;
+            }
+        }
+        let text = message.text();
         let file = location.file();
         let module = module_of(&file);
         let warning = Warning {
-            message,
+            message: &text,
             category,
             file: &file,
             module: &module,
@@ -191,8 +279,13 @@ pub(super) fn hold(message: &str, category: &str, location: &'static Location) -
             return true;
         }
         if action != Action::Ignore {
+            let (text, counted) = match message {
+                Message::Plain(text) => (text, None),
+                Message::Counted { before, after } => (before, Some((after.to_owned(), 1))),
+            };
             chunk.held.push(Held {
-                message: message.to_owned(),
+                message: text.to_owned(),
+                counted,
                 category: category.to_owned(),
                 location,
                 action,

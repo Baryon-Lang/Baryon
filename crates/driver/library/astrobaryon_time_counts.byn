@@ -22,6 +22,7 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 from math import trunc
 
 from erfa import ErfaError, d2dtf, dtf2d, epb, epb2jd, epj, epj2jd
+from erfa_calendar import dtf2d_status
 from erfa_common import failure
 from astrobaryon_time_arithmetic import (
     day_frac, day_frac_over, day_frac_times, round_half_even, two_sum,
@@ -29,6 +30,7 @@ from astrobaryon_time_arithmetic import (
 from astrobaryon_time_rules import (
     UNIX, UNIX_TAI, GPS, JYEAR, BYEAR, JYEAR_STR, at_geocentre, scale_name,
 )
+from astrobaryon_time_scales import convert_marked, notices
 
 TAI: Final = 0  # the scale code of TAI, as `scale_name` numbers scales
 TT: Final = 4  # the scale code of TT
@@ -114,6 +116,13 @@ def _year_start(year: int, scale: int) -> Raises[tuple[f64, f64], ErfaError]:
     return dtf2d(scale_name(scale).upper(), year, 1, 1, 0, 0, 0.0)
 
 
+def _next_year_start(year: int, scale: int) -> tuple[f64, f64]:
+    """`_year_start` of the year after `year`, which `_year_start` has taken. It does not warn
+    of a "dubious" year: AstroPy warns of both starts, and one warning a date is enough."""
+    status, d1, d2 = dtf2d_status(scale_name(scale).upper(), year + 1, 1, 1, 0, 0, 0.0)
+    return (d1, d2)
+
+
 def from_decimal_year(
     val1: f64, val2: f64, scale: int,
 ) -> Raises[tuple[f64, f64], ErfaError]:
@@ -133,18 +142,21 @@ def from_decimal_year(
     fraction += extra + err12
     year = int(trunc(val1 + val2))
     s1, s2 = _year_start(year, scale)
-    e1, e2 = _year_start(year + 1, scale)
+    e1, e2 = _next_year_start(year, scale)
     s1, s2 = day_frac(s1, s2)
     e1, e2 = day_frac(e1, e2)
-    work = TAI if scale == UTC else scale
-    a, b = at_geocentre(e1, e2, scale, work)
-    c, d = at_geocentre(s1, s2, scale, work)
+    source = scale_name(scale)
+    work = "tai" if scale == UTC else source.copy()
+    # Neither UTC nor TAI needs `dtdb`'s table, UT1 − UTC or the observer's place.
+    table: Array[f64, 1] = Array.zeros(0)
+    a, b, end_marks = convert_marked(table, e1, e2, source, work, 0.0, 0.0, 0.0, 0.0)
+    c, d, start_marks = convert_marked(table, s1, s2, source, work, 0.0, 0.0, 0.0, 0.0)
     a, b = day_frac_over(a, b, 1.0)
     d1, d2 = day_frac(a - c, b - d)
     d1, d2 = day_frac_times(d1, d2, fraction)
-    a, b = at_geocentre(s1, s2, scale, work)
-    a, b = day_frac(a + d1, b + d2)
-    a, b = at_geocentre(a, b, work, scale)
+    a, b = day_frac(c + d1, d + d2)
+    a, b, date_marks = convert_marked(table, a, b, work, source, 0.0, 0.0, 0.0, 0.0)
+    notices(end_marks | start_marks | date_marks)
     return day_frac(a, b)
 
 
@@ -156,7 +168,7 @@ def to_decimal_year(jd1: f64, jd2: f64, scale: int) -> f64:
     try:
         year, month, day, clock = d2dtf(scale_name(scale).upper(), 0, jd1, jd2)
         s1, s2 = _year_start(year, scale)
-        e1, e2 = _year_start(year + 1, scale)
+        e1, e2 = _next_year_start(year, scale)
         elapsed = (jd1 - s1) + (jd2 - s2)
         length = (e1 - s1) + (e2 - s2)
         value = float(year) + elapsed / length

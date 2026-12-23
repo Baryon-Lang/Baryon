@@ -19,7 +19,7 @@ The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
 """
 
 from math import fabs
-from erfa_common import D2PI, DAS2R, DAYSEC, DS2R
+from erfa_common import D2PI, DAS2R, DAYSEC, DS2R, notice
 from erfa_vector import d2tf
 
 
@@ -66,8 +66,7 @@ def af2a(s: str, ideg: int, iamin: int, asec: f64) -> f64:
     `iamin` and `asec`, as ERFA's `eraAf2a`. The sign is negative when `s` is `"-"` and
     positive for anything else; the signs of the three parts are ignored. Parts out of range
     (degrees outside 0 to 359, arcminutes outside 0 to 59, arcseconds outside 0 up to 60) still
-    give the angle they add up to, where ERFA returns a warning status with it (cards 135 and
-    138).
+    give the angle they add up to, with an `ErfaWarning` for the first such part.
 
     ```python
     from erfa import af2a
@@ -77,8 +76,25 @@ def af2a(s: str, ideg: int, iamin: int, asec: f64) -> f64:
         print(f"{af2a('-', 45, 13, 27.2):.12f}")  # -0.789311579431
     ```
     """
+    if ideg < 0 or ideg > 359:
+        notice("af2a", "ideg outside range 0-359")
+    elif iamin < 0 or iamin > 59:
+        notice("af2a", "iamin outside range 0-59")
+    elif asec < 0.0 or asec >= 60.0:
+        notice("af2a", "asec outside range 0-59.999...")
     sign = -1.0 if s == "-" else 1.0
     return sign * (60.0 * (60.0 * float(abs(ideg)) + float(abs(iamin))) + fabs(asec)) * DAS2R
+
+
+def _check_time_parts(name: str, ihour: int, imin: int, sec: f64):
+    """Warns of the first of the parts out of range, as `pyerfa` does for the routine `name`,
+    `tf2a` or `tf2d`."""
+    if ihour < 0 or ihour > 23:
+        notice(name, "ihour outside range 0-23")
+    elif imin < 0 or imin > 59:
+        notice(name, "imin outside range 0-59")
+    elif sec < 0.0 or sec >= 60.0:
+        notice(name, "sec outside range 0-59.999...")
 
 
 def tf2a(s: str, ihour: int, imin: int, sec: f64) -> f64:
@@ -94,6 +110,7 @@ def tf2a(s: str, ihour: int, imin: int, sec: f64) -> f64:
         print(f"{tf2a('+', 4, 58, 20.2):.12f}")  # 1.301739278190
     ```
     """
+    _check_time_parts("tf2a", ihour, imin, sec)
     sign = -1.0 if s == "-" else 1.0
     return sign * (60.0 * (60.0 * float(abs(ihour)) + float(abs(imin))) + fabs(sec)) * DS2R
 
@@ -110,5 +127,6 @@ def tf2d(s: str, ihour: int, imin: int, sec: f64) -> f64:
         print(f"{tf2d(' ', 23, 55, 10.9):.12f}")  # 0.996653935185
     ```
     """
+    _check_time_parts("tf2d", ihour, imin, sec)
     sign = -1.0 if s == "-" else 1.0
     return sign * (60.0 * (60.0 * float(abs(ihour)) + float(abs(imin))) + fabs(sec)) / DAYSEC

@@ -122,6 +122,7 @@ mod parameter_conversions;
 mod parameter_copies;
 mod paths;
 mod patterns;
+mod private_warnings;
 mod process;
 mod properties;
 mod quantities;

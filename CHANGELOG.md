@@ -19,6 +19,10 @@ Changes merged since 0.4.2. They become the notes of the next release.
   makes each call of a function a compiler warning, an error under `baryon build -W error`, and
   [`bytest.warns`](docs/reference/tests.md#checking-a-warning) checks a warning in a test
   (roadmap 1.7.22 to 1.7.25).
+- **`erfa` warns as `pyerfa` does.** A routine whose status says its result is doubtful, such as
+  `dat` of a year past the leap-second table, gives an `ErfaWarning` with `pyerfa`'s text, and a
+  `prange` loop gives one with the number of values. `Time`'s conversions give theirs too. The
+  results are the same; `-W ignore::ErfaWarning` hides them (roadmap 1.7.26).
 
 ### Changed
 

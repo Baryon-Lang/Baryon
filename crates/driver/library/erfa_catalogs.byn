@@ -34,7 +34,7 @@ from math import cos, sin
 from erfa_calendar import epb2jd, epj
 from erfa_common import DAS2R, DJ00, DJY, DR2AS, Mat3, PV, Vec3
 from erfa_pv import rv2m
-from erfa_stars import pvstar_status, starpv
+from erfa_stars import pvstar_status, starpv_status
 from erfa_vector import anp, anpm, c2s, pdp, pm, pmp, ppp, ppsp, pv_from, pv_position
 from erfa_vector import pv_velocity, pv2s, pvmpv, pvppv, pvu, pxp, rxp, rxr, s2c, s2pv, sxp
 from erfa_vector import trxp
@@ -342,7 +342,7 @@ def fk52h(
         print(f"{rh:.9f} {dh:.9f} {drh:.6e}")  # 1.767794226 -0.291751607 -1.961874e-07
     ```
     """
-    pv5 = starpv(r5, d5, dr5, dd5, px5, rv5)
+    _, pv5 = starpv_status(r5, d5, dr5, dd5, px5, rv5)
     r5h, s5h = fk5hip()
     # The spin per day instead of per year.
     for i in range(3):
@@ -370,7 +370,7 @@ def h2fk5(
         print(f"{r5:.9f} {d5:.9f} {dr5:.6e}")  # 1.767794456 -0.291751363 -2.759795e-06
     ```
     """
-    pvh = starpv(rh, dh, drh, ddh, pxh, rvh)
+    _, pvh = starpv_status(rh, dh, drh, ddh, pxh, rvh)
     r5h, s5h = fk5hip()
     for i in range(3):
         s5h[i] /= 365.25

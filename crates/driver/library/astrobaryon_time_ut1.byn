@@ -11,7 +11,9 @@ AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause l
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from erfa import ErfaError, ut1utc
+from erfa import ErfaError
+from erfa_common import failure
+from erfa_time import ut1utc_status
 from astrobaryon.utils.iers import IERS_A, IERSRangeError
 from astrobaryon_time_scales import passes_ut1, through, steps_to_utc
 
@@ -22,12 +24,15 @@ def dut1_for(
 ) -> Raises[f64, IERSRangeError | ErfaError]:
     """UT1 − UTC in seconds for changing the date `jd1 + jd2` from `source` to `target`, read
     from `orientation` as AstroPy reads it, or 0.0 when the change does not pass between UTC and
-    UT1. `table` is `erfa.fairhead()`, and the observer's place is `convert`'s."""
+    UT1. `table` is `erfa.fairhead()`, and the observer's place is `convert`'s. The change
+    itself warns of a "dubious" year, so this does not."""
     if not passes_ut1(source, target):
         return 0.0
     if source == "ut1":
         first = orientation.ut1_utc(jd1, jd2)
-        utc1, utc2 = ut1utc(jd1, jd2, first)
+        status, utc1, utc2 = ut1utc_status(jd1, jd2, first)
+        if status < 0:
+            raise failure("ut1utc", "unacceptable date")
         return orientation.ut1_utc(utc1, utc2)
-    utc1, utc2 = through(table, steps_to_utc(source), jd1, jd2, 0.0, elong, u, v)
+    utc1, utc2, _ = through(table, steps_to_utc(source), jd1, jd2, 0.0, elong, u, v)
     return orientation.ut1_utc(utc1, utc2)

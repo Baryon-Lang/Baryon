@@ -13,6 +13,7 @@
 //! the tests of the steps put them into their package; the public `SkyCoord[Array[f64, 1]]` is
 //! checked through `astrobaryon.coordinates` like any program.
 
+use super::erfa::INTERNAL;
 use super::sky_coord::close;
 use super::{baryon_build, package, stderr};
 use std::io;
@@ -69,6 +70,7 @@ const LIBRARY: [(&str, &str); 27] = library!(
 fn passes(name: &str, program: &str) -> io::Result<()> {
     let mut files = vec![("main.byn", program)];
     files.extend_from_slice(&LIBRARY);
+    files.extend_from_slice(&INTERNAL);
     let directory = package(name, &files)?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
@@ -134,6 +136,7 @@ fn interpolated_frames_match_astropy_s_interpolator() -> io::Result<()> {
         include_str!("../fixtures/sky_interpolated/main.byn"),
     )];
     files.extend_from_slice(&LIBRARY);
+    files.extend_from_slice(&INTERNAL);
     let directory = package("sky_interpolated", &files)?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));

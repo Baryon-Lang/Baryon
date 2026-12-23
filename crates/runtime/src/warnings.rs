@@ -21,6 +21,7 @@
 
 use crate::Location;
 use crate::panic::{Failure, panic};
+pub(crate) use message::Message;
 use std::cell::RefCell;
 use std::collections::HashSet;
 
@@ -154,11 +155,20 @@ pub(crate) fn bare(category: &str) -> &str {
 }
 
 /// The module a source file holds, as filters name modules: its path without `.byn`, with dots
-/// for slashes, and without the standard library's `<std>/` directory, so `<std>/erfa.byn`
-/// holds `erfa`, `physics/nbody.byn` holds `physics.nbody` and `main.byn` holds `main`.
+/// for slashes, so `physics/nbody.byn` holds `physics.nbody` and `main.byn` holds `main`. A
+/// file of the standard library, under `<std>/`, holds the module it is named after, and an
+/// internal file of a library module, such as `<std>/erfa_time.byn`, a module inside it,
+/// `erfa.time`, so a filter for `erfa` matches all of ERFA's files as it does in Python.
 fn module_of(file: &str) -> String {
-    let path = file.strip_prefix("<std>/").unwrap_or(file);
-    path.strip_suffix(".byn").unwrap_or(path).replace('/', ".")
+    let Some(library) = file.strip_prefix("<std>/") else {
+        return file.strip_suffix(".byn").unwrap_or(file).replace('/', ".");
+    };
+    let module = library.strip_suffix(".byn").unwrap_or(library);
+    // A public module such as `photutils.psf_matching` has its dot in its file's name.
+    if module.contains('.') {
+        return module.to_owned();
+    }
+    module.replacen('_', ".", 1)
 }
 
 /// One warning on its way through the filters.
@@ -424,14 +434,15 @@ pub(crate) fn with_state<T>(change: impl FnOnce(&mut State) -> T) -> T {
 /// error, or records it inside a `catch_warnings(record=True)` block, ignores it, or panics,
 /// as the calling thread's filters decide. Inside a chunk of a `prange` loop it is held for
 /// the loop's thread instead ([`loops`]).
-pub(crate) fn warn(message: &str, category: &str, location: &'static Location) {
+pub(crate) fn warn(message: Message<'_>, category: &str, location: &'static Location) {
     if loops::hold(message, category, location) {
         return;
     }
+    let text = message.text();
     let file = location.file();
     let module = module_of(&file);
     let warning = Warning {
-        message,
+        message: &text,
         category,
         file: &file,
         module: &module,
@@ -464,6 +475,7 @@ fn finish(warning: &Warning<'_>, decided: Result<Option<String>, Action>, locati
 }
 
 mod loops;
+mod message;
 
 pub(crate) use loops::LoopWarnings;
 

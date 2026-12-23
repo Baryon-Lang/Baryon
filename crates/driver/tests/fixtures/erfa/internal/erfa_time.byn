@@ -1,0 +1,42 @@
+"""Stands in for the library's `<std>/erfa_time.byn` in a test that imports an engine file of
+`astrobaryon` as its own module, since a program cannot import the library's internal files. Each
+function gives what the library's gives, from the public routine: the status 0, or -1 for a date
+the routine refuses. A "dubious" year is not marked, and the public routine warns of it."""
+
+from erfa import ErfaError, taiutc, ut1utc, utctai, utcut1
+
+
+def utctai_status(utc1: f64, utc2: f64) -> tuple[int, f64, f64]:
+    """`utctai` with its status first."""
+    try:
+        a, b = utctai(utc1, utc2)
+        return (0, a, b)
+    except ErfaError:
+        return (-1, 0.0, 0.0)
+
+
+def taiutc_status(tai1: f64, tai2: f64) -> tuple[int, f64, f64]:
+    """`taiutc` with its status first."""
+    try:
+        a, b = taiutc(tai1, tai2)
+        return (0, a, b)
+    except ErfaError:
+        return (-1, 0.0, 0.0)
+
+
+def utcut1_status(utc1: f64, utc2: f64, dut1: f64) -> tuple[int, f64, f64]:
+    """`utcut1` with its status first."""
+    try:
+        a, b = utcut1(utc1, utc2, dut1)
+        return (0, a, b)
+    except ErfaError:
+        return (-1, 0.0, 0.0)
+
+
+def ut1utc_status(ut11: f64, ut12: f64, dut1: f64) -> tuple[int, f64, f64]:
+    """`ut1utc` with its status first."""
+    try:
+        a, b = ut1utc(ut11, ut12, dut1)
+        return (0, a, b)
+    except ErfaError:
+        return (-1, 0.0, 0.0)

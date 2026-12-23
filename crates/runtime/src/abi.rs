@@ -131,10 +131,10 @@ pub use text::{
 };
 pub use utf8::{baryon_rt_array_decode, baryon_rt_str_encode};
 pub use warnings::{
-    baryon_rt_warn, baryon_rt_warnings_close, baryon_rt_warnings_fail, baryon_rt_warnings_filter,
-    baryon_rt_warnings_record, baryon_rt_warnings_record_line, baryon_rt_warnings_record_text,
-    baryon_rt_warnings_recorded, baryon_rt_warnings_reset, baryon_rt_warnings_restore,
-    baryon_rt_warnings_save,
+    baryon_rt_warn, baryon_rt_warn_counted, baryon_rt_warnings_close, baryon_rt_warnings_fail,
+    baryon_rt_warnings_filter, baryon_rt_warnings_record, baryon_rt_warnings_record_line,
+    baryon_rt_warnings_record_text, baryon_rt_warnings_recorded, baryon_rt_warnings_reset,
+    baryon_rt_warnings_restore, baryon_rt_warnings_save,
 };
 
 use crate::Location;

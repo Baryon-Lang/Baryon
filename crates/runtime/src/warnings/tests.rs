@@ -153,6 +153,14 @@ fn names_modules_by_file() {
     assert_eq!(module_of("<std>/erfa.byn"), "erfa");
     assert_eq!(module_of("physics/nbody.byn"), "physics.nbody");
     assert_eq!(module_of("main.byn"), "main");
+    assert_eq!(module_of("<std>/erfa_time.byn"), "erfa.time");
+    assert_eq!(
+        module_of("<std>/astrobaryon_time_scales.byn"),
+        "astrobaryon.time_scales"
+    );
+    let public = module_of("<std>/photutils.psf_matching.byn");
+    assert_eq!(public, "photutils.psf_matching");
+    assert_eq!(module_of("my_tools.byn"), "my_tools");
 }
 
 #[test]
@@ -198,8 +206,8 @@ fn loop_warnings_replay_in_chunk_order() {
     assert!(LoopWarnings::new().is_none());
     for (index, message) in [(2, "third"), (0, "first"), (1, "second")] {
         warnings.chunk(index);
-        warn(message, "UserWarning", &HERE);
-        warn("hidden", "RuntimeWarning", &HERE);
+        warn(Message::Plain(message), "UserWarning", &HERE);
+        warn(Message::Plain("hidden"), "RuntimeWarning", &HERE);
     }
     warnings.leave();
     let log = with_state(|state| {
@@ -216,4 +224,48 @@ fn loop_warnings_replay_in_chunk_order() {
             .collect()
     });
     assert_eq!(messages, ["first", "second", "third"]);
+}
+
+/// A counted warning is shown once for the loop, where it was first issued, with the number of
+/// times any chunk issued it, and one that differs in its text is its own warning.
+#[test]
+fn a_loop_adds_up_a_counted_warning() {
+    static HERE: Location = Location::new("<std>/erfa_common.byn", 90, 5);
+    let counted = |before| Message::Counted {
+        before,
+        after: " of \"dubious year\"",
+    };
+    let warnings = LoopWarnings::new().unwrap();
+    warnings.enter();
+    for index in [1, 0] {
+        warnings.chunk(index);
+        for _ in 0..3 {
+            warn(Message::Plain("plain"), "UserWarning", &HERE);
+            warn(counted("utctai yielded "), "erfa.ErfaWarning", &HERE);
+        }
+        if index == 1 {
+            warn(counted("dat yielded "), "erfa.ErfaWarning", &HERE);
+        }
+    }
+    warnings.leave();
+    let log = with_state(|state| {
+        state.save();
+        state.add(Filter::every(Action::Always), false);
+        state.start_log()
+    });
+    warnings.replay();
+    warn(counted("dat yielded "), "erfa.ErfaWarning", &HERE);
+    let messages: Vec<String> = with_state(|state| {
+        let counted = |record: &&Record| record.message != "plain";
+        let log = state.log(log).iter().filter(counted);
+        log.map(|record| record.message.clone()).collect()
+    });
+    assert_eq!(
+        messages,
+        [
+            "utctai yielded 6 of \"dubious year\"",
+            "dat yielded 1 of \"dubious year\"",
+            "dat yielded 1 of \"dubious year\"",
+        ]
+    );
 }

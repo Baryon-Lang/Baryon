@@ -1,0 +1,16 @@
+"""Stands in for the library's `<std>/erfa_common.byn` in a test that imports an engine file of
+`astrobaryon` as its own module, since a program cannot import the library's internal files. It
+holds what the engine files use, on the public `erfa`."""
+
+from erfa import ErfaError
+
+
+def failure(name: str, text: str) -> ErfaError:
+    """The `ErfaError` of the routine `name`, as the library's `failure` words it."""
+    return ErfaError(f'ERFA function "{name}" yielded 1 of "{text}"')
+
+
+def notice(name: str, text: str):
+    """Nothing: only the library may issue a counted warning, and the public routines that
+    `erfa_time.byn` beside this file calls have warned already."""
+    pass

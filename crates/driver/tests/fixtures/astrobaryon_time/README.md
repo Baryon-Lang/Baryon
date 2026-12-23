@@ -17,6 +17,8 @@ builds each one with the engine's files beside it and expects it to print only `
 | `many.byn` | `Time` holding many times, from texts and Julian dates, checked element by element against single `Time`s in every scale and format, and AstroPy 8.0.3's messages for a bad text and a `val2` of another length |
 | `many_formats.byn` | The formats of roadmap 4.2.2.3 on `Time` holding many times: every number and text format written and read back, named and guessed, checked element by element against single `Time`s, leap seconds and the turn of a year included; and AstroPy 8.0.3's messages for FITS texts of two scales, texts no format reads and no texts, written into the program by hand from AstroPy's output |
 | `edges.byn` | Text past ASCII, decimal years no date reaches, one of many times ERFA refuses in UT1 and the `local` scale, each with AstroPy 8.0.3's message but for the two differences the file names, written by hand from AstroPy's output |
+| `warnings.byn` | The `ErfaWarning`s of every kind of `Time` operation on dates past ERFA's leap seconds, against AstroPy 8.0.3's |
+| `record_warnings.py` | The script that writes `warnings.byn`, with AstroPy 8.0.3 |
 | `record.py` | The script that writes the four engine programs |
 | `record_public.py` | The script that writes `public.byn`; it imports its number formatting from `record.py` |
 | `record_formats.py` | The script that writes `formats.byn`, with AstroPy 8.0.3 |

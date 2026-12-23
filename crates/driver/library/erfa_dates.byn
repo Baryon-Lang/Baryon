@@ -18,15 +18,15 @@ The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
 
 from math import fabs, pow
 from erfa_calendar import jd2cal_status
-from erfa_common import ErfaError, dnint, failure
+from erfa_common import ErfaError, dnint, failure, notice
 
 
 def jdcalf(ndp: int, dj1: f64, dj2: f64) -> Raises[tuple[int, int, int, int], ErfaError]:
     """The Gregorian date of the Julian date `dj1 + dj2`, with the fraction of the day rounded to
     `ndp` decimal places, as ERFA's `eraJdcalf`: `(iy, im, id, f)`, where `f` counts units of
     10^−ndp day. The rounding carries into the date, so a fraction that rounds up to a whole day
-    gives the next day and `f = 0`. An `ndp` outside 0 to 9 is taken as 0, where `pyerfa` warns
-    (cards 135 and 138).
+    gives the next day and `f = 0`. An `ndp` outside 0 to 9 is taken as 0, with an
+    `ErfaWarning`.
 
     # Errors
 
@@ -69,4 +69,6 @@ def jdcalf(ndp: int, dj1: f64, dj2: f64) -> Raises[tuple[int, int, int, int], Er
     status, iy, im, id, fd = jd2cal_status(djd, rf)
     if status != 0:
         raise failure("jdcalf", "date out of range")
+    if ndp < 0 or ndp > 9:
+        notice("jdcalf", "ndp not 0-9 (interpreted as 0)")
     return (iy, im, id, int(dnint(fd * denom)))

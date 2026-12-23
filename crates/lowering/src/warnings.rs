@@ -13,6 +13,7 @@
 //! | `is_category` | name, category | none: a `str` comparison with the category's bare name |
 //! | `bytest.warns` | category, match | none: the library's `WarningsChecker`, built field by field |
 //! | `_fail` | message | [`WarningsFunction::Fail`], for `bytest.warns` |
+//! | `_warn_counted` | before, after, category | [`WarningsFunction::WarnCounted`], for the standard library |
 //! | `_save`, `_restore`, `_record`, `_recorded`, `_record_text`, `_record_line`, `_close` | `int`s | [`WarningsFunction::Save`], [`WarningsFunction::Restore`], [`WarningsFunction::Record`], [`WarningsFunction::Recorded`], [`WarningsFunction::RecordText`], [`WarningsFunction::RecordLine`], [`WarningsFunction::Close`], for `catch_warnings` |
 //!
 //! A category is written as a class name; lowering passes its qualified name as a `str`
@@ -85,6 +86,14 @@ impl<'db> Builder<'db> {
             ("warnings.resetwarnings", []) => (WarningsFunction::Reset, Vec::new()),
             ("warnings._fail", &[Some(message)]) => {
                 (WarningsFunction::Fail, vec![self.text_argument(message)])
+            }
+            ("warnings._warn_counted", &[Some(before), Some(after), Some(category)]) => {
+                let texts = vec![
+                    self.text_argument(before),
+                    self.text_argument(after),
+                    self.category(Some(category), ""),
+                ];
+                (WarningsFunction::WarnCounted, texts)
             }
             ("bytest.warns", &[Some(category), start]) => {
                 return self.warns_block(place, category, start, node);
@@ -182,7 +191,8 @@ impl<'db> Builder<'db> {
     }
 
     /// The qualified name of the category the class name `category` names, such as
-    /// `erfa.ErfaWarning`, or `""` for `Warning` itself.
+    /// `erfa.ErfaWarning`, or `""` for `Warning` itself. A class in an internal file of a
+    /// standard module, as `ErfaWarning` is in `<std>/erfa_common.byn`, belongs to the module.
     fn qualified_category(&self, category: NodeId) -> String {
         let name = match self.tree.kind(category) {
             SyntaxKind::Attribute => self.tree.child(category, Role::Attribute),
@@ -197,7 +207,10 @@ impl<'db> Builder<'db> {
                             .as_ref()
                             .map_or_else(|_| String::new(), ToString::to_string)
                     },
-                    str::to_owned,
+                    |module| match module.split_once('_') {
+                        Some((public, _)) if !module.contains('.') => public.to_owned(),
+                        _ => module.to_owned(),
+                    },
                 );
                 let tree = self.db.parse(file).tree();
                 format!("{module}.{}", tree.text(class, file.source(self.db).text()))

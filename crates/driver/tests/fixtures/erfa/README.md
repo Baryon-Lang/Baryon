@@ -13,6 +13,9 @@ tests. `crates/driver/tests/build/erfa.rs` builds and runs each one.
 | `astrometry.byn` | The tests of the astrometry routines and the `Astrom` context. |
 | `stars.byn` | The tests of star motion, the ephemerides and the geodetic routines. |
 | `errors.byn` | Failure statuses and `pyerfa`'s message for each. Written by hand. |
+| `warnings.byn` | Every routine that warns, against `pyerfa`'s `ErfaWarning`s for the same calls. |
+| `record_warnings.py` | The script that writes `warnings.byn`. |
+| `internal/` | `erfa_common.byn` and `erfa_time.byn`, which stand in for the library's files of those names when a test imports an engine file of `astrobaryon` as its own module. |
 | `translate.py` | The script that writes the five test programs from `t_erfa_c.c`. |
 | `pyerfa_times.byn` | Time scales, precession-nutation, Earth rotation and the ephemerides on random inputs, against `pyerfa`. |
 | `pyerfa_places.byn` | ICRS to observed and back, star motion and geodetic conversions on random inputs, against `pyerfa`. |
