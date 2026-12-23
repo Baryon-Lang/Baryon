@@ -117,6 +117,7 @@ the Fortran version, and edits in VS Code with live diagnostics; all four test s
 | 1.3 | Tree-sitter grammar for editor highlighting. Dropped: editors already highlight the files as Python | 1 | 0.1 | Dropped | — | [0004](docs/decisions/0004-python-syntax.md) |
 | 1.4 | Incremental query engine and the file and module database | 2 | 1.2 | Done | Claude | [0016](docs/decisions/0016-salsa-query-engine.md), [#14](https://github.com/Baryon-Lang/Baryon/pull/14) |
 | 1.5 | Name resolution, modules and imports | 2 | 1.4 | Done | Claude | [#16](https://github.com/Baryon-Lang/Baryon/pull/16) |
+| 1.5.1 | A program's own file wins over a standard module added after 1.0.0 ([decision 0105](docs/decisions/0105-what-1-0-0-promises.md), point 5), for release 1.1: `STANDARD_MODULES` says which release added each module, the resolver takes the program's file for one that came later, `baryon check` notes that a standard module of that name exists, and the library's own imports always mean the standard module. Without it, a program with a `window.byn` of its own stops building when the library gains a `window` module | 0.5 | 1.5 | Planned | — | — |
 | 1.6 | Type representation, interning, layouts, compile-time shapes, complex numbers | 2 | 1.5 | Done | Claude | [#19](https://github.com/Baryon-Lang/Baryon/pull/19) |
 | 1.7 | Type checker: local inference, generics, static-dispatch traits, enums, match | 6 | 1.6 | Done | Claude | [#20](https://github.com/Baryon-Lang/Baryon/pull/20)–[#31](https://github.com/Baryon-Lang/Baryon/pull/31) |
 | 1.7.1 | Warn when reordering a struct's fields would save padding, naming the order that does; fields keep declaration order otherwise (#19) | — | 1.6, 1.7 | Done | Claude | [#22](https://github.com/Baryon-Lang/Baryon/pull/22) |
@@ -2209,7 +2210,8 @@ Release 1.0.0 follows on Friday 2026-12-25 in the evening, Pacific time (the chi
 - **The Baryon Basics book (0.8.24).**
 
 A program that builds with 1.0.0 keeps building through every 1.x release, unless a memory-safety
-fix has to refuse it. The image library and loops on a GPU ship as previews, outside that promise
+fix has to refuse it. A program's own file wins over a module the library gains later (1.5.1). The
+image library and loops on a GPU ship as previews, outside that promise
 ([decision 0105](docs/decisions/0105-what-1-0-0-promises.md)).
 
 1.0.0 does not wait for the image editor, step 3 of that plan, with the windows, controls and GPU
