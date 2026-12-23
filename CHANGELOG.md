@@ -321,6 +321,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   build: 0.55 times as long for `f64`, what `u8(x[i])` takes. Short loops with several conversions
   side by side, and loops that write `out[i, first + 1]`, convert several elements at once too
   (roadmap 2.19).
+- Faster work on large arrays and FITS headers, with the same results. On Linux an array of 4 MiB
+  or more asks for 2 MiB memory pages, as NumPy's do. On a 2048 by 2048 image `SqrtStretch` takes
+  28 ms instead of 45 ms, `centroid_com` 42 ms instead of 64 ms and `detect_sources` 53 ms instead
+  of 65 ms. Setting 1,000 keywords of a FITS header takes 0.22 s instead of 1.06 s (roadmap
+  4.2.14.10).
 
 ### Fixed
 
