@@ -10,10 +10,19 @@ as for `with_layer`. Two rules come on top of it:
 - A group that passes through puts its layers straight on the picture below. Its opacity and mask
   then mix the picture before the group with the one after it, each pixel by its alpha. That is
   what ISO 32000-1, section 11.4.8, gives for a group whose backdrop is taken out again.
+
+A layer that `is_older` is mixed by `laid_over_older`, as in the files of GIMP 2.8 and before.
 """
 
 from images import Image
-from images_blend import Blend, Composite, laid_over, usual_composite
+from images_blend import (
+    Blend,
+    Composite,
+    has_older,
+    laid_over,
+    laid_over_older,
+    usual_composite,
+)
 from images_light import image_of, light_of
 
 
@@ -29,7 +38,8 @@ class Layer(Struct):
     left: int  # where its left edge lies in the picture; a group and its mask cover all of it
     top: int
     mode: Blend
-    composite: Composite
+    composite: Composite  # not used by an older mode, which has only its own
+    is_older: bool  # whether `mode` mixes as in GIMP 2.8 and before
     is_group: bool
     passes: bool  # a group whose layers mix with what lies below the group
     shown: bool
@@ -39,7 +49,7 @@ def picture_layer(image: Image, mode: Blend = Blend.NORMAL) -> Layer:
     """A layer that shows `image`, at the upper left corner."""
     return Layer(
         "", image.copy(), [], Array.zeros((0, 0), f32), 1.0, 0, 0, mode, usual_composite(mode),
-        False, False, True,
+        False, False, False, True,
     )
 
 
@@ -65,8 +75,8 @@ def layered(layers: list[Layer], width: int, height: int, mode: str) -> Raises[I
 
     # Errors
 
-    `ValueError` when an opacity is outside 0 to 1, a mask is not as large as its layer, the size
-    is not positive or there is no such mode."""
+    `ValueError` when an opacity is outside 0 to 1, a mask is not as large as its layer, an older
+    mode does not exist, the size is not positive or there is no such mode of images."""
     if width < 1 or height < 1:
         raise ValueError("a picture is at least 1 by 1")
     check(layers, width, height)
@@ -85,6 +95,8 @@ def check(layers: list[Layer], width: int, height: int) -> Raises[None, ValueErr
     for layer in layers:
         if not (layer.opacity >= 0.0 and layer.opacity <= 1.0):
             raise ValueError(f"opacity is 0 to 1, not {layer.opacity}")
+        if layer.is_older and not has_older(layer.mode):
+            raise ValueError(f"{layer.mode} is not one of the older modes")
         rows, columns = layer.shares.shape
         wide = width if layer.is_group else layer.image.width
         high = height if layer.is_group else layer.image.height
@@ -122,7 +134,8 @@ def _lay(
 ) -> None:
     """Puts `light`, what `layer` shows, on `picture`. One that `is_lowest` covers."""
     mode = Blend.NORMAL if is_lowest else layer.mode
-    composite = Composite.UNION if is_lowest else layer.composite
+    is_older = layer.is_older and not is_lowest
+    composite = Composite.UNION if is_lowest or is_older else layer.composite
     left, top, opacity = layer.left, layer.top, layer.opacity
     high, wide, channels = light.shape
     rows, columns, _ = picture.shape
@@ -149,7 +162,10 @@ def _lay(
                 f64(light[y, x, 2]),
                 f64(light[y, x, 3]) if channels == 4 else 1.0,
             )
-            made = laid_over(below, above, mode, share, composite)
+            if is_older:
+                made = laid_over_older(below, above, mode, share)
+            else:
+                made = laid_over(below, above, mode, share, composite)
             picture[row, column, 0] = f32(made[0])
             picture[row, column, 1] = f32(made[1])
             picture[row, column, 2] = f32(made[2])

@@ -1,7 +1,7 @@
-//! Stacks of layers against GIMP 3.2.2 (roadmap 4.8.12.2): a built program puts the stacks of
-//! `tests/fixtures/gimp_layers/cases.py` together and compares each with the picture GIMP made of
-//! the same layers. The files are copied beside the program because the library's internal files
-//! cannot be imported.
+//! Stacks of layers against GIMP 3.2.2 (roadmap 4.8.12.2 and 4.8.12.5): a built program puts the
+//! stacks of `tests/fixtures/gimp_layers/cases.py` together and compares each with the picture GIMP
+//! made of the same layers. The files are copied beside the program because the library's internal
+//! files cannot be imported.
 
 use super::{baryon_build, package, program_command, stderr};
 use std::fs;
@@ -13,12 +13,13 @@ const REFUSED: &str = "\
 opacity: opacity is 0 to 1, not 1.5
 in a group: opacity is 0 to 1, not -0.5
 mask: a mask is 20 by 20 and its layer 11 by 9
+mode: Blend.PIN_LIGHT is not one of the older modes
 size: a picture is at least 1 by 1
 nothing: 0
 ";
 
-/// How many pictures GIMP made: 37 stacks and 4 changes to a layer.
-const CASES: usize = 41;
+/// How many pictures GIMP made: 63 stacks and 4 changes to a layer.
+const CASES: usize = 67;
 
 /// Groups, masks, offsets, opacities and compositing make the picture GIMP makes of them.
 #[test]

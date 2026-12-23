@@ -137,6 +137,32 @@ def nested(checks: InOut[Checks], use: Pictures) -> Raises[None, ValueError]:
     checks.judge("above an empty one", [pass_through([]), use.upper(0.7, Blend.MULTIPLY)])
 
 
+def older(layer: Owned[Layer]) -> Layer:
+    """`layer`, mixed as in GIMP 2.8 and before."""
+    layer.is_older = True
+    return layer
+
+
+def older_modes(checks: InOut[Checks], use: Pictures) -> Raises[None, ValueError]:
+    """The modes of GIMP 2.8, then two of them faded, with a mask, beside the picture's edge and in
+    a group. The compositing that some are given changes nothing, as in GIMP."""
+    for mode in [
+        Blend.NORMAL, Blend.MULTIPLY, Blend.SCREEN, Blend.OVERLAY, Blend.DIFFERENCE,
+        Blend.ADDITION, Blend.SUBTRACT, Blend.DARKEN, Blend.LIGHTEN, Blend.HSV_HUE,
+        Blend.HSV_SATURATION, Blend.HSL_COLOR, Blend.HSV_VALUE, Blend.DIVIDE, Blend.DODGE,
+        Blend.BURN, Blend.HARD_LIGHT, Blend.SOFT_LIGHT, Blend.GRAIN_EXTRACT, Blend.GRAIN_MERGE,
+    ]:
+        checks.judge(f"older {mode}", [use.low(), older(use.upper(1.0, mode))])
+    for mode in [Blend.NORMAL, Blend.MULTIPLY]:
+        part = composed(masked(older(use.upper(0.6, mode)), use.mask), Composite.LAYER)
+        checks.judge(f"masked older {mode}", [use.low(), part])
+        small = faded(older(moved(picture_layer(use.small, mode))), 0.8)
+        small.composite = Composite.INTERSECTION
+        checks.judge(f"small older {mode}", [use.low(), small, use.half()])
+        held = older(group([older(use.upper(0.6, mode)), use.half()], mode))
+        checks.judge(f"group older {mode}", [use.low(), faded(held, 0.7)])
+
+
 def changes(use: Pictures) -> Raises[None, OSError | ValueError]:
     """What GIMP's layer menu does with no function of its own here: a change under a locked alpha,
     a layer merged down, and an image flattened."""
@@ -193,12 +219,14 @@ def main() -> Raises[None, OSError | ValueError]:
         )
     groups(checks, use)
     nested(checks, use)
+    older_modes(checks, use)
     changes(use)
     assert checks.next == checks.given.shape[0], "every case is compared"
 
     refused("opacity", [use.upper(1.5)], 20)
     refused("in a group", [group([use.upper(-0.5)])], 20)
     refused("mask", [masked(picture_layer(use.small), use.mask)], 20)
+    refused("mode", [older(use.upper(1.0, Blend.PIN_LIGHT))], 20)
     refused("size", [use.low()], 0)
     plain = layered([], 2, 1, "RGB").to_array(u8)
     print(f"nothing: {plain[0, 0, 0]}")

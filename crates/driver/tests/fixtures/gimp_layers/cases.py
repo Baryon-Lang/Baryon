@@ -21,6 +21,12 @@ def pair():
 
 LOW = item("below")
 HALF = item("third", opacity=0.5)
+# The modes of GIMP 2.8 and before, all but Dissolve, which is random.
+OLDER = [
+    "NORMAL", "MULTIPLY", "SCREEN", "OVERLAY", "DIFFERENCE", "ADDITION", "SUBTRACT",
+    "DARKEN_ONLY", "LIGHTEN_ONLY", "HSV_HUE", "HSV_SATURATION", "HSL_COLOR", "HSV_VALUE",
+    "DIVIDE", "DODGE", "BURN", "HARDLIGHT", "SOFTLIGHT", "GRAIN_EXTRACT", "GRAIN_MERGE",
+]
 
 CASES = {
     "one": [LOW],
@@ -50,3 +56,9 @@ CASES |= {
     "group is lowest": [item(pair(), "MULTIPLY", 0.7), HALF],
     "empty through, multiply": [item([], THROUGH), item("above", "MULTIPLY", 0.7)],
 }
+for mode in OLDER:
+    CASES["older " + mode] = [LOW, item("above", mode + "_LEGACY")]
+for mode in ["NORMAL_LEGACY", "MULTIPLY_LEGACY"]:
+    CASES["masked " + mode] = [LOW, item("above", mode, 0.6, "CLIP_TO_LAYER", masked=True)]
+    CASES["small " + mode] = [LOW, item("small", mode, 0.8, "INTERSECTION"), HALF]
+    CASES["group " + mode] = [LOW, item([item("above", mode, 0.6), HALF], mode, 0.7)]
