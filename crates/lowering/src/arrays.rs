@@ -296,9 +296,10 @@ impl<'db> Builder<'db> {
         }
         let ty = self.ty(node);
         let child = |role| self.tree.child(node, role);
-        // An operator on a struct is a call of its method (decision 0081): a leaf.
+        // An operator on a struct, or a comparison of one, is a call of its method (decision
+        // 0081): a leaf.
         let kind = match self.tree.kind(node) {
-            _ if self.is_operator_call(node) => SyntaxKind::Call,
+            _ if self.is_operator_call(node) || self.is_struct_comparison(node) => SyntaxKind::Call,
             kind => kind,
         };
         match kind {
