@@ -1,0 +1,92 @@
+"""Checks `images.flames`: each way to bend the plane against numbers worked out in Python from the
+formulas of the paper, a fern against a NumPy version of the same jumps, and every error."""
+
+from math import nan
+from random import Philox
+
+from images.flames import Map, Variation, flame
+from images_flames_draw import Variation as Kind
+from images_flames_draw import bent
+
+
+def show(name: str, kind: Kind) -> None:
+    """Prints where `kind` sends two places."""
+    draws = Philox(1)
+    a, b = bent(kind, -0.8, 0.6, draws)
+    c, d = bent(kind, 0.5, -1.2, draws)
+    print(f"{name} {a:.9f} {b:.9f} {c:.9f} {d:.9f}")
+
+
+def refused(
+    text: str,
+    maps: list[Map],
+    size: tuple[int, int] = (8, 8),
+    color: str = "red",
+    width: f64 = 1.0,
+    quality: f64 = 1.0,
+    gamma: f64 = 1.0,
+    x: f64 = 0.0,
+) -> None:
+    """Prints the error that `flame` raises for these settings, which it must."""
+    try:
+        flame(size, maps, [(0.0, color.copy())], (x, 0.0), width, quality, gamma)
+        print(text, "is no error")
+    except ValueError as error:
+        print(text, "->", error)
+
+
+def main() -> Raises[None, ValueError]:
+    show("linear", Kind.LINEAR)
+    show("sinusoidal", Kind.SINUSOIDAL)
+    show("spherical", Kind.SPHERICAL)
+    show("swirl", Kind.SWIRL)
+    show("horseshoe", Kind.HORSESHOE)
+    show("polar", Kind.POLAR)
+    show("handkerchief", Kind.HANDKERCHIEF)
+    show("heart", Kind.HEART)
+    show("disc", Kind.DISC)
+    show("spiral", Kind.SPIRAL)
+    show("hyperbolic", Kind.HYPERBOLIC)
+    show("diamond", Kind.DIAMOND)
+    show("ex", Kind.EX)
+    show("julia", Kind.JULIA)
+    show("bent", Kind.BENT)
+    show("fisheye", Kind.FISHEYE)
+    show("exponential", Kind.EXPONENTIAL)
+    show("power", Kind.POWER)
+    show("cosine", Kind.COSINE)
+
+    leaves = [
+        Map((0.0, 0.0, 0.0, 0.0, 0.16, 0.0), 0.01, 0.0),
+        Map((0.85, 0.04, 0.0, -0.04, 0.85, 1.6), 0.85, 0.5),
+        Map((0.2, -0.26, 0.0, 0.23, 0.22, 1.6), 0.07, 1.0),
+        Map((-0.15, 0.28, 0.0, 0.26, 0.24, 0.44), 0.07, 1.0),
+    ]
+    greys = [(0.0, "black"), (1.0, "white")]
+    fern = flame((60, 100), leaves, greys, (0.0, 5.0), 6.0, 300.0, seed=7)
+    samples = fern.to_array(f32).astype(f64)
+    print(fern.mode, fern.size)
+    for column in range(20, 50, 3):
+        print(f"{samples[50, column, 3]:.5f} {samples[50, column, 0]:.5f}")
+    print(f"{samples[:, :, 3].sum():.4f} {samples[:, :, 0].sum():.4f} {samples[:, :, 3].max()}")
+
+    # Three maps that halve the plane give the triangle of Sierpinski: nothing in the middle, and
+    # as much in each corner. A map that throws everything far away gives nothing at all.
+    thirds = [Map((0.5, 0.0, x, 0.0, 0.5, y)) for x, y in [(0.0, 0.0), (0.5, 0.0), (0.0, 0.5)]]
+    triangle = flame((32, 32), thirds, greys, (0.5, 0.5), 1.0, 2000.0).to_array(f32)
+    print("triangle", triangle[8, 24, 3], triangle[20, 12, 3], triangle[31, 0, 3] > 0.9)
+    print("far", flame((8, 8), [Map((9.0, 0.0, 9.0, 0.0, 9.0, 9.0))], greys).to_array(f32).max())
+
+    one = (1.0, 0.0, 0.0, 0.0, 1.0, 0.0)
+    refused("no map", [])
+    refused("no pixel", [Map(one)], size=(0, 4))
+    refused("a map with nan", [Map((nan, 0.0, 0.0, 0.0, 1.0, 0.0))])
+    refused("a share of nan", [Map(one, variations=[(Variation.SWIRL, nan)])])
+    refused("a weight below 0", [Map(one, -1.0)])
+    refused("no weight", [Map(one, 0.0)])
+    refused("a shade of 2", [Map(one, 1.0, 2.0)])
+    refused("no colour", [Map(one)], color="reddish")
+    refused("width 0", [Map(one)], width=0.0)
+    refused("quality 0", [Map(one)], quality=0.0)
+    refused("gamma 0", [Map(one)], gamma=0.0)
+    refused("center nan", [Map(one)], x=nan)

@@ -1,0 +1,192 @@
+"""Internal file of the image library (roadmap 4.8.11.3): the chaos game that draws a fractal flame,
+for `images.flames`. A program cannot import this file.
+
+A point jumps from place to place, each time by a map drawn at random. Where it lands is counted in
+the pixel there, and the colour that goes with the maps it took is added up.
+
+Sources: Barnsley, "Fractals Everywhere" (Academic Press, 1988), for the game; Draves and Reckase,
+"The Fractal Flame Algorithm" (2003, revised 2008), <https://flam3.com/flame_draves.pdf>, for the
+variations, whose formulas are numbered there, the colours, and brightness by the logarithm of the
+count. That the brightest pixel is 1, and that brightness is given as alpha, are our own. No code of
+flam3 or GIMP was read.
+"""
+
+from math import atan2, cos, cosh, exp, floor, log, pi, sin, sinh, sqrt
+from random import Philox
+
+# How many points jump at once, and how far each goes in one batch.
+_POINTS: Final = 64
+_JUMPS: Final = 16384
+
+# How many jumps a point makes before it is counted, so that it has come to the figure.
+_UNSEEN: Final = 20
+
+
+class Variation(Enum):
+    """How a map bends the plane after its straight part, by the names in the paper by Draves and
+    Reckase. Here r is how far a place is from 0, and the angle is measured from the upright."""
+
+    LINEAR = 0  # not at all
+    SINUSOIDAL = 1  # the sine of each number
+    SPHERICAL = 2  # turned inside out about the unit circle
+    SWIRL = 3  # turned by r squared
+    HORSESHOE = 4  # the angle doubled
+    POLAR = 5  # the angle across and r down
+    HANDKERCHIEF = 6
+    HEART = 7
+    DISC = 8
+    SPIRAL = 9
+    HYPERBOLIC = 10
+    DIAMOND = 11
+    EX = 12
+    JULIA = 13  # one of the two square roots, at random
+    BENT = 14
+    FISHEYE = 16
+    EXPONENTIAL = 18
+    POWER = 19
+    COSINE = 20
+
+
+class Bend(Struct, Copy):
+    """One variation of one map."""
+
+    owner: int  # which map it is of
+    kind: Variation
+    share: f64  # how much of it is added
+
+
+def landed(
+    size: tuple[int, int],
+    center: tuple[f64, f64],
+    width: f64,
+    chances: Array[f64, 1],
+    straight: Array[f64, 2],
+    shades: Array[f64, 1],
+    bends: list[Bend],
+    colors: Array[f64, 2],
+    quality: f64,
+    seed: int,
+) -> Array[f64, 3]:
+    """What `quality` jumps for each pixel leave in it: red, green and blue added up, and the count.
+
+    `chances` has for each map the chance of it or one before it, `straight` its six numbers, and
+    `shades` its place in `colors`, a table of colours. The middle of the picture is `center`, y
+    grows upward, and the picture is `width` wide."""
+    sums = Array.zeros((size[1], size[0], 4), f64)
+    step = width / float(size[0])
+    left = center[0] - 0.5 * width
+    top = center[1] + 0.5 * step * float(size[1])
+    wanted = quality * float(size[0]) * float(size[1])
+    batches = max(int(floor(wanted / float(_POINTS * _JUMPS) + 0.5)), 1)
+    where = Array.zeros((_POINTS, _JUMPS), i64)
+    shade = Array.zeros((_POINTS, _JUMPS), i64)
+    last = len(chances) - 1
+    for batch in range(batches):
+        for point in prange(_POINTS):
+            draws = Philox(seed, batch * _POINTS + point)
+            x, y, tint = 2.0 * draws.uniform() - 1.0, 2.0 * draws.uniform() - 1.0, draws.uniform()
+            unseen = _UNSEEN
+            for jump in range(_JUMPS):
+                draw = draws.uniform()
+                which = 0
+                while which < last and draw >= chances[which]:
+                    which += 1
+                a = straight[which, 0] * x + straight[which, 1] * y + straight[which, 2]
+                b = straight[which, 3] * x + straight[which, 4] * y + straight[which, 5]
+                x, y = 0.0, 0.0
+                for bend in bends:
+                    if bend.owner == which:
+                        right, down = bent(bend.kind, a, b, draws)
+                        x += bend.share * right
+                        y += bend.share * down
+                tint = 0.5 * (tint + shades[which])
+                if not (abs(x) < 1e10 and abs(y) < 1e10):
+                    # Gone for good, so it begins anew.
+                    x, y = 2.0 * draws.uniform() - 1.0, 2.0 * draws.uniform() - 1.0
+                    unseen = _UNSEEN
+                where[point, jump] = -1
+                if unseen > 0:
+                    unseen -= 1
+                    continue
+                column, row = floor((x - left) / step), floor((top - y) / step)
+                if 0.0 <= column < float(size[0]) and 0.0 <= row < float(size[1]):
+                    where[point, jump] = int(row) * size[0] + int(column)
+                    shade[point, jump] = int(tint * float(colors.shape[0] - 1) + 0.5)
+        # One after another, so that no two points count in one pixel at once.
+        for point in range(_POINTS):
+            for jump in range(_JUMPS):
+                at = where[point, jump]
+                if at >= 0:
+                    row, column, k = at // size[0], at % size[0], shade[point, jump]
+                    sums[row, column, 0] += colors[k, 0]
+                    sums[row, column, 1] += colors[k, 1]
+                    sums[row, column, 2] += colors[k, 2]
+                    sums[row, column, 3] += 1.0
+    return sums
+
+
+def shown(sums: Array[f64, 3], gamma: f64) -> Array[f32, 3]:
+    """The picture for the counts of `landed`: the mean colour in each pixel, and as alpha the
+    logarithm of the count, 1 for the largest, to the power 1 / `gamma`."""
+    most = sums[:, :, 3].max()
+    pixels = Array.zeros((sums.shape[0], sums.shape[1], 4), f32)
+    columns = sums.shape[1]
+    for row in prange(sums.shape[0]):
+        for column in range(columns):
+            count = sums[row, column, 3]
+            if count > 0.0:
+                for k in range(3):
+                    pixels[row, column, k] = f32(sums[row, column, k] / count)
+                alpha = (log(1.0 + count) / log(1.0 + most)) ** (1.0 / gamma)
+                pixels[row, column, 3] = f32(alpha)
+    return pixels
+
+
+def bent(kind: Variation, x: f64, y: f64, draws: InOut[Philox]) -> tuple[f64, f64]:
+    """Where the variation `kind` sends the place `x`, `y`. Some send 0, 0 nowhere: to infinity or
+    not a number."""
+    if kind == Variation.LINEAR:
+        return (x, y)
+    if kind == Variation.SINUSOIDAL:
+        return (sin(x), sin(y))
+    square = x * x + y * y
+    if kind == Variation.SPHERICAL:
+        return (x / square, y / square)
+    if kind == Variation.SWIRL:
+        return (x * sin(square) - y * cos(square), x * cos(square) + y * sin(square))
+    if kind == Variation.BENT:
+        return (x if x >= 0.0 else 2.0 * x, y if y >= 0.0 else 0.5 * y)
+    if kind == Variation.EXPONENTIAL:
+        return (exp(x - 1.0) * cos(pi * y), exp(x - 1.0) * sin(pi * y))
+    if kind == Variation.COSINE:
+        return (cos(pi * x) * cosh(y), -sin(pi * x) * sinh(y))
+    r = sqrt(square)
+    if kind == Variation.HORSESHOE:
+        return ((x - y) * (x + y) / r, 2.0 * x * y / r)
+    if kind == Variation.FISHEYE:
+        return (2.0 * y / (r + 1.0), 2.0 * x / (r + 1.0))
+    angle = atan2(x, y)
+    if kind == Variation.POLAR:
+        return (angle / pi, r - 1.0)
+    if kind == Variation.HANDKERCHIEF:
+        return (r * sin(angle + r), r * cos(angle - r))
+    if kind == Variation.HEART:
+        return (r * sin(angle * r), -r * cos(angle * r))
+    if kind == Variation.DISC:
+        return (angle / pi * sin(pi * r), angle / pi * cos(pi * r))
+    if kind == Variation.SPIRAL:
+        return ((cos(angle) + sin(r)) / r, (sin(angle) - cos(r)) / r)
+    if kind == Variation.HYPERBOLIC:
+        return (sin(angle) / r, r * cos(angle))
+    if kind == Variation.DIAMOND:
+        return (sin(angle) * cos(r), cos(angle) * sin(r))
+    if kind == Variation.EX:
+        one, other = sin(angle + r), cos(angle - r)
+        one, other = one * one * one, other * other * other
+        return (r * (one + other), r * (one - other))
+    if kind == Variation.JULIA:
+        half = 0.5 * angle + (pi if draws.uniform() < 0.5 else 0.0)
+        return (sqrt(r) * cos(half), sqrt(r) * sin(half))
+    # Variation.POWER
+    far = r ** sin(angle)
+    return (far * cos(angle), far * sin(angle))
