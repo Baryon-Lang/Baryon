@@ -38,26 +38,7 @@ impl<'db> Body<'db> {
             SyntaxKind::BooleanOperation => self.boolean(node),
             SyntaxKind::Compare => self.compare(node),
             SyntaxKind::Conditional => self.conditional(node, expected),
-            SyntaxKind::Tuple => {
-                let expected = self.inside_optional(expected);
-                let expected_items = match expected.map(|ty| ty.kind(self.db)) {
-                    Some(TypeKind::Tuple(items)) => items.clone(),
-                    _ => Vec::new(),
-                };
-                let items: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
-                let items = items
-                    .into_iter()
-                    .enumerate()
-                    .map(|(index, item)| {
-                        // Building a tuple moves each value into it.
-                        let written = expected_items.get(index).copied();
-                        let ty = self.expression(item, written);
-                        self.consume(item, ty);
-                        self.tuple_item(item, written, ty)
-                    })
-                    .collect();
-                Type::new(self.db, TypeKind::Tuple(items))
-            }
+            SyntaxKind::Tuple => self.tuple(node, self.inside_optional(expected)),
             SyntaxKind::List => self.list(node, self.inside_optional(expected)),
             SyntaxKind::Dictionary => self.dictionary(node, self.inside_optional(expected)),
             SyntaxKind::ListComprehension => {

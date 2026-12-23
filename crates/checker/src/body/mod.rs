@@ -138,6 +138,7 @@ mod random;
 mod reductions;
 pub(crate) mod relations;
 mod selection;
+mod sequences;
 mod shared;
 mod shown_parameters;
 mod slice_values;
