@@ -1,0 +1,127 @@
+"""Photutils-Baryon's per-source apertures of a `SourceCatalog` (roadmap 4.7.20), as Photutils
+3.1.1's `kron_aperture`, `make_kron_apertures`, `make_circular_apertures` and
+`local_background_aperture` make them, and their drawing. Internal to `photutils.segmentation`.
+
+Each function gives one aperture per source, `None` where there is none. A Kron aperture is
+always an `EllipticalAperture` (card 262): where Photutils gives a `CircularAperture`, for a
+source smaller than the minimum circular radius, this is the ellipse whose axes both have that
+radius.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isfinite, nan
+
+from byplot import Axes
+from photutils_boxes import RectangularAnnulus
+from photutils_catkron import Ellipses, kron_radius
+from photutils_catlocal import LOCAL_BKG_SCALE
+from photutils_shapes import CircularAperture, EllipticalAperture
+
+
+def kron_apertures(
+    ellipses: Ellipses, radius: Array[f64, 1], kron_params: Array[f64, 1], masked_too: bool,
+) -> list[EllipticalAperture | None]:
+    """Each source's ellipse scaled by its Kron `radius` times `kron_params[0]`, or an ellipse of
+    both axes `kron_params[2]` where that radius is 0; `None` where a size or position is not
+    finite and, unless `masked_too`, where every pixel of the source is masked."""
+    found: list[EllipticalAperture | None] = []
+    for k in range(radius.shape[0]):
+        scale = radius[k] * kron_params[0]
+        a = ellipses.a[k] * scale
+        b = ellipses.b[k] * scale
+        theta = ellipses.theta[k]
+        if a == 0.0 and b == 0.0 and kron_params.shape[0] == 3 and isfinite(theta):
+            a = kron_params[2]
+            b = kron_params[2]
+            theta = 0.0
+        if ellipses.all_masked[k] and not masked_too:
+            a = nan
+        found.append(_ellipse(ellipses.xcen[k], ellipses.ycen[k], a, b, theta))
+    return found
+
+
+def kron_radii(
+    ellipses: Ellipses, measured: Array[f64, 1], kron_params: Array[f64, 1],
+) -> Array[f64, 1]:
+    """Each source's Kron radius under `kron_params`, from the `measured` ones."""
+    radius: Array[f64, 1] = Array.zeros(measured.shape[0])
+    for k in range(measured.shape[0]):
+        radius[k] = kron_radius(measured[k], ellipses.a[k], ellipses.b[k], kron_params)
+    return radius
+
+
+def circular_apertures(
+    ellipses: Ellipses, radius: Array[f64, 1],
+) -> Raises[list[CircularAperture | None], ValueError]:
+    """The circle of `radius[k]` pixels about each source `k`'s centroid; `None` where either is
+    not finite or every pixel of the source is masked. `ValueError` for a radius not above 0,
+    with Photutils' message, or for another count of radii than of sources."""
+    count = ellipses.xcen.shape[0]
+    if radius.shape[0] != count:
+        raise ValueError(f"radius must have one value per source, {count}")
+    for k in range(count):
+        if radius[k] <= 0.0:
+            raise ValueError("radius must be > 0")
+    found: list[CircularAperture | None] = []
+    for k in range(count):
+        x = ellipses.xcen[k]
+        y = ellipses.ycen[k]
+        if ellipses.all_masked[k] or not (isfinite(x) and isfinite(y) and isfinite(radius[k])):
+            found.append(None)
+        else:
+            found.append(CircularAperture((x, y), radius[k]))
+    return found
+
+
+def background_apertures(boxes: Array[int, 2], width: int) -> list[RectangularAnnulus | None]:
+    """The rectangular ring about each box of `boxes`, `(iymin, iymax, ixmin, ixmax)`, that its
+    local background is measured in: `None` for each when `width` is 0."""
+    found: list[RectangularAnnulus | None] = []
+    for k in range(boxes.shape[0]):
+        x = 0.5 * float(boxes[k, 2] + boxes[k, 3] - 1)
+        y = 0.5 * float(boxes[k, 0] + boxes[k, 1] - 1)
+        w_in = float(boxes[k, 3] - boxes[k, 2]) * LOCAL_BKG_SCALE
+        h_in = float(boxes[k, 1] - boxes[k, 0]) * LOCAL_BKG_SCALE
+        found.append(_ring(x, y, w_in, h_in, float(2 * width)))
+    return found
+
+
+def plot_ellipses(
+    apertures: list[EllipticalAperture | None], ax: InOut[Axes], origin: tuple[f64, f64],
+    color: str, lw: f64, fill: bool,
+) -> None:
+    """Draws each aperture there is, as `EllipticalAperture.plot` does."""
+    for aperture in apertures:
+        if aperture is not None:
+            aperture.plot(ax, origin, color, lw, fill)
+
+
+def plot_circles(
+    apertures: list[CircularAperture | None], ax: InOut[Axes], origin: tuple[f64, f64],
+    color: str, lw: f64, fill: bool,
+) -> None:
+    """Draws each aperture there is, as `CircularAperture.plot` does."""
+    for aperture in apertures:
+        if aperture is not None:
+            aperture.plot(ax, origin, color, lw, fill)
+
+
+def _ellipse(x: f64, y: f64, a: f64, b: f64, theta: f64) -> EllipticalAperture | None:
+    """The ellipse, or `None` where its position, sizes or angle do not make one."""
+    if not isfinite(theta):
+        return None
+    try:
+        return EllipticalAperture((x, y), a, b, theta=theta)
+    except ValueError:
+        return None
+
+
+def _ring(x: f64, y: f64, w_in: f64, h_in: f64, wider: f64) -> RectangularAnnulus | None:
+    """The ring from the `w_in` by `h_in` rectangle to one `wider` each way, or `None` for no
+    width."""
+    try:
+        return RectangularAnnulus((x, y), w_in, w_in + wider, h_in + wider, h_in=h_in)
+    except ValueError:
+        return None

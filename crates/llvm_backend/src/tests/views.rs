@@ -312,3 +312,24 @@ fn a_failed_stepped_slice_check_names_both_counts() {
         "{text}"
     );
 }
+
+/// A failed `ItemPresent` check calls the runtime's panic with the text of the value.
+#[test]
+fn a_failed_item_check_names_the_value() {
+    let database = Database::default();
+    let f64 = primitive(&database, Primitive::Float(Float::F64));
+    let check = Check::ItemPresent {
+        value: Operand::Constant(mir::Constant {
+            ty: Type::new(&database, TypeKind::Str),
+            value: mir::ConstantValue::Str("'Xe'".to_owned()),
+        }),
+    };
+    let zero = Rvalue::Use(Operand::Constant(mir::Constant::float(f64, 0.0)));
+    let functions = [("fail", body(&database, f64, zero, Some(check)))];
+    let text = super::module(&database, &functions);
+    assert!(
+        text.contains("call void @baryon_rt_panic_item(ptr "),
+        "{text}"
+    );
+    assert!(text.contains("c\"'Xe'\""), "{text}");
+}

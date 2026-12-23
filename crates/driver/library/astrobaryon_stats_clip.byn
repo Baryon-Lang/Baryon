@@ -3,7 +3,8 @@
 
 Baryon has no masked array type, so a clipped value is NaN in the array returned, the form
 `AstroPy` gives with `masked=False` along an axis, and `sigma_clip(...).filled(np.nan)` gives
-without one. The clipping itself is `astrobaryon_stats_bounds`.
+without one. The clipping itself is `astrobaryon_stats_bounds`, or `astrobaryon_stats_grow` with
+`grow`.
 
 Internal to the standard library: `astrobaryon.stats` re-exports the public names. `AstroPy` is
 copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the full
@@ -17,6 +18,9 @@ from astrobaryon.utils.exceptions import AstropyUserWarning
 from stats import median
 
 from astrobaryon_stats_bounds import Clipping, clipped, lane_bounds, whole_bounds
+from astrobaryon_stats_biweight import flat
+from astrobaryon_stats_grow import grown
+from astrobaryon_stats_nan import nan_mean, nan_median, nan_std
 
 
 def _finite(data: Array[f64, 1]) -> Array[f64, 1]:
@@ -76,17 +80,6 @@ def _whole(data: Array[f64, 2]) -> Array[f64, 1]:
     return values
 
 
-def _flat(data: Array[f64, 2]) -> Array[f64, 1]:
-    """The elements of `data` in C order, row after row: NumPy's `data.ravel()`."""
-    rows = data.shape[0]
-    columns = data.shape[1]
-    flat: Array[f64, 1] = Array.zeros(rows * columns)
-    for i in range(rows):
-        for j in range(columns):
-            flat[i * columns + j] = data[i, j]
-    return flat
-
-
 def _axis(axis: int, ndim: int) -> Raises[int, ValueError]:
     """`axis` counted from 0, as NumPy normalizes it: a negative axis counts from the end.
     Raises `ValueError` with NumPy's message for an axis the array lacks."""
@@ -103,9 +96,10 @@ class SigmaClip(Struct):
     spread are found again from the values left, up to `maxiters` times.
 
     The centre is the median or the mean (`cenfunc`), the spread the standard deviation or
-    `mad_std` (`stdfunc`). Calling the clipper returns the data with each clipped value, and
-    each value that is not finite, replaced by NaN, and gives an `AstropyUserWarning` when there
-    is one of those.
+    `mad_std` (`stdfunc`). With `grow`, each pass also clips every value within `grow` pixels of
+    one it clips, along `axis` alone when that is given. Calling the clipper returns the data with
+    each clipped value, and each value that is not finite, replaced by NaN, and gives an
+    `AstropyUserWarning` when there is one of those.
     """
 
     sigma: f64  # the bound on both sides, in standard deviations
@@ -114,19 +108,28 @@ class SigmaClip(Struct):
     maxiters: int | None  # the most passes; None for passes until nothing changes
     cenfunc: str  # "median" or "mean"
     stdfunc: str  # "std" or "mad_std"
+    grow: f64  # how many pixels about a clipped value are clipped too, 0 for none
 
     def __init__(
         self, sigma: f64 = 3.0, sigma_lower: f64 | None = None, sigma_upper: f64 | None = None,
         maxiters: int | None = 5, cenfunc: str = "median", stdfunc: str = "std",
+        grow: f64 | None = None,
     ) -> Raises[None, ValueError]:
         """A clipper with `AstroPy`'s defaults: 3 sigma on both sides, at most 5 passes, the
         median and the standard deviation. As in `AstroPy`, a bound of 0 or None takes
-        `sigma`, and `maxiters` of 0 or None clips until nothing changes. Raises `ValueError`
-        for a `cenfunc` or `stdfunc` it does not know, with `AstroPy`'s message."""
+        `sigma`, `maxiters` of 0 or None clips until nothing changes, and `grow` of 0 or None,
+        `AstroPy`'s `False`, clips no neighbours. Raises `ValueError` for a `cenfunc` or
+        `stdfunc` it does not know, with `AstroPy`'s message, and for a `grow` that is negative
+        or not finite, on which `AstroPy` fails once it clips."""
         if cenfunc != "median" and cenfunc != "mean":
             raise ValueError(f"{cenfunc} is an invalid cenfunc.")
         if stdfunc != "std" and stdfunc != "mad_std":
             raise ValueError(f"{stdfunc} is an invalid stdfunc.")
+        self.grow = 0.0
+        if grow is not None:
+            if grow < 0.0 or not isfinite(grow):
+                raise ValueError("grow must be a finite number of pixels, 0 or more.")
+            self.grow = grow
         self.sigma = sigma
         self.sigma_lower = sigma
         if sigma_lower is not None and sigma_lower != 0.0:
@@ -149,7 +152,7 @@ class SigmaClip(Struct):
         return Clipping(
             sigma_lower=self.sigma_lower, sigma_upper=self.sigma_upper, maxiters=passes,
             unlimited=self.maxiters is None, use_median=self.cenfunc == "median",
-            use_mad_std=self.stdfunc == "mad_std",
+            use_mad_std=self.stdfunc == "mad_std", grow=self.grow,
         )
 
     def __call__(
@@ -159,6 +162,12 @@ class SigmaClip(Struct):
         finite, replaced by NaN. With no `axis` the bounds are found by `AstroPy`'s no-axis
         path, otherwise by its C path; the two can round the bounds differently, as they do
         in `AstroPy`. Raises `ValueError` for an axis other than 0 or -1."""
+        if self.grow > 0.0:
+            if axis is not None:
+                _axis(axis, 1)
+            if not isfinite(data).all():
+                warn_invalid()
+            return grown(data, len(data), self._clipping()).values.copy()
         bounds = self.bounds(data, axis)
         result: Array[f64, 1] = Array.zeros(len(data))
         for i in range(len(data)):
@@ -173,6 +182,8 @@ class SigmaClip(Struct):
         axis the array lacks."""
         rows = data.shape[0]
         columns = data.shape[1]
+        if self.grow > 0.0:
+            return self._grown(data, axis)
         result: Array[f64, 2] = Array.zeros((rows, columns))
         if axis is None:
             kept = whole_bounds(_whole(data), self._clipping())
@@ -199,11 +210,47 @@ class SigmaClip(Struct):
                 result[i, j] = clipped(data[i, j], lowest[j], highest[j])
         return result
 
+    def _grown(
+        self, data: Array[f64, 2], axis: int | None,
+    ) -> Raises[Array[f64, 2], ValueError]:
+        """`data` clipped with `grow`: a disc about each clipped pixel with no `axis`, else the
+        pixels either side of it in its own line."""
+        rows = data.shape[0]
+        columns = data.shape[1]
+        along = -1
+        if axis is not None:
+            along = _axis(axis, 2)
+        if not isfinite(data).all():
+            warn_invalid()
+        settings = self._clipping()
+        result: Array[f64, 2] = Array.zeros((rows, columns))
+        if along == 1:
+            for i in prange(rows):
+                result[i, :] = grown(data[i, :].copy(), columns, settings).values
+        elif along == 0:
+            for j in prange(columns):
+                line = grown(data[:, j].copy(), rows, settings, columns > 1).values
+                for i in range(rows):
+                    result[i, j] = line[i]
+        else:
+            values = grown(flat(data), columns, settings).values
+            for i in range(rows):
+                for j in range(columns):
+                    result[i, j] = values[i * columns + j]
+        return result
+
     def bounds(
         self, data: Array[f64, 1], axis: int | None = None,
     ) -> Raises[tuple[f64, f64], ValueError]:
         """The final lower and upper bounds for `data`, which `AstroPy` returns with
         `return_bounds=True`: NaN when `data` has no finite value."""
+        if self.grow > 0.0:
+            if axis is not None:
+                _axis(axis, 1)
+            if not isfinite(data).all():
+                warn_invalid()
+            left = grown(data, len(data), self._clipping())
+            return left.lower, left.upper
         if axis is None:
             kept = whole_bounds(_whole(data), self._clipping())
             return kept.lower, kept.upper
@@ -216,22 +263,22 @@ class SigmaClip(Struct):
 def sigma_clip(
     data: Array[f64, 1], sigma: f64 = 3.0, sigma_lower: f64 | None = None,
     sigma_upper: f64 | None = None, maxiters: int | None = 5, cenfunc: str = "median",
-    stdfunc: str = "std", axis: int | None = None,
+    stdfunc: str = "std", axis: int | None = None, grow: f64 | None = None,
 ) -> Raises[Array[f64, 1], ValueError]:
     """`data` sigma clipped, as `AstroPy`'s `sigma_clip`, with each clipped or non-finite value
     replaced by NaN: `SigmaClip(sigma, ...)(data, axis)`."""
-    clipper = SigmaClip(sigma, sigma_lower, sigma_upper, maxiters, cenfunc, stdfunc)
+    clipper = SigmaClip(sigma, sigma_lower, sigma_upper, maxiters, cenfunc, stdfunc, grow)
     return clipper(data, axis)
 
 
 def sigma_clip(
     data: Array[f64, 2], sigma: f64 = 3.0, sigma_lower: f64 | None = None,
     sigma_upper: f64 | None = None, maxiters: int | None = 5, cenfunc: str = "median",
-    stdfunc: str = "std", axis: int | None = None,
+    stdfunc: str = "std", axis: int | None = None, grow: f64 | None = None,
 ) -> Raises[Array[f64, 2], ValueError]:
     """An image sigma clipped as a whole, or line by line along `axis`, as `AstroPy`'s
     `sigma_clip`, with each clipped or non-finite value replaced by NaN."""
-    clipper = SigmaClip(sigma, sigma_lower, sigma_upper, maxiters, cenfunc, stdfunc)
+    clipper = SigmaClip(sigma, sigma_lower, sigma_upper, maxiters, cenfunc, stdfunc, grow)
     return clipper(data, axis)
 
 
@@ -241,24 +288,40 @@ def _close(value: f64, target: f64) -> bool:
     return value == target or abs(value - target) <= 1e-8 + 1e-5 * abs(target)
 
 
+def _left(
+    values: Array[f64, 1], mask: Array[bool, 1], mask_value: f64 | None,
+) -> Array[f64, 1]:
+    """`values` with NaN where `mask` is True, where a value is close to `mask_value` and where
+    it is not finite, with `AstroPy`'s warning when a value neither of the two leaves out is
+    not finite."""
+    left = Array.fill(len(values), nan)
+    invalid = False
+    for i in range(len(values)):
+        if not mask[i] and (mask_value is None or not _close(values[i], mask_value)):
+            if isfinite(values[i]):
+                left[i] = values[i]
+            else:
+                invalid = True
+    if invalid:
+        warn_invalid()
+    return left
+
+
 def unmasked(
     values: Array[f64, 1], mask: Array[bool, 1], mask_value: f64 | None,
 ) -> Array[f64, 1]:
     """The finite values that `mask` leaves and that are not close to `mask_value`, in order,
     with `AstroPy`'s warning when a value so left is not finite."""
-    left = Array.zeros(len(values))
-    invalid = False
-    count = 0
-    for i in range(len(values)):
-        if not mask[i] and (mask_value is None or not _close(values[i], mask_value)):
-            if isfinite(values[i]):
-                left[count] = values[i]
-                count += 1
-            else:
-                invalid = True
-    if invalid:
-        warn_invalid()
-    return left[:count].copy()
+    return _finite(_left(values, mask, mask_value))
+
+
+def _grown_stats(
+    values: Array[f64, 1], columns: int, clipper: SigmaClip, std_ddof: int,
+) -> tuple[f64, f64, f64]:
+    """`_stats` of an image of `columns` columns in C order clipped with `grow`: the values
+    clipped keep their places as NaN, where NumPy's sums add 0."""
+    left = grown(values, columns, clipper._clipping()).values
+    return nan_mean(left), nan_median(left), nan_std(left, std_ddof)
 
 
 def line_mask(
@@ -322,26 +385,32 @@ def sigma_clipped_stats(
     data: Array[f64, 1], mask: Array[bool, 1] | None = None, mask_value: f64 | None = None,
     sigma: f64 = 3.0, sigma_lower: f64 | None = None, sigma_upper: f64 | None = None,
     maxiters: int | None = 5, cenfunc: str = "median", stdfunc: str = "std", std_ddof: int = 0,
+    grow: f64 | None = None,
 ) -> Raises[tuple[f64, f64, f64], ValueError]:
     """The mean, median and standard deviation of `data` after sigma clipping, as `AstroPy`'s
     `sigma_clipped_stats`, with the elements `mask` marks True, and those close to
     `mask_value`, left out first. NaN for all three when every element is left out, where
     `AstroPy` returns masked values. Raises `ValueError` for a bad `cenfunc` or `stdfunc`, or a
     mask of another length, with NumPy's message."""
-    clipper = SigmaClip(sigma, sigma_lower, sigma_upper, maxiters, cenfunc, stdfunc)
-    left = unmasked(data, line_mask(data, mask), mask_value)
-    return _stats(left, clipper, std_ddof)
+    clipper = SigmaClip(sigma, sigma_lower, sigma_upper, maxiters, cenfunc, stdfunc, grow)
+    left = _left(data, line_mask(data, mask), mask_value)
+    if clipper.grow > 0.0:
+        return _grown_stats(left, len(left), clipper, std_ddof)
+    return _stats(_finite(left), clipper, std_ddof)
 
 
 def sigma_clipped_stats(
     data: Array[f64, 2], mask: Array[bool, 2] | None = None, mask_value: f64 | None = None,
     sigma: f64 = 3.0, sigma_lower: f64 | None = None, sigma_upper: f64 | None = None,
     maxiters: int | None = 5, cenfunc: str = "median", stdfunc: str = "std", std_ddof: int = 0,
+    grow: f64 | None = None,
 ) -> Raises[tuple[f64, f64, f64], ValueError]:
     """The mean, median and standard deviation of an image after sigma clipping as a whole, as
     `AstroPy`'s `sigma_clipped_stats` with no axis."""
-    clipper = SigmaClip(sigma, sigma_lower, sigma_upper, maxiters, cenfunc, stdfunc)
-    if mask is None and mask_value is None:
+    clipper = SigmaClip(sigma, sigma_lower, sigma_upper, maxiters, cenfunc, stdfunc, grow)
+    if mask is None and mask_value is None and clipper.grow == 0.0:
         return _stats(_whole(data), clipper, std_ddof)
-    excluded = image_mask(data, mask)
-    return _stats(unmasked(_flat(data), excluded, mask_value), clipper, std_ddof)
+    left = _left(flat(data), image_mask(data, mask), mask_value)
+    if clipper.grow > 0.0:
+        return _grown_stats(left, data.shape[1], clipper, std_ddof)
+    return _stats(_finite(left), clipper, std_ddof)
