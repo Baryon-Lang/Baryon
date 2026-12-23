@@ -138,6 +138,11 @@ class Ui(Struct):
         self._beside = True
         return True
 
+    def again(self: InOut[Self]) -> None:
+        """Turns the loop once more without waiting: for a program that changed what an earlier
+        control or picture of this turn shows."""
+        self._again = True
+
     def beside(self: InOut[Self]) -> None:
         """Puts the next control to the right of the last one instead of below it."""
         self._beside = True

@@ -108,6 +108,52 @@ fn controls_answer_to_the_mouse_and_the_keyboard() -> io::Result<()> {
     Ok(())
 }
 
+/// The programs of the reference pages for `window` and `gui` build, and the photo editor saves a
+/// picture that was painted on.
+#[test]
+fn the_pages_programs_build_and_the_photo_editor_saves() -> io::Result<()> {
+    let pages = [
+        include_str!("../../../../docs/reference/window.md"),
+        include_str!("../../../../docs/reference/gui.md"),
+    ];
+    let mut built = Vec::new();
+    for page in pages {
+        for block in page.split("```python\n").skip(1) {
+            let program = block.split("```").next().unwrap_or_default();
+            if program.contains("def main()") {
+                built.push(build(&format!("gui-page-{}", built.len()), program)?);
+            }
+        }
+    }
+    assert_eq!(built.len(), 3);
+    let Some((directory, editor)) = built.pop() else {
+        return Ok(());
+    };
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(editor)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Photo windowfocus --sync")?;
+    screen
+        .act("mousemove 50 120 mousedown 1 mousemove 60 130 mouseup 1 mousemove 30 58 click 1")?;
+    let saved = directory.join("edited.png");
+    let mut waits = 0;
+    while !saved.exists() && waits < 500 {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        waits += 1;
+    }
+    // The paint is where the mouse was let go, on the screen too.
+    let colors = screen.colors([(60, 130), (208, 230), (300, 330)])?;
+    running.kill()?;
+    running.wait()?;
+    assert!(saved.exists());
+    assert_eq!(colors, [[64, 200, 255], [200, 144, 64], [0, 0, 0]]);
+    Ok(())
+}
+
 /// Shows a check box that is on, and ends once a letter was typed.
 const LOOKS: &str = r#"
 import gui

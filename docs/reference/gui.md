@@ -52,7 +52,8 @@ window. In between the program sleeps and uses no processor time.
 | `ui.frame(wait=0.0)` | At once: for a simulation that draws all the time |
 
 After a control was used the loop turns once more at once, so text above a slider shows the slider's
-new number too. Work in the body holds up the window: a turn that computes for a second leaves the
+new number too. A program that changes something else it has already shown in this turn, such as a
+picture it paints on, calls `ui.again()` to ask for the same. Work in the body holds up the window: a turn that computes for a second leaves the
 buttons dead for a second.
 
 ## The controls
@@ -118,6 +119,50 @@ A turn can hold several movements of the mouse, and at most one press, release, 
 no click is lost while a program is slow.
 
 `ui.view` is the `window.Window`, for its `width`, `height`, `scale` and `set_title`.
+
+## A small photo editor
+
+This program shows a picture, blurs it with a slider, paints on it where the mouse is dragged, and
+saves it, with the [`images`](images.md) library:
+
+```python
+import gui
+from images import Image
+from images.filters import gaussian_blur
+
+
+def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError]:
+    black: Array[u8, 2] = Array.zeros((300, 400), u8)
+    photo = Image.fromarray(black).convert("RGB")
+    photo.ellipse((150, 100, 250, 200), fill="#c89040")
+    edited = photo.copy()
+    blur = 0.0
+    painting = False
+    ui = gui.open("Photo", 420, 390)
+    while ui.frame():
+        radius = ui.slider("Blur", blur, 0.0, 30.0)
+        if ui.button("Save"):
+            edited.save("edited.png")
+        where = ui.picture("the photo", edited.to_array(u8))
+        changed = radius != blur
+        blur = radius
+        for event in ui.events:
+            if event.kind == gui.EventKind.PRESS:
+                painting = where.holds(event.x, event.y)
+            elif event.kind == gui.EventKind.RELEASE:
+                painting = False
+            if painting:
+                x = int(event.x - where.x)
+                y = int(event.y - where.y)
+                photo.ellipse((x - 5, y - 5, x + 5, y + 5), fill="#40c8ff")
+                changed = True
+        if changed:
+            edited = gaussian_blur(photo, blur) if blur > 0.0 else photo.copy()
+            ui.again()
+```
+
+`photo` stays sharp and `edited` is made from it each time, so moving the slider back takes the blur
+away again.
 
 ## Limits
 
