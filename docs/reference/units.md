@@ -79,7 +79,10 @@ Where the program names a unit in a type, a quantity of the same kind is convert
   generic function's parameter whose type names a unit;
 - a return type: `return distance / speed` converts to `Myr`;
 - a struct's field: `Star(8.2 * u.kpc)` with `distance: Quantity[u.pc]` stores `8200.0`;
-- an annotation: `span: Quantity[u.m] = 3.0 * u.km` stores `3000.0`.
+- an annotation: `span: Quantity[u.m] = 3.0 * u.km` stores `3000.0`;
+- a place in a tuple written out where one of these names a tuple type: `size=(1.0 * u.arcmin,
+  30.0 * u.arcsec)` for `size: tuple[Quantity[u.deg], Quantity[u.deg]]`. A tuple held in a
+  variable is not converted;
 - a parameter of a method, `__init__`, operator method or library function defined more than once:
   a quantity in another unit of the kind fits a definition, after one in exactly its unit, and
   is converted once that definition is chosen, so `trip += 500.0 * u.m` runs `__iadd__(self, d:

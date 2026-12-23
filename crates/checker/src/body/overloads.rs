@@ -42,6 +42,8 @@ pub(super) struct Given<'db> {
     /// Whether a number literal also climbs to the number an optional holds, `-1` to an
     /// `f64 | None`; `false` until no overload fits without it (see [`Given::climbing`]).
     pub(super) climbs: bool,
+    /// Whether it is a tuple written out in the call, whose quantities convert one by one.
+    pub(super) tuple: bool,
 }
 
 /// The kind of number literal an argument is.
@@ -383,6 +385,7 @@ impl<'db> Body<'db> {
             value: crate::literals::written(self.tree, self.text, node),
             parts: self.display_parts(node, ty),
             climbs: false,
+            tuple: self.tree.kind(node) == SyntaxKind::Tuple,
         }
     }
 

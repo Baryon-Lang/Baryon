@@ -13,7 +13,7 @@ Astropy Developers, both under the BSD 3-clause license; the full notices are in
 
 from math import nan
 
-from astrobaryon_nddata_utils import overlap_slices
+from astrobaryon_nddata_utils import OverlapErrors, overlap_slices
 from ndimage_measure import ObjectSlice
 from photutils_masks import BoundingBox
 
@@ -42,13 +42,14 @@ class CutoutImage(Struct):
     def __init__(
         self, data: Array[f64, 2], position: tuple[f64, f64], shape: tuple[int, int],
         mode: str = "trim", fill_value: f64 = nan,
-    ) -> Raises[None, ValueError]:
+    ) -> Raises[None, OverlapErrors]:
         """The cutout of `data` of `shape` (`rows`, `columns`) centred at `position` (`y`,
         `x`). In `"trim"` mode a cutout that leaves the image is cut to it; in `"partial"`
         mode it keeps its shape, with `fill_value` outside the image; in `"strict"` mode it
-        must lie wholly inside. Raises `ValueError` with AstroPy's messages for no overlap, a
-        partial one in `"strict"` mode, another mode or a position that is not finite. Cost:
-        a copy of the cutout's pixels."""
+        must lie wholly inside. Raises AstroPy's errors: `NoOverlapError`,
+        `PartialOverlapError` for a partial overlap in `"strict"` mode, and `ValueError` for
+        another mode or a position that is not finite. Cost: a copy of the cutout's
+        pixels."""
         image_shape = (data.shape[0], data.shape[1])
         big, own = overlap_slices(image_shape, shape, position, mode)
         rows = big.row_stop - big.row_start
