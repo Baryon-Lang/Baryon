@@ -353,6 +353,14 @@ Changes merged since 0.4.2. They become the notes of the next release.
   longitude 0 ([#2236](https://github.com/Baryon-Lang/Baryon/issues/2236), found by Claude).
   `Const2D(-0.0)` called with arrays gives `-0.0`
   ([#2238](https://github.com/Baryon-Lang/Baryon/issues/2238), found by Claude).
+- Warnings in `prange` loops: the body reads a `catch_warnings(record=True)` block around the loop as
+  it was when the loop began, where it found nothing or the records of a block of its own
+  ([#2284](https://github.com/Baryon-Lang/Baryon/issues/2284), found by Neon). A loop in a
+  function that a one-step loop calls follows the program's filters and shows a warning once
+  ([#2302](https://github.com/Baryon-Lang/Baryon/issues/2302), found by Claude).
+- `warnings.filterwarnings` and `simplefilter` with a negative `lineno` panic with Python's message,
+  and a `lineno` past every file matches nothing. Both matched every line
+  ([#2285](https://github.com/Baryon-Lang/Baryon/issues/2285), found by Neon).
 - `baryon check` takes one pass over calls nested in an argument beside `[]` or `None`, where each
   level doubled the time ([#1960](https://github.com/Baryon-Lang/Baryon/issues/1960)).
 - A `SkyCoord` whose `pm_ra_cosdec` is NaN and whose `pm_dec` is a number has a proper motion, as
