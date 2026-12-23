@@ -1,0 +1,421 @@
+"""Internal file of `images.filters` (roadmap 4.8.10.1): the adjustments of GIMP's Colors menu that
+turn, balance and replace colours, and those that take them apart. A program imports the functions
+from `images.filters`.
+
+The maths is in `images_hues`, `images_recolor` and `images_parts`, which name their sources, and is
+compared there with what GIMP gives.
+"""
+
+from images import Image
+from images_checks import check_finite, check_share, check_signed, check_three
+from images_colors import rgb_to_hsl
+from images_each import light_changed, numbers_changed
+from images_hues import (
+    color_balanced,
+    colorized,
+    hue_chroma as _hue_chroma,
+    hue_saturated,
+    hue_weight,
+    temperature_gains,
+)
+from images_hues import color_to_alpha as _cleared
+from images_modes import channels_in, depth_in, mode_name
+from images_named import color_of
+from images_parts import Model, parts_of
+from images_parts import color_of as _color_of
+from images_recolor import (
+    Greys,
+    HueRange,
+    brightness,
+    gradient_color,
+    hues_rotated,
+    palette_entry,
+)
+
+_Numbers = tuple[f64, f64, f64]
+
+
+def hue_saturation(
+    image: Image,
+    hue: f64 = 0.0,
+    saturation: f64 = 0.0,
+    lightness: f64 = 0.0,
+    around: f64 | None = None,
+    overlap: f64 = 0.0,
+) -> Raises[Image, ValueError]:
+    """The picture with its hues turned by `hue` degrees, and its colours made stronger by
+    `saturation` and lighter by `lightness`, both from -1 to 1. A saturation of -1 leaves greys.
+    Works on the HSL of the sRGB numbers, as GIMP's Hue-Saturation does.
+
+    With `around`, a hue in degrees, only colours whose hue is within 30 degrees of it change: 0 for
+    the reds, 60 for the yellows, 120 for the greens. An `overlap` up to 1 softens the ends of that
+    range, by as much as 30 degrees to either side.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        hue_saturation(Image.open("rose.png"), saturation=0.3, around=0.0).save("vivid.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `hue` or `around` is not finite, `overlap` is outside 0 to 1, or another
+    setting is outside -1 to 1.
+    """
+    check_finite(hue)
+    check_signed("saturation", saturation)
+    check_signed("lightness", lightness)
+    check_share("overlap", overlap)
+    change = (hue / 180.0, saturation, lightness)
+    if around is None:
+        return numbers_changed(image, change, _turn)
+    check_finite(around)
+    return numbers_changed(image, (change, around, overlap), _turn_some)
+
+
+def hue_chroma(
+    image: Image, hue: f64 = 0.0, chroma: f64 = 0.0, lightness: f64 = 0.0
+) -> Raises[Image, ValueError]:
+    """The picture moved in LCh, the lightness, chroma and hue of the eye: its hues turned by `hue`
+    degrees, and `chroma` and `lightness` added to those of each colour, both on scales of about 0
+    to 100. A turned colour looks as light as before, which `hue_saturation` does not keep. Greys
+    stay grey.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        hue_chroma(Image.open("rose.png"), hue=30.0, chroma=5.0).save("orange.png")
+    ```
+
+    # Errors
+
+    `ValueError` when a setting is not finite.
+    """
+    check_three((hue, chroma, lightness))
+    return light_changed(image, (hue, chroma, lightness), _move)
+
+
+def color_balance(
+    image: Image,
+    shadows: tuple[f64, f64, f64] = (0.0, 0.0, 0.0),
+    midtones: tuple[f64, f64, f64] = (0.0, 0.0, 0.0),
+    highlights: tuple[f64, f64, f64] = (0.0, 0.0, 0.0),
+    preserve_luminosity: bool = True,
+) -> Raises[Image, ValueError]:
+    """The picture with its dark, middling and bright parts tinted, each by an amount of red, green
+    and blue from -1 to 1. Less red is more cyan, less green more magenta, and less blue more
+    yellow. `preserve_luminosity` gives each pixel its old lightness back.
+
+    This gives a warm light and cool shadows:
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        photo, warm, cool = Image.open("street.png"), (0.2, 0.0, -0.2), (-0.1, 0.0, 0.2)
+        color_balance(photo, shadows=cool, highlights=warm).save("evening.png")
+    ```
+
+    # Errors
+
+    `ValueError` when an amount is outside -1 to 1.
+    """
+    for name, amount in [
+        ("shadows", shadows), ("midtones", midtones), ("highlights", highlights)
+    ]:
+        check_signed(name, amount[0])
+        check_signed(name, amount[1])
+        check_signed(name, amount[2])
+    return numbers_changed(image, (shadows, midtones, highlights, preserve_luminosity), _balance)
+
+
+def color_temperature(
+    image: Image, original: f64 = 6500.0, intended: f64 = 6500.0
+) -> Raises[Image, ValueError]:
+    """The picture, taken in the light of something glowing at `original` kelvins, as if that had
+    been `intended` kelvins. A lamp has about 2,800, and daylight 6,500. A lower `intended` makes
+    the picture bluer and a higher one redder.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        color_temperature(Image.open("room.png"), original=4000.0).save("daylight.png")
+    ```
+
+    # Errors
+
+    `ValueError` when one is not from 2000 to 15000.
+    """
+    for kelvins in [original, intended]:
+        if not (kelvins >= 2000.0 and kelvins <= 15000.0):
+            raise ValueError(f"a temperature is 2000 to 15000 kelvins, not {kelvins}")
+    return light_changed(image, temperature_gains(original, intended), _scale)
+
+
+def colorize(
+    image: Image, hue: f64 = 180.0, saturation: f64 = 0.5, lightness: f64 = 0.0
+) -> Raises[Image, ValueError]:
+    """The picture as seen through coloured glass: every pixel gets the same `hue`, in degrees, and
+    `saturation`, 0 to 1, and only how light it is remains. `lightness`, -1 to 1, moves that
+    towards black or white.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        colorize(Image.open("moon.png").convert("RGB"), 210.0, 0.4).save("blue_moon.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `hue` is not finite, `saturation` is outside 0 to 1, or `lightness` is outside
+    -1 to 1.
+    """
+    check_finite(hue)
+    check_share("saturation", saturation)
+    check_signed("lightness", lightness)
+    return light_changed(image, (hue, saturation, lightness), _tint)
+
+
+def color_to_alpha(
+    image: Image, color: str = "white", clear: f64 = 0.0, opaque: f64 = 1.0
+) -> Raises[Image, ValueError]:
+    """The picture with `color` taken out of it: each pixel becomes as clear as it can be so that,
+    laid on that colour, the picture looks as it did. A drawing on white paper becomes one that can
+    be laid on anything. The result has an alpha, and otherwise the mode of the picture.
+
+    A pixel no further than `clear` from the colour becomes fully clear, and one further than
+    `opaque` stays as it is. Both are shares of the way from black to white, counted in the channel
+    where the two differ most.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        color_to_alpha(Image.open("drawing.png"), "white").save("ink.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `color` is not a colour that `Image.rectangle` takes, or `clear` and `opaque`
+    are not in order from 0 to 1.
+    """
+    check_share("clear", clear)
+    check_share("opaque", opaque)
+    if clear > opaque:
+        raise ValueError("clear must be <= opaque")
+    taken = _listed([color.copy()])
+    paper = (taken[0, 0], taken[0, 1], taken[0, 2])
+    pixels = image.convert("RGBA;F").to_array(f32)
+    for row in prange(image.height):
+        for column in range(image.width):
+            old = (
+                f64(pixels[row, column, 0]), f64(pixels[row, column, 1]),
+                f64(pixels[row, column, 2]),
+            )
+            red, green, blue, alpha = _cleared(old, paper, clear, opaque)
+            pixels[row, column, 0] = f32(red)
+            pixels[row, column, 1] = f32(green)
+            pixels[row, column, 2] = f32(blue)
+            pixels[row, column, 3] *= f32(alpha)
+    channels = 2 if channels_in(image.mode) < 3 else 4
+    return Image.fromarray(pixels).convert(mode_name(depth_in(image.mode), channels))
+
+
+def gradient_map(image: Image, colors: list[str]) -> Raises[Image, ValueError]:
+    """The picture with each pixel's lightness replaced by a colour: black by the first of `colors`,
+    white by the last, and what is between by a smooth passage through the others, which are evenly
+    spaced. A grey picture needs `convert("RGB")` first to show them.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        heat = ["black", "darkred", "orange", "white"]
+        gradient_map(Image.open("moon.png").convert("RGB"), heat).save("heat.png")
+    ```
+
+    # Errors
+
+    `ValueError` when there is no colour, or one is not a colour that `Image.rectangle` takes.
+    """
+    return numbers_changed(image, _listed(colors), _on_gradient)
+
+
+def palette_map(image: Image, colors: list[str]) -> Raises[Image, ValueError]:
+    """`gradient_map` without the passages: every pixel gets one of `colors`, the first for the
+    darkest and the last for the lightest.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        palette_map(Image.open("rose.png"), ["navy", "crimson", "gold"]).save("poster.png")
+    ```
+
+    # Errors
+
+    `ValueError` when there is no colour, or one is not a colour that `Image.rectangle` takes.
+    """
+    return numbers_changed(image, _listed(colors), _on_palette)
+
+
+def rotate_colors(
+    image: Image, source: HueRange, destination: HueRange, greys: Greys | None = None
+) -> Raises[Image, ValueError]:
+    """The picture with the hues in the range `source` moved to the like places in `destination`,
+    which stretches or squeezes them. Other hues stay. Greys stay too unless `greys` says what they
+    become.
+
+    This turns the reds to blues:
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        reds, blues = HueRange(start=330.0, sweep=60.0), HueRange(start=200.0, sweep=60.0)
+        rotate_colors(Image.open("rose.png"), reds, blues).save("blue_rose.png")
+    ```
+
+    # Errors
+
+    `ValueError` when a sweep is outside -360 to 360, a saturation in `greys` is outside 0 to 1, or
+    a hue is not finite.
+    """
+    for part in [source, destination]:
+        check_finite(part.start)
+        if not (abs(part.sweep) <= 360.0):
+            raise ValueError(f"a sweep is -360 to 360, not {part.sweep}")
+    kept = Greys(below=0.0, hue=0.0, saturation=0.0, is_turned=False)
+    if greys is not None:
+        kept = greys
+    check_finite(kept.hue)
+    check_share("below", kept.below)
+    check_share("saturation", kept.saturation)
+    return numbers_changed(image, (source, destination, kept), _rotate)
+
+
+def decompose(image: Image, model: Model) -> Raises[list[Image], ValueError]:
+    """The parts of the picture's colours in another colour model, each a grey picture: three, or
+    four for `Model.CMYK`. Work on one of them and put them together with `compose`. Alpha is left
+    out.
+
+    An 8-bit picture gives 8-bit parts, whose rounding shows after `compose`. Convert it to 16 bits
+    first, as this does to blur the specks of colour and keep the detail, which is in the lightness:
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        parts = decompose(Image.open("dim.png").convert("RGB;16"), Model.LAB)
+        for i in range(1, 3):
+            parts[i] = gaussian_blur(parts[i], 3.0)
+        compose(parts, Model.LAB).save("clean.png")
+    ```
+    """
+    pixels = image.convert("RGB;F").to_array(f32)
+    rows, columns, _ = pixels.shape
+    count = 4 if model == Model.CMYK else 3
+    parts = Array.zeros((rows, columns, 4), f32)
+    for row in prange(rows):
+        for column in range(columns):
+            red, green = f64(pixels[row, column, 0]), f64(pixels[row, column, 1])
+            blue = f64(pixels[row, column, 2])
+            first, second, third, fourth = parts_of((red, green, blue), model)
+            parts[row, column, 0] = f32(first)
+            parts[row, column, 1] = f32(second)
+            parts[row, column, 2] = f32(third)
+            parts[row, column, 3] = f32(fourth)
+    mode = mode_name(depth_in(image.mode), 1)
+    return [Image.fromarray(parts[:, :, i].copy()).convert(mode) for i in range(count)]
+
+
+def compose(parts: list[Image], model: Model) -> Raises[Image, ValueError]:
+    """The colour picture whose parts in `model` are the grey pictures `parts`, the inverse of
+    `decompose`. The parts may come from different pictures. The result has as many bits a sample
+    as the first.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        parts = decompose(Image.open("rose.png"), Model.HSV)
+        parts[1] = Image.fromarray(Array.fill((parts[1].height, parts[1].width), f32(1.0)))
+        compose(parts, Model.HSV).save("strongest_colors.png")
+    ```
+
+    # Errors
+
+    `ValueError` when the number of parts is not the model's, or they differ in size.
+    """
+    count = 4 if model == Model.CMYK else 3
+    if len(parts) != count:
+        raise ValueError(f"the model has {count} parts, not {len(parts)}")
+    rows, columns = parts[0].height, parts[0].width
+    numbers = Array.zeros((rows, columns, 4), f32)
+    for i in range(count):
+        if parts[i].height != rows or parts[i].width != columns:
+            raise ValueError("images do not match")
+        numbers[:, :, i] = parts[i].convert("L;F").to_array(f32)[:, :, 0]
+    result = Array.zeros((rows, columns, 3), f32)
+    for row in prange(rows):
+        for column in range(columns):
+            some = (
+                f64(numbers[row, column, 0]), f64(numbers[row, column, 1]),
+                f64(numbers[row, column, 2]), f64(numbers[row, column, 3]),
+            )
+            red, green, blue = _color_of(some, model)
+            result[row, column, 0] = f32(red)
+            result[row, column, 1] = f32(green)
+            result[row, column, 2] = f32(blue)
+    return Image.fromarray(result).convert(mode_name(depth_in(parts[0].mode), 3))
+
+
+def _listed(colors: list[str]) -> Raises[Array[f64, 2], ValueError]:
+    """The sRGB numbers of `colors`, 0 to 1, a row for each. An alpha is left out."""
+    if len(colors) == 0:
+        raise ValueError("a colour is needed")
+    numbers = Array.zeros((len(colors), 3), f64)
+    for i in range(len(colors)):
+        color = color_of(colors[i])
+        for channel in range(3):
+            numbers[i, channel] = f64(color[channel]) / 255.0
+    return numbers
+
+
+# The functions below put one pixel through the maths, with the settings in the order that the
+# filter above packs them in.
+
+
+def _turn(numbers: _Numbers, change: _Numbers) -> _Numbers:
+    """`hue_saturation` on one pixel."""
+    return hue_saturated(numbers, change[0], change[1], change[2], 1.0)
+
+
+def _turn_some(numbers: _Numbers, settings: tuple[_Numbers, f64, f64]) -> _Numbers:
+    """`hue_saturation` on one pixel, for a range of hues. A grey has none."""
+    change, around, overlap = settings
+    hue, strength, _ = rgb_to_hsl(numbers[0], numbers[1], numbers[2])
+    weight = hue_weight(hue, around, overlap) if strength > 0.0 else 0.0
+    if weight == 0.0:
+        return numbers
+    return hue_saturated(numbers, change[0], change[1], change[2], weight)
+
+
+def _move(light: _Numbers, change: _Numbers) -> _Numbers:
+    """`hue_chroma` on one pixel."""
+    return _hue_chroma(light, change[0], change[1], change[2])
+
+
+def _balance(
+    numbers: _Numbers, settings: tuple[_Numbers, _Numbers, _Numbers, bool]
+) -> _Numbers:
+    """`color_balance` on one pixel."""
+    return color_balanced(numbers, settings[0], settings[1], settings[2], settings[3])
+
+
+def _scale(light: _Numbers, gains: _Numbers) -> _Numbers:
+    """`color_temperature` on one pixel."""
+    return (light[0] * gains[0], light[1] * gains[1], light[2] * gains[2])
+
+
+def _tint(light: _Numbers, settings: _Numbers) -> _Numbers:
+    """`colorize` on one pixel."""
+    return colorized(light, settings[0], settings[1], settings[2])
+
+
+def _on_gradient(numbers: _Numbers, colors: Array[f64, 2]) -> _Numbers:
+    """`gradient_map` on one pixel."""
+    return gradient_color(brightness(numbers), colors)
+
+
+def _on_palette(numbers: _Numbers, colors: Array[f64, 2]) -> _Numbers:
+    """`palette_map` on one pixel."""
+    entry = palette_entry(brightness(numbers), colors.shape[0])
+    return (colors[entry, 0], colors[entry, 1], colors[entry, 2])
+
+
+def _rotate(numbers: _Numbers, settings: tuple[HueRange, HueRange, Greys]) -> _Numbers:
+    """`rotate_colors` on one pixel."""
+    return hues_rotated(numbers, settings[0], settings[1], settings[2])
