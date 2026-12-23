@@ -351,6 +351,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   one such column, need no sort: 4 million in 7 ms, from 111. Nor do `unique` and `nunique` of
   numbers with up to 65,536 distinct values: 35 ms, from 258. The results are the same
   ([Array methods](docs/reference/array-methods.md#sorting-positions), roadmap 3.13.26).
+- `x.copy()` of an array of two or more dimensions held in a field or a parameter is faster: a
+  24-megapixel photograph takes 0.023 s, where it took 0.080 s, and a part cut out of it 0.014 s,
+  where it took 0.051 s (roadmap 2.29).
 
 ### Fixed
 
