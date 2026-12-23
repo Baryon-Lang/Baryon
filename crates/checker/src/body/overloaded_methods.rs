@@ -17,6 +17,7 @@
 
 use super::Body;
 use super::calls::Arguments;
+use super::literal_overloads::nearest;
 use super::operator_methods::Method;
 use super::overload_notes::Candidate;
 use super::overloads::Given;
@@ -49,25 +50,22 @@ impl<'db> Body<'db> {
         if failed || unknown {
             return Err(self.lowerer.unknown());
         }
-        let fitting: Vec<(usize, Vec<u8>)> = candidates
-            .iter()
-            .enumerate()
-            .filter_map(|(index, (item, signature))| {
-                let parameters = signature.parameters.get(skip..).unwrap_or_default();
-                self.method_ranks((*item, skip), parameters, &given, arguments)
-                    .map(|ranks| (index, ranks))
-            })
-            .collect();
-        let best: Vec<usize> = fitting
-            .iter()
-            .filter(|(_, ranks)| {
-                fitting
-                    .iter()
-                    .all(|(_, other)| ranks.iter().zip(other).all(|(mine, theirs)| mine <= theirs))
-            })
-            .map(|&(index, _)| index)
-            .collect();
-        if let [chosen] = best[..] {
+        let fit = |given: &[(Option<String>, Given<'db>)]| -> Vec<(usize, Vec<u8>)> {
+            candidates
+                .iter()
+                .enumerate()
+                .filter_map(|(index, (item, signature))| {
+                    let parameters = signature.parameters.get(skip..).unwrap_or_default();
+                    self.method_ranks((*item, skip), parameters, given, arguments)
+                        .map(|ranks| (index, ranks))
+                })
+                .collect()
+        };
+        let mut fitting = fit(&given);
+        if fitting.is_empty() {
+            fitting = fit(&Given::climbing(given));
+        }
+        if let Some(chosen) = nearest(&fitting) {
             return Ok(candidates[chosen].clone());
         }
         if fitting.is_empty() {
