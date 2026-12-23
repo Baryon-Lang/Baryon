@@ -54,7 +54,7 @@ impl<'db> Body<'db> {
         };
         let ty = self.expression(sequence, None);
         self.lend_to_builtin(name, &[sequence]);
-        let key = key.map(|key| (key, self.expression(key, None)));
+        let key = key.map(|key| (key, self.sort_key(key)));
         let element = self.extreme_element(name, (sequence, ty), key.is_some());
         let given = default.map(|value| (value, self.expression(value, element)));
         let Some(element) = element else {
