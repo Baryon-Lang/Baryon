@@ -322,6 +322,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   4.2.6.17).
 - `str(x)` of any value `print` writes, such as `str(1.5)`, `str([1, 2])` or `str(None)`
   ([Everyday built-in functions](docs/reference/built-in-functions.md#str), roadmap 1.7.68).
+- `count`, `title`, `isdigit`, `splitlines`, `ljust`, `rjust` and `center` on a `str`, and `chr`
+  and `ord`, each as in Python, over every script Unicode knows
+  ([Text methods](docs/reference/types.md#indexing-slicing-and-methods), roadmap 1.7.71 and
+  1.7.74).
 
 ### Changed
 

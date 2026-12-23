@@ -328,6 +328,7 @@ mod enums;
 mod errors;
 mod escapes;
 mod evaluation_order;
+mod everyday_builtins;
 mod expressions;
 mod extremes;
 mod facts;
