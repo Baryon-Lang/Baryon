@@ -95,9 +95,10 @@ class Track(Struct):
 which is `:3`, write a value of the type.
 
 In the brackets only a literal such as `-1`, or a `Final` constant, counts from the end, as in a
-[range of an array](arrays.md). A computed bound that is negative, `x[n - 5:]` where `n` is 3, panics
-there, before the method runs, so a method that reads a negative `rows.start` knows it was written
-as one. A class whose indices can be negative, such as one read by lag, takes `x[slice(-k, k)]`.
+[range of an array](arrays.md). A computed bound that is negative, `x[n - 5:]` where `n` is 3,
+panics there, before the method runs, so a method that reads a negative `rows.start` knows it was
+written as one. A single index is unaffected. A class whose indices can be negative, such as one
+read by lag, takes `x[slice(-k, k)]`.
 
 A list, a `str` or an array takes from a `slice` value what it takes from the range written there,
 and any negative `start` or `stop` in it counts back from the end. A bound outside then panics.
