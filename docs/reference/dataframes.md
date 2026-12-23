@@ -41,7 +41,7 @@ def main():
 ```
 
 This page describes what the compiler builds today. Decision 0045 lists the whole first version;
-[What builds today](status.md#dataframes) says which parts are still to come.
+[What works and what is coming](status.md#dataframes) says which parts are still to come.
 
 ## The type
 

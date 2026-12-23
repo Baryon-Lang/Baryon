@@ -1,7 +1,7 @@
 # Warnings
 
-[What builds today](status.md#warnings) says which parts of this chapter the compiler builds
-into programs yet.
+[What works and what is coming](status.md#warnings) says which parts of this chapter the compiler
+builds into programs yet.
 
 A warning tells the person running a program that a result is suspect, without stopping it: a
 date past the leap-second table, an integral that did not converge to the asked tolerance, a

@@ -1,14 +1,17 @@
-# What builds today
+# What works and what is coming
 
-The rest of this reference describes the whole of version 0. The compiler does not build all of it
-yet. This chapter says, chapter by chapter, what `baryon build`, `baryon run` and `baryon test`
-compile into a working program today, and what they still reject.
+This page says, chapter by chapter, what you can build with Baryon now and what later releases add.
+The rest of this reference describes the whole of version 0, and the compiler reaches it one
+feature at a time. In each table the left column, "Works today", is what `baryon build`,
+`baryon run` and `baryon test` compile into a working program. The right column, "Coming", is what
+is designed and planned but not built yet; an empty cell means that the row is complete.
+[`ROADMAP.md`](../../ROADMAP.md) says which of it is in progress.
 
-Two stages decide that. `baryon check` already accepts every rule in the reference: a program
-that breaks one gets the error the reference describes. Building goes further: lowering turns the
-checked program into the mid-level IR (roadmap 1.9.3), and the LLVM backend turns that into machine
-code (roadmap 1.10). Each grows one feature at a time. A feature either stage cannot handle yet
-is reported as an error that names it and the stage, never miscompiled:
+Two stages decide which column a feature is in. `baryon check` already accepts every rule in the
+reference: a program that breaks one gets the error the reference describes. Building goes further:
+lowering turns the checked program into the mid-level IR (roadmap 1.9.3), and the LLVM backend turns
+that into machine code (roadmap 1.10). Each grows one feature at a time. A feature either stage
+cannot handle yet is reported as an error that names it and the stage, never miscompiled:
 
 ```text
 error: lowering does not handle `min` of a list whose elements are not numbers yet
@@ -45,23 +48,9 @@ All ten [example programs](../examples/README.md) build and run:
 [`light_curves.byn`](../examples/light_curves.byn). Each is built and run by a test that
 checks what it prints.
 
-| Example | Still needs |
-| --- | --- |
-| [`heat_equation.byn`](../examples/heat_equation.byn) | Nothing: it builds and runs |
-| [`lennard_jones.byn`](../examples/lennard_jones.byn) | Nothing: it builds and runs |
-| [`lorenz_rk4.byn`](../examples/lorenz_rk4.byn) | Nothing: it builds and runs |
-| [`conjugate_gradient.byn`](../examples/conjugate_gradient.byn) | Nothing: it builds and runs |
-| [`monte_carlo_pi.byn`](../examples/monte_carlo_pi.byn) | Nothing: it builds and runs |
-| [`rod_boundaries.byn`](../examples/rod_boundaries.byn) | Nothing: it builds and runs |
-| [`energy_audit.byn`](../examples/energy_audit.byn) | Nothing: it builds and runs |
-| [`flight_log.byn`](../examples/flight_log.byn) | Nothing: it builds and runs |
-| [`spring_fit.byn`](../examples/spring_fit.byn) | Nothing: it builds and runs |
-| [`kepler_orbit.byn`](../examples/kepler_orbit.byn) | Nothing: it builds and runs |
-| [`light_curves.byn`](../examples/light_curves.byn) | Nothing: it builds and runs |
-
 ## Syntax
 
-| Builds today | Not built yet |
+| Works today | Coming |
 | --- | --- |
 | Packages of several modules; `import m`, `from m import x`, `as`; calling a function, reading a constant and naming an enum member through its module, `physics.units.twice(x)`, `units.C`, `units.Phase.GAS` | |
 | `main` in `main.byn`; [`print`](syntax.md#what-print-writes-for-each-value) of numbers, `bool`, `str`, `None`, `T \| None`, tuples, enum members, structs, lists and dicts, with `sep=`, `end=`, [`file=` and `flush=`](files-and-processes.md#standard-streams); arrays of numbers and `bool`, [as NumPy writes them](array-functions.md#printing) | `print` of arrays of `str` or structs; a tuple or dict holding the type `None` on its own, such as `(1.5, None)`, a compile error that shows the written `\| None` type; a list of only `None` with no type written, `[None, None]`, which passes the checker and stops in the backend (roadmap idea I.74) |
@@ -91,7 +80,7 @@ checks what it prints.
 
 ## Types
 
-| Builds today | Not built yet |
+| Works today | Coming |
 | --- | --- |
 | Every integer type, `f32`, `f64` and `bool`, with Python's number mixing, `//` and `%` | |
 | [Complex numbers](types.md#complex-numbers) `complex64` and `complex128`: arithmetic, `==`, `real`, `imag`, `conjugate()`, `abs`, `complex(re, im)`, `print`, and f-strings with format specifications | `a.sum()` of a complex array; complex numbers in `prange` reductions and `accumulate=`; the `cmath` module (roadmap idea I.37) |
@@ -124,7 +113,7 @@ What it means at run time is built: values move and copy as described, read-only
 and `Owned` parameters work, and every value is destroyed when its owner goes away, on every path
 out of a function, including through a `raise`.
 
-| Builds today | Not built yet |
+| Works today | Coming |
 | --- | --- |
 | Moves, copies, `.copy()` on `str`, `Array` and lists of copy types or `str`s | `.copy()` on structs that are not `Copy` (roadmap 1.9.428) and on lists of other types |
 | `InOut` and `Owned` parameters, including `InOut` arrays and whole-array arithmetic on them | An `InOut` argument whose variable has type `None`, which has no storage to change: the checker reports it as not built yet; declare the variable optional |
@@ -133,7 +122,7 @@ out of a function, including through a `raise`.
 
 ## Arrays
 
-| Builds today | Not built yet |
+| Works today | Coming |
 | --- | --- |
 | `Array.zeros`, `Array.ones` and `Array.fill`, of a shape written out or held in a tuple, as `a.shape` is, with the element type from context, a `dtype` or `f64`; `a.copy()`; `Array(values)` of a list, and of nested lists, `Array([[1.0, 2.0], [3.0, 4.0]])` or `Array(rows)`, at any rank, a ragged literal a compile error and a ragged held list a panic | `Array.zeros` and `Array.ones` of an enum, whose members are not numbers; `Array.fill` with a member works |
 | Indexing `a[i, j]` with bounds checks, reading and writing; negative literal indices | |
@@ -158,7 +147,7 @@ out of a function, including through a `raise`.
 
 ## DataFrames
 
-| Builds today | Not built yet |
+| Works today | Coming |
 | --- | --- |
 | [`DataFrame[S]`](dataframes.md) with number and `bool` columns, as a variable, parameter, return value and item of a list, tuple or `T \| None`; frames with the same columns passed for one another | A frame as a struct field |
 | [Columns that may hold `None`](missing-values.md#in-a-dataframe), a field `bid: f64 \| None` of numbers, `bool`s or `str`: a frame built from its columns or from a list of rows, one row `df[i]` and `itertuples()` with a field of `f64 \| None`, `len`, `shape`, `columns`, `copy()`, the column read as an `Array[f64 \| None, 1]` and replaced, columns chosen by name, rows chosen by a mask, a slice, `head` and `tail`, `sort_values` with each `None` last, `concat`, `assign`, `drop` and `rename`, `drop_duplicates`, `value_counts`, `describe`, `groupby` with `agg` and `merge`, and [`dropna()` and `fillna(value)`](missing-values-in-frames.md#dropna-and-fillna-of-a-frame), with one value or a dict from column to value, whose result holds numbers in the columns filled, and `dropna(how=, subset=)`; [`print(df)`](missing-values.md#printing) with `<NA>` for each missing value | `thresh=` and `axis=` of `dropna`; the operations [an array with missing values](missing-values.md#what-is-not-built) lacks |
@@ -185,14 +174,14 @@ it does not check yet.
 
 ## Warnings
 
-| Builds today | Not built yet |
+| Works today | Coming |
 | --- | --- |
 | [`warnings`](warnings.md): `warn` with a built-in category or a program's own, and `stacklevel=2`, `simplefilter`, `filterwarnings` with `message`, `category`, `module`, `lineno` and `append`, `resetwarnings`, every action, a filter's `category` as a tuple, Python's default filters, `BARYON_WARNINGS` and `-W` on `baryon run` and `baryon test`, and `with warnings.catch_warnings():` with `record=True`, `records()` and a loop over the block, and `is_category` on a record's category; [`@deprecated`](warnings.md#deprecations), a compiler warning at each call, and `baryon build -W error`; [`warn` in a `prange` loop](warnings.md#warnings-in-parallel-loops), shown in iteration order after the loop | `stacklevel` above 2, and `stacklevel=2` in `main`, `@test` functions, special methods, methods of classes that implement a trait and `prange` loops, or in a function passed as a `Callable` (roadmap 1.7.23); `len` and indexing of the block itself |
 | [Warnings of the libraries](warnings.md#warnings-of-the-libraries): `erfa`, AstroBaryon and Photutils-Baryon warn where `pyerfa`, AstroPy 8.0.3 and Photutils 3.1.1 do, with the same text, in the categories `ErfaWarning`, `AstropyUserWarning`, `NoDetectionsWarning`, `DeblendWarning`, `fits.VerifyWarning`, `IERSDegradedAccuracyWarning`, `AstropyDatetimeLeapSecondWarning` and the three of angle texts | SciPy's warnings, which its functions here do not give |
 
 ## Parallel and vector loops
 
-| Builds today | Not built yet |
+| Works today | Coming |
 | --- | --- |
 | `prange` with the same arguments as `range`, its inferred reductions and their reproducible combine; `accumulate=` of array variables and of struct fields such as `atoms.forces`, adding into elements and their lanes, and into slices such as `forces[j, :] += f` | |
 | `simd(range(...))`, which asks LLVM to vectorize the loop; a float sum or product in one adds into 8 fixed lanes, so it gives the same bits on every machine | A `simd` loop that sums complex numbers runs unvectorized (roadmap idea I.37); an error when LLVM cannot vectorize a `simd` loop, such as one whose bounds checks it cannot move out of the loop (roadmap 3.7); until then such a loop runs unvectorized |
@@ -202,20 +191,20 @@ today, before it can be built.
 
 ## Arrays and loops on a GPU
 
-| Builds today | Not built yet |
+| Works today | Coming |
 | --- | --- |
 | [`gpu.device`, `gpu.to_device`, `gpu.zeros`, `gpu.zeros_like` and `gpu.copy_into`](gpu.md#making-and-copying-arrays), `d.to_host()`, `d.copy()`, `len(d)`, `d.shape`, `d.size` and [slices](gpu.md#making-and-copying-arrays) passed to a call, on Linux through Vulkan 1.2; elements of every number type but complex numbers, `bool`, `Fixed` arrays, enums, and `Copy` structs of those; device arrays as variables, parameters, struct fields, items of a list and `DeviceArray[f64, 1] \| None` | Metal on macOS (roadmap 4.5.6) and CUDA (4.5.7), so on macOS the first use of `gpu` raises `DeviceError`; choosing the GPU with a `--gpu` option; complex elements; a slice of a device array passed as `InOut` or taken in a loop, and its `.T` and `reshape`; `d + 1.0`, `d.sum()` and the other whole-array operations on the device (4.5.3) |
 | [`prange` loops over device arrays](gpu.md#loops-on-the-gpu): `+`, `-`, `*`, `/`, `//` and `%`, comparisons, conversions, `abs`, `min`, `max`, `math.sqrt`, `math.fmod`, `math.copysign` and `math.fabs`, `if`, `for` over `range`, `while`, calls to functions and generic functions, structs, tuples and `Fixed` arrays, `assert`, bounds and overflow checks, and reductions | `**` of floats, and the other functions of `math`; quantities with units, optionals and unions; `random` in the body; `accumulate=`. The build reports each at its line, or the checker does |
 
 ## Linear algebra and FFT
 
-| Builds today | Not built yet |
+| Works today | Coming |
 | --- | --- |
 | [`linalg.solve`](linear-algebra.md#linalgsolve) of an `f64`, `f32` or `complex128` matrix and a vector or a matrix of several right-hand sides, [`lu_factor` and `lu_solve`](linear-algebra.md#linalglu_factor-and-linalglu_solve), [`det` and `inv`](linear-algebra.md#linalgdet-and-linalginv), [`cholesky`](linear-algebra.md#linalgcholesky), [`qr`](linear-algebra.md#linalgqr), [`eigh` and `eigvalsh`](linear-algebra.md#linalgeigh-and-linalgeigvalsh), [`svd` and `svdvals`](linear-algebra.md#linalgsvd-and-linalgsvdvals), [`eig` and `eigvals`](linear-algebra.md#linalgeig-and-linalgeigvals), every function at `f64` or `f32`, `lu_factor`, `lu_solve`, `det`, `inv`, `cholesky`, `qr`, `eigh` and `eigvalsh` at `complex128` too, and [`linalg.LinAlgError`](linear-algebra.md#errors), raised for a singular matrix; [`fft`](linear-algebra.md#fft): `fft`, `ifft`, `rfft`, `irfft`, `fftfreq` and `rfftfreq` of any length, and [`fft2`, `ifft2`, `rfft2` and `irfft2`](linear-algebra.md#fftfft2-and-the-other-two-dimensional-transforms), and [`fftn` and `ifftn`](linear-algebra.md#fftfftn-and-fftifftn) of ranks 1 to 4 | `svd` and `eig` of complex matrices, `complex64` matrices, and `fftn` of five or more dimensions |
 
 ## Fundamental astronomy
 
-| Builds today | Not built yet |
+| Works today | Coming |
 | --- | --- |
 | [`erfa`](erfa.md): the 123 routines of ERFA 2.0.1 that AstroPy's time and coordinate code needs, [listed by family](erfa.md#the-routines), on `f64`s, `Vec3`, `Mat3`, `PV` and `Astrom`, with [`ErfaError`](erfa.md#errors-and-warnings) for a negative status and an `ErfaWarning` for a positive one, counted over a `prange` loop | the routines on arrays, and `eraSetLeapSeconds` |
 | [More of `erfa`](erfa-further-routines.md), roadmap 3.31.2: the gnomonic projections `tpxes`, `tpxev`, `tpsts`, `tpstv`, `tpors` and `tporv`, the horizon routines `hd2ae` and `hd2pa`, the catalogue frames `icrs2g`, `g2icrs`, `fk425`, `fk524`, `fk45z`, `fk54z`, `fk5hip`, `fk52h`, `h2fk5`, `fk5hz` and `hfk5z`, the long-term precession routines `ltpecl`, `ltpequ`, `ltp`, `ltpb`, `ltecm`, `lteqec` and `lteceq`, the IAU 1976 and 1980 models `prec76`, `pmat76`, `nut80`, `numat`, `nutm80`, `pnm80`, `eqeq94`, `gmst82` and `gst94`, the IAU 2000 models `bi00`, `pr00`, `bp00`, `pmat00`, `nut00b`, `pn00`, `pn00a`, `pn00b`, `pnm00a`, `pnm00b`, `num00a` and `num00b`, the IAU 2006 routines `pn06`, `pn06a`, `num06a`, `fw2xy`, `pb06` and `p06e`, `fane03`, the star places in one call (`apcg13`, `apcs13`, `apio13`, `aper`, `aper13`, `atciq`, `atccq`, `atci13`, `atic13`, `atcc13`, `atco13`, `atio13`, `atoc13`, `atoi13`), light deflection by several bodies (`LdBody`, `ldn`, `atciqn`, `aticqn`), the Earth rotation routines of IAU 2000 and 2006 (the CIO locators `s00`, `s00a`, `s00b`, `s06a`, `xys00a`, `xys00b`, `xys06a`, the series `xy06`, the matrices `c2ixy`, `c2ibpn`, `c2i00a`, `c2i00b`, `c2t00a`, `c2t00b`, `c2t06a`, `c2txy`, `c2teqx`, `c2tpe`, and `eo06a`, `eect00`, `ee00`, `ee00a`, `ee00b`, `ee06a`, `gmst00`, `gst00a`, `gst00b`), the ecliptic routines `eqec06` and `eceq06`, the sexagesimal angles `a2af`, `a2tf`, `af2a`, `tf2a` and `tf2d`, the rounded calendar date `jdcalf`, the approximate planets `plan94`, and the vector helpers `cpv`, `zpv`, `zr`, `p2pv`, `pv2p`, `p2s`, `s2p`, `pap`, `pas`, `pvdpv`, `pvxpv`, `pvm`, `pvup`, `sxpv`, `s2xpv`, `rv2m` and `rm2v`, of single values, passing ERFA's own tests | Arrays of positions and dates |
@@ -241,25 +230,25 @@ today, before it can be built.
 
 ## Files and processes
 
-| Builds today | Not built yet |
+| Works today | Coming |
 | --- | --- |
 | [`sys.argv`](files-and-processes.md#command-line-arguments), a new `list[str]` at each read; [`sys.exit()` and `sys.exit(status)`](files-and-processes.md#exit-status), which panics outside 0 to 255; [`os.getenv`, `os.environ.get`, `os.environ[name]`, `in` and `copy()`](files-and-processes.md#environment-variables); [`OSError` and `os.ErrorKind`](files-and-processes.md#errors-oserror), built, raised, caught and printed; [text files](files-and-processes.md#text-files): `open` in the modes `"r"`, `"w"`, `"a"` and `"x"`, `read`, `readline`, `readlines`, `write`, `flush`, `close`, `with open(...) as f` and `for line in f`, in a loop or a comprehension; [`subprocess.run`](subprocess.md#running-a-program) with `capture_output`, `input`, `cwd`, `env` and `timeout`, and `CompletedProcess`; [array files](files-and-processes.md#array-files): `Array.fromfile` with `dtype`, `count` and `offset`, reading numbers, `bool`s, `Fixed` arrays and `Copy` structs of them, and `a.tofile` of any `Array`, a view included; [`pathlib.Path`, the directory functions of `os` and `os.path.getsize`](files-and-processes.md#paths-and-directories); [the standard streams](files-and-processes.md#standard-streams): `sys.stdin`, `sys.stdout` and `sys.stderr` as files, `print(..., file=, flush=)`, and `input`, which raises `EOFError`; [the clocks of `time`](time.md): `time.perf_counter()`, `time.monotonic()` and `time.time()` | printing a `Path` inside another value (roadmap 1.13.6); the rest of `time`, such as `time.sleep` and the `_ns` forms; `subprocess.run(check=True)` and `subprocess.Popen`, `Array.fromfile` of a type parameter, and the `.npy` format (idea I.39) |
 
 ## Data files
 
-| Builds today | Not built yet |
+| Works today | Coming |
 | --- | --- |
 | [Text tables](data-files.md#text-tables): `Array.loadtxt` of `f64` with `dtype`, `comments`, `delimiter`, `skiprows` and `max_rows`, as a table or, where the context needs it, a rank-1 array; `Array.savetxt` of an `Array[f64, 1]` or `Array[f64, 2]` with `delimiter`, `newline`, `header`, `footer` and `comments`; [`.npy` files](data-files.md#npy-files): `Array.load` and `Array.save` of arrays of numbers, `bool`s and complex numbers of any rank, a view included; [FITS files](data-files.md#fits-files): `fits.getdata` of any HDU's image as integers or floats of any rank, scaled as AstroPy scales, [tile-compressed](data-files.md#compressed-images) or not (`RICE_1`, `GZIP_1`, `GZIP_2`, `PLIO_1` and `NOCOMPRESS`, floats quantized with or without dithering), [`fits.CompImageHDU`](data-files.md#compressed-images) and its `writeto` of images of one, two or three dimensions and every number type with those codecs, whole numbers byte for byte as AstroPy writes them, `fits.getheader`, `fits.writeto` with a header and `overwrite`, [checksums](data-files.md#checksums) written by `fits.writeto` and `hdu.writeto` and checked by `fits.getdata` with `checksum=True`, and a `Header`'s `header[key]` typed by the context, `get`, `in` and `header[key] = value` or `(value, comment)`, raising `KeyError`; [the rest of `Header`](fits-headers.md): `fits.Header()`, `header[index]` and `header.comments[key]` read and set, `header.cards`, `fits.Card` with `value` typed by the context and `verify`, `append`, `insert`, `remove`, `rename_keyword`, `count`, `index`, `keys`, `add_comment`, `add_history`, `add_blank`, `tostring` and `totextfile`, long strings on `CONTINUE` cards and HIERARCH keywords read and written, every card read, written and fixed as AstroPy does; [star catalogs](catalogs.md): `Catalog` column maps, `Catalogs.lookup(name)`, `SkyCoord.from_name(name, catalogs, frame=)`, `Catalogs.add_openngc(path)` for the OpenNGC extract, searched last, and `Catalogs.from_config()` and `SkyCoord.from_name(name)` from the settings file's catalogs, in CSV, TSV, ECSV, fixed-width text, Parquet and FITS binary tables, names matched ignoring case, spaces and leading zeros, positions in degrees or sexagesimal text, raising `NameResolveError`, `OSError` and `ValueError`; [FITS binary tables](fits-tables.md): `fits.getdata(path, ext)` into a frame whose type the context names, its columns matched by name, of floats, whole numbers, `bool` and `str` and each of them with `None`, from every fixed-size type code with `TSCAL`, `TZERO` and `TNULL`, missing values as AstroPy's `Table.read` masks them, and `OSError` and `ValueError` for a file that cannot be read or does not fit; [writing one](fits-tables.md#writing-a-table) with `fits.writeto(path, frame, overwrite=False)` from columns of the same types, AstroPy's bytes but for three columns AstroPy writes wrongly; [NetCDF classic files](data-files.md#netcdf-files): `Dataset(path)`, `ds.variables[name][:]` of a whole variable or a subscript of integers and slices, `var[0, :, ::2]`, as signed integers or floats of any rank, unpacked as `netCDF4` unpacks, `ds.dimensions[name]` with `name`, `size` and `isunlimited()`, `getncattr` typed by the context and `ncattrs` of a file or a variable, raising `KeyError` and `AttributeError`; writing them with `Dataset(path, "w", format=...)` of either classic format or the mode `"a"`, alone or in a `with` block, `createDimension`, `createVariable` of up to four dimensions, `setncattr` of a `str`, `int` or `float`, and `var[:] = values` or a subscript's values, `var[1, ::2] = values`, past the last record too, a subscript that picks nothing raising `IndexError` or `ValueError` as `netCDF4` raises them, of signed integers or floats, packed as `netCDF4` packs, byte for byte as `netCDF4` writes; reading NetCDF-4 files the same way, their variables stored plain or with the deflate and shuffle filters; [HDF5 files](hdf5-files.md): `h5by.File(path)`, alone or in a `with` block, `f[path]` and `group[path]` as a `Group` or a `Dataset` by their use, `dset[...]` or a subscript of integers, slices and one `...` as integers or floats of any rank, from every layout, chunk index and the deflate, shuffle and fletcher32 filters, `shape`, `ndim`, `size`, `dtype` and `name`, `attrs[name]` typed by the context, `keys()` and `in`, through hard and soft links, raising `KeyError`, `IndexError` and `ValueError` as h5py raises them; [writing them](hdf5-files.md#writing-an-hdf5-file) with `h5by.File(path, "w")`, `create_group`, `create_dataset(name, data=values)` of integers or floats of any rank with `chunks=`, `shuffle=`, `fletcher32=` and `compression="gzip"`, and `attrs[name] = value` of a `str`, `int`, `float` or array, all through the `File`, byte for byte as h5py writes; [CSV files](csv-files.md): `DataFrame.read_csv(path)` into a frame whose type the context names, its columns matched to the header by name, of `f64`, `f32`, every whole number type, `bool` and `str` and each of them with `None`, where an empty cell is `None`, with quoted cells, and `OSError` and `ValueError` for a file that cannot be read or does not fit; `df.to_csv(path)` of columns of `f64`, `f32`, whole numbers, `bool` and `str` and each of them with `None`, the bytes pandas writes with `index=False`; [`sep=`](csv-files.md#keywords) on both, one character written out, `na_values=`, `skiprows=` and `nrows=` of `read_csv`, and `na_rep=`, `header=` and `columns=` of `to_csv`; [Parquet files](parquet-files.md): `DataFrame.read_parquet(path)` into a frame whose type the context names, its columns matched by name, of floats, whole numbers, `bool` and `str` and each of them with `None`, a date as days in an `i32`, a timestamp as the file's count in an `i64` and a decimal of up to 38 digits as an `f64`, from files compressed with Snappy, gzip, Zstandard or LZ4 or not at all, with plain, dictionary and delta encodings, split byte streams and data pages of both versions, and `OSError` and `ValueError` for a file that cannot be read or does not fit; `df.to_parquet(path)` of columns of the same types, compressed with Snappy, each column keeping its type and its missing values, text and repeated numbers through dictionaries, with each row group's statistics | `loadtxt` of other element types, `usecols`, `unpack`, `converters` and `ndmin`; `savetxt`'s `fmt`; `.npy` files of structs, in Fortran order or big-endian, and `.npz` archives; `fits.open`, a FITS table's header given by the program, ASCII tables, table columns of vectors, complex numbers or variable-length arrays, `HCOMPRESS_1` tiles (4.2.5.4), compressed images of more than three dimensions, and the `Header` methods [FITS headers](fits-headers.md#not-built-yet) lists; NetCDF subscripts of index arrays, listing a NetCDF file's variables and dimensions, and NetCDF-4 files' groups, unsigned, 64-bit and string types, and writing; writing HDF5 files in the mode `"a"`, and HDF5 datasets of strings or compound types; the keywords of `read_csv` and `to_csv` other than the seven listed under [Keywords](csv-files.md#keywords) (roadmap 3.14.4.2); Parquet columns of times, decimals stored as bytes and nested values, and types for dates, timestamps and decimals, writing page indexes or with another codec than Snappy, and any keyword of `read_parquet` or `to_parquet` |
 
 ## Plotting
 
-| Builds today | Not built yet |
+| Works today | Coming |
 | --- | --- |
 | [`byplot`](plotting.md): `plt.axes()`, `Axes.plot` of `Array[f64, 1]`s with `color`, `linewidth`, `linestyle`, `marker`, `markersize` and `label`, `scatter`, `bar`, `hist`, `legend`, `grid`, `imshow` of an `Array[f64, 2]` with matplotlib's common colormaps or a table of colours, `vmin`, `vmax`, `origin`, `aspect`, `extent` and `alpha`, `colorbar` with its own ticks and labels, `set_title`, `set_xlabel`, `set_ylabel`, `set_xlim`, `set_ylim`, [`set_xscale` and `set_yscale`](plotting.md#logarithmic-axes) with `"log"`, [`errorbar`, `fill_between` and `text`](plotting.md#error-bars-filled-areas-and-text), [`plt.subplots`](plotting.md#grids-of-plots) grids written by `Figure.savefig`, [`contour` and `contourf`](plotting.md#contour-plots) of an `Array[f64, 2]`, [patches](plot-patches.md) `Circle`, `Ellipse`, `Rectangle` and `Polygon` with `add_patch`, and `savefig` to an SVG file, a [PNG file](plot-files.md#png-files) or a [PDF file](plot-files.md#pdf-files); [`ticker`](plotting.md#ticker): `MaxNLocator.tick_values` and `ScalarFormatter.format_ticks` and `get_offset`, `LogLocator.tick_values` and `LogFormatterSciNotation.format_ticks`, with matplotlib's results; the [internal files under `byplot`](plotting-internals.md) build only inside the standard library | other colormaps, `interpolation`, and images of integers or RGB; `errorbar` and `fill_between` with scalar arguments, `None` for an absent array, and `where=`; `sharex`, `sharey` and `constrained_layout`; a count of contour levels, `clabel` and 2-D `X` and `Y` grids; `savefig(dpi=...)`; plotting lists and integer arrays |
 
 ## Compression
 
-| Builds today | Not built yet |
+| Works today | Coming |
 | --- | --- |
 | [`zlib.compress`](compression.md#zlibcompress) at every level and in each container; [`zlib.decompress`](compression.md#zlibdecompress) of zlib streams, raw deflate streams and gzip members with every `wbits` form Python accepts, raising `OSError` with Python's message for a corrupt stream; [`zlib.crc32` and `zlib.adler32`](compression.md#zlibcrc32-and-zlibadler32); [`zlib.decompressobj`](compression.md#zlibdecompressobj) with `decompress`, `flush`, `eof` and `unused_data`; [`gzip.compress`](compression.md#gzipcompress) and [`gzip.decompress`](compression.md#gzipdecompress) of one member or several; [`gzip.open`](compression.md#gzipopen) in the binary modes, read a block at a time, and in the [text modes](compression.md#text-modes), read a line at a time; [`compression.zstd.decompress`](compression.md#compressionzstddecompress) of one frame or several and [`compression.zstd.compress`](compression.md#compressionzstdcompress) at every level, imported with `from compression import zstd` or `from compression.zstd import decompress`; [`bz2.compress`](compression.md#bz2compress) at every level and [`bz2.decompress`](compression.md#bz2decompress) of one stream or several; [`lzma.compress`](lzma.md#lzmacompress) at every preset and [`lzma.decompress`](lzma.md#lzmadecompress) of xz and `.lzma` files, and [`lzma.open`](lzma.md#lzmaopen) to read, write, add to or create one, as bytes or as text; [`base64`](base64.md)'s `b64encode` and `b64decode` with `altchars` and `validate`, the `urlsafe_` and `standard_` pairs, `b32encode` and `b32decode` with `casefold` and `map01`, `b32hexencode`, `b32hexdecode`, `b16encode` and `b16decode`, and `a85encode`, `a85decode`, `b85encode`, `b85decode`, `z85encode` and `z85decode` with their keywords | `zlib.compressobj` and preset dictionaries; a `GzipFile`'s `readline` and `seek`, other encodings than UTF-8, and writing a file larger than memory (3.27.4); `import compression.zstd` (idea I.56), Zstandard dictionaries and `options`; bzip2's randomized blocks; `lzma.compress`'s `format`, `check` and `filters` and its cheapest-parse search at presets 4 to 9, `lzma.open`'s `format`, `check` and `filters`, and xz filters before LZMA2; `base64`'s `encodebytes`, `decodebytes`, `encode` and `decode`, `encodebytes`, and decoding a `str` without `encode()` first |
 | [`hashlib`](hashlib.md): `sha1`, `sha256` and `sha512` with `update`, `digest`, `hexdigest` and `copy` | `hashlib`'s other algorithms, `new` and `file_digest` |
@@ -267,7 +256,7 @@ today, before it can be built.
 
 ## Astronomy
 
-| Builds today | Not built yet |
+| Works today | Coming |
 | --- | --- |
 | [Earth orientation data](earth-orientation.md): the `astrobaryon.utils.iers` module's `IERS_A.open()` of the table the release carries and `IERS_A.read(path)` of a `finals2000A` file, `ut1_utc` and `pm_xy` of a UTC time as AstroPy's `IERS_A` interpolates them, `predictive_mjd`, `last_date`, and `IERSRangeError` outside the table unless `iers_degraded_accuracy` is `"ignore"`; `earth_orientation_table()` from the [settings file](astrobaryon-settings.md), which is read and checked, catalog sections included | Arrays of times in one call, `return_status`, `IERS_B`, `IERS_Auto` and downloading; a use of the settings file's catalog sections, which waits for the catalog lookup (roadmap 4.2.4.3) |
 | [`photutils.aperture`](photutils-aperture.md), roadmap 4.7.4: `CircularAperture`, `CircularAnnulus`, `EllipticalAperture`, `EllipticalAnnulus`, `RectangularAperture`, `RectangularAnnulus`, `PolygonAperture`, `ApertureMask`, `BoundingBox`, `to_mask`, `aperture_photometry`, `AperturePhotometry` with its quality flags and `decode_aperture_flags`, `plot` of apertures and bounding boxes, exact, centre and subpixel, with `error=` and `mask=`, Photutils' sums to the bit; the seven sky apertures, `SkyPolygonAperture` included, with `to_pixel` and `to_sky` through a WCS, and `wcs=` with `sky_center` (roadmap 4.7.6) | Segmentation masking, `SkyPolygonAperture`, `as_ellipse` |

@@ -186,6 +186,10 @@ By the transition guide's coverage list (4.2.11): the share of the public names 
 subpackages in scope that AstroBaryon provides, out of all of them (the chief designer,
 2026-12-08, [question 7](#q7-what-75-percent-measures)).
 
+Since 2026-12-23 it is no condition for 1.0.0. By then a third of the names, 246 of 738, was left
+out on purpose, so 75% of all of them could not be reached. The goal for a later 1.x release is 75%
+of the names meant to be built, that is all but those left out (the chief designer, 2026-12-23).
+
 ## Open questions
 
 All eight were answered by the chief designer on 2026-12-08, each with the recommended answer,
