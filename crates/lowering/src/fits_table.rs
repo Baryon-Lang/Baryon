@@ -100,7 +100,8 @@ impl<'db> Builder<'db> {
     /// The columns of a frame, `columns`, read from the table that the plan at `plan` describes,
     /// in the file named at `path`; the list at `names` names each, for an error. `converted`
     /// holds, for a table whose columns have units, the columns as the checker found them and the
-    /// list of the numbers that convert each to its field's unit. `None` after a report.
+    /// list of the numbers that convert each to its field's unit. A column of times is that of a
+    /// light curve, the one FITS table such a column is read from. `None` after a report.
     pub(crate) fn fits_columns_read(
         &mut self,
         columns: &[Column<'db>],
@@ -122,6 +123,21 @@ impl<'db> Builder<'db> {
         self.enter();
         let mut built = Vec::with_capacity(columns.len());
         for (position, column) in (0_i128..).zip(columns) {
+            if self.is_object(column.element) {
+                let times = self.temporary(erase(self.db, column.array(self.db)), node);
+                let given = vec![
+                    Argument::Borrow(path.clone()),
+                    Argument::InOut(read.clone()),
+                ];
+                // It takes its column off `read`, as the function of every column does.
+                if !self.csv_call("light_curve_column", given, Place::from(times), node) {
+                    self.forget();
+                    return None;
+                }
+                self.drop_later(times);
+                built.push(Operand::Move(Place::from(times)));
+                continue;
+            }
             let (element, optional) = match column.element.kind(self.db) {
                 TypeKind::Optional(value) => (*value, true),
                 _ => (column.element, false),
