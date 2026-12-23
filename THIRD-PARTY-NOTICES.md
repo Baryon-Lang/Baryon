@@ -97,13 +97,18 @@ license. Both are part of SciPy, under the BSD 3-clause license whose text is gi
 | --- | --- |
 | [`crates/driver/library/ndimage.byn`](crates/driver/library/ndimage.byn) | The names the `ndimage` module re-exports |
 | [`crates/driver/library/ndimage_lines.byn`](crates/driver/library/ndimage_lines.byn) | The boundary modes, `NI_ExtendLine` and the index mapping of `NI_InitFilterOffsets`, from `src/ni_support.c` and `src/ni_filters.c` |
-| [`crates/driver/library/ndimage_filters.byn`](crates/driver/library/ndimage_filters.byn) | `NI_Correlate1D`, `NI_Correlate` and `NI_UniformFilter1D` from `src/ni_filters.c`, and the Gaussian weights and checks of `_filters.py` |
+| [`crates/driver/library/ndimage_filters.byn`](crates/driver/library/ndimage_filters.byn) | `NI_Correlate1D`, `NI_Correlate` and `NI_UniformFilter1D` from `src/ni_filters.c`, and the checks of `_filters.py` |
+| [`crates/driver/library/ndimage_gaussian.byn`](crates/driver/library/ndimage_gaussian.byn) | The Gaussian weights, their derivatives and the checks of `_filters.py` |
+| [`crates/driver/library/ndimage_derivatives.byn`](crates/driver/library/ndimage_derivatives.byn) | The edge filters as `_filters.py` builds them on the correlations |
+| [`crates/driver/library/ndimage_order.byn`](crates/driver/library/ndimage_order.byn) | The checks and ranks of `_filters.py`'s rank, median and percentile filters |
 | [`crates/driver/library/ndimage_rank.byn`](crates/driver/library/ndimage_rank.byn) | `NI_MinOrMaxFilter1D`, `NI_MinOrMaxFilter` and `NI_GenericFilter` from `src/ni_filters.c`, and the checks of `_filters.py` |
-| [`crates/driver/library/ndimage_morphology.byn`](crates/driver/library/ndimage_morphology.byn) | `binary_dilation` and `grey_dilation` as `_morphology.py` builds them on `NI_BinaryErosion` of `src/ni_morphology.c` and on the rank filters |
-| [`crates/driver/library/ndimage_measure.byn`](crates/driver/library/ndimage_measure.byn) | `label`, `find_objects`, `sum_labels` and `generate_binary_structure`, numbered, ordered and checked as `_measurements.py`, `_morphology.py` and `src/ni_measure.c` do |
+| [`crates/driver/library/ndimage_morphology.byn`](crates/driver/library/ndimage_morphology.byn) | The dilations, erosions, openings, closings and `binary_fill_holes` as `_morphology.py` builds them on `NI_BinaryErosion` and `NI_BinaryErosion2` of `src/ni_morphology.c` and on the rank filters |
+| [`crates/driver/library/ndimage_measure.byn`](crates/driver/library/ndimage_measure.byn) | `label`, `find_objects`, `sum_labels`, `center_of_mass` and `generate_binary_structure`, numbered, ordered and checked as `_measurements.py`, `_morphology.py` and `src/ni_measure.c` do |
 | [`crates/driver/library/ndimage_splines.byn`](crates/driver/library/ndimage_splines.byn) | The spline weights, poles, gain and boundary starts of `src/ni_splines.c` |
 | [`crates/driver/library/ndimage_interpolation.byn`](crates/driver/library/ndimage_interpolation.byn) | `NI_GeometricTransform` for `map_coordinates`, with `map_coordinate` and the prepadding, from `src/ni_interpolation.c` and `_interpolation.py` |
 | [`crates/driver/library/ndimage_transform.byn`](crates/driver/library/ndimage_transform.byn) | `NI_ZoomShift` and the affine branch of `NI_GeometricTransform`, from `src/ni_interpolation.c`, and the checks of `_interpolation.py` |
+| [`crates/driver/library/ndimage_rotation.byn`](crates/driver/library/ndimage_rotation.byn) | `shift` and `rotate`, as `_interpolation.py` builds them on `NI_ZoomShift` and `NI_GeometricTransform` |
+| [`crates/driver/library/ndimage_distance.byn`](crates/driver/library/ndimage_distance.byn) | What `distance_transform_edt` of `_morphology.py` gives, by another algorithm |
 | [`crates/driver/library/spatial.byn`](crates/driver/library/spatial.byn) | The names the `spatial` module re-exports |
 | [`crates/driver/library/spatial_tree.byn`](crates/driver/library/spatial_tree.byn) | The tree construction of `ckdtree/src/build.cxx` |
 | [`crates/driver/library/spatial_search.byn`](crates/driver/library/spatial_search.byn) | The k-nearest query and its heap, from `ckdtree/src/query.cxx`, and the distances of `distance.h` and `distance_base.h` |

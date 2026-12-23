@@ -16,6 +16,12 @@ Changes merged since 0.4.2. They become the notes of the next release.
   stopped before ([Constants](docs/reference/types.md#constants), roadmap 1.9.3).
 - A field is read straight off a call's result, `fitted().slope`, or off a conditional expression's,
   where the build stopped before ([Structs](docs/reference/structs.md#structs), roadmap 1.7.43).
+- `ndimage` gains the rest of everyday `scipy.ndimage`: `median_filter`, `percentile_filter`,
+  `rank_filter`, `sobel`, `prewitt`, `laplace`, `gaussian_laplace`, `gaussian_gradient_magnitude`,
+  derivatives of the Gaussian, `binary_erosion`, `binary_opening`, `binary_closing`,
+  `binary_fill_holes`, `grey_erosion`, `grey_opening`, `grey_closing`, `distance_transform_edt`,
+  `center_of_mass`, `shift` and `rotate`
+  ([Image filters and measurements](docs/reference/ndimage.md), roadmap 3.22.4).
 - A struct's `@property` may raise: declare `-> Raises[f64, ValueError]`, and the function that
   reads `star.distance` catches the error or declares it, as for a call
   ([Properties that raise](docs/reference/properties.md#properties-that-raise),
@@ -30,6 +36,9 @@ Changes merged since 0.4.2. They become the notes of the next release.
 - Faster builds of functions with many loops: a 71-line program of array reductions builds in 1.3
   seconds instead of 6.5. The pass that moves bounds checks out of loops asks which blocks come
   before others only where it needs to know (roadmap 2.11).
+- `ndimage`'s `correlate1d`, `convolve1d`, `gaussian_filter` and `gaussian_filter1d` of an image and
+  an `affine_transform` with a full matrix run on every core, with the same bits
+  ([ndimage's cost](docs/reference/ndimage.md#cost), roadmap 3.22.4).
 - `CCDData` gains AstroPy's `add`, `subtract`, `multiply` and `divide`, with another image, an
   array or a number: the unit, the mask and the uncertainty, a standard deviation, a variance or
   an inverse variance, with a correlation or without, are carried with the pixels, to AstroPy
