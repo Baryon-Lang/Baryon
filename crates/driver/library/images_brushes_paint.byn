@@ -1,0 +1,88 @@
+"""Internal file of the image library (roadmap 4.8.16): what the brushes of `images.brushes` share.
+A path becomes the touches of a pen, settings are checked, and a stroke paints a picture or clears
+it. A program cannot import this file."""
+
+from math import inf, isfinite
+
+from images import Image
+from images.layers import Blend, with_layer
+from images.selections import Selection
+from images_brushes_strokes import Dynamic, Touch
+from images_modes import channels_in, depth_in, mode_name
+from images_named import color_of
+from images_paths_curves import Curve, check_place, flattened
+
+# How far the lines that stand for a curve may stray from it, in pixels.
+_AWAY: Final = 0.01
+
+
+def touches_on(curve: Curve) -> Raises[list[Touch], ValueError]:
+    """`curve` as the way of a pen that is pressed in full."""
+    for node in curve.nodes:
+        for place in [node.point, node.before, node.after]:
+            check_place(place)
+    line = flattened(curve, _AWAY)
+    touches = [Touch(line.x[k], line.y[k]) for k in range(len(line.x))]
+    if curve.closed and len(line.x) > 1:
+        touches.append(Touch(line.x[0], line.y[0]))
+    return touches
+
+
+def painted(
+    image: Image, stroke: Selection, color: str, mode: Blend
+) -> Raises[Image, ValueError]:
+    """`image` with `color` where `stroke` is."""
+    samples = color_of(color)
+    layer = Array.zeros((image.height, image.width, 4), f32)
+    for k in range(4):
+        layer[:, :, k] = f32(samples[k] / 255.0)
+    return with_layer(image, Image.fromarray(layer), mode, 1.0, stroke)
+
+
+def cleared(image: Image, stroke: Selection) -> Raises[Image, ValueError]:
+    """`image` with less alpha where `stroke` is, in its own mode with alpha."""
+    channels = channels_in(image.mode)
+    mode = mode_name(depth_in(image.mode), channels + channels % 2)
+    samples = image.convert("RGBA;F").to_array(f32)
+    mask = stroke.to_array()
+    columns = image.width
+    for row in prange(samples.shape[0]):
+        for column in range(columns):
+            samples[row, column, 3] *= f32(1.0) - mask[row, column]
+    return Image.fromarray(samples).convert(mode)
+
+
+def check(name: str, value: f64, least: f64, most: f64) -> Raises[None, ValueError]:
+    """`ValueError` unless the setting `name` is finite and from `least` to `most`."""
+    if not isfinite(value) or value < least or value > most:
+        if least == -inf:
+            raise ValueError(f"{name} must be finite, not {value}")
+        if most == inf:
+            raise ValueError(f"{name} must be finite and >= {least:g}, not {value}")
+        raise ValueError(f"{name} is {least:g} to {most:g}, not {value}")
+
+
+def check_touches(touches: list[Touch]) -> Raises[None, ValueError]:
+    """`ValueError` unless every number of `touches` is finite."""
+    for touch in touches:
+        if not isfinite(touch.x + touch.y + touch.pressure + touch.tilt + touch.time):
+            raise ValueError("a touch must be finite")
+
+
+def checked_dynamics(given: list[Dynamic]) -> Raises[list[Dynamic], ValueError]:
+    """A copy of `given`, or `ValueError` when one of them makes no sense."""
+    dynamics: list[Dynamic] = []
+    for dynamic in given:
+        if not (dynamic.full > 0.0 and dynamic.full < inf):
+            raise ValueError(f"full must be above 0, not {dynamic.full}")
+        if len(dynamic.curve) == 0:
+            raise ValueError("a curve needs a point")
+        for k, (place, value) in enumerate(dynamic.curve):
+            if not isfinite(place) or not (value >= 0.0 and value < inf):
+                raise ValueError("the points of a curve must be finite, and their values >= 0")
+            if k > 0 and place <= dynamic.curve[k - 1][0]:
+                raise ValueError("the points of a curve go from left to right")
+        dynamics.append(Dynamic(
+            dynamic.input, dynamic.setting, dynamic.full, dynamic.curve.copy()
+        ))
+    return dynamics

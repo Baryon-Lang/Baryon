@@ -1,0 +1,142 @@
+"""Retouching: tools that repair a picture with its own parts, along the stroke of a brush or in any
+selection (roadmap 4.8.17).
+
+```python
+from images import Image
+from images.brushes import Brush, Touch
+from images.retouch import clone
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    photo = Image.open("moon.png")
+    spot = Brush(20.0, hardness=0.5).stroke(photo.size, [Touch(120.0, 80.0)])
+    clone(photo, spot, source=(180.0, 90.0), target=(120.0, 80.0)).save("clean.png")
+```
+
+The maths, and where it comes from, is in the files `images_retouch_move`,
+`images_retouch_heal` and `images_retouch_light`.
+"""
+
+from math import isfinite
+
+from images import Image
+from images.layers import with_layer
+from images.selections import Selection
+from images_linear import light_of, of_light
+from images_retouch_heal import healed
+from images_retouch_light import Tones as Tones
+from images_retouch_light import lit
+from images_retouch_move import along_plane, moved, straight
+
+
+def clone(
+    image: Image,
+    selection: Selection,
+    source: tuple[f64, f64],
+    target: tuple[f64, f64],
+    picture: Image | None = None,
+    plane: list[tuple[f64, f64]] = [],
+) -> Raises[Image, ValueError]:
+    """`image` with a copy of what is around `source` laid around `target`, where `selection` is.
+    The copy comes from `image` itself, or from `picture`, which may have another size. Where it
+    would come from outside the picture, nothing changes.
+
+    With `plane` it follows a surface seen at a slant, such as a wall or a floor: the four corners,
+    in turn, that a square or a rectangle on it has in `image`. The copy then gets smaller towards
+    the horizon.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        wall = Image.open("wall.png")
+        gap = Selection.ellipse(wall.size, (300.0, 100.0, 340.0, 160.0))
+        slant = [(0.0, 0.0), (400.0, 60.0), (400.0, 200.0), (0.0, 300.0)]
+        clone(wall, gap, (120.0, 140.0), (320.0, 130.0), plane=slant).save("whole.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `selection` has another size than `image`, a place is not finite, or `plane`
+    has not 4 corners that go around once, or has a place beyond its horizon.
+    """
+    copy = _copy(image, picture, source, target, plane)
+    return with_layer(image, Image.fromarray(copy), selection=selection)
+
+
+def heal(
+    image: Image,
+    selection: Selection,
+    source: tuple[f64, f64],
+    target: tuple[f64, f64],
+    picture: Image | None = None,
+    plane: list[tuple[f64, f64]] = [],
+) -> Raises[Image, ValueError]:
+    """As `clone`, but the copy takes on the light and the colour of the place it is laid on: it
+    keeps its own grain and meets the picture all along its rim without a seam. For blemishes on
+    skin, dust on a scan, or a star too many.
+
+    Lay the selection so that its rim lies on sound ground: what is on the rim spreads inward.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        photo = Image.open("moon.png")
+        spot = Brush(20.0, hardness=0.5).stroke(photo.size, [Touch(120.0, 80.0)])
+        heal(photo, spot, source=(180.0, 90.0), target=(120.0, 80.0)).save("clean.png")
+    ```
+
+    # Errors
+
+    As for `clone`.
+    """
+    width, height = selection.size
+    if width != image.width or height != image.height:
+        raise ValueError("images and selection do not match")
+    copy = _copy(image, picture, source, target, plane)
+    fitted = healed(_samples(image), copy, selection.to_array())
+    return with_layer(image, Image.fromarray(fitted), selection=selection)
+
+
+def dodge(
+    image: Image, selection: Selection, stops: f64 = 0.5, tones: Tones = Tones.ALL
+) -> Raises[Image, ValueError]:
+    """`image` lighter where `selection` is, by `stops`: 1 is twice the light. Below 0 it gets
+    darker, which is to burn. `tones` keeps to the dark, middle or light parts, which fade into each
+    other.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        photo = Image.open("moon.png")
+        shore = Brush(80.0, hardness=0.0).stroke(photo.size, Path.from_svg("M 0 200 H 640"))
+        photo = dodge(photo, shore, 0.7, Tones.SHADOWS)
+        dodge(photo, ~shore, -0.3).save("lit.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `selection` has another size than `image`, or `stops` is not finite or beyond
+    20 either way.
+    """
+    width, height = selection.size
+    if width != image.width or height != image.height:
+        raise ValueError("images and selection do not match")
+    if not isfinite(stops) or abs(stops) > 20.0:
+        raise ValueError(f"stops is -20 to 20, not {stops}")
+    return of_light(image, lit(light_of(image), selection.to_array(), stops, tones))
+
+
+def _copy(
+    image: Image,
+    picture: Image | None,
+    source: tuple[f64, f64],
+    target: tuple[f64, f64],
+    plane: list[tuple[f64, f64]],
+) -> Raises[Array[f32, 3], ValueError]:
+    """`picture`, or `image` without one, moved so that `source` lies on `target`."""
+    move = straight(source, target) if len(plane) == 0 else along_plane(source, target, plane)
+    if picture is not None:
+        return moved(_samples(picture), (image.height, image.width), move)
+    return moved(_samples(image), (image.height, image.width), move)
+
+
+def _samples(image: Image) -> Raises[Array[f32, 3], ValueError]:
+    """The red, green, blue and alpha of `image`, 0 to 1."""
+    return image.convert("RGBA;F").to_array(f32)

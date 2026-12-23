@@ -58,6 +58,15 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `matting.byn` | The program that compares `images_matting.byn` with `matting_shares.npy` |
 | `matting_in.npy`, `matting_shares.npy` | A soft disc before another pattern, and what is known of its shares, the true ones and those that SciPy finds |
 | `matting.py` | The script that writes those two with NumPy and SciPy |
+| `brushes.byn` | The program that checks the marks of a brush against formulas, and where a stroke has them |
+| `painting.byn` | The program that paints and erases with `images.brushes`, and every error |
+| `stamps.byn` | The program that paints with brushes made of pictures, and every error |
+| `fills.byn` | The program that checks gradients, patterns and fills against numbers worked out by hand |
+| `resources.byn` | The program that reads palettes, gradients, patterns and brushes written byte by byte, whole and damaged |
+| `retouch.byn` | The program that checks where `clone` copies from and to, also in perspective |
+| `heal.byn` | The program that checks `heal` against exact solutions of its equation |
+| `smudge.byn` | The program that drags colours with `Brush.smudge` and lightens with `dodge`, against numbers worked out by hand |
+| `symmetry.byn` | The program that checks where mirrored, turned and tiled copies of a path lie |
 | `outlines.byn` | The program that compares the outlines `images_paths_fit.byn` finds with `outlines.npy`, and the curves it fits with the shapes they came from |
 | `outlines_in.npy`, `outlines.npy` | A soft random mask, and how long each line at one half of it is |
 | `outlines.py` | The script that writes those two with NumPy, SciPy and scikit-image |
