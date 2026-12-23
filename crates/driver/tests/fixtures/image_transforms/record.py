@@ -1,5 +1,5 @@
 """Writes `moves.txt`: small pictures of noise moved by a plain NumPy program, one new pixel at a
-time, written from the published formulas that `docs/reference/images-transforms.md` names.
+time, written from the published formulas that `docs/reference/image-transforms.md` names.
 
 It shares nothing with `images.transforms`: it inverts the matrix with NumPy, takes the scale along
 each old axis from differences between neighbouring places, and weighs every pixel of the old

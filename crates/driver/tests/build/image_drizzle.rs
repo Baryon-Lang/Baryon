@@ -60,7 +60,7 @@ fn drizzled_frames_are_those_of_stsci() -> io::Result<()> {
 /// Each program of the reference page prints what the page says.
 #[test]
 fn the_drizzle_page_s_programs_print_what_it_says() -> io::Result<()> {
-    let page = include_str!("../../../../docs/reference/images-drizzle.md");
+    let page = include_str!("../../../../docs/reference/image-drizzle.md");
     let mut programs = 0;
     for part in page.split("```python\n").skip(1) {
         let (program, rest) = part.split_once("```").unwrap_or((part, ""));

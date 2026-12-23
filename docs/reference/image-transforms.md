@@ -181,7 +181,7 @@ With 3 stars that is not always so: about a third of such matches are refused wh
 measured to 0.2 pixels. With 4 or more stars in both frames it rarely happens.
 
 [Line up and stack a night's frames](../guide/astronomy-align.md) is the whole way from frames to a stack,
-and [`images.stacking`](images-stacking.md) makes the stack.
+and [`images.stacking`](image-stacking.md) makes the stack.
 [`bench/star_matching`](../../bench/star_matching/README.md) compares it with astroalign.
 
 ## Frames without stars

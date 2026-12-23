@@ -129,7 +129,7 @@ sky on the trail: 113.6 in a plain mean, 100.1 here
    does.
 3. **Moves the frame once** by `match.transform`, with `Kernel.LANCZOS`, which keeps stars sharp, and
    `Clamp.BELOW`, which removes the dark ring it leaves round bright ones.
-   [Which kernel](../reference/images-transforms.md#which-kernel) has the measurements behind that
+   [Which kernel](../reference/image-transforms.md#which-kernel) has the measurements behind that
    choice. The printed middle shows the match: each star is measured to about 0.05 pixels, and with
    all of them the middle of the frame comes back to within 0.01.
 4. **Stacks** them with `stack`. A place a frame does not reach is NaN there and does not count, so the
@@ -138,14 +138,14 @@ sky on the trail: 113.6 in a plain mean, 100.1 here
 5. **Throws the satellite out** with `clip=SigmaClip(3.0)`: at each pixel, the values more than 3 standard
    deviations from the others go, until none is left. A plain mean keeps a twelfth of the trail.
    **With fewer than 10 frames use `SigmaClip(5.0, stdfunc="mad_std")`:**
-   [so few cannot show what is far off](../reference/images-stacking.md#throwing-out-what-is-far-off)
+   [so few cannot show what is far off](../reference/image-stacking.md#throwing-out-what-is-far-off)
    by their standard deviation.
 
 **Frames that do not match raise `ValueError`**, and the program leaves such a frame out and says so.
 That happens when they show different fields. It can also happen to good frames with only 3 stars in
 common: three stars of two unrelated fields often lie alike by accident, and a match that chance could
 explain is refused. Lower the finder's threshold to have more stars.
-[Stars without a first guess](../reference/images-transforms.md#stars-without-a-first-guess) tells
+[Stars without a first guess](../reference/image-transforms.md#stars-without-a-first-guess) tells
 what to change when frames that do overlap are refused.
 
 **Twelve frames have a quarter of the noise,** a little less than one over the square root of 12,
@@ -153,7 +153,7 @@ because moving a frame smooths its noise too.
 
 **A night of large frames does not fit in memory.** Save each moved frame with `moved.save(path)` as a
 `.npy` file and give `stack` the list of paths. It reads some rows of every file at a time:
-[Frames from files](../reference/images-stacking.md#frames-from-files) has what that costs.
+[Frames from files](../reference/image-stacking.md#frames-from-files) has what that costs.
 
 **Measure brightness on the frames as they were taken** when you need the error: a moved frame's
 noise is smoother than it was, and looks smaller than it is.
@@ -168,16 +168,16 @@ noise is smoother than it was, and looks smaller than it is.
 | Come from optics that stretch one way | `AFFINE` |
 
 Frames of the Moon or a planet have no stars to match. `match_frames(first, frame)` finds their shift
-by [all that they show](../reference/images-transforms.md#frames-without-stars).
+by [all that they show](../reference/image-transforms.md#frames-without-stars).
 
 When a frame has a [world coordinate system](../reference/astrobaryon-wcs.md), its header already says
 where each pixel is on the sky, and stars can be paired by that.
 
 ## Where to go next
 
-- [Moving pictures](../reference/images-transforms.md) is the reference: every transform and kernel,
+- [Moving pictures](../reference/image-transforms.md) is the reference: every transform and kernel,
   and what they do to NaN, flux and noise.
-- [Stacking frames](../reference/images-stacking.md) has frames of other exposures or another sky,
+- [Stacking frames](../reference/image-stacking.md) has frames of other exposures or another sky,
   weights and medians.
 - [Calibrated frames, crowded stars and spectra](astronomy-calibration.md) turns a raw frame into
   light first, which should be done before moving it.

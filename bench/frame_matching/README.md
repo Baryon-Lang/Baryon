@@ -1,7 +1,7 @@
 # `match_frames` against scikit-image
 
 This benchmark gives the same pairs of frames to `match_frames` of
-[`images.transforms`](../../docs/reference/images-transforms.md#frames-without-stars) and to
+[`images.transforms`](../../docs/reference/image-transforms.md#frames-without-stars) and to
 `phase_cross_correlation` of scikit-image 0.26.0, to a hundredth of a pixel, by phase, its default, and by
 plain correlation, `normalization=None` (roadmap 4.9.9.2). `frames.py` draws the frames, `main.byn` matches
 them with Baryon, and `run.py` runs both and judges the answers.

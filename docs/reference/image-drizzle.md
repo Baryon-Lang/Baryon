@@ -1,6 +1,6 @@
 # Drizzle: many shifted frames on a finer grid
 
-`drizzle` of [`images.stacking`](images-stacking.md) makes one frame of many on a grid with smaller
+`drizzle` of [`images.stacking`](image-stacking.md) makes one frame of many on a grid with smaller
 pixels. The frames must each be shifted by another part of a pixel, which guiding errors or dithering
 between exposures give. It is the method of Fruchter and Hook (2002), made for the Hubble telescope.
 
@@ -16,7 +16,7 @@ between exposures give. It is the method of Fruchter and Hook (2002), made for t
   fills in nothing.
 - **Frames with bad pixels.** A missing pixel leaves no ring around it, as resampling does.
 - **Not for sharpness alone.** On ordinary frames without bad pixels,
-  [`resample`](images-transforms.md) to a grid twice as fine and then [`stack`](images-stacking.md) give
+  [`resample`](image-transforms.md) to a grid twice as fine and then [`stack`](image-stacking.md) give
   stars as sharp with less noise, and can throw out satellites on the way.
 
 This was measured on 60 drawn frames with random shifts of a few pixels and turns of a degree. The
@@ -40,8 +40,8 @@ drizzled colours have 8% to 14% more than the filled-in ones.
 
 ## One frame of many
 
-`transforms` has one [`Transform`](images-transforms.md) for each frame, which takes it onto the field of
-the first, as [`match_stars`](images-transforms.md) and `match_frames` find it. The frames themselves are
+`transforms` has one [`Transform`](image-transforms.md) for each frame, which takes it onto the field of
+the first, as [`match_stars`](image-transforms.md) and `match_frames` find it. The frames themselves are
 not moved first. This program draws a star narrower than two pixels, in 16 frames that each lie a
 little elsewhere:
 
@@ -93,7 +93,7 @@ in the first frame: 2516
 - **The values stay brightness for one pixel of a frame,** as with `resample`. Divide by `scale` squared
   for sums over the new pixels, as the program does.
 - **`weights`, `scales` and `offsets`** are those of `stack`, and
-  [`match_levels`](images-stacking.md#frames-that-differ) works them out.
+  [`match_levels`](image-stacking.md#frames-that-differ) works them out.
 - **`shape`** is the rows and columns of the picture. Unless given it covers the first frame.
 - **Neighbouring pixels share drops,** so the noise of a sum over several is more than their own noise
   says.

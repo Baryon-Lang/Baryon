@@ -215,7 +215,7 @@ centre:
   `ValueError`.
 
 To shear, tilt, or join a turn with a shift and a scale, use
-[`images.transforms`](images-transforms.md).
+[`images.transforms`](image-transforms.md).
 
 ```python
 from images import Image, Resampling, Transpose
@@ -425,7 +425,7 @@ Smaller ones: `Resampling` is imported from `images`, where Pillow has `Image.Re
 has no `box` or `reducing_gap`, and `thumbnail` weighs every pixel, as Pillow's does with
 `reducing_gap=None`; `rotate` has no
 `fillcolor`, and there is no `transform`, for which
-[`images.transforms`](images-transforms.md#coming-from-pillow) has another form; `paste` takes a picture,
+[`images.transforms`](image-transforms.md#coming-from-pillow) has another form; `paste` takes a picture,
 not a colour, and its upper left corner; pixels come from `image.to_array(u8)` rather than
 `numpy.asarray(image)`; a transparent colour becomes an alpha channel, where Pillow puts it in
 `image.info`; and `fromarray` raises `ValueError`, not `TypeError`, for too many channels.

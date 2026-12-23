@@ -211,7 +211,7 @@ lanczos | 0.89 | 0.79
 /// Each program of the reference page prints what the page says.
 #[test]
 fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
-    let page = include_str!("../../../../docs/reference/images-transforms.md");
+    let page = include_str!("../../../../docs/reference/image-transforms.md");
     let mut programs = 0;
     for part in page.split("```python\n").skip(1) {
         let (program, rest) = part.split_once("```").unwrap_or((part, ""));

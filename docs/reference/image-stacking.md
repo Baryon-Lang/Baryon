@@ -8,7 +8,7 @@ aeroplanes and cosmic rays that cross some of them.
 | [`stack(frames, method=Method.MEAN, clip=None, weights=None, scales=None, offsets=None)`](#stacking) | One frame of many, and how many values each pixel has |
 | [`stack(paths, ..., memory=268435456)`](#frames-from-files) | The same for files, a part at a time |
 | [`match_levels(frames, stars=None, radius=12.0, saturated=inf, reference=0)`](#frames-that-differ) | The scales, offsets and weights of the frames, worked out from them |
-| [`drizzle(frames, transforms, scale=2.0, pixfrac=1.0, ...)`](images-drizzle.md) | One frame of many on a finer grid, on [a page of its own](images-drizzle.md) |
+| [`drizzle(frames, transforms, scale=2.0, pixfrac=1.0, ...)`](image-drizzle.md) | One frame of many on a finer grid, on [a page of its own](image-drizzle.md) |
 | [`Method`](#mean-or-median) | `MEAN` or `MEDIAN` |
 | [`WinsorizedClip(sigma=4.0, sigma_lower=None, sigma_upper=None)`](#throwing-out-what-is-far-off) | Throws out values far from a centre that they hardly change |
 | [`DriftClip(sigma=4.0, sigma_lower=None, sigma_upper=None)`](#a-sky-that-changes) | Throws out values far from a line through the night |
@@ -17,7 +17,7 @@ aeroplanes and cosmic rays that cross some of them.
 
 ## Stacking
 
-Line the frames up first, with [`images.transforms`](images-transforms.md). `stack` then takes a list
+Line the frames up first, with [`images.transforms`](image-transforms.md). `stack` then takes a list
 of arrays of `f64` or `f32`, all of one shape. This one stacks 15 frames of noise, one of which a
 satellite crosses, with and without [`SigmaClip`](astrobaryon-stats.md):
 

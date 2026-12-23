@@ -203,7 +203,7 @@ files of two shapes: frame 1 is 3 by 4 pixels, and frame 0 is 70 by 90
 /// Each program of the reference page prints what the page says.
 #[test]
 fn the_stacking_page_s_programs_print_what_it_says() -> io::Result<()> {
-    let page = include_str!("../../../../docs/reference/images-stacking.md");
+    let page = include_str!("../../../../docs/reference/image-stacking.md");
     let mut programs = 0;
     for part in page.split("```python\n").skip(1) {
         let (program, rest) = part.split_once("```").unwrap_or((part, ""));

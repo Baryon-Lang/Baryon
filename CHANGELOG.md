@@ -17,7 +17,7 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `rectangle` and `ellipse` give Pillow's pixels, and `Image.save_all` writes animated GIFs. A
   program's own `images.byn` must be renamed. The module is a preview, whose names and forms may
   still change (roadmap 4.6.3, 4.6.5).
-- **Moving pictures and frames.** [`images.transforms`](docs/reference/images-transforms.md)
+- **Moving pictures and frames.** [`images.transforms`](docs/reference/image-transforms.md)
   scales, rotates, shears, shifts and tilts a picture or an array in one pass, with linear, cubic,
   Mitchell and Lanczos kernels: `resample(frame, move, kernel=Kernel.LANCZOS, clamp=Clamp.BELOW)`.
   NaN counts as missing, `conserve_flux=True` keeps the sums of stars, and the clamp removes the
@@ -30,18 +30,18 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `images.stacking.drizzle` puts shifted frames together on a finer grid without resampling them, by
   the method of Fruchter and Hook. With `color="R"` it takes raw frames of a colour camera and fills
   in no colours, which made drawn red stars a fifth narrower. The numbers are those of STScI's
-  `drizzle` ([reference](docs/reference/images-drizzle.md), roadmap 4.9.12).
+  `drizzle` ([reference](docs/reference/image-drizzle.md), roadmap 4.9.12).
 - `images.stacking.match_levels` works out the scale, the sky level and the weight of each frame of a
   stack from its stars, its sky and its noise
-  ([reference](docs/reference/images-stacking.md#frames-that-differ), roadmap 4.9.10.6).
+  ([reference](docs/reference/image-stacking.md#frames-that-differ), roadmap 4.9.10.6).
 - `images.stacking` has three more rules for throwing out satellites and cosmic rays:
   `WinsorizedClip()`, the best choice from 8 frames on, `DriftClip()`, for a sky that brightens or
   fades through the night, and `LinearFitClip()`, a line through the sorted values
-  ([reference](docs/reference/images-stacking.md#throwing-out-what-is-far-off), roadmap 4.9.10.5).
+  ([reference](docs/reference/image-stacking.md#throwing-out-what-is-far-off), roadmap 4.9.10.5).
 - Tile-compressed FITS images read faster: the `RICE_1` decoder takes several bits at once and tiles
   are decoded on every core. A 2048 by 2048 image of dithered `f32`s takes 0.06 s instead of 0.12
   ([reference](docs/reference/fits-compressed.md), roadmap 4.2.5.9).
-- **Stacking frames.** [`images.stacking`](docs/reference/images-stacking.md) makes one deep frame
+- **Stacking frames.** [`images.stacking`](docs/reference/image-stacking.md) makes one deep frame
   of many aligned ones, and leaves out satellites and cosmic rays: `stack(frames,
   clip=SigmaClip(3.0))` takes the mean or the median at each pixel, with a weight, a scale and an
   offset for each frame, and says how many frames each pixel used. Given paths of `.npy` or FITS
