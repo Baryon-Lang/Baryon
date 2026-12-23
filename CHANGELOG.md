@@ -359,6 +359,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   of cores (roadmap 3.13.28).
 - The sum or mean of a group whose running total passes the largest `f64` on the way and comes back
   is the exact sum, where it was infinite (roadmap 3.13.28).
+- `size`, `count`, `min`, `max`, `first`, `last`, `var`, `std` and the sum of whole numbers by one
+  such column do not sort the rows either: the `max` of 10 million rows takes 0.02 s on 4 cores and
+  0.09 s on one, where it took 0.31 s, and the `std` 0.07 s and 0.20 s, where it took 0.37 s, with
+  the same digits (roadmap 3.13.31).
 
 ### Changed
 
