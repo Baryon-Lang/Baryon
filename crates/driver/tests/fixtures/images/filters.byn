@@ -75,7 +75,7 @@ def single() -> Raises[None, OSError | RuntimeError | ValueError]:
     told("levels", levels(color, 0.2, 0.8))
     told("levels, gamma 2", levels(color, gamma=2.0))
     told("levels, turned round", levels(color, 1.0, 0.0))
-    told("brightness", brightness_contrast(color, 1.0))
+    told("brightness", brightness_contrast(color, 0.5))
     told("contrast", brightness_contrast(color, contrast=-1.0))
     told("hue", hue_saturation(color, 120.0))
     told("no saturation", hue_saturation(color, saturation=-1.0))

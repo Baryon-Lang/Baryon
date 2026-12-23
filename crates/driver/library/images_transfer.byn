@@ -1,4 +1,4 @@
-"""Internal file of the image library (roadmap 4.8.5.8): the colours of one picture given to another.
+"""Internal file of the image library (roadmap 4.8.5.8): one picture's colours given to another.
 A program cannot import this file.
 
 Pictures are rows by columns by channels of linear light, 0 to 1, with red, green and blue first.
