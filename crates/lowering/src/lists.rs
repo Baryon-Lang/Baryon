@@ -1,8 +1,7 @@
 //! Lists (language reference, "Lists"): a display `[a, b]` builds one, `xs.append(value)`
-//! grows one, `len(xs)`, `xs[i]` and `value in xs` read one, `xs.copy()` and `xs[i:j:k]` copy
-//! one or part of one into a new list, `xs[i:j] = ys` replaces part of one, and `Array(xs)`
-//! copies one into a new array. A tuple display `(a, b)` is built here too, as a list display
-//! is.
+//! grows one, `len(xs)`, `xs[i]` and `value in xs` read one, `xs.copy()` copies one into a new
+//! list, and `Array(xs)` into a new array. The `list_slices` module lowers `xs[i:j:k]`. A tuple
+//! display `(a, b)` is built here too, as a list display is.
 //!
 //! The elements can be of any type. A list of `str`s, arrays, structs or other lists owns its
 //! elements: a display or `append` moves each value in, writing `xs[i] = v` drops the element
@@ -10,10 +9,7 @@
 //! borrow, since the checker rejects moving one out.
 
 use crate::builder::Builder;
-use mir::{
-    Argument, BinaryOperator, Builtin, Callee, Local, Operand, Piece, Place, Projection, Rvalue,
-    SliceIndex, TerminatorKind,
-};
+use mir::{Argument, Builtin, Callee, Operand, Piece, Place, Projection, Rvalue, TerminatorKind};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{FormatSpec, Type, TypeKind};
 
@@ -194,148 +190,6 @@ impl<'db> Builder<'db> {
         self.sort_in_place(Place::from(nothing), place.clone(), reverse, node);
     }
 
-    /// Whether `xs[i:j:k]` names a slice of a list: a subscript of a list by one slice.
-    pub(crate) fn is_list_slice(&self, node: NodeId) -> bool {
-        self.tree.kind(node) == SyntaxKind::Subscript
-            && self
-                .tree
-                .child(node, Role::Index)
-                .is_some_and(|index| self.tree.kind(index) == SyntaxKind::Slice)
-            && self
-                .tree
-                .child(node, Role::Value)
-                .is_some_and(|value| matches!(self.ty(value).kind(self.db), TypeKind::List(_)))
-    }
-
-    /// The list slice `node`, `xs[i:j:k]`, into `place`: a new list holding a copy of each
-    /// element the range takes, in order, as Python's list slice is a new list. The range
-    /// follows the rules of an array slice: the defaults, a negative literal counted from the
-    /// end, a negative step walking backwards, and a panic for a bound outside the list.
-    ///
-    /// Cost: one pass over the elements taken, with the appends that grow the new list.
-    pub(crate) fn list_slice(&mut self, place: &Place, node: NodeId) {
-        let (Some(list), Some(slice)) = (
-            self.tree.child(node, Role::Value),
-            self.tree.child(node, Role::Index),
-        ) else {
-            return;
-        };
-        let ty = self.ty(list);
-        if !self.copyable_elements(ty, "a slice", node) {
-            return;
-        }
-        let source = self.borrow(list);
-        let SliceIndex::Range {
-            start,
-            length,
-            step,
-        } = self.slice_range(&source, ty, 0, slice)
-        else {
-            return;
-        };
-        self.assign(place.clone(), Rvalue::Aggregate(ty, Vec::new()), node);
-        let int = self.int_type();
-        let copy = |local: Local| Operand::Copy(Place::from(local));
-        self.loop_nest(
-            &[copy(length)],
-            &mut Vec::new(),
-            node,
-            &mut |builder, indices| {
-                // The element at start + i * step.
-                let index = builder.temporary(int, node);
-                let offset = Rvalue::Binary(BinaryOperator::Multiply, copy(indices[0]), copy(step));
-                builder.assign(Place::from(index), offset, node);
-                let at = Rvalue::Binary(BinaryOperator::Add, copy(index), copy(start));
-                builder.assign(Place::from(index), at, node);
-                let from = source.clone().project(Projection::Index(vec![index]));
-                builder.append_copy(place, from, ty, node);
-            },
-        );
-    }
-
-    /// `xs[i:j] = values`, the assignment into the list slice `target`: the elements in the
-    /// range are replaced by copies of those of `values`, a list of the same type, which may be
-    /// longer or shorter, so the list grows or shrinks as Python's does. The range follows the
-    /// rules of a list slice read, [`Self::list_slice`]; an empty one, such as `xs[2:2]`,
-    /// inserts at its start. A slice with a step, `xs[::2] = values`, is not lowered yet.
-    ///
-    /// The new contents are built in a new list, from the elements before the range, the
-    /// values, and the elements after it, which then replaces the old one, dropping it. Reading
-    /// everything before writing anything makes `xs[1:2] = xs` correct.
-    ///
-    /// Cost: one pass over the list and the values, with the appends that grow the new list.
-    pub(crate) fn list_slice_store(&mut self, target: NodeId, values: NodeId) {
-        let (Some(list), Some(slice)) = (
-            self.tree.child(target, Role::Value),
-            self.tree.child(target, Role::Index),
-        ) else {
-            return;
-        };
-        if self.tree.child(slice, Role::Step).is_some() {
-            return self.unsupported(target, "assigning into a list slice with a step");
-        }
-        let ty = self.ty(list);
-        let Some(element) = self.list_element(ty, target) else {
-            return;
-        };
-        if !self.is_copy(element) && !matches!(element.kind(self.db), TypeKind::Str) {
-            let element = element.display(self.db);
-            let what = format!("assigning into a slice of a list of `{element}`");
-            return self.unsupported(target, &what);
-        }
-        let source = self.borrow(values);
-        let Some(destination) = self.changed_place(list) else {
-            return;
-        };
-        let SliceIndex::Range { start, length, .. } = self.slice_range(&destination, ty, 0, slice)
-        else {
-            return;
-        };
-        let int = self.int_type();
-        let copy = |local: Local| Operand::Copy(Place::from(local));
-        // The first index after the range, and how many elements follow it.
-        let (after, rest) = (self.temporary(int, target), self.temporary(int, target));
-        let end = Rvalue::Binary(BinaryOperator::Add, copy(start), copy(length));
-        self.assign(Place::from(after), end, target);
-        let total = self.length(&destination, ty, 0, target);
-        let remaining = Rvalue::Binary(BinaryOperator::Subtract, total, copy(after));
-        self.assign(Place::from(rest), remaining, target);
-        let count = self.length(&source, ty, 0, target);
-        let result = self.temporary(ty, target);
-        self.assign(
-            Place::from(result),
-            Rvalue::Aggregate(ty, Vec::new()),
-            target,
-        );
-        let parts = [
-            (destination.clone(), None, copy(start)),
-            (source, None, count),
-            (destination.clone(), Some(after), copy(rest)),
-        ];
-        for (from, offset, count) in parts {
-            self.loop_nest(
-                &[count],
-                &mut Vec::new(),
-                target,
-                &mut |builder, indices| {
-                    let index = match offset {
-                        Some(offset) => {
-                            let index = builder.temporary(int, target);
-                            let at =
-                                Rvalue::Binary(BinaryOperator::Add, copy(indices[0]), copy(offset));
-                            builder.assign(Place::from(index), at, target);
-                            index
-                        }
-                        None => indices[0],
-                    };
-                    let element = from.clone().project(Projection::Index(vec![index]));
-                    builder.append_copy(&Place::from(result), element, ty, target);
-                },
-            );
-        }
-        self.replace(destination, Operand::Move(Place::from(result)), target);
-    }
-
     /// Whether the elements of the list type `ty` can be copied into a new list: copy types and
     /// `str`s. Reports `operation`, such as "copy", as not lowered yet for other elements.
     pub(crate) fn copyable_elements(
@@ -362,14 +216,7 @@ impl<'db> Builder<'db> {
         let Some(element) = self.list_element(ty, node) else {
             return;
         };
-        let value = if matches!(element.kind(self.db), TypeKind::Str) {
-            let copy = self.temporary(element, node);
-            let piece = Piece::Value(from, FormatSpec::default());
-            self.assign(Place::from(copy), Rvalue::Format(vec![piece]), node);
-            Operand::Move(Place::from(copy))
-        } else {
-            Operand::Copy(from)
-        };
+        let value = self.element_copy(from, element, node);
         let nothing = self.temporary(Type::new(self.db, TypeKind::None), node);
         self.then(node, |next| TerminatorKind::Call {
             callee: Callee::Builtin(Builtin::Append),
@@ -378,5 +225,22 @@ impl<'db> Builder<'db> {
             target: next,
             error: None,
         });
+    }
+
+    /// A copy of the element at `from`, of type `element`: the value itself for a copy type, new
+    /// text for a `str`.
+    pub(crate) fn element_copy(
+        &mut self,
+        from: Place,
+        element: Type<'db>,
+        node: NodeId,
+    ) -> Operand<'db> {
+        if !matches!(element.kind(self.db), TypeKind::Str) {
+            return Operand::Copy(from);
+        }
+        let copy = self.temporary(element, node);
+        let piece = Piece::Value(from, FormatSpec::default());
+        self.assign(Place::from(copy), Rvalue::Format(vec![piece]), node);
+        Operand::Move(Place::from(copy))
     }
 }

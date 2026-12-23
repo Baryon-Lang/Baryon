@@ -356,6 +356,7 @@ mod kept_axes;
 mod lanes;
 mod list_contains;
 mod list_methods;
+mod list_slices;
 mod lists;
 mod loops;
 mod managers;

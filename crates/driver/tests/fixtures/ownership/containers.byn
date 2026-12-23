@@ -390,6 +390,21 @@ def list_assign_slice():
     show(xs[1])
 
 
+# site: list_assign_step
+# Assigning into a slice with a step, constant or not, and turning a list round by one.
+def list_assign_step():
+    xs = [NEW1, NEW2, NEW3]
+    ys = [make(4), make(5)]
+    xs[::2] = ys
+    show(xs[2])
+    show(ys[1])
+    xs[::len(ys)] = [NEW1, NEW2]
+    xs[::len(ys) - 1] = [NEW3]
+    show(xs[0])
+    ys[::-1] = ys
+    show(ys[0])
+
+
 # site: sorted_list
 # `sorted` of a variable, a new list.
 def sorted_list():

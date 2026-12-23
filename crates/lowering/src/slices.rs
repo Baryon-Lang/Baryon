@@ -209,7 +209,7 @@ impl<'db> Builder<'db> {
     }
 
     /// The value of the integer literal `node`, or of `-k` for a literal `k`.
-    fn signed_constant(&self, node: NodeId) -> Option<i128> {
+    pub(crate) fn signed_constant(&self, node: NodeId) -> Option<i128> {
         self.negative_literal(node)
             .map(|value| -value)
             .or_else(|| self.constant_integer(node))

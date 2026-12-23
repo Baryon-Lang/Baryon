@@ -11,11 +11,12 @@
 //! `start + counter`.
 //!
 //! The sequences are what a plain `for` loops over (the `collections` module): rank-1 arrays,
-//! lists, tuples whose items have one type and `str`s, plus `range` with a constant step. Each
+//! lists, tuples whose items have one type and `str`s, plus `range`. Each
 //! is computed once, before the loop, in the order written, and borrowed for the loop. An
 //! element that is not copied, such as a `str` in a list, is borrowed in place as in a plain
 //! loop, so the same rule holds: its variable may be used only inside the loops that bind it.
-//! A `str` is read forward one character at a time, so `reversed` of a `str` is not lowered yet.
+//! A `str` is read forward one character at a time, so `reversed` of a `str` reads the turned
+//! text `text[::-1]`, built once before the loop.
 //! The walk of `range` is built in the `range_walks` module.
 
 use crate::builder::Builder;
@@ -23,6 +24,7 @@ use crate::collections::Elements;
 use crate::frame_group_loops::GroupWalk;
 use crate::frame_rows::Rows;
 use crate::loops::Pass;
+use crate::range_walks::Stride;
 use database::Definition;
 use mir::{Argument, BinaryOperator, Builtin, Constant, Local, Operand, Place, Projection, Rvalue};
 use syntax::{NodeId, Role, SyntaxKind};
@@ -47,8 +49,8 @@ pub(crate) enum Walk<'db> {
     Range {
         /// The first number.
         first: Local,
-        /// The constant step between numbers.
-        step: i128,
+        /// The step between numbers.
+        step: Stride,
         /// The local holding how many numbers the range has.
         length: Local,
         /// Whether the walk runs from the last number to the first.
@@ -241,17 +243,19 @@ impl<'db> Builder<'db> {
             TypeKind::Array { element, rank: 1 } | TypeKind::List(element) => *element,
             TypeKind::Fixed { element, shape } if shape.rank() == 1 => *element,
             TypeKind::Tuple(items) if !items.is_empty() => items[0],
-            TypeKind::Str if !reversed => ty,
-            TypeKind::Str => {
-                self.unsupported(node, "`reversed` of a `str`");
-                return None;
-            }
+            TypeKind::Str => ty,
             _ => {
                 self.unsupported(node, "`for` loops over values of this type");
                 return None;
             }
         };
-        let collection = self.borrow(node);
+        let mut collection = self.borrow(node);
+        // The characters of a `str` are found one after another, so its last cannot be read
+        // first: the loop reads a turned copy forward instead.
+        let turned = reversed && matches!(ty.kind(self.db), TypeKind::Str);
+        if turned {
+            collection = self.turned_text(&collection, node);
+        }
         let (length, elements) = self.loop_elements(&collection, ty, node);
         let count = self.temporary(self.int_type(), node);
         self.assign(Place::from(count), Rvalue::Use(length), node);
@@ -260,7 +264,7 @@ impl<'db> Builder<'db> {
             elements,
             element,
             length: count,
-            reversed,
+            reversed: reversed && !turned,
         })
     }
 
@@ -435,7 +439,7 @@ impl<'db> Builder<'db> {
         &mut self,
         at: Local,
         first: Local,
-        step: i128,
+        step: Stride,
         ty: Type<'db>,
         target: NodeId,
     ) -> Place {
@@ -456,14 +460,16 @@ impl<'db> Builder<'db> {
             target,
         );
         let start = self.convert(Operand::Copy(Place::from(first)), ty, wide, target);
+        let step = match step {
+            Stride::Constant(step) => Operand::Constant(Constant::integer(wide, step)),
+            Stride::Runtime { step, .. } => {
+                self.convert(Operand::Copy(Place::from(step)), ty, wide, target)
+            }
+        };
         let value = self.temporary(wide, target);
         self.assign(
             Place::from(value),
-            Rvalue::Binary(
-                BinaryOperator::Multiply,
-                offset,
-                Operand::Constant(Constant::integer(wide, step)),
-            ),
+            Rvalue::Binary(BinaryOperator::Multiply, offset, step),
             target,
         );
         self.assign(

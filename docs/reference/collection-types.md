@@ -92,8 +92,10 @@ iteration and list comprehensions. A list is for building up data of unknown len
 - **Assigning to a slice**, `values[i:j] = more`, replaces the elements in the range with copies
   of those of the list `more`, which may be longer or shorter, so the list grows or shrinks as
   in Python. `values[i:i] = more` inserts at `i`, and `more` stays as it was. It rebuilds the
-  list, one pass over both. A slice with a step, `values[::2] = more`, cannot be assigned to
-  yet.
+  list, one pass over both. A slice with a step, `values[::2] = more`, writes over the elements
+  it takes, in place, so `more` must have as many: any other length panics, where Python raises a
+  `ValueError`, `attempt to assign sequence of size 3 to extended slice of size 2`.
+  `values[::-1] = values` turns a list round.
 - **Unpacking**, `y, x = position`, gives each name an element, in assignments and as the target
   of a loop, `for y, x in positions`. The list's length is checked when it runs, and a list of
   another length panics with both counts: `too many values to unpack (expected 2, got 3)`. A
