@@ -130,3 +130,4 @@ What becomes easier, what becomes harder, and what we give up.
 | [0095. A function a call receives can be handed on to a function value and its extra arguments](0095-functions-handed-on-to-function-values.md) | Accepted |
 | [0096. The `Fields` trait: a struct a library can read field by field, and `argparse`'s options struct](0096-fields-trait-and-options-structs.md) | Accepted |
 | [0097. A struct field may have a default, as a dataclass field does](0097-struct-field-defaults.md) | Accepted |
+| [0098. A property may raise, and reading it follows a call's rules](0098-properties-that-raise.md) | Accepted |

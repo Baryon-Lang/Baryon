@@ -17,6 +17,7 @@ from astrobaryon.stats import gaussian_fwhm_to_sigma
 from photutils_apsegment import CORRECTED, NONE, SOURCE, classify
 from photutils_catkron import max_aperture_size
 from photutils_catmeasure import Inputs
+from photutils_catpass import error_at
 
 PIXEL_VARIANCE: Final = 1.0 / 12.0  # the variance of a position uniform over one pixel
 WINDOW_STEPS: Final = 16  # the most steps a windowed centroid takes
@@ -34,16 +35,6 @@ class Centred(Struct):
     var_y: Array[f64, 1]  # the variance of each y
     cov_xy: Array[f64, 1]  # the covariance of each x and y
     fallback: Array[bool, 1]  # whether the source fell back
-
-
-class _Window(Struct):
-    """What every window of a catalog reads: the pixels to leave out, the error image and how
-    other sources' pixels are treated."""
-
-    masked: Array[bool, 2]  # the pixels to leave out: user-masked or non-finite data
-    error: Array[f64, 2]  # each pixel's 1-sigma error; zeros without an error image
-    has_error: bool  # whether `error` was given
-    method: int  # the segmentation masking method, `NONE` to `CORRECT`
 
 
 class _Sums(Struct):
@@ -77,12 +68,8 @@ def windowed(
         var_x=Array.zeros(count) + nan, var_y=Array.zeros(count) + nan,
         cov_xy=Array.zeros(count) + nan, fallback=Array.zeros(count, bool),
     )
-    window = _Window(
-        masked=inputs.plane != 0, error=_error_image(inputs.error, inputs.data),
-        has_error=inputs.error is not None, method=method,
-    )
     limit = float(max_aperture_size(inputs.data))
-    for k in range(count):
+    for k in prange(count):
         found.fallback[k] = not isfinite(half_light[k])
         if found.fallback[k]:
             continue
@@ -96,7 +83,7 @@ def windowed(
         moments = (0.0, 0.0, 0.0)
         if isfinite(xcen[k]) and isfinite(ycen[k]):
             x, y, flux, moments, errors = _stepped(
-                inputs, window, sigma, inputs.labels[k], xcen[k], ycen[k], limit,
+                inputs, method, sigma, inputs.labels[k], xcen[k], ycen[k], limit,
             )
             found.var_x[k], found.var_y[k], found.cov_xy[k] = errors
         dx = xcen[k] - x
@@ -118,15 +105,8 @@ def windowed(
     return found
 
 
-def _error_image(error: Array[f64, 2] | None, data: Array[f64, 2]) -> Array[f64, 2]:
-    """`error`, or zeros the shape of `data` without one."""
-    if error is None:
-        return Array.zeros((data.shape[0], data.shape[1]))
-    return error.copy()
-
-
 def _stepped(
-    inputs: Inputs, window: _Window, sigma: f64, label: int, x0: f64, y0: f64, limit: f64,
+    inputs: Inputs, method: int, sigma: f64, label: int, x0: f64, y0: f64, limit: f64,
 ) -> tuple[f64, f64, f64, tuple[f64, f64, f64], tuple[f64, f64, f64]]:
     """The windowed centroid of source `label` stepped from (`x0`, `y0`) with a Gaussian of
     `sigma`, as `(x, y, flux, (mxx, myy, mxy), (var_x, var_y, cov_xy))`: the weighted flux of
@@ -154,7 +134,7 @@ def _stepped(
     dy = 0.0
     steps = 0
     while steps < WINDOW_STEPS and step > WINDOW_TOLERANCE:
-        sums = _summed(inputs, window, sigma, label, x, y, radius, halfsize)
+        sums = _summed(inputs, method, sigma, label, x, y, radius, halfsize)
         if sums.missed:
             x = nan
             y = nan
@@ -170,7 +150,7 @@ def _stepped(
     if last.missed or not (isfinite(flux) and flux > 0.0):
         return (x, y, flux, no_moments, no_errors)
     moments = (last.xx / flux - dx * dx, last.yy / flux - dy * dy, last.xy / flux - dx * dy)
-    if not window.has_error:
+    if inputs.error is None:
         return (x, y, flux, moments, no_errors)
     norm = 4.0 / (flux * flux)
     spread = last.error * PIXEL_VARIANCE * norm
@@ -179,7 +159,7 @@ def _stepped(
 
 
 def _summed(
-    inputs: Inputs, window: _Window, sigma: f64, label: int, x: f64, y: f64, radius: f64,
+    inputs: Inputs, method: int, sigma: f64, label: int, x: f64, y: f64, radius: f64,
     halfsize: int,
 ) -> _Sums:
     """The Gaussian-weighted sums over the window of half-width `halfsize` about (`x`, `y`),
@@ -209,13 +189,13 @@ def _summed(
             dx = float(ix) - x
             dy = float(iy) - y
             rr = dx * dx + dy * dy
-            if rr > radius_sq or window.masked[iy, ix]:
+            if rr > radius_sq or inputs.masked[iy, ix]:
                 continue
             sx = ix
             sy = iy
-            if window.method != NONE:
+            if method != NONE:
                 outcome, sx, sy = classify(
-                    inputs.segm, window.masked, window.method, label, ix, iy, (x0, x1, y0, y1),
+                    inputs.segm, inputs.masked, method, label, ix, iy, (x0, x1, y0, y1),
                     ccx, ccy,
                 )
                 if outcome != SOURCE and outcome != CORRECTED:
@@ -228,8 +208,8 @@ def _summed(
             sums.xx += wv * dx * dx
             sums.yy += wv * dy * dy
             sums.xy += wv * dx * dy
-            if window.has_error:
-                e = window.error[sy, sx]
+            if inputs.error is not None:
+                e = error_at(inputs.error, sy, sx)
                 wsq = w * w
                 sums.error += wsq * e * e
                 sums.error_xx += wsq * e * e * dx * dx

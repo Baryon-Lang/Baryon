@@ -59,7 +59,7 @@ def fane03(t: f64) -> f64:
 
 
 def fundamental_series(
-    table: Array[f64, 1], arguments: FundamentalArguments, first: int, last: int, start: f64
+    table: list[f64], arguments: FundamentalArguments, first: int, last: int, start: f64
 ) -> f64:
     """`start` plus the terms of `table` from row `first` down to row `last`, as ERFA sums them,
     smallest first: each row holds eight multiples of the fundamental arguments and then a sine
@@ -75,8 +75,11 @@ def fundamental_series(
     return total
 
 
-def _series00() -> Array[f64, 1]:
-    """The 66 terms of `s00`'s series for s + XY/2, in ERFA's order, ten numbers a term: rows 0
+def _series00(
+    arguments: FundamentalArguments, first: int, last: int, start: f64
+) -> f64:
+    """`start` plus the terms `first` down to `last` of the 66 of `s00`'s series for s + XY/2,
+    in ERFA's order, ten numbers a term: rows 0
     to 32 multiply t⁰, 33 to 35 t¹, 36 to 60 t², 61 to 64 t³ and 65 t⁴. Each row holds the
     multiples of l, l′, F, D, Ω, the longitudes of Venus and Earth and p_A, then the sine and
     cosine coefficients in arcseconds."""
@@ -126,7 +129,7 @@ def _series00() -> Array[f64, 1]:
         2.0, 0.0, 0.0, 0.0, -0.01e-6, -0.24e-6, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.00e-6,
         0.22e-6, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, -0.26e-6, -0.01e-6,
     ]
-    return Array(values)
+    return fundamental_series(values, arguments, first, last, start)
 
 
 def s00(date1: f64, date2: f64, x: f64, y: f64) -> f64:
@@ -146,12 +149,11 @@ def s00(date1: f64, date2: f64, x: f64, y: f64) -> f64:
     """
     t = ((date1 - DJ00) + date2) / DJC
     arguments = fundamental_arguments(t)
-    table = _series00()
-    w0 = fundamental_series(table, arguments, 32, 0, 94.00e-6)
-    w1 = fundamental_series(table, arguments, 35, 33, 3808.35e-6)
-    w2 = fundamental_series(table, arguments, 60, 36, -119.94e-6)
-    w3 = fundamental_series(table, arguments, 64, 61, -72574.09e-6)
-    w4 = fundamental_series(table, arguments, 65, 65, 27.70e-6)
+    w0 = _series00(arguments, 32, 0, 94.00e-6)
+    w1 = _series00(arguments, 35, 33, 3808.35e-6)
+    w2 = _series00(arguments, 60, 36, -119.94e-6)
+    w3 = _series00(arguments, 64, 61, -72574.09e-6)
+    w4 = _series00(arguments, 65, 65, 27.70e-6)
     w5 = 15.61e-6
     return (w0 + (w1 + (w2 + (w3 + (w4 + w5 * t) * t) * t) * t) * t) * DAS2R - x * y / 2.0
 

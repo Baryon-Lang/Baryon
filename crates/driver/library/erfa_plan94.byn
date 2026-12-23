@@ -30,7 +30,7 @@ _COSEPS: Final = 0.9174820620691818  # cosine of the same
 _KMAX: Final = 10  # the most iterations for Kepler's equation
 
 
-def _planets() -> Array[f64, 1]:
+def _planets(at: int) -> f64:
     """The elements of the eight planets, Mercury to Neptune with the Earth-Moon barycentre
     third, in ERFA's tables, one planet of `_COLUMNS` numbers after another. For each: the
     semi-major axis `a` (au), mean longitude `dlm` (degrees and arcseconds), eccentricity `e`,
@@ -99,17 +99,17 @@ def _planets() -> Array[f64, 1]:
         204.0, 4.0, 102.0, 89948.0, 2103.0, 8963.0, 2695.0, 3682.0, 1648.0, 866.0, -154.0, -1963.0,
         -283.0, -47645.0, 11647.0, 2166.0, 3194.0, 679.0, 0.0, -244.0, -419.0, -2531.0, 48.0,
     ]
-    return Array(values)
+    return values[at]
 
 
-def _quadratic(table: Array[f64, 1], at: int, t: f64) -> f64:
-    """`table[at] + (table[at + 1] + table[at + 2] t) t`, as ERFA writes the mean elements."""
-    return table[at] + (table[at + 1] + table[at + 2] * t) * t
+def _quadratic(at: int, t: f64) -> f64:
+    """The mean element whose constant, t and t² terms start at number `at`, as ERFA writes it."""
+    return _planets(at) + (_planets(at + 1) + _planets(at + 2) * t) * t
 
 
-def _angle(table: Array[f64, 1], at: int, t: f64) -> f64:
+def _angle(at: int, t: f64) -> f64:
     """An angle of degrees with arcsecond t and t² terms, in radians, as ERFA writes them."""
-    return (3600.0 * table[at] + (table[at + 1] + table[at + 2] * t) * t) * DAS2R
+    return (3600.0 * _planets(at) + (_planets(at + 1) + _planets(at + 2) * t) * t) * DAS2R
 
 
 def plan94(date1: f64, date2: f64, np: int) -> Raises[PV, ErfaError]:
@@ -135,29 +135,28 @@ def plan94(date1: f64, date2: f64, np: int) -> Raises[PV, ErfaError]:
     """
     if np < 1 or np > 8:
         raise failure("plan94", "illegal NP (outside 1-8)")
-    table = _planets()
     row = (np - 1) * _COLUMNS
     # Julian millennia since J2000.0.
     t = ((date1 - DJ00) + date2) / DJM
     # The mean elements.
-    da = _quadratic(table, row, t)
-    dl = _angle(table, row + 3, t)
-    de = _quadratic(table, row + 6, t)
-    dp = anpm(_angle(table, row + 9, t))
-    di = _angle(table, row + 12, t)
-    dom = anpm(_angle(table, row + 15, t))
+    da = _quadratic(row, t)
+    dl = _angle(row + 3, t)
+    de = _quadratic(row + 6, t)
+    dp = anpm(_angle(row + 9, t))
+    di = _angle(row + 12, t)
+    dom = anpm(_angle(row + 15, t))
     # The trigonometric terms.
     dmu = 0.35953620 * t
     for k in range(8):
-        arga = table[row + 19 + k] * dmu
-        argl = table[row + 46 + k] * dmu
-        da += (table[row + 28 + k] * cos(arga) + table[row + 37 + k] * sin(arga)) * 1e-7
-        dl += (table[row + 56 + k] * cos(argl) + table[row + 66 + k] * sin(argl)) * 1e-7
-    arga = table[row + 27] * dmu
-    da += t * (table[row + 36] * cos(arga) + table[row + 45] * sin(arga)) * 1e-7
+        arga = _planets(row + 19 + k) * dmu
+        argl = _planets(row + 46 + k) * dmu
+        da += (_planets(row + 28 + k) * cos(arga) + _planets(row + 37 + k) * sin(arga)) * 1e-7
+        dl += (_planets(row + 56 + k) * cos(argl) + _planets(row + 66 + k) * sin(argl)) * 1e-7
+    arga = _planets(row + 27) * dmu
+    da += t * (_planets(row + 36) * cos(arga) + _planets(row + 45) * sin(arga)) * 1e-7
     for k in range(8, 10):
-        argl = table[row + 46 + k] * dmu
-        dl += t * (table[row + 56 + k] * cos(argl) + table[row + 66 + k] * sin(argl)) * 1e-7
+        argl = _planets(row + 46 + k) * dmu
+        dl += t * (_planets(row + 56 + k) * cos(argl) + _planets(row + 66 + k) * sin(argl)) * 1e-7
     dl = fmod(dl, D2PI)
     # Kepler's equation, iterated for the eccentric anomaly.
     am = dl - dp
@@ -172,7 +171,7 @@ def plan94(date1: f64, date2: f64, np: int) -> Raises[PV, ErfaError]:
     ae2 = ae / 2.0
     at = 2.0 * atan2(sqrt((1.0 + de) / (1.0 - de)) * sin(ae2), cos(ae2))
     r = da * (1.0 - de * cos(ae))
-    v = _GK * sqrt((1.0 + 1.0 / table[row + 18]) / (da * da * da))
+    v = _GK * sqrt((1.0 + 1.0 / _planets(row + 18)) / (da * da * da))
     si2 = sin(di / 2.0)
     xq = si2 * cos(dom)
     xp = si2 * sin(dom)

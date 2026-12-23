@@ -49,6 +49,29 @@ class Particle(Struct):
   start = Point.origin()
   end = Point.on_axis(2.5)
   ```
+- A field is read off any expression that gives a struct, a call's result included:
+  `fitted().slope`. The rest of the result is dropped when the statement ends. Each such read
+  makes the call again, so name the result to read two of its fields:
+
+  ```python
+  class Line(Struct):
+      slope: f64
+      intercept: f64
+
+
+  def fitted() -> Line:
+      return Line(2.0, 1.0)
+
+
+  print(fitted().slope)                    # 2.0
+  line = fitted()                          # one call for both fields
+  print(line.slope, line.intercept)        # 2.0 1.0
+  ```
+
+  A field that owns memory moves out, `names = result().names`, unless the struct's class has
+  [`__del__`](values-and-references.md#code-that-runs-when-a-value-is-dropped-__del__), which needs
+  the whole value; keep a copy there, `result().names.copy()`. A slice of an array field is a
+  view of the result's memory, so it is copied to be kept, as any slice is.
 - A struct answers `+`, `==`, `+=` and the other operators by defining `__add__`, `__eq__`,
   `__iadd__` and the rest: see [Operators on structs](operators.md).
 - A method decorated `@property` is read as an attribute, without parentheses: see
