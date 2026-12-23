@@ -1,0 +1,195 @@
+//! What to write instead of a Python module or built-in that Baryon does not have.
+//!
+//! Most newcomers know Python, and the first line of their first program is often
+//! `import numpy as np`. "No module named `numpy`" is true and no help: arrays are built in. The
+//! notes here name what does the same job. A name is listed only while Baryon has something to
+//! offer in its place, so adding the module or the built-in deletes its line.
+
+use database::STANDARD_MODULES;
+
+/// `SciPy`'s and `NumPy`'s modules that Baryon has under the last part of their names.
+const SCIENTIFIC: [&str; 9] = [
+    "fft",
+    "integrate",
+    "interpolate",
+    "linalg",
+    "ndimage",
+    "optimize",
+    "random",
+    "spatial",
+    "special",
+];
+
+/// The errors Python has for a failed file operation, each an `OSError` with a `kind` here.
+const FILE_ERRORS: [(&str, &str); 6] = [
+    ("FileNotFoundError", "FILE_NOT_FOUND"),
+    ("FileExistsError", "FILE_EXISTS"),
+    ("PermissionError", "PERMISSION"),
+    ("IsADirectoryError", "IS_A_DIRECTORY"),
+    ("NotADirectoryError", "NOT_A_DIRECTORY"),
+    ("TimeoutError", "TIMEOUT"),
+];
+
+/// The note for an import of the module `path`, which does not exist, when it is a Python module
+/// whose job something in Baryon does.
+///
+/// Cost: a few comparisons, and only when an import has already failed.
+pub(crate) fn module_note(path: &str) -> Option<String> {
+    let (package, rest) = path.split_once('.').unwrap_or((path, ""));
+    let note = match package {
+        "numpy" | "scipy" if SCIENTIFIC.contains(&rest) => {
+            return Some(format!("the module is `{rest}` here: `import {rest}`"));
+        }
+        "scipy" if rest == "stats" => {
+            "the module is `stats` here, with NumPy's summaries: `import stats`"
+        }
+        "numpy" => {
+            "arrays are built in, with no import: `Array([1.0, 2.0])` for `np.array([1.0, 2.0])`, \
+             and `sin` and the like come from `math` (guide, \"Coming from NumPy\")"
+        }
+        "scipy" => {
+            "SciPy's modules are imported by their own names, such as `import optimize` or \
+             `from integrate import quad`"
+        }
+        "pandas" => {
+            "`DataFrame` is built in, with no import: `DataFrame.read_csv(path)` for \
+             `pd.read_csv(path)` (guide, \"A worked analysis with DataFrame\")"
+        }
+        "matplotlib" => {
+            "`byplot` draws with matplotlib's names: `import byplot as plt`, then \
+             `ax = plt.axes()` and `ax.plot(x, y)` (reference, \"Plotting\")"
+        }
+        "astropy" | "astrobaryon" => return Some(astropy_note(rest)),
+        "h5py" => "the module is `h5by` here: `import h5by`",
+        "statistics" => "`mean` and the like are methods of an `Array`, and `stats` has `median`",
+        "typing" => {
+            "types need no import: `list[f64]`, `dict[str, i64]`, `f64 | None` and `Callable` are \
+             built in"
+        }
+        "dataclasses" => {
+            "a class with the base `Struct` is a dataclass, with no decorator: \
+             `class Star(Struct):`"
+        }
+        "abc" => "a class with the base `Protocol` lists the methods other classes must have",
+        "copy" => "`.copy()` copies a value and everything in it, as `copy.deepcopy` does",
+        "datetime" => {
+            "dates are not built yet; `time` has the clocks, and `Time` of `astrobaryon.time` \
+             reads, writes and subtracts dates"
+        }
+        "json" => {
+            "JSON is not built yet (roadmap 3.29); a `DataFrame` reads and writes CSV and Parquet"
+        }
+        "logging" => {
+            "`warnings.warn` reports a problem and `print(text, file=sys.stderr)` writes a log line"
+        }
+        "multiprocessing" | "threading" | "concurrent" => {
+            "`for i in prange(n):` runs a loop on every core (reference, \"Parallel and vector loops\")"
+        }
+        "pytest" | "unittest" => {
+            "a test is a function marked `@test`, with no import, and `baryon test` runs them all"
+        }
+        _ => return None,
+    };
+    Some(note.to_owned())
+}
+
+/// The note for a module `AstroPy` has at `astropy.<rest>`.
+fn astropy_note(rest: &str) -> String {
+    if rest == "io" || rest.starts_with("io.fits") {
+        return "the module is `fits` here: `import fits`".to_owned();
+    }
+    let same = format!("astrobaryon.{rest}");
+    if STANDARD_MODULES.contains(&same.as_str()) {
+        return format!("the module is `{same}` here");
+    }
+    "AstroPy's modules are in `astrobaryon`, such as `from astrobaryon import units as u` \
+     (reference, \"Moving from AstroPy\")"
+        .to_owned()
+}
+
+/// The note for `name`, read where nothing defines it, when it is a Python built-in whose job
+/// something in Baryon does.
+///
+/// Cost: a few comparisons, and only when a name has already failed to resolve.
+pub(crate) fn built_in_note(name: &str) -> Option<String> {
+    if let Some((_, kind)) = FILE_ERRORS.iter().find(|(error, _)| *error == name) {
+        return Some(format!(
+            "catch `OSError` and look at its kind: `except OSError as error:`, then \
+             `if error.kind == ErrorKind.{kind}:`, after `from os import ErrorKind`"
+        ));
+    }
+    let note = match name {
+        "IOError" => "it is `OSError` here, as in Python 3",
+        "TypeError" | "NameError" | "ImportError" | "ModuleNotFoundError" => {
+            "the compiler reports this mistake before the program runs, so there is nothing to \
+             catch"
+        }
+        "ZeroDivisionError" => {
+            "dividing a float by zero gives infinity or NaN, and dividing an integer with `//` \
+             ends the program; test the divisor first"
+        }
+        "AssertionError" | "OverflowError" => {
+            "this ends the program with a message here, and cannot be caught (reference, \
+             \"Errors and panics\")"
+        }
+        "isinstance" => {
+            "a variable has one type, known when the program is compiled; `match` tells the \
+             members of a union of classes apart"
+        }
+        "getattr" | "setattr" | "hasattr" => {
+            "a class's fields are known when the program is compiled: write `value.name`"
+        }
+        "super" => {
+            "a class inherits from no other class (reference, \"Structs, enums and unions\")"
+        }
+        "map" => "write a list comprehension: `[f(x) for x in values]`",
+        "filter" => "write a list comprehension: `[x for x in values if keep(x)]`",
+        "repr" => "write it in an f-string: `f\"{value!r}\"`",
+        "format" => "write it in an f-string: `f\"{value:.2f}\"`",
+        "bytes" | "bytearray" => {
+            "bytes are an `Array[u8, 1]`: `text.encode()` makes one, and `data.decode()` reads \
+             text from one"
+        }
+        "exit" | "quit" => "write `sys.exit()`, after `import sys`",
+        _ => return None,
+    };
+    Some(note.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every module a note tells the reader to import exists, so a renamed module fails here
+    /// and not in a newcomer's first program.
+    #[test]
+    fn the_modules_the_notes_name_exist() {
+        let named = [
+            "stats", "byplot", "h5by", "time", "fits", "os", "sys", "math",
+        ];
+        for module in SCIENTIFIC.iter().chain(&named) {
+            assert!(STANDARD_MODULES.contains(module), "no module `{module}`");
+        }
+    }
+
+    /// An `AstroPy` module Baryon has is named in full; any other gets the general note.
+    #[test]
+    fn an_astropy_module_is_named_where_it_is() {
+        assert_eq!(
+            module_note("astropy.coordinates").as_deref(),
+            Some("the module is `astrobaryon.coordinates` here")
+        );
+        assert_eq!(
+            module_note("astropy.io.fits").as_deref(),
+            Some("the module is `fits` here: `import fits`")
+        );
+        assert!(module_note("astropy.wrong").is_some_and(|note| note.contains("Moving from")));
+    }
+
+    /// A module or a name nobody knows from Python gets no note.
+    #[test]
+    fn an_unknown_name_gets_no_note() {
+        assert_eq!(module_note("physics.nbdy"), None);
+        assert_eq!(built_in_note("velocity"), None);
+    }
+}

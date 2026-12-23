@@ -5,6 +5,7 @@
 //! What each file holds in each mode is in `tests/fixtures/images`; its `README.md` says how it
 //! was worked out.
 
+use super::images_maths::printed_beside;
 use super::{baryon_build, package, program_command, stderr};
 use std::fs;
 use std::io;
@@ -67,7 +68,7 @@ True
 L;F [  0 128 255   0 255   0] [    0 32768 65535     0 65535     0]
 [-0.5  0.5  1.7  nan  inf -inf]
 fine.PNG (3, 2)
-ValueError: unknown file extension: .jpg
+ValueError: unknown file extension: .webp
 ValueError: unknown file extension: 
 ValueError: compress_level is 0 to 9, not 10
 OSError: ErrorKind.FILE_NOT_FOUND No such file or directory missing/picture.png
@@ -108,6 +109,127 @@ fn pictures_of_several_pieces_come_back_the_same() -> io::Result<()> {
     Ok(())
 }
 
+/// Photographs are turned as Pillow turns them, TIFF gives every mode back, JPEG comes near, and a
+/// picture over the limit, a missing page and a mode the format cannot hold are errors.
+#[test]
+fn jpeg_and_tiff_files_open_and_save() -> io::Result<()> {
+    let found = printed(
+        "images-files",
+        include_str!("../fixtures/images/files.byn"),
+        &[
+            ("turns.txt", include_str!("../fixtures/images/turns.txt")),
+            ("pages.txt", include_str!("../fixtures/images/pages.txt")),
+        ],
+    )?;
+    assert_eq!(found, FILES);
+    Ok(())
+}
+
+/// What `files.byn` prints.
+const FILES: &str = "\
+19 files turned as Pillow turns them
+the same as TIFF: L LA RGB RGBA I;16 LA;16 RGB;16 RGBA;16 L;F LA;F RGB;F RGBA;F
+L at 75: True, smaller True
+L at 95: True, smaller True
+RGB at 75: True, smaller True
+RGB at 95: True, smaller True
+pages: (3, 2) (5, 4)
+it has 2 pages, counted from 0, and page 2 was asked for
+it has 2 pages, counted from 0, and page -1 was asked for
+(30, 20) PNG file: it is 30 by 20, more than the limit of 599 pixels
+(30, 20) JPEG file: it is 30 by 20, more than the limit of 599 pixels
+(30, 20) TIFF file: it is 30 by 20, more than the limit of 599 pixels
+it has 1 page, counted from 0, and page 1 was asked for
+OSError cannot write mode RGBA as JPEG
+OSError cannot write mode I;16 as JPEG
+OSError cannot write mode L;F as PNG
+ValueError ValueError(message='quality is 1 to 100, not 0')
+ValueError ValueError(message='unknown file extension: .webp')
+ValueError ValueError(message='cannot write empty image')
+";
+
+/// The 497 files of the older formats that `classic.rs` tries on their readers open by
+/// `Image.open`, every mode is saved in every format that has room for it and comes back, and the
+/// rest is refused.
+///
+/// # Errors
+///
+/// Fails when the package cannot be written or the program cannot be run.
+#[test]
+fn classic_formats_open_and_save() -> io::Result<()> {
+    let found = printed(
+        "images-classic",
+        include_str!("../fixtures/images/classic.byn"),
+        &[
+            ("bmp.txt", include_str!("../fixtures/classic/bmp.txt")),
+            ("pnm.txt", include_str!("../fixtures/classic/pnm.txt")),
+            ("tga.txt", include_str!("../fixtures/classic/tga.txt")),
+            ("qoi.txt", include_str!("../fixtures/classic/qoi.txt")),
+            ("icons.txt", include_str!("../fixtures/classic/icons.txt")),
+            ("raster.txt", include_str!("../fixtures/classic/raster.txt")),
+            ("hdr.txt", include_str!("../fixtures/classic/hdr.txt")),
+            ("dds.txt", include_str!("../fixtures/classic/dds.txt")),
+        ],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/classic_printed.txt")
+    );
+    Ok(())
+}
+
+/// A channel of a picture in any mode is its samples, an alpha put in leaves the colours as they
+/// are, and what does not fit is refused with Pillow's words.
+#[test]
+fn channels_come_out_and_an_alpha_goes_in() -> io::Result<()> {
+    let found = printed(
+        "images-channels",
+        include_str!("../fixtures/images/channels.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        "\
+L LA True
+LA LA True
+RGB RGBA True
+RGBA RGBA True
+I;16 LA;16 True
+LA;16 LA;16 True
+RGB;16 RGBA;16 True
+RGBA;16 RGBA;16 True
+L;F LA;F True
+LA;F LA;F True
+RGB;F RGBA;F True
+RGBA;F RGBA;F True
+The image has no channel \"A\"
+illegal image mode
+images do not match
+"
+    );
+    Ok(())
+}
+
+/// A picture with a palette keeps it in files and where pixels only move, gives what its colours
+/// give everywhere else, and palettes are chosen for pictures without.
+///
+/// # Errors
+///
+/// Fails when the package cannot be written or the program cannot be run.
+#[test]
+fn palettes_are_kept_and_chosen() -> io::Result<()> {
+    let found = printed(
+        "images-palettes",
+        include_str!("../fixtures/images/palettes.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/palettes_printed.txt")
+    );
+    Ok(())
+}
+
 /// Pictures of noise resized with every filter, turned, cropped and pasted are Pillow's: exactly in
 /// 8 bits, to one step in 16, and to the rounding of `f32` in float.
 #[test]
@@ -117,7 +239,7 @@ fn sizes_turns_crops_and_pastes_are_pillows() -> io::Result<()> {
         include_str!("../fixtures/images/sizes.byn"),
         &[("sizes.txt", include_str!("../fixtures/images/sizes.txt"))],
     )?;
-    assert_eq!(found, "565 as Pillow\n");
+    assert_eq!(found, "619 as Pillow\n");
     Ok(())
 }
 
@@ -138,6 +260,7 @@ fn drawings_and_colours_are_pillows() -> io::Result<()> {
 617 shapes cover Pillow's pixels
 632 colours are Pillow's
 65535 32896 257 514
+True
 [1.  0.2 0.2 0.2 1. ]
 [  0   0   0 255] [1 2 3 4]
 0 pixels moved wrongly; (7, 5)
@@ -149,6 +272,8 @@ unknown color specifier: 'rgb(1,2)'
 unknown color specifier: 'rgb(1,2,256)'
 unknown color specifier: 'rgb(1,-2,3)'
 unknown color specifier: '#é'
+unknown color specifier: 'nocolor'
+unknown color specifier: 'nocolor'
 x1 must be greater than or equal to x0
 y1 must be greater than or equal to y0
 an ellipse is at most 46340 pixels wide and high
@@ -166,12 +291,12 @@ fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
     page_holds(
         "images",
         include_str!("../../../../docs/reference/images.md"),
-        6,
+        10,
     )
 }
 
 /// Checks that each of the `count` programs of a reference page, called `title`, prints what the
-/// page says.
+/// page says. The font of the tests lies beside each, for those that draw text.
 ///
 /// # Errors
 ///
@@ -186,7 +311,8 @@ pub(super) fn page_holds(title: &str, page: &str, count: usize) -> io::Result<()
         let expected = shown.map_or("", |(text, _)| text);
         programs += 1;
         let name = format!("{title}-page-{programs}");
-        assert_eq!(printed(&name, program, &[])?, expected);
+        let found = printed_beside(&name, program, &[], &["baryon-test.ttf"])?;
+        assert_eq!(found, expected);
     }
     assert_eq!(programs, count);
     Ok(())

@@ -120,6 +120,11 @@ hold: a call that makes such an array, as `filled((1, 2.5), 3)` for
 `def filled[T: Copy](x: T, n: i64) -> Array[T, 1]`, is reported as not built yet (issue #975).
 For an array with missing values write `Array[f64 | None, 1]` itself.
 
+`Array.zeros` of numbers or `bool`s costs no pass over a large array: the operating system hands out
+memory that already holds zeros, and each part takes real memory only when the program first touches
+it. So start from `zeros`, not `ones` or `fill`, when a loop is about to write every element, above
+all a [`prange`](parallel-loops.md) loop, whose cores then share that first touch too.
+
 A [union](structs.md#unions-of-structs) has no zero or one either, so `Array.zeros` and
 `Array.ones` of a union are errors: no member is picked to stand for the union. Name the members
 the array starts with instead, in a list with the array type written out, or repeat one member

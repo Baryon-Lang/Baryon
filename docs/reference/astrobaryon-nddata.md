@@ -1,8 +1,9 @@
 # Cutouts and image containers: `astrobaryon.nddata`
 
 `astrobaryon.nddata` is AstroPy's `astropy.nddata` with AstroPy's names (roadmap 4.2.15.1): its
-cutouts, and the image containers `NDData` and `CCDData` with their uncertainties
-([below](#nddata-and-ccddata)). `Cutout2D` cuts a rectangle out of an image about a position
+cutouts, the image containers `NDData` and `CCDData` with their uncertainties
+([below](#nddata-and-ccddata)), and its blocks of pixels and data quality flags
+([below](#blocks-and-flags)). `Cutout2D` cuts a rectangle out of an image about a position
 given in pixels or on the sky, with a size in pixels or angles, and says where the rectangle
 lies on the image. With a world coordinate system it carries a copy moved to match, so the
 cutout's pixels map to the same places on the sky as the image's.
@@ -291,6 +292,77 @@ uncertainty and a mask, 71 MB, takes 0.11 s, where AstroPy takes 0.03 s. Arithme
 array each for the pixels, the uncertainty and the mask, and works the uncertainty out on every
 core.
 
+## Blocks and flags
+
+`block_reduce` makes an image smaller by adding up blocks of pixels, as a camera bins them, and
+`block_replicate` makes one larger. A data quality image holds, in each pixel, the sum of a power
+of two for each thing wrong with it; `bitfield_to_boolean_mask` turns it into a mask (roadmap
+4.2.15.6).
+
+```python
+from astrobaryon.nddata import (
+    bitfield_to_boolean_mask, block_reduce, block_replicate, interpret_bit_flags,
+)
+
+
+def brightest(block: Array[f64, 1]) -> f64:
+    """The largest value of a block."""
+    return block.max()
+
+
+def main() -> Raises[None, ValueError | KeyError]:
+    image = Array.linspace(0.0, 15.0, 16).reshape((4, 4)).copy()
+    print(block_reduce(image, 2))
+    print(block_reduce(image, (1, 4), brightest))
+    print(block_replicate(block_reduce(image, 4), 2))
+    names = {"CR": 1, "CLOUDY": 4, "RAINY": 8}
+    print(interpret_bit_flags("CR,RAINY", flag_name_map=names))
+    quality = Array([[0, 1, 4], [8, 5, 0]])
+    print(bitfield_to_boolean_mask(quality))
+    print(bitfield_to_boolean_mask(quality, "CLOUDY", flag_name_map=names))
+```
+
+It prints, as AstroPy does:
+
+```text
+[[10. 18.]
+ [42. 50.]]
+[[ 3.]
+ [ 7.]
+ [11.]
+ [15.]]
+[[30. 30.]
+ [30. 30.]]
+9
+[[False  True  True]
+ [ True  True False]]
+[[False  True False]
+ [ True  True False]]
+```
+
+| Name | What it does |
+| --- | --- |
+| `block_reduce(data, block_size)`, `block_reduce(data, block_size, func)` | The sum of each block of an image or a line, or `func` of its pixels; rows and columns past the last whole block are left out. `block_size` is a side in pixels, or `(rows, columns)` |
+| `block_replicate(data, block_size, conserve_sum=True)` | Each pixel repeated over a block, and divided by the block's number of pixels, so the total stays the same, unless `conserve_sum=False` |
+| `reshape_as_blocks(data, block_size)` | The image as a four-dimensional array: `[i, j, k, l]` is row `k`, column `l` of block `(i, j)`. The block must divide the image evenly |
+| `add_array(array_large, array_small, position)` | Adds the small image to the large one in place, centred at `position` as `(y, x)`; what falls outside is left out |
+| `subpixel_indices(position, subsampling)` | Which of the `subsampling` equal parts of its pixel each position falls in |
+| `interpret_bit_flags(bit_flags, flip_bits=None, *, flag_name_map=None)` | One bit mask from a number, a list of flags, a list of names, or text such as `"4,8"`, `"CR+RAINY"` or `"~(1\|4)"`, where `~` turns every bit over; None for `""` and `"None"` |
+| `bitfield_to_boolean_mask(bitfield, ignore_flags=0, flip_bits=None, good_mask_value=False, *, flag_name_map=None)` | True where a pixel holds a flag that `ignore_flags` does not list. `ignore_flags` takes what `interpret_bit_flags` takes but a list of names, and None ignores every flag; `good_mask_value=True` marks the good pixels instead |
+| `fits_ccddata_reader(filename, ...)`, `fits_ccddata_writer(ccd_data, filename, ...)` | `CCDData.read` and `CCDData.write` as functions |
+
+`func` gets each block's pixels as one line, row after row, and returns one number. The sums are
+added in NumPy's order, so they have AstroPy's bits.
+
+The names of flags are a `dict[str, int]`, passed by name. Flags are 64-bit integers: read a data
+quality image as an `Array[i64, 2]`, or convert it with `.astype(i64)`. Text takes no
+`flip_bits=`, since a `~` does its work.
+
+Errors are AstroPy's `ValueError` messages: a block side below 1, a block that does not divide the
+image, a small array larger than the large one or off it, a flag that is not a power of two, and
+text that is not a list of flags. A name the map does not hold raises `KeyError`. A flag given
+twice counts once, with AstroPy's warning. Each function makes one pass over its image.
+
 ## For AstroPy users
 
 | AstroPy | AstroBaryon | Differences |
@@ -324,6 +396,13 @@ core.
 | A smaller image's mask or uncertainty in a sum with a larger one | Repeated with its pixels | AstroPy raises for the mask, and keeps the uncertainty in the smaller shape |
 | `handle_mask`, `compare_wcs`, a function as `handle_meta`, an array as `uncertainty_correlation`, a `Quantity` or an `NDData` operand | Not built | The masks are joined and the first `wcs` kept, AstroPy's defaults |
 | `ccd.sum()`, `mean`, `min`, `max` | Not built | `ccd.data.sum()` adds every pixel, the masked ones too |
+| `block_reduce(data, 2, func=np.mean)` | `block_reduce(data, 2, mean)`, with your own `mean` | `func` gets one block at a time, not every block with an `axis=` |
+| `reshape_as_blocks(data, 2)` is a view | A copy | Writing to it does not change the image |
+| `new = add_array(large, small, (1, 2))` | `add_array(large, small, (1.0, 2.0))` | It changes `large`, as AstroPy's does, and returns nothing |
+| The block functions on an `NDData`, or on more than two dimensions | Not built | Give them `ccd.data` |
+| `extend_bit_flag_map("ST", CR=1)`, a `BitFlagNameMap` | `{"CR": 1}` | A `dict[str, int]`, which AstroPy's functions take too |
+| `bitfield_to_boolean_mask(dq, dtype=np.uint8)`, a `dq` of any integer type | An `Array[i64, 1]` or `Array[i64, 2]`; the mask is always `bool` | Convert before or after with `.astype` |
+| `interpret_bit_flags(None)` | Does not compile | AstroPy returns None; `bitfield_to_boolean_mask` takes None |
 
 ## Validation
 
@@ -349,3 +428,7 @@ image after an empty primary HDU. AstroBaryon matches every one.
 correlations, masks, eight units, plain arrays and numbers, repeated rows and columns, pixels of 0
 and of 1e-6 to 1e9, and pairs of units and kinds that AstroPy refuses. Units, masks, pixels and
 uncertainties all have AstroPy's bits.
+
+`tests/fixtures/astrobaryon_nddata_tools/record.py` recorded 24 cases each of the block functions,
+`block_replicate`, `add_array`, `subpixel_indices` and the bit flags with AstroPy 8.0.3, on images
+over six powers of ten: every value, mask and message matches to the last bit.

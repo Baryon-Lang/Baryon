@@ -73,7 +73,9 @@ pub(crate) fn unit_texts<'db>(
                 let mut written = Vec::with_capacity(pieces.len());
                 for piece in pieces.drain(..) {
                     let unit = match &piece {
-                        Piece::Value(place, _) => suffix(place),
+                        Piece::Value(place, _)
+                        | Piece::Formatted(place, _)
+                        | Piece::Repr(place) => suffix(place),
                         Piece::Text(_) => None,
                     };
                     written.push(piece);

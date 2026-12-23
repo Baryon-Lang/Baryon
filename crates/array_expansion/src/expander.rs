@@ -6,6 +6,7 @@ mod checks;
 mod exact;
 mod extreme;
 mod hoisted;
+mod overlap;
 mod power;
 mod summed;
 
@@ -18,6 +19,7 @@ use mir::{
     BasicBlock, BinaryOperator, BlockId, Body, Constant, Elementwise, Local, LocalKind, Operand,
     Place, Projection, Rvalue, Statement, StatementKind, Terminator, TerminatorKind, UnaryOperator,
 };
+use overlap::Writing;
 use source::Span;
 use std::collections::BTreeSet;
 use types::{Float, Integer, Primitive, Type, TypeKind};
@@ -99,41 +101,45 @@ impl<'a, 'b, 'db> Expander<'a, 'b, 'db> {
             (destination, self.view_lengths(destination, rank))
         });
         let lengths = self.broadcast(tree, into, &mut broadcast);
-        let staged = in_place
-            && leaves.iter().any(|leaf| {
-                shares(&self.body.lent, &leaf.place, destination) && leaf.place != *destination
+        let mut writing = Writing::Staged;
+        if in_place {
+            writing = self.writing(leaves, destination);
+        }
+        let fill = |this: &mut Self, target: &Place| {
+            this.versioned(&broadcast, |this, scaled| {
+                this.loop_nest(&lengths, |this, indices| {
+                    let (value, _) = this.element(tree, leaves, indices, (&broadcast, scaled));
+                    let element = target.clone().project(Projection::Index(indices.to_vec()));
+                    this.assign(element, Rvalue::Use(value));
+                });
             });
-        let target = if in_place && !staged {
-            destination.clone()
-        } else {
-            let result = self.local(result_type);
-            if matches!(result_type.kind(self.db), TypeKind::Array { .. }) {
-                self.assign(
+        };
+        let staged = |this: &mut Self| {
+            let result = this.local(result_type);
+            if matches!(result_type.kind(this.db), TypeKind::Array { .. }) {
+                this.assign(
                     Place::from(result),
                     Rvalue::NewArray(result_type, lengths.clone()),
                 );
             }
-            Place::from(result)
-        };
-        let fill = |this: &mut Self, scaled: bool| {
+            let result = Place::from(result);
+            fill(this, &result);
+            if !in_place {
+                let whole = Rvalue::Use(Operand::Move(result));
+                return this.assign(destination.clone(), whole);
+            }
             this.loop_nest(&lengths, |this, indices| {
-                let (value, _) = this.element(tree, leaves, indices, (&broadcast, scaled));
-                let element = target.clone().project(Projection::Index(indices.to_vec()));
-                this.assign(element, Rvalue::Use(value));
-            });
-        };
-        self.versioned(&broadcast, fill);
-        if staged {
-            self.loop_nest(&lengths, |this, indices| {
-                let from = target.clone().project(Projection::Index(indices.to_vec()));
-                let to = destination
-                    .clone()
-                    .project(Projection::Index(indices.to_vec()));
+                let index = Projection::Index(indices.to_vec());
+                let from = result.clone().project(index.clone());
+                let to = destination.clone().project(index);
                 this.assign(to, Rvalue::Use(Operand::Copy(from)));
             });
-            self.push(StatementKind::Drop(target));
-        } else if !in_place {
-            self.assign(destination.clone(), Rvalue::Use(Operand::Move(target)));
+            this.push(StatementKind::Drop(result));
+        };
+        match writing {
+            Writing::InPlace => fill(&mut self, destination),
+            Writing::Staged => staged(&mut self),
+            Writing::Tested(safe) => self.choose(safe, |this| fill(this, destination), staged),
         }
         self.drop_moved(leaves);
         self.statements.extend(after);
@@ -176,18 +182,28 @@ impl<'a, 'b, 'db> Expander<'a, 'b, 'db> {
             );
             none = both;
         }
-        let (plain, repeating, join) = (self.new_block(), self.new_block(), self.new_block());
-        self.finish(
-            TerminatorKind::Branch {
-                condition: Operand::Copy(Place::from(none)),
-                then: plain,
-                otherwise: repeating,
-            },
-            plain,
-        );
-        fill(self, false);
-        self.finish(TerminatorKind::Goto(join), repeating);
-        fill(self, true);
+        let plain = Operand::Copy(Place::from(none));
+        self.choose(plain, |this| fill(this, false), |this| fill(this, true));
+    }
+
+    /// Writes `then` and `otherwise` as the two ways of a branch on `condition`, and continues
+    /// after both.
+    fn choose(
+        &mut self,
+        condition: Operand<'db>,
+        then: impl FnOnce(&mut Self),
+        otherwise: impl FnOnce(&mut Self),
+    ) {
+        let (first, second, join) = (self.new_block(), self.new_block(), self.new_block());
+        let branch = TerminatorKind::Branch {
+            condition,
+            then: first,
+            otherwise: second,
+        };
+        self.finish(branch, first);
+        then(self);
+        self.finish(TerminatorKind::Goto(join), second);
+        otherwise(self);
         self.finish(TerminatorKind::Goto(join), join);
     }
 

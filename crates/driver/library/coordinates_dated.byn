@@ -34,7 +34,7 @@ from astrobaryon_frames_bodies import gcrs_astrom_at, observer_posvel
 from astrobaryon_frames_dated import Instant, Site, geocentre, instant_in
 from astrobaryon_frames_dated import celestial_pole, cirs_to_itrs, geodetic_degrees
 from astrobaryon_frames_dated import observer_astrom, refraction
-from astrobaryon_frames_dated import site_at
+from astrobaryon_frames_dated import scales_in, site_at
 from coordinates_earth import EarthLocation
 from coordinates_frames import ALTAZ_FRAME, CIRS_FRAME, GALACTOCENTRIC_FRAME, GCRS_FRAME
 from coordinates_frames import ITRS_FRAME
@@ -146,6 +146,20 @@ def instant_of(
     xp, yp = table.pm_xy(utc.jd1, utc.jd2)
     try:
         return instant_in(utc.jd1, utc.jd2, dut1, xp, yp, ephemeris)
+    except ErfaError as error:
+        raise ValueError(error.message)
+
+
+def scales_of(
+    obstime: Time[f64], table: IERS_A,
+) -> Raises[Instant, ValueError | IERSRangeError]:
+    """`instant_of` without the Earth's place, zeros, which costs most of it, for a caller that
+    needs the scales and the pole on the Earth alone."""
+    utc = obstime.to_scale("utc", table)
+    dut1 = table.ut1_utc(utc.jd1, utc.jd2)
+    xp, yp = table.pm_xy(utc.jd1, utc.jd2)
+    try:
+        return scales_in(utc.jd1, utc.jd2, dut1, xp, yp)
     except ErfaError as error:
         raise ValueError(error.message)
 

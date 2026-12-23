@@ -1,0 +1,192 @@
+"""AstroBaryon's Hermite series (roadmap 4.2.7.8): `Hermite1D` of `AstroPy` 8.0's
+`astropy.modeling.models`, summed by Clenshaw's recurrence in `AstroPy`'s order of operations,
+so every value and derivative is `AstroPy`'s to the bit. It holds its coefficients and maps its
+points as the series of `astrobaryon_models_polynomials` do.
+
+Internal to the standard library: `astrobaryon.modeling.models` re-exports the public names.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon_models_compound import CompoundModel1D, joined, piped
+from astrobaryon_models_compound_leaves import Operand1D
+from astrobaryon_models_fittable import Linear1DModel, copied, holding
+from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_series_terms import coefficient_names
+from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
+from astrobaryon_models_windows import (
+    low_high, mapped_all, named_coefficients, turned, window_of,
+)
+
+
+class Hermite1D(Struct, Linear1DModel):
+    """A Hermite series, `c0 H0(x) + c1 H1(x) + ...` with `Hi` the physicists' Hermite
+    polynomials, `H1(x) = 2 x`, as `AstroPy`'s `Hermite1D`: the shapes of a quantum
+    oscillator's states, which multiply a Gaussian to describe a line that is not quite one.
+
+    ```
+    from astrobaryon.modeling.models import Hermite1D
+
+    series = Hermite1D(2, coefficients=[1.0, 0.5, 0.25])
+    print(series(0.5), series.domain is None)
+    ```
+    """
+
+    degree: int  # the highest power, at least 0
+    domain: tuple[f64, f64] | None  # the range the points are mapped from, or None
+    window: tuple[f64, f64]  # the range the points are mapped to
+    coefficients: list[Parameter]  # `c0` to `c{degree}`, `AstroPy`'s parameters
+
+    def __init__(
+        self, degree: int, domain: tuple[f64, f64] | None = None,
+        window: tuple[f64, f64] | None = None, coefficients: list[f64] | None = None,
+    ):
+        """A Hermite series of `degree` with every coefficient 0 unless
+        `coefficients` gives them from `c0`, no domain unless given, and window (-1, 1) unless
+        given.
+
+        Stops the program with `AstroPy`'s message for a negative degree, and for a list of
+        coefficients of another length than `degree + 1`."""
+        assert degree >= 0, "Degree of polynomial must be positive or null"
+        self.degree = degree
+        self.domain = domain
+        self.window = (-1.0, 1.0) if window is None else window
+        self.coefficients = named_coefficients(coefficient_names(degree), coefficients)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The coefficients' names, `c0` to `c{degree}`, in `AstroPy`'s order."""
+        return coefficient_names(self.degree)
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The coefficients' values, from `c0`."""
+        out: Array[f64, 1] = Array.zeros(self.degree + 1)
+        for i in range(self.degree + 1):
+            out[i] = self.coefficients[i].value
+        return out
+
+    def __call__(self, x: f64) -> f64:
+        """The series at `x`."""
+        values = self.parameters
+        return _hermite_sum(window_of(self.domain, self.window).mapped(x), values)
+
+    def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """The series at each point of `x`."""
+        return self.evaluate(x, self.parameters)
+
+    def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
+        """The series at each point of a grid `x`."""
+        values = self.parameters
+        window = window_of(self.domain, self.window)
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = _hermite_sum(window.mapped(x[i, j]), values)
+        return out
+
+    def evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
+        """The series of the coefficient `values`, not the model's, at each point of `x`,
+        mapped from the domain to the window first, as `AstroPy`'s `evaluate`."""
+        window = window_of(self.domain, self.window)
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            out[k] = _hermite_sum(window.mapped(x[k]), values)
+        return out
+
+    def fit_deriv(self, x: Array[f64, 1]) -> Array[f64, 2]:
+        """The derivatives with respect to each coefficient at each point of `x`, not mapped,
+        as `AstroPy`'s `fit_deriv`: one row per point and one column per coefficient,
+        `H0` to `Hn` at `x`, by `Hi = 2 x H(i-1) - 2 (i - 1) H(i-2)`."""
+        out: Array[f64, 2] = Array.zeros((x.shape[0], self.degree + 1))
+        for k in range(x.shape[0]):
+            out[k, 0] = 1.0
+            if self.degree > 0:
+                twice = 2.0 * x[k]
+                out[k, 1] = twice
+                for i in range(2, self.degree + 1):
+                    out[k, i] = twice * out[k, i - 1] - 2.0 * (i - 1) * out[k, i - 2]
+        return out
+
+    def __add__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined(self, other, ADD)
+
+    def __sub__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped(self, other)
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The coefficients, with their values and constraints, for a fitter."""
+        out: list[Parameter] = []
+        for i in range(self.degree + 1):
+            out.append(copied(self.coefficients[i]))
+        return out
+
+    def with_parameters(self, values: Array[f64, 1]) -> Hermite1D:
+        """A copy holding the coefficient `values`, with the same degree, domain, window and
+        constraints, as a fitter gives it."""
+        model = Hermite1D(0, self.domain, self.window)
+        model.degree = self.degree
+        model.coefficients = []
+        for i in range(self.degree + 1):
+            model.coefficients.append(holding(self.coefficients[i], values[i]))
+        return model
+
+    def fit_evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
+        """`evaluate`, for a fitter."""
+        return self.evaluate(x, values)
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """`fit_deriv` turned to one row per coefficient, as a fitter takes it."""
+        return turned(self.fit_deriv(x))
+
+    def fit_domain(self, x: Array[f64, 1]) -> Raises[Hermite1D, ValueError]:
+        """A copy with the range of `x` as its domain where it has none, as `LinearLSQFitter`
+        sets it."""
+        model = self.with_parameters(self.parameters)
+        if self.domain is None:
+            model.domain = low_high(x)
+        return model
+
+    def fit_mapped(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`x` mapped from the domain to the window, as `LinearLSQFitter` maps it."""
+        return mapped_all(window_of(self.domain, self.window), x)
+
+
+def _hermite_sum(x: f64, values: Array[f64, 1]) -> f64:
+    """`AstroPy`'s `Hermite1D.clenshaw`: Clenshaw's recurrence from the highest coefficient
+    down, ending `c0 + c1 * (2 x)`, where a single coefficient has `c1` 0."""
+    count = values.shape[0]
+    twice = x * 2.0
+    if count == 1:
+        return values[0] + 0.0 * twice
+    first = values[0]
+    second = values[1]
+    if count > 2:
+        first = values[count - 2]
+        second = values[count - 1]
+        for i in range(3, count + 1):
+            held = first
+            first = values[count - i] - second * (2.0 * (count - i + 1))
+            second = held + second * twice
+    return first + second * twice

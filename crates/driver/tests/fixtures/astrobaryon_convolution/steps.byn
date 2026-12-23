@@ -1,0 +1,99 @@
+"""`convolve_fft` against `AstroPy`'s steps written out with whole padded images, bit for bit."""
+
+from astrobaryon.convolution import convolve_fft
+from fft import fftn, ifftn
+from math import isnan, nan
+from random import Philox
+
+
+def centred(a: Array[f64, 2], rows: int, columns: int, around: f64) -> Array[complex128, 2]:
+    out = Array.zeros((rows, columns), complex128)
+    top = rows - (rows + 1) // 2 - a.shape[0] // 2
+    left = columns - (columns + 1) // 2 - a.shape[1] // 2
+    for i in range(rows):
+        for j in range(columns):
+            out[i, j] = complex(around, 0.0)
+    for i in range(a.shape[0]):
+        for j in range(a.shape[1]):
+            out[top + i, left + j] = complex(a[i, j], 0.0)
+    return out
+
+
+def smoothed(a: Array[complex128, 2], kernel: Array[complex128, 2]) -> Array[complex128, 2]:
+    product = fftn(a)
+    for i in range(a.shape[0]):
+        for j in range(a.shape[1]):
+            product[i, j] = product[i, j] * kernel[i, j]
+    return ifftn(product)
+
+
+def by_steps(a: Array[f64, 2], kernel: Array[f64, 2], pad: bool, fill: f64) -> Array[f64, 2]:
+    rows = max(a.shape[0], kernel.shape[0])
+    columns = max(a.shape[1], kernel.shape[1])
+    if pad:
+        # A line is an image of one row, which is not padded.
+        rows = 1 if rows == 1 else a.shape[0] + kernel.shape[0]
+        columns = a.shape[1] + kernel.shape[1]
+    known = a.copy()
+    weights: Array[f64, 2] = Array.zeros((a.shape[0], a.shape[1]))
+    for i in range(a.shape[0]):
+        for j in range(a.shape[1]):
+            weights[i, j] = 0.0 if isnan(a[i, j]) else 1.0
+            if isnan(a[i, j]):
+                known[i, j] = 0.0
+    placed = centred(kernel, rows, columns, 0.0)
+    rolled = placed.copy()
+    for i in range(rows):
+        for j in range(columns):
+            rolled[i, j] = placed[(i + rows // 2) % rows, (j + columns // 2) % columns]
+    response = fftn(rolled)
+    total = smoothed(centred(known, rows, columns, fill), response)
+    share = smoothed(centred(weights, rows, columns, 1.0), response)
+    out: Array[f64, 2] = Array.zeros((a.shape[0], a.shape[1]))
+    top = rows - (rows + 1) // 2 - a.shape[0] // 2
+    left = columns - (columns + 1) // 2 - a.shape[1] // 2
+    for i in range(a.shape[0]):
+        for j in range(a.shape[1]):
+            weight = share[top + i, left + j].real
+            if weight >= 10.0 * 2.220446049250313e-16:
+                out[i, j] = total[top + i, left + j].real * (1.0 / weight)
+    return out
+
+
+def main() -> Raises[None, ValueError | IndexError]:
+    draws = Philox(224)
+    for rows, columns, high, wide, pad, gaps in [
+        (5, 9, 3, 3, False, 0.0), (5, 9, 3, 3, True, 0.3), (32, 40, 5, 7, True, 0.0),
+        (45, 70, 4, 6, True, 0.01), (40, 33, 40, 33, False, 0.02), (1, 77, 1, 5, False, 0.1),
+        (1, 50, 1, 9, True, 0.0), (70, 3, 9, 3, True, 1.0), (1, 70000, 1, 3, False, 0.001),
+    ]:
+        image: Array[f64, 2] = Array.zeros((rows, columns))
+        for i in range(rows):
+            for j in range(columns):
+                image[i, j] = draws.uniform() * 100.0
+                if draws.uniform() < gaps:
+                    image[i, j] = nan
+        # Weights that are eighths and sum to 1, so dividing by the sum changes none.
+        kernel: Array[f64, 2] = Array.zeros((high, wide))
+        kernel[0, 0] = 0.125
+        kernel[high // 2, wide // 2] += 0.5
+        kernel[high - 1, wide - 1] += 0.375
+        same = True
+        for fill in [0.0, 2.5]:
+            boundary = "fill" if pad else "wrap"
+            around = fill if pad else 0.0
+            expected = by_steps(image, kernel, pad, around)
+            found = image.copy()
+            if rows > 1:
+                found = convolve_fft(
+                    image, kernel, boundary=boundary, fill_value=fill, fft_pad=False,
+                )
+            else:
+                found[0, :] = convolve_fft(
+                    image[0, :].copy(), kernel[0, :].copy(), boundary=boundary,
+                    fill_value=fill, fft_pad=False,
+                )
+            for i in range(rows):
+                for j in range(columns):
+                    same = same and found[i, j] == expected[i, j]
+        print(rows, columns, same)

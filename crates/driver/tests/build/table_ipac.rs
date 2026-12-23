@@ -329,6 +329,8 @@ def main() -> Raises[None, OSError | ValueError]:
     long = "|n|\n 99999999999999999999\n"
     Path("x.txt").write_text(long.replace("|n|", "|                   n|"))
     print(Table.info("x.txt", format=ipac).types)
+    Path("x.txt").write_text(long.replace("|n|", "|                   n|") + " 1.5                 \n")
+    print(Table.info("x.txt", format=ipac).types)
 "##;
 
 /// What [`REFUSED`] prints.
@@ -375,6 +377,7 @@ File x.txt already exists. If you mean to replace it then use the argument "over
 x.txt: the column 'col1' has no unit, and its field is a quantity in 'm'; declare the field as a plain number to read it
 False
 ['string']
+['float64']
 "#;
 
 /// What a table of text would lose, on the way in or out, is an error that names it.

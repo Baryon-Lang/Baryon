@@ -338,10 +338,7 @@ impl<'db> Body<'db> {
     /// `try` or listed in the function's `Raises`. `what` starts the message, such as
     /// "`solve` can fail with".
     pub(super) fn propagate(&mut self, node: NodeId, what: &str, errors: &[Type<'db>]) {
-        let (value, allowed) = match self.signature.returns.kind(self.db) {
-            TypeKind::Fallible { value, errors } => (*value, errors.clone()),
-            _ => (self.signature.returns, Vec::new()),
-        };
+        let allowed = self.declared_errors();
         // Inside a `prange` body only a `try` inside the body counts: an error cannot leave a
         // parallel loop (the `parallel` module).
         let parallel = self.parallel.last().map(|parallel| parallel.handled);
@@ -374,27 +371,11 @@ impl<'db> Body<'db> {
                 self.lowerer.error(node, &message, &label, Some(&hint));
                 continue;
             }
-            let listed: Vec<String> = allowed
-                .iter()
-                .chain([&error])
-                .map(|&ty| self.show(ty))
-                .collect();
             let message = format!("{what} `{shown}`, which is not handled here");
             if self.field_default_fails(node, &message, &shown) {
                 continue;
             }
-            // `__init__` returns nothing; the call of the class gives the struct (decision 0068).
-            let returned = if self.initializer.is_some() {
-                "None".to_owned()
-            } else {
-                self.show(value)
-            };
-            let hint = format!(
-                "catch it with `try:` and `except {shown}:`, or let it pass on by declaring `-> Raises[{returned}, {}]`",
-                listed.join(" | ")
-            );
-            let label = format!("can fail with `{shown}`");
-            self.lowerer.error(node, &message, &label, Some(&hint));
+            self.unhandled_error(node, &message, error);
         }
     }
 

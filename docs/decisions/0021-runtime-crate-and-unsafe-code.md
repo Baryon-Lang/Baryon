@@ -52,6 +52,7 @@ it by name. The first set:
 | --- | --- |
 | `baryon_rt_allocate(bytes, align, location)`, `baryon_rt_deallocate(pointer, bytes, align)` | Heap memory from the system allocator. Zero bytes allocate nothing |
 | `baryon_rt_allocate_array(count, element_size, align, location)` | An IR `NewArray`: checks the length is not negative and the size fits, then allocates |
+| `baryon_rt_allocate_zeroed_array(count, element_size, align, location)` | The same for an IR `ZeroedArray`, with every byte zero (added 2026-12-23 with roadmap 1.13.33) |
 | `baryon_rt_panic(message, length, location)` | A panic whose message compiled code wrote: overflow, division by zero, a failed `assert` |
 | `baryon_rt_panic_index(index, dimension, length, location)` | An `IndexInBounds` check that failed (decision 0010) |
 | `baryon_rt_panic_length_mismatch(dimension, expected, found, location)` | A `SameLength` check that failed |
@@ -62,7 +63,7 @@ it by name. The first set:
 | `baryon_rt_panic_item(value, length, location)` | An `ItemPresent` check that failed: a value that `xs.remove` or `xs.index` did not find (added 2026-12-23 with roadmap 1.7.58) |
 | `baryon_rt_chunk_count(iterations)`, `baryon_rt_parallel_for(iterations, body, context)` | A `prange` loop on the thread pool, in fixed chunks |
 | `baryon_rt_sin_f64(x)`, `baryon_rt_sin_f32(x)` and the same for 16 more mathematical functions, and `baryon_rt_sin_and_cos_f64(x)` | Correctly rounded mathematics, the same bits on every platform (added 2026-12-23 with roadmap 1.13.25). The one `unsafe` in it calls the copy of a function compiled for fused multiply-add, after checking that the processor has it |
-| `baryon_rt_exp_f64x8(results, first, second, third, fourth)` and the same for `sin` and `cos` | The function of eight numbers, two in each register, for a loop compiled code runs eight iterations of at once: the same bits as eight calls (added 2026-12-23 with roadmap 1.13.26). Its `unsafe` blocks call code compiled for AVX2, after checking that the processor has it, or for NEON, which every arm64 processor has, and move eight floats between registers and an array |
+| `baryon_rt_exp_f64x8(results, first, second, third, fourth, needed)` and the same for `sin`, `cos` and `sin_and_cos` | The function of eight numbers, two in each register, for a loop compiled code runs eight iterations of at once: the same bits as eight calls, for the numbers whose bit `needed` has set (added 2026-12-23 with roadmap 1.13.26; `needed` and the sine with the cosine with 1.13.31). Its `unsafe` blocks call code compiled for AVX2, after checking that the processor has it, or for NEON, which every arm64 processor has, and move eight floats between registers and an array |
 
 A `location` is a pointer to a constant the backend emits per check: file name, line and column,
 in C layout. The success path of a check carries no location work.

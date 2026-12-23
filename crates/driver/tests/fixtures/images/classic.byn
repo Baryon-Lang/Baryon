@@ -1,0 +1,145 @@
+"""The older picture formats through `Image.open` and `Image.save` (roadmap 4.8.19.7): every file
+that the tests of their readers have, every mode saved in every format, and what is refused.
+"""
+
+from zlib import crc32
+
+from images import Image
+
+
+def digit(code: u8) -> int:
+    """The value of a hexadecimal digit given as its byte."""
+    return int(code) - 48 if code < 58 else int(code) - 87
+
+
+def from_hex(text: str) -> Array[u8, 1]:
+    """The bytes `text` spells, two digits each."""
+    codes = text.encode()
+    data: Array[u8, 1] = Array.zeros(len(codes) // 2, u8)
+    for i in range(len(data)):
+        data[i] = u8(16 * digit(codes[2 * i]) + digit(codes[2 * i + 1]))
+    return data
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    opened()
+    saved()
+    refused()
+
+
+def told(image: Image) -> str:
+    """The rows, columns, channels, bits a sample and CRC-32 of `image`, as the lists have them."""
+    mode = image.mode
+    if mode.endswith("16"):
+        words = image.to_array(u16)
+        return f"{words.shape[0]} {words.shape[1]} {words.shape[2]} 16 {crc32(words.tobytes())}"
+    if mode.endswith("F"):
+        light = image.to_array(f32)
+        return f"{light.shape[0]} {light.shape[1]} {light.shape[2]} 32 {crc32(light.tobytes())}"
+    pixels = image.to_array(u8)
+    return f"{pixels.shape[0]} {pixels.shape[1]} {pixels.shape[2]} 8 {crc32(pixels.tobytes())}"
+
+
+def opened() -> Raises[None, OSError | ValueError]:
+    """Every file of the lists opens as the picture it was made from, whatever it is called."""
+    for name in ["bmp", "pnm", "tga", "qoi", "icons", "raster", "hdr", "dds"]:
+        good = 0
+        with open(name + ".txt") as file:
+            for line in file:
+                words = line.split()
+                from_hex(words[1]).tofile("held")
+                found = told(Image.open("held"))
+                if found == " ".join(words[2:]):
+                    good += 1
+                else:
+                    print(f"{words[0]}: {found}")
+        print(f"{name}: {good} pictures open")
+
+
+def noise() -> Array[f32, 3]:
+    """A picture of 12 by 17 pixels with alpha, each sample of 256 levels."""
+    samples: Array[f32, 3] = Array.zeros((12, 17, 4), f32)
+    state = 1
+    for row in range(12):
+        for column in range(17):
+            for channel in range(4):
+                state = (state * 1103515245 + 12345) & 0x7FFFFFFF
+                samples[row, column, channel] = f32(state >> 23) / 255
+    return samples
+
+
+def saved() -> Raises[None, OSError | ValueError]:
+    """Which modes each format takes, and as what a picture comes back: `=` for the same mode and
+    samples, or the mode, when only the samples as colours with alpha are the same."""
+    whole = Image.fromarray(noise())
+    modes = [
+        "L", "LA", "RGB", "RGBA", "I;16", "LA;16", "RGB;16", "RGBA;16", "L;F", "LA;F", "RGB;F",
+        "RGBA;F",
+    ]
+    extensions = [
+        "bmp", "dib", "pgm", "ppm", "pnm", "pam", "pfm", "tga", "qoi", "ff", "ico", "xpm", "xbm",
+        "sgi", "rgb", "rgba", "bw", "pcx", "ras", "hdr",
+    ]
+    for extension in extensions:
+        found = extension + ":"
+        for mode in modes:
+            image = whole.convert(mode)
+            try:
+                image.save("held." + extension)
+            except OSError as error:
+                continue
+            except ValueError as error:
+                found += f" {mode}({error})"
+                continue
+            again = Image.open("held." + extension)
+            if again.mode == mode and told(again) == told(image):
+                found += f" {mode}="
+            elif told(again.convert("RGBA;16")) == told(image.convert("RGBA;16")):
+                found += f" {mode}->{again.mode}"
+            else:
+                apart = abs(again.to_array(f32)[:, :, 0] - image.to_array(f32)[:, :, 0]).max()
+                found += f" {mode}~{again.mode} within 1%: {apart < 0.01}"
+        print(found)
+    solid = whole.convert("RGB").convert("RGBA")
+    solid.save("held.xpm")
+    print("xpm without clear pixels:", Image.open("held.xpm").mode)
+    dots: Array[u8, 2] = Array.zeros((9, 11), u8)
+    dots[4, 5] = u8(255)
+    Image.fromarray(dots).save("held.xbm")
+    print("xbm in black and white:", told(Image.open("held.xbm")) == told(Image.fromarray(dots)))
+
+
+def refused() -> Raises[None, OSError | ValueError]:
+    """The errors: the size limit, a second page, a mode the format has no room for, an icon that is
+    too large, and nothing to write."""
+    grey = Image.fromarray(Array.fill((20, 30), u8(90)))
+    grey.save("held.tga")
+    for limit in [600, 599]:
+        try:
+            print(Image.open("held.tga", max_pixels=limit).size)
+        except OSError as error:
+            print(error.strerror)
+    try:
+        Image.open("held.tga", page=1)
+    except OSError as error:
+        print(error.strerror)
+    Array.fill(40, u8(200)).tofile("held.bmp")
+    try:
+        Image.open("held.bmp")
+    except OSError as error:
+        print(error.strerror)
+    attempt(grey, "held.qoi")
+    attempt(grey, "held.hdr")
+    attempt(Image.fromarray(Array.fill((2, 300), u8(90))), "held.ico")
+    attempt(grey.crop((3, 3, 3, 3)), "held.bmp")
+
+
+def attempt(image: Image, name: str) -> None:
+    """Prints the error that saving `image` as `name` raises."""
+    try:
+        image.save(name)
+        print("saved")
+    except OSError as error:
+        print("OSError", error.strerror)
+    except ValueError as error:
+        print("ValueError", error)

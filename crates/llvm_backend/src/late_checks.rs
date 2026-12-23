@@ -38,7 +38,7 @@
 //! it cannot repeat is left as it is. The first loop then makes one conversion of the two in
 //! `u8(int(x))`, as the `late_narrowing` module describes.
 
-use crate::eight_lanes::successors;
+use crate::flow::successors;
 use crate::function::{Function, block_label};
 use crate::late_loops::{checked, late_loop};
 use crate::late_narrowing::{Carried, convert_at_once};

@@ -1,33 +1,43 @@
 # Images
 
-`images` opens picture files, gives their pixels as arrays, and saves arrays as pictures. Its names
-are those of [Pillow](https://pillow.readthedocs.io), the image library of Python, so a Pillow
-program needs a changed import and the few changes
-[listed below](#differences-from-pillow)
-([decision 0102](../decisions/0102-image-library-named-images.md)). It reads and writes PNG today;
-JPEG and TIFF are [roadmap](../../ROADMAP.md) 4.6.4 and later. [Image filters and
-layers](image-filters.md) has the adjustments, blurs and blend modes, and
+`images` opens picture files, gives their pixels as arrays, and saves arrays as pictures. It is a
+**preview**: [1.0.0 does not promise](README.md#what-100-promises) to keep it as it is, and a later
+release may change its names and forms and will say so in the [change log](../../CHANGELOG.md). Its
+names are those of [Pillow](https://pillow.readthedocs.io), the image library of Python, so a Pillow
+program needs a changed import and the few changes [listed below](#differences-from-pillow)
+([decision 0102](../decisions/0102-image-library-named-images.md)). It reads and writes PNG, JPEG,
+TIFF and GIF files and a dozen older formats. [Image filters and
+layers](image-filters.md) has the adjustments, blurs and blend modes,
+[Image layers and GIMP files](image-layers.md) keeps pictures apart and opens GIMP's XCF files, and
 [Image selections](image-selections.md) limits them to a part of a picture.
-
-This module is a **preview**. It is complete in what it lists, but a later release may still change
-its names and forms, and will say so in the [change log](../../CHANGELOG.md).
+[Image paths](image-paths.md) has curves to fill and to draw along, [Image text](image-text.md)
+letters, [Image brushes](image-brushes.md) a pencil, a paintbrush and an eraser, and
+[Image fills](image-fills.md) gradients and patterns, which [Image resources](image-resources.md)
+also reads from files. [Image retouching](image-retouch.md) repairs a picture with its own parts,
+and [Image symmetry](image-symmetry.md) makes patterns of a path. [Image render](image-render.md)
+makes clouds, cells and fractals of nothing but numbers.
 
 | Name | What it is |
 | --- | --- |
-| [`Image.open(fp)`](#opening-a-file) | The picture in the PNG file at `fp` |
+| [`Image.open(fp, upright=True, max_pixels=178956970, page=0)`](#opening-a-file) | The picture in the file at `fp`: PNG, JPEG, TIFF or an older format |
 | [`Image.fromarray(obj)`](#from-an-array) | A picture from an array of `u8`, `u16` or `f32` |
 | [`image.to_array(dtype)`](#pixels-as-numbers) | The pixels as an array of `u8`, `u16` or `f32` |
 | [`image.size`, `image.width`, `image.height`](#pixels-as-numbers) | The size in pixels; `size` is `(width, height)` |
 | [`image.mode`](#modes) | What a pixel holds, such as `"RGB"` |
 | [`image.convert(mode)`](#modes) | The picture in another mode |
+| [`image.getchannel(channel)`](#channels-and-alpha) | One channel, such as `"A"`, as a grey picture |
+| [`image.putalpha(alpha)`](#channels-and-alpha) | Makes a grey picture the alpha of this one |
+| [`Image.from_indexes(indexes, palette)`](#palettes) | A picture of at most 256 colours, from their numbers and a table of them |
+| [`image.indexes()`, `image.palette()`](#palettes) | The two parts of such a picture |
+| [`image.quantize(colors=256)`](#palettes) | The picture in the colours that fit it best |
 | `image.copy()` | The same picture in memory of its own |
 | [`image.resize(size, resample=Resampling.BICUBIC)`](#resizing) | The picture larger or smaller |
 | [`image.thumbnail(size, resample=Resampling.BICUBIC)`](#resizing) | Shrinks the picture itself to fit in `size` |
-| [`image.rotate(angle, resample=Resampling.NEAREST, expand=False)`](#turning) | The picture turned by any angle |
+| [`image.rotate(angle, resample=Resampling.NEAREST, expand=False, center=None, translate=None)`](#turning) | The picture turned by any angle |
 | [`image.transpose(method)`](#turning) | The picture turned by quarters or mirrored |
 | [`image.crop(box)`](#cropping-and-pasting) | A rectangle of it |
 | [`image.paste(im, box=(0, 0), mask=None)`](#cropping-and-pasting) | Puts another picture into this one |
-| [`image.save(fp, compress_level=6)`](#saving) | Writes a PNG file |
+| [`image.save(fp, compress_level=6, quality=75)`](#saving) | Writes a file of the kind the name says: `.png`, `.jpg`, `.tif`, `.bmp` and more |
 
 ## A first picture
 
@@ -98,18 +108,69 @@ average of the light. An operation that gives linear light is roadmap 4.8.2.
 ## Opening a file
 
 `Image.open(fp)` reads the whole file at once, unlike Pillow, which waits until the pixels are
-needed. It takes every PNG file the specification allows:
+needed. The first bytes of the file say what it is, so a wrong extension does no harm:
 
-- 16-bit samples stay 16-bit, in colour too. Samples of 1, 2 or 4 bits become 8-bit, 0 to 255.
-- A palette gives its colours, as `"RGB"`, or `"RGBA"` when some are transparent. The palette
-  itself is not kept.
+| Format | What opens |
+| --- | --- |
+| PNG | Every file the specification allows |
+| JPEG | Grey and colour, baseline and progressive: what cameras, phones and web pages use. Files in four inks (CMYK), of 12 bits or without loss are an `OSError` that says so |
+| TIFF | Grey, RGB and palettes, with alpha, of 1 to 16 bits or in floats of 16 and 32; stored plainly or as PackBits, LZW or deflate; strips or tiles; BigTIFF too. Other kinds, such as JPEG inside TIFF or 32-bit whole numbers, are an `OSError` that names them |
+| BMP | Every kind Windows and OS/2 wrote, but not those with a JPEG or PNG inside |
+| GIF | Every file, with its palette. `page=3` gives what an [animation](#animations) shows in the turn of its fourth picture |
+| PBM, PGM, PPM, PAM, PFM | Netpbm's files, as text or as bytes, of 8 or 16 bits; PFM has floats |
+| TGA, QOI, Sun raster | 8 bits, compressed or not |
+| PCX | The same, but not the colours of the old CGA screens |
+| farbfeld, SGI | 16 bits, for SGI 8 too |
+| ICO, CUR | The largest picture of the icon or cursor |
+| XPM, XBM | X11's icons and bitmaps |
+| Radiance HDR | Red, green and blue in floats, as stored: the file's `EXPOSURE` is not divided out, and is not kept |
+| DDS | The textures of games: BC1 to BC7 (DXT1 to DXT5, ATI1, ATI2, BC6H), and pixels stored plainly in 8 to 32 bits, 16-bit samples or floats of 16 and 32. The first and largest picture, without its smaller copies or the other sides of a cube |
+
+- 16-bit samples stay 16-bit, in colour too, and floats stay floats. Samples of 1, 2 or 4 bits
+  become 8-bit, 0 to 255.
+- A PNG or TIFF file with a palette opens in mode `"P"` and [keeps it](#palettes). In the older
+  formats, and in TIFF beside an alpha channel, a palette gives its colours.
 - One colour marked transparent, a PNG file's `tRNS` chunk, becomes an alpha channel.
 - Text, colour profiles and other notes in the file are not kept.
 
-It raises `OSError` when the file cannot be read, is not PNG, is damaged, or holds more than
-178,956,970 pixels, the size at which Pillow refuses one too; `error.strerror` says how, as `PNG
-file: it ends before its IEND chunk`. A small file can hold an enormous picture, so the limit keeps
-one from a stranger from taking all your memory. A program cannot raise it yet.
+**Photographs come upright.** A phone often stores a picture as its sensor saw it, with a note that
+says how to turn it. `Image.open` turns it, as every photo viewer does, so the width and the height
+can be swapped against Pillow, which turns TIFF files but not JPEG. `Image.open("photo.jpg",
+upright=False)` gives the picture as stored; use it when places or masks were made with Pillow for
+the same file. The note counts in JPEG and TIFF files. A saved picture has no note and needs none.
+
+**A picture over 178,956,970 pixels is refused**, the size at which Pillow refuses one too, before
+any memory is taken for it: a small file can hold an enormous picture, and one from a stranger could
+take all your memory. A mosaic of the sky can honestly be larger. Then say how large it may be:
+
+```python
+from images import Image
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    counts: Array[u16, 2] = Array.zeros((3000, 4000), u16)
+    counts[1500, 2000] = u16(40000)
+    Image.fromarray(counts).save("mosaic.tif")
+
+    try:
+        Image.open("mosaic.tif", max_pixels=10_000_000)
+    except OSError as error:
+        print(error.strerror)
+    mosaic = Image.open("mosaic.tif", max_pixels=1_000_000_000)
+    print(mosaic.size, mosaic.mode, mosaic.to_array(u16)[1500, 2000, 0])
+```
+
+It prints:
+
+```text
+TIFF file: it is 4000 by 3000, more than the limit of 10000000 pixels
+(4000, 3000) I;16 40000
+```
+
+**A TIFF file can hold several pages.** `page=1` opens the second.
+
+`OSError` is raised, too, when the file cannot be read, is of another kind, is damaged, or has no
+such page. `error.strerror` says which, as `PNG file: it ends before its IEND chunk`.
 
 ## From an array
 
@@ -167,6 +228,49 @@ suffixes on them.
 
 Any other mode raises `ValueError` with Pillow's `image has wrong mode`.
 
+## Channels and alpha
+
+`image.getchannel(channel)` gives one channel as a grey picture of the same depth: `"R"`, `"G"`,
+`"B"` or `"A"`, or `"L"` of a grey one. `image.putalpha(alpha)` changes the image: the grey picture
+`alpha`, of the same size, becomes its alpha, where white is opaque and black clear. A picture that
+had none gets it, and its mode goes from `"RGB"` to `"RGBA"` or from `"L"` to `"LA"`.
+
+Together they lock the alpha of a picture, as the "Lock alpha channel" button of GIMP does for a
+layer: keep the alpha, make any change, and put it back. Here a star with soft edges is painted
+blue. The paint covers the whole square, yet only the star is seen:
+
+```python
+from images import Image
+from images.layers import with_layer
+
+
+def main() -> Raises[None, ValueError]:
+    pixels: Array[f32, 3] = Array.ones((41, 41, 4), f32)
+    for row in range(41):
+        for column in range(41):
+            distance = f64((row - 20) ** 2 + (column - 20) ** 2) ** 0.5
+            pixels[row, column, 3] = f32(max(0.0, 1.0 - distance / 20.0))
+    star = Image.fromarray(pixels).convert("RGBA")
+
+    paint: Array[u8, 3] = Array.zeros((41, 41, 3), u8)
+    paint[:, :, 2] = u8(255)
+    alpha = star.getchannel("A")
+    painted = with_layer(star, Image.fromarray(paint), opacity=0.5)
+    print(painted.mode, painted.to_array(u8)[0, 0, :], painted.to_array(u8)[20, 20, :])
+    painted.putalpha(alpha)
+    print(painted.mode, painted.to_array(u8)[0, 0, :], painted.to_array(u8)[20, 20, :])
+```
+
+It prints:
+
+```text
+RGBA [  0   0 255 128] [188 188 255 255]
+RGBA [  0   0 255   0] [188 188 255 255]
+```
+
+A channel the mode lacks, an `alpha` of another size and one that is not grey raise `ValueError`
+with Pillow's messages.
+
 ## Resizing
 
 `image.resize(size, resample=Resampling.BICUBIC)` gives the picture made `size`, a width and a
@@ -204,6 +308,9 @@ centre:
 
 - The result has the size of the old picture and loses its corners. `expand=True` makes it large
   enough for all of it instead.
+- `center=(x, y)` is another place to turn about, in pixels from the upper left corner, and
+  `translate=(right, down)` moves the picture after the turn. As in Pillow, `expand` works out the
+  size as if neither were given, so with them a part may be lost.
 - What was outside is black, and transparent when there is alpha. `convert("RGBA")` first gives
   clean edges to paste.
 - Positions count from the corner of the picture, as in Pillow, so the middle of the first pixel is
@@ -212,6 +319,9 @@ centre:
 - `Resampling.NEAREST`, the default, takes one old pixel for each new one and gives jagged lines.
   `BILINEAR` takes a mean of four and `BICUBIC` a cubic through sixteen. The other filters raise
   `ValueError`.
+
+To shear, tilt, or join a turn with a shift and a scale, use
+[`images.transforms`](image-transforms.md).
 
 ```python
 from images import Image, Resampling, Transpose
@@ -279,6 +389,57 @@ It prints:
 (100, 100) RGB 255 0
 ```
 
+## Palettes
+
+A picture in mode `"P"` has a palette, a table of at most 256 colours, and each pixel is the number
+of one of them. Diagrams, screenshots, maps and GIF files are often stored so, because they get much
+smaller.
+
+- `Image.open` gives this mode for a PNG or TIFF file with a palette, and `save` keeps it in PNG,
+  TIFF and GIF files. Other formats get the colours, and so does TIFF when some are transparent.
+- `image.indexes()` gives the numbers, `Array[u8, 2]`, and `image.palette()` the colours, a row each
+  of red, green and blue, and alpha when some are transparent. `to_array` gives the colours of the
+  pixels, as for every image.
+- `Image.from_indexes(indexes, palette)` puts the two together, so a picture gets other colours by
+  another palette.
+- `image.quantize(colors=256)` chooses the colours that fit a picture best, by Wu's method and
+  Lloyd's. A picture with no more colours than that keeps them exactly. `convert("P")` is the same.
+- What only moves pixels keeps the palette: `crop`, `transpose`, `offset`, `copy`, and `resize` and
+  `rotate` with `Resampling.NEAREST`. What makes new colours gives `"RGB"`, or `"RGBA"` when some
+  are transparent: other ways to resize, every filter and layer, and drawing and pasting, which
+  change the picture itself.
+
+This makes a map of land classes, changes one colour, and saves it at a quarter of a byte a pixel:
+
+```python
+from images import Image
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    classes: Array[u8, 2] = Array.zeros((200, 300), u8)
+    classes[50:150, 60:240] = 1
+    classes[90:110, 60:240] = 2
+    colors = Array([[20, 60, 160], [60, 140, 60], [230, 220, 170]]).astype(u8)
+    land = Image.from_indexes(classes, colors)
+    land.save("land.png")
+
+    again = Image.open("land.png")
+    print(again.mode, again.size, len(again.palette()))
+    changed = again.palette()
+    changed[2, :] = Array([200, 40, 40]).astype(u8)
+    road = Image.from_indexes(again.indexes(), changed)
+    print(road.convert("RGB").to_array(u8)[100, 100, :])
+    print(road.resize((30, 20)).mode)
+```
+
+It prints:
+
+```text
+P (300, 200) 3
+[200  40  40]
+RGB
+```
+
 ## Drawing
 
 `line`, `rectangle` and `ellipse` draw on the picture itself, changing it:
@@ -331,21 +492,75 @@ It prints:
 
 ## Saving
 
-`image.save(fp, compress_level=6)` writes a PNG file, 8-bit or 16-bit as the picture is, replacing a
-file already at `fp`, or [a GIF file](#animations) when the name ends in `.gif`. A PNG picture read
-back is the same to the last bit at every `compress_level`, from 0, stored without compression, to
-9, the smallest and slowest.
+`image.save(fp)` writes a file, replacing one already at `fp`. The end of the name, in small letters
+or capitals, says what kind:
+
+| Name ends in | Holds | Read back |
+| --- | --- | --- |
+| `.png` | 8 and 16 bits, with or without alpha, and palettes | The same to the last bit |
+| `.tif`, `.tiff` | Every mode, floats and palettes too | The same to the last bit |
+| `.jpg`, `.jpeg` | `"L"` and `"RGB"` | Nearly the same, in a much smaller file |
+| `.bmp`, `.dib` | 8 bits | The same, but `"LA"` as `"RGBA"` |
+| `.pgm`, `.ppm`, `.pnm` | 8 and 16 bits without alpha | The same |
+| `.pam` | 8 and 16 bits, with or without alpha | The same |
+| `.pfm` | `"L;F"` and `"RGB;F"` | The same |
+| `.hdr` | `"L;F"` and `"RGB;F"`, none below 0 | As `"RGB;F"`, within 1% of the brightest channel |
+| `.tga` | 8 bits | The same |
+| `.qoi` | `"RGB"` and `"RGBA"` | The same |
+| `.ff` | 16 bits | The same colours, as `"RGBA;16"` |
+| `.sgi`, `.rgb`, `.rgba`, `.bw` | 8 and 16 bits | The same |
+| `.pcx`, `.ras` | `"L"` and `"RGB"` | The same |
+| `.ico` | 8 bits, up to 256 by 256 pixels | The same colours, as `"RGBA"` |
+| `.xpm` | 8 bits, each pixel clear or solid | The same colours, as `"RGB"` or `"RGBA"` |
+| `.xbm` | `"L"`, 0 and 255 only | The same |
+| `.gif` | 256 colours | [One picture of an animation](#animations) |
+
+- `compress_level` is for PNG and TIFF: from 0, stored without compression, to 9, the smallest and
+  slowest. The picture is the same at each.
+- `quality` is for JPEG: from 1, small and rough, to 100, large and nearly exact. 75 is Pillow's
+  default, too. Each save loses a little, so keep the work in PNG or TIFF and save JPEG last.
+- JPEG keeps one colour sample for every 2 by 2 pixels, as Pillow does by default. Few eyes notice
+  it in a photograph; thin coloured lines, as in a plot, get soft edges.
+
+This saves one gradient three ways and opens each again:
+
+```python
+from images import Image
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    sky: Array[f32, 2] = Array.zeros((200, 300), f32)
+    for row in range(200):
+        for column in range(300):
+            sky[row, column] = f32(row * column) / 59501
+    image = Image.fromarray(sky)
+    image.save("sky.tif")
+    image.convert("I;16").save("sky.png")
+    image.convert("L").save("sky.jpg", quality=90)
+    for name in ["sky.tif", "sky.png", "sky.jpg"]:
+        again = Image.open(name)
+        print(name, again.mode, abs(again.to_array(f32)[:, :, 0] - sky).max() < 0.01)
+```
+
+It prints:
+
+```text
+sky.tif L;F True
+sky.png I;16 True
+sky.jpg L True
+```
 
 | What went wrong | Error |
 | --- | --- |
-| A name that does not end in `.png` or `.gif`, in small letters or capitals | `ValueError`: `unknown file extension: .abc` |
-| A float picture, which PNG cannot hold | `OSError`: `cannot write mode RGB;F as PNG` |
+| Another extension, or none | `ValueError`: `unknown file extension: .abc` |
+| A mode the format cannot hold, as in the table above | `OSError`: `cannot write mode RGBA as JPEG` |
+| Samples the format has no room for: greys in XBM, half-clear pixels in XPM, an icon over 256 pixels | `ValueError` that says so |
 | A picture with no pixels | `ValueError`: `cannot write empty image` |
-| A `compress_level` outside 0 to 9 | `ValueError` |
+| A `compress_level` outside 0 to 9, or a `quality` outside 1 to 100 | `ValueError` |
 | A folder that does not exist, a full disk | `OSError` |
 
-Convert a float picture first and say how many bits to keep:
-`image.convert("RGB;16").save("out.png")`.
+Nothing is dropped without a word. Say yourself what to give up: `image.convert("RGB")` drops the
+alpha and the finer steps, and `image.convert("RGB;16")` turns floats into 16 bits.
 
 ## Animations
 
@@ -383,6 +598,12 @@ It prints:
 
 `image.save("still.gif")` writes one picture.
 
+`Image.open("moving.gif", page=3)` gives the picture that is seen fourth. Files made by others often
+store only what changes from one picture to the next. `page` gives the whole of what is seen, as a
+web browser shows it: the earlier pictures under it, and nothing where there is none. Such a picture
+comes in mode `"RGBA"`, and one that fills the frame by itself in mode `"P"`. How long it is shown
+is not kept.
+
 ## Cost
 
 A picture takes its samples and nothing more: 72 MB for 24 million 8-bit RGB pixels, twice that in
@@ -400,6 +621,22 @@ and enlarging the result back 0.25 and 0.28. Rotating it takes 0.6 seconds with 
 - **An animation is saved by `Image.save_all(fp, frames, ...)`**, where Pillow has
   `frames[0].save(fp, save_all=True, append_images=frames[1:], ...)`. Each frame keeps its own table
   of colours and covers the whole picture.
+- **JPEG photographs are turned upright**, as TIFF files are, where Pillow needs
+  `ImageOps.exif_transpose` for JPEG. The width and the height can then be swapped against
+  Pillow's; `upright=False` leaves them.
+- **The limit on the size is an argument**, `max_pixels`, where Pillow has the global
+  `Image.MAX_IMAGE_PIXELS`. **A page of a TIFF file or a picture of an animation is one too**,
+  `page=1`, where Pillow has `image.seek(1)`.
+- **TIFF is compressed**, with deflate, where Pillow stores it plainly unless told otherwise.
+- **JPEG pixels are near Pillow's, not equal:** within 4 of 255 steps, and half a step on average,
+  as the standard allows. Files with a quarter of the colour samples (4:1:1, rare), and pictures up
+  to 4 pixels wide with half of them, can differ by up to 60 steps at sharp colour edges, where
+  Pillow repeats a sample and `images` draws a line between two.
+- **An animation is read as web browsers show it.** Pillow fills the empty part of a frame with the
+  file's background colour.
+- **An icon file holds one picture**, the one saved, where Pillow adds smaller copies.
+- **XBM draws its set bits in black**, X11's foreground, as web browsers do. Pillow shows them
+  white, so the same file is the other way round there.
 - **16-bit colour is kept.** Pillow opens such a file as 8-bit without saying so, and has no mode
   for it.
 - **16 bits become 8 by scaling.** Pillow cuts 16-bit grey off at 255, so 1000 of 65535 becomes
@@ -408,8 +645,14 @@ and enlarging the result back 0.25 and 0.28. Rotating it takes 0.6 seconds with 
 - **Grey has a channel dimension.** `to_array` gives height by width by 1, where NumPy's `asarray`
   of a Pillow image gives height by width. The compiler must know how many dimensions an array has,
   and only the file says whether it is grey.
-- **Palette pictures give colours.** `asarray` of a Pillow image gives the palette's indexes.
-  Pillow's modes `"P"` and `"1"` do not exist here yet.
+- **`to_array` of a picture with a palette gives its colours.** `asarray` of a Pillow image gives
+  the indexes, which are `image.indexes()` here. `getpalette` is `image.palette()`, an array.
+- **`convert("P")` chooses the palette for the picture**, as `quantize` does, where Pillow takes 216
+  fixed colours and scatters the error over the pixels.
+- **A picture with a palette is resized and rotated as colours**, unless the filter is `NEAREST`.
+  Pillow takes `NEAREST` for it whatever you ask for. Drawn on or pasted into, it becomes colours,
+  where Pillow looks for the nearest in the palette.
+- Pillow's mode `"1"` does not exist here.
 - **There is no mode `"F"`**, since `"L;F"` runs from 0 to 1.
 
 - **Shapes are drawn on the image itself**, `image.line(...)`, where Pillow draws them through an
@@ -419,8 +662,11 @@ and enlarging the result back 0.25 and 0.28. Rotating it takes 0.6 seconds with 
 
 Smaller ones: `Resampling` is imported from `images`, where Pillow has `Image.Resampling`; `resize`
 has no `box` or `reducing_gap`, and `thumbnail` weighs every pixel, as Pillow's does with
-`reducing_gap=None`; `rotate` has no `center`, `translate` or `fillcolor`; `paste` takes a picture,
-not a colour, and its upper left corner; pixels come from `image.to_array(u8)` rather than
+`reducing_gap=None`; `rotate` has no
+`fillcolor`, and there is no `transform`, for which
+[`images.transforms`](image-transforms.md#coming-from-pillow) has another form; `paste` takes a
+picture, not a colour, and its upper left corner; `getchannel` takes a channel's name, not its number, and
+`putalpha` a grey picture, not one number for all pixels; pixels come from `image.to_array(u8)` rather than
 `numpy.asarray(image)`; a transparent colour becomes an alpha channel, where Pillow puts it in
 `image.info`; and `fromarray` raises `ValueError`, not `TypeError`, for too many channels.
 
@@ -430,8 +676,12 @@ not a colour, and its upper left corner; pixels come from `image.to_array(u8)` r
 each to all 12 modes, and compares the samples with Pillow's for the 8-bit modes and with NumPy's
 for the others. It saves each in the 8 modes PNG holds and opens it again. All 65,536 16-bit values
 are changed to the other types and back. Pictures of noise are resized with every filter, turned,
-cropped and pasted in 565 cases: Pillow's 8-bit results are met exactly, and its 16-bit and float
+cropped and pasted in 619 cases: Pillow's 8-bit results are met exactly, and its 16-bit and float
 ones to one step and to the rounding of `f32`. 617 lines, rectangles and ellipses,
 which reach past every side, cover exactly Pillow's pixels, and every colour name gives Pillow's
-samples. Animations are read back by a second
+samples. JPEG and TIFF files with each of the eight notes are turned as Pillow turns them, and TIFF
+gives all 12 modes back exactly. 424 files of the older formats, written byte by byte from their
+specifications, open as the pictures they were made from. `getchannel` and `putalpha` are compared
+with the samples in all 12 modes, and a change under a locked alpha with what GIMP 3.2.2 gives.
+Animations are read back by a second
 decoder, exactly when a frame has at most 256 colours. Every program on this page is run.

@@ -184,7 +184,9 @@ impl<'db> Flattening<'_, 'db> {
                 self.operand(left);
                 self.operand(right);
             }
-            Rvalue::Aggregate(_, operands) | Rvalue::NewArray(_, operands) => {
+            Rvalue::Aggregate(_, operands)
+            | Rvalue::NewArray(_, operands)
+            | Rvalue::ZeroedArray(_, operands) => {
                 for operand in operands {
                     self.operand(operand);
                 }
@@ -197,8 +199,13 @@ impl<'db> Flattening<'_, 'db> {
             Rvalue::Elementwise(tree) => self.elementwise(tree),
             Rvalue::Format(pieces) => {
                 for piece in pieces {
-                    if let Piece::Value(place, _) = piece {
-                        self.place(place);
+                    match piece {
+                        Piece::Text(_) => {}
+                        Piece::Value(place, _) | Piece::Repr(place) => self.place(place),
+                        Piece::Formatted(place, spec) => {
+                            self.place(place);
+                            self.place(spec);
+                        }
                     }
                 }
             }

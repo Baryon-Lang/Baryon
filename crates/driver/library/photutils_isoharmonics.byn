@@ -54,7 +54,8 @@ def fit_first_and_second_harmonics(
     """The first and second harmonics of `intensities` at the angles `phi`, fitted from the
     intensities' mean and 1 for every amplitude, as Photutils' function: `RuntimeError` with
     SciPy's message when the fit fails, with NumPy's when the two arrays differ in length, and with
-    `leastsq`'s improper-input message when there are fewer intensities than the five coefficients."""
+    `leastsq`'s improper-input message when there are fewer intensities than the five
+    coefficients."""
     start: Array[f64, 1] = Array.zeros(5) + 1.0
     start[0] = intensities.sum() / f64(intensities.shape[0])
     return _fit(first_and_second_harmonic_function, phi, intensities, start)
