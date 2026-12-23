@@ -75,15 +75,15 @@ pixels sum to `flux`. The Gaussian PRFs have a closed form, an elliptical one wi
 function; the Moffat and Airy PRFs add `n_nodes` by `n_nodes` points of each pixel by
 Gauss-Legendre quadrature, 9 by 9 unless you ask for another `n_nodes`.
 
-Call a model on a point, two arrays of points, or the two grids of an image. As with
-AstroBaryon's [fittable models](astrobaryon-modeling.md), each parameter has a `value`,
-`fixed` and `bounds`, `with_parameters` gives a copy with other values, and the fitters take any
-of them. By default the width parameters are fixed, as in Photutils, so a fit moves `flux`,
-`x_0` and `y_0`; write `star.fwhm.fixed = False` to fit a width too. `evaluate` and
-`fit_deriv` take the parameters as arguments, `bounding_box` is the rectangle, `((y_low, y_high),
-(x_low, x_high))`, past which the model is taken as dark, and `bbox_factor` sets its size.
-`fit_bounding_box(values)` is that rectangle for other parameter values, an array of them in the order
-in which `evaluate` takes them after `x` and `y`.
+Call a model on a point, two arrays of points, or the two grids of an image. As with AstroBaryon's
+[fittable models](astrobaryon-modeling.md), each parameter has a `value`, `fixed` and `bounds`,
+`with_parameters` gives a copy with other values, and the fitters take any of them. By default the
+width parameters are fixed, as in Photutils, so a fit moves `flux`, `x_0` and `y_0`; write
+`star.fwhm.fixed = False` to fit a width too. `evaluate` and `fit_deriv` take the parameters as
+arguments, `bounding_box` is the rectangle, `((y_low, y_high), (x_low, x_high))`, past which the
+model is taken as dark, and `bbox_factor` sets its size. `fit_bounding_box(values)` is that
+rectangle for other parameter values, an array of them in the order in which `evaluate` takes them
+after `x` and `y`.
 
 ## Models from images
 
