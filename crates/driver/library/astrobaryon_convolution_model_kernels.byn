@@ -25,9 +25,9 @@ def Model1DKernel[M: Fittable1DModel](
 ) -> Raises[Kernel1D, ValueError]:
     """`model` sampled at `x_size` pixels centred on 0, as `AstroPy`'s `Model1DKernel`, and not
     normalized. `mode` is `"center"`, `"linear_interp"`, `"oversample"`, with `factor`
-    samples a pixel, or `"integrate"`, the integral over each pixel. `x_size` must be given, as `AstroPy`
-    needs it: it has no default size for a model's kernel. The kernel is neither separable nor
-    marked boolean."""
+    samples a pixel, or `"integrate"`, the integral over each pixel. `x_size` must be given, as
+    `AstroPy` needs it: it has no default size for a model's kernel. The kernel is neither
+    separable nor marked boolean."""
     kernel = Kernel1D(_line(model, max(x_size, 0), mode, factor))
     kernel.is_bool = False
     return kernel

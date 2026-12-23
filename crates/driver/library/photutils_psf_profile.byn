@@ -22,9 +22,10 @@ BoundingRectangle = tuple[tuple[f64, f64], tuple[f64, f64]]
 
 class PSFModel(Bounded2DModel, Protocol):
     """A model of the image a star makes: a `Bounded2DModel` with parameters named `flux`, `x_0`
-    and `y_0`, taken as 0 outside the rectangle of its `fit_bounding_box`. Every model of `photutils.psf`
-    has this trait, and a program's own model that has it can be fitted and drawn as they are.
-    It is Baryon's own: Photutils checks a model's parameters as the program runs."""
+    and `y_0`, taken as 0 outside the rectangle of its `fit_bounding_box`. Every model of
+    `photutils.psf` has this trait, and a program's own model that has it can be fitted and drawn
+    as they are. It is Baryon's own: Photutils checks a model's parameters as the program
+    runs."""
 
 
 class PointProfile(Protocol):
