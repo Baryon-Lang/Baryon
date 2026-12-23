@@ -36,6 +36,8 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `scissors.py` | The script that writes those two with NumPy and SciPy |
 | `focus.byn` | The program that compares the blurs of `images_focus.byn` with the `focus_*.npy` files, and checks the shapes of Focus Blur and what must hold for any picture |
 | `focus_in.npy`, `focus_shares.npy`, `focus_varied.npy`, `focus_tiled.npy` | A picture of random numbers with alpha, how much to blur each pixel, and the picture after Variable Blur and after Tileable Blur |
+| `fast_blurs.byn` | The program that compares Zoom and Circular Motion Blur of `images_motion.byn` with `motion_out.npy`, and checks what must hold for these and for those of `images_areas.byn` |
+| `motion.py` | Writes `motion_in.npy`, a soft picture with alpha, and `motion_out.npy`, the two blurs of it as means of 4000 samples |
 | `focus.py` | The script that writes those four with NumPy and SciPy |
 | `relight.byn` | The program that compares the functions of `images_relight.byn` with the `relight_*.npy` files, and checks what must hold for any picture |
 | `relight_in.npy`, `relight_sample.npy`, `relight_base.npy`, `relight_out.npy`, `relight_colors.npy` | A picture with a dark corner and one of other colours, the first one's brightness after the guided filter with two radii, and the first after Shadows-Highlights and with the colours of the second |
