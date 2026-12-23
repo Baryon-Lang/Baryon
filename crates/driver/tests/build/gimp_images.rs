@@ -11,44 +11,8 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-/// Every case is within its mark.
-#[test]
-fn results_are_within_the_marks_of_gimp() -> io::Result<()> {
-    let directory = package(
-        "gimp-images",
-        &[
-            ("main.byn", include_str!("../fixtures/gimp/marks.byn")),
-            ("tones.byn", include_str!("../fixtures/gimp/tones.byn")),
-            ("hues.byn", include_str!("../fixtures/gimp/hues.byn")),
-            (
-                "images_hues.byn",
-                include_str!("../../library/images_hues.byn"),
-            ),
-            (
-                "images_tones.byn",
-                include_str!("../../library/images_tones.byn"),
-            ),
-            (
-                "images_colors.byn",
-                include_str!("../../library/images_colors.byn"),
-            ),
-        ],
-    )?;
-    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/gimp");
-    for entry in fs::read_dir(fixtures)? {
-        let path = entry?.path();
-        if let (Some(name), Some("npy" | "png")) = (
-            path.file_name(),
-            path.extension().and_then(|extension| extension.to_str()),
-        ) {
-            fs::copy(&path, directory.join(name))?;
-        }
-    }
-    let (output, program) = baryon_build(&directory)?;
-    assert!(output.status.success(), "{}", stderr(&output));
-    let ran = program_command(&program).current_dir(&directory).output()?;
-    assert_eq!(stderr(&ran), "");
-    let expected = "\
+/// What the program prints when every case is within its mark.
+const EXPECTED: &str = "\
 linear light: within 1e-05
 Lab: within 0.01
 LCh: within 0.01
@@ -115,6 +79,44 @@ rgb16.png: RGB;16, equal
 rgba16.png: RGBA;16, equal
 grey16.png: LA;16, equal
 ";
-    assert_eq!(String::from_utf8_lossy(&ran.stdout), expected);
+
+/// Every case is within its mark.
+#[test]
+fn results_are_within_the_marks_of_gimp() -> io::Result<()> {
+    let directory = package(
+        "gimp-images",
+        &[
+            ("main.byn", include_str!("../fixtures/gimp/marks.byn")),
+            ("tones.byn", include_str!("../fixtures/gimp/tones.byn")),
+            ("hues.byn", include_str!("../fixtures/gimp/hues.byn")),
+            (
+                "images_hues.byn",
+                include_str!("../../library/images_hues.byn"),
+            ),
+            (
+                "images_tones.byn",
+                include_str!("../../library/images_tones.byn"),
+            ),
+            (
+                "images_colors.byn",
+                include_str!("../../library/images_colors.byn"),
+            ),
+        ],
+    )?;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/gimp");
+    for entry in fs::read_dir(fixtures)? {
+        let path = entry?.path();
+        if let (Some(name), Some("npy" | "png")) = (
+            path.file_name(),
+            path.extension().and_then(|extension| extension.to_str()),
+        ) {
+            fs::copy(&path, directory.join(name))?;
+        }
+    }
+    let (output, program) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = program_command(&program).current_dir(&directory).output()?;
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), EXPECTED);
     Ok(())
 }

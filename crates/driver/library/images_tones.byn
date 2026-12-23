@@ -12,10 +12,9 @@ Three of GIMP's adjustments need no function: its Invert is `1 - value`, its Lin
 
 Sources: GIMP 3.2's manual, <https://docs.gimp.org/3.2/en/>, for what each adjustment does and the
 formulas of Desaturate; Catmull and Rom, "A class of local interpolating splines" (Computer Aided
-Geometric Design, 1974) for curves; the sRGB
-profile of the International Color Consortium for the weights of luminance. What the manual leaves
-open was settled by measuring what GIMP 3.2.2 gives for a chart of colours, which
-`crates/driver/tests/fixtures/gimp` holds. GIMP's source was not read.
+Geometric Design, 1974) for curves; the sRGB profile of the International Color Consortium for the
+weights of luminance. What the manual leaves open was settled by measuring what GIMP 3.2.2 gives for
+a chart of colours, which `crates/driver/tests/fixtures/gimp` holds. GIMP's source was not read.
 """
 
 from math import floor, pi, tan
@@ -55,9 +54,9 @@ class Curve(Struct):
     """A smooth curve through points, which gives each value a new one; `curve_through` makes it.
 
     Between two points it is a cubic whose slope at each is that of the line joining the points on
-    either side, Catmull and Rom's rule. At the first and last points it starts and ends straight, its
-    second derivative 0. The curve can swing past its points, and is clipped to 0 to 1. Before the first point and after the
-    last it is level.
+    either side, Catmull and Rom's rule. At the first and last points it starts and ends straight,
+    its second derivative 0. The curve can swing past its points, and is clipped to 0 to 1. Before
+    the first point and after the last it is level.
 
     GIMP moves each point to the nearest of 256 places before it draws, by up to 0.002; this curve
     keeps it where it was put.

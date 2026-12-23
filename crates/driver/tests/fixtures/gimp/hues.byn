@@ -1,5 +1,5 @@
-"""The cases of GIMP's Colors menu that turn, balance or replace colours, worked out in Baryon in the
-order of `hues.py`: `marks.byn` compares them with what GIMP gave.
+"""The cases of GIMP's Colors menu that turn, balance or replace colours, worked out in Baryon in
+the order of `hues.py`: `marks.byn` compares them with what GIMP gave.
 """
 
 from images_colors import encoded, linear, rgb_to_hsl
