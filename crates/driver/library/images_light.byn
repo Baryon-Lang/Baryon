@@ -1,0 +1,88 @@
+"""Internal file of the image library (roadmap 4.8.5.7): an image as light, for the filters that
+average it, and back. A program cannot import this file.
+"""
+
+from images import Image
+from images_modes import channels_in, depth_in
+from images_tables import (
+    Tables,
+    byte_tables,
+    from_byte,
+    from_float,
+    from_word,
+    load_byte,
+    load_float,
+    load_word,
+    no_tables,
+    store_byte,
+    store_float,
+    store_word,
+    to_byte,
+    to_float,
+    to_word,
+    word_tables,
+)
+
+
+def light_of(image: Image) -> Array[f32, 3]:
+    """The red, green and blue light of `image`, 0 to 1, and its alpha where it has one. A grey one
+    has three equal colours."""
+    depth = depth_in(image.mode)
+    if depth == 8:
+        return _lit(image.to_array(u8), 255.0, byte_tables(), from_byte, load_byte)
+    if depth == 16:
+        return _lit(image.to_array(u16), 65535.0, word_tables(), from_word, load_word)
+    return _lit(image.to_array(f32), 1.0, no_tables(), from_float, load_float)
+
+
+def image_of(light: Array[f32, 3], mode: str) -> Raises[Image, ValueError]:
+    """The inverse of `light_of`, as a picture of `mode`, which has an alpha when `light` has one.
+    Colours that are not equal are weighed into grey as `Image.convert` does.
+
+    # Errors
+
+    `ValueError` when there is no such mode."""
+    depth, channels = depth_in(mode), channels_in(mode)
+    if channels == light.shape[2] and depth == 8:
+        return Image.fromarray(_numbered(light, 255.0, byte_tables(), to_byte, store_byte))
+    if channels == light.shape[2] and depth == 16:
+        return Image.fromarray(_numbered(light, 65535.0, word_tables(), to_word, store_word))
+    fine = Image.fromarray(_numbered(light, 1.0, no_tables(), to_float, store_float))
+    return fine.convert(mode)
+
+
+def _lit[T: Number](
+    samples: Array[T, 3], white: f64, tables: Tables, number: Callable[[T], f64],
+    load: Callable[[T, Tables], f64],
+) -> Array[f32, 3]:
+    """`light_of` for any number type, whose full scale is `white`."""
+    rows, columns, channels = samples.shape
+    has_alpha = channels % 2 == 0
+    # How far green and blue lie from red.
+    step = 1 if channels >= 3 else 0
+    light = Array.zeros((rows, columns, 4 if has_alpha else 3), f32)
+    for row in prange(rows):
+        for column in range(columns):
+            light[row, column, 0] = f32(load(samples[row, column, 0], tables))
+            light[row, column, 1] = f32(load(samples[row, column, step], tables))
+            light[row, column, 2] = f32(load(samples[row, column, 2 * step], tables))
+            if has_alpha:
+                light[row, column, 3] = f32(number(samples[row, column, channels - 1]) / white)
+    return light
+
+
+def _numbered[T: Number](
+    light: Array[f32, 3], white: f64, tables: Tables, number: Callable[[f64], T],
+    store: Callable[[f64, Tables], T],
+) -> Array[T, 3]:
+    """The samples for `light` in any number type, whose full scale is `white`."""
+    rows, columns, channels = light.shape
+    samples = Array.zeros((rows, columns, channels), T)
+    for row in prange(rows):
+        for column in range(columns):
+            samples[row, column, 0] = store(f64(light[row, column, 0]), tables)
+            samples[row, column, 1] = store(f64(light[row, column, 1]), tables)
+            samples[row, column, 2] = store(f64(light[row, column, 2]), tables)
+            if channels == 4:
+                samples[row, column, 3] = number(f64(light[row, column, 3]) * white)
+    return samples

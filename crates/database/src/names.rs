@@ -168,8 +168,10 @@ pub const BUILTINS: [&str; 68] = [
 /// `xml.etree.ElementTree` roadmap 3.28.1's XML reader and writer. `astrobaryon.table` is roadmap
 /// 4.2.6's `Table`, which reads and writes frames whose columns have units (decision 0100).
 /// `re` is roadmap 3.26's regular expressions, named as Python's `re` is. `images` is roadmap
-/// 4.6.3's image library, with Pillow's names (decision 0102).
-pub const STANDARD_MODULES: [&str; 68] = [
+/// 4.6.3's image library, with Pillow's names (decision 0102), and `images.filters` and
+/// `images.layers` roadmap 4.8.5.6's filters and blend modes for its pictures.
+/// `images.selections` is roadmap 4.8.13.2's selections.
+pub const STANDARD_MODULES: [&str; 71] = [
     "math",
     "random",
     "sys",
@@ -184,6 +186,9 @@ pub const STANDARD_MODULES: [&str; 68] = [
     "interpolate",
     "ndimage",
     "images",
+    "images.filters",
+    "images.layers",
+    "images.selections",
     "spatial",
     "optimize",
     "fits",
