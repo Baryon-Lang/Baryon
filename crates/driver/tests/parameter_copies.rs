@@ -1,6 +1,6 @@
 //! `.copy()` on a value whose type is a type parameter (roadmap 1.9.60, decision 0066, cards 51
 //! and 70), through the type checker: what checks clean, and the call that fixes `T` to a type
-//! with no copy, or to one not copied through a type parameter yet.
+//! with no copy.
 //!
 //! These tests live in the driver because they need several implementations, and only an
 //! application crate may depend on more than one (decision 0001). The build tests in
@@ -24,8 +24,8 @@ fn check_one(text: &str) -> String {
 }
 
 /// `.copy()` on a `T`, bound or not, checks clean, and so does fixing `T` to each type a
-/// generic function copies: copy types, `str`, lists and arrays of those, and a struct with its
-/// own `copy`.
+/// generic function copies: copy types, `str`, lists, arrays, `dict`s, frames, and structs with
+/// and without a `copy` of their own.
 #[test]
 fn copies_of_a_type_parameter_check_clean() {
     let program = r#"
@@ -34,6 +34,11 @@ class Tag(Struct):
 
     def copy(self) -> Tag:
         return Tag(self.label.copy())
+
+
+class Plain(Struct):
+    x: f64
+    names: list[str]
 
 
 def same[T](x: T) -> T:
@@ -51,17 +56,19 @@ def last[T](xs: list[T]) -> T:
 def main():
     print(same(1), same(2.5), same(True), same("a"), same([1, 2]), same(["a"]))
     print(same(Array([1.0, 2.0])), same(Tag("t")).label, scaled(3), last([1.5]))
+    print(same({"a": [1]}), same(Plain(1.0, [])), same([[1, 2]]), same(Array(["a"])))
+    print(same(DataFrame({"a": Array([1, 2])})), last([Plain(2.0, ["b"])]))
 "#;
     assert_eq!(check_one(program), "");
 }
 
-/// A call that fixes `T` to a type with no copy, or to one with a copy that is not built through
-/// a type parameter yet, is an error at the call, naming the type.
+/// A call that fixes `T` to a type with no copy, a tuple, which has no `copy` method, or a value
+/// that holds a file, is an error at the call, naming the type.
 #[test]
 fn types_a_type_parameter_cannot_copy_are_reported_at_the_call() {
     let program = r#"
-class Plain(Struct):
-    x: f64
+class Log(Struct):
+    file: File
 
 
 def last[T](xs: list[T]) -> T:
@@ -72,11 +79,9 @@ def same[T](x: T) -> T:
     return x.copy()
 
 
-def main():
+def main(log: Log):
     print(last([([1.0], "a")]))
-    print(same({"a": 1}))
-    print(same(Plain(1.0)).x)
-    print(same([[1, 2]]))
+    kept = same(log)
 "#;
     assert_eq!(
         check_one(program),
@@ -85,31 +90,15 @@ def main():
    |
 14 |     print(last([([1.0], \"a\")]))
    |           ^^^^^^^^^^^^^^^^^^^^ a type with no copy
-   = note: a type parameter can be copied when it is a copy type, a `str`, a list or array of \
-those, or a struct with its own `copy` method
+   = note: a type parameter can be copied when it is a copy type or has a `copy` method, as a \
+`str`, a list, an array, a `dict` and a struct have
 
-error: `same` copies its `T`, `dict[str, i64]` here, which cannot be copied through a type \
-parameter yet
-  --> main.byn:15:11
+error: `same` calls `.copy()` on `T`, and `Log` has no copy
+  --> main.byn:15:12
    |
-15 |     print(same({\"a\": 1}))
-   |           ^^^^^^^^^^^^^^ copied through a type parameter
-   = note: copying this type through a type parameter is idea I.76
-
-error: `same` calls `.copy()` on `T`, and `Plain` has no copy
-  --> main.byn:16:11
-   |
-16 |     print(same(Plain(1.0)).x)
-   |           ^^^^^^^^^^^^^^^^ a type with no copy
-   = note: a type parameter can be copied when it is a copy type, a `str`, a list or array of \
-those, or a struct with its own `copy` method
-
-error: `same` copies its `T`, `list[list[i64]]` here, which cannot be copied through a type \
-parameter yet
-  --> main.byn:17:11
-   |
-17 |     print(same([[1, 2]]))
-   |           ^^^^^^^^^^^^^^ copied through a type parameter
-   = note: copying this type through a type parameter is idea I.76"
+15 |     kept = same(log)
+   |            ^^^^^^^^^ a type with no copy
+   = note: a `File` cannot be copied, so neither can a value that holds one; keep it in one \
+place, or build the second value yourself"
     );
 }

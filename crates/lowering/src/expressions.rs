@@ -24,7 +24,7 @@ impl<'db> Builder<'db> {
         let ty = self.ty(node);
         let kind = self.tree.kind(node);
         if kind == SyntaxKind::Conditional {
-            return self.conditional(place, to, node);
+            return self.conditional(&place, to, node);
         }
         if ty != to {
             let operand = self.operand(node);
@@ -138,6 +138,9 @@ impl<'db> Builder<'db> {
                 // A view is a borrow: where a value is needed, its elements are copied.
                 let copy = self.copy_view(place, ty, node);
                 return Operand::Move(Place::from(copy));
+            }
+            if !self.is_copy(ty) && self.body.lent.contains(&place.local) {
+                self.unsupported(node, "lending a conditional expression here");
             }
             if !self.is_copy(ty)
                 && let Some(place) = self.unwrapped_field(node, &place)
@@ -422,7 +425,7 @@ impl<'db> Builder<'db> {
         if self.reported() > reported {
             return Place::from(temporary);
         }
-        self.build_temporary(temporary, ty, node);
+        self.lend_temporary(temporary, ty, node);
         Place::from(temporary)
     }
 

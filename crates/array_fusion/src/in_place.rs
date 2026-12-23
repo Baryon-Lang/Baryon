@@ -16,7 +16,8 @@ use types::{Integer, Mode, Primitive, Type, TypeKind};
 ///
 /// 1. `x` owns its array: a variable, an unnamed temporary, or an `Owned` or `InOut` parameter,
 ///    of an `Array` type;
-/// 2. the expression reads `x`, and only as a whole array, never a view or a field of it;
+/// 2. the expression reads `x`, and only as a whole array, never a view or a field of it, and no
+///    lent local ([`Body::lent`]), which may hold any of these;
 /// 3. the temporary is named nowhere else,
 ///
 /// the three become an assignment to a view of all of `x`, which array expansion writes in
@@ -293,7 +294,8 @@ fn updated(
     let reads = whole_reads(tree, target.local);
     let named = computed.kind.locals();
     let mentioned = named.iter().filter(|local| **local == target.local).count();
-    (owns && reads > 0 && reads == mentioned).then_some((target.local, *rank))
+    let lent = named.iter().any(|local| body.lent.contains(local));
+    (owns && !lent && reads > 0 && reads == mentioned).then_some((target.local, *rank))
 }
 
 /// How many leaves of `tree`, fused subexpressions included, copy the whole of `local`.

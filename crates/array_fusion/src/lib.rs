@@ -24,7 +24,8 @@
 //!    complex numbers;
 //! 2. it is assigned once in the whole body, a whole-array expression, and read once, by a
 //!    whole-array expression later in the same block;
-//! 3. no statement between the two names a local the expression reads.
+//! 3. no statement between the two names a local the expression reads;
+//! 4. it reads no [lent](mir::Body::lent) local, whose value another name may change meanwhile.
 //!
 //! # What is written in place
 //!
@@ -32,7 +33,8 @@
 //! replaces is written into that array, instead of into a new one that then replaces it, when:
 //!
 //! 1. `x` owns its array: a variable, or an `Owned` or `InOut` parameter, never a borrowed one;
-//! 2. the expression reads `x` only whole, never through a view or a field.
+//! 2. the expression reads `x` only whole, never through a view, a field or a
+//!    [lent](mir::Body::lent) local.
 //!
 //! Each element of `x` is then read just before it is written, at the same index, so the
 //! results are the ones the new array would have held. The pass replaces the assignment with

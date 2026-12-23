@@ -313,3 +313,89 @@ def extend_list():
     xs.extend([])
     show(xs[1])
     show(xs[3])
+# site: operator_takes_operands
+# Methods that take an operand as `Owned` or `InOut`: a variable, a new struct and a
+# conditional moved into an operator, `abs` of a moved struct, a target moved into its own `-=`,
+# and an error raised after the move.
+class Taken(Struct):
+    inner: ITEM
+    def __add__(self, other: Owned[Taken]) -> Taken:
+        return other
+    def __sub__(self: Owned[Self], other: Taken) -> Taken:
+        return Taken(make(size(self.inner) + size(other.inner)))
+    def __mul__(self: Owned[Self], other: Owned[Taken]) -> Raises[Taken, ValueError]:
+        if size(other.inner) > 1000:
+            raise ValueError("large")
+        return self
+    def __xor__(self, other: InOut[Taken]) -> int:
+        other.inner = make(size(self.inner) + 1)
+        return 1
+    def __abs__(self: Owned[Self]) -> Taken:
+        return self
+def operator_takes_operands():
+    a = Taken(NEW1)
+    b = Taken(make(2))
+    c = a + b
+    d = a + (c if size(c.inner) > 1000 else Taken(make(3)))
+    print(a ^ d)
+    show(d.inner)
+    d -= a
+    d = d - Taken(NEW2)
+    show(abs(d).inner)
+    try:
+        show((a * Taken(make(4))).inner)
+        show((Taken(make(5)) * Taken(make(6))).inner)
+    except ValueError as error:
+        print(error)
+# site: operator_chain
+# `a < b < c` on named and new structs, each computed once and dropped once whether or not its
+# link is reached, alone, in a loop's condition and with a link that raises.
+class Ordered(Struct):
+    inner: ITEM
+    rank: int
+    def __lt__(self, other: Ordered) -> bool:
+        return self.rank < other.rank
+    def __gt__(self, other: Ordered) -> Raises[bool, ValueError]:
+        if other.rank == 0:
+            raise ValueError("zero")
+        return self.rank > other.rank
+def ordered(rank: int) -> Ordered:
+    return Ordered(make(rank), rank)
+def operator_chain():
+    a = Ordered(NEW1, 2)
+    print(a < ordered(3) < ordered(4), a < ordered(1) < ordered(4))
+    i = 0
+    while ordered(i) < a < ordered(9):
+        i += 1
+    print(i)
+    try:
+        print(a > ordered(1) > ordered(0))
+    except ValueError as error:
+        print(error)
+    show(a.inner)
+# site: operator_on_parameter
+# Operators through a trait on a type parameter's values: named, new and in place.
+class Adds(Protocol):
+    def __add__(self, other: Self) -> Self: ...
+    def __neg__(self) -> Self: ...
+class Added(Struct, Adds):
+    inner: ITEM
+    def __add__(self, other: Self) -> Self:
+        return Added(make(size(self.inner) + size(other.inner)))
+    def __neg__(self) -> Self:
+        return Added(make(size(self.inner) + 1))
+def add_all[T: Adds](xs: list[T], start: Owned[T]) -> T:
+    total = start
+    for x in xs:
+        total += x + -x
+    return -total + total
+def operator_on_parameter():
+    show(add_all([Added(NEW1), Added(make(2))], Added(NEW2)).inner)
+# site: operator_computed_target
+# `xs[next()] += b` with no `__iadd__`: the element is read, replaced and dropped once.
+def operator_computed_target():
+    xs = [Sum(NEW1), Sum(make(2))]
+    at = [1, 0]
+    xs[at.pop()] += Sum(make(3))
+    xs[at.pop() - 1] += xs[1]
+    show(xs[0].inner)
