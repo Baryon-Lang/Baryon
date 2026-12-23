@@ -20,6 +20,8 @@ from photutils_appixels import Pixels, clipped, gather, mad_sorted, median_sorte
 from photutils_photometry import NON_FINITE_DATA, NON_FINITE_ERROR, NO_OVERLAP, NO_PIXELS, Shape
 from photutils_photometry import count_flags, source_grid
 
+Moments = Fixed[f64, (4, 4)]  # the moments to third order, y's power by x's
+
 
 class ValueStats(Struct):
     """The statistics of the values of each aperture's centre pixels, one entry per position.
@@ -153,7 +155,7 @@ def _reduced(gathered: Owned[Pixels], clip: SigmaClip | None) -> _One:
     _order(one, pixels, s, clip is not None)
     _mean_var(one, pixels)
     _robust(one, s)
-    one.gini = _gini(pixels)
+    one.gini = _gini(s)
     return one
 
 
@@ -227,18 +229,27 @@ def _robust(one: InOut[_One], s: Array[f64, 1]):
     one.biweight_midvariance = float(n) * f1 / (f2 * f2)
 
 
-def _gini(pixels: Pixels) -> f64:
-    """The Gini coefficient of the absolute values, sorted: the sum of `(2i + 1 - n) w[i]`
-    over `n (n - 1)` times their mean, 0 for one value or values all zero."""
-    n = pixels.count
+def _gini(s: Array[f64, 1]) -> f64:
+    """The Gini coefficient of the absolute values of the ascending `s`: the sum of
+    `(2i + 1 - n) w[i]`, `w` the absolute values ascending, over `n (n - 1)` times their mean,
+    0 for one value or values all zero. The negative values of `s` read backwards and the rest
+    read forwards are both ascending, so `w` is their merge and needs no sort."""
+    n = s.shape[0]
     if n == 1:
         return 0.0
+    above = 0
+    while above < n and s[above] < 0.0:
+        above += 1
+    below = above - 1
     w: Array[f64, 1] = Array.zeros(n)
-    for i in range(n):
-        w[i] = fabs(pixels.values[i])
-    w = w[w.argsort()]
     total = 0.0
     for i in range(n):
+        if below < 0 or (above < n and s[above] < -s[below]):
+            w[i] = fabs(s[above])
+            above += 1
+        else:
+            w[i] = -s[below]
+            below -= 1
         total += w[i]
     norm = total / float(n) * float(n) * float(n - 1)
     if norm == 0.0:
@@ -252,54 +263,45 @@ def _gini(pixels: Pixels) -> f64:
 def _moments(one: InOut[_One], pixels: Pixels):
     """The raw moments of the aperture to third order, `sum(y**i * value * x**j)` with `x`
     and `y` counted from the box's first pixel on the image, as Photutils' `batch_moments`."""
+    found = _moments_about(pixels, 0.0, 0.0)
     for i in range(4):
         for j in range(4):
-            one.moments[i, j] = 0.0
-    px: Array[f64, 1] = Array.zeros(4)
-    py: Array[f64, 1] = Array.zeros(4)
-    for p in range(pixels.count):
-        value = pixels.values[p]
-        dx = float(pixels.x[p])
-        dy = float(pixels.y[p])
-        px[0] = 1.0
-        px[1] = dx
-        px[2] = dx * dx
-        px[3] = px[2] * dx
-        py[0] = 1.0
-        py[1] = dy
-        py[2] = dy * dy
-        py[3] = py[2] * dy
-        for i in range(4):
-            for j in range(4):
-                one.moments[i, j] += py[i] * value * px[j]
+            one.moments[i, j] = found[i, j]
 
 
 def _central(one: InOut[_One], pixels: Pixels):
     """The moments of the aperture to third order about the centroid of its values, as
     Photutils' `batch_moments` given the cutout centroid."""
     total = one.moments[0, 0]
-    cx = one.moments[0, 1] / total
-    cy = one.moments[1, 0] / total
+    found = _moments_about(pixels, one.moments[0, 1] / total, one.moments[1, 0] / total)
     for i in range(4):
         for j in range(4):
-            one.moments_central[i, j] = 0.0
-    px: Array[f64, 1] = Array.zeros(4)
-    py: Array[f64, 1] = Array.zeros(4)
+            one.moments_central[i, j] = found[i, j]
+
+
+def _moments_about(pixels: Pixels, cx: f64, cy: f64) -> Moments:
+    """The sums `sum(y**i * value * x**j)`, `i` and `j` from 0 to 3, with `x` and `y` counted
+    from (`cx`, `cy`)."""
+    found = Moments.zeros()
+    px = Fixed[f64, (4,)].zeros()
+    py = Fixed[f64, (4,)].zeros()
+    px[0] = 1.0
+    py[0] = 1.0
     for p in range(pixels.count):
         value = pixels.values[p]
         dx = float(pixels.x[p]) - cx
         dy = float(pixels.y[p]) - cy
-        px[0] = 1.0
         px[1] = dx
         px[2] = dx * dx
         px[3] = px[2] * dx
-        py[0] = 1.0
         py[1] = dy
         py[2] = dy * dy
         py[3] = py[2] * dy
         for i in range(4):
+            weighted = py[i] * value
             for j in range(4):
-                one.moments_central[i, j] += py[i] * value * px[j]
+                found[i, j] += weighted * px[j]
+    return found
 
 
 def sum_stats(
