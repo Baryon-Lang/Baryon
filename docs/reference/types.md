@@ -93,11 +93,13 @@ Such a loop converts several elements at once and checks them all after its last
 nanoseconds an element on one core of a 2.1 GHz Xeon, against 1.06 when each check may stop the
 loop. A value that does not fit stops the program with the same message at the same line, that of
 the first to fail where a loop converts several. [`astype`](array-ranges.md#converting-elements) is
-always one of these loops. Any of the following makes a loop check each value at once instead:
+always one of these loops. `u8(int(x[i] + 0.5))` takes no longer than `u8(x[i] + 0.5)`. Any of the
+following makes a loop check each value at once instead:
 
 - it uses the result as an index or in an `if`, prints, or calls a function that is not a
   mathematical one;
-- it ends early, or runs only a few times, as `for c in range(3)` does;
+- it ends early, or `range` is given a number so small that it converts fewer than eight times in
+  all, as `for c in range(3)` with one conversion does;
 - it converts more than once each time round and reads an array it also stores into.
 
 Elements that lie next to each other gain most: a loop that writes three `u8`s each time round to
