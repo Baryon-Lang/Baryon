@@ -26,8 +26,9 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
 
 1. **Units are checked when the program is compiled.** A unit is part of a number's type,
    `Quantity[u.km]`, so adding metres to seconds is a compile error rather than a
-   `UnitConversionError` at run time. Units parsed from text, such as `u.Unit("km / s")`, and
-   equivalencies are not built yet
+   `UnitConversionError` at run time. Only a conversion with `equivalencies=`, such as
+   `u.spectral()`, is checked when the program runs, and raises that error. Units parsed from
+   text, such as `u.Unit("km / s")`, are not built yet
    ([Units](units.md), [AstroPy's units](astrobaryon-units.md#for-astropy-users)).
 2. **The modules keep AstroPy's names under `astrobaryon`.** `from astrobaryon.coordinates import
    SkyCoord`, `from astrobaryon import units as u`; FITS files are the built-in `fits` module,
@@ -44,9 +45,12 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
    u.deg)`, not `unit="deg"`; `Time(2460690.5, format="jd")`, as a bare number raises
    ([Positions on the sky](sky-coordinates.md#for-astropy-users),
    [Time](astrobaryon-time.md#for-astropy-users)).
-6. **One time, one position or one angle per value, for now.** `Time([...])`, `SkyCoord([...],
-   [...])` and `Angle([...])` are not built; the `_many` functions take arrays meanwhile
-   ([Angles and places on Earth](angles-and-locations.md#for-astropy-users)).
+6. **Many values are taken out with `at`, not with brackets.** `Time([...])`,
+   `SkyCoord(Array([...]) * u.deg, ...)` and `Angle(Array([...]) * u.deg)` hold many times,
+   positions or angles, and `stars.at(2)` is AstroPy's `stars[2]`. A plain list has no unit, so
+   write `Array([10.0, 20.0]) * u.deg`, not `[10.0, 20.0] * u.deg`
+   ([Many positions on the sky](sky-coordinate-arrays.md),
+   [Many times at once](astrobaryon-time.md#many-times-at-once)).
 7. **Distances are held in parsecs.** A `SkyCoord`'s distance is kept and printed in parsecs,
    and an `ITRS` position's `x`, `y` and `z` are parsecs that stop the program for a direction
    with no distance ([Positions on the sky](sky-coordinates.md#for-astropy-users)).
@@ -64,8 +68,8 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
     passed, so `z_at_value(cosmo.age, ...)` is `cosmo.z_at_value("age", ...)`; a built-in
     cosmology is a function, `Planck18()`; a method cannot take a unit, so a `TimeDelta`
     converts through `d.quantity.to(u.s)`; and an error Baryon has no class for yet, such as
-    `TypeError`, is a `ValueError` with AstroPy's message, while an error in a property, which
-    cannot raise yet, stops the program
+    `TypeError`, is a `ValueError` with AstroPy's message, while an error in one of the library's
+    properties stops the program
     ([Cosmology](astrobaryon-cosmology.md#for-astropy-users),
     [Time](astrobaryon-time.md#for-astropy-users)).
 
