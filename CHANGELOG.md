@@ -191,6 +191,12 @@ Changes merged since 0.4.2. They become the notes of the next release.
   ellipses and rectangles; `area_overlap`, the area of an aperture that lies on an image; and
   `BoundingBox.from_float` ([Photutils' polygon
   apertures](docs/reference/photutils-polygon-apertures.md), roadmap 4.7.29).
+- `PSFPhotometry` and `IterativePSFPhotometry` take `fitter=LevMarLSQFitter()`, and a star finder of
+  your own, a struct with the trait `PSFFinder`, as `finder=` when they are called. Their
+  `results_to_init_params` can keep the stars without a fit and the stars' numbers, and
+  `results_to_model_params` gives the fitted parameters by the model's names ([A fitter or a finder
+  of your own choice](docs/reference/photutils-psf-photometry.md#a-fitter-or-a-finder-of-your-own-choice),
+  roadmap 4.7.30).
 - `make_model_image` draws each source on its own bounding box, on one of `bbox_factor` widths, or
   on one from `model_shapes`
   ([The box of each source](docs/reference/photutils-datasets.md#the-box-of-each-source)). It and the

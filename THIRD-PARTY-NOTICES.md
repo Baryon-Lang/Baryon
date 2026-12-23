@@ -966,7 +966,7 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_polygon.byn`](crates/driver/library/photutils_polygon.byn) | The exact and subpixel overlap of a polygon and a pixel, from `geometry/_polygon_overlap.pyx`, and the polygon checks of `aperture/polygon.py` |
 | [`crates/driver/library/photutils_profile.byn`](crates/driver/library/photutils_profile.byn) | `ProfileBase`'s checks, photometry and normalization, from `profiles/core.py`, and `_calc_ee` and `_calc_size`, from `profiles/curve_of_growth.py` |
 | [`crates/driver/library/photutils_psf_airy.byn`](crates/driver/library/photutils_psf_airy.byn) | `AiryDiskPSF` and `AiryDiskPRF`, from `psf/functional_models.py` |
-| [`crates/driver/library/photutils_psf_engine.byn`](crates/driver/library/photutils_psf_engine.byn) | The cutouts, group fits, errors and residual sums of `PSFPhotometry`, from `psf/_components.py` and `psf/photometry.py` |
+| [`crates/driver/library/photutils_psf_engine.byn`](crates/driver/library/photutils_psf_engine.byn) | The cutouts, errors and residual sums of `PSFPhotometry`, from `psf/_components.py` and `psf/photometry.py` |
 | [`crates/driver/library/photutils_psf_files.byn`](crates/driver/library/photutils_psf_files.byn) | `stdpsf_reader` and `webbpsf_reader`, from `psf/model_io.py` |
 | [`crates/driver/library/photutils_psf_flags.byn`](crates/driver/library/photutils_psf_flags.byn) | The quality flags and `decode_psf_flags`, from `psf/flags.py` |
 | [`crates/driver/library/photutils_psf_gaussian.byn`](crates/driver/library/photutils_psf_gaussian.byn) | `GaussianPSF` and `CircularGaussianPSF`, from `psf/functional_models.py` |
@@ -983,6 +983,7 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_psf_results.byn`](crates/driver/library/photutils_psf_results.byn) | What a run keeps and reads back, from `psf/photometry.py` |
 | [`crates/driver/library/photutils_psf_shapes.byn`](crates/driver/library/photutils_psf_shapes.byn) | The shapes of the Gaussian, Moffat and Airy models and their derivatives, from `psf/functional_models.py` |
 | [`crates/driver/library/photutils_psf_simulation.byn`](crates/driver/library/photutils_psf_simulation.byn) | `make_psf_model_image`, from `psf/simulation.py` |
+| [`crates/driver/library/photutils_psf_solve.byn`](crates/driver/library/photutils_psf_solve.byn) | The fit of a group of stars, `PSFFitter` and the flat group model, from `psf/_components.py` |
 | [`crates/driver/library/photutils_psf_spline.byn`](crates/driver/library/photutils_psf_spline.byn) | `bispline_sum` and `bispline_sum_deriv`, from `psf/_bispline.pyx` |
 | [`crates/driver/library/photutils_psf_start.byn`](crates/driver/library/photutils_psf_start.byn) | The first places, sky and fluxes, from `psf/_components.py` |
 | [`crates/driver/library/photutils_psf_table.byn`](crates/driver/library/photutils_psf_table.byn) | The table and its flags, from `psf/_components.py` |

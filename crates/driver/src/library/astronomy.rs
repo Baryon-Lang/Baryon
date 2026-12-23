@@ -270,6 +270,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "photutils_psf_results",
     "photutils_psf_shapes",
     "photutils_psf_simulation",
+    "photutils_psf_solve",
     "photutils_psf_spline",
     "photutils_psf_start",
     "photutils_psf_stdpsf",
