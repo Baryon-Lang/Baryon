@@ -6,22 +6,24 @@ frequencies, by a non-uniform FFT. Internal to `astrobaryon.timeseries`.
 Two algorithms are built, as AstroPy has them. `"lra"`, AstroPy's default, is the low-rank
 approximation of Ruiz-Antolin and Townsend (2018): each time is rounded to the FFT grid and
 the rounding corrected by K Chebyshev terms, enough for the accuracy `eps`. `"fasper"` is
-Press and Rybicki's (1989) extirpolation of each time onto `Mfft` grid points. Both use
-`<std>/fft_engine.byn`'s transform, which rounds where NumPy's pocketfft rounds otherwise, so
-the sums agree with AstroPy's to rounding, not to the bit.
+Press and Rybicki's (1989) extirpolation of each time onto `Mfft` grid points. `"lra"` runs its
+K transforms at once with `<std>/fft_lines.byn`, `"fasper"` its one with
+`<std>/fft_engine.byn`; the two give the same bits, which round where NumPy's pocketfft rounds
+otherwise, so the sums agree with AstroPy's to rounding, not to the bit.
 
 Cost: for n times and N frequencies, an FFT of about max(N, n) points (5 N for `"fasper"`)
-K times, plus n K squared multiplications.
+K times, plus n K squared / 2 multiplications and 16 K bytes for each point of the grid.
 """
 
 from math import cos, exp, floor, isfinite, pi, sin
 
-from fft_engine import transform
-
+from fft_lines import transform_lines
+from fft_long import transform
 
 # The most points a grid of `complex128` can have: 2**58, as NumPy's arrays, whose size in bytes
 # must fit in an `i64`.
 _MOST_POINTS: Final = 288230376151711744
+_BLOCK: Final = 128  # the times spread together by the low-rank approximation
 
 
 def _too_far(time: f64, first: f64) -> str:
@@ -110,32 +112,18 @@ def _bessel(order: f64, x: f64) -> f64:
     return sign * result
 
 
-def _chebyshev(d: int, x: f64, k: int) -> f64:
-    """The Chebyshev polynomial of degree `k` at `x`, by AstroPy's recurrence, `k` at most
-    `d`."""
-    if k == 0:
-        return 1.0
-    previous = 1.0
-    current = x
-    for i in range(1, k):
-        following = 2.0 * x * current - previous
-        previous = current
-        current = following
-    return current
-
-
-def _coefficients(k_terms: int, gamma: f64) -> Array[complex128, 2]:
-    """AstroPy's `bessel_coefficients`: the K by K coefficients of the low-rank correction."""
-    cfs: Array[complex128, 2] = Array.zeros((k_terms, k_terms), complex128)
+def _coefficients(k_terms: int, gamma: f64) -> Array[f64, 2]:
+    """AstroPy's `bessel_coefficients`: the K by K coefficients of the low-rank correction. Entry
+    `p, q` of AstroPy's is this one times 1 where `q` is even and times i where it is odd, and 0
+    where `p + q` is odd."""
+    cfs = Array.zeros((k_terms, k_terms))
     argument = -gamma * pi * 0.5
     for p in range(k_terms):
         for q in range(k_terms):
             if (q - p) % 2 == 0:
-                turn = [complex(1.0, 0.0), complex(0.0, 1.0), complex(-1.0, 0.0)]
-                turn.append(complex(0.0, -1.0))
                 value = 4.0 * _bessel(f64(p + q) * 0.5, argument)
                 value = value * _bessel(f64(q - p) * 0.5, argument)
-                cfs[p, q] = turn[q % 4] * value
+                cfs[p, q] = -value if q % 4 >= 2 else value
     for q in range(k_terms):
         cfs[0, q] = cfs[0, q] * 0.5
     for p in range(k_terms):
@@ -143,34 +131,81 @@ def _coefficients(k_terms: int, gamma: f64) -> Array[complex128, 2]:
     return cfs
 
 
+def _mix(scaled: Array[f64, 1], b: Array[f64, 2], mixed: InOut[Array[f64, 2]]):
+    """Sets row `k` of `mixed` to the sum over `q` of the Chebyshev polynomial of degree `q` at
+    each of `scaled` times `b[q, k]`, by the recurrence of AstroPy's `chebyshev_polynomials`,
+    adding in the order of `q`. Entries of `b` where `q + k` is odd are 0 and are passed over."""
+    count = len(scaled)
+    terms = b.shape[0]
+    chebyshev = Array.zeros((terms, count))
+    for n in range(count):
+        chebyshev[0, n] = 1.0
+    if terms > 1:
+        for n in range(count):
+            chebyshev[1, n] = scaled[n]
+    for q in range(2, terms):
+        for n in range(count):
+            chebyshev[q, n] = 2.0 * scaled[n] * chebyshev[q - 1, n] - chebyshev[q - 2, n]
+    for k in range(terms):
+        for n in range(count):
+            mixed[k, n] = 0.0
+        for q in range(k % 2, terms, 2):
+            weight = b[q, k]
+            for n in range(count):
+                mixed[k, n] += chebyshev[q, n] * weight
+
+
 def nufft_lra(
     x: Array[f64, 1], y: Array[complex128, 1], n: int, eps: f64
 ) -> Array[complex128, 1]:
     """AstroPy's `nufft1_lra`: `sum_j y_j exp(2 pi i k x_j)` for `k` below `n`, by the
-    low-rank approximation."""
+    low-rank approximation: K transforms of the points spread on a grid, done together."""
     nfft = next_fast_len(max(n, len(x)))
     grid, gamma, k_terms = _lra_rank(x, nfft, eps)
     b = _coefficients(k_terms, gamma)
-    columns: list[Array[complex128, 1]] = []
-    for k in range(k_terms):
-        columns.append(Array.zeros(nfft, complex128))
-    for j in range(len(x)):
-        er = _rounding(x[j], nfft)
-        phase = complex(cos(-pi * er), sin(-pi * er))
-        scaled = er / gamma if gamma != 0.0 else 0.0
-        for k in range(k_terms):
-            mixed = complex(0.0, 0.0)
-            for q in range(k_terms):
-                weight = 1.0 if gamma == 0.0 else _chebyshev(k_terms - 1, scaled, q)
-                mixed = mixed + weight * b[q, k]
-            u = phase * mixed
-            columns[k][grid[j]] = columns[k][grid[j]] + u.conjugate() * y[j]
+    real = Array.zeros((nfft, k_terms))
+    imag = Array.zeros((nfft, k_terms))
+    er = Array.zeros(_BLOCK)
+    scaled = Array.zeros(_BLOCK)
+    mixed = Array.zeros((k_terms, _BLOCK))
+    for begin in range(0, len(x), _BLOCK):
+        count = min(_BLOCK, len(x) - begin)
+        for j in range(count):
+            er[j] = _rounding(x[begin + j], nfft)
+            scaled[j] = er[j] / gamma if gamma != 0.0 else 0.0
+        _mix(scaled[0:count], b, mixed[:, 0:count])
+        for j in range(count):
+            cosine = cos(-pi * er[j])
+            sine = sin(-pi * er[j])
+            at = grid[begin + j]
+            value = y[begin + j]
+            # Term k of a point is `y` times the conjugate of its phase and of `mixed`, which is
+            # real for an even k and imaginary for an odd one.
+            for k in range(0, k_terms, 2):
+                u_real = cosine * mixed[k, j]
+                u_imag = sine * mixed[k, j]
+                real[at, k] += u_real * value.real + u_imag * value.imag
+                imag[at, k] += u_real * value.imag - u_imag * value.real
+            for k in range(1, k_terms, 2):
+                u_real = -(sine * mixed[k, j])
+                u_imag = cosine * mixed[k, j]
+                real[at, k] += u_real * value.real + u_imag * value.imag
+                imag[at, k] += u_real * value.imag - u_imag * value.real
+    real, imag = transform_lines(real, imag, 1.0)
     result = Array.zeros(n, complex128)
-    for k in range(k_terms):
-        turned = transform(columns[k], 1.0)
-        for w in range(n):
-            v = _chebyshev(k_terms - 1, 2.0 * f64(w) / f64(nfft) - 1.0, k)
-            result[w] = result[w] + v * turned[w]
+    for w in range(n):
+        place = 2.0 * f64(w) / f64(nfft) - 1.0
+        previous = place  # the polynomial of degree -1, by the recurrence run backwards
+        current = 1.0
+        sum_real = 0.0
+        sum_imag = 0.0
+        for k in range(k_terms):
+            sum_real += current * real[w, k]
+            sum_imag += current * imag[w, k]
+            following = 2.0 * place * current - previous if k > 0 else place
+            previous = current
+            current = following
+        result[w] = complex(sum_real, sum_imag)
     return result
 
 

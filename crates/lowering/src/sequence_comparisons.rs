@@ -293,7 +293,7 @@ impl<'db> Builder<'db> {
     /// Whether `left operator right` holds, for `<`, `<=`, `>` or `>=`, into the `bool` `found`.
     /// The checker has allowed only items that have an order: numbers, text, and tuples and
     /// lists of those.
-    fn items_ordered(
+    pub(crate) fn items_ordered(
         &mut self,
         found: &Place,
         operator: BinaryOperator,

@@ -247,4 +247,61 @@ impl<'db> Builder<'db> {
         let kind = TypeKind::Primitive(Primitive::Integer(Integer::U64));
         Type::new(self.db, kind)
     }
+
+    /// The number at position `at` of a range that starts at `first`, of type `ty`, and goes by
+    /// `step`.
+    pub(crate) fn range_element(
+        &mut self,
+        at: Local,
+        first: Local,
+        step: Stride,
+        ty: Type<'db>,
+        target: NodeId,
+    ) -> Place {
+        // A signed range is walked in `int`, whose position always fits, and only the
+        // element is converted back: a range of `i8` holds up to 255 numbers, so its
+        // position passed `i8`'s largest value and the conversion panicked (roadmap
+        // 1.9.490, issue #1774). An unsigned range's position fits its own type.
+        let wide = match ty.kind(self.db) {
+            TypeKind::Primitive(Primitive::Integer(integer)) if integer.is_signed() => {
+                self.int_type()
+            }
+            _ => ty,
+        };
+        let offset = self.convert(
+            Operand::Copy(Place::from(at)),
+            self.int_type(),
+            wide,
+            target,
+        );
+        let start = self.convert(Operand::Copy(Place::from(first)), ty, wide, target);
+        let step = match step {
+            Stride::Constant(step) => Operand::Constant(Constant::integer(wide, step)),
+            Stride::Runtime { step, .. } => {
+                self.convert(Operand::Copy(Place::from(step)), ty, wide, target)
+            }
+        };
+        let value = self.temporary(wide, target);
+        self.assign(
+            Place::from(value),
+            Rvalue::Binary(BinaryOperator::Multiply, offset, step),
+            target,
+        );
+        self.assign(
+            Place::from(value),
+            Rvalue::Binary(
+                BinaryOperator::Add,
+                start,
+                Operand::Copy(Place::from(value)),
+            ),
+            target,
+        );
+        if wide == ty {
+            return Place::from(value);
+        }
+        let element = self.temporary(ty, target);
+        let narrowed = self.convert(Operand::Copy(Place::from(value)), wide, ty, target);
+        self.assign(Place::from(element), Rvalue::Use(narrowed), target);
+        Place::from(element)
+    }
 }

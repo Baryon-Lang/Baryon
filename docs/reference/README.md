@@ -49,6 +49,7 @@ of its page. The promise and its limits are
 | --- | --- |
 | [Syntax](syntax.md) | Source files, which Python constructs the language accepts, and the names it adds |
 | [Types](types.md) | Numbers, number mixing, `bool`, strings, type aliases, type inference, scope, constants |
+| [Everyday built-in functions](built-in-functions.md) | `str(x)`, the text of any value; `any` and `all`; generators in `sum`, `any` and `all`; `divmod` and `pow` |
 | [Tuples, lists, dictionaries and optional values](collection-types.md) | `tuple`, `list`, `dict` and `T \| None`, a value that may be missing |
 | [Structs, enums and unions](structs.md) | Structs, `__init__`, field layout, enums, unions of structs and `match` |
 | [Field defaults](field-defaults.md) | A struct field left out when the struct is built: how its default is written, checked and computed |
@@ -97,6 +98,8 @@ of its page. The promise and its limits are
 | [Many positions on the sky](sky-coordinate-arrays.md) | `SkyCoord` holding an array of positions, `SkyCoord[Array[f64, 1]]`: made from arrays by the same keywords as one position, read as `Longitude` and `Latitude` arrays, and transformed into every frame one position takes, in parallel, each element with one position's bits |
 | [Faster transforms at many times](sky-interpolation.md) | `erfa_astrom=ErfaAstromInterpolator(300 * u.s)` on `SkyCoord.transform_to`: what it saves when every row has its own time, how far it moves stars, the Moon and satellites, and the paths it refuses |
 | [Matching catalogs](sky-matching.md) | `match_to_catalog_sky` and `search_around_sky` of `SkyCoord` arrays and AstroPy's functions of those names: each position's nearest catalog position, or every pair within an angle, on a k-d tree searched in parallel, AstroPy's to the last bit |
+| [Angles and points on the sky](sky-functions.md) | `angular_separation`, `position_angle`, `offset_by`, `get_constellation`, `cartesian_to_spherical`, `spherical_to_cartesian`, `rotation_matrix`, `golden_spiral_grid` and matching in space with `match_to_catalog_3d` and `search_around_3d`, as AstroPy names them and to its last bit |
+| [Offsets from a target](sky-offsets.md) | `SkyOffsetFrame`, `skyoffset_frame`, `spherical_offsets_to`, `spherical_offsets_by` and `directional_offset_by`: a frame centered on a target, for finder charts, dithers and slits, as AstroPy names them and to its last bit |
 | [FITS headers](fits-headers.md) | `fits.Header`: `fits.Header()`, `append`, `insert`, `remove`, `rename_keyword`, `count`, `index`, `keys`, commentary cards, `tostring` and `totextfile`; long strings on `CONTINUE` cards, HIERARCH keywords, cards that bend the standard, the errors and the differences from AstroPy |
 | [FITS compressed images and checksums](fits-compressed.md) | Tile-compressed images read by `fits.getdata` and written by `fits.CompImageHDU` (`RICE_1`, `GZIP_1`, `GZIP_2`, `PLIO_1`, `NOCOMPRESS`, quantized floats), and the `CHECKSUM` and `DATASUM` cards, as AstroPy writes and checks them |
 | [FITS binary tables](fits-tables.md) | `fits.getdata(path, ext)` into a `DataFrame`: which type codes each field reads, `TSCAL` and `TZERO`, missing values, the errors, the cost, and the differences from AstroPy |
@@ -141,8 +144,8 @@ of its page. The promise and its limits are
 | [Circular statistics, Kuiper tests, resampling and count intervals](astrobaryon-stats-tests.md) | `astrobaryon.stats`: `circmean` and the other circular statistics, the Rayleigh and V tests, `kuiper` and `kuiper_two`, `bootstrap`, the jackknife, and `binom_conf_interval` and `poisson_conf_interval` with every interval, and what differs from AstroPy |
 | [Comparing models, success rates, exposure and clustering](astrobaryon-stats-models.md) | `astrobaryon.stats`: the Akaike and Bayesian information criteria, `signal_to_noise_oir_ccd`, `binned_binom_proportion`, `SigmaClippedStats`, the biweight covariance and correlation, the exposure of folded phases, and `RipleysKEstimator`, and what differs from AstroPy |
 | [Convolution with kernels](astrobaryon-convolution.md) | `astrobaryon.convolution`: `convolve` of lines and images with its boundaries and NaN interpolation, the Gaussian, box, top-hat and custom kernels, with AstroPy's bits, and what differs from AstroPy |
-| [Models](astrobaryon-modeling.md) | `astrobaryon.modeling.models`: `Gaussian1D`, `Gaussian2D`, `Moffat2D` and `Const2D` with named parameters, `fixed` and bounds, called on points, lines and grids, `evaluate` and `fit_deriv` with AstroPy's bits, and what differs from AstroPy |
-| [Fitting](astrobaryon-fitting.md) | `astrobaryon.modeling.fitting`: `LevMarLSQFitter` and `TRFLSQFitter` with `fixed` and bounds, on lines and grids, AstroPy's results, `fit_info`, fitting a model of your own through the traits, and what differs from AstroPy |
+| [Models](astrobaryon-modeling.md) | `astrobaryon.modeling.models`: over fifty of AstroPy's models, from `Gaussian1D` and `Sersic2D` to polynomials, waves and disks, with named parameters, `fixed` and bounds, called on points, lines and grids, `evaluate` and `fit_deriv` with AstroPy's bits, and what differs from AstroPy |
+| [Fitting](astrobaryon-fitting.md) | `astrobaryon.modeling.fitting`: `LevMarLSQFitter`, `TRFLSQFitter`, `LinearLSQFitter` and `SimplexLSQFitter` with `fixed` and bounds, on lines and grids, fits that drop outliers, AstroPy's results, `fit_info`, fitting a model of your own through the traits, and what differs from AstroPy |
 | [Cosmology](astrobaryon-cosmology.md) | `astrobaryon.cosmology`: AstroPy's FLRW models and built-in sets such as `Planck18()`, distances, ages, volumes and densities as quantities, arrays of redshifts, `z_at_value`, AstroPy's bits, and what differs from AstroPy |
 | [World coordinate systems](astrobaryon-wcs.md) | `astrobaryon.wcs`: celestial `WCS` from FITS header cards or filled in by hand, nine projections, pixel to world and back on numbers and arrays, pixel scales and areas, and what differs from AstroPy |
 | [Image stretches and normalizations](astrobaryon-visualization.md) | `astrobaryon.visualization`: AstroPy's stretches, intervals (zscale included), `ImageNormalize`, `simple_norm` and `imshow_norm` drawn with `byplot`, and what differs from AstroPy |
@@ -252,5 +255,5 @@ reference leaves the feature out.
 
 These are planned and will get their sections as the work that needs them starts: column-major
 array layout ([decision 0008](../decisions/0008-row-major-arrays.md) promises an opt-in), the
-`stencil` loop form, `with fastmath:`, closures, generators, `set` and its comprehensions,
+`stencil` loop form, `with fastmath:`, closures, generators as values, `set` and its comprehensions,
 and the full method lists of the standard library types.

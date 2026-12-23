@@ -425,6 +425,18 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon_models_boxes.byn`](crates/driver/library/astrobaryon_models_boxes.byn) | `Box1D` and `Trapezoid1D` of `astropy/modeling/functional_models.py` |
 | [`crates/driver/library/astrobaryon_models_planes.byn`](crates/driver/library/astrobaryon_models_planes.byn) | `Box2D` and `Planar2D` of `astropy/modeling/functional_models.py` |
 | [`crates/driver/library/astrobaryon_models_radial.byn`](crates/driver/library/astrobaryon_models_radial.byn) | `AiryDisk2D`, `Sersic1D` and `Sersic2D` of `astropy/modeling/functional_models.py` |
+| [`crates/driver/library/astrobaryon_fitting_outliers.byn`](crates/driver/library/astrobaryon_fitting_outliers.byn) | `FittingWithOutlierRemoval` of `astropy/modeling/fitting.py` |
+| [`crates/driver/library/astrobaryon_fitting_simplex.byn`](crates/driver/library/astrobaryon_fitting_simplex.byn) | `SimplexLSQFitter` of `astropy/modeling/fitting.py`, with `Simplex` of `optimizers.py` and `leastsquare` of `statistic.py` |
+| [`crates/driver/library/astrobaryon_models_arcs.byn`](crates/driver/library/astrobaryon_models_arcs.byn) | `ArcSine1D`, `ArcCosine1D` and `ArcTangent1D` of `astropy/modeling/functional_models.py` |
+| [`crates/driver/library/astrobaryon_models_bends.byn`](crates/driver/library/astrobaryon_models_bends.byn) | `SmoothlyBrokenPowerLaw1D` and `Schechter1D` of `astropy/modeling/powerlaws.py` |
+| [`crates/driver/library/astrobaryon_models_clusters.byn`](crates/driver/library/astrobaryon_models_clusters.byn) | `KingProjectedAnalytic1D` of `astropy/modeling/functional_models.py` and `Plummer1D` of `physical_models.py` |
+| [`crates/driver/library/astrobaryon_models_disks.byn`](crates/driver/library/astrobaryon_models_disks.byn) | `Disk2D`, `Ring2D` and `TrapezoidDisk2D` of `astropy/modeling/functional_models.py` |
+| [`crates/driver/library/astrobaryon_models_ellipses.byn`](crates/driver/library/astrobaryon_models_ellipses.byn) | `Ellipse2D` and `GeneralSersic2D` of `astropy/modeling/functional_models.py` |
+| [`crates/driver/library/astrobaryon_models_exponentials.byn`](crates/driver/library/astrobaryon_models_exponentials.byn) | `Exponential1D`, `Logarithmic1D` and `RedshiftScaleFactor` of `astropy/modeling/functional_models.py` |
+| [`crates/driver/library/astrobaryon_models_features.byn`](crates/driver/library/astrobaryon_models_features.byn) | `RickerWavelet1D` of `astropy/modeling/functional_models.py` and `Drude1D` of `physical_models.py` |
+| [`crates/driver/library/astrobaryon_models_hermite.byn`](crates/driver/library/astrobaryon_models_hermite.byn) | `Hermite1D` of `astropy/modeling/polynomial.py` |
+| [`crates/driver/library/astrobaryon_models_peaks_2d.byn`](crates/driver/library/astrobaryon_models_peaks_2d.byn) | `Lorentz2D` and `RickerWavelet2D` of `astropy/modeling/functional_models.py` |
+| [`crates/driver/library/astrobaryon_models_waves.byn`](crates/driver/library/astrobaryon_models_waves.byn) | `Sine1D`, `Cosine1D` and `Tangent1D` of `astropy/modeling/functional_models.py` |
 | [`crates/driver/library/astrobaryon_models_voigt.byn`](crates/driver/library/astrobaryon_models_voigt.byn) | `Voigt1D` of `astropy/modeling/functional_models.py` |
 | [`crates/driver/library/astrobaryon_models_polynomials.byn`](crates/driver/library/astrobaryon_models_polynomials.byn) | `Polynomial1D`, `Chebyshev1D` and `Legendre1D` of `astropy/modeling/polynomial.py` |
 | [`crates/driver/library/astrobaryon_models_polynomial_2d.byn`](crates/driver/library/astrobaryon_models_polynomial_2d.byn) | `Polynomial2D` of `astropy/modeling/polynomial.py`, with its `multivariate_horner` |
@@ -734,6 +746,11 @@ AstroPy is under the BSD 3-clause license quoted in [AstroPy's time](#astropys-t
 | [`crates/driver/library/coordinates_frame_paths.byn`](crates/driver/library/coordinates_frame_paths.byn) | The transform graph's paths between the fixed frames and the attributes `CompositeTransform` gives the frames between |
 | [`crates/driver/library/coordinates_dated_more.byn`](crates/driver/library/coordinates_dated_more.byn) | HCRS, the heliocentric and geocentric ecliptics, `PrecessedGeocentric` and Galactocentric: `icrs_to_hcrs`, `icrs_to_helioecliptic`, `gcrs_to_hcrs`, `gcrs_to_geoecliptic`, `gcrs_precession_mat`, `icrs_to_galactocentric` and the merged affine loopback, with their inverses |
 | [`crates/driver/library/coordinates_galactocentric.byn`](crates/driver/library/coordinates_galactocentric.byn) | Galactocentric's default attributes (the `"v4.0"` parameter set and `_ROLL0`) and `get_matrix_vectors` |
+| [`crates/driver/library/coordinates_sphere.byn`](crates/driver/library/coordinates_sphere.byn) | `angular_separation`, `position_angle` and `offset_by` of `astropy/coordinates/angles/utils.py` |
+| [`crates/driver/library/coordinates_points.byn`](crates/driver/library/coordinates_points.byn) | `cartesian_to_spherical` and `spherical_to_cartesian` of `astropy/coordinates/funcs.py`, `rotation_matrix` and `is_rotation_or_reflection` of `matrix_utilities.py`, and the grids of points of `angles/utils.py` |
+| [`crates/driver/library/coordinates_constellations.byn`](crates/driver/library/coordinates_constellations.byn) | `get_constellation` of `astropy/coordinates/funcs.py`, and the data it reads: `constellation_data_roman87.dat`, N. G. Roman's table of the constellations' boundaries (Publications of the Astronomical Society of the Pacific 99, 695, 1987; CDS catalogue VI/42), and `constellation_names.dat` |
+| [`crates/driver/library/coordinates_space_match.byn`](crates/driver/library/coordinates_space_match.byn) | `match_coordinates_3d` and `search_around_3d` of `astropy/coordinates/matching.py` |
+| [`crates/driver/library/coordinates_offset.byn`](crates/driver/library/coordinates_offset.byn), [`crates/driver/library/coordinates_sky_offset.byn`](crates/driver/library/coordinates_sky_offset.byn) | `SkyOffsetFrame` of `astropy/coordinates/builtin_frames/skyoffset.py`, and the offset methods of `SkyCoord` in `astropy/coordinates/sky_coordinate.py` |
 | [`crates/driver/library/coordinates_angle_text.byn`](crates/driver/library/coordinates_angle_text.byn) | The angle text grammar of `astropy/coordinates/angles/formats.py`: `_AngleParser`'s tokens, rules and messages, and the range checks of hours, minutes and seconds |
 | [`crates/driver/tests/fixtures/sky_engine/`](crates/driver/tests/fixtures/sky_engine/) | The programs that check the engine against AstroPy's values in `tests/fixtures/astropy/` |
 
@@ -826,6 +843,9 @@ are checked. AstroPy is under the BSD 3-clause license quoted in
 | [`crates/driver/library/fits_header_edit.byn`](crates/driver/library/fits_header_edit.byn) | Cards found, placed, set and removed among a header's records |
 | [`crates/driver/library/fits_header_ops.byn`](crates/driver/library/fits_header_ops.byn) | `Header`'s methods: append, insert, remove, rename, count, index and text |
 | [`crates/driver/library/fits_header_values.byn`](crates/driver/library/fits_header_values.byn) | A header's values read and set by type |
+| [`crates/driver/library/fits_files.byn`](crates/driver/library/fits_files.byn) | `setval` and `delval` of `convenience.py`, with `Header.set` |
+| [`crates/driver/library/fits_info.byn`](crates/driver/library/fits_info.byn) | The lines of `info`, from the `_summary` of each HDU class and the image header of `hdu/compressed/header.py` |
+| [`crates/driver/tests/fixtures/fits_files/`](crates/driver/tests/fixtures/fits_files/) | The script that records AstroPy's changed files, and the programs that compare them |
 | [`crates/driver/tests/fixtures/fits_headers/`](crates/driver/tests/fixtures/fits_headers/) | The script that records AstroPy's edits and readings, and the programs that check `fits.Header` against them, with its output |
 | [`crates/runtime/src/files/fits/checksum.rs`](crates/runtime/src/files/fits/checksum.rs) | The checksum cards `fits.writeto` writes, and the check of `fits.getdata(..., checksum=True)` |
 | [`crates/driver/library/fits_checksum.byn`](crates/driver/library/fits_checksum.byn) | The checksum cards `CompImageHDU.writeto` writes |

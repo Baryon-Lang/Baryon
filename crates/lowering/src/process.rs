@@ -68,7 +68,7 @@ impl<'db> Builder<'db> {
             || self.is_environ_item(node)
             || self.is_optional_text_item(node)
             || self.is_path_part(node)
-            || self.is_enum_name(node)
+            || self.is_member_read(node)
             || self.standard_stream(node).is_some()
             || self.is_library_access(node)
             || self.is_frame_attribute(node)

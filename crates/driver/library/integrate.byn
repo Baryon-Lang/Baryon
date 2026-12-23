@@ -15,6 +15,8 @@ It also holds `solve_ivp`'s overloads (decision 0067, amendment of 2026-12-05): 
 variable, picked at run time. They live here because together they call every integrator's file.
 `_solve_ivp_named_events` and `_solve_ivp_named_event` pick the integrator at run time for a call
 with `events=`, which the checker still routes.
+Fixed-order (`fixed_quad`) and iterated (`dblquad`, `tplquad`) quadrature are re-exported from
+`integrate_multi` and `integrate_tplquad` (roadmap 3.19.6; `nquad` is left out of 1.0.0, #2161).
 """
 
 import math
@@ -26,11 +28,13 @@ from integrate_ivp import solve_ivp_event, solve_ivp_events
 from integrate_dop853 import solve_ivp_dop853, solve_ivp_dop853_event
 from integrate_dop853 import solve_ivp_dop853_events
 from integrate_bdf import bdf_differences
+from integrate_multi import dblquad as dblquad, fixed_quad as fixed_quad
 from integrate_radau import radau_differences
 from integrate_stiff import solve_ivp_bdf_event, solve_ivp_bdf_events
 from integrate_stiff import solve_ivp_radau_event, solve_ivp_radau_events
 from integrate_quad import IntegrationError as IntegrationError
 from integrate_quad_weight import quad as quad
+from integrate_tplquad import tplquad as tplquad
 
 
 def trapezoid(y: Array[f64, 1], x: Array[f64, 1] | None = None, dx: f64 = 1.0) -> f64:

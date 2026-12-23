@@ -15,6 +15,7 @@ import numpy as np
 from astropy.timeseries import BoxLeastSquares
 
 RNG = np.random.default_rng(20261220)
+EDGES = np.random.default_rng(20261221)  # the edge cases' own draws, so the rest stay as they were
 
 
 def words(values):
@@ -119,6 +120,39 @@ def stats_case(lines):
     return True
 
 
+def edge_case(lines, grid):
+    """One `power` call by the fast method on data that test its binning: times out of order,
+    and, with `grid`, times, periods and durations that are whole numbers of a cadence apart,
+    so many points fall a rounding away from a period's or a bin's edge."""
+    n = int(EDGES.choice([200, 500]))
+    offset = float(EDGES.choice([0.0, 2459000.0]))
+    if grid:
+        cadence = float(EDGES.choice([0.01, 0.02, 0.125]))
+        t = np.arange(n) * cadence + offset
+        durations = cadence * np.array([2.0, 4.0, 6.0])
+        periods = cadence * np.arange(30.0, 130.0)
+        oversample = int(EDGES.choice([1, 2, 4]))
+    else:
+        span = float(EDGES.choice([3.0, 30.0]))
+        t = EDGES.uniform(0.0, span, n) + offset
+        durations = np.sort(EDGES.uniform(0.01, 0.03, 3)) * span
+        periods = np.sort(EDGES.uniform(0.05, 0.5, 100)) * span
+        oversample = int(EDGES.choice([1, 3, 10]))
+    EDGES.shuffle(t)
+    y = 1.0 + EDGES.normal(0.0, 0.002, n)
+    dy = EDGES.uniform(0.001, 0.004, n)
+    objective = str(EDGES.choice(["likelihood", "snr"]))
+    results = BoxLeastSquares(t, y, dy).power(
+        periods, durations, objective=objective, method="fast", oversample=oversample
+    )
+    call = f"power fast {objective} {oversample} each"
+    parts = [call, words(t), words(y), words(dy), words(periods), words(durations)]
+    for name in ["power", "depth", "depth_err", "duration", "transit_time", "depth_snr",
+                 "log_likelihood"]:
+        parts.append(words(results[name]))
+    lines.append(" ; ".join(parts))
+
+
 def main():
     lines = []
     for record, count in [(power_case, 80), (auto_case, 30), (stats_case, 50)]:
@@ -126,6 +160,8 @@ def main():
         while made < count:
             if record(lines):
                 made += 1
+    for grid in [False, True] * 6:
+        edge_case(lines, grid)
     with open("bls.txt", "w") as file:
         file.write("\n".join(lines) + "\n")
 

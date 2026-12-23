@@ -1,0 +1,422 @@
+"""AstroBaryon's waves (roadmap 4.2.7.8): `Sine1D`, `Cosine1D` and `Tangent1D` of `AstroPy` 8.0's
+`astropy.modeling.models`, evaluated and differentiated in the same order of operations, so every
+value has `AstroPy`'s bits when `AstroPy` runs on correctly rounded functions, as Baryon does.
+
+Internal to the standard library: `astrobaryon.modeling.models` re-exports the public names.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import cos, sin, tan
+
+from astrobaryon_models_arcs import ArcCosine1D, ArcSine1D, ArcTangent1D
+from astrobaryon_models_compound import CompoundModel1D, joined, piped
+from astrobaryon_models_compound_leaves import Operand1D
+from astrobaryon_models_fittable import Fittable1DModel, copied, holding
+from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
+
+TWO_PI: Final = 6.283185307179586  # the angle of one whole oscillation, in radians
+
+
+class Sine1D(Struct, Fittable1DModel):
+    """A sine wave, `amplitude * sin(2 pi (frequency * x + phase))`, as `AstroPy`'s `Sine1D`: a
+    periodic signal, with the phase in whole oscillations, not radians.
+
+    ```
+    from astrobaryon.modeling.models import Sine1D
+
+    tide = Sine1D(amplitude=2.0, frequency=0.25)
+    undone = tide.inverse
+    print(tide(1.0), undone(1.0))
+    ```
+    """
+
+    amplitude: Parameter  # the height of the wave
+    frequency: Parameter  # the oscillations per unit of `x`
+    phase: Parameter  # the shift, in whole oscillations
+
+    def __init__(self, amplitude: f64 = 1.0, frequency: f64 = 1.0, phase: f64 = 0.0):
+        """A sine with `AstroPy`'s defaults: height 1, one oscillation per unit of `x`, no shift."""
+        self.amplitude = Parameter("amplitude", amplitude)
+        self.frequency = Parameter("frequency", frequency)
+        self.phase = Parameter("phase", phase)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in `AstroPy`'s order."""
+        return ["amplitude", "frequency", "phase"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([self.amplitude.value, self.frequency.value, self.phase.value])
+
+    @property
+    def inverse(self) -> ArcSine1D:
+        """The model that gives `x` back from the sine, with the same parameters, as
+        `AstroPy`'s `inverse`."""
+        return ArcSine1D(self.amplitude.value, self.frequency.value, self.phase.value)
+
+    def __call__(self, x: f64) -> f64:
+        """The sine at `x`."""
+        return _sine1d(x, self.amplitude.value, self.frequency.value, self.phase.value)
+
+    def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """The sine at each point of `x`."""
+        return self.evaluate(x, self.amplitude.value, self.frequency.value, self.phase.value)
+
+    def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
+        """The sine at each point of a grid `x`."""
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = _sine1d(
+                    x[i, j], self.amplitude.value, self.frequency.value, self.phase.value,
+                )
+        return out
+
+    def evaluate(
+        self, x: Array[f64, 1], amplitude: f64, frequency: f64, phase: f64,
+    ) -> Array[f64, 1]:
+        """The sine of the parameters given, not the model's, at each point of `x`, as `AstroPy`'s
+        `evaluate`."""
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            out[k] = _sine1d(x[k], amplitude, frequency, phase)
+        return out
+
+    def fit_deriv(
+        self, x: Array[f64, 1], amplitude: f64, frequency: f64, phase: f64,
+    ) -> Array[f64, 2]:
+        """The derivatives of the sine of the parameters given with respect to each parameter, one
+        row per parameter in the order of `param_names`, one column per point of `x`, as `AstroPy`'s
+        `fit_deriv`."""
+        out: Array[f64, 2] = Array.zeros((3, x.shape[0]))
+        for k in range(x.shape[0]):
+            angle = TWO_PI * frequency * x[k] + TWO_PI * phase
+            out[0, k] = sin(angle)
+            out[1, k] = TWO_PI * x[k] * amplitude * cos(angle)
+            out[2, k] = TWO_PI * amplitude * cos(angle)
+        return out
+
+    def __add__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined(self, other, ADD)
+
+    def __sub__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped(self, other)
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [copied(self.amplitude), copied(self.frequency), copied(self.phase)]
+
+    def with_parameters(self, values: Array[f64, 1]) -> Sine1D:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        model = Sine1D()
+        model.amplitude = holding(self.amplitude, values[0])
+        model.frequency = holding(self.frequency, values[1])
+        model.phase = holding(self.phase, values[2])
+        return model
+
+    def fit_evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, values[0], values[1], values[2])
+
+    def fit_derivatives(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 2] | None:
+        """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
+        return self.fit_deriv(x, values[0], values[1], values[2])
+
+
+class Cosine1D(Struct, Fittable1DModel):
+    """A cosine wave, `amplitude * cos(2 pi (frequency * x + phase))`, as `AstroPy`'s `Cosine1D`: a
+    periodic signal at its peak where `x` and the phase are 0.
+
+    ```
+    from astrobaryon.modeling.models import Cosine1D
+
+    wave = Cosine1D(amplitude=2.0, frequency=0.25)
+    print(wave(0.0), wave(2.0))
+    ```
+    """
+
+    amplitude: Parameter  # the height of the wave
+    frequency: Parameter  # the oscillations per unit of `x`
+    phase: Parameter  # the shift, in whole oscillations
+
+    def __init__(self, amplitude: f64 = 1.0, frequency: f64 = 1.0, phase: f64 = 0.0):
+        """A cosine with `AstroPy`'s defaults: height 1, one oscillation per unit of `x`, no
+        shift."""
+        self.amplitude = Parameter("amplitude", amplitude)
+        self.frequency = Parameter("frequency", frequency)
+        self.phase = Parameter("phase", phase)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in `AstroPy`'s order."""
+        return ["amplitude", "frequency", "phase"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([self.amplitude.value, self.frequency.value, self.phase.value])
+
+    @property
+    def inverse(self) -> ArcCosine1D:
+        """The model that gives `x` back from the cosine, with the same parameters, as
+        `AstroPy`'s `inverse`."""
+        return ArcCosine1D(self.amplitude.value, self.frequency.value, self.phase.value)
+
+    def __call__(self, x: f64) -> f64:
+        """The cosine at `x`."""
+        return _cosine1d(x, self.amplitude.value, self.frequency.value, self.phase.value)
+
+    def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """The cosine at each point of `x`."""
+        return self.evaluate(x, self.amplitude.value, self.frequency.value, self.phase.value)
+
+    def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
+        """The cosine at each point of a grid `x`."""
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = _cosine1d(
+                    x[i, j], self.amplitude.value, self.frequency.value, self.phase.value,
+                )
+        return out
+
+    def evaluate(
+        self, x: Array[f64, 1], amplitude: f64, frequency: f64, phase: f64,
+    ) -> Array[f64, 1]:
+        """The cosine of the parameters given, not the model's, at each point of `x`, as `AstroPy`'s
+        `evaluate`."""
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            out[k] = _cosine1d(x[k], amplitude, frequency, phase)
+        return out
+
+    def fit_deriv(
+        self, x: Array[f64, 1], amplitude: f64, frequency: f64, phase: f64,
+    ) -> Array[f64, 2]:
+        """The derivatives of the cosine of the parameters given with respect to each parameter, one
+        row per parameter in the order of `param_names`, one column per point of `x`, as `AstroPy`'s
+        `fit_deriv`."""
+        out: Array[f64, 2] = Array.zeros((3, x.shape[0]))
+        for k in range(x.shape[0]):
+            angle = TWO_PI * frequency * x[k] + TWO_PI * phase
+            out[0, k] = cos(angle)
+            out[1, k] = -(TWO_PI * x[k] * amplitude * sin(angle))
+            out[2, k] = -(TWO_PI * amplitude * sin(angle))
+        return out
+
+    def __add__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined(self, other, ADD)
+
+    def __sub__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped(self, other)
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [copied(self.amplitude), copied(self.frequency), copied(self.phase)]
+
+    def with_parameters(self, values: Array[f64, 1]) -> Cosine1D:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        model = Cosine1D()
+        model.amplitude = holding(self.amplitude, values[0])
+        model.frequency = holding(self.frequency, values[1])
+        model.phase = holding(self.phase, values[2])
+        return model
+
+    def fit_evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, values[0], values[1], values[2])
+
+    def fit_derivatives(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 2] | None:
+        """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
+        return self.fit_deriv(x, values[0], values[1], values[2])
+
+
+class Tangent1D(Struct, Fittable1DModel):
+    """A tangent, `amplitude * tan(2 pi (frequency * x + phase))`, as `AstroPy`'s `Tangent1D`.
+
+    ```
+    from astrobaryon.modeling.models import Tangent1D
+
+    curve = Tangent1D(amplitude=2.0, frequency=0.25)
+    print(curve(0.5))
+    ```
+    """
+
+    amplitude: Parameter  # the height of the wave
+    frequency: Parameter  # the oscillations per unit of `x`
+    phase: Parameter  # the shift, in whole oscillations
+
+    def __init__(self, amplitude: f64 = 1.0, frequency: f64 = 1.0, phase: f64 = 0.0):
+        """A tangent with `AstroPy`'s defaults: height 1, one oscillation per unit of `x`, no
+        shift."""
+        self.amplitude = Parameter("amplitude", amplitude)
+        self.frequency = Parameter("frequency", frequency)
+        self.phase = Parameter("phase", phase)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in `AstroPy`'s order."""
+        return ["amplitude", "frequency", "phase"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([self.amplitude.value, self.frequency.value, self.phase.value])
+
+    @property
+    def inverse(self) -> ArcTangent1D:
+        """The model that gives `x` back from the tangent, with the same parameters, as
+        `AstroPy`'s `inverse`."""
+        return ArcTangent1D(self.amplitude.value, self.frequency.value, self.phase.value)
+
+    def __call__(self, x: f64) -> f64:
+        """The tangent at `x`."""
+        return _tangent1d(x, self.amplitude.value, self.frequency.value, self.phase.value)
+
+    def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """The tangent at each point of `x`."""
+        return self.evaluate(x, self.amplitude.value, self.frequency.value, self.phase.value)
+
+    def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
+        """The tangent at each point of a grid `x`."""
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = _tangent1d(
+                    x[i, j], self.amplitude.value, self.frequency.value, self.phase.value,
+                )
+        return out
+
+    def evaluate(
+        self, x: Array[f64, 1], amplitude: f64, frequency: f64, phase: f64,
+    ) -> Array[f64, 1]:
+        """The tangent of the parameters given, not the model's, at each point of `x`, as
+        `AstroPy`'s `evaluate`."""
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            out[k] = _tangent1d(x[k], amplitude, frequency, phase)
+        return out
+
+    def fit_deriv(
+        self, x: Array[f64, 1], amplitude: f64, frequency: f64, phase: f64,
+    ) -> Array[f64, 2]:
+        """The derivatives of the tangent of the parameters given with respect to each parameter,
+        one row per parameter in the order of `param_names`, one column per point of `x`, as
+        `AstroPy`'s `fit_deriv`."""
+        out: Array[f64, 2] = Array.zeros((3, x.shape[0]))
+        for k in range(x.shape[0]):
+            angle = TWO_PI * frequency * x[k] + TWO_PI * phase
+            along = cos(angle)
+            sec = 1.0 / (along * along)
+            out[0, k] = tan(angle)
+            out[1, k] = TWO_PI * x[k] * amplitude * sec
+            out[2, k] = TWO_PI * amplitude * sec
+        return out
+
+    def __add__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined(self, other, ADD)
+
+    def __sub__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped(self, other)
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [copied(self.amplitude), copied(self.frequency), copied(self.phase)]
+
+    def with_parameters(self, values: Array[f64, 1]) -> Tangent1D:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        model = Tangent1D()
+        model.amplitude = holding(self.amplitude, values[0])
+        model.frequency = holding(self.frequency, values[1])
+        model.phase = holding(self.phase, values[2])
+        return model
+
+    def fit_evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, values[0], values[1], values[2])
+
+    def fit_derivatives(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 2] | None:
+        """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
+        return self.fit_deriv(x, values[0], values[1], values[2])
+
+
+def _sine1d(x: f64, amplitude: f64, frequency: f64, phase: f64) -> f64:
+    """`AstroPy`'s `amplitude * sin(2 pi (frequency * x + phase))`."""
+    return amplitude * sin(TWO_PI * (frequency * x + phase))
+
+
+def _cosine1d(x: f64, amplitude: f64, frequency: f64, phase: f64) -> f64:
+    """`AstroPy`'s `amplitude * cos(2 pi (frequency * x + phase))`."""
+    return amplitude * cos(TWO_PI * (frequency * x + phase))
+
+
+def _tangent1d(x: f64, amplitude: f64, frequency: f64, phase: f64) -> f64:
+    """`AstroPy`'s `amplitude * tan(2 pi (frequency * x + phase))`."""
+    return amplitude * tan(TWO_PI * (frequency * x + phase))

@@ -98,7 +98,7 @@ whole numbers in 32 bits, raising `ValueError` when one does not fit.
   A tile whose values are too many steps from zero to count in 32 bits, such as 1e20 in steps
   of 1, is gzipped whole too, where AstroPy writes numbers that read back wrong.
 - **Not written yet:** `HCOMPRESS_1` (roadmap 4.2.5.4), images of more than three dimensions,
-  `fits.open`'s HDU lists, headers of the image's own and heaps of more than 2 GiB, roadmap
+  HDU lists made in the program, headers of the image's own and heaps of more than 2 GiB, roadmap
   4.2.5's later work.
 - **Cost.** Each tile is cut from the image once and compressed once, and the file is built in
   memory, then written in one call. Tiles are compressed on every core. On four cores a 2048 by

@@ -29,16 +29,15 @@ impl<'db> Body<'db> {
         };
         let resolved = match self.tree.kind(function) {
             SyntaxKind::Name => self.lowerer.definition(function),
-            SyntaxKind::Attribute => self
-                .tree
-                .child(function, Role::Attribute)
+            SyntaxKind::Attribute => (self.tree.child(function, Role::Attribute))
                 .and_then(|attribute| self.lowerer.definition(attribute)),
             _ => None,
         };
-        if let Some(error) = self.untyped_call(node, function, &arguments) {
-            return error;
-        }
-        if let Some(error) = self.star_outside_value(function, resolved, &arguments) {
+        let refused = self
+            .untyped_call(node, function, &arguments)
+            .or_else(|| self.star_outside_value(function, resolved, &arguments))
+            .or_else(|| self.generator_outside_builtin(function, resolved, &arguments));
+        if let Some(error) = refused {
             return error;
         }
         let callee = self.tree.text(function, self.text).to_owned();
@@ -63,10 +62,6 @@ impl<'db> Body<'db> {
                 ty
             }
             Some(Definition::Builtin(builtin)) => self.builtin(node, builtin, &arguments),
-            Some(Definition::Standard {
-                module: "math",
-                member: Some(member),
-            }) if member == "fsum" => self.fsum(node, &arguments),
             Some(Definition::Standard {
                 module: "math",
                 member: Some(member),
@@ -274,6 +269,9 @@ impl<'db> Body<'db> {
                 let returns = self.check_call(node, callee, &constructor, None, built, arguments);
                 self.unfixed_type_argument((node, before), callee, &constructor)
                     .unwrap_or(returns)
+            }
+            (Kind::Class(_), Declaration::Enum { .. }) => {
+                self.member_of_value(node, callee, item, arguments)
             }
             (Kind::Alias, Declaration::Alias(ty)) => self.construct(node, callee, ty, arguments),
             (Kind::Class(_), Declaration::Trait { .. }) => {
