@@ -394,7 +394,7 @@ impl<'db> Builder<'db> {
     }
 
     /// A loop that runs `body` with an `i64` index from `first` up to `length`, exclusive.
-    fn index_loop(
+    pub(crate) fn index_loop(
         &mut self,
         (first, length): (i128, Operand<'db>),
         node: NodeId,

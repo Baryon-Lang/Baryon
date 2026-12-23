@@ -1,6 +1,6 @@
 //! `min` and `max` of a list of `str`s, `bool`s and tuples, and with `key=` and `default=` (roadmap
-//! 1.7.57), built and run under Valgrind. The values are CPython's, but for a NaN, which is the
-//! result wherever it stands, as `numpy.min` gives it.
+//! 1.7.57), built and run under Valgrind. The values are CPython's, but for a NaN number or
+//! key, which is the result wherever it stands, as `numpy.min` gives it.
 
 use super::wider_counters::prints_cleanly;
 use std::io;
@@ -29,6 +29,12 @@ def by_two(p: tuple[int, int]) -> tuple[int, int]:
 
 def number(text: str) -> Raises[int, ValueError]:
     return int(text)
+
+
+def tail(text: str) -> Raises[str, ValueError]:
+    if len(text) < 2:
+        raise ValueError("too short")
+    return text[1:]
 
 
 def show(xs: list[f64]):
@@ -61,6 +67,12 @@ def main():
         print(max(["12", "x", "100"], key=number))
     except ValueError as e:
         print(e)
+    try:
+        print(min(["bz", "ca", "ab"], key=tail))
+        print(max(["bz", "ca", "x"], key=tail))
+    except ValueError as e:
+        print(e)
+    print(min([nan, 1.0], key=abs), min([1.0, nan, 0.5], key=abs))
     a = Array([3.0, 1.0])
     print(min(a, default=9.0), max(Array.zeros(0), default=9.0))
     word = max(words, key=len)
@@ -91,11 +103,14 @@ top 2.5
 True
 100
 ValueError(message="invalid literal for int() with base 10: 'x'")
+ca
+ValueError(message='too short')
+nan nan
 1.0 9.0
 banana ['pear', 'fig', 'banana', 'kiwi', 'Zoo', 'bananas']
 Zoo
 abc abc
-(nan, 0)
+(1.0, 5)
 "#,
     )
 }

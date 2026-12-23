@@ -1,17 +1,22 @@
-//! `min` and `max` of a list by an order other than one pass over its numbers: with `key=`, or
+//! `min` and `max` of a list by more than the order of its numbers: with `key=`, or
 //! of elements that are `str`s or tuples; and with `default=` (language reference, "Lists",
 //! roadmap 1.7.57).
 //!
-//! The keys are found as a sort finds them (the `sort_keys` module). The library then keeps the
-//! positions whose key is the smallest or largest, one item of a tuple after the other, and the
-//! element at the first position left is the result, as Python gives the first of equal ones. A
-//! NaN key counts as both smallest and largest, as `min` and `max` of numbers and
-//! `numpy.argmin` take it.
+//! One pass keeps the position of the best element so far and its key, as a loop written by hand
+//! does, and copies only the element it ends with. An element replaces the best only when its key
+//! is strictly smaller (or larger), so the first of equal ones is the result, as in Python. A
+//! float key that is NaN ends the pass and is the result, as `min` and `max` of numbers and
+//! `numpy.argmin` take it; it costs the loop nothing, because the test that finds a better key is
+//! also true of a NaN, and only then is the key looked at again.
 
 use crate::builder::Builder;
-use mir::{BinaryOperator, Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue};
+use crate::item_comparisons::Compared;
+use mir::{
+    BinaryOperator, BlockId, Constant, Local, Operand, Place, Projection, Rvalue, StatementKind,
+    TerminatorKind,
+};
 use syntax::NodeId;
-use types::{Primitive, Type, TypeKind};
+use types::{Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// Whether the call `node` of `min` or `max` of the one sequence `values` is lowered here,
@@ -52,12 +57,12 @@ impl<'db> Builder<'db> {
         let source = self.borrow(values);
         let length = self.length(&source, ty, 0, node);
         let some = self.temporary(self.boolean_type(), node);
-        let none = Operand::Constant(Constant::integer(self.int_type(), 0));
-        let test = Rvalue::Binary(BinaryOperator::Greater, length, none);
+        let zero = Operand::Constant(Constant::integer(self.int_type(), 0));
+        let test = Rvalue::Binary(BinaryOperator::Greater, length, zero);
         self.assign(Place::from(some), test, node);
-        let (choose, empty, join) = (self.new_block(), self.new_block(), self.new_block());
-        self.branch(Operand::Copy(Place::from(some)), (choose, empty), node);
-        self.start(choose);
+        let (found, empty, join) = (self.new_block(), self.new_block(), self.new_block());
+        self.branch(Operand::Copy(Place::from(some)), (found, empty), node);
+        self.start(found);
         self.extreme_element(place, (smallest, element), values, node);
         self.jump(&mut Some(join), node);
         self.start(empty);
@@ -66,9 +71,9 @@ impl<'db> Builder<'db> {
             && matches!(self.ty(default).kind(self.db), TypeKind::Str)
         {
             // The default is only read, so the result is a copy of it, as of an element.
-            let text = self.borrow(default);
-            let copied = self.element_copy(text, element, node);
-            let rvalue = self.coerce(copied, element, result);
+            let given = self.borrow(default);
+            let owned = self.element_copy(given, element, node);
+            let rvalue = self.coerce(owned, element, result);
             self.assign(place.clone(), rvalue, node);
         } else {
             let value = self.operand_as(default, result);
@@ -102,48 +107,143 @@ impl<'db> Builder<'db> {
         let source = self.borrow(values);
         let length = self.length(&source, ty, 0, node);
         self.not_empty(&[length], true, node);
-        let Some(position) = self.key_extreme((&source, ty), key, smallest, node) else {
+        let list = Compared { place: source, ty };
+        let best = match key {
+            Some(key) => self.best_by_key(&list, element, key, smallest, node),
+            None => self.best_by_order(&list, element, smallest, node),
+        };
+        let Some(best) = best else {
             return;
         };
-        let from = source.project(Projection::Index(vec![position]));
+        let from = list.place.project(Projection::Index(vec![best]));
         let chosen = self.element_copy(from, element, node);
         let rvalue = self.coerce(chosen, element, result);
         self.assign(place.clone(), rvalue, node);
     }
 
-    /// The position of the first element of the list at `list`, of type `ty`, with the smallest
-    /// or largest key; the element is its own key without `key`. `None` after a report.
-    fn key_extreme(
+    /// The position of the first element of `list`, whose elements are `str`s or tuples and which
+    /// is not empty, that is the smallest or largest. The elements are only read. `None` after a
+    /// report.
+    fn best_by_order(
         &mut self,
-        (list, ty): (&Place, Type<'db>),
-        key: Option<NodeId>,
+        list: &Compared<'db>,
+        element: Type<'db>,
         smallest: bool,
         node: NodeId,
     ) -> Option<Local> {
-        let boolean = self.boolean_type();
-        let flag = Operand::Constant(Constant {
-            ty: boolean,
-            value: ConstantValue::Bool(smallest),
-        });
-        let smallest = self.held(boolean, flag, node);
-        let (columns, mut places) = self.key_columns((list, ty), key, node)?;
-        let positions = self.positions_type();
-        for keys in &columns {
-            let (function, type_arguments) = match keys.ty.kind(self.db) {
-                TypeKind::Str => ("keep_texts", Vec::new()),
-                TypeKind::Primitive(Primitive::Bool) => ("keep_flags", Vec::new()),
-                _ => ("keep_numbers", vec![keys.ty]),
-            };
-            let arguments = vec![
-                keys.list.clone(),
-                Place::from(places),
-                Place::from(smallest),
-            ];
-            places = self.frame_call(function, type_arguments, arguments, positions, node)?;
-            self.drop_later(places);
+        let typical = list.part(Projection::Index(Vec::new()), element);
+        if !self.items_compare(&typical, &typical, "<", node) {
+            return None;
         }
-        let first = self.zero_index(node);
-        let first = Place::from(places).project(Projection::Index(vec![first]));
-        Some(self.held(self.int_type(), Operand::Copy(first), node))
+        let best = self.zero_index(node);
+        let length = self.length(&list.place, list.ty, 0, node);
+        self.index_loop((1, length), node, &mut |builder, at| {
+            let item = list.part(Projection::Index(vec![at]), element);
+            let held = list.part(Projection::Index(vec![best]), element);
+            let better = Place::from(builder.temporary(builder.boolean_type(), node));
+            builder.items_ordered(&better, strictly(smallest), &item, &held, node);
+            let (replace, join) = (builder.new_block(), builder.new_block());
+            builder.branch(Operand::Copy(better), (replace, join), node);
+            builder.start(replace);
+            let at = Rvalue::Use(Operand::Copy(Place::from(at)));
+            builder.assign(Place::from(best), at, node);
+            builder.terminate(TerminatorKind::Goto(join), node);
+            builder.start(join);
+        });
+        Some(best)
+    }
+
+    /// The position of the first element of `list`, which is not empty, with the smallest or
+    /// largest key: what the function `key` gives for it. `None` after a report.
+    fn best_by_key(
+        &mut self,
+        list: &Compared<'db>,
+        element: Type<'db>,
+        key: NodeId,
+        smallest: bool,
+        node: NodeId,
+    ) -> Option<Local> {
+        let ty = self.key_type(key)?;
+        let callee = self.called_function(key);
+        let best = self.zero_index(node);
+        let of = |local| Compared {
+            place: Place::from(local),
+            ty,
+        };
+        let held = of(self.temporary(ty, node));
+        if !self.items_compare(&held, &held, "<", node) {
+            return None;
+        }
+        let first = list.part(Projection::Index(vec![best]), element);
+        self.key_call(callee.clone(), first.place, held.place.clone(), node);
+        self.drop_later(held.place.local);
+        let float = self.is_float(ty);
+        let done = self.new_block();
+        if float {
+            self.leave_on_nan(&held.place, done, node);
+        }
+        let length = self.length(&list.place, list.ty, 0, node);
+        self.index_loop((1, length), node, &mut |builder, at| {
+            let item = list.part(Projection::Index(vec![at]), element);
+            let given = of(builder.temporary(ty, node));
+            builder.key_call(callee.clone(), item.place, given.place.clone(), node);
+            let found = Place::from(builder.temporary(builder.boolean_type(), node));
+            let (replace, keep, join) = (
+                builder.new_block(),
+                builder.new_block(),
+                builder.new_block(),
+            );
+            if float {
+                // "Not at least as good" is true of a NaN too.
+                let as_good = if smallest {
+                    BinaryOperator::LessEqual
+                } else {
+                    BinaryOperator::GreaterEqual
+                };
+                builder.items_ordered(&found, as_good, &held, &given, node);
+                builder.branch(Operand::Copy(found), (keep, replace), node);
+            } else {
+                builder.items_ordered(&found, strictly(smallest), &given, &held, node);
+                builder.branch(Operand::Copy(found), (replace, keep), node);
+            }
+            builder.start(replace);
+            let value = builder.take(given.place.clone(), ty);
+            builder.replace(held.place.clone(), value, node);
+            let at = Rvalue::Use(Operand::Copy(Place::from(at)));
+            builder.assign(Place::from(best), at, node);
+            if float {
+                builder.leave_on_nan(&held.place, done, node);
+            }
+            builder.terminate(TerminatorKind::Goto(join), node);
+            builder.start(keep);
+            if !builder.is_copy(ty) {
+                builder.push(StatementKind::Drop(given.place), node);
+            }
+            builder.terminate(TerminatorKind::Goto(join), node);
+            builder.start(join);
+        });
+        self.terminate(TerminatorKind::Goto(done), node);
+        self.start(done);
+        Some(best)
+    }
+
+    /// Goes to `done` when the float at `key` is NaN, and on otherwise.
+    fn leave_on_nan(&mut self, key: &Place, done: BlockId, node: NodeId) {
+        let nan = Place::from(self.temporary(self.boolean_type(), node));
+        let value = || Operand::Copy(key.clone());
+        let test = Rvalue::Binary(BinaryOperator::NotEqual, value(), value());
+        self.assign(nan.clone(), test, node);
+        let next = self.new_block();
+        self.branch(Operand::Copy(nan), (done, next), node);
+        self.start(next);
+    }
+}
+
+/// The comparison that says a value is better than the best so far: `<` for the smallest.
+fn strictly(smallest: bool) -> BinaryOperator {
+    if smallest {
+        BinaryOperator::Less
+    } else {
+        BinaryOperator::Greater
     }
 }

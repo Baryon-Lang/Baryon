@@ -193,7 +193,7 @@ impl<'db> Builder<'db> {
 
     /// What the key function `key` gives, without the errors it can fail with. `None` after
     /// reporting a value that is not a function.
-    fn key_type(&mut self, key: NodeId) -> Option<Type<'db>> {
+    pub(crate) fn key_type(&mut self, key: NodeId) -> Option<Type<'db>> {
         let callable = match self.ty(key).kind(self.db) {
             TypeKind::Function { callable, .. } => *callable,
             _ => self.ty(key),
@@ -237,7 +237,13 @@ impl<'db> Builder<'db> {
 
     /// Calls the key function `callee` with the borrowed `element`, its result written into
     /// `given`. An error it fails with goes where one of the call `node` goes.
-    fn key_call(&mut self, callee: Operand<'db>, element: Place, given: Place, node: NodeId) {
+    pub(crate) fn key_call(
+        &mut self,
+        callee: Operand<'db>,
+        element: Place,
+        given: Place,
+        node: NodeId,
+    ) {
         let errors = self.typed.errors(node).to_vec();
         let edge = self.error_edge(&errors, node);
         let next = self.new_block();

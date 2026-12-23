@@ -246,9 +246,12 @@ def main():
 - **The result is a new value**, so the elements are numbers and other [`Copy` types](copy-types.md)
   or `str`s, as for `sorted`. For a list of anything else, sort it where it is,
   `values.sort(key=f)`, and use its first element.
-- **A NaN** among the numbers or keys is the result of both, as it is without a key.
+- **A NaN** among the numbers or keys is the result of both `min` and `max`, and ends the search,
+  so `f` is not called for the elements after it. Inside a tuple a NaN compares as in Python,
+  neither smaller nor larger than any number.
 - **Two or more values**, `max(a, b)`, take no keyword: write `max([a, b], key=f)`.
-- **Cost:** one call of `f` for each element, and memory for the keys and an integer for each.
+- **Cost:** one pass, with one call of `f` for each element and no memory: what a loop written by
+  hand costs. Only the result is copied.
 
 ## Dictionaries
 
