@@ -9,7 +9,10 @@
 //! it are not computed.
 
 use crate::builder::Builder;
-use mir::{BinaryOperator, Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue};
+use crate::comprehensions::Settled;
+use mir::{
+    BinaryOperator, BlockId, Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue,
+};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Type, TypeKind};
 
@@ -94,14 +97,18 @@ impl<'db> Builder<'db> {
         let &TypeKind::List(element) = ty.kind(self.db) else {
             return self.unsupported(node, "`any` or `all` of this value");
         };
-        let answer = self.truth_flag(all, node);
+        let settled = Settled {
+            found: self.temporary(self.boolean_type(), node),
+            answer: self.truth_flag(all, node),
+            stop: !all,
+        };
         if self.tree.kind(values) == SyntaxKind::Generator {
             let Some(value) = self.tree.child(values, Role::Value) else {
                 return;
             };
-            self.each_value(values, Some((answer, !all)), &mut |builder| {
+            self.each_value(values, Some(settled), &mut |builder| {
                 let read = builder.operand_as(value, element);
-                builder.assign(Place::from(answer), Rvalue::Use(read), value);
+                builder.assign(Place::from(settled.found), Rvalue::Use(read), value);
             });
         } else {
             let list = self.borrow(values);
@@ -110,14 +117,40 @@ impl<'db> Builder<'db> {
             self.assign(Place::from(limit), Rvalue::Use(length), node);
             let read = &mut |builder: &mut Self, index| {
                 let at = list.clone().project(Projection::Index(vec![index]));
-                builder.assign(Place::from(answer), Rvalue::Use(Operand::Copy(at)), node);
+                let found = Place::from(settled.found);
+                builder.assign(found, Rvalue::Use(Operand::Copy(at)), node);
             };
             self.counted_loop(node, (values, limit), read, &mut |builder, next, end| {
-                let exits = if all { (next, end) } else { (end, next) };
-                builder.branch(Operand::Copy(Place::from(answer)), exits, node);
+                builder.leave_when_settled(settled.found, settled, (next, end), node);
             });
         }
-        self.assign(place, Rvalue::Use(Operand::Copy(Place::from(answer))), node);
+        let answer = Operand::Copy(Place::from(settled.answer));
+        self.assign(place, Rvalue::Use(answer), node);
+    }
+
+    /// Ends a pass of a loop over the values of `any` or `all`: goes to `end` with the answer
+    /// written when the `bool` in `tested` settles it, and to `next` otherwise.
+    ///
+    /// The answer is written as a constant on the way out, as `return True` inside a loop is, so
+    /// LLVM sees that loop and vectorizes it where it would the written one.
+    pub(crate) fn leave_when_settled(
+        &mut self,
+        tested: Local,
+        settled: Settled,
+        (next, end): (BlockId, BlockId),
+        node: NodeId,
+    ) {
+        let leave = self.new_block();
+        let exits = if settled.stop {
+            (leave, next)
+        } else {
+            (next, leave)
+        };
+        self.branch(Operand::Copy(Place::from(tested)), exits, node);
+        self.start(leave);
+        let answer = Rvalue::Use(self.truth(settled.stop));
+        self.assign(Place::from(settled.answer), answer, node);
+        self.jump(&mut Some(end), node);
     }
 
     /// The value `node` of a generator, of type `element`, computed into a new temporary.
