@@ -73,7 +73,7 @@ impl<'db> Body<'db> {
         {
             return result;
         }
-        let base = self.expression(value, self.h5by_receiver(value, &callee));
+        let base = self.before_dot(value, self.h5by_receiver(value, &callee));
         if self.maybe_none(value, base) {
             self.untyped(arguments);
             return self.lowerer.unknown();
@@ -222,6 +222,7 @@ impl<'db> Body<'db> {
                 self.call_value((node, function), &callee, ty, arguments)
             }
             Some(Member::Copy) => {
+                self.refuse_no_copy(node, base);
                 let builtin = Callee::Builtin("struct.copy".to_owned());
                 self.check_call(
                     node,

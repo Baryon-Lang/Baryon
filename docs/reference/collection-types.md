@@ -92,11 +92,18 @@ an `Array` with `Array(values)` for numeric work.
 - **Assigning to a slice**, `values[i:j] = more`, replaces the elements in the range with copies
   of those of the list `more`, which may be longer or shorter, so the list grows or shrinks as
   in Python. `values[i:i] = more` inserts at `i`, and `more` stays as it was. It rebuilds the
-  list, one pass over both. A slice with a step, `values[::2] = more`, cannot be assigned to
-  yet.
+  list, one pass over both. A slice with a step, `values[::2] = more`, writes over the elements
+  it takes, in place, so `more` must have as many: any other length panics, where Python raises a
+  `ValueError`, `attempt to assign sequence of size 3 to extended slice of size 2`.
+  `values[::-1] = values` turns a list round.
+- **Unpacking**, `y, x = position`, gives each name an element, in assignments and as the target
+  of a loop, `for y, x in positions`. The list's length is checked when it runs, and a list of
+  another length panics with both counts: `too many values to unpack (expected 2, got 3)`. A
+  list of numbers is only read, so it stays usable. One whose elements own memory, such as a
+  `list[str]`, moves into the names, as a tuple does; `a, b = names.copy()` keeps it.
 - **`sort`** puts the list itself in order, in the order [`sorted`](#lists) gives, and
   `values.sort(reverse=True)` from the largest. It makes no copy and gives `None`, as in Python.
-  `key=` is not built yet.
+  With [`key=`](#sorting-by-a-key) it sorts a list of any type by what a function gives.
 - **`reverse`** turns the list itself round, whatever its elements are, in one pass.
 - **`count`** is how many elements equal a value, compared as `x in values` compares them, so
   `[1, 2, 1].count(1.0)` is 2 and a value that could equal none is a compile error.
@@ -136,7 +143,7 @@ for bit: integers exactly, each `+` checked for overflow; floats with Neumaier's
 which keeps the rounding error of each addition and adds it back once at the end, so
 `sum([1e16, 1.0, -1e16])` is `1.0` and ten `0.1`s sum to `1.0`. An array sums as
 [`a.sum()`](array-methods.md#the-order-sum-adds-in) does, in NumPy's pairwise order, so array code
-matches NumPy. `min` and `max` of an empty list panic, and a NaN anywhere makes them NaN, as for
+matches NumPy, and `sum(a, start)` is `start + a.sum()`, as `numpy.sum(a, initial=start)` is. `min` and `max` of an empty list panic, and a NaN anywhere makes them NaN, as for
 an [array](array-methods.md#methods).
 
 `sorted(values)` is a new list of a list's elements from the smallest, and
@@ -154,6 +161,51 @@ def main():
     print(min(energies), max([3, 1, 2]))       # 0.1 3
     print(sorted(["neon", "argon"]))             # ['argon', 'neon']
 ```
+
+### Sorting by a key
+
+`sorted(values, key=f)` and `values.sort(key=f)` sort by what the function `f` gives for each
+element, as in Python: smallest first, or largest first with `reverse=True`, and elements with
+equal keys keep their order either way. `f` is called once for each element.
+
+```python
+class Star(Struct):
+    name: str
+    magnitude: float
+
+
+def magnitude(star: Star) -> float:
+    return star.magnitude
+
+
+def brightest_first(star: Star) -> tuple[int, str]:
+    return (int(star.magnitude), star.name.copy())
+
+
+def main():
+    words = ["pear", "Fig", "apple", "kiwi"]
+    print(sorted(words, key=len))        # ['Fig', 'pear', 'kiwi', 'apple']
+    print(sorted(words, key=str.lower))  # ['apple', 'Fig', 'kiwi', 'pear']
+    print(sorted([3, -1, -2], key=abs))  # [-1, -2, 3]
+    stars = [Star("Vega", 0.03), Star("Sirius", -1.46), Star("Altair", 0.76)]
+    stars.sort(key=magnitude)
+    print([star.name.copy() for star in stars])  # ['Sirius', 'Vega', 'Altair']
+    stars.sort(key=brightest_first)
+    print([star.name.copy() for star in stars])  # ['Sirius', 'Altair', 'Vega']
+```
+
+- **The key** is a function of one element, which it reads and does not change: one you write with
+  `def`, or `len`, `abs`, `str.lower` or `str.upper`. It gives a number, a `bool`, a `str`, or a
+  tuple of those, which sorts by its first item, then by its second where the first are equal. A
+  NaN goes last, either way. Any other key is a compile error that says why.
+- **A key that can fail** passes its error on through the sort, as a call of it would, and leaves
+  the list as it was.
+- **`values.sort(key=f)`** takes a list of any type and copies nothing. `sorted(values, key=f)`
+  copies the elements into a new list, so it takes numbers and other
+  [`Copy` types](copy-types.md) and `str`s; sort a list of anything else itself.
+- **Cost:** one call of `f` for each element, O(n log n) comparisons, and memory for the keys and
+  a few integers for each element. A million structs sort by an `f64` in about 0.09 s with
+  `--release`, where CPython takes 0.3 s.
 
 ## Dictionaries
 
@@ -200,13 +252,13 @@ def main():
 | `d[k] = v` | Sets the value, adding the key last when it is missing |
 | `k in d`, `k not in d` | Whether the key is there |
 | `len(d)` | The number of entries |
-| `d.get(k)`, `d.get(k, default)` | A copy of the value, or `None` or the default when the key is missing. Values must copy or be `str`, or tuples of them; a `list` or an array would be a hidden large copy, so ask with `in` and read `d[k]`. The default is computed first, as in Python, and is passed with the key as one call's arguments: on a variable `n` narrowed from `None`, `d.get(n.tag, n.name)` is an error, since moving `n.name` takes all of `n`, the key's too |
+| `d.get(k)`, `d.get(k, default)` | A copy of the value, or `None` or the default when the key is missing. Values must copy, a `T \| None` of a type that copies included, or be `str`, or tuples of them; a `list` or an array would be a hidden large copy, so ask with `in` and read `d[k]`. The default is computed first, as in Python, and is passed with the key as one call's arguments: on a variable `n` narrowed from `None`, `d.get(n.tag, n.name)` is an error, since moving `n.name` takes all of `n`, the key's too |
 | `d.pop(k)`, `d.pop(k, default)` | Takes the entry out and gives its value; a missing key panics, or gives the default. The default is computed first, as in Python, with the key, as for `get` |
 | `d.setdefault(k, default)` | A copy of the value for `k`, after adding `k` with `default` when it is missing. Values must copy or be `str`, as for `get` |
 | `d.update(other)` | Sets each entry of `other`, a dict of the same type, in `other`'s order |
 | `d.clear()` | Removes every entry |
 | `del d[k]` | Removes the entry; a missing key panics |
-| `d.copy()` | A new dict with the same entries |
+| `d.copy()` | A new dict with a copy of each key and value ([What `.copy()` makes](copy-types.md#what-copy-makes)) |
 | `{k: v for x in e if c}` | A dict comprehension: one entry per pass, a repeated key keeping its first place and its last value |
 | `for k in d`, `d.keys()`, `d.values()`, `d.items()` | The keys, values or `(key, value)` pairs, in insertion order |
 

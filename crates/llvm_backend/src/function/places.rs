@@ -240,13 +240,15 @@ impl<'db> Function<'_, '_, 'db> {
         }
     }
 
-    /// The value of `operand`, which has a type other than `None`.
+    /// The value of `operand`, where one is stored or passed. A `None` takes no bytes, so it is
+    /// the empty structure's only value.
     pub(crate) fn value(
         &mut self,
         operand: &Operand<'db>,
     ) -> Result<(String, Type<'db>), Unsupported> {
-        self.operand(operand)?
-            .ok_or_else(|| Unsupported::new("`None` where a value is needed"))
+        let none = Type::new(self.types.db, TypeKind::None);
+        let value = self.operand(operand)?;
+        Ok(value.unwrap_or_else(|| ("zeroinitializer".to_owned(), none)))
     }
 
     /// Loads the value of type `ty` at `address`; `None` for a `None` value.

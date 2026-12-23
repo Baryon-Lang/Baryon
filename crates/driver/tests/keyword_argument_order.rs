@@ -131,7 +131,7 @@ error: `b` was moved
    |
 54 |         print(complex(imag=take_f(b), real=fail_f()))
    |                                   - `b` moved here
-   = note: a copy of `Box` is not built yet, as `.copy()` on a struct is not; restructure so the value has one owner
+   = note: to keep both, move a copy: `b.copy()`
 
 error: `b` was moved
   --> main.byn:61:19
@@ -142,7 +142,7 @@ error: `b` was moved
    |
 59 |         print(round(ndigits=take_i(b), number=fail_f()))
    |                                    - `b` moved here
-   = note: a copy of `Box` is not built yet, as `.copy()` on a struct is not; restructure so the value has one owner
+   = note: to keep both, move a copy: `b.copy()`
 
 error: `b` was moved
   --> main.byn:66:19
@@ -153,7 +153,7 @@ error: `b` was moved
    |
 64 |         print(a.clip(max=take_f(b), min=fail_f()))
    |                                 - `b` moved here
-   = note: a copy of `Box` is not built yet, as `.copy()` on a struct is not; restructure so the value has one owner
+   = note: to keep both, move a copy: `b.copy()`
 
 error: `b` was moved
   --> main.byn:71:19
@@ -164,7 +164,7 @@ error: `b` was moved
    |
 69 |         f.create_dataset(\"d\", shuffle=take_bool(b), data=fail_arr())
    |                                                 - `b` moved here
-   = note: a copy of `Box` is not built yet, as `.copy()` on a struct is not; restructure so the value has one owner
+   = note: to keep both, move a copy: `b.copy()`
 
 error: `b` was moved
   --> main.byn:76:19
@@ -175,7 +175,7 @@ error: `b` was moved
    |
 74 |         Array.savetxt(\"out.txt\", delimiter=take_str(b), X=fail_arr())
    |                                                     - `b` moved here
-   = note: a copy of `Box` is not built yet, as `.copy()` on a struct is not; restructure so the value has one owner
+   = note: to keep both, move a copy: `b.copy()`
 
 error: `b` was moved
   --> main.byn:81:19
@@ -186,7 +186,7 @@ error: `b` was moved
    |
 79 |         Array.save(arr=take_arr(b), file=fail_str())
    |                                 - `b` moved here
-   = note: a copy of `Box` is not built yet, as `.copy()` on a struct is not; restructure so the value has one owner
+   = note: to keep both, move a copy: `b.copy()`
 
 error: `b` was moved
   --> main.byn:86:19
@@ -197,7 +197,7 @@ error: `b` was moved
    |
 84 |         print(Array.fromfile(\"in.bin\", offset=take_i(b), count=fail_i()))
    |                                                      - `b` moved here
-   = note: a copy of `Box` is not built yet, as `.copy()` on a struct is not; restructure so the value has one owner
+   = note: to keep both, move a copy: `b.copy()`
 
 error: `b` was moved
   --> main.byn:91:19
@@ -208,7 +208,7 @@ error: `b` was moved
    |
 89 |         print(Array.frombuffer(buf, f64, offset=take_i(b), count=fail_i()))
    |                                                        - `b` moved here
-   = note: a copy of `Box` is not built yet, as `.copy()` on a struct is not; restructure so the value has one owner";
+   = note: to keep both, move a copy: `b.copy()`";
 
 /// `complex`, `round`, `clip`, `create_dataset`, `Array.savetxt`, `Array.save`,
 /// `Array.fromfile` and `Array.frombuffer`, each given a keyword that moves `b` before one that

@@ -1,10 +1,8 @@
-# Ownership sweep sites (roadmap 1.9.1430): A part of a temporary, such as an element of a call's
-# result, on a branch of a conditional expression that is only lent.
+# Ownership sweep sites (roadmap 1.9.1430 and 1.7.53): a conditional expression that is only lent
+# and has a branch somebody else owns: a variable, a part of one, or a part of a temporary, such as
+# an element of a call's result. The branch that runs is lent in place, so its owner frees it, once.
 # Each `# site:` block is one function the test calls; `once` marks a site that does not use
 # `ITEM` and runs only in the first kind's program. See crates/driver/tests/build/ownership.rs.
-#
-# The sites whose name ends in `_named` read a part its owner frees. That is a compile error today,
-# so the sweep drops them; one that builds for a kind is run, and must not free the part twice.
 
 
 # site: cond_part_copied
@@ -31,57 +29,57 @@ def cond_part_popped():
     show(make_list(2).pop() if flag(0) else make_list(3).pop())
 
 
-# site: cond_part_element_named
+# site: cond_part_element
 # An element of a call's result.
-def cond_part_element_named():
+def cond_part_element():
     show(make_list(2)[0] if flag(1) else NEW1)
 
 
-# site: cond_part_else_named
+# site: cond_part_else
 # The same on the `else` branch, taken and not taken.
-def cond_part_else_named():
+def cond_part_else():
     show(NEW1 if flag(0) else make_list(2)[0])
     show(NEW1 if flag(1) else make_list(2)[0])
 
 
-# site: cond_part_both_named
+# site: cond_part_both
 # An element of a call's result on both branches.
-def cond_part_both_named():
+def cond_part_both():
     show(make_list(2)[0] if flag(1) else make_list(2)[1])
     show(make_list(2)[0] if flag(0) else make_list(2)[1])
 
 
-# site: cond_part_inner_named
+# site: cond_part_inner
 # An element in a conditional inside another.
-def cond_part_inner_named():
+def cond_part_inner():
     show(NEW1 if flag(0) else (make_list(2)[0] if flag(1) else NEW2))
 
 
-# site: cond_part_list_named
+# site: cond_part_list
 # An element of a list written in place.
-def cond_part_list_named():
+def cond_part_list():
     show([NEW1, NEW2][1] if flag(1) else NEW3)
 
 
-# site: cond_part_dict_named
+# site: cond_part_dict
 # A value of a dict written in place.
-def cond_part_dict_named():
+def cond_part_dict():
     show({"a": NEW1}["a"] if flag(1) else NEW2)
 
 
-# site: cond_part_field_element_named
+# site: cond_part_field_element
 # An element of a field of a call's result.
-def cond_part_field_element_named():
+def cond_part_field_element():
     show(call_fields(1).many[2] if flag(1) else NEW1)
 
 
-# site: cond_part_element_field_named
+# site: cond_part_element_field
 # A field of an element of a call's result.
-def cond_part_element_field_named():
+def cond_part_element_field():
     show([call_fields(1)][0].second if flag(1) else NEW1)
 
 
-# site: cond_part_destructor_named
+# site: cond_part_destructor
 # A field of a call's result whose class has `__del__`, which reads it.
 class CondPart(Struct):
     item: ITEM
@@ -90,22 +88,122 @@ class CondPart(Struct):
         show(self.item)
 
 
-def cond_part_destructor_named_new(k: int) -> CondPart:
+def cond_part_destructor_new(k: int) -> CondPart:
     return CondPart(make(k))
 
 
-def cond_part_destructor_named():
-    show(cond_part_destructor_named_new(1).item if flag(1) else NEW2)
+def cond_part_destructor():
+    show(cond_part_destructor_new(1).item if flag(1) else NEW2)
 
 
-# site: cond_part_size_named
+# site: cond_part_size
 # The conditional's value given to a function that returns a number.
-def cond_part_size_named():
+def cond_part_size():
     print(size(make_list(2)[0] if flag(1) else NEW1) > 0)
 
 
-# site: cond_part_text_named once
+# site: cond_part_text once
 # A `str` of a temporary, in an f-string and as a method's receiver.
-def cond_part_text_named():
+def cond_part_text():
     print(f"f={f'a{flag(1)} b'.split()[0] if flag(1) else ''}")
     print((f"a{flag(1)} b".split()[0] if flag(1) else "").upper())
+
+
+# site: cond_lent_variable
+# A variable on either branch, both, and in a nested conditional, each read again afterwards.
+def cond_lent_variable():
+    a = NEW1
+    b = NEW2
+    show(a if flag(1) else b)
+    show(a if flag(0) else b)
+    show(a if flag(0) else (NEW3 if flag(0) else b))
+    show(a if flag(1) else NEW3)
+    show(NEW3 if flag(1) else b)
+    show(a)
+    show(b)
+
+
+# site: cond_lent_place
+# A field and an element of a variable, and a field and an element of the conditional itself.
+def cond_lent_place():
+    one = call_fields(1)
+    two = call_fields(3)
+    show(one.first if flag(1) else two.second)
+    show(one.many[0] if flag(0) else two.many[1])
+    show((one if flag(1) else two).first)
+    show((one if flag(0) else two).many[2])
+    show((one.many if flag(1) else make_list(2))[1])
+    show(one.first)
+    show(two.many[1])
+
+
+# site: cond_lent_argument
+# A variable and a part of a temporary, beside another conditional in one call.
+def cond_lent_both(first: ITEM, second: ITEM):
+    show(first)
+    show(second)
+
+
+def cond_lent_argument():
+    a = NEW1
+    cond_lent_both(a if flag(1) else NEW2, make_list(2)[1] if flag(1) else a)
+    cond_lent_both(a if flag(0) else NEW2, make_list(2)[1] if flag(0) else a)
+    show(a)
+
+
+# site: cond_lent_optional
+# A variable or `None`, wrapped for a parameter that may be `None`.
+def cond_lent_maybe(value: ITEM | None):
+    if value is None:
+        print("none")
+    else:
+        show(value)
+
+
+def cond_lent_optional():
+    a = NEW1
+    cond_lent_maybe(a if flag(1) else None)
+    cond_lent_maybe(None if flag(1) else a)
+    cond_lent_maybe(make_list(2)[0] if flag(1) else None)
+    show(a)
+
+
+# site: cond_lent_loop
+# A list a loop goes over, a variable's or a temporary's.
+def cond_lent_loop():
+    items = make_list(2)
+    for item in items if flag(1) else make_list(3):
+        show(item)
+    for item in items if flag(0) else make_list(3):
+        show(item)
+    for item in (call_fields(1) if flag(1) else call_fields(2)).many:
+        show(item)
+    print(len(items if flag(1) else make_list(1)))
+
+
+# site: cond_lent_raise
+# A later argument raises while a branch's temporary is alive.
+def cond_lent_count(value: ITEM, other: CallFields) -> int:
+    return size(value) + size(other.first)
+
+
+def cond_lent_raise():
+    a = NEW1
+    for k in range(2):
+        try:
+            print(cond_lent_count(make_list(2)[0] if flag(k) else a, call_fields_or_raise(k)) > 0)
+        except Oops as error:
+            print(error.what)
+    show(a)
+
+
+# site: cond_lent_return
+# A `return` that reads a conditional, so its temporary is dropped on the way out.
+def cond_lent_size(value: ITEM, k: int) -> int:
+    return size(make_list(2)[0] if flag(k) else value)
+
+
+def cond_lent_return():
+    a = NEW1
+    print(cond_lent_size(a, 1) > 0, cond_lent_size(a, 0) > 0)
+    show(a)

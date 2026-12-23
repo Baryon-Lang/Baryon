@@ -1,5 +1,5 @@
-//! `Builtin::Copy`, `x.copy()` on a type parameter (roadmap 1.9.60): each type the backend
-//! copies, and one it reports.
+//! `Builtin::Copy`, `x.copy()` (roadmap 1.9.60 and 1.9.428): each type the backend copies, and
+//! one it reports.
 
 use super::{Database, build, end, parameter, primitive, run, span};
 use crate::{Module, Unsupported};
@@ -173,18 +173,55 @@ fn a_list_of_text_copies_each_element() {
     assert!(text.contains("@baryon_rt_text_finish(ptr "), "{text}");
 }
 
-/// A type the backend does not copy, such as a list of lists, is reported by name.
+/// A copy of a list of lists copies the outer buffer in one step, then each inner list's.
 #[test]
-fn other_types_are_reported() {
+fn a_list_of_lists_copies_each_inner_list() {
     let database = Database::default();
     let int = primitive(&database, Primitive::Integer(Integer::I64));
     let inner = Type::new(&database, TypeKind::List(int));
     let outer = Type::new(&database, TypeKind::List(inner));
-    let reported = module(&database, outer).unwrap_err();
+    let text = module(&database, outer).unwrap();
+    let count = |what: &str| text.matches(what).count();
+    assert_eq!(count("call ptr @baryon_rt_allocate_array("), 2, "{text}");
+    assert_eq!(count("call void @llvm.memcpy.p0.p0.i64("), 2, "{text}");
+}
+
+/// A copy of a `dict` of numbers is one call of the runtime; a value that owns memory is copied
+/// in the new table, entry by entry.
+#[test]
+fn a_dict_is_copied_by_the_runtime() {
+    let database = Database::default();
+    let int = primitive(&database, Primitive::Integer(Integer::I64));
+    let numbers = Type::new(
+        &database,
+        TypeKind::Dict {
+            key: int,
+            value: int,
+        },
+    );
+    let text = module(&database, numbers).unwrap();
+    assert!(text.contains("call ptr @baryon_rt_dict_copy("), "{text}");
+    assert!(!text.contains("@baryon_rt_dict_next("), "{text}");
+    let texts = Type::new(
+        &database,
+        TypeKind::Dict {
+            key: int,
+            value: Type::new(&database, TypeKind::Str),
+        },
+    );
+    let text = module(&database, texts).unwrap();
+    assert!(text.contains("call i64 @baryon_rt_dict_next("), "{text}");
+    assert!(text.contains("@baryon_rt_text_finish(ptr "), "{text}");
+}
+
+/// A type with no copy, such as a file, is reported by name.
+#[test]
+fn a_file_is_reported() {
+    let database = Database::default();
+    let file = Type::new(&database, TypeKind::Standard(types::StandardType::File));
+    let reported = module(&database, file).unwrap_err();
     assert!(
-        reported
-            .to_string()
-            .contains("copying `list[list[i64]]` through a type parameter"),
+        reported.to_string().contains("copying `File`"),
         "{reported}"
     );
 }

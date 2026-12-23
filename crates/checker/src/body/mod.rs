@@ -55,6 +55,7 @@ mod default_calls;
 mod device;
 mod device_loops;
 mod dicts;
+mod display_overloads;
 mod early_moves;
 mod elementwise;
 mod errors;
@@ -132,6 +133,7 @@ mod parameter_conversions;
 mod parameter_copies;
 mod paths;
 mod patterns;
+mod places;
 mod private_warnings;
 mod process;
 mod properties;
@@ -144,6 +146,7 @@ mod sequences;
 mod shared;
 mod shown_parameters;
 mod slice_values;
+mod sort_keys;
 mod source_order;
 mod spread_calls;
 mod start;
@@ -354,6 +357,9 @@ struct Body<'db> {
     /// `Owned` argument (the `moves` module), or changed (the `exclusive` module), rather
     /// than only lent.
     kept: BTreeSet<NodeId>,
+    /// The conditional expressions that are changed or moved out of through a borrow, as
+    /// `print(file=...)` does, so they cannot lend in place (the `conditionals` module).
+    not_lendable: BTreeSet<NodeId>,
     /// What the stages after the checker read about this body, filled as it is checked.
     typed: TypedBody<'db>,
     /// Inside `__init__`, the struct it builds and its `self` (the `initializers` module).
