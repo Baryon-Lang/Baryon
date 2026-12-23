@@ -270,6 +270,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Changed
 
+- **`special.betainc` and `stdtr` are twice as fast, and `gammainc` 1.7 times**, all three now
+  faster than SciPy's, and with them the binomial, Poisson, chi-squared and F distributions. Their
+  continued fractions no longer divide at every step. Last bits differ from 0.5.0's; the worst
+  error of `fdtr` at large degrees of freedom is a quarter of what it was
+  ([How each is computed](docs/reference/special-gamma-functions.md#incomplete-gamma-and-beta-functions),
+  roadmap 3.18.42).
 - **`special.erf` is twice as fast**, and now faster than SciPy's, and `erfc` a fifth faster,
   by fitted formulas. Last bits differ from 0.5.0's, in `ndtr`, `erfcx` and the other functions
   built on them too ([How each is computed](docs/reference/special-gamma-functions.md#the-error-functions),

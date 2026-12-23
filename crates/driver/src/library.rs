@@ -469,6 +469,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "special_hyp2f1_series",
     "special_hyperu",
     "special_incomplete_beta",
+    "special_incomplete_fractions",
     "special_incomplete_gamma",
     "special_integrals",
     "special_kelvin",

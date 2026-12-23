@@ -300,3 +300,60 @@ def main():
         ],
     )
 }
+
+/// The incomplete gamma and beta functions and the distributions built on them on both sides of
+/// where the series hands over to the continued fraction, and where that fraction takes many steps
+/// (roadmap 3.18.42).
+#[test]
+fn incomplete_functions_by_their_fractions() -> io::Result<()> {
+    let program = "\
+from special import betainc, betaincc, fdtr, gammainc, gammaincc, stdtr
+
+
+def main():
+    print(gammainc(3.7, 4.6999))
+    print(gammainc(3.7, 4.7))
+    print(gammainc(250.0, 255.0))
+    print(gammainc(20.0, 3.0))
+    print(gammaincc(3.7, 4.7))
+    print(gammaincc(0.3, 2.5))
+    print(gammaincc(900.0, 960.0))
+    print(gammaincc(20.0, 200.0))
+    print(betainc(2.5, 3.5, 0.4))
+    print(betainc(2.5, 3.5, 0.45))
+    print(betainc(0.5, 60.0, 0.02))
+    print(betainc(40.0, 3.0, 0.7))
+    print(betainc(12.0, 5000.0, 0.001))
+    print(betaincc(2.0, 3.0, 0.9))
+    print(stdtr(5.0, -1.2))
+    print(stdtr(1.0, -300.0))
+    print(stdtr(40.0, 2.0))
+    print(fdtr(1957.0, 155.0, 0.9861))
+    print(fdtr(55.0, 1285.0, 1.1078))
+";
+    matches(
+        "special-fitted-incomplete",
+        program,
+        &[
+            (0.742_151_626_337_781_5, 5e-15),
+            (0.742_165_858_977_651_7, 5e-15),
+            (0.631_260_178_183_367_2, 5e-15),
+            (8.314_423_588_191_7e-11, 5e-15),
+            (0.257_834_141_022_348_25, 5e-15),
+            (0.011_845_321_845_311_337, 5e-15),
+            (0.024_519_144_106_993_573, 5e-15),
+            (6.586_907_311_440_731e-61, 5e-14),
+            (0.486_904_191_526_117_4, 5e-15),
+            (0.581_094_058_172_055_7, 5e-15),
+            (0.879_765_352_632_795_6, 5e-15),
+            (5.526_387_400_469_024e-5, 5e-15),
+            (0.005_519_369_580_692_24, 5e-15),
+            (0.003_699_999_999_999_997_6, 5e-15),
+            (0.141_945_528_353_051_08, 5e-15),
+            (0.001_061_029_024_220_485_9, 5e-15),
+            (0.973_838_828_392_475_4, 5e-15),
+            (0.439_448_726_584_802_05, 1e-14),
+            (0.723_424_066_102_787_8, 1e-14),
+        ],
+    )
+}
