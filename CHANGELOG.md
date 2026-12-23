@@ -16,6 +16,11 @@ Changes merged since 0.4.2. They become the notes of the next release.
   with Pillow's names, 16-bit colour included, and gives their pixels as arrays:
   `Image.open("moon.png").to_array(f32)`. `resize`, `rotate`, `crop` and `paste` give Pillow's
   pixels. A program's own `images.byn` must be renamed (roadmap 4.6.3, 4.6.5).
+- **Moving pictures and frames.** [`images.transforms`](docs/reference/images-transforms.md)
+  scales, rotates, shears, shifts and tilts a picture or an array in one pass, with linear, cubic,
+  Mitchell and Lanczos kernels: `resample(frame, move, kernel=Kernel.LANCZOS, clamp=Clamp.BELOW)`.
+  NaN counts as missing, `conserve_flux=True` keeps the sums of stars, and the clamp removes the
+  dark rings round them (roadmap 4.8.9).
 - `Final` constants of text and of truth values, `METHOD: Final = "median"`, where the build
   stopped before ([Constants](docs/reference/types.md#constants), roadmap 1.9.3).
 - **Warnings.** The [`warnings`](docs/reference/warnings.md) module has Python's names: `warn` with

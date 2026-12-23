@@ -1,0 +1,281 @@
+"""Moves the pixels of pictures and of astronomical frames: scale, rotate, shear, shift and
+perspective, with good resampling (roadmap 4.8.9.1).
+
+A `Transform` says where each place of a picture goes, and `resample` makes the moved picture. This
+turns a frame 1.5 degrees about its middle and shifts it by a part of a pixel, in one pass:
+
+```python
+from images.transforms import Clamp, Kernel, Transform, resample
+
+
+def main() -> Raises[None, ValueError]:
+    frame: Array[f64, 2] = Array.zeros((200, 300))
+    frame[100, 150] = 1000.0
+    move = Transform.rotation(1.5, center=(149.5, 99.5)).then(Transform.shift(2.25, -0.5))
+    moved = resample(frame, move, kernel=Kernel.LANCZOS, clamp=Clamp.BELOW)
+    print(moved.shape, move.apply(150.0, 100.0))
+```
+
+**Places** are x, the column, and then y, the row, and the middle of the first pixel is (0, 0), as
+in Photutils, in a WCS and in SciPy. So positions Photutils measures go in unchanged. The upper left
+corner of the picture is (-0.5, -0.5).
+
+The curves are in `images_kernels`, and the loop over the pixels in `images_warp`.
+"""
+
+from math import cos, isfinite, nan, radians, sin
+
+from images import Image
+from images_depth import from_float, to_float
+from images_kernels import Kernel as Kernel
+from images_resample import divided
+from images_resample import multiplied as with_alpha
+from images_warp import Clamp as Clamp
+from images_warp import Matrix, Rules, determinant, inverted, multiplied, warped
+
+
+class Transform(Struct):
+    """Where each place of a picture goes: any mix of shifts, turns, scales, shears and
+    perspective. It is a 3 by 3 matrix that takes x, y and 1 to three numbers, the first two of
+    which are divided by the third.
+
+    ```python
+    def main() -> Raises[None, ValueError]:
+        double = Transform.scaling(2.0)
+        print(double.then(Transform.shift(5.0, 0.0)).apply(10.0, 20.0))
+    ```
+    """
+
+    _forward: Matrix
+
+    def shift(x: f64, y: f64) -> Raises[Transform, ValueError]:
+        """Moves everything `x` pixels to the right and `y` down, parts of pixels included.
+
+        # Errors
+
+        `ValueError` when a number is not finite.
+        """
+        return _checked(_affine(1.0, 0.0, x, 0.0, 1.0, y))
+
+    def rotation(
+        angle: f64, center: tuple[f64, f64] = (0.0, 0.0)
+    ) -> Raises[Transform, ValueError]:
+        """Turns by `angle` degrees about `center`: counterclockwise when the first row is shown at
+        the top, as `Image.rotate` does, so clockwise in a viewer that shows it at the bottom.
+
+        # Errors
+
+        `ValueError` when a number is not finite.
+        """
+        along = cos(radians(angle))
+        across = sin(radians(angle))
+        return _about(center, along, across, -across, along)
+
+    def scaling(
+        x: f64, y: f64 | None = None, center: tuple[f64, f64] = (0.0, 0.0)
+    ) -> Raises[Transform, ValueError]:
+        """Makes everything `x` times as wide and `y` times as tall, or `x` times both without `y`,
+        with `center` in its place. A number below 0 also mirrors.
+
+        # Errors
+
+        `ValueError` when a number is 0 or not finite.
+        """
+        return _about(center, x, 0.0, 0.0, x if y is None else y)
+
+    def shear(
+        x: f64, y: f64 = 0.0, center: tuple[f64, f64] = (0.0, 0.0)
+    ) -> Raises[Transform, ValueError]:
+        """Slants: a place one pixel lower goes `x` pixels further right, and one a pixel further
+        right goes `y` pixels lower. `center` stays in its place.
+
+        # Errors
+
+        `ValueError` when `x * y` is 1, which leaves only a line, or a number is not finite.
+        """
+        return _about(center, 1.0, x, y, 1.0)
+
+    def resizing(
+        size: tuple[int, int], new_size: tuple[int, int]
+    ) -> Raises[Transform, ValueError]:
+        """Takes a picture of `size`, its width and height, to `new_size`, edge onto edge. This is
+        what `Image.resize` does. `scaling` differs: it keeps the middle of a pixel in place.
+
+        # Errors
+
+        `ValueError` when a side is less than 1.
+        """
+        if min(size[0], size[1], new_size[0], new_size[1]) < 1:
+            raise ValueError("height and width must be > 0")
+        return Transform.scaling(
+            f64(new_size[0]) / f64(size[0]), f64(new_size[1]) / f64(size[1]), center=(-0.5, -0.5)
+        )
+
+    def from_matrix(matrix: Array[f64, 2]) -> Raises[Transform, ValueError]:
+        """The transform of a 3 by 3 `matrix`, or of the first two rows of one, that takes x, y and
+        1 to the new place.
+
+        # Errors
+
+        `ValueError` for another shape, a number that is not finite, or a matrix with no inverse.
+        """
+        rows, columns = matrix.shape
+        if (rows != 2 and rows != 3) or columns != 3:
+            raise ValueError(f"the matrix is 3 by 3 or 2 by 3, not {rows} by {columns}")
+        forward: Matrix = Fixed[f64, (3, 3)].zeros()
+        forward[2, 2] = 1.0
+        for i in range(rows):
+            for j in range(3):
+                forward[i, j] = matrix[i, j]
+        return _checked(forward)
+
+    def then(self, other: Transform) -> Raises[Transform, ValueError]:
+        """This transform and `other` after it, as one. Joining them first and resampling once
+        keeps more detail than resampling twice.
+
+        # Errors
+
+        `ValueError` when the two together leave the range of `f64`.
+        """
+        return _checked(multiplied(other._forward, self._forward))
+
+    def inverse(self) -> Transform:
+        """The transform that takes everything back."""
+        return Transform(inverted(self._forward))
+
+    def apply(self, x: f64, y: f64) -> tuple[f64, f64]:
+        """Where the place (`x`, `y`) goes. In a perspective, a place at the horizon goes to
+        infinity."""
+        m = self._forward
+        depth = m[2, 0] * x + m[2, 1] * y + m[2, 2]
+        across = m[0, 0] * x + m[0, 1] * y + m[0, 2]
+        down = m[1, 0] * x + m[1, 1] * y + m[1, 2]
+        return (across / depth, down / depth)
+
+    @property
+    def matrix(self) -> Array[f64, 2]:
+        """The 3 by 3 matrix, as `from_matrix` takes it."""
+        out: Array[f64, 2] = Array.zeros((3, 3))
+        for i in range(3):
+            for j in range(3):
+                out[i, j] = self._forward[i, j]
+        return out
+
+
+def resample(
+    image: Image, transform: Transform, size: tuple[int, int] | None = None,
+    kernel: Kernel = Kernel.CUBIC, clamp: Clamp = Clamp.NONE,
+) -> Raises[Image, ValueError]:
+    """The picture moved by `transform`, in its own mode. The new picture is `size`, a width and a
+    height, or as large as the old one. What was outside is black, and transparent when there is
+    alpha, which each colour counts by.
+
+    # Errors
+
+    `ValueError` when a side of `size` is less than 1, or the image has no pixels.
+    """
+    width, height = image.size if size is None else size
+    _check_sizes(height, width, image.height, image.width)
+    pixels = image.to_array(f32)
+    rules = Rules(0.0, kernel, clamp, False)
+    back = inverted(transform._forward)
+    if pixels.shape[2] % 2 == 1:
+        moved = warped(pixels, back, height, width, rules, from_float, to_float)
+        return Image.fromarray(moved).convert(image.mode)
+    whole = with_alpha(pixels, 1.0, from_float, to_float)
+    moved = warped(whole, back, height, width, rules, from_float, to_float)
+    return Image.fromarray(divided(moved, 1.0, from_float, to_float)).convert(image.mode)
+
+
+def resample(
+    pixels: Array[f64, 2], transform: Transform, *, shape: tuple[int, int] | None = None,
+    kernel: Kernel = Kernel.CUBIC, clamp: Clamp = Clamp.NONE, fill: f64 = nan,
+    conserve_flux: bool = False,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The array `pixels` moved by `transform`. The new array has `shape`, rows and columns, or that
+    of `pixels`. A place outside `pixels` gets `fill`.
+
+    Each value is an average of the old ones, so brightness per pixel is kept. With `conserve_flux`
+    it is multiplied by the area of old picture one new pixel covers, so that a star keeps its sum
+    when the scale changes.
+
+    A number in `pixels` that is not finite counts as missing. The result is NaN where the pixels
+    that are there carry less than half of the weight.
+
+    # Errors
+
+    `ValueError` when a side of `shape` is less than 1, or `pixels` is empty.
+    """
+    rules = Rules(fill, kernel, clamp, conserve_flux)
+    return _moved(pixels, transform, shape, rules, _same, _same)
+
+
+def resample(
+    pixels: Array[f32, 2], transform: Transform, *, shape: tuple[int, int] | None = None,
+    kernel: Kernel = Kernel.CUBIC, clamp: Clamp = Clamp.NONE, fill: f64 = nan,
+    conserve_flux: bool = False,
+) -> Raises[Array[f32, 2], ValueError]:
+    """The same for an array of `f32`. The arithmetic is in `f64`."""
+    rules = Rules(fill, kernel, clamp, conserve_flux)
+    return _moved(pixels, transform, shape, rules, from_float, to_float)
+
+
+def _moved[T: Number](
+    pixels: Array[T, 2], transform: Transform, shape: tuple[int, int] | None, rules: Rules,
+    load: Callable[[T], f64], store: Callable[[f64], T],
+) -> Raises[Array[T, 2], ValueError]:
+    """`resample` for an array of any number type."""
+    rows, columns = pixels.shape
+    height, width = (rows, columns) if shape is None else shape
+    _check_sizes(height, width, rows, columns)
+    samples: Array[T, 3] = Array.zeros((rows, columns, 1), T)
+    samples[:, :, 0] = pixels
+    moved = warped(samples, inverted(transform._forward), height, width, rules, load, store)
+    return moved[:, :, 0].copy()
+
+
+def _same(number: f64) -> f64:
+    """`number` itself."""
+    return number
+
+
+def _check_sizes(height: int, width: int, rows: int, columns: int) -> Raises[None, ValueError]:
+    """Raises `ValueError` unless both pictures have pixels."""
+    if height < 1 or width < 1:
+        raise ValueError("height and width must be > 0")
+    if rows == 0 or columns == 0:
+        raise ValueError("cannot resample an empty picture")
+
+
+def _about(
+    center: tuple[f64, f64], a: f64, b: f64, c: f64, d: f64
+) -> Raises[Transform, ValueError]:
+    """The transform that takes a step (x, y) from `center` to (a x + b y, c x + d y)."""
+    x, y = center
+    return _checked(_affine(a, b, x - a * x - b * y, c, d, y - c * x - d * y))
+
+
+def _affine(a: f64, b: f64, x: f64, c: f64, d: f64, y: f64) -> Matrix:
+    """The matrix with the rows (`a`, `b`, `x`), (`c`, `d`, `y`) and (0, 0, 1)."""
+    out: Matrix = Fixed[f64, (3, 3)].zeros()
+    out[0, 0] = a
+    out[0, 1] = b
+    out[0, 2] = x
+    out[1, 0] = c
+    out[1, 1] = d
+    out[1, 2] = y
+    out[2, 2] = 1.0
+    return out
+
+
+def _checked(forward: Matrix) -> Raises[Transform, ValueError]:
+    """The transform of `forward`, once its numbers are known to be finite and to have an
+    inverse."""
+    for i in range(3):
+        for j in range(3):
+            if not isfinite(forward[i, j]):
+                raise ValueError("every number of a transform must be finite")
+    size = determinant(forward)
+    if size == 0.0 or not isfinite(size):
+        raise ValueError("the transform has no inverse: it leaves a line or a point")
+    return Transform(forward)

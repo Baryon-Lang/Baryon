@@ -154,6 +154,7 @@ chapter, which features `baryon build` compiles into a working program and which
 | [Data files](data-files.md) | Text tables, NumPy's `.npy` files, FITS, NetCDF and HDF5, each with its Python library's names: `Array.loadtxt`, `Array.save`, `fits.getdata`, `netCDF4.Dataset` and `h5by.File` |
 | [HDF5 files](hdf5-files.md) | `h5by.File`: an HDF5 file read and written with h5py's names, byte for byte as h5py writes it, with the errors, the cost and the differences from h5py |
 | [Images](images.md) | The `images` module: PNG files opened, converted and saved with Pillow's names, and their pixels as arrays of `u8`, `u16` or `f32` |
+| [Moving pictures](images-transforms.md) | The `images.transforms` module: pictures and astronomical frames scaled, rotated, sheared, shifted and tilted, and what that does to stars, noise, NaN and the edge |
 | [Plotting](plotting.md) | The `byplot` and `ticker` modules: line, scatter, bar, histogram, image and contour plots with matplotlib's names and look, saved as SVG, PNG or PDF |
 | [Patches](plot-patches.md) | `byplot`'s shapes in data coordinates: `Circle`, `Ellipse`, `Rectangle` and `Polygon` with `add_patch`, and how they differ from matplotlib's |
 | [Plot files: SVG, PNG and PDF](plot-files.md) | What `savefig` writes for each kind of file: sizes, fonts, how text and images are stored, and how large a file gets |

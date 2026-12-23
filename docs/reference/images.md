@@ -204,6 +204,9 @@ centre:
   `BILINEAR` takes a mean of four and `BICUBIC` a cubic through sixteen. The other filters raise
   `ValueError`.
 
+To shear, tilt, or join a turn with a shift and a scale, use
+[`images.transforms`](images-transforms.md).
+
 ```python
 from images import Image, Resampling, Transpose
 

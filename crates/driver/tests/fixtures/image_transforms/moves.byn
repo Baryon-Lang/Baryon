@@ -1,0 +1,194 @@
+"""Moves small pictures of noise and compares each new pixel with `moves.txt`, which `record.py`
+made with NumPy. Then checks what a list of numbers cannot show: that pictures with alpha move as
+`Image.resize` moves them, that a flat picture stays flat, and what each misuse raises.
+"""
+
+from math import inf, isnan, nan
+from pathlib import Path
+
+from images import Image, Resampling
+from images.transforms import Clamp, Kernel, Transform, resample
+
+
+def noise(height: int, width: int) -> Array[f64, 2]:
+    """Noise from 0 to 65535."""
+    pixels: Array[f64, 2] = Array.zeros((height, width))
+    state = 1
+    for row in range(height):
+        for column in range(width):
+            state = (state * 1103515245 + 12345) & 0x7FFFFFFF
+            pixels[row, column] = f64(state >> 15)
+    return pixels
+
+
+def kernel_of(name: str) -> Kernel:
+    """The kernel called `name`."""
+    if name == "NEAREST":
+        return Kernel.NEAREST
+    if name == "LINEAR":
+        return Kernel.LINEAR
+    if name == "CUBIC":
+        return Kernel.CUBIC
+    return Kernel.MITCHELL if name == "MITCHELL" else Kernel.LANCZOS
+
+
+def clamp_of(name: str) -> Clamp:
+    """The clamp called `name`."""
+    if name == "BELOW":
+        return Clamp.BELOW
+    return Clamp.BOTH if name == "BOTH" else Clamp.NONE
+
+
+def listed() -> Raises[None, OSError | ValueError]:
+    """Compares every case of `moves.txt`."""
+    cases = 0
+    numbers = 0
+    for line in Path("moves.txt").read_text().strip().split("\n"):
+        words = line.split(" ")
+        pixels = noise(13, 17)
+        if words[3] == "True":
+            pixels[4:6, 5:8] = nan
+            pixels[9, 11] = inf
+        matrix: Array[f64, 2] = Array.zeros((3, 3))
+        for i in range(9):
+            matrix[i // 3, i % 3] = float(words[8 + i])
+        height = int(words[6])
+        width = int(words[7])
+        found = resample(
+            pixels, Transform.from_matrix(matrix), shape=(height, width),
+            kernel=kernel_of(words[1]), clamp=clamp_of(words[2]), fill=float(words[5]),
+            conserve_flux=words[4] == "True",
+        )
+        at = 17
+        for row in range(0, height, 2):
+            for column in range(0, width, 2):
+                wanted = float(words[at])
+                value = found[row, column]
+                allowed = 1e-9 * max(abs(wanted), 65535.0)
+                same = isnan(value) if isnan(wanted) else abs(value - wanted) < allowed
+                if not same:
+                    print(words[0], row, column, value, wanted)
+                at += 1
+                numbers += 1
+        cases += 1
+    print(f"{cases} moves and {numbers} numbers as NumPy")
+
+
+def farthest(one: Array[f32, 3], other: Array[f32, 3]) -> f64:
+    """The largest difference between two pictures."""
+    return f64(abs(one - other).max())
+
+
+def pictures() -> Raises[None, ValueError]:
+    """`Transform.resizing` against `Image.resize`, which is Pillow's, for pictures with alpha."""
+    samples: Array[f32, 3] = Array.zeros((37, 53, 4), f32)
+    drawn = noise(37, 212)
+    for row in range(37):
+        for column in range(53):
+            for channel in range(4):
+                samples[row, column, channel] = f32(drawn[row, 4 * column + channel] / 65535.0)
+    # Half opaque at least: dividing by an alpha near 0 would enlarge the rounding of `f32`.
+    samples[:, :, 3] = 0.5 + 0.5 * samples[:, :, 3]
+    picture = Image.fromarray(samples)
+    worst = 0.0
+    for size in [(20, 11), (90, 70), (53, 9), (7, 37), (1, 1)]:
+        move = Transform.resizing((53, 37), size)
+        for kernel, filter in [
+            (Kernel.LINEAR, Resampling.BILINEAR),
+            (Kernel.CUBIC, Resampling.BICUBIC),
+            (Kernel.LANCZOS, Resampling.LANCZOS),
+        ]:
+            one = resample(picture, move, size, kernel).to_array(f32)
+            other = picture.resize(size, filter).to_array(f32)
+            worst = max(worst, farthest(one, other))
+    print("as Image.resize:", worst < 3e-6)
+    if worst >= 3e-6:
+        print(worst)
+    for mode in ["L", "LA", "RGB", "RGBA", "I;16", "RGB;16", "L;F"]:
+        moved = resample(picture.convert(mode), Transform.shift(3.0, 2.0))
+        kept = moved.mode == mode and moved.width == 53 and moved.height == 37
+        old = picture.convert(mode).to_array(f32)
+        new = moved.to_array(f32)
+        exact = new[2, 3, 0] == old[0, 0, 0] and new[36, 52, 0] == old[34, 49, 0]
+        if not (kept and exact and new[1, 5, 0] == 0.0):
+            print("not moved:", mode)
+
+
+def flat() -> Raises[None, ValueError]:
+    """A flat field stays flat, up to its edge and round a hole."""
+    field = Array.fill((40, 40), 5.0)
+    field[20, 10:14] = nan
+    for kernel in [Kernel.LINEAR, Kernel.CUBIC, Kernel.MITCHELL, Kernel.LANCZOS]:
+        for scale in [0.3, 1.0, 2.7]:
+            turn = Transform.rotation(20.0, center=(20.0, 20.0))
+            move = turn.then(Transform.scaling(scale))
+            found = resample(field, move, shape=(110, 110), kernel=kernel)
+            for row in range(110):
+                for column in range(110):
+                    value = found[row, column]
+                    if not isnan(value) and abs(value - 5.0) > 1e-13:
+                        print("not flat:", value)
+
+
+def refused(what: str, made: Callable[[], Raises[None, ValueError]]) -> None:
+    """Prints what `made` raises."""
+    try:
+        made()
+        print(what, "raised nothing")
+    except ValueError as error:
+        print(f"{what}: {error.message}")
+
+
+def no_width() -> Raises[None, ValueError]:
+    """A scale of 0."""
+    Transform.scaling(2.0, 0.0)
+
+
+def not_finite() -> Raises[None, ValueError]:
+    """A shift by NaN."""
+    Transform.shift(nan, 0.0)
+
+
+def flattened() -> Raises[None, ValueError]:
+    """A shear that leaves a line."""
+    Transform.shear(2.0, 0.5)
+
+
+def misshapen() -> Raises[None, ValueError]:
+    """A matrix of 2 by 2."""
+    Transform.from_matrix(Array.zeros((2, 2)))
+
+
+def no_size() -> Raises[None, ValueError]:
+    """A picture to be 0 wide."""
+    Transform.resizing((5, 5), (0, 5))
+
+
+def no_shape() -> Raises[None, ValueError]:
+    """An array to be 0 high."""
+    resample(noise(3, 3), Transform.shift(0.0, 0.0), shape=(0, 3))
+
+
+def nothing() -> Raises[None, ValueError]:
+    """An array without pixels."""
+    empty: Array[f64, 2] = Array.zeros((0, 3))
+    resample(empty, Transform.shift(0.0, 0.0), shape=(2, 2))
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    listed()
+    pictures()
+    flat()
+    move = Transform.rotation(20.0, center=(3.0, 4.0)).then(Transform.scaling(2.0, 3.0))
+    x, y = move.apply(5.0, 7.0)
+    x, y = move.inverse().apply(x, y)
+    print("there and back:", abs(x - 5.0) < 1e-12 and abs(y - 7.0) < 1e-12)
+    same = Transform.from_matrix(move.matrix)
+    print("from its matrix:", same.apply(5.0, 7.0)[0] == move.apply(5.0, 7.0)[0])
+    refused("no width", no_width)
+    refused("not finite", not_finite)
+    refused("flattened", flattened)
+    refused("misshapen", misshapen)
+    refused("no size", no_size)
+    refused("no shape", no_shape)
+    refused("nothing", nothing)

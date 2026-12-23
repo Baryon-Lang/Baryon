@@ -1,0 +1,122 @@
+//! `images.transforms` (roadmap 4.8.9.2), built and run: moves of small pictures against a
+//! `NumPy` program written from the published formulas, drawn stars and noise, the errors, and the
+//! reference page's programs. The programs and `record.py` are in
+//! `tests/fixtures/image_transforms`.
+
+use super::{baryon_build, package, program_command, stderr};
+use std::fs;
+use std::io;
+
+/// Builds the package `name` of one file, `main.byn` holding `text`, runs it with `moves.txt`
+/// beside it, and gives what it prints.
+///
+/// # Errors
+///
+/// Fails when the package cannot be written or the program cannot be run.
+fn printed(name: &str, text: &str) -> io::Result<String> {
+    let directory = package(name, &[("main.byn", text)])?;
+    let moves = include_str!("../fixtures/image_transforms/moves.txt");
+    fs::write(directory.join("moves.txt"), moves)?;
+    let (output, program) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = program_command(&program).current_dir(&directory).output()?;
+    assert_eq!(stderr(&ran), "");
+    Ok(String::from_utf8_lossy(&ran.stdout).into_owned())
+}
+
+/// 200 moves give `NumPy`'s numbers, pictures with alpha move as `Image.resize` moves them, a flat
+/// field stays flat, and each misuse raises its error.
+#[test]
+fn moves_follow_the_published_formulas() -> io::Result<()> {
+    let found = printed(
+        "image-transforms-moves",
+        include_str!("../fixtures/image_transforms/moves.byn"),
+    )?;
+    assert_eq!(found, MOVES);
+    Ok(())
+}
+
+/// What `moves.byn` prints when every check passes.
+const MOVES: &str = "\
+200 moves and 5740 numbers as NumPy
+as Image.resize: True
+there and back: True
+from its matrix: True
+no width: the transform has no inverse: it leaves a line or a point
+not finite: every number of a transform must be finite
+flattened: the transform has no inverse: it leaves a line or a point
+misshapen: the matrix is 3 by 3 or 2 by 3, not 2 by 2
+no size: height and width must be > 0
+no shape: height and width must be > 0
+nothing: cannot resample an empty picture
+";
+
+/// What moving does to stars, their sums and noise is what the reference page's tables say.
+#[test]
+fn stars_and_noise_change_as_the_page_says() -> io::Result<()> {
+    let found = printed(
+        "image-transforms-stars",
+        include_str!("../fixtures/image_transforms/stars.byn"),
+    )?;
+    assert_eq!(found, STARS);
+    Ok(())
+}
+
+/// What `stars.byn` prints: for each star width and kernel the change of the sum in hundredths, of
+/// the position in pixels, and of any pixel and the darkest one in hundredths of the peak; then
+/// sums without and with `conserve_flux`; then the scatter left after a turn and half a pixel.
+const STARS: &str = "\
+stars 2.0 pixels wide
+nearest | 16.825 | 0.1346 | 35.64 | 0.00
+linear | 2.364 | 0.0112 | 21.71 | 0.00
+mitchell | 0.057 | 0.0009 | 17.76 | -0.11
+cubic | 0.095 | 0.0016 | 10.46 | -0.43
+lanczos | 0.014 | 0.0007 | 3.87 | -0.83
+lanczos, below | 0.660 | 0.0047 | 3.87 | 0.00
+lanczos, both | 3.380 | 0.0131 | 20.42 | 0.00
+stars 3.0 pixels wide
+nearest | 5.610 | 0.0796 | 24.29 | 0.00
+linear | 0.535 | 0.0047 | 10.97 | 0.00
+mitchell | 0.022 | 0.0003 | 7.63 | -0.00
+cubic | 0.036 | 0.0005 | 2.91 | -0.03
+lanczos | 0.003 | 0.0000 | 0.75 | -0.01
+lanczos, below | 0.005 | 0.0000 | 0.75 | 0.00
+lanczos, both | 1.033 | 0.0033 | 10.23 | 0.00
+stars 5.0 pixels wide
+nearest | 2.114 | 0.0245 | 17.35 | 0.00
+linear | 0.047 | 0.0005 | 4.67 | 0.00
+mitchell | 0.000 | 0.0000 | 2.60 | -0.00
+cubic | 0.000 | 0.0000 | 0.49 | -0.00
+lanczos | 0.001 | 0.0000 | 0.39 | -0.00
+lanczos, below | 0.001 | 0.0000 | 0.39 | 0.00
+lanczos, both | 0.146 | 0.0005 | 3.92 | 0.00
+sums
+half the size | 0.250 | 1.000
+twice the size | 4.000 | 1.000
+a perspective | 4.824 | 1.000
+noise
+nearest | 1.00 | 1.00
+linear | 0.67 | 0.50
+mitchell | 0.68 | 0.57
+cubic | 0.81 | 0.64
+lanczos | 0.89 | 0.79
+";
+
+/// Each program of the reference page prints what the page says.
+#[test]
+fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/images-transforms.md");
+    let mut programs = 0;
+    for part in page.split("```python\n").skip(1) {
+        let (program, rest) = part.split_once("```").unwrap_or((part, ""));
+        let expected = rest
+            .split_once("```text\n")
+            .and_then(|(_, after)| after.split_once("```"))
+            .map_or("", |(text, _)| text);
+        programs += 1;
+        let name = format!("image-transforms-page-{programs}");
+        assert_eq!(printed(&name, program)?, expected);
+    }
+    assert_eq!(programs, 3);
+    Ok(())
+}
