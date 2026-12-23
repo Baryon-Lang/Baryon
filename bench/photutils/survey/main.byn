@@ -1,0 +1,134 @@
+"""The survey field of `run.py` (roadmap 4.7.37), measured in Baryon step for step as `survey.py`
+measures it in Photutils: background, smoothing, detection, deblending, a catalog, apertures, star
+finding and PSF fits. The first argument is the directory of the field; with a second one, each
+step's results are saved there as `baryon_<name>.npy`.
+"""
+
+import sys
+import time
+from math import isfinite, pi
+
+from astrobaryon.convolution import KernelSizeError, convolve
+from astrobaryon.modeling.fitting import NonFiniteValueError
+from astrobaryon.stats import SigmaClip
+from photutils.aperture import AperturePhotometry, ApertureStats, CircularAnnulus, CircularAperture
+from photutils.background import Background2D, MedianBackground
+from photutils.detection import DAOStarFinder
+from photutils.psf import CircularGaussianPRF, PSFInitParams, PSFPhotometry, SourceGrouper
+from photutils.segmentation import (
+    SourceCatalog, deblend_sources, detect_sources, make_2dgaussian_kernel,
+)
+from photutils.utils import calc_total_error
+
+
+class Steps(Struct):
+    """Times each step, and saves its results when `folder` is not empty."""
+
+    folder: str  # where the results go, "" for nowhere
+    last: f64  # when the step began
+
+    def done(self: InOut[Self], name: str) -> None:
+        """Prints how long the step `name` took."""
+        print(name, f"{time.perf_counter() - self.last:.6f}")
+        self.last = time.perf_counter()
+
+    def keep(self: InOut[Self], name: str, columns: list[Array[f64, 1]]) -> Raises[None, OSError]:
+        """Saves `columns` as the rows of one array, outside the time."""
+        if len(self.folder) > 0:
+            rows: Array[f64, 2] = Array.zeros((len(columns), len(columns[0])))
+            for k in range(len(columns)):
+                rows[k, :] = columns[k]
+            Array.save(f"{self.folder}/baryon_{name}.npy", rows)
+        self.last = time.perf_counter()
+
+
+def sampled(image: Array[f64, 2]) -> Array[f64, 1]:
+    """Every fiftieth pixel of `image` along both axes, row by row."""
+    return Array([
+        image[i, j] for i in range(0, image.shape[0], 50) for j in range(0, image.shape[1], 50)
+    ])
+
+
+def main() -> Raises[
+    None, NonFiniteValueError | OSError | RuntimeError | ValueError | KernelSizeError | IndexError
+]:
+    """Measures the field in the directory of the first argument."""
+    folder = sys.argv[1].copy()
+    image: Array[f64, 2] = Array.load(folder + "/field.npy")
+    marks: Array[u8, 2] = Array.load(folder + "/mask.npy")
+    mask = marks != 0
+    steps = Steps(folder.copy() if len(sys.argv) > 2 else "", time.perf_counter())
+
+    sky = Background2D(
+        image, (64, 64), mask=mask, filter_size=(3, 3), bkg_estimator=MedianBackground(),
+    )
+    level = sky.background
+    noise = sky.background_rms
+    data = image - level
+    error = calc_total_error(data, noise, 1.0)
+    steps.done("background")
+    steps.keep("background", [sampled(level)])
+    steps.keep("error", [sampled(error)])
+
+    smooth = convolve(data, make_2dgaussian_kernel(3.0, 5), mask=mask)
+    steps.done("smooth")
+    steps.keep("smooth", [sampled(smooth)])
+
+    found = detect_sources(smooth, 1.5 * noise, 10, mask=mask)
+    steps.done("detect")
+    if found is None:
+        return
+    steps.keep("areas", [found.areas * 1.0])
+
+    split = deblend_sources(smooth, found, 10, n_levels=32, contrast=0.001)
+    steps.done("deblend")
+    steps.keep("split", [split.areas * 1.0])
+
+    catalog = SourceCatalog(
+        data, split, convolved_data=smooth, error=error, mask=mask, local_bkg_width=24,
+    )
+    columns = [
+        catalog.x_centroid, catalog.y_centroid, catalog.kron_flux, catalog.kron_flux_err,
+        catalog.segment_flux, catalog.segment_flux_err, catalog.semimajor_axis,
+        catalog.semiminor_axis, catalog.orientation, catalog.eccentricity,
+        catalog.flux_radius(0.5), catalog.local_background, catalog.max_value, catalog.area,
+    ]
+    steps.done("catalog")
+    steps.keep("catalog", columns)
+
+    places = [
+        (x, y) for x, y in zip(catalog.x_centroid, catalog.y_centroid) if isfinite(x)
+    ]
+    ring = ApertureStats(
+        data, CircularAnnulus(places, 10.0, 15.0), mask=mask, sigma_clip=SigmaClip(3.0),
+    )
+    local = ring.median
+    fluxes: list[Array[f64, 1]] = []
+    for radius in [3.0, 5.0, 8.0]:
+        summed = AperturePhotometry(data, CircularAperture(places, radius), error=error, mask=mask)
+        fluxes.append(summed.flux - local * pi * radius * radius)
+        fluxes.append(summed.flux_err.copy())
+    steps.done("apertures")
+    steps.keep("sky", [local])
+    steps.keep("apertures", fluxes)
+
+    stars = DAOStarFinder(100.0, 3.0)(data, mask=mask)
+    steps.done("star_finder")
+    if stars is None:
+        return
+    x = stars["x_centroid"].copy()
+    y = stars["y_centroid"].copy()
+    steps.keep("stars", [x.copy(), y.copy(), stars["flux"].copy(), stars["sharpness"].copy()])
+
+    fit = PSFPhotometry(
+        CircularGaussianPRF(fwhm=3.0), (5, 5), grouper=SourceGrouper(8.0), aperture_radius=4.0,
+    )
+    fitted = fit(data, error=error, mask=mask, init_params=PSFInitParams(x, y))
+    steps.done("psf")
+    if fitted is None:
+        return
+    steps.keep("psf", [
+        fitted["x_fit"].copy(), fitted["y_fit"].copy(), fitted["flux_fit"].copy(),
+        fitted["flux_err"].copy(),
+    ])
+    steps.keep("psf_flags", [fitted["flags"] * 1.0])
