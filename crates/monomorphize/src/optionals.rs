@@ -1,5 +1,5 @@
 //! `T | None` where an instance makes `T` a type that admits `None` itself, `int | None` or
-//! `Wall | Side | None` (roadmap 1.7.20).
+//! `Wall | Side | None` (roadmap 1.7.20), or a union, `Wall | Side` (roadmap 1.7.29).
 //!
 //! Python has one `None`: `Optional[Optional[int]]` is `Optional[int]`. So substitution makes
 //! such a `T | None` the type `T`. The generic body, though, was lowered with two levels: it
@@ -7,6 +7,11 @@
 //! read the `T`. [`flatten_optionals`] takes the outer level out of the body while its types still
 //! say which level each step means: a wrap becomes the value itself, and a step inside is
 //! dropped. A test, [`IsPresent`](mir::Rvalue::IsPresent), stays, and then asks the one level left.
+//!
+//! A union without `None` is treated the same way: `T | None` is then the union with `None` as its
+//! last member, which holds the others with the tags and in the memory of `T`
+//! ([`types::optional`]), so a value of either is read and written as the other where it is known
+//! not to be `None`.
 
 use mir::{
     Argument, Body, Callee, Constant, ConstantValue, Elementwise, Operand, Piece, Place,
@@ -16,14 +21,15 @@ use types::{Declared, Nominal, Type, TypeKind};
 
 /// Rewrites `generic`, a body before [`instantiate`](crate::instantiate), and its outlined
 /// bodies for an instance that gives `parameters` the types `arguments`: every value of type
-/// `T | None`, where `T` becomes a type that admits `None`, is held as the `T` it wraps.
+/// `T | None`, where `T` becomes a type that admits `None` or a union, is held as
+/// the `T` it wraps.
 /// `declared` gives a struct's field types, with its type arguments substituted.
 ///
-/// Cost: nothing when no argument admits `None`, and else one pass over the body.
+/// Cost: nothing when no argument admits `None` or is a union, and else one pass over the body.
 ///
 /// # Example
 ///
-/// A body whose arguments do not admit `None` is left as it is.
+/// A body whose arguments neither admit `None` nor are unions is left as it is.
 ///
 /// ```
 /// use mir::Body;
@@ -48,18 +54,20 @@ pub fn flatten_optionals<'db>(
         .iter()
         .copied()
         .zip(arguments.iter().copied())
-        .filter(|&(parameter, argument)| {
+        .map(|(parameter, argument)| (parameter, argument, types::optional(db, argument)))
+        .filter(|&(parameter, argument, optional)| {
             matches!(parameter.kind(db), TypeKind::Parameter { .. })
-                && types::admits_none(db, argument)
+                && !matches!(optional.kind(db), TypeKind::Optional(value) if *value == argument)
         })
+        .map(|(parameter, _, optional)| (parameter, optional))
         .collect();
     if !flattened.is_empty() {
         flatten(db, generic, &flattened, declared);
     }
 }
 
-/// [`flatten_optionals`] once `flattened`, each type parameter that admits `None` with its
-/// argument, is known not to be empty.
+/// [`flatten_optionals`] once `flattened`, each type parameter that admits `None` or is a
+/// union with what its `T | None` is, is known not to be empty.
 fn flatten<'db>(
     db: &'db dyn salsa::Database,
     body: &mut Body<'db>,
@@ -98,7 +106,7 @@ fn flatten<'db>(
 struct Flattening<'a, 'db> {
     /// The database types are interned in.
     db: &'db dyn salsa::Database,
-    /// Each type parameter whose argument admits `None`, with the argument.
+    /// Each type parameter whose argument admits `None` or is a union, with what `T | None` is.
     flattened: &'a [(Type<'db>, Type<'db>)],
     /// A struct's field types, with its type arguments substituted.
     declared: &'a dyn Fn(&Nominal<'db>) -> Declared<'db>,

@@ -1,0 +1,51 @@
+"""`T | None` where a call fixes `T` to a union of copy types, and `dict.get` on a `dict` whose
+values are one (roadmap 1.7.29)."""
+
+
+class Wall(Struct, Copy):
+    t: float
+
+
+class Side(Struct, Copy):
+    q: float
+    n: int
+
+
+Edge = Wall | Side
+
+
+def show(e: Edge | None) -> float:
+    match e:
+        case None:
+            return -1.0
+        case Wall(t):
+            return t
+        case Side(q, n):
+            return q * float(n)
+
+
+def first[T](xs: list[T]) -> T | None:
+    if len(xs) == 0:
+        return None
+    return xs[0].copy()
+
+
+def lookup[V](d: dict[str, V], k: str) -> V | None:
+    if k in d:
+        return d[k].copy()
+    return None
+
+
+def main():
+    edges: list[Edge] = [Side(2.0, 3), Wall(1.0)]
+    print(show(first(edges)))
+    named: dict[str, Edge] = {"a": Wall(4.0)}
+    g = named.get("a")
+    print(show(g), show(named.get("b")))
+    if g is not None:
+        print(g)
+    h: Edge | None = named.get("a")
+    print(h)
+    print(show(lookup(named, "a")))
+    whole: list[Edge | None] = [named.get("a"), None]
+    print(whole)

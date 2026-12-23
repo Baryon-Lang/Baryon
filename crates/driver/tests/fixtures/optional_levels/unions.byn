@@ -1,0 +1,101 @@
+"""`T | None` where a call fixes `T` to a union: it is the written union with `None`, both ways
+(roadmap 1.7.29). The members own memory, so each value is moved and freed once."""
+
+
+class Cat(Struct):
+    name: str
+
+
+class Dog(Struct):
+    name: str
+    age: int
+
+
+Pet = Cat | Dog
+
+
+class Box[T](Struct):
+    v: T | None
+    xs: list[T | None]
+
+    def missing(self) -> bool:
+        return self.v is None
+
+
+def name(p: Pet) -> str:
+    match p:
+        case Cat() as c:
+            return "cat " + c.name
+        case Dog() as d:
+            return f"dog {d.name} {d.age}"
+
+
+def show(v: Pet | None) -> str:
+    match v:
+        case None:
+            return "none"
+        case Cat() as c:
+            return "cat " + c.name
+        case Dog() as d:
+            return f"dog {d.name} {d.age}"
+
+
+def unwrap_or[T](x: Owned[T | None], d: Owned[T]) -> T:
+    if x is None:
+        return d
+    return x
+
+
+def first[T](xs: InOut[list[T]]) -> T | None:
+    if len(xs) == 0:
+        return None
+    return xs.pop()
+
+
+def both[T](x: T | None, y: T | None) -> int:
+    n = 0
+    if x is not None:
+        n += 1
+    if y is not None:
+        n += 1
+    return n
+
+
+def pick(k: int) -> Pet | None:
+    if k == 0:
+        return None
+    if k == 1:
+        return Cat("tom, long enough to live on the heap")
+    return Dog("rex, long enough to live on the heap", k)
+
+
+def store[T](xs: InOut[list[T | None]], x: Owned[T | None]):
+    xs.append(x)
+
+
+def swap[T](x: InOut[T | None], y: Owned[T]):
+    x = y
+
+
+def main():
+    for k in range(3):
+        pet = unwrap_or(pick(k), Cat("spare"))
+        print(name(pet), both(pick(k), pick(0)))
+    pets: list[Pet] = [Dog("a", 1), Cat("b")]
+    found = first(pets)
+    print(show(found), found, len(pets))
+    none: list[Pet] = []
+    print(show(first(none)))
+    xs: list[Pet | None] = []
+    for k in range(3):
+        store(xs, pick(k))
+    print(xs)
+    p = pick(2)
+    swap(p, Cat("new"))
+    print(show(p), p)
+    box = Box[Pet](Dog("boxed", 3), [None, Cat("in")])
+    print(box, box.missing())
+    box.v = None
+    print(box, show(box.v))
+    box.v = pick(1)
+    print(box.v is None, show(box.v))

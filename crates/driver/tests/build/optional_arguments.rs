@@ -150,3 +150,19 @@ fn an_optional_of_an_optional_is_one_optional() -> io::Result<()> {
         include_str!("../fixtures/optional_levels/classes.txt"),
     )
 }
+
+/// `T | None` with `T` a union is the union with `None` (roadmap 1.7.29, issue #1046): each
+/// goes where the other is expected, through fields, lists, `InOut` parameters and results.
+#[test]
+fn an_optional_of_a_union_is_the_union_with_none() -> io::Result<()> {
+    prints(
+        "optional-levels-unions",
+        include_str!("../fixtures/optional_levels/unions.byn"),
+        include_str!("../fixtures/optional_levels/unions.txt"),
+    )?;
+    prints(
+        "optional-levels-copied-unions",
+        include_str!("../fixtures/optional_levels/copied_unions.byn"),
+        include_str!("../fixtures/optional_levels/copied_unions.txt"),
+    )
+}

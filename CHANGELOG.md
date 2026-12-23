@@ -14,6 +14,9 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 - `T | None` in a generic function or class where `T` is itself an optional, as `first(xs)` with
   `xs: list[int | None]`, builds, and holds one `None` as in Python (roadmap 1.7.20).
+- `T | None` in a generic where `T` is a union is the union with `None`: `opt(pet)` gives a
+  `Cat | Dog | None`, and one can be passed for a `T | None`. They were two types that did not
+  convert (roadmap 1.7.29, #1046; found by Claude).
 
 ### Changed
 

@@ -87,7 +87,9 @@ impl<'db> Builder<'db> {
         self.drop_default(default, held, node);
         let value = self.key_copy(entry(base, position, 1), held, node);
         let result = self.ty(node);
-        let rvalue = if default.is_some() {
+        // A union's value is one of the union with `None` as it is.
+        let union = self.union_members(result).is_some();
+        let rvalue = if default.is_some() || union {
             Rvalue::Use(value)
         } else {
             Rvalue::Aggregate(result, vec![value])
@@ -95,14 +97,21 @@ impl<'db> Builder<'db> {
         self.assign(place.clone(), rvalue, node);
         self.terminate(TerminatorKind::Goto(join), node);
         self.start(missing);
-        let fallback = match default {
-            Some(default) => Operand::Move(Place::from(default)),
-            None => Operand::Constant(Constant {
-                ty: result,
+        let absent = |ty| {
+            Operand::Constant(Constant {
+                ty,
                 value: ConstantValue::None,
-            }),
+            })
         };
-        self.assign(place, Rvalue::Use(fallback), node);
+        let fallback = match default {
+            Some(default) => Rvalue::Use(Operand::Move(Place::from(default))),
+            None if union => {
+                let member = Type::new(self.db, TypeKind::None);
+                Rvalue::Aggregate(result, vec![absent(member)])
+            }
+            None => Rvalue::Use(absent(result)),
+        };
+        self.assign(place, fallback, node);
         self.terminate(TerminatorKind::Goto(join), node);
         self.start(join);
     }

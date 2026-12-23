@@ -62,15 +62,14 @@ A type argument is never written at the call; the compiler infers it from the ar
   optional here. So a function that returns `None` for "nothing found" cannot tell a caller
   whether it found a `None`, as in Python.
 - **A parameter written `x: T | None` takes the type inside as `T`:** `is_missing(n)` for
-  `def is_missing[T](x: T | None) -> bool` has `T` an `i64`. A union with `None` passed for it is
-  not accepted yet: `unwrap_or(pet, Cat("a"))` with `pet: Cat | Dog | None`, for
-  `def unwrap_or[T](x: Owned[T | None], d: Owned[T]) -> T`, is an error at the argument, since
-  the instance would hold the union differently from the caller.
-- **`T | None` with `T` a union is held apart from the union with `None`.** The field
-  `v: T | None` of a `Box[Cat | Dog]`, or the result of `def opt[T](v: Owned[T]) -> T | None`
-  called with a `Cat | Dog`, takes `None`, a `Cat | Dog` or a member such as a `Cat`, and a
-  `None` check narrows it, but it is not accepted where a `Cat | Dog | None` is expected yet,
-  nor the reverse; roadmap 1.7.29 makes them one type. Messages show it as `(Cat | Dog) | None`.
+  `def is_missing[T](x: T | None) -> bool` has `T` an `i64`, and `unwrap_or(pet, Cat("a"))` with
+  `pet: Cat | Dog | None`, for `def unwrap_or[T](x: Owned[T | None], d: Owned[T]) -> T`, has `T` a
+  `Cat | Dog`.
+- **`T | None` with `T` a union is the union with `None`.** The field `v: T | None` of a
+  `Box[Cat | Dog]` is a `Cat | Dog | None`, and so is the result of
+  `def opt[T](v: Owned[T]) -> T | None` called with a `Cat | Dog`. A union of 256 members is the
+  exception: with `None` its tag would need a wider number, so it stays a type of its own, which
+  messages show as `(A | B) | None`.
 
 A generic function's body is compiled once for all its type arguments, so for now it cannot
 show four kinds of value whose text the library writes: a frame, an array with missing values,

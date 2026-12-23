@@ -90,3 +90,13 @@ fn a_union_with_none_holds_none_as_its_member() {
     });
     assert_eq!(found, ["_0 = i64 | str | None(None);", "_0 = copy _1.0;"]);
 }
+
+/// For `T` a union, `T | None` is the union with `None`, which holds the value as `T` does.
+#[test]
+fn a_union_reads_and_writes_the_union_with_none_in_place() {
+    let found = statements(|database| {
+        let str = Type::new(database, TypeKind::Str);
+        types::union(database, [i64_type(database), str])
+    });
+    assert_eq!(found, ["_0 = i64 | str | None(None);", "_0 = copy _1.0;"]);
+}
