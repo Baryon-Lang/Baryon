@@ -230,6 +230,8 @@ const GENERAL: &[(&str, &str)] = library! {
     "images.vectors",
     "images_blend",
     "images_blur",
+    "images_brushes_dabs",
+    "images_brushes_strokes",
     "images_clean",
     "images_colors",
     "images_depth",

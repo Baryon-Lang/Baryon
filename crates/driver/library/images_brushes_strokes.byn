@@ -1,0 +1,189 @@
+"""Internal file of the image library (roadmap 4.8.16.1): the marks a brush leaves along a stroke. A
+program cannot import this file.
+
+Source: GIMP's manual for what a brush's settings and dynamics are for, which gives no formula. The
+formulas are our own: a mark each share of the size, scatter that is even over a disc, and settings
+multiplied by what the hand does.
+"""
+
+from math import atan2, cos, hypot, pi, sin, sqrt
+from random import Philox
+
+from images_brushes_dabs import Dab, Tip
+
+# The least distance between two marks, in pixels, which a brush that shrinks to nothing gets.
+_LEAST_STEP: Final = 0.25
+
+# The most marks of a stroke.
+_MOST_DABS: Final = 1000000
+
+# The least height of a tip over its width.
+_FLATTEST: Final = 0.01
+
+
+class Input(Enum):
+    """What the hand does during a stroke."""
+
+    PRESSURE = 0  # of the pen, from 0 to 1
+    VELOCITY = 1  # in pixels a second
+    DIRECTION = 2  # from 0 at the right, clockwise, to 1 after a whole turn
+    TILT = 3  # of the pen, in degrees from upright
+    RANDOM = 4  # from 0 to 1, another for each mark
+    FADE = 5  # how far the stroke has come, in pixels
+
+
+class Setting(Enum):
+    """What of a brush can change during a stroke."""
+
+    SIZE = 0
+    OPACITY = 1
+    FLOW = 2
+    HARDNESS = 3
+    ASPECT = 4
+    ANGLE = 5
+    SPACING = 6
+    JITTER = 7
+
+
+class Dynamic(Struct):
+    """One way in which the hand changes the brush. The `input` over `full`, at most 1, goes through
+    the straight lines between the points of `curve`. The `setting` is multiplied by what comes out,
+    but for the angle, which is turned by that share of a whole turn."""
+
+    input: Input
+    setting: Setting
+    full: f64 = 1.0  # the input that counts as 1
+    curve: list[tuple[f64, f64]] = [(0.0, 0.0), (1.0, 1.0)]  # from left to right
+
+
+class Touch(Struct, Copy):
+    """Where the pen is at one moment of a stroke."""
+
+    x: f64
+    y: f64
+    pressure: f64 = 1.0  # 0 to 1
+    tilt: f64 = 0.0  # in degrees from upright
+    time: f64 = 0.0  # in seconds
+
+
+class Bristles(Struct):
+    """A brush as this file needs it."""
+
+    tip: Tip
+    size: f64  # the width in pixels
+    hardness: f64
+    aspect: f64
+    angle: f64  # in degrees, clockwise
+    spacing: f64  # from one mark to the next, as a share of the size
+    jitter: f64  # how far marks are scattered, as a share of the size
+    opacity: f64
+    flow: f64
+    dynamics: list[Dynamic]
+
+
+def dabs_along(
+    brush: Bristles, touches: list[Touch], seed: int
+) -> Raises[list[Dab], ValueError]:
+    """The marks of `brush` along the straight lines between `touches`, in order. The first is at
+    the first touch. `ValueError` when there would be more than a million."""
+    dabs: list[Dab] = []
+    if len(touches) == 0:
+        return dabs
+    draws = Philox(seed)
+    dab, step = _mark(brush, touches[0], _way(touches, 0), 0.0, 0.0, draws)
+    dabs.append(dab)
+    gone = 0.0  # how long the lines before the current one are
+    due = step  # where the next mark is, along all lines
+    for k in range(1, len(touches)):
+        a, b = touches[k - 1], touches[k]
+        length = hypot(b.x - a.x, b.y - a.y)
+        if length == 0.0:
+            continue
+        way = atan2(b.y - a.y, b.x - a.x)
+        speed = length / (b.time - a.time) if b.time > a.time else 0.0
+        while due <= gone + length:
+            if len(dabs) == _MOST_DABS:
+                raise ValueError("the stroke has more than a million marks")
+            dab, step = _mark(brush, _between(a, b, (due - gone) / length), way, speed, due, draws)
+            dabs.append(dab)
+            due += step
+        gone += length
+    return dabs
+
+
+def _mark(
+    brush: Bristles, touch: Touch, way: f64, speed: f64, far: f64, draws: InOut[Philox]
+) -> tuple[Dab, f64]:
+    """The mark at `touch`, where the stroke goes in the direction `way` at `speed` and is `far`
+    from its start, and how far the next one is."""
+    size, opacity, flow = brush.size, brush.opacity, brush.flow
+    hardness, aspect = brush.hardness, brush.aspect
+    turn, spacing, jitter = brush.angle / 360.0, brush.spacing, brush.jitter
+    for dynamic in brush.dynamics:
+        value = 0.0
+        if dynamic.input == Input.PRESSURE:
+            value = touch.pressure
+        elif dynamic.input == Input.VELOCITY:
+            value = speed
+        elif dynamic.input == Input.DIRECTION:
+            value = (way / (2.0 * pi)) % 1.0
+        elif dynamic.input == Input.TILT:
+            value = touch.tilt
+        elif dynamic.input == Input.RANDOM:
+            value = draws.uniform()
+        else:
+            value = far
+        share = through(dynamic.curve, max(0.0, min(1.0, value / dynamic.full)))
+        if dynamic.setting == Setting.SIZE:
+            size *= share
+        elif dynamic.setting == Setting.OPACITY:
+            opacity *= share
+        elif dynamic.setting == Setting.FLOW:
+            flow *= share
+        elif dynamic.setting == Setting.HARDNESS:
+            hardness *= share
+        elif dynamic.setting == Setting.ASPECT:
+            aspect *= share
+        elif dynamic.setting == Setting.ANGLE:
+            turn += share
+        elif dynamic.setting == Setting.SPACING:
+            spacing *= share
+        else:
+            jitter *= share
+    # The square root spreads the marks evenly over the disc.
+    out, around = jitter * size * sqrt(draws.uniform()), 2.0 * pi * draws.uniform()
+    dab = Dab(
+        touch.x + out * cos(around), touch.y + out * sin(around), 0.5 * size,
+        max(min(aspect, 1.0), _FLATTEST), 2.0 * pi * turn, min(hardness, 1.0), min(opacity, 1.0),
+        min(flow, 1.0),
+    )
+    return (dab, max(spacing * size, _LEAST_STEP))
+
+
+def through(curve: list[tuple[f64, f64]], value: f64) -> f64:
+    """What the straight lines between the points of `curve` make of `value`. Outside of them the
+    nearest point counts."""
+    if value <= curve[0][0]:
+        return curve[0][1]
+    for k in range(1, len(curve)):
+        left, right = curve[k - 1], curve[k]
+        if value <= right[0]:
+            return left[1] + (right[1] - left[1]) * (value - left[0]) / (right[0] - left[0])
+    return curve[-1][1]
+
+
+def _way(touches: list[Touch], k: int) -> f64:
+    """The direction in which the stroke leaves the touch `k`, in radians; 0 for a dot."""
+    for j in range(k + 1, len(touches)):
+        right, down = touches[j].x - touches[k].x, touches[j].y - touches[k].y
+        if right != 0.0 or down != 0.0:
+            return atan2(down, right)
+    return 0.0
+
+
+def _between(a: Touch, b: Touch, t: f64) -> Touch:
+    """The pen `t` of the way from `a` to `b`."""
+    return Touch(
+        a.x + t * (b.x - a.x), a.y + t * (b.y - a.y), a.pressure + t * (b.pressure - a.pressure),
+        a.tilt + t * (b.tilt - a.tilt), a.time + t * (b.time - a.time),
+    )

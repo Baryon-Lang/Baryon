@@ -1,0 +1,106 @@
+"""`images_brushes_dabs.byn` and `images_brushes_strokes.byn` (roadmap 4.8.16.1), copied beside this
+file: areas against their formulas, and where the marks of a stroke lie."""
+
+from math import pi
+
+from images_brushes_dabs import Dab, Tip, cover, stroked
+from images_brushes_strokes import (
+    Bristles, Dynamic, Input, Setting, Touch, dabs_along, through,
+)
+
+
+def main() -> Raises[None, ValueError]:
+    print("areas over those of the formula")
+    for radius in [1.0, 3.3, 20.0]:
+        # The integral of smoothstep(1 - r / radius) over the disc.
+        soft = pi * radius * radius * 0.3
+        print(
+            f"{radius:g}: round {area(Tip.ROUND, radius, 1.0, 1.0) / (pi * radius * radius):.3f},",
+            f"soft {area(Tip.ROUND, radius, 1.0, 0.0) / soft:.3f},",
+            f"flat {area(Tip.ROUND, radius, 0.5, 1.0) / (0.5 * pi * radius * radius):.3f},",
+            f"square {area(Tip.SQUARE, radius, 1.0, 1.0) / (4.0 * radius * radius):.3f},",
+            f"diamond {area(Tip.DIAMOND, radius, 1.0, 1.0) / (2.0 * radius * radius):.3f}",
+        )
+
+    dab = Dab(0.0, 0.0, 10.0, 0.5, pi / 6.0, 0.4, 1.0, 1.0)
+    for tip in [Tip.ROUND, Tip.SQUARE, Tip.DIAMOND]:
+        print([round(1000.0 * cover(tip, dab, x, 0.5 * x)) for x in [0.0, 2.0, 4.0, 6.0, 8.0, 9.0]])
+
+    print("strokes")
+    line = [Touch(2.5, 2.5), Touch(8.5, 2.5)]
+    for hard in [False, True]:
+        show(stroked((5, 11), Tip.ROUND, dabs_along(plain(3.0), line, 1), hard))
+    # A straight line covers its width times its length: here the paint in a row of columns.
+    for width in [0.3, 1.0, 2.6, 9.0]:
+        for y in [10.0, 10.3, 10.5]:
+            row = [Touch(-20.0, y), Touch(40.0, y)]
+            mask = stroked((20, 20), Tip.ROUND, dabs_along(plain(width), row, 1), False)
+            print(f"{width:g} at {y:g}: {mask[:, 10].astype(f64).sum():.3f}")
+    half = plain(3.0)
+    half.opacity, half.flow = 0.5, 0.1
+    show(stroked((5, 11), Tip.ROUND, dabs_along(half, line, 1), True))
+
+    print("marks")
+    brush = plain(10.0)
+    brush.spacing = 0.8
+    pen = [Touch(0.0, 0.0, 0.1, 0.0, 0.0), Touch(20.0, 0.0, 1.0, 30.0, 0.1),
+        Touch(20.0, 0.0, 1.0, 60.0, 0.2), Touch(20.0, 10.0, 0.5, 60.0, 0.3)]
+    tell("plain", dabs_along(brush, pen, 1))
+    same = [(0.0, 0.0), (1.0, 1.0)]
+    for name, input, setting, full, curve in [
+        ("size by pressure", Input.PRESSURE, Setting.SIZE, 1.0, same.copy()),
+        ("opacity by speed", Input.VELOCITY, Setting.OPACITY, 400.0, [(0.0, 1.0), (1.0, 0.0)]),
+        ("angle by direction", Input.DIRECTION, Setting.ANGLE, 1.0, same.copy()),
+        ("aspect by tilt", Input.TILT, Setting.ASPECT, 60.0, same.copy()),
+        ("size by fade", Input.FADE, Setting.SIZE, 20.0, [(0.0, 0.4), (1.0, 1.0)]),
+        ("hardness at random", Input.RANDOM, Setting.HARDNESS, 1.0, same.copy()),
+        ("flow by pressure", Input.PRESSURE, Setting.FLOW, 1.0, same.copy()),
+        ("spacing by fade", Input.FADE, Setting.SPACING, 10.0, [(0.0, 1.0), (1.0, 2.0)]),
+    ]:
+        brush.dynamics = [Dynamic(input, setting, full, curve.copy())]
+        tell(name, dabs_along(brush, pen, 1))
+    brush.dynamics = [Dynamic(Input.FADE, Setting.JITTER, 20.0)]
+    brush.jitter = 0.3
+    scattered = dabs_along(brush, pen, 1)
+    tell("jitter by fade", scattered)
+    tell("another seed", dabs_along(brush, pen, 2))
+
+    print("a dot", len(dabs_along(plain(10.0), [Touch(1.0, 1.0)], 1)), "nothing",
+        len(dabs_along(plain(10.0), [], 1)))
+    curve = [(0.2, 0.0), (0.5, 1.0), (1.0, 0.5)]
+    print([round(100.0 * through(curve, value)) for value in [0.0, 0.2, 0.35, 0.5, 0.75, 1.0]])
+    try:
+        print(len(dabs_along(plain(0.0), [Touch(0.0, 0.0), Touch(1e6, 0.0)], 1)))
+    except ValueError as error:
+        print(error.message)
+
+
+def plain(size: f64) -> Bristles:
+    """A hard round brush."""
+    return Bristles(Tip.ROUND, size, 1.0, 1.0, 0.0, 0.05, 0.0, 1.0, 1.0, [])
+
+
+def area(tip: Tip, radius: f64, aspect: f64, hardness: f64) -> f64:
+    """What one mark paints in all, the mean of 25 places within a pixel."""
+    total = 0.0
+    for k in range(25):
+        x, y = 30.0 + 0.2 * float(k % 5), 30.0 + 0.2 * float(k // 5)
+        dab = Dab(x, y, radius, aspect, 0.4, hardness, 1.0, 1.0)
+        total += stroked((60, 60), tip, [dab], False).astype(f64).sum()
+    return total / 25.0
+
+
+def show(mask: Array[f32, 2]) -> None:
+    """Prints `mask` in hundredths."""
+    for row in range(mask.shape[0]):
+        print([round(100.0 * f64(value)) for value in mask[row, :]])
+
+
+def tell(name: str, dabs: list[Dab]) -> None:
+    """Prints each mark in short."""
+    print(name)
+    for dab in dabs:
+        print(
+            f"  ({dab.x:.2f}, {dab.y:.2f}) radius {dab.radius:.2f}, aspect {dab.aspect:.2f},",
+            f"angle {dab.angle:.2f}, hard {dab.hardness:.2f}, {dab.opacity:.2f} by {dab.flow:.2f}",
+        )

@@ -164,6 +164,17 @@ are left out, since the author remembers some; a program gives the lengths.
 
 Distort is left out. Its steps are in a script that GIMP ships, which nobody read.
 
+## Brushes (`images_brushes_dabs`, `images_brushes_strokes`)
+
+| Function | Source |
+| --- | --- |
+| `cover` | Published: `smoothstep` of the RenderMan Interface Specification 3.2, section 15, for the soft edge; Taubin (1991), "Estimation of planar curves, surfaces, and nonplanar space curves", for the distance to it. Lines of a hard round brush cover their width to 0.002 of a pixel |
+| `stroked` | Published: the union of fuzzy sets, Zadeh (1965), "Fuzzy Sets". That a mark goes only the share `flow` of the way is our own |
+| `dabs_along` | Our own, from what GIMP's manual says the settings and dynamics are for. It gives no formula |
+
+Left out, because the author remembers GIMP's own: its formula for a soft edge, its two ways in which marks add up,
+its default spacing, its scale for the speed of the hand, and spikes.
+
 ## Fonts (`images_fonts_file`, `images_fonts_truetype`, `images_fonts_lines`,
 `images_fonts_tables`, `images_fonts_context`, `images_fonts_shape`, `images_fonts_postscript`,
 `images_fonts_along`, `images_fonts_breaks`, `images_fonts_breakclasses`, `images_fonts_fill`, `images_fonts_folders`)

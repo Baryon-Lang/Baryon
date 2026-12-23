@@ -159,6 +159,7 @@ mod holding_itself;
 mod iers;
 mod image_colors;
 mod images;
+mod images_brushes;
 mod images_fonts;
 mod images_gif;
 mod images_paths;
