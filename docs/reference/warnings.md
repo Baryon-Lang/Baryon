@@ -91,10 +91,11 @@ or inside a `prange` or `simd` loop; and passing such a function as a `Callable`
 Each warning is checked against the filters, newest first, and the first that matches decides
 its action. A filter matches when each of its fields does: `message` the start of the warning's
 text, ignoring case; `category` the warning's category, or any of a tuple of them, such as
-`(ErfaWarning, RuntimeWarning)`; `module` the start of the name of the module the `warn` call
-is in, such as `main` or `erfa`, where Python's `__main__` names `main` too; and `lineno` its
-line, where 0 matches every line. A standard module kept in several files counts as one: `erfa`
-matches a warning shown at `<std>/erfa_common.byn`. With no matching filter the action is `"default"`.
+`(ErfaWarning, RuntimeWarning)`; `module` the start of the name of the module the `warn` call is
+in, such as `main` or `erfa`, where Python's `__main__` names `main` too; and `lineno` its line,
+where 0 matches every line and a negative number panics, as Python raises. A standard module
+kept in several files counts as one: `erfa` matches a warning shown at `<std>/erfa_common.byn`.
+With no matching filter the action is `"default"`.
 
 | Action | The warning is |
 | --- | --- |
@@ -218,9 +219,11 @@ def main():
 
 This prints `main.byn:6: RuntimeWarning: slow convergence at step 7`, then the lines for steps
 407 and 807, then `1000.0`. A `catch_warnings(record=True)` block around the loop records the
-loop's warnings, and one inside the body records that iteration's own. With the `"error"`
-action, the panic names the first matching warning in iteration order, after the warnings before
-it are shown.
+loop's warnings, and one inside the body records that iteration's own. The body can read the
+block around the loop too: its `records()` are those from before the loop, the same in every
+iteration, and the loop's own join them when it ends, where a plain loop would add each at once.
+With the `"error"` action, the panic names the first matching warning in iteration order, after the
+warnings before it are shown.
 
 A `simd` body cannot call `warnings.warn`: its iterations run several at a time in one
 instruction. Count what you would warn about with a reduction, and warn once after the loop.

@@ -231,6 +231,38 @@ fn a_float_below_one_to_its_opposite_is_never_a_tie() {
     }
 }
 
+/// A power with a tiny exponent can lie closer to halfway between 1.0 and the next float than 128
+/// bits can tell. The expected values are MPFR's (issue #2253).
+#[test]
+fn a_power_beside_one_is_never_a_tie() {
+    let cases = [
+        (
+            0x4129_7b40_0000_0000,
+            0x3c62_c665_efd9_62b2,
+            0x3ff0_0000_0000_0001,
+        ),
+        (
+            0x4015_3000_0000_0000,
+            0xbc83_31df_488f_1140,
+            0x3fef_ffff_ffff_ffff,
+        ),
+        (
+            0x3fe0_0800_0000_0000,
+            0xbcc1_5c78_6d64_a165,
+            0x3ff0_0000_0000_0001,
+        ),
+        (
+            0x3fb2_ba50_0000_0000,
+            0x3cb0_d32d_9a94_1277,
+            0x3fef_ffff_ffff_fffb,
+        ),
+    ];
+    for (x, y, expected) in cases {
+        let power = super::pow(f64::from_bits(x), f64::from_bits(y));
+        assert_eq!(power.to_bits(), expected, "{x:#x} to the power {y:#x}");
+    }
+}
+
 /// The functions for an `f32` give the nearest `f32`, also where the nearest `f64` lies halfway.
 #[test]
 fn single_functions_are_correctly_rounded() {

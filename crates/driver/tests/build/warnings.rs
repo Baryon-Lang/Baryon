@@ -468,3 +468,24 @@ def main():
          main.byn:6: RuntimeWarning: shown\n"
     );
 }
+
+/// A filter for a line no file has matches nothing, and one for a negative line stops the program
+/// with Python's message, for both functions that take a line (issue #2285).
+#[test]
+fn a_filter_for_a_line_that_cannot_be_is_not_one_for_every_line() {
+    let program = |call: &str| {
+        format!("import warnings\n\n\ndef main():\n    {call}\n    warnings.warn(\"shown\")\n")
+    };
+    let far = program(r#"warnings.filterwarnings("ignore", lineno=1000000000000)"#);
+    let run = run_text("warnings-far-line", &far, None).unwrap();
+    assert_eq!(stderr(&run), "main.byn:6: UserWarning: shown\n");
+    for call in ["filterwarnings", "simplefilter"] {
+        let negative = program(&format!(r#"warnings.{call}("ignore", lineno=-1)"#));
+        let run = run_text(&format!("warnings-negative-{call}"), &negative, None).unwrap();
+        assert_eq!(run.status.code(), Some(101));
+        assert_eq!(
+            panic_report(&run),
+            "panic: lineno must be an int >= 0\n  --> main.byn:5:5\n"
+        );
+    }
+}
