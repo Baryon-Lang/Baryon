@@ -146,8 +146,9 @@ A `prange` loop runs on the GPU when its body uses a device array. It keeps [eve
    can raise, nor a function held in a variable.
 4. **Numbers from before the loop are copied in** when it starts.
 5. **Reductions work**: `+=`, `-=`, `*=`, `min` and `max`, as on the host, where one of complex
-   numbers is not built either: reduce the two parts. `accumulate=` is not built: compute each element's whole sum in its own iteration, as below, reading what it needs
-   from the others.
+   numbers is not built either: reduce the two parts. `accumulate=` is not built:
+   compute each element's whole sum in its own iteration, as below, reading what it needs from the
+   others.
 
 ```python
 for i in prange(n):
@@ -235,5 +236,5 @@ things:
 
 Division, of complex numbers too, `//`, `%`, `math.fmod` and `math.sqrt` give the host's result on
 every card. Vulkan lets a card be off in the last bits of these, so Baryon computes them itself,
-which costs more than the card's own: where a loop divides many times by one number, multiply by `1.0 / x` instead if the
-last bit does not matter.
+which costs more than the card's own: where a loop divides many times by one number, multiply by
+`1.0 / x` instead if the last bit does not matter.
