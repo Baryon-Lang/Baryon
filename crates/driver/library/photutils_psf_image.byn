@@ -1,0 +1,243 @@
+"""Photutils-Baryon's `ImagePSF` (roadmap 4.7.11): a star's image, such as one a telescope's
+optics model gives, as a model that can be moved by a fraction of a pixel and scaled.
+
+Internal to the standard library: `photutils.psf` re-exports the public names. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
+is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isfinite
+
+from astrobaryon_models_fittable import copied, holding
+from astrobaryon_models_parameter import Parameter
+from photutils_psf_profile import BoundingRectangle, PSFModel, at_point, on_grid
+from photutils_psf_spline import SplineStack, cubic_basis, spline_stack
+
+
+class ImagePSF(Struct, PSFModel):
+    """A model whose shape is the image `data`, as Photutils' `ImagePSF`: a bicubic spline
+    through the pixels, moved so that the image's `origin` is at `(x_0, y_0)` and multiplied by
+    `flux`. An image finer than the detector's pixels, `oversampling` times along `y` and `x`,
+    keeps the detail a star of a pixel or two needs. For `flux` to be the star's total flux, the
+    image should sum to the product of its two oversampling factors.
+
+    ```
+    from photutils.psf import CircularGaussianPRF, ImagePSF
+
+
+    def main() -> Raises[None, ValueError]:
+        shape = CircularGaussianPRF(flux=1.0, x_0=12.0, y_0=12.0, fwhm=3.0)
+        data: Array[f64, 2] = Array.zeros((25, 25))
+        for i in range(25):
+            for j in range(25):
+                data[i, j] = shape(f64(j), f64(i))
+        star = ImagePSF(data, flux=100.0, x_0=5.25, y_0=4.0)
+        print(star(5.0, 4.0))
+    ```
+    """
+
+    flux: Parameter  # what the image is multiplied by
+    x_0: Parameter  # the x of the image's origin
+    y_0: Parameter  # the y of the image's origin
+    fill_value: f64 | None  # the value outside the image, or None for its edge's
+    _frame: _Frame  # where the image lies
+    _spline: SplineStack  # the spline through its pixels
+
+    def __init__(
+        self, data: Array[f64, 2], *,
+        flux: f64 = 1.0, x_0: f64 = 0.0, y_0: f64 = 0.0, origin: tuple[f64, f64] | None = None,
+        oversampling: int = 1, fill_value: f64 | None = 0.0,
+    ) -> Raises[None, ValueError]:
+        """The model of `data`, whose `origin`, `(x, y)` in its own pixels, is its middle unless
+        given, with the same `oversampling` along both axes. Raises `ValueError` with
+        Photutils' messages for data that is not finite or less than 4 pixels a side, an origin
+        that is not finite, or an oversampling below 1. Costs one spline fit, about 50
+        operations per pixel."""
+        self._frame = _checked_frame(data, origin, (oversampling, oversampling))
+        self._spline = _spline_of(data)
+        self.flux = Parameter("flux", flux)
+        self.x_0 = Parameter("x_0", x_0)
+        self.y_0 = Parameter("y_0", y_0)
+        self.fill_value = fill_value
+
+    def __init__(
+        self, data: Array[f64, 2], *,
+        oversampling: tuple[int, int], flux: f64 = 1.0, x_0: f64 = 0.0, y_0: f64 = 0.0,
+        origin: tuple[f64, f64] | None = None, fill_value: f64 | None = 0.0,
+    ) -> Raises[None, ValueError]:
+        """The model of `data` with an oversampling along each axis, `(y, x)`."""
+        self._frame = _checked_frame(data, origin, oversampling)
+        self._spline = _spline_of(data)
+        self.flux = Parameter("flux", flux)
+        self.x_0 = Parameter("x_0", x_0)
+        self.y_0 = Parameter("y_0", y_0)
+        self.fill_value = fill_value
+
+    def __init__(self, other: ImagePSF, values: Array[f64, 1]):
+        """A copy of `other` holding `values`, with the same constraints."""
+        self._frame = other._frame
+        self._spline = other._spline.copied()
+        self.flux = holding(other.flux, values[0])
+        self.x_0 = holding(other.x_0, values[1])
+        self.y_0 = holding(other.y_0, values[2])
+        self.fill_value = other.fill_value
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in Photutils' order."""
+        return ["flux", "x_0", "y_0"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([self.flux.value, self.x_0.value, self.y_0.value])
+
+    @property
+    def shape(self) -> tuple[int, int]:
+        """The image's rows and columns."""
+        return (self._spline.rows, self._spline.columns)
+
+    @property
+    def data(self) -> Array[f64, 2]:
+        """The image, read back from its spline, which passes through every pixel to about
+        1e-16 of the largest."""
+        return self._spline.image(0)
+
+    @property
+    def origin(self) -> tuple[f64, f64]:
+        """The point of the image, `(x, y)` in its own pixels, that lies at `(x_0, y_0)`."""
+        return (self._frame.x_origin, self._frame.y_origin)
+
+    @property
+    def oversampling(self) -> tuple[int, int]:
+        """How many of the image's pixels make one of the detector's, along `y` and `x`."""
+        return (self._frame.y_factor, self._frame.x_factor)
+
+    @property
+    def bounding_box(self) -> BoundingRectangle:
+        """The rectangle the image covers, `((y_low, y_high), (x_low, x_high))`."""
+        return self.fit_bounding_box(self.parameters)
+
+    def __call__(self, x: f64, y: f64) -> f64:
+        """The model at `(x, y)`."""
+        return at_point(self, x, y)
+
+    def __call__(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 1]:
+        """The model at each point `(x[k], y[k])`."""
+        return self.fit_evaluate(x, y, self.parameters)
+
+    def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
+        """The model at each point of a grid, such as the `x` and `y` of `mgrid`."""
+        return on_grid(self, x, y)
+
+    def evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], flux: f64, x_0: f64, y_0: f64,
+    ) -> Array[f64, 1]:
+        """The model of the parameters given, not the model's own, at each point, as
+        Photutils' `evaluate`."""
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        frame = self._frame
+        fill = self.fill_value
+        for k in range(x.shape[0]):
+            xi = f64(frame.x_factor) * (x[k] - x_0) + frame.x_origin
+            yi = f64(frame.y_factor) * (y[k] - y_0) + frame.y_origin
+            if fill is not None and not self._spline.contains(xi, yi):
+                out[k] = fill
+                continue
+            across = cubic_basis(xi, self._spline.columns)
+            up = cubic_basis(yi, self._spline.rows)
+            out[k] = flux * self._spline.surface(0, across, up).value
+        return out
+
+    def fit_deriv(
+        self, x: Array[f64, 1], y: Array[f64, 1], flux: f64, x_0: f64, y_0: f64,
+    ) -> Array[f64, 2]:
+        """The derivatives of the model of the parameters given with respect to `flux`, `x_0`
+        and `y_0`, one row each, one column per point, as Photutils' `fit_deriv`."""
+        out: Array[f64, 2] = Array.zeros((3, x.shape[0]))
+        frame = self._frame
+        for k in range(x.shape[0]):
+            xi = f64(frame.x_factor) * (x[k] - x_0) + frame.x_origin
+            yi = f64(frame.y_factor) * (y[k] - y_0) + frame.y_origin
+            if self.fill_value is not None and not self._spline.contains(xi, yi):
+                continue
+            across = cubic_basis(xi, self._spline.columns)
+            up = cubic_basis(yi, self._spline.rows)
+            found = self._spline.surface(0, across, up)
+            out[0, k] = found.value
+            out[1, k] = -flux * f64(frame.x_factor) * found.by_x
+            out[2, k] = -flux * f64(frame.y_factor) * found.by_y
+        return out
+
+    def with_parameters(self, values: Array[f64, 1]) -> ImagePSF:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it. Costs a copy of the image."""
+        return ImagePSF(self, values)
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [copied(self.flux), copied(self.x_0), copied(self.y_0)]
+
+    def fit_evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, y, values[0], values[1], values[2])
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
+        return self.fit_deriv(x, y, values[0], values[1], values[2])
+
+    def fit_bounding_box(self, values: Array[f64, 1]) -> BoundingRectangle:
+        """`bounding_box` of the model of the parameter `values`, for a function that draws any
+        `PSFModel`."""
+        frame = self._frame
+        half_x = f64(self._spline.columns) / 2.0 / f64(frame.x_factor)
+        half_y = f64(self._spline.rows) / 2.0 / f64(frame.y_factor)
+        shift_x = (f64(self._spline.columns - 1) / 2.0 - frame.x_origin) / f64(frame.x_factor)
+        shift_y = (f64(self._spline.rows - 1) / 2.0 - frame.y_origin) / f64(frame.y_factor)
+        x = values[1]
+        y = values[2]
+        return (
+            (y - half_y + shift_y, y + half_y + shift_y),
+            (x - half_x + shift_x, x + half_x + shift_x),
+        )
+
+
+class _Frame(Struct, Copy):
+    """Where an image lies: its origin in its own pixels, and its pixels in the detector's."""
+
+    x_origin: f64  # the origin's x
+    y_origin: f64  # the origin's y
+    y_factor: int  # the image's pixels per detector pixel along `y`
+    x_factor: int  # the image's pixels per detector pixel along `x`
+
+
+def _checked_frame(
+    data: Array[f64, 2], origin: tuple[f64, f64] | None, oversampling: tuple[int, int],
+) -> Raises[_Frame, ValueError]:
+    """Where `data` lies, once it, `origin` and `oversampling` are found good."""
+    rows, columns = data.shape
+    for i in range(rows):
+        for j in range(columns):
+            if not isfinite(data[i, j]):
+                raise ValueError("All elements of input data must be finite")
+    if rows < 4 or columns < 4:
+        raise ValueError("The length of the x- and y-axes must both be at least 4")
+    middle = (f64(columns - 1) / 2.0, f64(rows - 1) / 2.0)
+    x, y = middle if origin is None else origin
+    if not (isfinite(x) and isfinite(y)):
+        raise ValueError("All elements of origin must be finite")
+    if oversampling[0] <= 0 or oversampling[1] <= 0:
+        raise ValueError("oversampling must be > 0")
+    return _Frame(x, y, oversampling[0], oversampling[1])
+
+
+def _spline_of(data: Array[f64, 2]) -> SplineStack:
+    """The spline through one image."""
+    stack: Array[f64, 3] = Array.zeros((1, data.shape[0], data.shape[1]))
+    stack[0, :, :] = data
+    return spline_stack(stack)

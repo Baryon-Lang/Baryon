@@ -74,14 +74,16 @@ def kron(
         circ_radius = kron_params[2]
     numerator: Array[f64, 1] = Array.zeros(count) + nan
     denominator: Array[f64, 1] = Array.zeros(count) + nan
-    for k in range(count):
+    for k in prange(count):
         a = ellipses.a[k] * _KRON_SCALE
         b = ellipses.b[k] * _KRON_SCALE
         skip = ellipses.all_masked[k] or not isfinite(ellipses.xcen[k])
         skip = skip or not isfinite(ellipses.ycen[k]) or not isfinite(a) or not isfinite(b)
         if skip or not isfinite(ellipses.theta[k]):
             continue
-        numerator[k], denominator[k] = _kron_sums(inputs, ellipses, k, a, b, circ_radius, method)
+        numerator[k], denominator[k] = _kron_sums(
+            inputs, ellipses, k, a, b, circ_radius, method,
+        )
     measured = numerator / denominator
     radius: Array[f64, 1] = Array.zeros(count)
     for k in range(count):
@@ -148,7 +150,6 @@ def _kron_sums(
     yoff = yc - float(y0)
     ccx = int(xoff + 0.5) + x0
     ccy = int(yoff + 0.5) + y0
-    masked = inputs.plane != 0
     label = inputs.labels[k]
     numerator = 0.0
     denominator = 0.0
@@ -172,7 +173,7 @@ def _kron_sums(
             sy = iy
             if method != NONE:
                 outcome, sx, sy = classify(
-                    inputs.segm, masked, method, label, ix, iy, (x0, x1, y0, y1), ccx, ccy,
+                    inputs.segm, inputs.masked, method, label, ix, iy, (x0, x1, y0, y1), ccx, ccy,
                 )
                 if outcome != SOURCE and outcome != CORRECTED:
                     continue
@@ -242,8 +243,7 @@ def kron_photometry(
             circular[k] = True
             sizes[k, 0] = 0.0
     counts = catalog_sums(
-        inputs.data, inputs.error, inputs.plane, inputs.segm, method, inputs.labels, positions,
-        sizes, circular, local, True, 1,
+        inputs, method, positions, sizes, circular, local, True, 1,
     )
     flux: Array[f64, 1] = Array.zeros(count) + nan
     flux_err: Array[f64, 1] = Array.zeros(count) + nan

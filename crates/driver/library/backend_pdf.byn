@@ -149,24 +149,25 @@ class RendererPDF(Struct, RendererBase):
         )
 
     def draw_text(
-        self: InOut[Self], x: f64, y: f64, text: str, size: f64, anchor: str, rotate: bool
+        self: InOut[Self], x: f64, y: f64, text: str, size: f64, anchor: str, rotate: bool,
+        color: str,
     ) -> None:
-        """Writes `text` in black as `RendererSVG.draw_text` describes, in the embedded DejaVu
+        """Writes `text` in `color` as `RendererSVG.draw_text` describes, in the embedded DejaVu
         Sans with its own advances and kerning; a mathtext label from
         `LogFormatterSciNotation` is laid out as `font.math_layout` places it."""
         if is_math_label(text):
             coefficient, exponent, at_ten, at_exponent, width = math_layout(text, size)
             left = x - _shift(anchor, width)
             if coefficient != "":
-                self._text(left, y, coefficient + "×", size, False)
-            self._text(left + at_ten, y, "10", size, False)
-            self._text(left + at_exponent, y - 0.413 * size, exponent, 0.7 * size, False)
+                self._text(left, y, coefficient + "×", size, False, color)
+            self._text(left + at_ten, y, "10", size, False, color)
+            self._text(left + at_exponent, y - 0.413 * size, exponent, 0.7 * size, False, color)
             return
         shift = _shift(anchor, self.font.width(text) / 2048.0 * size)
         if rotate:
-            self._text(x, y + shift, text, size, True)
+            self._text(x, y + shift, text, size, True, color)
         else:
-            self._text(x - shift, y, text, size, False)
+            self._text(x - shift, y, text, size, False, color)
 
     def get_text_width_height_descent(self: Self, text: str, size: f64) -> tuple[f64, f64, f64]:
         """How wide `text` is in DejaVu Sans at `size` points, from the font's advances and
@@ -229,7 +230,9 @@ class RendererPDF(Struct, RendererBase):
             parts.append("h ")
         return "".join(parts)
 
-    def _text(self: InOut[Self], x: f64, y: f64, text: str, size: f64, rotate: bool) -> None:
+    def _text(
+        self: InOut[Self], x: f64, y: f64, text: str, size: f64, rotate: bool, color: str
+    ) -> None:
         """Writes `text` with the left end of its baseline at `(x, y)`, turned to read upwards
         when `rotate`, its characters spaced by the font's kerning."""
         pieces: list[str] = []
@@ -247,7 +250,11 @@ class RendererPDF(Struct, RendererBase):
         base = self.height - y
         turn = "0 1 -1 0" if rotate else "1 0 0 1"  # a quarter turn anticlockwise, or none
         matrix = f"{turn} {number(x)} {number(base)}"
-        self._add(f"0 g BT /F1 {number(size)} Tf {matrix} Tm [{''.join(pieces)}] TJ ET", False)
+        ink = "0 g"  # black, in one number
+        if color != "#000000":
+            red, green, blue = to_rgb(color)
+            ink = f"{_triple(red, green, blue)} rg"
+        self._add(f"{ink} BT /F1 {number(size)} Tf {matrix} Tm [{''.join(pieces)}] TJ ET", False)
 
 
 def renderer_pdf(width: f64, height: f64) -> RendererPDF:

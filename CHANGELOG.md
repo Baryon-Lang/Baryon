@@ -52,6 +52,67 @@ Changes merged since 0.4.2. They become the notes of the next release.
 - Faster: an `Angle` read from text, 300,000 in 0.17 seconds where 0.4.1 took 0.55, and a `Time`
   read from text, 0.07 seconds where it took 0.10. Both read the text's bytes once instead of
   cutting it into pieces, with the same values and messages (roadmap 4.2.4.15).
+- `SourceCatalog.select_label` and `select_labels` make a catalog of some of the sources, in any
+  order, with nothing measured again
+  ([Choosing sources](docs/reference/photutils-catalog.md#choosing-sources), roadmap 4.7.20).
+- `RadialProfile` fits a Gaussian and a Moffat to a star's profile: `gaussian_fit`,
+  `gaussian_fwhm`, `moffat_fit`, `moffat_fwhm` and the fitted values, to 1e-12 of Photutils'.
+  Every profile and curve of growth has its `apertures`, `plot` and `plot_error`
+  ([Radial profiles](docs/reference/photutils-profiles.md#fitting-a-stars-width), roadmap 4.7.14).
+- [Photometry with Photutils-Baryon](docs/guide/astronomy-photometry.md), a guide page: take away
+  an uneven sky and measure every source, measure stars given by their place on the sky, follow a
+  star's light outward and fit ellipses to a galaxy, each program beside its Photutils version.
+  [A benchmark](bench/photutils/README.md) times those steps against Photutils 3.1.1 on a large
+  image (roadmap 4.7.15).
+- Photutils-Baryon uses every core to find what is in an image: `Background2D`, the star finders,
+  `find_peaks`, `detect_sources` and `deblend_sources` take a third to a fifth of the time they
+  took on 4 cores, with the same results to the last bit. So do `ndimage`'s `correlate`,
+  `convolve`, `maximum_filter`, `minimum_filter` and `zoom`
+  ([ndimage's cost](docs/reference/ndimage.md#cost), roadmap 4.7.15).
+- Plots in `photutils.psf`: `GriddedPSFModel.plot_grid` and `STDPSFGrid`, which reads every image of
+  an STScI `STDPSF` file, draw a grid of star images, and `SourceGroups.plot` the groups of
+  overlapping stars
+  ([Photutils' PSF models](docs/reference/photutils-psf.md#looking-at-a-grid-of-models), roadmap
+  4.7.15).
+- `byplot`: `set_xticks` and `set_yticks` put an axis's ticks where you say and name them,
+  `subplots` takes `figsize`, `text` a `color` and `set_title` a `fontsize`
+  ([Plotting](docs/reference/plotting.md#ticks-you-choose), roadmap 4.7.15).
+- Simulated images in `photutils.datasets`: `make_model_image` draws any 2-D model once for each
+  row of a table of its parameters, at the centres of the pixels or averaged over them, and
+  `make_model_params`, `make_random_models_table` and `params_table_to_models` make and use such
+  tables. `photutils.psf` gains `make_psf_model_image`, an image of stars at random places with
+  the truth beside it. Images match Photutils 3.1.1 to 1e-14
+  ([Photutils' example images and noise](docs/reference/photutils-datasets.md#simulated-images),
+  roadmap 4.7.2 and 4.7.15).
+- PSF photometry in `photutils.psf`: `PSFPhotometry` fits a model to every star of an image, from
+  given places or a finder, with groups of overlapping stars fitted together; it takes masks,
+  errors, bounds and a local background, and draws model and residual images.
+  `IterativePSFPhotometry` subtracts the stars and looks for those they hid, and `fit_2dgaussian`
+  and `fit_fwhm` measure one star. Results match Photutils 3.1.1 to 1e-9 given exact slopes for
+  its groups ([Photutils' PSF photometry](docs/reference/photutils-psf-photometry.md), roadmap
+  4.7.11).
+- `photutils.psf`: Photutils' models of a star's image. `GaussianPSF`, `CircularGaussianPSF`,
+  `MoffatPSF` and `AiryDiskPSF` give the light at a point, their `...PRF` forms the light in a
+  whole pixel, `ImagePSF` takes its shape from an image and `GriddedPSFModel` from a grid of
+  them across the detector, which `stdpsf_reader` and `webbpsf_reader` read from STScI's files
+  for Hubble and Webb. AstroBaryon's fitters take every one, and values and derivatives match
+  Photutils 3.1.1 to 1e-13 ([Photutils' PSF models](docs/reference/photutils-psf.md), roadmap
+  4.7.11).
+- `SegmentationImage` draws itself: `imshow`, `imshow_map` with a colorbar that names each label,
+  and `reset_cmap`, with matplotlib's pixels to the byte. `byplot`'s `imshow` takes a table of
+  colours as `cmap`, as matplotlib's `ListedColormap`, and `alpha`, and `colorbar` takes `ticks`
+  and `ticklabels` ([Photutils' segmentation](docs/reference/photutils-segmentation.md),
+  [Plotting](docs/reference/plotting.md), roadmap 4.7.19).
+- `photutils.centroids` gains Photutils' `centroid_1dg` and `centroid_2dg`, which fit Gaussians to
+  a star with its errors and mask, within 1e-12 pixels of Photutils 3.1.1 on Linux;
+  `centroid_sources` takes `error=`, and `centroid_com` where no `centroid_func` is given
+  ([Photutils' centroids](docs/reference/photutils-centroids.md), roadmap 4.7.7).
+- Changed: `SourceCatalog` measures its sources on every core, with the same digits: 18,000 sources
+  take 0.34 s on 4 cores and 0.8 s on one, where they took 1.2 s (roadmap 4.7.21).
+- Changed: Photutils-Baryon's `SourceCatalog` and AstroBaryon's `aggregate_downsample` no longer
+  read the whole input again for each source or each gap between bins: 1,600 sources on a
+  2000 by 2000 image take 0.61 s instead of 5.4 s, and 500,000 rows into 9,600 bins 0.11 s
+  instead of 4.9 s, with the same results (roadmap 4.2.15.3; #1854).
 - Faster: `x in [a, b, c]` with the list written out there compares `x` with each item and makes
   no list, for numbers, `bool`s, enum members and text literals (roadmap 4.2.4.15).
 - Faster builds of functions with many ways out, a `raise` or a call that can fail: the code that
