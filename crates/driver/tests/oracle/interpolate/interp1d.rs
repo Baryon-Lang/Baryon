@@ -404,28 +404,11 @@ fn interp1d_matches_scipy() {
     assert_oracle_results("interpolate::interp1d", KNOWN_INTERP1D, &results);
 }
 
-/// Maps each `interp1d.json["panics"]` key to its expected panic needle, using an invariant
-/// literal substring where Baryon's `assert` prints raw f-string source (`ROADMAP.md` Idea
-/// `I.28`).
+/// The text the panic of the case `key` must hold: `SciPy`'s own message `raw`, apart from
+/// `bad_fill_str`, whose message ends with how NumPy writes a text of its own type.
 fn expected_panic_needle<'a>(key: &str, raw: &'a str) -> &'a str {
-    let needle = match key {
-        "bad_kind_str" => Some("is unsupported: Use fitpack routines for other types."),
-        "bad_fill_str" => Some("could not convert string to float:"),
-        "below_msg" | "one_nan_x_cubic_oob" => {
-            Some("in x_new is below the interpolation range's minimum")
-        }
-        "above_msg" => Some("in x_new is above the interpolation range's maximum"),
-        "n2_quadratic" | "n3_cubic" | "n2_k2" | "n4_k4" | "one_nan_x_cubic_n3" => {
-            Some("The number of derivatives at boundaries does not match:")
-        }
-        _ => None,
-    };
-    if let Some(sub) = needle {
-        assert!(
-            raw.contains(sub),
-            "manifest message for `{key}` no longer contains `{sub}`: {raw}"
-        );
-        sub
+    if key == "bad_fill_str" {
+        "could not convert string to float:"
     } else {
         raw.trim()
     }

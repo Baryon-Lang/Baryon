@@ -130,29 +130,28 @@ fn invalid_inputs_panic_with_expected_messages() {
             "empty",
             "cannot reshape array of size 0 into shape (0,newaxis)",
         ),
-        // Baryon `assert` prints raw f-string source (`ROADMAP.md` Idea `I.28`).
         (
             "bad_kind",
-            "is unsupported: Use fitpack routines for other types.",
+            "bogus is unsupported: Use fitpack routines for other types.",
         ),
         ("neg_k", "Expect non-negative k."),
         (
             "extrap_and_raise",
             "Cannot extrapolate and raise at the same time.",
         ),
-        ("bad_fill_str", "could not convert string to float:"),
+        ("bad_fill_str", "could not convert string to float: 'nope'"),
         (
             "below",
-            "in x_new is below the interpolation range's minimum",
+            "A value (-0.5) in x_new is below the interpolation range's minimum value (0.0).",
         ),
         (
             "above",
-            "in x_new is above the interpolation range's maximum",
+            "A value (3.5) in x_new is above the interpolation range's maximum value (3.0).",
         ),
         ("n1_slinear", "x and y arrays must have at least 2 entries"),
         (
             "n3_cubic",
-            "The number of derivatives at boundaries does not match:",
+            "The number of derivatives at boundaries does not match: expected 1, got 0+0",
         ),
         ("all_nan_cubic", "`x` array is all-nan"),
         ("dup_cubic", "Expect x to not have duplicates"),
