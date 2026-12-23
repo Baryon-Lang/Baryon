@@ -161,6 +161,7 @@ mod inflate;
 mod initializers;
 mod integer_edges;
 mod integrate;
+mod integrate_multi;
 mod integrate_validation;
 mod interpolation;
 mod ir_agreement;

@@ -1,0 +1,205 @@
+"""Public overloads of `integrate.tplquad` (roadmap 3.19.6), matching `scipy.integrate.tplquad`
+1.18.1's name and argument order: `func(z, y, x, *args)`, `x` from `a` to `b`, `y` from
+`gfun(x)` to `hfun(x)`, and `z` from `qfun(x, y)` to `rfun(x, y)`.
+
+Because Baryon's overload rules allow one variadic generic overload beside concrete overloads
+(decision 0067), the all-callable overload accepts `args=` with extra arguments of any types,
+while the 15 concrete overloads cover every combination containing constant `f64` bounds with a
+three-argument integrand and `args=()`. Every overload delegates to
+[`integrate_tplquad_core.tplquad_core`].
+
+The compiler reads this file for `<std>/integrate.byn`; a program cannot import it.
+"""
+
+from integrate_multi_pack import dummy1, dummy2
+from integrate_quad import IntegrationError
+from integrate_tplquad_core import BoundConsts, tplquad_core
+
+
+def tplquad[*Ts](
+    func: Callable[[f64, f64, f64, *Ts], f64],
+    a: f64,
+    b: f64,
+    gfun: Callable[[f64], f64],
+    hfun: Callable[[f64], f64],
+    qfun: Callable[[f64, f64], f64],
+    rfun: Callable[[f64, f64], f64],
+    args: tuple[*Ts] = (),
+    epsabs: f64 = 1.49e-8,
+    epsrel: f64 = 1.49e-8,
+) -> Raises[tuple[f64, f64], IntegrationError]:
+    """The triple integral of `func(z, y, x, *args)` for `x` from `a` to `b`, `y` from
+    `gfun(x)` to `hfun(x)` and `z` from `qfun(x, y)` to `rfun(x, y)`, and its error estimate, as
+    `scipy.integrate.tplquad`.
+
+    Supports finite, reversed, zero-width and infinite (`±inf`) limits via QUADPACK's QAGS/QAGI,
+    propagating `IntegrationError` from any level. Panics on `NaN` limits or invalid tolerances.
+
+    ```python
+    from integrate import IntegrationError, tplquad
+
+
+    def vol(z: f64, y: f64, x: f64) -> f64:
+        return x * y * z
+
+
+    def main() -> Raises[None, IntegrationError]:
+        print(tplquad(vol, 1.0, 2.0, 2.0, 3.0, 0.0, 1.0))  # (1.8750000000000002, 3.324644794257407e-14)
+    ```
+    """
+    c = BoundConsts(0.0, 0.0, 0.0, 0.0, False, False, False, False)
+    return tplquad_core(func, a, b, gfun, hfun, qfun, rfun, c, args, epsabs, epsrel)
+
+
+def tplquad(
+    func: Callable[[f64, f64, f64], f64], a: f64, b: f64,
+    gfun: f64, hfun: f64, qfun: f64, rfun: f64,
+    *, epsabs: f64 = 1.49e-8, epsrel: f64 = 1.49e-8,
+) -> Raises[tuple[f64, f64], IntegrationError]:
+    """`tplquad` with constant bounds `(gfun, hfun, qfun, rfun)` and no extra `args`."""
+    c = BoundConsts(gfun, hfun, qfun, rfun, True, True, True, True)
+    return tplquad_core(func, a, b, dummy1, dummy1, dummy2, dummy2, c, (), epsabs, epsrel)
+
+
+def tplquad(
+    func: Callable[[f64, f64, f64], f64], a: f64, b: f64,
+    gfun: f64, hfun: f64, qfun: f64, rfun: Callable[[f64, f64], f64],
+    *, epsabs: f64 = 1.49e-8, epsrel: f64 = 1.49e-8,
+) -> Raises[tuple[f64, f64], IntegrationError]:
+    """`tplquad` with constant `(gfun, hfun, qfun)` and callable `rfun(x, y)`."""
+    c = BoundConsts(gfun, hfun, qfun, 0.0, True, True, True, False)
+    return tplquad_core(func, a, b, dummy1, dummy1, dummy2, rfun, c, (), epsabs, epsrel)
+
+
+def tplquad(
+    func: Callable[[f64, f64, f64], f64], a: f64, b: f64,
+    gfun: f64, hfun: f64, qfun: Callable[[f64, f64], f64], rfun: f64,
+    *, epsabs: f64 = 1.49e-8, epsrel: f64 = 1.49e-8,
+) -> Raises[tuple[f64, f64], IntegrationError]:
+    """`tplquad` with constant `(gfun, hfun, rfun)` and callable `qfun(x, y)`."""
+    c = BoundConsts(gfun, hfun, 0.0, rfun, True, True, False, True)
+    return tplquad_core(func, a, b, dummy1, dummy1, qfun, dummy2, c, (), epsabs, epsrel)
+
+
+def tplquad(
+    func: Callable[[f64, f64, f64], f64], a: f64, b: f64,
+    gfun: f64, hfun: f64, qfun: Callable[[f64, f64], f64], rfun: Callable[[f64, f64], f64],
+    *, epsabs: f64 = 1.49e-8, epsrel: f64 = 1.49e-8,
+) -> Raises[tuple[f64, f64], IntegrationError]:
+    """`tplquad` with constant `(gfun, hfun)` and callable `(qfun, rfun)`."""
+    c = BoundConsts(gfun, hfun, 0.0, 0.0, True, True, False, False)
+    return tplquad_core(func, a, b, dummy1, dummy1, qfun, rfun, c, (), epsabs, epsrel)
+
+
+def tplquad(
+    func: Callable[[f64, f64, f64], f64], a: f64, b: f64,
+    gfun: f64, hfun: Callable[[f64], f64], qfun: f64, rfun: f64,
+    *, epsabs: f64 = 1.49e-8, epsrel: f64 = 1.49e-8,
+) -> Raises[tuple[f64, f64], IntegrationError]:
+    """`tplquad` with callable `hfun(x)` and constant `(gfun, qfun, rfun)`."""
+    c = BoundConsts(gfun, 0.0, qfun, rfun, True, False, True, True)
+    return tplquad_core(func, a, b, dummy1, hfun, dummy2, dummy2, c, (), epsabs, epsrel)
+
+
+def tplquad(
+    func: Callable[[f64, f64, f64], f64], a: f64, b: f64,
+    gfun: f64, hfun: Callable[[f64], f64], qfun: f64, rfun: Callable[[f64, f64], f64],
+    *, epsabs: f64 = 1.49e-8, epsrel: f64 = 1.49e-8,
+) -> Raises[tuple[f64, f64], IntegrationError]:
+    """`tplquad` with callable `(hfun, rfun)` and constant `(gfun, qfun)`."""
+    c = BoundConsts(gfun, 0.0, qfun, 0.0, True, False, True, False)
+    return tplquad_core(func, a, b, dummy1, hfun, dummy2, rfun, c, (), epsabs, epsrel)
+
+
+def tplquad(
+    func: Callable[[f64, f64, f64], f64], a: f64, b: f64,
+    gfun: f64, hfun: Callable[[f64], f64], qfun: Callable[[f64, f64], f64], rfun: f64,
+    *, epsabs: f64 = 1.49e-8, epsrel: f64 = 1.49e-8,
+) -> Raises[tuple[f64, f64], IntegrationError]:
+    """`tplquad` with callable `(hfun, qfun)` and constant `(gfun, rfun)`."""
+    c = BoundConsts(gfun, 0.0, 0.0, rfun, True, False, False, True)
+    return tplquad_core(func, a, b, dummy1, hfun, qfun, dummy2, c, (), epsabs, epsrel)
+
+
+def tplquad(
+    func: Callable[[f64, f64, f64], f64], a: f64, b: f64,
+    gfun: f64, hfun: Callable[[f64], f64], qfun: Callable[[f64, f64], f64],
+    rfun: Callable[[f64, f64], f64],
+    *, epsabs: f64 = 1.49e-8, epsrel: f64 = 1.49e-8,
+) -> Raises[tuple[f64, f64], IntegrationError]:
+    """`tplquad` with constant `gfun` and callable `(hfun, qfun, rfun)`."""
+    c = BoundConsts(gfun, 0.0, 0.0, 0.0, True, False, False, False)
+    return tplquad_core(func, a, b, dummy1, hfun, qfun, rfun, c, (), epsabs, epsrel)
+
+
+def tplquad(
+    func: Callable[[f64, f64, f64], f64], a: f64, b: f64,
+    gfun: Callable[[f64], f64], hfun: f64, qfun: f64, rfun: f64,
+    *, epsabs: f64 = 1.49e-8, epsrel: f64 = 1.49e-8,
+) -> Raises[tuple[f64, f64], IntegrationError]:
+    """`tplquad` with callable `gfun(x)` and constant `(hfun, qfun, rfun)`."""
+    c = BoundConsts(0.0, hfun, qfun, rfun, False, True, True, True)
+    return tplquad_core(func, a, b, gfun, dummy1, dummy2, dummy2, c, (), epsabs, epsrel)
+
+
+def tplquad(
+    func: Callable[[f64, f64, f64], f64], a: f64, b: f64,
+    gfun: Callable[[f64], f64], hfun: f64, qfun: f64, rfun: Callable[[f64, f64], f64],
+    *, epsabs: f64 = 1.49e-8, epsrel: f64 = 1.49e-8,
+) -> Raises[tuple[f64, f64], IntegrationError]:
+    """`tplquad` with callable `(gfun, rfun)` and constant `(hfun, qfun)`."""
+    c = BoundConsts(0.0, hfun, qfun, 0.0, False, True, True, False)
+    return tplquad_core(func, a, b, gfun, dummy1, dummy2, rfun, c, (), epsabs, epsrel)
+
+
+def tplquad(
+    func: Callable[[f64, f64, f64], f64], a: f64, b: f64,
+    gfun: Callable[[f64], f64], hfun: f64, qfun: Callable[[f64, f64], f64], rfun: f64,
+    *, epsabs: f64 = 1.49e-8, epsrel: f64 = 1.49e-8,
+) -> Raises[tuple[f64, f64], IntegrationError]:
+    """`tplquad` with callable `(gfun, qfun)` and constant `(hfun, rfun)`."""
+    c = BoundConsts(0.0, hfun, 0.0, rfun, False, True, False, True)
+    return tplquad_core(func, a, b, gfun, dummy1, qfun, dummy2, c, (), epsabs, epsrel)
+
+
+def tplquad(
+    func: Callable[[f64, f64, f64], f64], a: f64, b: f64,
+    gfun: Callable[[f64], f64], hfun: f64, qfun: Callable[[f64, f64], f64],
+    rfun: Callable[[f64, f64], f64],
+    *, epsabs: f64 = 1.49e-8, epsrel: f64 = 1.49e-8,
+) -> Raises[tuple[f64, f64], IntegrationError]:
+    """`tplquad` with constant `hfun` and callable `(gfun, qfun, rfun)`."""
+    c = BoundConsts(0.0, hfun, 0.0, 0.0, False, True, False, False)
+    return tplquad_core(func, a, b, gfun, dummy1, qfun, rfun, c, (), epsabs, epsrel)
+
+
+def tplquad(
+    func: Callable[[f64, f64, f64], f64], a: f64, b: f64,
+    gfun: Callable[[f64], f64], hfun: Callable[[f64], f64], qfun: f64, rfun: f64,
+    *, epsabs: f64 = 1.49e-8, epsrel: f64 = 1.49e-8,
+) -> Raises[tuple[f64, f64], IntegrationError]:
+    """`tplquad` with callable `(gfun, hfun)` and constant `(qfun, rfun)`."""
+    c = BoundConsts(0.0, 0.0, qfun, rfun, False, False, True, True)
+    return tplquad_core(func, a, b, gfun, hfun, dummy2, dummy2, c, (), epsabs, epsrel)
+
+
+def tplquad(
+    func: Callable[[f64, f64, f64], f64], a: f64, b: f64,
+    gfun: Callable[[f64], f64], hfun: Callable[[f64], f64], qfun: f64,
+    rfun: Callable[[f64, f64], f64],
+    *, epsabs: f64 = 1.49e-8, epsrel: f64 = 1.49e-8,
+) -> Raises[tuple[f64, f64], IntegrationError]:
+    """`tplquad` with constant `qfun` and callable `(gfun, hfun, rfun)`."""
+    c = BoundConsts(0.0, 0.0, qfun, 0.0, False, False, True, False)
+    return tplquad_core(func, a, b, gfun, hfun, dummy2, rfun, c, (), epsabs, epsrel)
+
+
+def tplquad(
+    func: Callable[[f64, f64, f64], f64], a: f64, b: f64,
+    gfun: Callable[[f64], f64], hfun: Callable[[f64], f64], qfun: Callable[[f64, f64], f64],
+    rfun: f64,
+    *, epsabs: f64 = 1.49e-8, epsrel: f64 = 1.49e-8,
+) -> Raises[tuple[f64, f64], IntegrationError]:
+    """`tplquad` with constant `rfun` and callable `(gfun, hfun, qfun)`."""
+    c = BoundConsts(0.0, 0.0, 0.0, rfun, False, False, False, True)
+    return tplquad_core(func, a, b, gfun, hfun, qfun, dummy2, c, (), epsabs, epsrel)

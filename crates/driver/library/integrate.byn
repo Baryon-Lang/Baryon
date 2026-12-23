@@ -15,19 +15,19 @@ It also holds `solve_ivp`'s three overloads (decision 0067, amendment of 2026-12
 `method` held in a variable, picked at run time. They live here because together they call both
 `integrate_ivp` and `integrate_dop853`. `_solve_ivp_named_events` and `_solve_ivp_named_event`
 pick the integrator at run time for a call with `events=`, which the checker still routes.
+Fixed-order (`fixed_quad`) and iterated (`dblquad`, `tplquad`) quadrature are re-exported from
+`integrate_multi` and `integrate_tplquad` (roadmap 3.19.6; `nquad` is left out of 1.0.0, #2161).
 """
 
 import math
 from math import inf
-from integrate_solution import OdeResult as OdeResult
-from integrate_solution import OdeSolution as OdeSolution
-from integrate_ivp import solve_ivp as solve_ivp_rk45
-from integrate_ivp import solve_ivp_event, solve_ivp_events
-from integrate_dop853 import solve_ivp_dop853, solve_ivp_dop853_event
-from integrate_dop853 import solve_ivp_dop853_events
+from integrate_solution import OdeResult as OdeResult, OdeSolution as OdeSolution
+from integrate_ivp import solve_ivp as solve_ivp_rk45, solve_ivp_event, solve_ivp_events
+from integrate_dop853 import solve_ivp_dop853, solve_ivp_dop853_event, solve_ivp_dop853_events
+from integrate_multi import dblquad as dblquad, fixed_quad as fixed_quad
 from integrate_quad import IntegrationError as IntegrationError
 from integrate_quad_weight import quad as quad
-
+from integrate_tplquad import tplquad as tplquad
 
 def trapezoid(y: Array[f64, 1], x: Array[f64, 1] | None = None, dx: f64 = 1.0) -> f64:
     """The integral of the samples `y` by the trapezoidal rule, as `scipy.integrate.trapezoid`.

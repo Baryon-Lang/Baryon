@@ -1,0 +1,296 @@
+"""Core three-level adaptive QAGS/QAGI driver for `integrate.tplquad` (roadmap 3.19.6).
+
+Integrates `func(z, y, x, *args)` over `x` in `[a, b]`, `y` in `[g(x), h(x)]` and `z` in
+`[q(x, y), r(x, y)]` using [`integrate_multi_pack.QagsState`], propagating `IntegrationError`
+from any level and tracking the maximum error estimate across all three levels, matching
+`scipy.integrate.tplquad` bit for bit.
+
+The compiler reads this file for `integrate_tplquad`; a program cannot import it.
+"""
+
+from integrate_multi_pack import QagsState, Values15, Values21, check_bounds, check_tolerances
+from integrate_multi_pack import kronrod15i_reduce, kronrod21_reduce, qags_init_done
+from integrate_multi_pack import qags_state, qags_step, rule15_nodes, rule21_nodes, transform_for
+from integrate_quad import IntegrationError, failure
+
+
+class BoundConsts(Struct):
+    """Constant fallback values and flags for `tplquad`'s four inner bounds `(g, h, q, r)`."""
+
+    g_val: f64
+    h_val: f64
+    q_val: f64
+    r_val: f64
+    g_const: bool
+    h_const: bool
+    q_const: bool
+    r_const: bool
+
+
+def tplquad_core[*Ts](
+    func: Callable[[f64, f64, f64, *Ts], f64],
+    a: f64,
+    b: f64,
+    gfun: Callable[[f64], f64],
+    hfun: Callable[[f64], f64],
+    qfun: Callable[[f64, f64], f64],
+    rfun: Callable[[f64, f64], f64],
+    consts: BoundConsts,
+    args: tuple[*Ts],
+    epsabs: f64,
+    epsrel: f64,
+) -> Raises[tuple[f64, f64], IntegrationError]:
+    """Shared outer `x` driver for all `tplquad` overloads; `limit` is fixed at SciPy's 50."""
+    check_bounds(a, b)
+    check_tolerances(epsabs, epsrel)
+    if a == b:
+        return (0.0, 0.0)
+    flip = b < a
+    low = min(a, b)
+    high = max(a, b)
+    tr = transform_for(low, high)
+    map_a = 0.0 if tr[0] != 0 else low
+    map_b = 1.0 if tr[0] != 0 else high
+    tol = (epsabs, epsrel)
+    st = qags_state(map_a, map_b, epsabs, epsrel, 50)
+    ev0 = _rule_outer3(func, gfun, hfun, qfun, rfun, consts, args, tol, tr, map_a, map_b, st)
+    done, a1, b1, a2, b2, val, err, ier = qags_init_done(st, ev0)
+    while not done:
+        l_ev = _rule_outer3(func, gfun, hfun, qfun, rfun, consts, args, tol, tr, a1, b1, st)
+        r_ev = _rule_outer3(func, gfun, hfun, qfun, rfun, consts, args, tol, tr, a2, b2, st)
+        done, a1, b1, a2, b2, val, err, ier = qags_step(st, (a1, b1, b2), l_ev, r_ev)
+    if ier != 0:
+        raise IntegrationError(failure(ier, 50))
+    abserr = max(st.abserr, err)
+    if flip:
+        val = -val
+    return (val, abserr)
+
+
+def _eval_y_3d[*Ts](
+    func: Callable[[f64, f64, f64, *Ts], f64],
+    x: f64,
+    gfun: Callable[[f64], f64],
+    hfun: Callable[[f64], f64],
+    qfun: Callable[[f64, f64], f64],
+    rfun: Callable[[f64, f64], f64],
+    consts: BoundConsts,
+    args: tuple[*Ts],
+    tol: tuple[f64, f64],
+    outer: InOut[QagsState],
+) -> Raises[f64, IntegrationError]:
+    """Middle `y` integral at fixed `x`, updating `outer.abserr` from both inner levels."""
+    ga = consts.g_val if consts.g_const else gfun(x)
+    hb = consts.h_val if consts.h_const else hfun(x)
+    check_bounds(ga, hb)
+    if ga == hb:
+        return 0.0
+    flip = hb < ga
+    low = min(ga, hb)
+    high = max(ga, hb)
+    tr = transform_for(low, high)
+    map_a = 0.0 if tr[0] != 0 else low
+    map_b = 1.0 if tr[0] != 0 else high
+    epsabs, epsrel = tol
+    st = qags_state(map_a, map_b, epsabs, epsrel, 50)
+    ev0 = _rule_mid3(func, x, qfun, rfun, consts, args, tol, tr, map_a, map_b, st)
+    done, a1, b1, a2, b2, val, err, ier = qags_init_done(st, ev0)
+    while not done:
+        l_ev = _rule_mid3(func, x, qfun, rfun, consts, args, tol, tr, a1, b1, st)
+        r_ev = _rule_mid3(func, x, qfun, rfun, consts, args, tol, tr, a2, b2, st)
+        done, a1, b1, a2, b2, val, err, ier = qags_step(st, (a1, b1, b2), l_ev, r_ev)
+    if ier != 0:
+        raise IntegrationError(failure(ier, 50))
+    outer.abserr = max(outer.abserr, max(st.abserr, err))
+    return -val if flip else val
+
+
+def _eval_z_3d[*Ts](
+    func: Callable[[f64, f64, f64, *Ts], f64],
+    x: f64,
+    y: f64,
+    qfun: Callable[[f64, f64], f64],
+    rfun: Callable[[f64, f64], f64],
+    consts: BoundConsts,
+    args: tuple[*Ts],
+    tol: tuple[f64, f64],
+    mid: InOut[QagsState],
+) -> Raises[f64, IntegrationError]:
+    """Innermost `z` integral at fixed `(x, y)` — passing `(x, y)` to `qfun`/`rfun` and
+    `(z, y, x, *args)` to `func`, matching SciPy's exact argument order."""
+    qa = consts.q_val if consts.q_const else qfun(x, y)
+    rb = consts.r_val if consts.r_const else rfun(x, y)
+    check_bounds(qa, rb)
+    if qa == rb:
+        return 0.0
+    flip = rb < qa
+    low = min(qa, rb)
+    high = max(qa, rb)
+    tr = transform_for(low, high)
+    map_a = 0.0 if tr[0] != 0 else low
+    map_b = 1.0 if tr[0] != 0 else high
+    epsabs, epsrel = tol
+    st = qags_state(map_a, map_b, epsabs, epsrel, 50)
+    ev0 = _rule_inner3(func, x, y, args, tr, map_a, map_b)
+    done, a1, b1, a2, b2, val, err, ier = qags_init_done(st, ev0)
+    while not done:
+        l_ev = _rule_inner3(func, x, y, args, tr, a1, b1)
+        r_ev = _rule_inner3(func, x, y, args, tr, a2, b2)
+        done, a1, b1, a2, b2, val, err, ier = qags_step(st, (a1, b1, b2), l_ev, r_ev)
+    if ier != 0:
+        raise IntegrationError(failure(ier, 50))
+    mid.abserr = max(mid.abserr, err)
+    return -val if flip else val
+
+
+def _rule_inner3[*Ts](
+    func: Callable[[f64, f64, f64, *Ts], f64],
+    x: f64,
+    y: f64,
+    args: tuple[*Ts],
+    tr: tuple[int, f64],
+    a: f64,
+    b: f64,
+) -> tuple[f64, f64, f64, f64]:
+    """Gauss-Kronrod rule on `z -> func(z, y, x, *args)` over `[a, b]`."""
+    code, bound = tr
+    centre = 0.5 * (a + b)
+    half = 0.5 * (b - a)
+    if code == 0:
+        nodes = rule21_nodes()
+        left = Values21.zeros()
+        right = Values21.zeros()
+        m = func(centre, y, x, *args)
+        for j in range(10):
+            s = half * nodes[j]
+            left[j] = func(centre - s, y, x, *args)
+            right[j] = func(centre + s, y, x, *args)
+        return kronrod21_reduce(m, left, right, half)
+    n15 = rule15_nodes()
+    l15 = Values15.zeros()
+    r15 = Values15.zeros()
+    d = f64(min(1, code))
+    xc = bound + d * (1.0 - centre) / centre
+    vc = func(xc, y, x, *args)
+    if code == 2:
+        vc = vc + func(-xc, y, x, *args)
+    m15 = (vc / centre) / centre
+    for j in range(7):
+        s = half * n15[j]
+        t1 = centre - s
+        t2 = centre + s
+        x1 = bound + d * (1.0 - t1) / t1
+        x2 = bound + d * (1.0 - t2) / t2
+        lo = func(x1, y, x, *args)
+        hi = func(x2, y, x, *args)
+        if code == 2:
+            lo = lo + func(-x1, y, x, *args)
+            hi = hi + func(-x2, y, x, *args)
+        l15[j] = (lo / t1) / t1
+        r15[j] = (hi / t2) / t2
+    return kronrod15i_reduce(m15, l15, r15, half)
+
+
+def _rule_mid3[*Ts](
+    func: Callable[[f64, f64, f64, *Ts], f64],
+    x: f64,
+    qfun: Callable[[f64, f64], f64],
+    rfun: Callable[[f64, f64], f64],
+    consts: BoundConsts,
+    args: tuple[*Ts],
+    tol: tuple[f64, f64],
+    tr: tuple[int, f64],
+    a: f64,
+    b: f64,
+    mid: InOut[QagsState],
+) -> Raises[tuple[f64, f64, f64, f64], IntegrationError]:
+    """Gauss-Kronrod rule on the middle `y` variable, calling `_eval_z_3d` at each node."""
+    code, bound = tr
+    centre = 0.5 * (a + b)
+    half = 0.5 * (b - a)
+    if code == 0:
+        nodes = rule21_nodes()
+        left = Values21.zeros()
+        right = Values21.zeros()
+        m = _eval_z_3d(func, x, centre, qfun, rfun, consts, args, tol, mid)
+        for j in range(10):
+            s = half * nodes[j]
+            left[j] = _eval_z_3d(func, x, centre - s, qfun, rfun, consts, args, tol, mid)
+            right[j] = _eval_z_3d(func, x, centre + s, qfun, rfun, consts, args, tol, mid)
+        return kronrod21_reduce(m, left, right, half)
+    n15 = rule15_nodes()
+    l15 = Values15.zeros()
+    r15 = Values15.zeros()
+    d = f64(min(1, code))
+    yc = bound + d * (1.0 - centre) / centre
+    vc = _eval_z_3d(func, x, yc, qfun, rfun, consts, args, tol, mid)
+    if code == 2:
+        vc = vc + _eval_z_3d(func, x, -yc, qfun, rfun, consts, args, tol, mid)
+    m15 = (vc / centre) / centre
+    for j in range(7):
+        s = half * n15[j]
+        t1 = centre - s
+        t2 = centre + s
+        y1 = bound + d * (1.0 - t1) / t1
+        y2 = bound + d * (1.0 - t2) / t2
+        lo = _eval_z_3d(func, x, y1, qfun, rfun, consts, args, tol, mid)
+        hi = _eval_z_3d(func, x, y2, qfun, rfun, consts, args, tol, mid)
+        if code == 2:
+            lo = lo + _eval_z_3d(func, x, -y1, qfun, rfun, consts, args, tol, mid)
+            hi = hi + _eval_z_3d(func, x, -y2, qfun, rfun, consts, args, tol, mid)
+        l15[j] = (lo / t1) / t1
+        r15[j] = (hi / t2) / t2
+    return kronrod15i_reduce(m15, l15, r15, half)
+
+
+def _rule_outer3[*Ts](
+    func: Callable[[f64, f64, f64, *Ts], f64],
+    gfun: Callable[[f64], f64],
+    hfun: Callable[[f64], f64],
+    qfun: Callable[[f64, f64], f64],
+    rfun: Callable[[f64, f64], f64],
+    consts: BoundConsts,
+    args: tuple[*Ts],
+    tol: tuple[f64, f64],
+    tr: tuple[int, f64],
+    a: f64,
+    b: f64,
+    outer: InOut[QagsState],
+) -> Raises[tuple[f64, f64, f64, f64], IntegrationError]:
+    """Gauss-Kronrod rule on the outer `x` variable, calling `_eval_y_3d` at each node."""
+    code, bound = tr
+    centre = 0.5 * (a + b)
+    half = 0.5 * (b - a)
+    if code == 0:
+        nodes = rule21_nodes()
+        left = Values21.zeros()
+        right = Values21.zeros()
+        m = _eval_y_3d(func, centre, gfun, hfun, qfun, rfun, consts, args, tol, outer)
+        for j in range(10):
+            s = half * nodes[j]
+            left[j] = _eval_y_3d(func, centre - s, gfun, hfun, qfun, rfun, consts, args, tol, outer)
+            right[j] = _eval_y_3d(func, centre + s, gfun, hfun, qfun, rfun, consts, args, tol, outer)
+        return kronrod21_reduce(m, left, right, half)
+    n15 = rule15_nodes()
+    l15 = Values15.zeros()
+    r15 = Values15.zeros()
+    d = f64(min(1, code))
+    xc = bound + d * (1.0 - centre) / centre
+    vc = _eval_y_3d(func, xc, gfun, hfun, qfun, rfun, consts, args, tol, outer)
+    if code == 2:
+        vc = vc + _eval_y_3d(func, -xc, gfun, hfun, qfun, rfun, consts, args, tol, outer)
+    m15 = (vc / centre) / centre
+    for j in range(7):
+        s = half * n15[j]
+        t1 = centre - s
+        t2 = centre + s
+        x1 = bound + d * (1.0 - t1) / t1
+        x2 = bound + d * (1.0 - t2) / t2
+        lo = _eval_y_3d(func, x1, gfun, hfun, qfun, rfun, consts, args, tol, outer)
+        hi = _eval_y_3d(func, x2, gfun, hfun, qfun, rfun, consts, args, tol, outer)
+        if code == 2:
+            lo = lo + _eval_y_3d(func, -x1, gfun, hfun, qfun, rfun, consts, args, tol, outer)
+            hi = hi + _eval_y_3d(func, -x2, gfun, hfun, qfun, rfun, consts, args, tol, outer)
+        l15[j] = (lo / t1) / t1
+        r15[j] = (hi / t2) / t2
+    return kronrod15i_reduce(m15, l15, r15, half)

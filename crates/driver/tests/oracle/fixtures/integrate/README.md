@@ -40,3 +40,8 @@ PYTHONDONTWRITEBYTECODE=1 uv run --with numpy==2.5.5 --with scipy==1.18.1 --with
   `direction`, simultaneous events in one step forward and backward, zero-at-`t0`, step-boundary
   zeroes, tangent-touch events, `t_eval` and `dense_output` cutoffs, never-occurring events,
   `args`), and invalid-event error messages.
+- `generate_multi.py` and `multi.json`: `fixed_quad`, `dblquad` and `tplquad` (finite, reversed,
+  zero-width, infinite, variable/constant/mixed bounds, `args=`, custom tolerances,
+  `IntegrationError` messages and invalid-input `ValueError` messages) from `SciPy 1.18.1` and
+  `mpmath 1.4.1`. Regenerate with `PYTHONDONTWRITEBYTECODE=1 uv run --offline --with numpy==2.5.5
+  --with scipy==1.18.1 --with mpmath==1.4.1 python3 generate_multi.py`.
