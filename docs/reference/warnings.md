@@ -105,9 +105,10 @@ matches a warning shown at `<std>/erfa_common.byn`. With no matching filter the 
 | `"ignore"` | Never shown |
 | `"error"` | A panic with the warning's line, category and message |
 
-`simplefilter` and `filterwarnings` put a filter first, or last with `append=True`, and a filter
-equal to one already there replaces it. Any change to the filters forgets what the `"default"`,
+`simplefilter` and `filterwarnings` put a filter first, or last with `append=True`. A filter equal to
+one already there moves to the front, and with `append=True` stays where it is. Any change to the filters forgets what the `"default"`,
 `"once"` and `"module"` actions have shown, as in Python, so a warning shown once shows again.
+Entering or leaving a [`catch_warnings`](#catch_warnings) block is such a change.
 `resetwarnings()` removes every filter, the defaults below too.
 
 A program starts with Python's default filters: `DeprecationWarning` is shown in `main` and
@@ -116,7 +117,10 @@ ignored. The `BARYON_WARNINGS` environment variable adds filters before the prog
 syntax of Python's `PYTHONWARNINGS`: entries `action:message:category:module:line` separated by
 commas, the later winning, so `BARYON_WARNINGS=error::RuntimeWarning` turns every
 `RuntimeWarning` into a panic. A category is given by its class name alone, whatever module it is
-from, as in `ignore::NoDetectionsWarning`. `-W` on
+from, as in `ignore::NoDetectionsWarning`. A module is the whole name of a module or of the package
+it is in, not the start of one. An entry that cannot be read is skipped, and the first use of the
+filters says so on standard error, `Invalid -W option ignored: invalid action: 'eror'`, in Python's
+words; a category no program has is not noticed. `-W` on
 [`baryon run` and `baryon test`](commands.md#warnings-filters)
 adds filters the same way.
 

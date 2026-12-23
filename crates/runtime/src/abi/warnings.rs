@@ -170,6 +170,7 @@ pub unsafe extern "C" fn baryon_rt_warnings_filter(
         message: message.to_lowercase(),
         category: category.to_owned(),
         module: module.to_owned(),
+        whole_module: false,
         line: u32::try_from(line).unwrap_or(0),
     };
     with_state(|state| state.add(filter, append));

@@ -260,7 +260,8 @@ baryon run -W error::RuntimeWarning simulation
 ```
 
 turns every `RuntimeWarning` into a panic. A filter holds no comma, which separates filters in
-`BARYON_WARNINGS`.
+`BARYON_WARNINGS`. One that cannot be read, such as `-W eror`, is skipped, and the program says so on
+standard error.
 
 ## `baryon test`
 
