@@ -4,14 +4,14 @@
 """
 
 from astrobaryon import units as u
-from coordinates_frames import ALTAZ_FRAME, CIRS_FRAME, GCRS_FRAME, ITRS_FRAME, frame_name
-from coordinates_frames import is_geocentric, is_heliocentric
+from coordinates_frames import CIRS_FRAME, GCRS_FRAME, ITRS_FRAME, frame_name, is_geocentric
+from coordinates_frames import is_heliocentric, is_observed
 from math import inf
 
 
 class ErfaAstromInterpolator(Struct, Copy):
-    """How far apart in time the Earth's place and orientation are worked out for a transform
-    into or out of `GCRS`, `CIRS`, `ITRS` or `AltAz`: `ErfaAstromInterpolator(300 * u.s)`. The
+    """How far apart in time the Earth's place and orientation are worked out for a transform into
+    or out of `GCRS`, `CIRS`, `ITRS`, `AltAz` or `HADec`: `ErfaAstromInterpolator(300 * u.s)`. The
     times between take values on the straight line between the two nearest."""
 
     mjd_resolution: f64  # the time between two support times, days, under AstroPy's name
@@ -28,7 +28,7 @@ class ErfaAstromInterpolator(Struct, Copy):
 
 def is_interpolated(code: int) -> bool:
     """Whether the interpolator makes the frame numbered `code` itself."""
-    return code == GCRS_FRAME or code == CIRS_FRAME or code == ITRS_FRAME or code == ALTAZ_FRAME
+    return code in [GCRS_FRAME, CIRS_FRAME, ITRS_FRAME] or is_observed(code)
 
 
 def check_path(source: int, target: int) -> Raises[None, ValueError]:
@@ -38,7 +38,10 @@ def check_path(source: int, target: int) -> Raises[None, ValueError]:
     and `PrecessedGeocentric`, which hang off the GCRS."""
     geocentric = is_geocentric(source) or is_geocentric(target)
     both = is_interpolated(source) and is_interpolated(target)
-    apart = source == target or source + target == GCRS_FRAME + ALTAZ_FRAME
+    apart = source == target or (
+        (is_observed(source) or source == GCRS_FRAME)
+        and (is_observed(target) or target == GCRS_FRAME)
+    )
     beside_sun = (
         (is_interpolated(source) and is_heliocentric(target))
         or (is_interpolated(target) and is_heliocentric(source))
