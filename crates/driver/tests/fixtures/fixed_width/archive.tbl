@@ -1,0 +1,18 @@
+\fixlen = T
+\RowsRetrieved = 3
+\ORIGIN = 'IPAC Infrared Science Archive'
+\SQL = 'SELECT name, ra '
+\SQL = 'FROM made_up'
+\radius =    2.5E+00
+\ Written for a test; the stars are made up
+\ é is a letter of two bytes
+
+|--name------|     ra|      dec|--Kmag---|  err|n   |       when|  ratio|
+|           c| double|        d|        r|float|   i|         da|      d|
+|            |    deg|      deg|      mag|  mag| ---|      y-m-d|       |
+|        null|       |         |    -99.9|  nul|  -1|       null|   null|
+ Véga à côté   279.23   38.7837      0.03   .02    7  2025-01-02  1.5e-3
+\ a comment between the rows
+ b Per A        79.17   -45.998     -99.9   nul   -1        null    null
+
+ null             -.5       +7.       1e1   0.5   12    2025-1-3     nan

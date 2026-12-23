@@ -212,6 +212,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   methods and take SciPy's steps, with `jac=` for a Jacobian of your own
   ([Stiff equations](docs/reference/differential-equations.md#stiff-equations-radau-and-bdf),
   roadmap 3.19.11).
+- **IPAC and fixed-width tables**: `Table.read(path, format="ascii.ipac")`, `Table.write` and
+  `Table.info` take the tables of IRSA and the NASA Exoplanet Archive, with their units, and
+  AstroPy's `ascii.fixed_width`, `ascii.fixed_width_two_line` and `ascii.fixed_width_no_header`. A
+  character outside the columns is an error, where AstroPy drops it
+  ([reference](docs/reference/fixed-width-tables.md), roadmap 4.2.6.15).
 
 ### Changed
 
