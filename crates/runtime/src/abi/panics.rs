@@ -258,6 +258,43 @@ pub unsafe extern "C" fn baryon_rt_panic_stepped_slice(
     panic(failure, unsafe { self::location(location) })
 }
 
+/// Ends the program with a panic for `xs.remove(value)` or `xs.index(value)` of a value that is
+/// not in the `list` (roadmap 1.7.58). `value` is the value as Python's `repr` writes it, which
+/// compiled code builds on the failing path of an IR `ItemPresent` check only.
+///
+/// Prints `panic: <value> is not in the list` and the location, as [`baryon_rt_panic`] does.
+///
+/// # Safety
+///
+/// `value` points to `length` readable bytes, and `location` is null or points to a valid
+/// [`Location`] that lives as long as the program.
+///
+/// # Example
+///
+/// ```no_run
+/// use runtime::{Location, baryon_rt_panic_item};
+///
+/// static HERE: Location = Location::new("md.byn", 14, 12);
+/// let value = "'Xe'";
+/// // SAFETY: the value is a constant, the location a static.
+/// unsafe { baryon_rt_panic_item(value.as_ptr(), value.len(), &HERE) }
+/// ```
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_panic_item(
+    value: *const u8,
+    length: usize,
+    location: *const Location,
+) -> ! {
+    // SAFETY: the caller guarantees `length` readable bytes at `value`.
+    let bytes = unsafe { super::strings::bytes(value, length) };
+    let value = String::from_utf8_lossy(bytes);
+    // SAFETY: the caller's promise about `location`, passed on.
+    panic(Failure::MissingItem { value: &value }, unsafe {
+        self::location(location)
+    })
+}
+
 /// Ends the program with a panic for integer `**` with a negative `exponent`, whose result would
 /// be a fraction (language reference, "Errors and panics"). Compiled code calls it on the failing
 /// side of an IR `NonNegativeExponent` check.
