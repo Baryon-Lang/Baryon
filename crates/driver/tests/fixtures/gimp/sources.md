@@ -164,7 +164,7 @@ are left out, since the author remembers some; a program gives the lengths.
 
 Distort is left out. Its steps are in a script that GIMP ships, which nobody read.
 
-## Fonts (`images_fonts_file`, `images_fonts_truetype`)
+## Fonts (`images_fonts_file`, `images_fonts_truetype`, `images_fonts_lines`)
 
 These are not compared with GIMP, which leaves them to other libraries. Nobody read the code of
 those, FreeType, HarfBuzz and Pango. FreeType was run to compare: every glyph of 57 TrueType fonts,
@@ -176,3 +176,5 @@ parts to whole units.
 | `read_font`, `advance`, `bearing` | Published: OpenType 1.9.1, the font file, `head`, `hhea`, `hmtx`, `maxp`, and bit 7 of `fsSelection` in `OS/2` |
 | `glyph_of` | Published: OpenType 1.9.1, `cmap`, layouts 0, 4, 6, 10 and 12 |
 | `truetype_curves` | Published: OpenType 1.9.1, `glyf` and `loca`, and Apple's TrueType Reference Manual, chapter 6. How deep parts may lie in parts is our choice |
+| `laid_out` | Published: OpenType 1.9.1, `hmtx` |
+| `_needs_shaping` | Our choice, from the Unicode Standard's list of blocks |

@@ -284,7 +284,7 @@ The words and the results of filling are what PDF and SVG define. What is not GI
   has a page of them. The nodes lie elsewhere than GIMP's.
 - GIMP's ready-made dash patterns are not offered. Give the lengths.
 
-Not built yet: stroking with a brush (roadmap 4.8.11), text along a path (4.8.15).
+Not built yet: stroking with a brush (roadmap 4.8.11), text along a path (4.8.15.5).
 
 ## Errors
 

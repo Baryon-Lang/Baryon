@@ -1,0 +1,84 @@
+"""Internal file of the image library (roadmap 4.8.15.2): text as glyphs, one after another along a
+line. A program cannot import this file.
+
+Source: the OpenType specification 1.9.1, `hmtx`, for how far the pen moves, and the Unicode
+Standard's code charts for which characters belong to a script whose letters change or run from the
+right. Those need rules that are not here yet, and without them text would be drawn wrongly.
+"""
+
+from images_fonts_file import FontFile
+
+
+class Placed(Struct):
+    """A glyph and where the pen is when it is drawn, in the font's units from the start of the
+    line, y upwards."""
+
+    glyph: int
+    x: f64
+    y: f64
+
+
+def lines_of(text: str) -> Raises[list[list[int]], ValueError]:
+    """The numbers of the characters of `text`, a list for each line.
+
+    `ValueError` for a character of a script that cannot be drawn yet."""
+    lines: list[list[int]] = []
+    line: list[int] = []
+    code = 0
+    more = 0  # how many bytes of a character are still to come
+    for byte in text.encode():
+        value = int(byte)
+        if value < 128:
+            code = value
+        elif value < 192:
+            code = (code << 6) | (value & 63)
+            more -= 1
+        elif value < 224:
+            code, more = value & 31, 1
+        elif value < 240:
+            code, more = value & 15, 2
+        else:
+            code, more = value & 7, 3
+        if more > 0:
+            continue
+        if _needs_shaping(code):
+            raise ValueError(f"cannot draw the script of the character U+{code:04X} yet")
+        if code == 10:
+            lines.append(line)
+            line = []
+        else:
+            line.append(code)
+    lines.append(line)
+    return lines
+
+
+def laid_out(font: FontFile, line: list[int]) -> Raises[tuple[list[Placed], f64], OSError]:
+    """The glyphs for the characters `line`, and how far the pen has moved past the last one, in the
+    font's units."""
+    placed: list[Placed] = []
+    pen = 0.0
+    for code in line:
+        glyph = font.glyph_of(code)
+        placed.append(Placed(glyph, pen, 0.0))
+        pen += font.advance(glyph)
+    return (placed, pen)
+
+
+def _needs_shaping(code: int) -> bool:
+    """Whether the character `code` is of a script that runs from the right, or whose letters join,
+    change or change places: by the blocks of Unicode, from Hebrew to Myanmar, the parts of Korean
+    syllables, the Philippine scripts to Mongolian, Limbu to Vedic, the later blocks of South and
+    Southeast Asia, and the presentation forms of Hebrew and Arabic."""
+    if code < 0x590:
+        return False
+    for first, last in [
+        (0x590, 0x109F), (0x1100, 0x11FF), (0x1700, 0x18AF), (0x1900, 0x1CFF),
+        (0x202A, 0x202E), (0x2066, 0x2069),
+        (0xA800, 0xA82F), (0xA840, 0xA97F), (0xA980, 0xAADF), (0xAAE0, 0xAAFF), (0xABC0, 0xABFF),
+        (0xD7B0, 0xD7FF), (0xFB1D, 0xFDFF), (0xFE70, 0xFEFE), (0x10800, 0x11FFF),
+        (0x16100, 0x1613F),
+        (0x1E800, 0x1EFFF),
+    ]:
+        if first <= code <= last:
+            return True
+    return False

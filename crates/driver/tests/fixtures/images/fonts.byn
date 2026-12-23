@@ -1,0 +1,51 @@
+"""`images.fonts` as a program calls it (roadmap 4.8.15.2), with the font that `font.py` draws."""
+
+from math import inf, nan
+
+from images.fonts import Font
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    font = Font.truetype("baryon-test.ttf", 100.0)
+    print(font.size, font.getmetrics())
+    for text in ["", " ", "Viol", "A A", "Å\nVV", "A\u030a", "o\n\no", "\U0001F600", "?"]:
+        path = font.path(text, (10.0, 200.0))
+        print(f"{len(text)} characters:", f"{font.getlength(text):g}", len(path.curves), box(font, text))
+    font.size = 10.0
+    print(font.getlength("Viol"), box(font, "Viol"))
+    print(f"{font.path('l', (0.0, 8.0)).to_selection((3, 8)).to_array().sum():g}")
+
+    for text in ["שלום", "سلام", "नमस्ते", "สวัสดี", "A\u202eB", "한국어", "\u1112\u1161", "日本", "Ωж", "ქართ", "አማ"]:
+        try:
+            print(text, len(font.path(text).curves))
+        except ValueError as error:
+            print(error.message)
+    for size in [0.0, -1.0, nan, inf]:
+        try:
+            print(Font.truetype("baryon-test.ttf", size).size)
+        except ValueError as error:
+            print(error.message)
+    font.size = 0.0
+    try:
+        print(font.getlength("A"))
+    except ValueError as error:
+        print(error.message)
+    font.size = 10.0
+    try:
+        print(len(font.path("A", (nan, 0.0)).curves))
+    except ValueError as error:
+        print(error.message)
+    for name, index in [("none.ttf", 0), ("baryon-test.ttf", 1)]:
+        try:
+            print(Font.truetype(name, 10.0, index).size)
+        except OSError as error:
+            print(error.filename, error.strerror)
+
+
+def box(font: Font, text: str) -> Raises[str, OSError | ValueError]:
+    """The box around `text` from (10, 200)."""
+    path = font.path(text, (10.0, 200.0))
+    if len(path.curves) == 0:
+        return "nothing"
+    left, top, right, bottom = path.bounds()
+    return f"{left:g} {top:g} {right:g} {bottom:g}"

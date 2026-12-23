@@ -1,0 +1,137 @@
+"""Fonts: text as a path, which is filled, stroked or laid on a picture as any other
+(roadmap 4.8.15.2).
+
+```python
+from images import Image
+from images.fonts import Font
+from images.vectors import VectorLayer
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    photo = Image.open("moon.png")
+    font = Font.truetype("DejaVuSans.ttf", 48.0)
+    title = VectorLayer(font.path("Tycho", (40.0, 100.0)), fill="white")
+    title.draw_on(photo).save("named.png")
+```
+
+It draws Latin, Greek, Cyrillic, Chinese, Japanese and Korean text, left to right. Text in Arabic,
+Hebrew, Devanagari, Thai and the like is a `ValueError`: their letters join, change or run from the
+right, by rules that are not here yet.
+"""
+
+from math import isfinite
+from images.paths import Path
+from images_fonts_file import FontFile, read_font
+from images_fonts_lines import laid_out, lines_of
+from images_fonts_truetype import truetype_curves
+from images_paths_curves import Curve, Node
+
+
+class Font(Struct):
+    """A font at a size. `Font.truetype` reads one."""
+
+    size: f64  # the height of the font's em in pixels, which is about that of a line of text
+    _file: FontFile
+
+    def truetype(path: str, size: f64, index: int = 0) -> Raises[Font, OSError | ValueError]:
+        """The font in the TrueType file at `path`, `size` pixels large. Of a file with several
+        fonts, a `.ttc`, `index` picks one. Reads the whole file, and keeps it.
+
+        ```python
+        def main() -> Raises[None, OSError | ValueError]:
+            print(Font.truetype("DejaVuSans.ttf", 20.0).getmetrics())
+        ```
+
+        # Errors
+
+        `OSError` when the file cannot be read, is not a TrueType font or is damaged, and
+        `ValueError` when `size` is not above 0.
+        """
+        _check_size(size)
+        try:
+            return Font(size, read_font(Array.fromfile(path, u8), index))
+        except OSError as error:
+            raise OSError(error.kind, error.errno, error.strerror.copy(), path.copy())
+
+    def getmetrics(self) -> tuple[f64, f64]:
+        """How far a line of text reaches above its baseline and below it, in pixels, as the font
+        says. Single letters may reach further.
+
+        ```python
+        def main() -> Raises[None, OSError | ValueError]:
+            ascent, descent = Font.truetype("DejaVuSans.ttf", 20.0).getmetrics()
+            print(ascent + descent)
+        ```
+        """
+        scale = self.size / self._file.units
+        return (self._file.ascent * scale, self._file.descent * scale)
+
+    def getlength(self, text: str) -> Raises[f64, OSError | ValueError]:
+        """How far the pen moves along `text`, in pixels: of several lines, the longest.
+
+        ```python
+        def main() -> Raises[None, OSError | ValueError]:
+            print(Font.truetype("DejaVuSans.ttf", 20.0).getlength("Tycho"))
+        ```
+
+        # Errors
+
+        As for `path`.
+        """
+        _check_size(self.size)
+        longest = 0.0
+        for line in lines_of(text):
+            _, width = laid_out(self._file, line)
+            longest = max(longest, width)
+        return longest * self.size / self._file.units
+
+    def path(
+        self, text: str, start: tuple[f64, f64] = (0.0, 0.0)
+    ) -> Raises[Path, OSError | ValueError]:
+        """The outlines of `text`. Its baseline, the line that letters stand on, begins at `start`,
+        and a new line begins below, as far as the font says. A character that the font lacks is
+        drawn as the font's sign for that, most often an empty box.
+
+        ```python
+        def main() -> Raises[None, OSError | ValueError]:
+            font = Font.truetype("DejaVuSans.ttf", 20.0)
+            print(font.path("Tycho", (10.0, 40.0)).bounds())
+        ```
+
+        # Errors
+
+        `ValueError` for text in a script that is not drawn yet, a `size` that is not above 0, or a
+        place that is not finite, and `OSError` when the font is damaged where a letter is.
+        """
+        _check_size(self.size)
+        if not isfinite(start[0]) or not isfinite(start[1]):
+            raise ValueError("start must be finite")
+        scale = self.size / self._file.units
+        found: list[Curve] = []
+        down = start[1]
+        for line in lines_of(text):
+            placed, _ = laid_out(self._file, line)
+            for letter in placed:
+                right, base = start[0] + letter.x * scale, down - letter.y * scale
+                for curve in truetype_curves(self._file, letter.glyph):
+                    found.append(_set_down(curve, scale, right, base))
+            down += (self._file.ascent + self._file.descent + self._file.gap) * scale
+        return Path(found)
+
+
+def _check_size(size: f64) -> Raises[None, ValueError]:
+    """`ValueError` when `size` is no size of a font."""
+    if not isfinite(size) or size <= 0.0:
+        raise ValueError(f"size must be above 0, not {size}")
+
+
+def _set_down(curve: Curve, scale: f64, right: f64, base: f64) -> Curve:
+    """`curve`, in a font's units with y upwards, on a picture with the pen at `(right, base)`."""
+    nodes: list[Node] = []
+    for node in curve.nodes:
+        nodes.append(Node(
+            (right + scale * node.point[0], base - scale * node.point[1]),
+            (right + scale * node.before[0], base - scale * node.before[1]),
+            (right + scale * node.after[0], base - scale * node.after[1]),
+        ))
+    return Curve(nodes, curve.closed)

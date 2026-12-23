@@ -344,15 +344,20 @@ fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
         "image-paths",
         include_str!("../../../../docs/reference/image-paths.md"),
         7,
+    )?;
+    page_holds(
+        "image-text",
+        include_str!("../../../../docs/reference/image-text.md"),
+        2,
     )
 }
 
 /// Checks that each of the `count` programs of a reference page, called `title`, prints what the
-/// page says.
+/// page says. The font of the tests lies beside each, for those that draw text.
 ///
 /// # Errors
 ///
-/// As for `printed`.
+/// As for `printed_beside`.
 fn page_holds(title: &str, page: &str, count: usize) -> io::Result<()> {
     let mut programs = 0;
     for part in page.split("```python\n").skip(1) {
@@ -363,7 +368,8 @@ fn page_holds(title: &str, page: &str, count: usize) -> io::Result<()> {
         let expected = shown.map_or("", |(text, _)| text);
         programs += 1;
         let name = format!("{title}-page-{programs}");
-        assert_eq!(printed(&name, program, &[])?, expected);
+        let found = printed_beside(&name, program, &[], &["baryon-test.ttf"])?;
+        assert_eq!(found, expected);
     }
     assert_eq!(programs, count);
     Ok(())

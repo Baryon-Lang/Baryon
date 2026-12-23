@@ -35,6 +35,55 @@ fn font_files_give_outlines_and_never_panic() -> io::Result<()> {
     Ok(())
 }
 
+/// `images.fonts` as a program calls it: lines of text, sizes, characters the font lacks, scripts
+/// that cannot be drawn yet, and every error.
+#[test]
+fn text_becomes_a_path() -> io::Result<()> {
+    let found = printed_beside(
+        "images-fonts",
+        include_str!("../fixtures/images/fonts.byn"),
+        &[],
+        &["baryon-test.ttf"],
+    )?;
+    assert_eq!(found, FONTS);
+    Ok(())
+}
+
+/// What `fonts.byn` prints.
+const FONTS: &str = "\
+100.0 (90.0, 20.0)
+0 characters: 0 0 nothing
+1 characters: 25 0 nothing
+4 characters: 160 6 12 128 162 205
+3 characters: 145 4 10 130 155 200
+4 characters: 120 6 10 120 132 319
+2 characters: 60 4 10 118 70 200
+4 characters: 50 4 10 145 60 443
+1 characters: 100 3 35 135 85 195
+1 characters: 50 2 15 130 55 200
+16.0 10.2 192.8 25.2 200.5
+6.3
+cannot draw the script of the character U+05E9 yet
+cannot draw the script of the character U+0633 yet
+cannot draw the script of the character U+0928 yet
+cannot draw the script of the character U+0E2A yet
+cannot draw the script of the character U+202E yet
+한국어 6
+cannot draw the script of the character U+1112 yet
+日本 4
+Ωж 4
+ქართ 8
+አማ 4
+size must be above 0, not 0.0
+size must be above 0, not -1.0
+size must be above 0, not nan
+size must be above 0, not inf
+size must be above 0, not 0.0
+start must be finite
+none.ttf No such file or directory
+baryon-test.ttf cannot read the font: it has no font 1
+";
+
 /// What `font_file.byn` prints.
 const FONT_FILE: &str = "\
 10 glyphs, 1000 units to the em
