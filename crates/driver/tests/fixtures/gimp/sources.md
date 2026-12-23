@@ -159,7 +159,7 @@ is used: the words of its stroke dialog are those of PDF and SVG, which define t
 | `curves_of`, `text_of` in `images_paths_svg` | Published: SVG 2, 9.3 for the commands and the grammar, 9.5 for arcs out of range |
 | `_read_arc` | Published: SVG 2, appendix B.2, for the middle of an arc. The handles, which put the middle of each quarter on the ellipse, follow from that |
 
-Stroking with a paint tool waits for the brushes of roadmap 4.8.11. GIMP's ready-made dash patterns
+Stroking with a paint tool is under "Brushes" below. GIMP's ready-made dash patterns
 are left out, since the author remembers some; a program gives the lengths.
 
 Distort is left out. Its steps are in a script that GIMP ships, which nobody read.
@@ -171,6 +171,7 @@ Distort is left out. Its steps are in a script that GIMP ships, which nobody rea
 | `cover` | Published: `smoothstep` of the RenderMan Interface Specification 3.2, section 15, for the soft edge; Taubin (1991), "Estimation of planar curves, surfaces, and nonplanar space curves", for the distance to it. Lines of a hard round brush cover their width to 0.002 of a pixel |
 | `stroked` | Published: the union of fuzzy sets, Zadeh (1965), "Fuzzy Sets". That a mark goes only the share `flow` of the way is our own |
 | `dabs_along` | Our own, from what GIMP's manual says the settings and dynamics are for. It gives no formula |
+| `Brush.paint`, `Brush.erase` | Our own: a layer of one colour under `with_layer` with the stroke as its selection, and alpha times what the stroke leaves |
 
 Left out, because the author remembers GIMP's own: its formula for a soft edge, its two ways in which marks add up,
 its default spacing, its scale for the speed of the hand, and spikes.

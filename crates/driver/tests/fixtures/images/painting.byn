@@ -1,0 +1,120 @@
+"""`images.brushes` (roadmap 4.8.16.2 and 4.8.16.3): strokes along paths against the pen of
+`images.paths`, paint and eraser on every kind of picture, and what a brush refuses."""
+
+from math import inf, nan
+
+from images import Image
+from images.brushes import Brush, Dynamic, Input, Setting, Tip, Touch
+from images.layers import Blend, with_layer
+from images.paths import Cap, Join, Path
+from images.selections import Selection
+
+
+def main() -> Raises[None, ValueError]:
+    size = (90, 60)
+    wave = Path.from_svg("M 12 30 C 30 0 60 60 78 20")
+    ring = Path.ellipse((20.0, 10.0, 70.0, 50.0))
+    print("against the pen of a path")
+    for width in [1.5, 6.0, 15.0]:
+        near = Brush(width, spacing=0.02)
+        compare(near.stroke(size, wave), wave.stroke(size, width, cap=Cap.ROUND, join=Join.ROUND))
+        compare(near.stroke(size, ring), ring.stroke(size, width, join=Join.ROUND))
+
+    print("two curves are two strokes")
+    both = Path.from_svg("M 12 30 C 30 0 60 60 78 20")
+    both.append(Path.ellipse((20.0, 10.0, 70.0, 50.0)))
+    brush = Brush(5.0, jitter=0.5, spacing=0.5)
+    first, second = brush.stroke(size, wave, 7), brush.stroke(size, ring, 8)
+    print(most_apart(brush.stroke(size, both, 7), first | second))
+    print(most_apart(brush.stroke(size, both, 7), brush.stroke(size, both, 7)))
+    print(most_apart(brush.stroke(size, both, 7), brush.stroke(size, both, 9)) > 0.5)
+    dot = Path([])
+    dot.move_to((4.5, 4.5))
+    print(most_apart(brush.stroke(size, dot, 7), brush.stroke(size, [Touch(4.5, 4.5)], 7)))
+    print(Brush(5.0).stroke(size, Path([])).to_array().max())
+
+    print("paint and eraser")
+    line = [Touch(0.0, 2.5), Touch(12.0, 2.5)]
+    soft = Brush(5.0, hardness=0.0, opacity=0.8)
+    modes = [
+        "L", "LA", "RGB", "RGBA", "I;16", "LA;16", "RGB;16", "RGBA;16", "L;F", "LA;F", "RGB;F", "RGBA;F",
+    ]
+    for mode in modes:
+        photo = picture(mode)
+        painted = soft.paint(photo, line, "#ff8000")
+        cleared = soft.erase(photo, line)
+        print(mode, painted.mode, column(painted, 2), cleared.mode, column(cleared, 3))
+    photo = picture("RGB")
+    solid = photo.copy()
+    solid.rectangle((0, 0, 11, 4), fill="teal")
+    laid = with_layer(photo, solid, Blend.MULTIPLY, selection=soft.stroke(photo.size, line))
+    print((laid.to_array(u8) == soft.paint(photo, line, "teal", Blend.MULTIPLY).to_array(u8)).all())
+    pencil = Brush(3.0, hard=True, hardness=0.2).stroke((12, 5), line).to_array()
+    print(pencil[:, 6], ((pencil == 0.0) | (pencil == 1.0)).all())
+
+    print("what a brush refuses")
+    refuse(Brush(-1.0), line)
+    refuse(Brush(nan), line)
+    refuse(Brush(5.0, hardness=1.5), line)
+    refuse(Brush(5.0, aspect=0.0), line)
+    refuse(Brush(5.0, angle=inf), line)
+    refuse(Brush(5.0, spacing=-0.1), line)
+    refuse(Brush(5.0, jitter=nan), line)
+    refuse(Brush(5.0, opacity=2.0), line)
+    refuse(Brush(5.0, flow=-0.5), line)
+    refuse(Brush(5.0, dynamics=[Dynamic(Input.TILT, Setting.SIZE, 0.0)]), line)
+    refuse(Brush(5.0, dynamics=[Dynamic(Input.TILT, Setting.SIZE, 90.0, [])]), line)
+    refuse(Brush(5.0, dynamics=[Dynamic(Input.FADE, Setting.SIZE, 9.0, [(0.0, nan)])]), line)
+    refuse(
+        Brush(5.0, dynamics=[Dynamic(Input.FADE, Setting.SIZE, 9.0, [(1.0, 0.0), (0.0, 1.0)])]),
+        line,
+    )
+    refuse(Brush(5.0), [Touch(nan, 0.0)])
+    refuse(Brush(5.0), [Touch(0.0, 0.0), Touch(1e12, 0.0)])
+    try:
+        print(Brush(5.0).stroke((0, 4), line).size)
+    except ValueError as error:
+        print(error)
+    try:
+        print(Brush(5.0).stroke((4, 4), Path.polygon([(0.0, inf)])).size)
+    except ValueError as error:
+        print(error)
+    try:
+        print(Brush(5.0).paint(photo, line, "no colour").mode)
+    except ValueError as error:
+        print(error)
+
+
+def refuse(brush: Brush, line: list[Touch]) -> None:
+    """Print why `brush` does not paint `line`."""
+    try:
+        print("painted", brush.stroke((12, 5), line).size)
+    except ValueError as error:
+        print(error)
+
+
+def picture(mode: str) -> Raises[Image, ValueError]:
+    """A small picture in `mode`, all of one colour."""
+    samples: Array[u8, 2] = Array.zeros((5, 12), u8)
+    photo = Image.fromarray(samples).convert("RGB")
+    photo.rectangle((0, 0, 11, 4), fill="#204060")
+    return photo.convert(mode)
+
+
+def column(image: Image, channel: int) -> Raises[list[int], ValueError]:
+    """One channel, blue or alpha, down the middle, as eight bits."""
+    samples = image.convert("RGBA").to_array(u8)
+    return [int(samples[y, 6, channel]) for y in range(5)]
+
+
+def most_apart(one: Selection, other: Selection) -> f64:
+    """The largest difference between two selections."""
+    first, second = one.to_array(), other.to_array()
+    return f64(abs(first - second).max())
+
+
+def compare(one: Selection, other: Selection) -> None:
+    """Print how far two selections are apart, and what `one` covers over what `other` covers."""
+    first, second = one.to_array(), other.to_array()
+    share = first.astype(f64).sum() / second.astype(f64).sum()
+    print(f"{most_apart(one, other):.2f}, {share:.3f}")

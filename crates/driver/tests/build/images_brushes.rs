@@ -26,6 +26,20 @@ fn marks_and_strokes_are_where_they_should_be() -> io::Result<()> {
     Ok(())
 }
 
+/// `images.brushes` paints and erases along paths and pens on every kind of picture, and refuses
+/// settings that make no sense.
+#[test]
+fn brushes_paint_and_erase_every_kind_of_picture() -> io::Result<()> {
+    let found = printed_beside(
+        "images-painting",
+        include_str!("../fixtures/images/painting.byn"),
+        &[],
+        &[],
+    )?;
+    assert_eq!(found, PAINTING);
+    Ok(())
+}
+
 /// What `brushes.byn` prints.
 const MARKS: &str = "\
 areas over those of the formula
@@ -128,4 +142,55 @@ another seed
 a dot 1 nothing 0
 [0, 0, 50, 100, 75, 50]
 the stroke has more than a million marks
+";
+
+/// What `painting.byn` prints.
+const PAINTING: &str = "\
+against the pen of a path
+0.12, 0.993
+0.05, 0.993
+0.22, 0.997
+0.05, 0.999
+0.14, 0.999
+0.04, 1.000
+two curves are two strokes
+0.0
+0.0
+True
+0.0
+0.0
+paint and eraser
+L L [75, 122, 141, 122, 75] LA [234, 123, 51, 123, 234]
+LA LA [75, 122, 141, 122, 75] LA [234, 123, 51, 123, 234]
+RGB RGB [92, 67, 42, 67, 92] RGBA [234, 123, 51, 123, 234]
+RGBA RGBA [92, 67, 42, 67, 92] RGBA [234, 123, 51, 123, 234]
+I;16 I;16 [75, 122, 141, 122, 75] LA;16 [234, 123, 51, 123, 234]
+LA;16 LA;16 [75, 122, 141, 122, 75] LA;16 [234, 123, 51, 123, 234]
+RGB;16 RGB;16 [92, 67, 42, 67, 92] RGBA;16 [234, 123, 51, 123, 234]
+RGBA;16 RGBA;16 [92, 67, 42, 67, 92] RGBA;16 [234, 123, 51, 123, 234]
+L;F L;F [75, 122, 141, 122, 75] LA;F [234, 123, 51, 123, 234]
+LA;F LA;F [75, 122, 141, 122, 75] LA;F [234, 123, 51, 123, 234]
+RGB;F RGB;F [92, 67, 42, 67, 92] RGBA;F [234, 123, 51, 123, 234]
+RGBA;F RGBA;F [92, 67, 42, 67, 92] RGBA;F [234, 123, 51, 123, 234]
+True
+[0. 1. 1. 1. 0.] True
+what a brush refuses
+ValueError(message='size must be finite and >= 0, not -1.0')
+ValueError(message='size must be finite and >= 0, not nan')
+ValueError(message='hardness is 0 to 1, not 1.5')
+ValueError(message='aspect must be above 0')
+ValueError(message='angle must be finite, not inf')
+ValueError(message='spacing must be finite and >= 0, not -0.1')
+ValueError(message='jitter must be finite and >= 0, not nan')
+ValueError(message='opacity is 0 to 1, not 2.0')
+ValueError(message='flow is 0 to 1, not -0.5')
+ValueError(message='full must be above 0, not 0.0')
+ValueError(message='a curve needs a point')
+ValueError(message='the points of a curve must be finite, and their values >= 0')
+ValueError(message='the points of a curve go from left to right')
+ValueError(message='a touch must be finite')
+ValueError(message='the stroke has more than a million marks')
+ValueError(message='a picture has at least one pixel, not 0 by 4')
+ValueError(message='a path must be finite')
+ValueError(message=\"unknown color specifier: 'no colour'\")
 ";

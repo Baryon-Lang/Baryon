@@ -1,0 +1,207 @@
+# Image brushes
+
+`images.brushes` paints on a picture from [`images`](images.md), as GIMP's pencil, paintbrush and
+eraser do. A brush runs along a [path](image-paths.md), or as a pen moved over a tablet, and leaves
+marks so close to each other that they look like a line. It is a first draft;
+[roadmap](../../ROADMAP.md) 4.8.16 lists what follows.
+
+| Name | What it does |
+| --- | --- |
+| [`Brush(size, hardness=1.0, aspect=1.0, angle=0.0, spacing=0.05, jitter=0.0, opacity=1.0, flow=1.0, dynamics=[], tip=Tip.ROUND, hard=False)`](#the-brush) | A brush |
+| [`paint(image, along, color, mode=Blend.NORMAL, seed=0)`](#painting) | The picture with a stroke of a colour |
+| [`erase(image, along, seed=0)`](#erasing) | The picture made clear along a stroke |
+| [`stroke(size, along, seed=0)`](#a-stroke-as-a-selection) | What a stroke covers, as a [selection](image-selections.md) |
+| [`Touch(x, y, pressure=1.0, tilt=0.0, time=0.0)`](#a-pen) | Where a pen was, and how it was held |
+| [`Dynamic(input, setting, full=1.0, curve=[(0.0, 0.0), (1.0, 1.0)])`](#dynamics) | How the hand changes the brush |
+
+`along` is a `Path` or a list of `Touch`. Places are in pixels from the top left corner, so the
+middle of the first pixel is at `(0.5, 0.5)`.
+
+## Painting
+
+This program paints a gold line that gets thinner towards its end, and a pencil line under it:
+
+```python
+from images import Image
+from images.brushes import Brush, Dynamic, Input, Setting
+from images.paths import Path
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    blank: Array[u8, 2] = Array.zeros((200, 400), u8)
+    paper = Image.fromarray(blank).convert("RGB")
+    paper.rectangle((0, 0, 399, 199), fill="#1b2a41")
+
+    wave = Path.from_svg("M 40 100 C 120 20 240 180 360 60")
+    brush = Brush(24.0, hardness=0.6)
+    brush.dynamics = [Dynamic(Input.FADE, Setting.SIZE, 360.0, [(0.0, 1.0), (1.0, 0.1)])]
+    drawn = brush.paint(paper, wave, "gold")
+
+    line = Path.polygon([(40.0, 170.5), (360.0, 170.5)], closed=False)
+    drawn = Brush(3.0, hard=True).paint(drawn, line, "white")
+    drawn.save("wave.png")
+
+    pixels = drawn.to_array(u8)
+    for name, x, y in [("paper", 10, 10), ("wave", 40, 100), ("line", 200, 170)]:
+        print(name, pixels[y, x, :])
+```
+
+```text
+paper [27 42 65]
+wave [255 215   0]
+line [255 255 255]
+```
+
+A `Path` of several curves gives several strokes. `color` is written as anywhere in
+[`images`](images.md), and `mode` is a [`Blend`](image-filters.md).
+
+- **Paintbrush:** the edge of the stroke is smooth.
+- **Pencil:** with `hard=True` a pixel is painted in full or not at all.
+
+## The brush
+
+| Setting | What it does |
+| --- | --- |
+| `size` | The width of the tip in pixels |
+| `hardness` | The share of the tip, from its middle, that paints in full. From there to the edge the paint fades away. 0 to 1 |
+| `tip` | `Tip.ROUND`, `Tip.SQUARE` or `Tip.DIAMOND` |
+| `aspect` | The height of the tip over its width, above 0 and at most 1. A small one makes a flat nib |
+| `angle` | How far the tip is turned, in degrees, clockwise |
+| `spacing` | From one mark to the next, as a share of the size. From about 0.3 on you see the single marks |
+| `jitter` | How far marks are scattered around the line, as a share of the size |
+| `opacity` | What a stroke comes to at most, however often it crosses itself. 0 to 1 |
+| `flow` | How much of the way to `opacity` a single mark goes. 0 to 1 |
+| `dynamics` | [How the hand changes the brush](#dynamics) |
+| `hard` | Paint whole pixels only |
+
+Where marks overlap, a pixel that has the paint `m` and gets a mark that covers it by `d` has
+`m + flow * max(0, opacity * d - m)` afterwards. With a `flow` of 1 that is the stronger of the
+two, so a stroke has the edge of its tip, however close the marks are. With less, paint builds up
+where the brush stays longer.
+
+Jitter and `Input.RANDOM` draw from the generator that [`random`](random.md) has, started with
+`seed`. The same seed gives the same stroke on every machine; a `Path` gives its second curve
+`seed + 1`, and so on.
+
+## Erasing
+
+`erase` lowers the alpha of each pixel by the share that the stroke covers. The picture keeps its
+depth, and gets alpha if it had none:
+
+```python
+from images import Image
+from images.brushes import Brush, Touch
+
+
+def main() -> Raises[None, ValueError]:
+    samples: Array[u8, 2] = Array.zeros((9, 9), u8)
+    photo = Image.fromarray(samples + 90)
+    clear = Brush(6.0, hardness=0.0).erase(photo, [Touch(4.5, 4.5)])
+    print(photo.mode, clear.mode)
+    print(clear.to_array(u8)[4, :, 1])
+```
+
+```text
+L LA
+[255 255 189  66   0  66 189 255 255]
+```
+
+## A stroke as a selection
+
+`stroke` gives a [`Selection`](image-selections.md) for a picture of `size`, width first. Use it to
+let a filter work only along a stroke, or to lay a second picture on:
+
+```python
+from images import Image
+from images.brushes import Brush
+from images.layers import with_layer
+from images.paths import Path
+
+
+def main() -> Raises[None, ValueError]:
+    samples: Array[u8, 2] = Array.zeros((60, 200), u8)
+    day, night = Image.fromarray(samples + 220), Image.fromarray(samples + 30)
+    line = Path.polygon([(0.0, 30.0), (200.0, 30.0)], closed=False)
+    stroke = Brush(40.0, hardness=0.5).stroke(day.size, line)
+    print(with_layer(day, night, selection=stroke).to_array(u8)[::5, 100, 0])
+```
+
+```text
+[220 220 219 152  30  30  30  30  37 173 220 220]
+```
+
+## A pen
+
+A list of `Touch` is what a tablet gives: where the pen was, how hard it was pressed from 0 to 1,
+how far it leaned from upright in degrees, and when, in seconds. The pen goes in straight lines
+between touches, and what it does changes evenly on the way. One touch is a dot.
+
+## Dynamics
+
+A `Dynamic` takes one `Input`, divides it by `full`, keeps at most 1, and reads a value off `curve`:
+points `(place, value)` from left to right, with straight lines between them. That value changes
+one `Setting`.
+
+| Input | What it is |
+| --- | --- |
+| `Input.PRESSURE` | From 0 to 1 |
+| `Input.VELOCITY` | Pixels a second, from the times of the touches |
+| `Input.DIRECTION` | Where the stroke goes: 0 to the right, 0.25 down, 0.5 to the left, 0.75 up |
+| `Input.TILT` | Degrees from upright |
+| `Input.RANDOM` | From 0 to 1, another for each mark |
+| `Input.FADE` | How far the stroke has come, in pixels |
+
+| Setting | What the value does |
+| --- | --- |
+| `SIZE`, `OPACITY`, `FLOW`, `HARDNESS`, `ASPECT`, `SPACING`, `JITTER` | Multiplies it |
+| `ANGLE` | Adds that many whole turns |
+
+Here pressure makes the stroke wider, and a flat nib turns with the line:
+
+```python
+from images.brushes import Brush, Dynamic, Input, Setting, Touch
+
+
+def main() -> Raises[None, ValueError]:
+    pen = [Touch(5.0, 15.0, pressure=0.2), Touch(55.0, 15.0, pressure=1.0)]
+    soft = Brush(20.0, dynamics=[Dynamic(Input.PRESSURE, Setting.SIZE)])
+    mask = soft.stroke((60, 30), pen).to_array()
+    for x in [10, 30, 50]:
+        print(f"at {x} the stroke is {mask[:, x].sum():.1f} pixels wide")
+
+    nib = Brush(20.0, aspect=0.1, dynamics=[Dynamic(Input.DIRECTION, Setting.ANGLE)])
+    down = nib.stroke((60, 30), [Touch(30.0, 0.0), Touch(30.0, 30.0)]).to_array()
+    print(f"the nib going down is {down[15, :].sum():.1f} pixels wide")
+```
+
+```text
+at 10 the stroke is 5.8 pixels wide
+at 30 the stroke is 12.3 pixels wide
+at 50 the stroke is 18.8 pixels wide
+the nib going down is 2.0 pixels wide
+```
+
+## Errors
+
+| What went wrong | Error |
+| --- | --- |
+| A `size`, `spacing` or `jitter` below 0, a `hardness`, `opacity` or `flow` outside 0 to 1, an `aspect` that is not above 0 and at most 1, or one of them or `angle` that is not finite | `ValueError`, which names the setting |
+| A `full` that is not above 0, or a `curve` that is empty, goes back to the left, or has a value below 0 | `ValueError` |
+| A touch or a path that is not finite | `ValueError` |
+| More than a million marks in one stroke | `ValueError` |
+| A colour that cannot be read | `ValueError` |
+| A picture smaller than 1 by 1 | `ValueError` |
+
+## Cost
+
+On 4 cores, along an ellipse 5,000 pixels wide on a picture of 24 million pixels, `stroke` takes 0.3
+seconds with a brush of 10 or 100 pixels and 1 second with one of 400. The work grows with the area
+that all marks cover together, so a wide brush with a small `spacing` is the slow case.
+
+`paint` mixes the whole picture as light, which adds 2.5 seconds there however short the stroke is.
+`erase` adds 1.2.
+
+## Not built yet
+
+Brushes from files (GBR, GIH and ABR), patterns, bucket and gradient fills, the airbrush and ink
+(roadmap 4.8.16); the MyPaint engine, clone, heal and smudge (4.8.17).

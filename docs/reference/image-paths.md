@@ -286,7 +286,7 @@ The words and the results of filling are what PDF and SVG define. What is not GI
 
 Text can follow a path: see [Text along a path](image-text.md#text-along-a-path).
 
-Not built yet: stroking with a brush (roadmap 4.8.11).
+A brush can follow a path too: see [Image brushes](image-brushes.md).
 
 ## Errors
 
