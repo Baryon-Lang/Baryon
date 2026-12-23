@@ -24,6 +24,18 @@ def differences(many: Time[Array[f64, 1]], i: int, one: Time[f64]) -> int:
     return wrong
 
 
+def wrong_in(chosen: Time[Array[f64, 1]], many: Time[Array[f64, 1]], places: list[int]) -> int:
+    """How many of the times `chosen` are not those of `many` at `places`."""
+    if len(chosen) != len(places) or chosen.precision != many.precision:
+        return 1
+    wrong = 0
+    k = 0
+    for one in chosen:
+        wrong += differences(many, places[k], one)
+        k += 1
+    return wrong
+
+
 def main() -> Raises[None, ValueError | IERSRangeError]:
     """Builds the times both ways and counts the differences."""
     table = IERS_A.open()
@@ -64,6 +76,36 @@ def main() -> Raises[None, ValueError | IERSRangeError]:
             wrong += 1
         if not same(seed.jd[i], Time(dates[i], format="jd").jd):
             wrong += 1
+    if len(tdb) != n or tdb[3].iso != tdb.at(3).iso or tdb[-1].iso != tdb.at(n - 1).iso:
+        wrong += 1
+    late = [i for i in range(n) if jds[i] > 2455000.0]
+    wrong += wrong_in(tdb[many.jd > 2455000.0], tdb, late)
+    wrong += wrong_in(tdb[590:], tdb, [i for i in range(590, n)])
+    wrong += wrong_in(tdb[::-7], tdb, [i for i in range(n - 1, -1, -7)])
+    wrong += wrong_in(tdb[Array([5, 5, 0])], tdb, [5, 5, 0])
+    wrong += wrong_in(tdb[many.jd < 0.0], tdb, [])
+    # Each comparison of many times, with one time and with one for each, against one time's.
+    for other in [tdb[300], tdb[300].utc]:
+        masks = [
+            tdb < other, tdb <= other, tdb == other, tdb != other, tdb > other, tdb >= other,
+            other > tdb, other >= tdb, other == tdb, other != tdb, other < tdb, other <= tdb,
+        ]
+        paired = tdb[::-1].tai
+        pairs = [
+            tdb < paired, tdb <= paired, tdb == paired, tdb != paired, tdb > paired, tdb >= paired,
+        ]
+        for i in range(n):
+            one = tdb[i]
+            single = [
+                one < other, one <= other, one == other, one != other, one > other, one >= other,
+            ]
+            pair = paired[i]
+            matched = [one < pair, one <= pair, one == pair, one != pair, one > pair, one >= pair]
+            for k in range(6):
+                if masks[k][i] != single[k] or masks[k + 6][i] != single[k]:
+                    wrong += 1
+                if pairs[k][i] != matched[k]:
+                    wrong += 1
     messages: list[str] = []
     try:
         bad = Time(["2025-01-01 00:00:00", "2025-13-01 00:00:00"], format="iso")
