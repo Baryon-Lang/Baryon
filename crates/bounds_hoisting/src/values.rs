@@ -2,9 +2,9 @@
 //! hold before it starts: those whose index is the counter, a value the loop does not change,
 //! or a constant, plus a constant, and whose length the loop does not change.
 
-use crate::loops::{CountedLoop, statement_writes, terminator_writes, writes};
+use crate::loops::{CountedLoop, statement_writes, successors, terminator_writes, writes};
 use mir::{
-    BinaryOperator, Body, Check, ConstantValue, Local, Operand, Place, Projection, Rvalue,
+    BinaryOperator, BlockId, Body, Check, ConstantValue, Local, Operand, Place, Projection, Rvalue,
     StatementKind, TerminatorKind, UnaryOperator,
 };
 
@@ -62,12 +62,7 @@ pub(crate) struct Hoisted {
 
 /// Every index check of `counted` that can be made before the loop.
 pub(crate) fn hoistable(body: &Body<'_>, counted: &CountedLoop<'_>) -> Vec<Hoisted> {
-    let dominators = dominators(body);
-    let analysis = Analysis {
-        body,
-        counted,
-        dominators: &dominators,
-    };
+    let analysis = Analysis { body, counted };
     counted
         .blocks
         .iter()
@@ -81,8 +76,6 @@ struct Analysis<'a, 'db> {
     body: &'a Body<'db>,
     /// The loop.
     counted: &'a CountedLoop<'db>,
-    /// For each block, whether each block dominates it, as [`dominators`] gives them.
-    dominators: &'a [Vec<bool>],
 }
 
 /// A position in a body: a block, and the number of its statements that run before it.
@@ -291,7 +284,7 @@ impl<'db> Analysis<'_, 'db> {
         let runs_first = if defined.0 == at.0 {
             defined.1 < at.1
         } else {
-            self.dominators[at.0][defined.0]
+            dominates(self.body, defined.0, at.0)
         };
         runs_first.then_some((rvalue, defined))
     }
@@ -308,36 +301,30 @@ fn combine(operator: BinaryOperator, left: Affine, right: Affine) -> Option<Affi
     (offset.abs() <= LARGEST_OFFSET).then_some(Affine { base, offset })
 }
 
-/// For each block of `body`, whether each block dominates it: lies on every path to it from
-/// the entry. Every block dominates a block no path reaches.
+/// Whether block `first` dominates block `then`: lies on every path to it from the entry. Every
+/// block dominates a block no path reaches.
 ///
-/// Cost: a few passes over the blocks, each `blocks²` bits; bodies have hundreds of blocks at
-/// most.
-fn dominators(body: &Body<'_>) -> Vec<Vec<bool>> {
-    let count = body.blocks.len();
-    let predecessors = crate::loops::predecessors(body);
-    let mut dominators = vec![vec![true; count]; count];
-    if let Some(entry) = dominators.first_mut() {
-        *entry = (0..count).map(|block| block == 0).collect();
-    }
-    let mut changed = true;
-    while changed {
-        changed = false;
-        for block in 1..count {
-            let mut next = vec![true; count];
-            for &predecessor in &predecessors[block] {
-                for (kept, &dominates) in next.iter_mut().zip(&dominators[predecessor]) {
-                    *kept &= dominates;
-                }
-            }
-            next[block] = true;
-            if next != dominators[block] {
-                dominators[block] = next;
-                changed = true;
-            }
+/// Cost: one walk over the blocks the entry reaches without `first`. Few checks need the answer,
+/// so each walk is worth far less than finding every block's dominators for every loop.
+fn dominates(body: &Body<'_>, first: usize, then: usize) -> bool {
+    let mut seen = vec![false; body.blocks.len()];
+    seen[first] = true;
+    let mut pending = vec![0];
+    while let Some(block) = pending.pop() {
+        if seen[block] {
+            continue;
         }
+        if block == then {
+            return false;
+        }
+        seen[block] = true;
+        pending.extend(
+            successors(&body.blocks[block].terminator.kind)
+                .into_iter()
+                .map(BlockId::index),
+        );
     }
-    dominators
+    true
 }
 
 /// The local whose overflow flag `rvalue` negates, when it is `Not(copy t.1)`: the condition

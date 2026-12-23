@@ -27,6 +27,9 @@ Changes merged since 0.4.2. They become the notes of the next release.
   both sides read a property or a struct's operator, is a compile error: the value now runs
   first, and moves `n` before the key reads it. Read the key first, `key = n.tag`
   (roadmap 1.9.2102).
+- Faster builds of functions with many loops: a 71-line program of array reductions builds in 1.3
+  seconds instead of 6.5. The pass that moves bounds checks out of loops asks which blocks come
+  before others only where it needs to know (roadmap 2.11).
 - Faster: an `Angle` read from text, 300,000 in 0.17 seconds where 0.4.1 took 0.55, and a `Time`
   read from text, 0.07 seconds where it took 0.10. Both read the text's bytes once instead of
   cutting it into pieces, with the same values and messages (roadmap 4.2.4.15).
