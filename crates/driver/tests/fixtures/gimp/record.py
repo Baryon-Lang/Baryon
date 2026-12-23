@@ -51,6 +51,15 @@ def ramp():
     return np.repeat(np.arange(256) * 257, 3).reshape(1, 256, 3).astype(np.uint16)
 
 
+def dull():
+    """A picture 32 wide and 24 high in middling colours, each channel a noisy slope of its own
+    range, in the 256 steps of 8 bits."""
+    y, x = np.mgrid[0:24, 0:32]
+    slopes = [0.2 + 0.4 * x / 31, 0.3 + 0.5 * y / 23, 0.15 + 0.3 * (x + y) / 54]
+    noise = np.random.default_rng(7).normal(0, 0.03, (24, 32, 3))
+    return (np.clip(np.stack(slopes, 2) + noise, 0, 1) * 255).round().astype(np.uint16) * 257
+
+
 def scene():
     """A picture 23 wide and 17 high with a slope in each channel, and alpha that fades across."""
     y, x = np.mgrid[0:17, 0:23]
@@ -66,8 +75,10 @@ def main():
     shutil.copy(os.path.join(HERE, "chart.png"), work)
     png(os.path.join(work, "color.png"), scene()[:, :, :3])
     png(os.path.join(work, "clear.png"), scene())
+    png(os.path.join(HERE, "dull.png"), dull())
+    shutil.copy(os.path.join(HERE, "dull.png"), work)
     png(os.path.join(work, "ramp.png"), ramp())
-    for script in ["inside_gimp.py", "tones.py", "hues.py"]:
+    for script in ["inside_gimp.py", "tones.py", "hues.py", "spread.py"]:
         shutil.copy(os.path.join(HERE, script), work)
     run = "exec(open('/work/inside_gimp.py').read())"
     environment = {
@@ -89,6 +100,8 @@ def main():
         np.save(os.path.join(HERE, name + ".npy"), data.reshape(-1, 20, 20, channels))
     curves = np.fromfile(os.path.join(work, "curves.raw"), "<f4").reshape(-1, 256, 3)
     np.save(os.path.join(HERE, "curves.npy"), curves[:, :, 0])
+    spread = np.fromfile(os.path.join(work, "spread.raw"), "<f4").reshape(-1, 24, 32, 3)
+    np.save(os.path.join(HERE, "spread.npy"), spread)
     for name in FILES:
         shutil.copy(os.path.join(work, name + ".png"), HERE)
         data = np.fromfile(os.path.join(work, name + ".raw"), "<u2" if "16" in name else "u1")

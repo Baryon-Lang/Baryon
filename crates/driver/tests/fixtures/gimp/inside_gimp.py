@@ -11,6 +11,7 @@ gi.require_version("Gimp", "3.0")
 sys.path.insert(0, "/work")
 from gi.repository import Gegl, Gimp, Gio  # noqa: E402
 from hues import CLEAR, HUES  # noqa: E402
+from spread import SPREADS  # noqa: E402
 from tones import CURVES, TONES  # noqa: E402
 
 COLORS = {
@@ -74,6 +75,19 @@ def adjusted(image, operation, settings, kind):
     return data
 
 
+def spread(image, name, settings, eight, kind):
+    """The numbers of `image` in the pixel format `kind` after a case of `spread.py`."""
+    if isinstance(settings, dict):
+        return adjusted(image, name, settings, kind)
+    copy = image.duplicate()
+    depth = Gimp.Precision.U8_NON_LINEAR if eight else Gimp.Precision.FLOAT_NON_LINEAR
+    copy.convert_precision(depth)
+    getattr(copy.get_layers()[0], name)(*settings)
+    data = samples(copy, kind)
+    copy.delete()
+    return data
+
+
 def curve(points):
     """GIMP's smooth curve through `points`."""
     made = Gimp.Curve.new()
@@ -94,6 +108,8 @@ def recorded():
     ramp = opened("ramp.png")
     bends = [adjusted(ramp, "gimp:curves", {"curve": curve(c)}, "R'G'B' float") for c in CURVES]
     kept("curves.raw", b"".join(bends))
+    dull = opened("dull.png")
+    kept("spread.raw", b"".join(spread(dull, *case) for case in SPREADS))
 
     for name, source, precision, base in [
         ("rgb8", "color.png", Gimp.Precision.U8_NON_LINEAR, None),

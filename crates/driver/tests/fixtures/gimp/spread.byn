@@ -1,0 +1,54 @@
+"""The cases of GIMP's Colors menu that look at the whole picture, worked out in Baryon in the order
+of `spread.py`: `marks.byn` compares them with what GIMP gave.
+"""
+
+from images_colors import encoded, linear
+from images_spread import enhanced, equalized, hsv_stretched, stretched, white_balanced
+
+
+def spread_names() -> list[str]:
+    """What each case is called in the output."""
+    return [
+        "stretch together", "stretch apart", "stretch together, perceptual",
+        "stretch apart, perceptual", "stretch in HSV", "colour enhance", "white balance",
+        "white balance, 8 bits", "equalize, 8 bits",
+    ]
+
+
+def spread(case: int, samples: Array[f64, 3]) -> Array[f64, 3]:
+    """The picture of sRGB numbers `samples` after the adjustment `case`, in the numbers
+    `spread.py` keeps for it."""
+    if case == 2 or case == 3:
+        return stretched(samples, case == 2)
+    if case == 4:
+        return hsv_stretched(samples)
+    if case == 8:
+        return rounded(equalized(samples, 256))
+    light = samples.copy()
+    for row in range(light.shape[0]):
+        for column in range(light.shape[1]):
+            for channel in range(3):
+                light[row, column, channel] = linear(samples[row, column, channel])
+    if case == 5:
+        return enhanced(light)
+    if case == 6:
+        return white_balanced(light, 1024)
+    if case == 7:
+        light = white_balanced(light, 256)
+        for row in range(light.shape[0]):
+            for column in range(light.shape[1]):
+                for channel in range(3):
+                    light[row, column, channel] = encoded(light[row, column, channel])
+        return rounded(light)
+    return stretched(light, case == 0)
+
+
+def rounded(samples: Array[f64, 3]) -> Array[f64, 3]:
+    """`samples` as a picture of 8 bits holds them."""
+    result = samples.copy()
+    for row in range(samples.shape[0]):
+        for column in range(samples.shape[1]):
+            for channel in range(3):
+                value = max(0.0, min(1.0, samples[row, column, channel]))
+                result[row, column, channel] = f64(int(value * 255.0 + 0.5)) / 255.0
+    return result

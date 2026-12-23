@@ -71,6 +71,15 @@ warmer: within 0.5
 colour to alpha 1: within 1e-05
 colour to alpha 2: within 1e-05
 colour to alpha 3: within 1e-05
+stretch together: within 1e-05
+stretch apart: within 1e-05
+stretch together, perceptual: within 1e-05
+stretch apart, perceptual: within 1e-05
+stretch in HSV: within 1e-05
+colour enhance: within 0.01
+white balance: within 1e-05
+white balance, 8 bits: within 1e-05
+equalize, 8 bits: within 1e-05
 rgb8.png: RGB, equal
 rgba8.png: RGBA, equal
 grey8.png: L, equal
@@ -89,6 +98,11 @@ fn results_are_within_the_marks_of_gimp() -> io::Result<()> {
             ("main.byn", include_str!("../fixtures/gimp/marks.byn")),
             ("tones.byn", include_str!("../fixtures/gimp/tones.byn")),
             ("hues.byn", include_str!("../fixtures/gimp/hues.byn")),
+            ("spread.byn", include_str!("../fixtures/gimp/spread.byn")),
+            (
+                "images_spread.byn",
+                include_str!("../../library/images_spread.byn"),
+            ),
             (
                 "images_hues.byn",
                 include_str!("../../library/images_hues.byn"),

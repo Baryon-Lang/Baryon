@@ -13,15 +13,17 @@ reads its source, nor the plug-ins and scripts inside its packages.
 | File | What it is |
 | --- | --- |
 | `chart.png` | The input: 400 colours in 16 bits, greys, the corners of the colour cube, dark ones and random ones |
+| `dull.png` | A second input, a small picture that uses the middle of each channel's range |
 | `light.npy`, `lab.npy`, `lch.npy`, `hsv.npy`, `hsl.npy`, `cmyk.npy` | The chart in each of GIMP's colour spaces, as `f32` |
 | `rgb8.png` to `indexed.png` | A small picture saved by GIMP in seven kinds of PNG file |
 | `rgb8.npy` to `indexed.npy` | What GIMP reads back from each, as red, green, blue and alpha |
 | `tones.npy` | The chart after each case of `tones.py`: GIMP's Colors menu |
 | `hues.npy`, `clear.npy` | The chart after each case of `hues.py`; the second has alpha |
+| `spread.npy` | `dull.png` after each case of `spread.py` |
 | `curves.npy` | 256 greys after each curve of `tones.py` |
-| `marks.byn`, `tones.byn`, `hues.byn` | The program that compares |
+| `marks.byn`, `tones.byn`, `hues.byn`, `spread.byn` | The program that compares |
 | `prepare_gimp.sh` | Unpacks GIMP 3.2.2 from Ubuntu's archive into a folder of its own |
-| `record.py`, `inside_gimp.py`, `tones.py`, `hues.py` | The scripts that write the files above, all but the first run by GIMP |
+| `record.py`, `inside_gimp.py`, `tones.py`, `hues.py`, `spread.py` | The scripts that write the files above, all but the first run by GIMP |
 
 ## The marks
 
@@ -33,6 +35,8 @@ reads its source, nor the plug-ins and scripts inside its packages.
 | Hue-saturation, colour balance, colorize and colour to alpha | 1e-5 | 1.5e-6 |
 | Hue-chroma | 0.01 in CIEDE2000 | 0.0072 |
 | Colour temperature | 0.5 in CIEDE2000 | 0.24 |
+| Stretch contrast, white balance and equalize, the last two on 8 bits as well | 1e-5 | 1.4e-6 |
+| Colour enhance | 0.01 in CIEDE2000 | 0.0005 |
 | The seven files | Equal | None |
 
 GIMP differs in these places, by choice of definition:
@@ -45,6 +49,11 @@ GIMP differs in these places, by choice of definition:
   eye can see.
 - It draws a curve from 256 places and moves each point to the nearest, by up to 0.002. Ours keeps
   the points where they are, so the cases here have theirs on those places.
+- White balance gives up 0.6% of the pixels at each end, where its manual says 0.05%. Ours does what
+  GIMP does.
+- Equalizing a picture of more than 8 bits, it counts each number at the nearest of 1024 places but
+  looks it up at the place below, so a number can miss the pixels that share its own place. Ours
+  counts and looks up alike. On `dull.png` that differs by up to 0.033, so it has no case here.
 - Levels with both inputs equal, and an exposure whose black is as bright as its white, stretch
   nothing to a range. GIMP picks a stretch; ours refuses.
 

@@ -109,12 +109,22 @@ def hue_chroma(
     """Hue-Chroma: the linear light moved in LCh, its hue by `turn` degrees and its chroma and
     lightness by as much as given, in the units of `lab_to_lch`. The chroma stops at 0, and a grey,
     which has no hue, stays one."""
+    level, strength, hue = light_to_lch(light)
+    strength = max(0.0, strength + chroma) if strength > _NO_HUE else 0.0
+    return lch_to_light((level + lightness, strength, hue + turn))
+
+
+def light_to_lch(light: tuple[f64, f64, f64]) -> tuple[f64, f64, f64]:
+    """The lightness, chroma and hue in degrees of linear light, under the white of print, D50."""
     x, y, z = rgb_to_xyz(light[0], light[1], light[2])
     x, y, z = d65_to_d50(x, y, z)
     level, a, b = xyz_to_lab(x, y, z, d50())
-    level, strength, hue = lab_to_lch(level, a, b)
-    strength = max(0.0, strength + chroma) if strength > _NO_HUE else 0.0
-    level, a, b = lch_to_lab(level + lightness, strength, hue + turn)
+    return lab_to_lch(level, a, b)
+
+
+def lch_to_light(color: tuple[f64, f64, f64]) -> tuple[f64, f64, f64]:
+    """The linear light of a lightness, chroma and hue, the inverse of `light_to_lch`."""
+    level, a, b = lch_to_lab(color[0], color[1], color[2])
     x, y, z = lab_to_xyz(level, a, b, d50())
     x, y, z = d50_to_d65(x, y, z)
     return xyz_to_rgb(x, y, z)
