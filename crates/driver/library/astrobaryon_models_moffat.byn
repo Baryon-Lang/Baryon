@@ -1,6 +1,7 @@
 """AstroBaryon's `Moffat2D` and `Const2D` (roadmap 4.2.7.1), as `AstroPy` 8.0's
 `astropy.modeling.models` evaluates and differentiates them, in the same order of operations,
-so every value has `AstroPy`'s bits where the C library's `pow` and `log` are glibc's.
+so every value has `AstroPy`'s bits when `AstroPy` runs on correctly rounded `pow` and `log`, as
+Baryon does.
 
 Internal to the standard library: `astrobaryon.modeling.models` re-exports the public names.
 `AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
@@ -219,12 +220,14 @@ class Const2D(Struct, Fittable2DModel):
     def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
         """`amplitude` at each point of a grid."""
         out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
-        return out + self.amplitude.value
+        out[:, :] = self.amplitude.value
+        return out
 
     def evaluate(self, x: Array[f64, 1], y: Array[f64, 1], amplitude: f64) -> Array[f64, 1]:
         """`amplitude` at each point, as `AstroPy`'s `evaluate`."""
         out: Array[f64, 1] = Array.zeros(x.shape[0])
-        return out + amplitude
+        out[:] = amplitude
+        return out
 
     def __add__(self, other: Operand2D) -> CompoundModel2D:
         """The compound model `self + other`, as `AstroPy`'s."""

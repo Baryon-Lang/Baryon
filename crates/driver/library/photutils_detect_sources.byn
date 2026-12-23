@@ -6,20 +6,25 @@ noise, measured from the sigma-clipped image unless given. `detect_sources` labe
 connected group of at least `n_pixels` pixels above the threshold, numbering the groups from 1
 in the order a row-by-row scan first meets them, as SciPy's `label` numbers them.
 
-Photutils warns when a threshold is negative and when nothing is found; Baryon has no warnings,
-so the negative threshold is used as given and nothing found returns None, silently.
+A negative threshold is used as given and nothing found returns None, each with Photutils'
+warning.
 
 Internal to the standard library: `photutils.segmentation` re-exports the public names.
 Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+import warnings
+
 from math import isfinite, isnan, nan
 
 from astrobaryon.stats import SigmaClip
+from astrobaryon.utils.exceptions import AstropyUserWarning
 from astrobaryon_stats_bounds import whole_bounds
+from astrobaryon_stats_clip import warn_invalid
 from photutils_calc import nanmean, nanstd
 from photutils_estimators import default_clip
+from photutils_exceptions import NoDetectionsWarning
 from photutils_labels import LabelStats
 from photutils_segmimage import SegmentationImage
 
@@ -41,19 +46,30 @@ def _statistics_values(
             raise ValueError("mask must have the same shape as the input image")
     flat: Array[f64, 1] = Array.zeros(rows * columns)
     count = 0
+    nonfinite = False
     for i in range(rows):
         for j in range(columns):
             value = data[i, j]
+            masked = False
             if mask is not None:
-                if mask[i, j]:
-                    value = nan
-            if not isfinite(value):
+                masked = mask[i, j]
+            if masked:
+                value = nan
+            elif not isfinite(value):
+                nonfinite = True
                 value = nan
             if sigma_clip is None or not isnan(value):
                 flat[count] = value
                 count += 1
     if sigma_clip is None:
+        if nonfinite:
+            warnings.warn(
+                "Input data contains nonfinite values (NaN or inf), which were excluded from the "
+                + "background statistics.", AstropyUserWarning,
+            )
         return flat
+    if nonfinite:
+        warn_invalid()
     finite: Array[f64, 1] = Array.zeros(count)
     for k in range(count):
         finite[k] = flat[k]
@@ -68,8 +84,9 @@ def detect_threshold(
 ) -> Raises[Array[f64, 2], ValueError]:
     """The detection threshold image, `background + error * n_sigma`, as Photutils'
     `detect_threshold`. A background or error not given is the mean or standard deviation of
-    the pixels left after `sigma_clip`, or of every finite unmasked pixel for None. Raises
-    Photutils' `ValueError` for a mask of another shape."""
+    the pixels left after `sigma_clip`, or of every finite unmasked pixel for None, which warns
+    when an unmasked pixel is not finite. Raises Photutils' `ValueError` for a mask of another
+    shape."""
     level = 0.0
     noise = 0.0
     if background is None or error is None:
@@ -115,6 +132,29 @@ def detect_threshold(
         for j in range(columns):
             threshold[i, j] = background[i, j] + error[i, j] * n_sigma
     return threshold
+
+
+def _warn_negative_threshold(below: str) -> None:
+    """Photutils' warning of a negative threshold, `below` saying how it is negative."""
+    warnings.warn(
+        f"{below}. Pixels with zero or negative values can be included in the detected sources. "
+        + "SourceCatalog sets negative data values to zero when computing the source moments.",
+        AstropyUserWarning,
+    )
+
+
+def _found(
+    above: InOut[Array[bool, 2]], n_pixels: int, connectivity: int,
+) -> SegmentationImage | None:
+    """The groups of at least `n_pixels` connected pixels of `above` as `_segments` numbers them,
+    or None with Photutils' `NoDetectionsWarning` when there are none."""
+    segments = _segments(above, n_pixels, connectivity == 8)
+    if segments is None:
+        warnings.warn(
+            "No sources were found. Try lowering the threshold or n_pixels parameters.",
+            NoDetectionsWarning,
+        )
+    return segments
 
 
 def _checked_connectivity(connectivity: int) -> Raises[None, ValueError]:
@@ -221,10 +261,18 @@ def detect_sources(
     """The sources of `data`, as Photutils' `detect_sources`: each group of at least
     `n_pixels` connected pixels above the `threshold` image, labelled from 1 in row-by-row scan
     order. Pixels connect through their 8 neighbours, or their 4 edge neighbours for
-    `connectivity=4`; masked pixels are never part of a source. None when nothing is found.
+    `connectivity=4`; masked pixels are never part of a source. None when nothing is found, with
+    a `NoDetectionsWarning`; a negative threshold is used as given, with an `AstropyUserWarning`.
     Raises Photutils' `ValueError` for `n_pixels` below 1, a connectivity other than 4 or 8,
     and a mask of another shape or covering every pixel, and `ValueError` for a threshold image
     of another shape."""
+    negative = 0
+    for i in range(threshold.shape[0]):
+        for j in range(threshold.shape[1]):
+            if threshold[i, j] < 0.0:
+                negative += 1
+    if negative > 0:
+        _warn_negative_threshold(f"threshold has {negative} negative value(s)")
     if n_pixels <= 0:
         raise ValueError(f"n_pixels must be a positive integer, got {n_pixels}")
     _checked_mask(data, mask)
@@ -232,7 +280,7 @@ def detect_sources(
     if threshold.shape[0] != data.shape[0] or threshold.shape[1] != data.shape[1]:
         raise ValueError("threshold must have the same shape as the input image")
     above = _above(data, 0.0, threshold, mask)
-    return _segments(above, n_pixels, connectivity == 8)
+    return _found(above, n_pixels, connectivity)
 
 
 def detect_sources(
@@ -240,9 +288,11 @@ def detect_sources(
     mask: Array[bool, 2] | None = None,
 ) -> Raises[SegmentationImage | None, ValueError]:
     """The sources of `data` above one `threshold` for every pixel."""
+    if threshold < 0.0:
+        _warn_negative_threshold(f"threshold is negative ({threshold})")
     if n_pixels <= 0:
         raise ValueError(f"n_pixels must be a positive integer, got {n_pixels}")
     _checked_mask(data, mask)
     _checked_connectivity(connectivity)
     above = _above(data, threshold, None, mask)
-    return _segments(above, n_pixels, connectivity == 8)
+    return _found(above, n_pixels, connectivity)

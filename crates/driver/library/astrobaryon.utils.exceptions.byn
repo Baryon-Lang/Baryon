@@ -1,0 +1,22 @@
+"""The `astrobaryon.utils.exceptions` module: the category AstroBaryon and Photutils-Baryon warn
+with, as AstroPy's `astropy.utils.exceptions` names it (roadmap 1.7.26). Use it to choose which
+warnings a program shows:
+
+```
+import warnings
+
+from astrobaryon.utils.exceptions import AstropyUserWarning
+
+warnings.simplefilter("ignore", AstropyUserWarning)
+```
+
+AstroPy's `AstropyWarning`, the parent of all its categories, is not here. Categories are flat
+(decision 0082) and nothing warns with it, so a filter on it would match no warning; without the
+name, a program that asks for one does not compile.
+"""
+
+
+class AstropyUserWarning(Warning):
+    """The category of a warning about the values a program passed or what came of them, such as
+    an image with NaN pixels or a fit that failed. Most warnings of AstroBaryon and
+    Photutils-Baryon are of this one."""

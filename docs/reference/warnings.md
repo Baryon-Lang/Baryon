@@ -91,10 +91,11 @@ or inside a `prange` or `simd` loop; and passing such a function as a `Callable`
 Each warning is checked against the filters, newest first, and the first that matches decides
 its action. A filter matches when each of its fields does: `message` the start of the warning's
 text, ignoring case; `category` the warning's category, or any of a tuple of them, such as
-`(ErfaWarning, RuntimeWarning)`; `module` the start of the name of the module the `warn` call
-is in, such as `main` or `erfa`, where Python's `__main__` names `main` too; and `lineno` its
-line, where 0 matches every line. A standard module kept in several files counts as one: `erfa`
-matches a warning shown at `<std>/erfa_common.byn`. With no matching filter the action is `"default"`.
+`(ErfaWarning, RuntimeWarning)`; `module` the start of the name of the module the `warn` call is
+in, such as `main` or `erfa`, where Python's `__main__` names `main` too; and `lineno` its line,
+where 0 matches every line and a negative number panics, as Python raises. A standard module
+kept in several files counts as one: `erfa` matches a warning shown at `<std>/erfa_common.byn`.
+With no matching filter the action is `"default"`.
 
 | Action | The warning is |
 | --- | --- |
@@ -105,9 +106,11 @@ matches a warning shown at `<std>/erfa_common.byn`. With no matching filter the 
 | `"ignore"` | Never shown |
 | `"error"` | A panic with the warning's line, category and message |
 
-`simplefilter` and `filterwarnings` put a filter first, or last with `append=True`, and a filter
-equal to one already there replaces it. Any change to the filters forgets what the `"default"`,
-`"once"` and `"module"` actions have shown, as in Python, so a warning shown once shows again.
+`simplefilter` and `filterwarnings` put a filter first, or last with `append=True`. A filter equal
+to one already there moves to the front, and with `append=True` stays where it is. Any change to the
+filters forgets what the `"default"`, `"once"` and `"module"` actions have shown, as in Python, so a
+warning shown once shows again. Entering or leaving a [`catch_warnings`](#catch_warnings) block is
+such a change.
 `resetwarnings()` removes every filter, the defaults below too.
 
 A program starts with Python's default filters: `DeprecationWarning` is shown in `main` and
@@ -115,8 +118,13 @@ ignored elsewhere, and `PendingDeprecationWarning`, `ImportWarning` and `Resourc
 ignored. The `BARYON_WARNINGS` environment variable adds filters before the program runs, in the
 syntax of Python's `PYTHONWARNINGS`: entries `action:message:category:module:line` separated by
 commas, the later winning, so `BARYON_WARNINGS=error::RuntimeWarning` turns every
-`RuntimeWarning` into a panic. `-W` on [`baryon run` and `baryon test`](commands.md#warnings-filters) adds
-filters the same way.
+`RuntimeWarning` into a panic. A category is given by its class name alone, whatever module it is
+from, as in `ignore::NoDetectionsWarning`. A module is the whole name of a module or of the package
+it is in, not the start of one. An entry that cannot be read is skipped, and the first use of the
+filters says so on standard error, `Invalid -W option ignored: invalid action: 'eror'`, in Python's
+words; a category no program has is not noticed. `-W` on
+[`baryon run` and `baryon test`](commands.md#warnings-filters)
+adds filters the same way.
 
 ```python
 import warnings
@@ -211,9 +219,11 @@ def main():
 
 This prints `main.byn:6: RuntimeWarning: slow convergence at step 7`, then the lines for steps
 407 and 807, then `1000.0`. A `catch_warnings(record=True)` block around the loop records the
-loop's warnings, and one inside the body records that iteration's own. With the `"error"`
-action, the panic names the first matching warning in iteration order, after the warnings before
-it are shown.
+loop's warnings, and one inside the body records that iteration's own. The body can read the
+block around the loop too: its `records()` are those from before the loop, the same in every
+iteration, and the loop's own join them when it ends, where a plain loop would add each at once.
+With the `"error"` action, the panic names the first matching warning in iteration order, after the
+warnings before it are shown.
 
 A `simd` body cannot call `warnings.warn`: its iterations run several at a time in one
 instruction. Count what you would warn about with a reduction, and warn once after the loop.
@@ -222,6 +232,52 @@ more than a thousand lines. The warnings of [`erfa`](erfa.md#errors-and-warnings
 themselves: a `prange` loop over a thousand dates of which 512 are doubtful shows one warning,
 `ERFA function "dat" yielded 512 of "dubious year (Note 1)"`, as `pyerfa` does for an array of
 them, where the first of them was issued.
+
+## Warnings of the libraries
+
+[`erfa`](erfa.md), AstroBaryon and Photutils-Baryon warn where `pyerfa`, AstroPy and Photutils do,
+with the same text, and return the same values, but for two: `WCSAxes` changes a tick spacing that
+its format cannot write without a warning, and `WCS(header)` gives no `FITSFixedWarning`. Their
+categories are:
+
+| Category | From | Given for |
+| --- | --- | --- |
+| `ErfaWarning` | `erfa` | A date or place outside the range a routine is accurate in |
+| `AstropyUserWarning` | `astrobaryon.utils.exceptions` | Values that were left out, changed or not usable, and a fit that may have failed: most warnings of both libraries |
+| `NoDetectionsWarning`, `DeblendWarning` | `photutils.utils` | No source or peak found; a source deblended in another mode than the one asked for |
+| `VerifyWarning` | `fits` | A FITS card that does not meet the standard, or was changed to |
+| `IERSDegradedAccuracyWarning` | `astrobaryon.utils.iers` | A time outside the Earth orientation table, when the table's setting is `"warn"` |
+| `AstropyDatetimeLeapSecondWarning` | `astrobaryon.time` | A leap second moved to the next second by `to_datetime` |
+| `IllegalHourWarning`, `IllegalMinuteWarning`, `IllegalSecondWarning` | `astrobaryon.coordinates` | An angle text with 24 hours, or 60 minutes or seconds |
+
+In Python most of these are subclasses of `AstropyWarning`, and a filter on it covers them all.
+Categories here are flat, so there is no `AstropyWarning`: a filter names each category it means,
+several in a tuple.
+
+```python
+import warnings
+
+from astrobaryon.stats import sigma_clipped_stats
+from astrobaryon.utils.exceptions import AstropyUserWarning
+from math import nan
+from photutils.utils import NoDetectionsWarning
+
+
+def main() -> Raises[None, ValueError]:
+    data = Array([1.0, 2.0, nan, 3.0])
+    print(sigma_clipped_stats(data))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", (AstropyUserWarning, NoDetectionsWarning))
+        print(sigma_clipped_stats(data))
+```
+
+The first call warns that `Input data contains invalid values (NaNs or infs), which were
+automatically clipped.`, and the second is silent. The place a library's warning names is inside
+the library, `<std>/astrobaryon_stats_clip.byn:57`, and a `module` filter matches it by the start
+of that file's name.
+
+A warning says what the library noticed, not how to go on, so a program that has to act reads
+the result: `None`, a flag or a NaN, as each page says.
 
 ## Deprecations
 

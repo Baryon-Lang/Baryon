@@ -287,11 +287,6 @@ def _query_order(points: Array[f64, 2]) -> Array[int, 1]:
     return keys.argsort()
 
 
-def has_distances(h: HeldMany) -> bool:
-    """Whether the positions `h` have distances: a `SkyCoord` gets them for all or for none."""
-    return h.lon.shape[0] > 0 and not isnan(h.distance[0])
-
-
 def _degrees(here: Held[f64], there: Held[f64]) -> f64:
     """The angle in degrees between `here` and `there`, already in one frame, as AstroPy's
     `here.separation(there)` measures it."""
@@ -314,7 +309,10 @@ def _point_parsecs(h: Held[f64]) -> Vec3:
 def _parsecs(here: Held[f64], there: Held[f64]) -> f64:
     """The distance in parsecs between `here` and `there`, already in one frame, as AstroPy's
     `here.separation_3d(there)` measures it: each as a point in parsecs, then the length of
-    their difference with ERFA's `pm`."""
+    their difference with ERFA's `pm`. NaN when either has no distance, asked of each pair,
+    since a catalog may lack the distance of some of its rows (roadmap 1.9.1429)."""
+    if isnan(here.distance) or isnan(there.distance):
+        return nan
     return pm(pmp(_point_parsecs(here), _point_parsecs(there)))
 
 
@@ -378,12 +376,8 @@ def matched(
     for i in prange(n):
         degrees[i] = _degrees(held_at(catalog, indices[i]), held_at(seen, i))
     parsecs = Array.zeros(n)
-    both = has_distances(spaced) and has_distances(catalog)
     for i in prange(n):
-        if both:
-            parsecs[i] = _parsecs(held_at(catalog, indices[i]), held_at(spaced, i))
-        else:
-            parsecs[i] = nan
+        parsecs[i] = _parsecs(held_at(catalog, indices[i]), held_at(spaced, i))
     return (indices, degrees, parsecs)
 
 
@@ -453,10 +447,6 @@ def pairs_within(
     for k in prange(total):
         degrees[k] = _degrees(held_at(first, ones[k]), held_at(back, twos[k]))
     parsecs = Array.zeros(total)
-    both = has_distances(first) and has_distances(back)
     for k in prange(total):
-        if both:
-            parsecs[k] = _parsecs(held_at(first, ones[k]), held_at(back, twos[k]))
-        else:
-            parsecs[k] = nan
+        parsecs[k] = _parsecs(held_at(first, ones[k]), held_at(back, twos[k]))
     return (ones, twos, degrees, parsecs)

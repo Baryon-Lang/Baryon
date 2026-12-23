@@ -41,7 +41,7 @@ chapter, which features `baryon build` compiles into a working program and which
 | [Values and references](values-and-references.md) | Moves, copies, borrows, and the exclusivity check, written as a decision procedure |
 | [Copy types](copy-types.md) | Which types copy instead of moving, generic `Copy` structs included, and why structs move by default |
 | [Errors and panics](errors.md) | `Raises`, `raise`, `try`/`except`, and failures that stop the program |
-| [Warnings](warnings.md) | The `warnings` module: `warn`, categories, filters and `catch_warnings`, with Python's names and lines |
+| [Warnings](warnings.md) | The `warnings` module: `warn`, categories, filters and `catch_warnings`, with Python's names and lines, and the categories `erfa`, AstroBaryon and Photutils-Baryon warn with, `astrobaryon.utils.exceptions` among them |
 | [Parallel and vector loops](parallel-loops.md) | `prange`, reductions, the disjoint-write rule, adding into shared arrays with `accumulate=`, and `simd` |
 | [Arrays and loops on a GPU](gpu.md) | The `gpu` module: `DeviceArray`, copies between the host and a graphics card, `prange` loops that run there, `DeviceError`, and what is exact |
 | [Tests](tests.md) | `@test` functions and how `baryon test` runs and reports them |

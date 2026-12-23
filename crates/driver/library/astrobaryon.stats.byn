@@ -108,10 +108,9 @@ def biweight_midvariance(
     that weighs each value down by its distance from `M`, to zero beyond `c` median absolute
     deviations. `modify_sample_size` counts only the values within that distance.
 
-    `AstroPy` raises each weight to the fourth power with NumPy's `power`, which on processors
-    with AVX-512 is vector code that can round the last bit differently from the C library's
-    `pow`, which Baryon uses, as NumPy does on other processors; against `AstroPy` on such a
-    processor the result can differ in its last bits.
+    `AstroPy` raises each weight to the fourth power with NumPy's `power`, which can round the last
+    bit differently from Baryon's correctly rounded `pow`, so the two results can differ in their
+    last bits.
     """
     return midvariance(data, c, M, modify_sample_size, ignore_nan)
 

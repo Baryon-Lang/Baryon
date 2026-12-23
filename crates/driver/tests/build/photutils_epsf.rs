@@ -3,6 +3,7 @@
 //! recorded in `tests/fixtures/epsf/`, and their errors.
 
 use super::examples::prints;
+use super::library_warnings::prints_and_warns;
 use super::photutils_psf::{example_of, prints_beside};
 use std::io;
 
@@ -35,10 +36,14 @@ fn averaged_psfs_match_photutils() -> io::Result<()> {
 /// Stars, settings and catalogs that cannot be used raise Photutils' messages.
 #[test]
 fn bad_effective_psfs_raise_their_errors() -> io::Result<()> {
-    prints(
+    prints_and_warns(
         "photutils-epsf-errors",
         include_str!("../fixtures/epsf/errors.byn"),
         include_str!("../fixtures/epsf/errors.txt"),
+        "AstropyUserWarning: Input data array contains invalid data that will be masked.\n\
+         AstropyUserWarning: The FWHM of the ePSF could not be measured, so the 'auto' \
+         smoothing_kernel and fit_shape fall back to the 'quartic' kernel and a fit \
+         shape of 5.\n",
     )
 }
 
