@@ -231,11 +231,17 @@ fn header(file: &mut impl Read, offset: u64, index: usize) -> Result<Hdu, Failur
         }
         blocks += 1;
         for card in block.chunks_exact(CARD) {
-            let Ok(card) = std::str::from_utf8(card) else {
-                return Err(Failure::Invalid(
-                    "a FITS header card is not ASCII text".to_owned(),
-                ));
-            };
+            // A byte past ASCII, which the standard does not allow, reads as `?`, as in `AstroPy`.
+            let card: String = card
+                .iter()
+                .map(|&byte| {
+                    if byte.is_ascii() {
+                        char::from(byte)
+                    } else {
+                        '?'
+                    }
+                })
+                .collect();
             if cards.is_empty() && blocks == 1 {
                 let first = if index == 0 { "SIMPLE  =" } else { "XTENSION=" };
                 if !card.starts_with(first) {
@@ -249,7 +255,7 @@ fn header(file: &mut impl Read, offset: u64, index: usize) -> Result<Hdu, Failur
             if card.trim_end() == "END" {
                 break 'blocks;
             }
-            cards.push(card.to_owned());
+            cards.push(card);
         }
     }
     let hdu_offset = offset + blocks * BLOCK as u64;
