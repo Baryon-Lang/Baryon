@@ -20,7 +20,7 @@ Changes merged since 0.4.2. They become the notes of the next release.
 - `get_body_barycentric` and `get_body_barycentric_posvel`: where the Sun, the Moon and the
   planets are from the solar system's barycentre, and how fast they move, always in au and au a
   day, where AstroPy gives km from a JPL file
-  ([Where a body is](docs/reference/sky-coordinates.md#where-a-body-is-from-the-barycentre),
+  ([Where a body is](docs/reference/sky-bodies.md#where-a-body-is-from-the-barycentre),
   roadmap 4.2.4.10).
 - `astrobaryon.visualization.wcsaxes`: `WCSAxes` draws an image with right ascension and
   declination, or any two celestial coordinates, along its edges and their grid over it, with
@@ -1911,7 +1911,7 @@ New since 0.4.0. Each is tested and documented, and each may still change before
   centre or from an `EarthLocation`, with light travel time, deflection and aberration, the
   distance held in au and the observer carried into later GCRS frames, each matching AstroPy
   8.0.2 to the last bit through every frame
-  ([The Sun, the Moon and the planets](docs/reference/sky-coordinates.md#the-sun-the-moon-and-the-planets),
+  ([The Sun, the Moon and the planets](docs/reference/sky-bodies.md),
   roadmap 4.2.4.2).
 - Added: the `ITRS` frame in `astrobaryon.coordinates`, axes fixed to the turning Earth:
   `ITRS(obstime=t)` takes any `SkyCoord` in, read as `x`, `y` and `z` in parsecs or as a
