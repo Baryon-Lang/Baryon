@@ -201,8 +201,3 @@ star, 5 to 25 pixels a side, half with errors, some with masks or NaN and infini
 that Photutils refuses; and `centroid_sources` with `centroid_2dg` and errors on 20 images of two
 stars. Every one is within 1e-12 pixels of Photutils', the largest difference recorded being 5e-15.
 A further test checks every other error message.
-
-## Not built yet
-
-- `find_peaks`' `centroid_func`, which adds columns of centroids to its table. Give
-  `centroid_sources` the table's `x_peak` and `y_peak` instead.

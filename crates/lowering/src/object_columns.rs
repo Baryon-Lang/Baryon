@@ -7,8 +7,8 @@
 //! `<std>/astrobaryon_table_times.byn` or `<std>/astrobaryon_table_positions.byn`: `length`,
 //! `copied`, `masked`, `taken`, `element`, `gathered`, `repeated`, `joined`, `cells` and `unit`.
 //! Both files have the same names, so only [`Builder::object_call`] knows which class it is. Each
-//! function borrows what it is given and returns a new value. A column built from a list of its elements, of times, positions or values that may be `None`,
-//! is made here too.
+//! function borrows what it is given and returns a new value. A column built from a list of its
+//! elements, of times, positions or values that may be `None`, is made here too.
 
 use crate::builder::Builder;
 use crate::frames::erase;
@@ -85,8 +85,8 @@ impl<'db> Builder<'db> {
     }
 
     /// The stored form of `column` built from `items`, a list of its elements: the times or
-    /// positions of a column of them, or the values and the validity bitmap of a column that may hold `None`.
-    /// The cost is one pass over the list. `None` after an error is reported.
+    /// positions of a column of them, or the values and the validity bitmap of a column that may
+    /// hold `None`. The cost is one pass over the list. `None` after an error is reported.
     pub(crate) fn column_of_items(
         &mut self,
         items: Local,

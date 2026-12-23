@@ -110,6 +110,24 @@ impl<'db> Function<'_, '_, 'db> {
     /// Frees what the union of type `ty` at `address` owns: a switch on its tag, and for each
     /// member that owns memory, a drop of the payload as that member.
     pub(crate) fn drop_union(&mut self, address: &str, ty: Type<'db>) -> Result<(), Unsupported> {
+        self.each_member(
+            address,
+            ty,
+            &Self::owns_memory,
+            &mut |function, at, member| function.drop_value(at, member),
+        )
+    }
+
+    /// Runs `body` on the payload of the union of type `ty` at `address` as the member it holds:
+    /// a switch on its tag with a case for each member that `wanted` picks, whose `body` gets
+    /// the payload's address and the member's type. Any other member does nothing.
+    pub(crate) fn each_member(
+        &mut self,
+        address: &str,
+        ty: Type<'db>,
+        wanted: &dyn Fn(&Self, Type<'db>) -> bool,
+        body: &mut dyn FnMut(&mut Self, &str, Type<'db>) -> Result<(), Unsupported>,
+    ) -> Result<(), Unsupported> {
         let TypeKind::Union(members) = ty.kind(self.types.db) else {
             return Err(self.types.unsupported(ty));
         };
@@ -120,13 +138,13 @@ impl<'db> Function<'_, '_, 'db> {
         ));
         let tag = self.emit(&format!("load i{bits}, ptr {tag}"));
         let done = self.fresh_block();
-        let mut owning = Vec::new();
+        let mut picked = Vec::new();
         for (position, &member) in members.iter().enumerate() {
-            if self.owns_memory(member) {
-                owning.push((position, member, self.fresh_block()));
+            if wanted(self, member) {
+                picked.push((position, member, self.fresh_block()));
             }
         }
-        let cases: Vec<String> = owning
+        let cases: Vec<String> = picked
             .iter()
             .map(|(position, _, block)| format!("i{bits} {position}, label %{block}"))
             .collect();
@@ -134,12 +152,12 @@ impl<'db> Function<'_, '_, 'db> {
             "switch i{bits} {tag}, label %{done} [ {} ]",
             cases.join(" ")
         ));
-        for (_, member, block) in owning {
+        for (_, member, block) in picked {
             self.line_label(&block);
             let payload = self.emit(&format!(
                 "getelementptr inbounds {llvm}, ptr {address}, i32 0, i32 1"
             ));
-            self.drop_value(&payload, member)?;
+            body(self, &payload, member)?;
             self.line(&format!("br label %{done}"));
         }
         self.line_label(&done);

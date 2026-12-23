@@ -193,3 +193,44 @@ fn a_settings_file_it_does_not_understand_raises() {
         );
     }
 }
+
+/// Reads UT1 of one time and of many far past the release's table (card 264).
+const UT1: &str = r#"from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERSRangeError
+
+
+def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
+    past = Time("2020-06-01 12:00:00").ut1
+    try:
+        print(past.ut1.iso, Time("2050-10-05 00:00:00").ut1.iso)
+    except IERSRangeError as error:
+        print("one", error.message[:44])
+    try:
+        print(Time(["2020-06-01 12:00:00", "2050-10-05 00:00:00"]).ut1.iso)
+    except IERSRangeError as error:
+        print("many", error.message[:44])
+"#;
+
+/// `t.ut1` past the end of the release's table raises `IERSRangeError`, for one time and for
+/// many, and one line of the settings file has it take the table's last value instead, as
+/// `AstroPy`'s setting of that name does. A time already in UT1 needs no table.
+#[test]
+fn ut1_past_the_table_raises_unless_the_settings_accept_it() {
+    let directory = package("astrobaryon-settings-ut1", &[("main.byn", UT1)]).unwrap();
+    let (output, program) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let settings = "[utils.iers.iers]\niers_degraded_accuracy = ignore\n";
+    fs::write(directory.join("ignore.cfg"), settings).unwrap();
+    let none = directory.join("nobody").display().to_string();
+    assert_eq!(
+        printed(&program, &directory, &[("HOME", &none)]).unwrap(),
+        "one the time MJD 70084.0 is outside the Earth or\n\
+         many the time MJD 70084.0 is outside the Earth or\n"
+    );
+    let ignore = [("BARYON_ASTROBARYON_CONFIG", "ignore.cfg")];
+    assert_eq!(
+        printed(&program, &directory, &ignore).unwrap(),
+        "2020-06-01 11:59:59.745 2050-10-04 23:59:59.701\n\
+         ['2020-06-01 11:59:59.745' '2050-10-04 23:59:59.701']\n"
+    );
+}

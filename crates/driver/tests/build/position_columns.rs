@@ -1,6 +1,6 @@
-//! Frames with columns of sky positions, built and run (roadmap 4.2.6.5 and 4.2.6.12, decision 0100,
-//! rules 7 and 8): what each operation on a frame does to such a column, and how `Table.read` and
-//! `Table.write` keep its frame, as `AstroPy` 8.0.3 does.
+//! Frames with columns of sky positions, built and run (roadmap 4.2.6.5 and 4.2.6.12, decision
+//! 0100, rules 7 and 8): what each operation on a frame does to such a column, and how `Table.read`
+//! and `Table.write` keep its frame, as `AstroPy` 8.0.3 does.
 //!
 //! The files are those of `tests/fixtures/ecsv_tables`, which `generate.py` there wrote.
 
@@ -191,8 +191,8 @@ fn two_frames_of_reference_stop_the_program() -> io::Result<()> {
     Ok(())
 }
 
-/// Reads a column of positions in each frame a `SkyCoord` has by name and writes the table again, then
-/// reads and writes what `AstroPy` does not: no rows, and positions a program made.
+/// Reads a column of positions in each frame a `SkyCoord` has by name and writes the table again,
+/// then reads and writes what `AstroPy` does not: no rows, and positions a program made.
 const FILES: &str = r#"
 from astrobaryon import units as u
 from astrobaryon.coordinates import FK4, SkyCoord
@@ -250,8 +250,8 @@ def main() -> Raises[None, OSError | ValueError]:
     print(Table.info("positions.ecsv").struct("All"))
 "#;
 
-/// The header `AstroPy` writes for a position made in FK4 without a time of observation: the equinox and
-/// the time are one object, which the header holds once.
+/// The header `AstroPy` writes for a position made in FK4 without a time of observation: the
+/// equinox and the time are one object, which the header holds once.
 const MADE: &str = r"# %ECSV 1.0
 # ---
 # datatype:
@@ -325,8 +325,8 @@ const FILES_STRUCT: &str = r#"class All(Struct):
 table: DataFrame[All] = Table.read("positions.ecsv")
 "#;
 
-/// Reads columns that say more than the reader holds, or no positions, and writes what a file does not
-/// hold, and prints each error.
+/// Reads columns that say more than the reader holds, or no positions, and writes what a file does
+/// not hold, and prints each error.
 const LOST: &str = r#"
 from astrobaryon import units as u
 from astrobaryon.coordinates import AltAz, EarthLocation, SkyCoord
@@ -409,9 +409,9 @@ class Lost(Struct):
 
 
 table: DataFrame[Lost] = Table.read("positions-lost.ecsv")
-positions in the frame 'altaz' cannot be written to an ECSV file yet; transform them first, with `place.icrs`
-these positions carry the place or the air of a frame they came through, which an ECSV file would lose; make them again, `SkyCoord(c.ra, c.dec)`
-star.fits: the column 'place' holds positions, which `Table` reads and writes in ECSV files, not yet in FITS files
+positions in the frame 'altaz' cannot be written to a file yet; transform them first, with `place.icrs`
+these positions carry the place or the air of a frame they came through, which a file would lose; make them again, `SkyCoord(c.ra, c.dec)`
+written
 "#;
 
 /// A frame of a place, x, y and z, a missing position, plain numbers and an angle read without its

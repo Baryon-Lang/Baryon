@@ -1,0 +1,85 @@
+"""Sigma clipping that also rejects what lies near a rejected value (roadmap 4.7.27): the path
+AstroPy 8.0's `SigmaClip` takes with `grow`, step for step. Clipped values turn to NaN in their
+places, and each pass takes NumPy's NaN-ignoring median, mean and standard deviation of all the
+places, so its bounds have AstroPy's bits.
+
+Internal to the standard library: `astrobaryon_stats_clip` calls it. AstroPy is copyright (c)
+2011-2026, The Astropy Developers, under the BSD 3-clause license; the full notice is in
+`THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isfinite, nan
+
+from astrobaryon_stats_biweight import deviation
+from astrobaryon_stats_bounds import MAD_TO_STD, Clipping
+from astrobaryon_stats_nan import nan_mean, nan_median, nan_std
+
+
+class Grown(Struct):
+    """What clipping with `grow` leaves: the data with NaN in each clipped place, and the last
+    bounds."""
+
+    values: Array[f64, 1]  # the data in C order, NaN where clipped or not finite
+    lower: f64  # the last pass's lower bound, NaN when no value was left or no pass ran
+    upper: f64  # the last pass's upper bound, likewise
+
+
+def _half_widths(grow: f64, rows: int, columns: int) -> list[int]:
+    """How many columns either way a rejected value reaches in the rows 0, 1, 2 and on from its
+    own: the disc of radius `grow` about it, cut to an image of `rows` by `columns`."""
+    reach = int(min(grow, f64(max(rows, columns))))
+    limit = grow ** 2.0
+    widths: list[int] = []
+    for i in range(min(reach, rows - 1) + 1):
+        width = reach
+        while f64(i * i + width * width) > limit:
+            width -= 1
+        widths.append(width)
+    return widths
+
+
+def grown(
+    data: Array[f64, 1], columns: int, clipping: Clipping, running: bool = False,
+) -> Grown:
+    """`data`, an image in C order with `columns` columns, clipped as a whole; a line is an image
+    of one row. Each pass rejects the values outside the bounds and every value within
+    `clipping.grow` pixels of one, until a pass rejects none or `maxiters` passes. `running` sums
+    one after another, as NumPy does along an image's first axis.
+
+    Cost: a few reads of `data` and a selection a pass, and the disc's pixels for each value
+    rejected by the bounds.
+    """
+    size = len(data)
+    values = data.copy()
+    for i in range(size):
+        if not isfinite(values[i]):
+            values[i] = nan
+    lower = nan
+    upper = nan
+    if size == 0:
+        return Grown(values=values, lower=lower, upper=upper)
+    rows = size // columns
+    widths = _half_widths(clipping.grow, rows, columns)
+    iteration = 0
+    changed = True
+    while changed and (clipping.unlimited or iteration < clipping.maxiters):
+        iteration += 1
+        centre = nan_median(values) if clipping.use_median else nan_mean(values, running)
+        spread = 0.0
+        if clipping.use_mad_std:
+            spread = deviation(values, True) * MAD_TO_STD
+        else:
+            spread = nan_std(values, 0, running)
+        lower = centre - spread * clipping.sigma_lower
+        upper = centre + spread * clipping.sigma_upper
+        rejected = [k for k in range(size) if values[k] < lower or values[k] > upper]
+        changed = len(rejected) > 0
+        for k in rejected:
+            row = k // columns
+            column = k - row * columns
+            first = max(row - len(widths) + 1, 0)
+            for i in range(first, min(row + len(widths), rows)):
+                width = widths[abs(i - row)]
+                for j in range(max(column - width, 0), min(column + width + 1, columns)):
+                    values[i * columns + j] = nan
+    return Grown(values=values, lower=lower, upper=upper)

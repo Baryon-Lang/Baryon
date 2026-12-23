@@ -28,7 +28,7 @@ def main() -> Raises[None, ValueError]:
     growth.normalize(method="max")
     half = growth.calc_radius_at_ee(Array([0.5, 0.8]))
     print(f"half the light within r = {half[0]:.4f}, 80% within {half[1]:.4f}")
-    print(f"enclosed at r = 2.5: {growth.calc_ee_at_radius(Array([2.5]))[0]:.4f}")
+    print(f"enclosed at r = 2.5: {growth.calc_ee_at_radius(2.5):.4f}")
     square = EnsquaredCurveOfGrowth(image, center, Array([1.0, 2.0, 3.0, 5.0]))
     print(f"flux in squares: {square.profile}")
 ```
@@ -131,7 +131,8 @@ through the monotone cubic through its finite values, SciPy's `PchipInterpolator
 uses it, NaN outside them. `calc_radius_at_ee(ee)` (`calc_half_size_at_ee`) is the smallest
 size at which the curve reaches each value: in the first interval whose ends bracket the value,
 an end equal to it, else where that interval's cubic equals it; NaN where the curve never
-reaches it. Both raise `ValueError` when fewer than two values of the curve are finite.
+reaches it. Both raise `ValueError` when fewer than two values of the curve are finite. Each
+takes an array and gives an array, or one number and gives a number.
 
 ## Apertures and plots
 
@@ -166,11 +167,11 @@ agree with Photutils' within 1e-14 relative (2.2e-15 seen), the bound the chief 
 | --- | --- | --- |
 | `from photutils.profiles import CurveOfGrowth` | The same | None |
 | `RadialProfile(data, (x, y), radii)` with a list of radii | `Array([...])` | The sizes are an array |
-| `cog.calc_ee_at_radius(2.5)` of one size | `cog.calc_ee_at_radius(Array([2.5]))` | An array in, an array out |
+| `cog.calc_ee_at_radius(2.5)` of one size | The same | A number, where Photutils gives an array of no dimensions |
 | A profile of `Quantity` data | Plain numbers | No units |
 | A centre that is not finite | `ValueError` when the profile is made | Photutils raises when the profile is first read |
 | `rp.data_profile` when the radii's box misses the image | Empty arrays | Photutils raises NumPy's error |
-| `theta` as an angle `Quantity` | Radians | No units |
+| `theta` as an angle `Quantity` | The same | `profile.theta` is a number of radians |
 | Photutils' warnings (masked non-finite pixels, a profile that cannot be normalized or fitted) | The same | None |
 | `rp.gaussian_fit` and the five like it | The same, or `None` | `None` too when the fit fails; fitted at each read, where Photutils keeps the fit |
 | `profile.plot(ax)`, `profile.plot_error(ax)` | The same | `ax` is needed, and they return nothing |

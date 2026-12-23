@@ -45,7 +45,7 @@ error: a value cannot be moved out of an element
    |
 26 |         return self.children[i]
    |                ^^^^^^^^^^^^^^^^ moved out of an element
-   = note: a copy of `Node` is not built yet, as `.copy()` on a struct is not; restructure so the value has one owner
+   = note: move a copy instead: `self.children[i].copy()`
 
 error: handing out an element of another class is not built yet
   --> main.byn:40:16

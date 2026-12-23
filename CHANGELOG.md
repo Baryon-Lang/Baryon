@@ -83,6 +83,69 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `biweight_midcovariance` and `biweight_midcorrelation`, `fold_intervals`, `cdf_from_intervals`,
   `histogram_intervals` and `interval_overlap_length`, and `RipleysKEstimator`
   ([reference](docs/reference/astrobaryon-stats-models.md)).
+- A list unpacks into names, `y, x = position` and `for y, x in positions`, and one of another
+  length stops the program with both counts
+  ([Lists](docs/reference/collection-types.md#lists), roadmap 1.9.428).
+- `.copy()` of any struct, and of lists and `dict`s of them or of each other, with a copy of every
+  part, in generic functions too. A struct that defines `copy` is copied by it wherever it is held;
+  a value that holds a file, or a struct with `__del__` and no `copy`, has no copy, an error
+  ([What `.copy()` makes](docs/reference/copy-types.md#what-copy-makes), roadmap 1.9.428).
+- `xs[::2] = ys` on a list, whose lengths must match; `reversed` of a `str`; and a `range` step
+  known only at run time inside `enumerate`, `zip` and `reversed`
+  ([Lists](docs/reference/collection-types.md#lists),
+  [`for` loops](docs/reference/syntax.md#enumerate-zip-and-reversed), roadmap 1.7.55).
+- `sorted(values, key=f)` and `values.sort(key=f)`, with a function you write, `len`, `abs`,
+  `str.lower` or `str.upper`, and keys that may be tuples; and `sum(array, start)`
+  ([Sorting by a key](docs/reference/collection-types.md#sorting-by-a-key), roadmap 1.7.56).
+- The operators on a class of the program's own that were left: `a < b < c`, `abs(x)` through
+  `__abs__`, an operand taken as `Owned` or `InOut`, a method with type parameters of its own,
+  `items[next()] += b` without an `__iadd__`, and operators on a type parameter through a trait
+  that lists their methods, `[T: Ring]`. A chain with `in` or `is` may share a computed operand,
+  `0 < rank(name) in ranks`
+  ([reference](docs/reference/operators.md), roadmap 3.34.1).
+- **Regular expressions**: the [`re`](docs/reference/regular-expressions.md) module with Python's
+  names, patterns and matches, written in Baryon. A pattern that breaks the rules stops the program
+  with Python's message, and `re.try_compile` raises instead, for a pattern that a user types. No
+  pattern without a backreference takes a time that doubles with each letter (roadmap 3.26).
+- A generic function on `[T: Float]` can use `//`, `%`, `abs(x)`, `round(x, 2)` and `min(x, 0.0)`
+  on a `T`, and `sum`, `min`, `max`, `sorted` and `in` on a `list[T]`, with the results the same
+  code gives for `f32` and `f64`. Each stopped the build ([Generics](docs/reference/generics.md),
+  roadmap 1.7.32, its first part).
+- **A conditional expression lends the branch that runs**: `print(sys.argv[1] if len(sys.argv) > 1
+  else "none")`, `len(xs if ok else ys)` and `show(people()[0].name if ok else name)` build, where
+  they were errors that asked for a copy. Nothing is copied or moved, so both variables stay usable
+  ([Moves](docs/reference/values-and-references.md#moves), roadmap 1.7.53).
+- Lists have `insert`, `clear` and `pop` with an index, `xs.pop(0)`, which was a compile
+  error ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.54).
+- Lists have `remove` and `index`, with `index`'s start and stop. A value that is not there stops
+  the program and is named, `'flux' is not in the list`
+  ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.58).
+- **VOTable files**: `Table.read("gaia.vot")`, `Table.write` and `Table.info` take the format of the
+  Gaia archive and VizieR, `.vot.gz` included, with its units. 300,000 rows of five columns read in
+  0.52 s against AstroPy's 2.22, and write in 0.85 s against 5.2
+  ([reference](docs/reference/votable-files.md), roadmap 4.2.6.6).
+- **FITS tables with units**: `Table.read("stars.fits")` converts each column from its `TUNITn` to the
+  field's unit, `Table.write` writes the units as AstroPy does, and `Table.info` lists the columns.
+  A unit, a time's scale or a position's frame that would be lost is an error
+  ([reference](docs/reference/astrobaryon-table-fits.md), roadmap 4.2.6.7).
+- **A column of times in a FITS table**: `Table.read` and `Table.write` keep every bit of each time and
+  its scale, as AstroPy stores them, and read the dates other programs write
+  ([reference](docs/reference/astrobaryon-table-fits.md#times-in-fits-files), roadmap 4.2.6.11).
+- **A column of sky positions in a FITS table**: `Table.read` and `Table.write` keep the frame,
+  equinox, distances, motions and times of observation, as AstroPy stores them
+  ([reference](docs/reference/astrobaryon-table-fits.md#positions-in-fits-files), roadmap 4.2.6.14).
+- `ndimage` gains the rest of everyday `scipy.ndimage`: `median_filter`, `percentile_filter`,
+  `rank_filter`, `sobel`, `prewitt`, `laplace`, `gaussian_laplace`, `gaussian_gradient_magnitude`,
+  derivatives of the Gaussian, `binary_erosion`, `binary_opening`, `binary_closing`,
+  `binary_fill_holes`, `grey_erosion`, `grey_opening`, `grey_closing`, `distance_transform_edt`,
+  `center_of_mass`, `shift` and `rotate`
+  ([Image filters and measurements](docs/reference/ndimage.md), roadmap 3.22.4).
+- Added `interpolate.interp1d` (roadmap 3.21.6), SciPy 1.18.1's legacy 1-D interpolator across
+  string kinds (`"linear"`, `"nearest"`, `"nearest-up"`, `"previous"`, `"next"`, `"zero"`,
+  `"slinear"`, `"quadratic"`, `"cubic"`) and non-negative integer spline orders, with overloaded
+  `__init__` for scalar, `(below, above)` tuple, and `"extrapolate"` `fill_value` forms,
+  matching SciPy bit-for-bit on Linux x86_64 for all non-spline kinds, `"zero"`, and `"slinear"`
+  (and matching `make_interp_spline`'s OpenBLAS `dgbsv` rounding for `k >= 2`).
 
 ### Changed
 
@@ -93,6 +156,123 @@ Changes merged since 0.5.0. They become the notes of the next release.
   that raises, or shows a value that has no text yet, is now checked as it is elsewhere
   ([The message of an `assert`](docs/reference/errors.md#the-message-of-an-assert), roadmap
   1.7.44).
+- **`t.datetime` raises `ValueError`** for a time in a leap second or a year outside 1 to 9999, with
+  AstroPy's message, where it stopped the program. A function that reads it catches the error or
+  declares it ([Time](docs/reference/astrobaryon-time.md), roadmap 4.2.2.4).
+- **`SkyPolygonAperture.vertices` is a property,** as in Photutils: write `sky.vertices`, not
+  `sky.vertices()` ([Sky apertures](docs/reference/photutils-sky-apertures.md), roadmap 4.2.2.4).
+- **`t.ut1` raises `IERSRangeError`** for a date past the Earth orientation table, where it stopped
+  the program. A function that reads it catches the error or declares it, with `OSError` and
+  `ValueError` for a table that cannot be read. `iers_degraded_accuracy = ignore` in the settings
+  file accepts the table's last value instead ([UT1](docs/reference/astrobaryon-time.md#ut1),
+  roadmap 4.2.2.5).
+- `ndimage`'s `correlate1d`, `convolve1d`, `gaussian_filter` and `gaussian_filter1d` of an image and
+  an `affine_transform` with a full matrix run on every core, with the same bits
+  ([ndimage's cost](docs/reference/ndimage.md#cost), roadmap 3.22.4).
+- Several apertures in one call: `AperturePhotometry(image, [circle, ring])` measures a list of
+  apertures at the same positions, a row per position and a column per aperture. Every aperture
+  takes its positions as a list, `CircularAperture([(30.0, 40.0), (50.0, 60.0)], r=3)`, and
+  `to_table` gives the results as a `DataFrame`. Aperture photometry uses every core: 100,000
+  circles take 0.12 s on 4 cores, where they took 0.33 s
+  ([Several apertures at once](docs/reference/photutils-aperture.md#several-apertures-at-once),
+  roadmap 4.7.24).
+- `find_peaks` takes `centroid_func=` and `error=`, and gives a centroid beside each peak
+  ([A centroid beside each peak](docs/reference/photutils-detection.md#a-centroid-beside-each-peak),
+  roadmap 4.7.26).
+- `ApertureStats` leaves out or corrects neighbouring sources' light with `segmentation_image=`,
+  `labels=` and `mask_method=`, chooses apertures with `select_id` and `select_ids`, and gives
+  `to_table`, `bbox` and the cutouts `data_cutout`, `data_sum_cutout` and `error_sum_cutout` with
+  their masks. It runs on every core: 100,000 circles take 0.6 s on 4 cores, where Photutils takes
+  1.1 s ([Crowded fields](docs/reference/photutils-aperture-stats.md#crowded-fields), roadmap
+  4.7.25).
+- `SourceCatalog` gives each source's own apertures, to draw or to measure another image in:
+  `kron_aperture`, `make_kron_apertures`, `make_circular_apertures`, `local_background_aperture`,
+  `plot_kron_apertures` and `plot_circular_apertures`. A Kron aperture is always an ellipse, where
+  Photutils gives a circle for a source below the smallest circular radius
+  ([The sources' apertures](docs/reference/photutils-catalog.md#the-sources-apertures), roadmap
+  4.7.20).
+- `SigmaClip`, `sigma_clip` and `sigma_clipped_stats` take `grow=`, which clips the neighbours of a
+  clipped value too ([Clipping that grows](docs/reference/astrobaryon-stats.md#clipping-that-grows)),
+  in every part of Photutils-Baryon that takes a clipper. The background and RMS estimators take
+  `axis=`; `Background2D` takes `filter_size=3` and draws its boxes with `plot_meshes`; and
+  `LocalBackground` takes lists of positions and runs on every core: 20,000 rings take 0.10 s on 4
+  cores, where Photutils takes 0.20 s with 4 threads
+  ([Background estimation](docs/reference/photutils-background.md), roadmap 4.7.27).
+- `make_model_image` draws each source on its own bounding box, on one of `bbox_factor` widths, or
+  on one from `model_shapes`
+  ([The box of each source](docs/reference/photutils-datasets.md#the-box-of-each-source)). It and the
+  kernels of `astrobaryon.convolution` take `"integrate"`, the model integrated over each pixel,
+  with AstroPy's bits for a smooth model: 1,000 stars in boxes of 25 by 25 take 2.8 s on 4 cores.
+  `Gaussian2D` and `Box2D` have `bounding_box` (roadmap 4.7.28).
+- Polygon apertures from corners in an image or on the sky, `PolygonAperture.from_vertices`, and
+  regular ones, `from_regular_polygon`, with their radii, side and angles; `to_polygon` of circles,
+  ellipses and rectangles; `area_overlap`, the area of an aperture that lies on an image; and
+  `BoundingBox.from_float` ([Photutils' polygon
+  apertures](docs/reference/photutils-polygon-apertures.md), roadmap 4.7.29).
+- `PSFPhotometry` and `IterativePSFPhotometry` take `fitter=LevMarLSQFitter()`, and a star finder of
+  your own, a struct with the trait `PSFFinder`, as `finder=` when they are called. Their
+  `results_to_init_params` can keep the stars without a fit and the stars' numbers, and
+  `results_to_model_params` gives the fitted parameters by the model's names ([A fitter or a finder
+  of your own choice](docs/reference/photutils-psf-photometry.md#a-fitter-or-a-finder-of-your-own-choice),
+  roadmap 4.7.30).
+- `AperturePhotometry`, `ApertureStats`, `PSFPhotometry` and `IterativePSFPhotometry` take an
+  `NDData` or a `CCDData` and use its own mask, errors and world coordinate system ([Images that
+  carry their own mask and
+  errors](docs/reference/photutils-aperture.md#images-that-carry-their-own-mask-and-errors)). The
+  `theta` of apertures, regular polygons, elliptical curves of growth and Gaussian PSF models can
+  have a unit, as `theta=30.0 * u.deg` (roadmap 4.7.31).
+- `Background2D` and `LocalBackground` take a function of your own as `bkg_estimator=`, and
+  `Background2D` one for the noise as `bkg_rms_estimator=` ([An estimator of your
+  own](docs/reference/photutils-background.md#an-estimator-of-your-own)). `make_kernel` and
+  `make_wiener_kernel` take one as `window=`, and an operator of your own as `penalty=` ([A window
+  or a penalty of your
+  own](docs/reference/photutils-psf-matching.md#a-window-or-a-penalty-of-your-own), roadmap 4.7.34).
+- [Choosing how to measure](docs/guide/astronomy-choices.md), a guide page: which point a coordinate
+  names, one sky or a map, five ways to centre a star, widths, matching images of different
+  sharpness, grouping stars, and speed, each program beside its Photutils version. A curve of growth
+  can be read at one size, `growth.calc_radius_at_ee(0.5)` (roadmap 4.7.33).
+
+### Fixed
+
+- A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
+  with one form: `CircularAperture((30, 40), r=3)` was "no overload takes these arguments"
+  ([#2401](https://github.com/Baryon-Lang/Baryon/issues/2401), found by Claude, roadmap 1.9.2160).
+- A list that holds only `None`, `[None, None]`, builds and prints, as does a struct, a tuple or a
+  dict whose type argument is `None`; the build stopped inside the compiler
+  ([#2286](https://github.com/Baryon-Lang/Baryon/issues/2286), found by Neon, roadmap 1.9.1434).
+- `d.get(k)`, `d.get(k, default)` and `d.setdefault(k, default)` work on a dict whose values may be
+  `None`, such as `dict[str, i64 | None]`. A `None` in the dict is found, and is not the default
+  ([#2287](https://github.com/Baryon-Lang/Baryon/issues/2287), found by Neon, roadmap 1.9.1433).
+- `baryon check` names the mistake when a type, a built-in function or a module stands where a value
+  goes, as in `half(i64)`; only the build stopped, with an error about itself
+  ([#2295](https://github.com/Baryon-Lang/Baryon/issues/2295), found by Claude, roadmap 1.9.2146).
+- `baryon check` refuses an attribute that a list, a dict, a function or a class does not have, as
+  `xs.shape` of a list, and a field read off its class, `Gate.n`
+  ([#2337](https://github.com/Baryon-Lang/Baryon/issues/2337), found by Neon, roadmap 1.9.1438).
+- Two enum members with the same value are an error too when one is written with a shift or a bit
+  operator, as `BOTH = READ | WRITE` beside `ALL = 3`, as a tuple, or as a text with an escape
+  ([#2356](https://github.com/Baryon-Lang/Baryon/issues/2356), found by Claude, roadmap 1.9.2157).
+- An `"error"` filter that the body of a `prange` loop sets stops the program also when a `prange`
+  loop of one step calls the function with that loop; an equal warning shown before hid it
+  ([#2350](https://github.com/Baryon-Lang/Baryon/issues/2350), found by Claude, roadmap 1.9.2155).
+- `linalg.eig` keeps the digits of an eigenvector for far more matrices that mix entries near 1 with
+  ones near 1e-160 or subnormal ones, where it could be wrong in every digit, or NaN; what is left
+  fails about as often as in NumPy. `eig` and `eigvals` now set aside rows and columns of zeros as
+  LAPACK does, so the eigenvalues of a triangular or sparse matrix can come in another order than
+  before, more often NumPy's ([#2171](https://github.com/Baryon-Lang/Baryon/issues/2171), found by
+  Neon, roadmap 1.9.1427).
+- `special.sph_harm_y` gives the right sign for an odd order when the polar angle is below 0 or past
+  π ([#2377](https://github.com/Baryon-Lang/Baryon/issues/2377), found by Neon, roadmap 1.9.1439).
+- `baryon check` refuses `str(value)` of a type parameter's value and says to write `f"{value}"`,
+  which builds; only the build stopped (roadmap 1.7.32).
+- A FITS header that holds a character past ASCII, such as `é` in a comment, reads with a `?` for each
+  of its bytes, as in AstroPy. A table's header stopped the program with an index out of range, and
+  `fits.getheader` kept the character and then could not read the card's value (issue #2464,
+  roadmap 1.9.2190).
+- Two functions of a class without `self` may share a name when only their first parameter differs,
+  `make(pixels: Array[u8, 3])` and `make(pixels: Array[u16, 3])`; they were refused as defined twice
+  ([Methods defined more than once](docs/reference/overloads.md#methods-and-__init__-defined-more-than-once),
+  [#2186](https://github.com/Baryon-Lang/Baryon/issues/2186), found by Claude, roadmap 1.9.2121).
 - **Windows on Linux**: `window.open` shows an `Array[u8, 3]` and gives what a person does with the
   mouse and the keyboard as a list of events
   ([reference](docs/reference/window.md), roadmap 4.6.6.1).

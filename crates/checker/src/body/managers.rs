@@ -114,6 +114,13 @@ impl<'db> Body<'db> {
             ) else {
                 continue;
             };
+            // `with unsafe:` holds no value.
+            if target.is_none()
+                && self.lowerer.definition(value) == Some(&Definition::Builtin("unsafe"))
+            {
+                unsafe_block = true;
+                continue;
+            }
             let ty = self.expression(value, None);
             match self.manager(value, ty) {
                 Some(Ok(manager)) => {
@@ -126,8 +133,6 @@ impl<'db> Body<'db> {
                 Some(Err(())) => continue,
                 None => {}
             }
-            let is_unsafe = self.tree.kind(value) == SyntaxKind::Name
-                && self.tree.text(value, self.text) == "unsafe";
             match target {
                 Some(target) => {
                     if let Some(ty) = self.with_file(statement, value, ty) {
@@ -151,7 +156,6 @@ impl<'db> Body<'db> {
                         }
                     }
                 }
-                None if is_unsafe => unsafe_block = true,
                 None => {
                     if self.with_file(statement, value, ty).is_some() {
                         self.lowerer.error(
