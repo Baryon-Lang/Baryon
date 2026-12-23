@@ -409,9 +409,9 @@ class Lost(Struct):
 
 
 table: DataFrame[Lost] = Table.read("positions-lost.ecsv")
-positions in the frame 'altaz' cannot be written to an ECSV file yet; transform them first, with `place.icrs`
-these positions carry the place or the air of a frame they came through, which an ECSV file would lose; make them again, `SkyCoord(c.ra, c.dec)`
-star.fits: the column 'place' holds positions, which `Table` reads and writes in ECSV files, not yet in FITS files
+positions in the frame 'altaz' cannot be written to a file yet; transform them first, with `place.icrs`
+these positions carry the place or the air of a frame they came through, which a file would lose; make them again, `SkyCoord(c.ra, c.dec)`
+written
 "#;
 
 /// A frame of a place, x, y and z, a missing position, plain numbers and an angle read without its

@@ -35,6 +35,9 @@ each may carry new features as well as fixes.
 - **A column of times in a FITS table**: `Table.read` and `Table.write` keep every bit of each time and
   its scale, as AstroPy stores them, and read the dates other programs write
   ([reference](docs/reference/astrobaryon-table-fits.md#times-in-fits-files), roadmap 4.2.6.11).
+- **A column of sky positions in a FITS table**: `Table.read` and `Table.write` keep the frame,
+  equinox, distances, motions and times of observation, as AstroPy stores them
+  ([reference](docs/reference/astrobaryon-table-fits.md#positions-in-fits-files), roadmap 4.2.6.14).
 - **VOTable files**: `Table.read("gaia.vot")`, `Table.write` and `Table.info` take the format of the
   Gaia archive and VizieR, `.vot.gz` included, with its units. 300,000 rows of five columns read in
   0.52 s against AstroPy's 2.22, and write in 0.85 s against 5.2

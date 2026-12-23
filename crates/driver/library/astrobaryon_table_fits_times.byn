@@ -86,8 +86,8 @@ def fits_time_values(
     plan: list[int], column: int, read: InOut[FitsRead]
 ) -> Raises[tuple[Array[f64, 1], Array[f64, 1], list[str]], ValueError]:
     """The column `column` of `plan`, taken from what `fits_table_read` gave: the two numbers of
-    each row, the second 0 where the file has one, or its texts. Raises `ValueError` for bytes that are
-    not text."""
+    each row, the second 0 where the file has one, or its texts. Raises `ValueError` for bytes
+    that are not text."""
     rows = plan[0]
     texts: list[str] = []
     code = fits_code(plan, column)

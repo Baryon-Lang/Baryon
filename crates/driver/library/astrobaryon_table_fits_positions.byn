@@ -1,0 +1,181 @@
+"""Columns of sky positions in FITS tables (roadmap 4.2.6.14, decision 0100, rules 4, 7 and 8), as
+AstroPy writes and reads them. A program cannot import this file.
+
+FITS has cards for the frame of an image's axes and none for that of two columns, so AstroPy writes
+each part of the positions as a column of numbers, `place.ra`, `place.dec`, and describes them in
+YAML, in the header's `COMMENT` cards, as it does in the header of an ECSV file. The times of
+observation are two columns, the two parts of their Julian dates, so they keep every bit.
+
+`fits_positions` makes the positions of what `<std>/frame_fits_columns.byn` read,
+`fits_put_positions` gives them as `<std>/frame_fits_write.byn` writes them, and `fits_described`
+writes the YAML. The compiler calls all three.
+"""
+
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.time import Time
+from astrobaryon_table_ecsv_positions import ecsv_position_kind, part_values
+from astrobaryon_table_ecsv_write import unit_written
+from astrobaryon_table_placed import positions_made
+from astrobaryon_table_stored import frame_parts, position_kind, written_columns, written_objects
+from astrobaryon_units_fits import fits_unit
+from frame_fits_columns import FitsRead, fits_code, fits_table_f64
+from yaml_nodes import MAPPING, SEQUENCE, YamlNode, collection, scalar, shared
+from yaml_writer import yaml_lines
+
+BEGIN: Final = "--BEGIN-ASTROPY-SERIALIZED-COLUMNS--"  # the lines of comment around the YAML
+END: Final = "--END-ASTROPY-SERIALIZED-COLUMNS--"
+
+
+def _kept(plan: list[int], column: int, read: FitsRead) -> FitsRead:
+    """The column `column` of `plan` alone, copied from `read`, for a function that takes it off
+    the end of its list. Each list of `read` holds its columns last to first, and only from its end
+    are columns taken, so a column has as many before it as come after it in the plan."""
+    code = fits_code(plan, column)
+    before = 0
+    for other in range(column + 1, plan[3]):
+        there = fits_code(plan, other)
+        same = there == code if code == "D" or code == "E" else there != "D" and there != "E"
+        before += 1 if same else 0
+    doubles: list[Array[f64, 1]] = []
+    singles: list[Array[f32, 1]] = []
+    others: list[Array[u8, 1]] = []
+    if code == "D":
+        doubles.append(read[0][before].copy())
+    elif code == "E":
+        singles.append(read[1][before].copy())
+    else:
+        others.append(read[2][before].copy())
+    return (doubles, singles, others)
+
+
+def fits_positions(
+    plan: list[int],
+    column: int,
+    path: str,
+    read: InOut[FitsRead],
+    name: str,
+    kinds: list[str],
+) -> Raises[SkyCoord[Array[f64, 1]], OSError | ValueError]:
+    """The column `column` of `plan`, named `name`, as positions in the frame that `kinds[column]`
+    names. Its parts are the columns of `plan` past those the frame names; its own place holds one
+    of them again, which is taken off `read` as every column is.
+
+    Raises `ValueError`, naming the column, for a row without a position, whose number it names,
+    and for one that is not a position."""
+    kind = position_kind(kinds[column])
+    fits_table_f64(plan, column, path, read, name)
+    values: list[Array[f64, 1]] = []
+    for at in range(len(kind.parts)):
+        alone = _kept(plan, kind.places[at], read)
+        part = f"{name}.{kind.parts[at]}"
+        values.append(fits_table_f64(plan, kind.places[at], path, alone, part))
+    try:
+        return positions_made(kind, values, None, name)
+    except ValueError as error:
+        raise ValueError(f"{path}: {error.message}")
+
+
+def _halves(times: Time[Array[f64, 1]] | None) -> list[Array[f64, 1]]:
+    """The two parts of the Julian date of each of `times`; empty for `None`."""
+    if times is None:
+        return []
+    return [times.jd1.copy(), times.jd2.copy()]
+
+
+def fits_put_positions(
+    positions: SkyCoord[Array[f64, 1]],
+) -> Raises[tuple[Array[u8, 1], list[str]], OSError | ValueError]:
+    """A column of positions as a table stores it: the parts of each position side by side, each an
+    `f64`. Past the values that the other columns give (`<std>/frame_fits_put.byn`) stand an empty
+    text, where a column of times has its scale, what the header is to say of the positions, as
+    `PositionKind.text`, and for each part its name and its unit as FITS writes it.
+
+    Raises what `ecsv_position_kind` raises."""
+    kind = position_kind(ecsv_position_kind(positions))
+    parts: list[str] = []
+    for part in kind.parts:
+        if part == "obstime":
+            parts.append("obstime.jd1")
+            parts.append("obstime.jd2")
+        else:
+            parts.append(part.copy())
+    kind.parts = parts.copy()
+    names = frame_parts(kind.frame)
+    text = kind.text()
+    cards = ["", "", "", f"{8 * len(parts)}", "", text.copy()]
+    both = Array.zeros((len(positions), len(parts)), f64)
+    held = written_columns("", "SkyCoord", text)
+    halves = _halves(positions.obstime)
+    for at in range(len(parts)):
+        cards.append(parts[at].copy())
+        cards.append(fits_unit(held[at][2]) if held[at][2] != "" else "")
+        for index in range(len(names)):
+            if names[index] == parts[at]:
+                both[:, at] = part_values(positions, positions.position, index)
+        if parts[at] == "obstime.jd1":
+            both[:, at] = halves[0]
+        elif parts[at] == "obstime.jd2":
+            both[:, at] = halves[1]
+    return (both.tobytes(), cards)
+
+
+def fits_described(
+    path: str,
+    names: list[str],
+    datatypes: list[str],
+    quantities: list[bool],
+    units: list[str],
+    scales: list[float],
+    bases: list[str],
+    columns: list[tuple[Array[u8, 1], list[str]]],
+) -> Raises[list[str], OSError | ValueError]:
+    """The lines of comment that describe a table with columns of positions, as AstroPy writes
+    them: YAML in pieces of 70 characters, with a backslash after each piece but a line's last.
+    `columns` holds what the function of each column gave, and the other lists are those of
+    `ecsv_cells` in `<std>/astrobaryon_table_ecsv.byn`.
+
+    Raises `ValueError` when a part of a position would have the name of another column."""
+    listed: list[YamlNode] = []
+    kinds: list[str] = []
+    placed: list[str] = []
+    headings: list[str] = []
+    for index in range(len(names)):
+        entries = [(names[index].copy(), datatypes[index].copy(), "")]
+        # A time has cards of its own, so the description leaves its scale out.
+        placed.append(datatypes[index].copy() if datatypes[index] == "SkyCoord" else "")
+        kinds.append(columns[index][1][5].copy() if datatypes[index] == "SkyCoord" else "")
+        if datatypes[index] == "SkyCoord":
+            entries = written_columns(names[index], datatypes[index], kinds[index])
+        elif quantities[index]:
+            entries[0][2] = unit_written(units[index], scales[index], bases[index])
+        for name, datatype, unit in entries:
+            if name in headings:
+                raise ValueError(f"{path}: two columns would be named '{name}'")
+            headings.append(name.copy())
+            entry = [scalar("name"), scalar(name)]
+            if unit != "" or quantities[index]:
+                entry.append(scalar("unit"))
+                entry.append(scalar(unit))
+            entry.append(scalar("datatype"))
+            if datatype == "Time":
+                # What AstroPy calls a column of its objects.
+                entry.append(scalar("string"))
+                entry.append(scalar("subtype"))
+                entry.append(scalar("json"))
+            else:
+                entry.append(scalar(datatype))
+            listed.append(collection(MAPPING, "", entry))
+    stored = [scalar("__serialized_columns__"), written_objects(names, placed, kinds)]
+    parts = [
+        scalar("datatype"), collection(SEQUENCE, "", listed), scalar("meta"),
+        collection(SEQUENCE, "!!omap", [collection(MAPPING, "", stored)]),
+    ]
+    lines = [BEGIN.copy()]
+    for line in yaml_lines(shared(collection(MAPPING, "", parts))):
+        rest = line.copy()
+        while len(rest) > 70:
+            lines.append(rest[:70] + "\\")
+            rest = rest[70:].copy()
+        lines.append(rest.copy())
+    lines.append(END.copy())
+    return lines

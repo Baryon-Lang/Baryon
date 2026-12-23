@@ -234,7 +234,8 @@ numbers first, `stars.assign(ra=stars.place.ra.degree)`); a join that would leav
 field `SkyCoord | None`; and the plain files, `to_csv`, `read_csv`, Parquet and `fits`, which would
 lose the frame.
 
-In an ECSV file, a column of positions is written as AstroPy writes it: a column of numbers for each
+A [FITS table](astrobaryon-table-fits.md#positions-in-fits-files) holds a column of positions too. In an
+ECSV file, one is written as AstroPy writes it: a column of numbers for each
 part, `place.ra` and `place.dec`, and the frame with its equinox and time of observation in the header.
 `Table.write(stars, "stars.ecsv")` of the table above gives
 
@@ -425,8 +426,7 @@ to 0.44, three runs each. AstroPy 8.0.3 on the same machine takes 1.22 and 2.42 
 
 ## Not built yet
 
-- Columns of positions in FITS files, and of times or positions in VOTable files. Each is an error that
-  says so.
+- Columns of times or positions in VOTable files. Each is an error that says so.
 - Times in a FITS file that count from a date in its header.
 - Stacking or joining positions in a frame that is itself at many times, such as an `AltAz` with a time
   for each row, which stops the program.

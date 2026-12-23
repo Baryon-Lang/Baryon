@@ -54,7 +54,7 @@ def ecsv_gaps(cells: list[str], bits: Array[u8, 1]) -> list[str]:
     return out
 
 
-def _unit_written(unit: str, scale: float, bases: str) -> Raises[str, ValueError]:
+def unit_written(unit: str, scale: float, bases: str) -> Raises[str, ValueError]:
     """How the file names the unit AstroPy writes as `unit`, which is `scale` times the
     irreducible units `bases`: that name when it means the unit to a reader too, and the scale and
     irreducible units for one the program defined itself, `1.7 m`, which no reader would know."""
@@ -81,9 +81,10 @@ def ecsv_write(
     columns: list[list[str]],
     rows: int,
 ) -> Raises[None, OSError | ValueError]:
-    """Writes the file `path`, a VOTable by `votable_write` when it is one, or ECSV: the header, which gives each column's name, unit and type, the
-    line of names, then `rows` lines of the cells `columns` holds, a list for each column. `kinds`
-    holds the format, scale and precision of each column of times, as `iso tdb 3`, what
+    """Writes the file `path`, a VOTable by `votable_write` when it is one, or ECSV: the header,
+    which gives each column's name, unit and type, the line of names, then `rows` lines of the
+    cells `columns` holds, a list for each column. `kinds` holds the format, scale and
+    precision of each column of times, as `iso tdb 3`, what
     `ecsv_position_kind` says of each of positions, whose cells are those of one part after another,
     and an empty text for any other column. The other lists are as `ecsv_cells` takes them. A file
     that is there already is replaced when `overwrite`.
@@ -101,7 +102,7 @@ def ecsv_write(
         raise OSError(ErrorKind.FILE_EXISTS, i32(0), message, "")
     if votable:
         no_objects(path, names, datatypes)
-        units_written = [_unit_written(units[at], scales[at], bases[at]) for at in range(len(units))]
+        units_written = [unit_written(units[at], scales[at], bases[at]) for at in range(len(units))]
         return votable_write(path, names, datatypes, quantities, units_written, columns, rows)
     listed: list[YamlNode] = []
     headings: list[str] = []
@@ -111,7 +112,7 @@ def ecsv_write(
         if kinds[index] != "":
             entries = written_columns(names[index], datatypes[index], kinds[index])
         elif quantities[index]:
-            entries[0][2] = _unit_written(units[index], scales[index], bases[index])
+            entries[0][2] = unit_written(units[index], scales[index], bases[index])
         parts_of.append(len(entries))
         for name, datatype, unit in entries:
             if name in headings:
