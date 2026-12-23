@@ -26,7 +26,9 @@ impl<'db> Builder<'db> {
     pub(crate) fn array_sum(&mut self, place: Place, array: NodeId, node: NodeId) {
         let ty = self.ty(array);
         let element = self.element(ty);
-        if !matches!(element.kind(self.db), TypeKind::Primitive(_)) {
+        if !matches!(element.kind(self.db), TypeKind::Primitive(_))
+            && !self.is_float_parameter(element)
+        {
             return self.unsupported(node, "`sum` of an array whose elements are not numbers");
         }
         // A complex sum must add in `NumPy`'s pairwise tree, as a float sum does, which the
@@ -100,7 +102,7 @@ impl<'db> Builder<'db> {
         node: NodeId,
     ) {
         let element = self.element(ty);
-        if self.is_float(element) {
+        if self.is_float(element) || self.is_float_parameter(element) {
             let total = self.temporary(element, node);
             let next = self.new_block();
             self.terminate(

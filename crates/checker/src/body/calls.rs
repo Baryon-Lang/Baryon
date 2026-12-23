@@ -176,12 +176,13 @@ impl<'db> Body<'db> {
     }
 
     /// Types every argument with no expectation, for a call this slice cannot check, and gives
-    /// the call an unknown type. A class is passed over: the call, `bytest.raises(ValueError)`,
-    /// may be one that takes classes, and it has its own error.
+    /// the call an unknown type. The name of a class or of a built-in type is passed over: the
+    /// call, `bytest.raises(ValueError)` or `a.astype(int, f32)`, may be one that takes types, and
+    /// it has its own error.
     pub(super) fn untyped(&mut self, arguments: &Arguments) -> Type<'db> {
         let keywords = arguments.keywords.iter().map(|&(_, value)| value);
         for argument in arguments.positional.iter().copied().chain(keywords) {
-            if !self.names_class(argument) {
+            if !self.names_type(argument) {
                 self.expression(argument, None);
             }
         }
