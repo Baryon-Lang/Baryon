@@ -117,7 +117,7 @@ the Fortran version, and edits in VS Code with live diagnostics; all four test s
 | 1.3 | Tree-sitter grammar for editor highlighting. Dropped: editors already highlight the files as Python | 1 | 0.1 | Dropped | — | [0004](docs/decisions/0004-python-syntax.md) |
 | 1.4 | Incremental query engine and the file and module database | 2 | 1.2 | Done | Claude | [0016](docs/decisions/0016-salsa-query-engine.md), [#14](https://github.com/Baryon-Lang/Baryon/pull/14) |
 | 1.5 | Name resolution, modules and imports | 2 | 1.4 | Done | Claude | [#16](https://github.com/Baryon-Lang/Baryon/pull/16) |
-| 1.5.1 | A program's own file wins over a standard module added after 1.0.0 ([decision 0105](docs/decisions/0105-what-1-0-0-promises.md), point 5), for release 1.1: `STANDARD_MODULES` says which release added each module, the resolver takes the program's file for one that came later, `baryon check` notes that a standard module of that name exists, and the library's own imports always mean the standard module. Without it, a program with a `window.byn` of its own stops building when the library gains a `window` module | 0.5 | 1.5 | Planned | — | — |
+| 1.5.1 | A program's own file wins over a standard module added after 1.0.0 ([decision 0105](docs/decisions/0105-what-1-0-0-promises.md), point 5), for release 1.1: `STANDARD_MODULES` says which release added each module, the resolver takes the program's file for one that came later, `baryon check` notes that a standard module of that name exists, and the library's own imports always mean the standard module. Without it, a program with an `audio.byn` of its own stops building when the library gains an `audio` module | 0.5 | 1.5 | Planned | — | — |
 | 1.6 | Type representation, interning, layouts, compile-time shapes, complex numbers | 2 | 1.5 | Done | Claude | [#19](https://github.com/Baryon-Lang/Baryon/pull/19) |
 | 1.7 | Type checker: local inference, generics, static-dispatch traits, enums, match | 6 | 1.6 | Done | Claude | [#20](https://github.com/Baryon-Lang/Baryon/pull/20)–[#31](https://github.com/Baryon-Lang/Baryon/pull/31) |
 | 1.7.1 | Warn when reordering a struct's fields would save padding, naming the order that does; fields keep declaration order otherwise (#19) | — | 1.6, 1.7 | Done | Claude | [#22](https://github.com/Baryon-Lang/Baryon/pull/22) |
@@ -2247,18 +2247,21 @@ Release 1.0.0 follows on Friday 2026-12-25 in the evening, Pacific time (the chi
 - **The image library (4.8):** the library core, selections and painting, steps 1 and 2 of the
   [image editing plan](docs/design/image-editing-roadmap.md#build-order), with the files of 4.6.3,
   4.6.4, 4.6.5 and 4.6.13.
+- **Windows and controls (4.6.6 and 4.6.10), with a small photo editor as their example:** what is
+  built and tested by the cutoff, on Linux, and on macOS once it has run on a real Mac; until then
+  opening a window there is an error that says "not yet" (the chief designer, 2026-12-23).
 - **The Baryon Basics book (0.8.24).**
 
 A program that builds with 1.0.0 keeps building through every 1.x release, unless a memory-safety
 fix has to refuse it. The promise covers the names the reference describes, not a library's
 undocumented parts. A library's union may gain members, so a `match` on one ends with `case _:`. A
-program's own file wins over a module the library gains later (1.5.1). The image library and loops
-on a GPU ship as previews, outside that promise
+program's own file wins over a module the library gains later (1.5.1). The image library, loops on a
+GPU, windows and controls ship as previews, outside that promise
 ([decision 0105](docs/decisions/0105-what-1-0-0-promises.md)).
 
-1.0.0 does not wait for the image editor, step 3 of that plan, with the windows, controls and GPU
-drawing it needs (3.5, 4.6.6, 4.6.7, 4.6.8, 4.6.10, 4.8.3 and 4.8.4). Work on it goes on beside the
-release wherever there is room, and it ships in a release after 1.0.0 (the chief designer,
+The full image editor, step 3 of that plan (4.8.27 to 4.8.35), comes after 1.0.0, with what only it
+needs: the rest of 4.6.6 and 4.6.10, drawing on the GPU (4.6.7), tiled images (4.8.3) and colour
+management (4.8.4). Work on it goes on beside the release wherever there is room (the chief designer,
 2026-12-23, in place of the scope of 2026-12-13).
 
 The rest of both tracks follows 1.0.0.
@@ -2356,9 +2359,9 @@ interop ([decision 0012](docs/decisions/0012-no-ffi-in-mvp.md)).
 | R.10.5 | Push the branch `release-0.5.0` at exactly the dry-run commit, for the chief designer to pick as the release's target on the GitHub website (the chief designer, 2026-12-13); delete it once the tag exists | 0.05 | R.10.4 | Done | Claude | `release-0.5.0` at 8331ddbf; deleted once the tag exists |
 | R.10.6 | The chief designer approves and publishes 0.5.0 on the release commit, asked by Friday 2026-12-25 18:00 Pacific (2026-12-26 02:00 UTC), by pushing the tag `v0.5.0` or by publishing from the GitHub website with `release-0.5.0` as the target; the workflow attaches both archives, their SHA-256 files and the VS Code extension; check them and the notes | — | R.10.5 | Done | Claude | [v0.5.0](https://github.com/Baryon-Lang/Baryon/releases/tag/v0.5.0) |
 | R.10.7 | Add the next release as R.11 with the same steps | 0.1 | R.10.6 | Done | Claude | [#2445](https://github.com/Baryon-Lang/Baryon/pull/2445) |
-| R.11 | Release 1.0.0, the libraries and the book: everything merged on `main` after 0.5.0, cut on Friday 2026-12-25 in the evening, Pacific time (the chief designer, 2026-12-23). What it holds is above; the image editor does not hold it | — | R.10 | In progress | Claude | [#2445](https://github.com/Baryon-Lang/Baryon/pull/2445) |
+| R.11 | Release 1.0.0, the libraries and the book: everything merged on `main` after 0.5.0, cut on Friday 2026-12-25 in the evening, Pacific time (the chief designer, 2026-12-23). What it holds is above; the full image editor does not hold it | — | R.10 | In progress | Claude | [#2445](https://github.com/Baryon-Lang/Baryon/pull/2445) |
 | R.11.1 | Merge what is ready by the cutoff, Thursday 2026-12-24 22:00 Pacific (2026-12-25 06:00 UTC), long chains of pull requests as bundles, interface changes apart. What is not green by then waits for the next release; after it `main` is frozen, and only the hunt's fixes and the release pull request merge | — | R.11 | Planned | — | — |
-| R.11.2 | Pre-tag hunt on the cutoff commit ([Bug hunts](docs/bug-hunts.md)): the compiler, data, numerics, library and new-modules lanes and Neon report by 2026-12-25 16:00 UTC, the last fix merges by 20:00 UTC, and a re-scan is clean. An open memory-safety bug, or one that silently gives a wrong result in ordinary code, holds the tag. New features must not slow the language down (the chief designer, 2026-12-23): programs built by 0.5.0 and by the candidate are timed and their instructions counted on one machine after the first batch merges, on the cutoff commit and on the release commit, and a case more than 1% slower beyond the noise is fixed, or the feature that caused it comes out, before the tag | 0.5 | R.11.1 | Planned | — | — |
+| R.11.2 | Pre-tag hunt on the cutoff commit ([Bug hunts](docs/bug-hunts.md)): the compiler, data, numerics, library, new-modules and windows lanes and Neon report by 2026-12-25 16:00 UTC, the last fix merges by 20:00 UTC, and a re-scan is clean. The windows lane covers events, closing and resizing, and checks that a program without a window compiles to the same code and needs no new library. An open memory-safety bug, or one that silently gives a wrong result in ordinary code, holds the tag. New features must not slow the language down (the chief designer, 2026-12-23): programs built by 0.5.0 and by the candidate are timed and their instructions counted on one machine after the first batch merges, on the cutoff commit and on the release commit, and a case more than 1% slower beyond the noise is fixed, or the feature that caused it comes out, before the tag | 0.5 | R.11.1 | Planned | — | — |
 | R.11.3 | Release pull request: notes in `CHANGELOG.md` for everything merged since 0.5.0's release commit, the versions set to 1.0.0, the Earth orientation table refreshed, and What works and what is coming, the README and the guides checked against `main`. The notes state what 1.0.0 promises with its exceptions, a library's union that gains members among them, and which parts are previews ([decision 0105](docs/decisions/0105-what-1-0-0-promises.md)), the share of AstroPy's names provided, and how many rows of What works and what is coming still list something as coming. They end with "Coming in future releases", what is being built next (the chief designer, 2026-12-23). The driver's `build` tests also pass with clang 15, 16 and 17, since CI runs clang 18 and one bug of 0.5.0's hunt showed only with the older ones ([#2319](https://github.com/Baryon-Lang/Baryon/issues/2319)). Merged green on Linux and macOS by 2026-12-25 22:00 UTC; its squash commit is the release commit | 0.25 | R.11.2 | Planned | — | — |
 | R.11.4 | Dry run: start the release workflow by hand on the release commit; both builds and both clean-machine tests pass before anyone tags | 0.1 | R.11.3 | Planned | — | — |
 | R.11.5 | Push the branch `release-1.0.0` at exactly the dry-run commit, for the chief designer to pick as the release's target on the GitHub website (the chief designer, 2026-12-13); delete it once the tag exists | 0.05 | R.11.4 | Planned | — | — |
