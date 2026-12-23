@@ -1,7 +1,7 @@
 //! What a `DataFrame` type is made of: how it is stored, and when two of them are one table
 //! (decision 0045).
 
-use crate::{Column, Type, TypeKind};
+use crate::{Column, Nominal, Type, TypeKind};
 
 impl<'db> Type<'db> {
     /// How a `DataFrame` is stored: a tuple of its columns, each an `Array` of rank 1, in the
@@ -100,7 +100,8 @@ impl<'db> Column<'db> {
     /// kinds of type of their own ([`TypeKind::TextArray`], [`TypeKind::OptionalArray`]), so
     /// every reader of a column asks here instead of building the array type itself. A column
     /// of quantities, `Quantity[u.pc]`, is an array with the unit, `Quantity[Array[f64, 1],
-    /// u.pc]` (decision 0100).
+    /// u.pc]` (decision 0100). A column of `Time`s, `Time[f64]`, is the class's array form,
+    /// `Time[Array[f64, 1]]`: one value whose fields are arrays, not an array of values.
     ///
     /// # Example
     ///
@@ -149,6 +150,14 @@ impl<'db> Column<'db> {
                 ),
                 unit: unit.clone(),
             },
+            TypeKind::Struct(class) => TypeKind::Struct(Nominal {
+                arguments: class
+                    .arguments
+                    .iter()
+                    .map(|&element| Type::new(db, TypeKind::Array { element, rank: 1 }))
+                    .collect(),
+                ..class.clone()
+            }),
             _ => TypeKind::Array { element, rank: 1 },
         };
         Type::new(db, kind)
