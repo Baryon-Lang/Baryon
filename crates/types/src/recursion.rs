@@ -66,6 +66,7 @@ fn parts<'db>(
         | TypeKind::Optional(element)
         | TypeKind::OptionalArray(element)
         | TypeKind::Array { element, .. }
+        | TypeKind::DeviceArray { element, .. }
         | TypeKind::Fixed { element, .. } => vec![*element],
         TypeKind::Dict { key, value } => vec![*key, *value],
         TypeKind::Fallible { value, errors } => {

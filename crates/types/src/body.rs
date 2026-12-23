@@ -83,6 +83,10 @@ pub struct TypedBody<'db> {
     pub borrowing_captures: BTreeSet<Key>,
     /// The errors and warnings found in the body, in source order.
     pub diagnostics: Vec<Diagnostic>,
+    /// Whether the function takes its caller's place in the source as a hidden argument after
+    /// its written ones, because it calls `warnings.warn` with `stacklevel=2` (decision 0082,
+    /// rule 2). Lowering adds the parameter to the function and the argument to each call.
+    pub caller_location: bool,
 }
 
 impl<'db> TypedBody<'db> {
