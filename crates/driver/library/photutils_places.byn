@@ -9,9 +9,12 @@ An index out of range panics with the message an array gives, as `x[7]` on an ar
 
 
 def chosen_places(count: int, index: int) -> Array[int, 1]:
-    """The one place `index` among `count`, a negative one counted from the end."""
+    """The one place `index` among `count`, a negative one counted from the end. Panics past the
+    ends."""
+    place = index if index >= 0 else count + index
+    assert 0 <= place < count, f"index {index} is out of bounds for {count} sources"
     at: Array[int, 1] = Array.zeros(1, int)
-    at[0] = _every(count)[index if index >= 0 else count + index]
+    at[0] = place
     return at
 
 
