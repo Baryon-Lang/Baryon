@@ -2,7 +2,7 @@
 
 XCF files from GIMP 3.2.2 and 2.8.22 and what GIMP 3.2.2 shows for each, which
 [`../../build/gimp_xcf.rs`](../../build/gimp_xcf.rs) compares with `images_xcf` and `xcf_read` of the
-image library (roadmap 4.8.18.1, 4.8.18.2 and 4.8.18.4). GIMP is run as a finished program, as
+image library (roadmap 4.8.18.1, 4.8.18.2, 4.8.18.4 and 4.8.18.6). GIMP is run as a finished program, as
 [`../gimp/README.md`](../gimp/README.md) says. The format is read from
 [the specification GIMP publishes](https://developer.gimp.org/core/standards/xcf/).
 
@@ -20,6 +20,9 @@ image library (roadmap 4.8.18.1, 4.8.18.2 and 4.8.18.4). GIMP is run as a finish
 | `channels-*.xcf`, `channels.npy` | 70 by 66 pixels with two saved channels, a slope and an ellipse, in three kinds of sample; and how much GIMP selects by each |
 | `channels.byn`, `written-channels-*.xcf` | The program that opens those and saves them again (roadmap 4.8.18.4), and the files it writes, by whose channels GIMP selects the same |
 | `record_channels.py`, `inside_gimp_channels.py` | The scripts that write and check them, the second run by GIMP |
+| `paths-*.xcf`, `paths-*.txt`, `paths.npy` | Files with paths: GIMP 3.2.2 saved `newer`, and GIMP 2.8.22 the three `older` ones; the points GIMP 3.2.2 finds in each; and how much it selects by the paths of `newer` |
+| `paths.byn`, `written-paths.xcf` | The program that opens those and saves the newer one again (roadmap 4.8.18.6), and the file it writes, in which GIMP finds the same points and by which it selects the same |
+| `record_paths.py`, `inside_gimp_paths.py`, `inside_gimp_2_8_paths.scm` | The scripts that write and check them, the last two run by GIMP |
 | `tell.byn` | Prints a stack, for both programs |
 | `record.py`, `inside_gimp.py` | The scripts that write the files, the second run by GIMP |
 | `record_older.py`, `inside_gimp_2_8.scm` | The same for GIMP 2.8, which `../gimp/prepare_gimp.sh` unpacks too |
@@ -28,6 +31,9 @@ image library (roadmap 4.8.18.1, 4.8.18.2 and 4.8.18.4). GIMP is run as a finish
 The pictures are within 2e-6 on a scale of 1, and within 3e-5 where a mode works in LCh. Those of
 GIMP 2.8 are within 5e-6. GIMP rounded what it shows of `extras.xcf` and of the files with a palette
 to 8 bits.
+
+Boxes along the edges of pixels select what they do in GIMP. For the curved leaf the two differ by
+0.0009 in the mean and by 0.09 in the worst pixel.
 
 GIMP 2.8 itself showed its files a little differently, because it rounded to 8 bits after every
 layer: by 1 or 2 steps in most modes, by 10 at most in Dodge. In grey pictures it took the four HSV
@@ -45,4 +51,9 @@ The specification leaves these open:
 | Where a layer in a group lies | Its offsets count from the picture's corner, as those of the group do |
 | How large a group and its mask are | As large as its layers together, hidden ones too; an empty group is 1 by 1 |
 | The space of each mode when it is left to GIMP | The table `modes` in `images_xcf` |
+| The points of a stroke | Three for each node: the handle before it, the node, the handle after it |
+| What a point is in `PROP_PATHS` | 1 a node, 2 a handle, 3 the first node of one more stroke; the specification gives 0 and 1 |
+| The strokes in `PROP_PATHS` | In one row. Each starts at its first node; the handle before that comes last when the stroke is closed, and is left out when it is open |
+| What the length of a path counts from version 18 on | Its properties too |
+| The order of the paths | The topmost first |
 | What a mask or a saved channel holds in a file of linear or sRGB samples | Shares that count as they are, in both |

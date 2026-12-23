@@ -10,8 +10,8 @@ files, GIMP's own format. To lay one picture on another once and be done, use
 | [`Layer(image, mode=Blend.NORMAL, opacity=1.0, *, at=(0, 0), mask=None, name="", visible=True, composite=None)`](#a-layer) | One layer |
 | [`Layer.group(layers, mode=Blend.NORMAL, opacity=1.0, *, mask=None, name="", visible=True, composite=None, pass_through=False)`](#a-group) | Several layers treated as one |
 | [`merge_layers(layers, size)`](#putting-layers-together) | The picture they make |
-| [`open_layers(path, max_pixels=178956970)`](#opening-an-xcf-file) | The layers, saved channels, size and mode of an XCF file, and what was not read |
-| [`save_layers(path, layers, size, *, channels=None)`](#saving-an-xcf-file) | An XCF file |
+| [`open_layers(path, max_pixels=178956970)`](#opening-an-xcf-file) | The layers, saved channels, paths, size and mode of an XCF file, and what was not read |
+| [`save_layers(path, layers, size, *, channels=None, paths=None)`](#saving-an-xcf-file) | An XCF file |
 
 A stack of layers is an ordinary list, the lowest layer first. `append`, `pop`, slices and
 loops work on it as on any list.
@@ -116,6 +116,7 @@ a palette. It gives a `LayeredImage`:
 | --- | --- |
 | `layers` | The layers, the lowest first |
 | `channels` | A `dict` of the saved channels: each name with its [`Selection`](image-selections.md), as large as the picture |
+| `paths` | A `dict` of the paths: each name with its [`Path`](image-paths.md), the topmost first |
 | `size` | The width and the height |
 | `mode` | The mode of an image that holds the picture without loss, such as `"LA"` for a grey one. `merge_layers` gives colours in any case; `convert(opened.mode)` changes that |
 | `left_out` | What else the file holds, in words, such as `the guides`. Saving the layers again loses it |
@@ -123,7 +124,7 @@ a palette. It gives a `LayeredImage`:
 A picture of more than `max_pixels`, 178,956,970 unless you say otherwise, raises `OSError` before
 memory is taken for it, because a small file can claim to hold a very large picture.
 
-Paths, guides, metadata, colour profiles and the letters of a text layer are left
+Guides, metadata, colour profiles and the letters of a text layer are left
 out; the text's pixels are kept. Something whose absence would make the picture look wrong is an
 error instead: layer effects, a floating selection, and the modes Dissolve, Behind, Erase, Merge
 and Split. The message names the layer, so that you can merge it in GIMP.
@@ -164,11 +165,42 @@ Moon [0.        0.        0.        0.        0.        0.9843137 1.
 Their numbers are rounded to the depth of the file, 1 part in 255 for 8 bits. The colour that GIMP
 shows a channel in is not kept: a saved one is black and hidden.
 
+`paths` does the same for [paths](image-paths.md), which GIMP lists under Paths. A path that came
+from GIMP can be stroked, turned into a selection, or changed and saved again:
+
+```python
+from images import Image
+from images.layers import Layer, open_layers, save_layers
+from images.paths import Path
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    ground: Array[u8, 2] = Array.zeros((30, 40), u8)
+    layers = [Layer(Image.fromarray(ground), name="Sky")]
+    paths = {"Horizon": Path.polygon([(0.0, 20.0), (40.0, 20.0)], closed=False)}
+    save_layers("horizon.xcf", layers, (40, 30), paths=paths)
+    opened = open_layers("horizon.xcf")
+    for name in opened.paths:
+        print(name, opened.paths[name].length(), opened.paths[name].bounds())
+    pen = opened.paths["Horizon"].stroke(opened.size, 3.0)
+    print(pen.to_array()[17:23, 5])
+```
+
+It prints:
+
+```text
+Horizon 40.0 (0.0, 20.0, 40.0, 20.0)
+[0.  0.5 1.  1.  0.5 0. ]
+```
+
+The places are kept as 32-bit floats, about seven digits. Whether GIMP shows a path, its colour tag,
+its locks and the pen pressure at its nodes are not kept: a saved path shows.
+
 ## Errors
 
 | What went wrong | Error |
 | --- | --- |
-| An opacity outside 0 to 1, a mask of another size than its layer, a channel of another size than the picture, a size that is not positive | `ValueError` |
+| An opacity outside 0 to 1, a mask of another size than its layer, a channel of another size than the picture, a place of a path past 1e9 pixels, a size that is not positive | `ValueError` |
 | A side longer than 524288 pixels, in `save_layers` | `ValueError` |
 | A file that cannot be read or written | `OSError` |
 | A file that is not XCF, is damaged, or holds something that cannot be left out | `OSError`, which says what |

@@ -1,10 +1,11 @@
-"""Internal file of the image library (roadmap 4.8.18.1 and 4.8.18.2): makes a stack of layers of an
-XCF file, GIMP's own format, as every GIMP from 2.8 on saves it. A program cannot import this file.
+"""Internal file of the image library (roadmap 4.8.18.1, 4.8.18.2 and 4.8.18.6): makes a stack
+of layers of an XCF file, GIMP's own format, as every GIMP from 2.8 on saves it. A program cannot
+import this file.
 
 `xcf_read` reads the file, and `images_layered` holds the stack and mixes it. What a file has and a
 stack has not is never dropped in silence. If the picture would look wrong without it, such as a
 layer effect or a blend mode that is not built, the file is refused with the layer's name. If it
-would not, such as a guide or a path, `GimpPicture.left_out` names it. Only what GIMP's window alone
+would not, such as a guide, `GimpPicture.left_out` names it. Only what GIMP's window alone
 uses is passed over: which layer is chosen, numbers of its own, the grid and the unit of lengths.
 
 The spaces that GIMP mixes each mode in were read off files that GIMP 3.2.2 wrote.
@@ -13,11 +14,13 @@ The spaces that GIMP mixes each mode in were read off files that GIMP 3.2.2 wrot
 from math import inf, nan
 
 from images import Image
+from images.paths import Path
 from images.selections import Selection
 from images_blend import Blend, Composite, usual_composite
 from images_colors import encoded
 from images_layered import Layer
 from images_limit import MOST_PIXELS
+from xcf_paths import paths_of
 from xcf_read import (
     APPLY_MASK,
     BLEND_SPACE,
@@ -54,6 +57,7 @@ class GimpPicture(Struct):
 
     layers: list[Layer]  # the lowest first
     channels: dict[str, Selection]  # the saved channels by name, the topmost first
+    paths: dict[str, Path]  # the paths by name, the topmost first
     left_out: list[str]  # what the file also holds and the layers do not
     width: int
     height: int
@@ -98,7 +102,10 @@ def gimp_picture(
         while name in channels:
             name += "'"
         channels[name] = _selection(_shares(file, channel.pixels))
-    return GimpPicture(waiting.pop(), channels, left_out, file.width, file.height, mode)
+    paths = paths_of(file)
+    return GimpPicture(
+        waiting.pop(), channels, paths, left_out, file.width, file.height, mode
+    )
 
 
 def _check_order(layers: list[XcfLayer]) -> Raises[None, OSError]:
@@ -403,13 +410,11 @@ def _left_out(file: Xcf) -> Raises[list[str], OSError]:
                     found.append(f"the attached data \"{name}\"")
         elif item.length > 0:
             for kind, what in [
-                (18, "the guides"), (39, "the sample points"), (23, "the paths"),
-                (25, "the paths"), (40, "a saved set of layers, channels or paths"),
+                (18, "the guides"), (39, "the sample points"),
+                (40, "a saved set of layers, channels or paths"),
             ]:
                 if item.kind == kind and what not in found:
                     found.append(what.copy())
-    if file.paths > 0:
-        found.append("the paths")
     for layer in file.layers:
         for what in _left_out_of(file.data, layer):
             found.append(f"{what} of layer \"{layer.name}\"")

@@ -1,5 +1,5 @@
-"""Internal file of the image library (roadmap 4.8.18.3): writes a stack of layers as an XCF file,
-the format GIMP saves its work in, from GIMP's published specification
+"""Internal file of the image library (roadmap 4.8.18.3 and 4.8.18.6): writes a stack of
+layers as an XCF file, the format GIMP saves its work in, from GIMP's published specification
 (https://developer.gimp.org/core/standards/xcf/). A program cannot import this file.
 
 The file is of version 13, which GIMP 2.10 and every later GIMP opens. Its tiles are runs, as GIMP
@@ -7,11 +7,13 @@ writes them. `images_xcf` reads the same stack back, and `images_layered` says w
 """
 
 from images import Image
+from images.paths import Path
 from images.selections import Selection
 from images_blend import Blend, Composite, usual_composite
 from images_layered import Layer, check, composite_of, shares_of
 from images_modes import mode_name
 from images_xcf import FIRST_MODE, PASSES, modes, older_modes
+from xcf_paths import VECTORS, vectors_property
 from xcf_read import (
     APPLY_MASK,
     COMPOSITE_MODE,
@@ -50,16 +52,17 @@ class Extent(Struct):
 
 
 def written(
-    layers: list[Layer], width: int, height: int, channels: dict[str, Selection] | None = None
+    layers: list[Layer], width: int, height: int, channels: dict[str, Selection] | None = None,
+    paths: dict[str, Path] | None = None,
 ) -> Raises[Array[u8, 1], ValueError]:
     """The bytes of an XCF file with `layers`, the lowest first, in a picture `width` by `height`,
-    and the saved `channels` by their names. It has colours if a layer has, and the depth of the
-    deepest layer, to which a mask and a channel are rounded.
+    the saved `channels` and the `paths` by their names. It has colours if a layer has, and the
+    depth of the deepest layer, to which a mask and a channel are rounded.
 
     # Errors
 
-    `ValueError` as for `layered`, when a channel is not as large as the picture, or when a side is
-    longer than XCF files are read."""
+    `ValueError` as for `layered`, when a channel is not as large as the picture, when a place of a
+    path is not finite or past 1e9 pixels, or when a side is longer than XCF files are read."""
     if width < 1 or height < 1:
         raise ValueError("a picture is at least 1 by 1")
     check(layers, width, height)
@@ -77,6 +80,10 @@ def written(
     _put(out, COMPRESSION, 4)
     _put(out, 1, 4)
     _put(out, 1, 1)
+    if paths is not None and len(paths) > 0:
+        kept = vectors_property(paths)
+        _put_property(out, VECTORS, len(kept))
+        _put_bytes(out, kept, len(kept))
     _put(out, 0, 8)
     at = out.length
     # The places of the layers, then a 0, and those of the channels, then another.

@@ -90,7 +90,7 @@ class Xcf(Struct):
     channels: list[XcfChannel]  # the topmost first
     properties: list[Property]
     palette: Array[u8, 1]  # red, green and blue of each entry
-    paths: int  # how many paths are kept outside the properties
+    paths: list[int]  # where each path starts that is kept outside the properties
     width: int
     height: int
     base: int  # 0, `GREY` or `INDEXED`
@@ -204,7 +204,9 @@ def read_xcf(
     palette = _palette(data, properties) if base == INDEXED else Array.zeros(0, u8)
     places, at = _pointers(data, at, file.pointer)
     channel_places, at = _pointers(data, at, file.pointer)
-    paths = len(_pointers(data, at, file.pointer)[0]) if version >= 18 else 0
+    paths: list[int] = []
+    if version >= 18:
+        paths, _ = _pointers(data, at, file.pointer)
     layers: list[XcfLayer] = []
     for place in places:
         layers.append(_layer(data, place, version, base, file))

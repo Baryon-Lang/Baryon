@@ -276,6 +276,12 @@ out. The other fields are `miter_limit`, `dashes`, `dash_offset`, `cap` and `joi
 [`stroke`](#stroking), and `even_odd` for the fill. The stroke lies half on the fill and hides it
 there. `draw_on` takes a blend mode and an `opacity` too, which count for the two as one.
 
+## Paths in GIMP's files
+
+[`open_layers`](image-layers.md#opening-an-xcf-file) gives the paths of an XCF file by name, and
+[`save_layers`](image-layers.md#saving-an-xcf-file) keeps paths in one, where GIMP lists them under
+Paths.
+
 ## Differences from GIMP
 
 The words and the results of filling are what PDF and SVG define. What is not GIMP's:

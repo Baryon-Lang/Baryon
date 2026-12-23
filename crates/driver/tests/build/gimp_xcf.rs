@@ -1,8 +1,8 @@
 //! XCF files that GIMP 3.2.2 and 2.8.22 saved (roadmap 4.8.18.1 and 4.8.18.2): a built program
 //! opens those of `tests/fixtures/gimp_xcf`, mixes their layers and compares the pictures with what
-//! GIMP shows. It also opens damaged ones, and another program writes such files (roadmap
-//! 4.8.18.3). The library's files are copied beside the program because a program cannot import its
-//! internal ones.
+//! GIMP shows. It also opens damaged ones. Others write such files (roadmap 4.8.18.3), and read and
+//! write saved channels and paths (roadmap 4.8.18.4 and 4.8.18.6). The library's files are copied
+//! beside the program because a program cannot import its internal ones.
 
 use super::{Scratch, baryon_build, package, program_command, stderr};
 use std::fs;
@@ -10,7 +10,7 @@ use std::io;
 use std::path::Path;
 
 /// The files of the library that the program needs beside `images`.
-const PARTS: [&str; 14] = [
+const PARTS: [&str; 15] = [
     "images_blend",
     "images_colors",
     "images_hues",
@@ -21,6 +21,7 @@ const PARTS: [&str; 14] = [
     "images_tables",
     "images_tones",
     "images_xcf",
+    "xcf_paths",
     "xcf_read",
     "xcf_write",
     "zlib_inflate",
@@ -158,5 +159,62 @@ fn saved_channels_are_what_gimp_selects() -> io::Result<()> {
         let same = fs::read(directory.join(&name))? == fs::read(fixtures.join(&name))?;
         assert!(same, "{name}");
     }
+    Ok(())
+}
+
+/// What `paths.byn` prints after the points: how far what each path selects is from what GIMP
+/// selects by it, at most and in the mean, and what is said of paths that cannot be saved or read.
+const PATHS: &str = "\
+Empty 0.000 0.00000
+Two boxes and a line 0.000 0.00000
+Line 0.000 0.00000
+Leaf ✓ 0.091 0.00086
+a path must stay within 1e9 pixels of the corner
+stroke: XCF file: a path has a stroke of kind 2
+numbers: XCF file: the points of a path are damaged
+count: XCF file: the file ends too soon
+odd count: XCF file: the points of a path are damaged
+order: XCF file: the points of a path are out of order
+place: XCF file: path \"Leaf ✓\": a path must stay within 1e9 pixels of the corner
+older count: XCF file: the file ends too soon
+older version: XCF file: a path is of version 4
+older order: XCF file: the points of a path are out of order
+the same path four times: opened with 4 paths
+the same path 120 times: XCF file: it claims more paths than its bytes can hold
+";
+
+/// Every point of the paths in GIMP's files is the one that GIMP finds, in each of the three ways
+/// they are written, and the file written with them is, byte for byte, one that GIMP reads as the
+/// same.
+#[test]
+fn paths_have_the_points_gimp_finds() -> io::Result<()> {
+    let newer = include_str!("../fixtures/gimp_xcf/paths-newer.txt");
+    let mut expected = String::new();
+    // GIMP 3.2 also saves its metadata, the one thing that is left out.
+    for (name, points) in [
+        ("newer 1", newer),
+        (
+            "older 0",
+            include_str!("../fixtures/gimp_xcf/paths-older.txt"),
+        ),
+        (
+            "older-lines 0",
+            include_str!("../fixtures/gimp_xcf/paths-older-lines.txt"),
+        ),
+        (
+            "older-vectors 0",
+            include_str!("../fixtures/gimp_xcf/paths-older-vectors.txt"),
+        ),
+        ("written 0", newer),
+    ] {
+        expected.extend(["== ", name, "\n", points]);
+    }
+    expected += PATHS;
+    let main = include_str!("../fixtures/gimp_xcf/paths.byn");
+    let directory = run("gimp-xcf-paths", main, &expected)?;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/gimp_xcf");
+    let name = "written-paths.xcf";
+    let same = fs::read(directory.join(name))? == fs::read(fixtures.join(name))?;
+    assert!(same, "{name}");
     Ok(())
 }

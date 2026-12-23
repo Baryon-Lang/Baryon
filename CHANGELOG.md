@@ -25,7 +25,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **Layers, and GIMP's own files.** [`images.layers`](docs/reference/image-layers.md) keeps pictures
   apart as a list of `Layer` values with places, masks, groups and opacities. `merge_layers` puts
   them together, `open_layers` reads the XCF files of GIMP 2.8 to 3.2, and `save_layers` writes one
-  that GIMP opens (roadmap 4.8.12, 4.8.18).
+  that GIMP opens. Saved channels come back as selections and GIMP's paths as `Path` values, both
+  ways (roadmap 4.8.12, 4.8.18).
 - **Paths and vector layers.** [`images.paths`](docs/reference/image-paths.md) has curves through
   nodes, drawn step by step, as whole shapes or read from SVG text, that fill, stroke with caps,
   joins and dashes, or select a part of a picture; an outline of a selection comes back as a path.

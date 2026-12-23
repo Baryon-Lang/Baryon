@@ -1,0 +1,73 @@
+"""Opens the files with paths, prints every point as `record_paths.py` has GIMP print it, compares
+what the paths select with what GIMP selects by them, and saves them again as `written-paths.xcf`,
+which that script has GIMP open. Then opens damaged files."""
+
+from math import nan
+
+from images.layers import open_layers, save_layers
+from images.paths import Path
+
+
+def damaged(data: Array[u8, 1], at: int, value: int, what: str) -> Raises[None, OSError]:
+    """Prints what is said of `data` when its byte at `at` is `value` instead."""
+    wrong = data.copy()
+    wrong[at] = u8(value)
+    wrong.tofile("damaged.xcf")
+    try:
+        picture = open_layers("damaged.xcf")
+        print(what, "opened with", len(picture.paths), "paths")
+    except OSError as error:
+        print(what, error.strerror)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    for name in ["newer", "older", "older-lines", "older-vectors", "written"]:
+        if name == "written":
+            picture = open_layers("paths-newer.xcf")
+            save_layers("written-paths.xcf", picture.layers, picture.size, paths=picture.paths)
+        opened = open_layers("written-paths.xcf" if name == "written" else f"paths-{name}.xcf")
+        print("==", name, len(opened.left_out))
+        for title in opened.paths:
+            print(title)
+            for curve in opened.paths[title].curves:
+                line = "closed" if curve.closed else "open"
+                for node in curve.nodes:
+                    line += f" {node.before[0]} {node.before[1]} {node.point[0]} {node.point[1]}"
+                    line += f" {node.after[0]} {node.after[1]}"
+                print("  " + line)
+    seen: Array[f32, 3] = Array.load("paths.npy")
+    newer = open_layers("paths-newer.xcf")
+    k = 0
+    for title in newer.paths:
+        away = abs(newer.paths[title].to_selection(newer.size).to_array() - seen[k, :, :])
+        print(title, f"{away.max():.3f} {away.mean():.5f}")
+        k += 1
+    try:
+        far = {"Far": Path.polygon([(0.0, 0.0), (1.0, 1.0)])}
+        far["Far"].curves[0].nodes[0].point = (nan, 0.0)
+        save_layers("wrong.xcf", newer.layers, newer.size, paths=far)
+    except ValueError as error:
+        print(error.message)
+    data = Array.fromfile("paths-newer.xcf", u8)
+    damaged(data, 2113, 2, "stroke:")
+    damaged(data, 2121, 9, "numbers:")
+    damaged(data, 2122, 255, "count:")
+    damaged(data, 2125, 8, "odd count:")
+    damaged(data, 2129, 0, "order:")
+    damaged(data, 2130, 127, "place:")
+    older = Array.fromfile("paths-older.xcf", u8)
+    damaged(older, 204, 255, "older count:")
+    damaged(older, 211, 4, "older version:")
+    damaged(older, 223, 2, "older order:")
+    # Each pointer to a path from byte 855 on becomes that of the last one.
+    for at in range(855, 879):
+        data[at] = data[879 + (at - 855) % 8]
+    damaged(data, 0, 103, "the same path four times:")
+    # Without layers the list of paths starts at byte 847, and here it goes on over other parts.
+    for at in range(831, 839):
+        data[at] = u8(0)
+    for at in range(847, 1807):
+        data[at] = data[879 + (at - 847) % 8]
+    for at in range(1807, 1815):
+        data[at] = u8(0)
+    damaged(data, 0, 103, "the same path 120 times:")
