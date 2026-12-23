@@ -322,7 +322,6 @@ zoom outwards, off centre: 0.011 at most, 0.0005 on average
 a quarter turn: 0.014 at most, 0.0002 on average
 a whole turn, off centre: 0.007 at most, 0.0001 on average
 a whole turn and the part inside: 0.001 apart
-True True True True True True nan inf -1e+30 0.5
 far away, one colour: True True
 True True True True True True nan inf -1e+30 0.5
 ";

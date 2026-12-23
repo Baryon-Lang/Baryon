@@ -1,5 +1,5 @@
-//! `images.selections` and the files behind it (roadmap 4.8.13): each operation against what `SciPy`
-//! and scikit-image give, and a program that uses them.
+//! `images.selections` and the files behind it (roadmap 4.8.13): each operation against what
+//! `SciPy` and scikit-image give, and a program that uses them.
 
 use super::images::{page_holds, printed};
 use super::images_maths::printed_beside;
@@ -82,8 +82,8 @@ circle: 3.14159
 round corners: 3114.16 of 3114.16
 ";
 
-/// Every way that the scissors find costs what `SciPy`'s `dijkstra` says the cheapest one costs, and
-/// a circle in noise is followed to within a pixel or so.
+/// Every way that the scissors find costs what `SciPy`'s `dijkstra` says the cheapest one costs,
+/// and a circle in noise is followed to within a pixel or so.
 #[test]
 fn scissors_find_the_cheapest_way() -> io::Result<()> {
     let found = printed_beside(
@@ -108,8 +108,8 @@ at most 1.31 pixels off the circle
 through a flat picture: 9 pixels, and from a place to itself: 1
 ";
 
-/// Foreground select gives what `SciPy`'s direct solver finds for the matrix of the paper, and comes
-/// near the shares that the picture was made with.
+/// Foreground select gives what `SciPy`'s direct solver finds for the matrix of the paper, and
+/// comes near the shares that the picture was made with.
 #[test]
 fn foreground_select_solves_the_papers_equations() -> io::Result<()> {
     let found = printed_beside(
@@ -131,8 +131,8 @@ from the direct solution: equal to 0.001
 from the shares it was made with: 0.06
 ";
 
-/// Selections as a program makes, joins, changes and uses them, on pictures small enough to work out
-/// by hand, and every error.
+/// Selections as a program makes, joins, changes and uses them, on pictures small enough to work
+/// out by hand, and every error.
 #[test]
 fn selections_limit_filters_and_layers() -> io::Result<()> {
     let found = printed(
