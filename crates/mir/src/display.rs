@@ -248,6 +248,10 @@ impl Writer<'_> {
                         Piece::Value(place, spec) => {
                             format!("{{{}:{spec}}}", place_text(place))
                         }
+                        Piece::Formatted(place, spec) => {
+                            format!("{{{}:{{{}}}}}", place_text(place), place_text(spec))
+                        }
+                        Piece::Repr(place) => format!("{{{}!r}}", place_text(place)),
                     })
                     .collect();
                 format!("format({})", pieces.join(", "))
