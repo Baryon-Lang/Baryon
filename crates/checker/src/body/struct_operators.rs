@@ -108,12 +108,12 @@ impl<'db> Body<'db> {
         left: Operand<'db>,
         right: Operand<'db>,
     ) -> bool {
-        if !self.defines_operators(left.1) && !self.defines_operators(right.1) {
-            return false;
-        }
         let Some(dunders) = comparison_dunders(operator) else {
             return self.class_contains((chain, link), operator, left, right);
         };
+        if !self.defines_operators(left.1) && !self.defines_operators(right.1) {
+            return false;
+        }
         let symbol = operator.symbol();
         let mut found = self.comparison_method(dunders, left, right);
         if found.is_none() && operator == Operator::NotEqual {

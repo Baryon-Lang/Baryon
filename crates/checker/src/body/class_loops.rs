@@ -6,28 +6,39 @@
 //! the `for` statement, as any other is. The struct is borrowed for the loop like a list, so the
 //! body may read it but not change or move it, and the loop variable owns each value, or, where
 //! `__getitem__` returns `Borrow[T]`, borrows each element, as it does a list's.
+//!
+//! A comprehension's clause loops the same way, and `enumerate`, `zip` and `reversed` walk such a
+//! struct by its length and index, as they walk a list.
 
 use super::Body;
 use super::exclusive::Passed;
 use super::operator_methods::{Method, Operand};
-use syntax::NodeId;
+use syntax::Role;
 use types::{Call, Callee, Integer, Key, Mode, Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
-    /// The type a loop over `iterator`, a struct, binds on each pass inside the `for` statement
-    /// `statement`, recording the call of `__getitem__` at the statement; `None`, reporting
-    /// nothing, when its class does not define both methods. A comprehension, where `statement`
-    /// is `None`, is reported.
-    pub(super) fn class_iteration(
-        &mut self,
-        (iterator, ty): Operand<'db>,
-        statement: Option<NodeId>,
-    ) -> Option<Type<'db>> {
-        if !self.defines_operators(ty) {
+    /// The type a loop over `iterator`, a struct, sees on each pass; `None`, reporting nothing,
+    /// when its class does not define both methods. The loop is the `for` statement or the
+    /// comprehension clause being checked, and `iterator` what it goes over or a sequence inside
+    /// `enumerate`, `zip` or `reversed`.
+    ///
+    /// What the loop goes over itself has its call of `__getitem__` recorded at the loop. A
+    /// sequence inside a built-in has no such place, and lowering finds the method from its type;
+    /// its elements are borrowed for the pass, as those of a list there are.
+    pub(super) fn class_iteration(&mut self, (iterator, ty): Operand<'db>) -> Option<Type<'db>> {
+        if self.is_path(ty) {
             return None;
         }
         let length = self.operator_methods(ty, "__len__").into_iter().next()?;
         let item = self.integer_item(ty)?;
+        if self.trait_of(ty).is_some() {
+            return Some(self.lowerer.error(
+                iterator,
+                "a loop over a type parameter through its trait is not built yet",
+                "not built yet",
+                Some("loop over the indices: `for i in range(len(x)):`"),
+            ));
+        }
         let int = self.int_type();
         if self.operator_value(&length.1) != int || length.1.parameters.len() != 1 {
             return Some(self.lowerer.error(
@@ -37,22 +48,24 @@ impl<'db> Body<'db> {
                 None,
             ));
         }
-        let Some(statement) = statement else {
-            return Some(self.lowerer.error(
-                iterator,
-                "a comprehension over a class, or `zip` of one, is not built yet",
-                "not built yet",
-                Some("write a `for` statement that appends to a list (decision 0101)"),
-            ));
+        let element = self.operator_value(&item.1);
+        let Some(statement) = self.iterating else {
+            return Some(element);
         };
-        self.typed.calls.insert(
-            Key(statement),
-            Call {
-                callee: Callee::Method(item.0),
-                type_arguments: Vec::new(),
-                arguments: vec![Some(Key(iterator))],
-            },
-        );
+        if self.tree.child(statement, Role::Iterator) == Some(iterator) {
+            self.typed.calls.insert(
+                Key(statement),
+                Call {
+                    callee: Callee::Method(item.0),
+                    type_arguments: Vec::new(),
+                    arguments: vec![Some(Key(iterator))],
+                },
+            );
+            // The loop variable borrows an element handed out in place, as it does a list's.
+            if !item.1.borrows {
+                self.user_loops.insert(statement);
+            }
+        }
         self.pass(&[Passed {
             node: iterator,
             mode: Mode::Borrow,
@@ -62,7 +75,14 @@ impl<'db> Body<'db> {
             let TypeKind::Fallible { errors, .. } = signature.returns.kind(self.db) else {
                 continue;
             };
-            self.propagate(statement, &format!("`{name}` can fail with"), errors);
+            self.propagate(iterator, &format!("`{name}` can fail with"), errors);
+            let raised = self.typed.errors.entry(Key(statement)).or_default();
+            // An outer loop checks this one again, for its later passes.
+            for &error in errors {
+                if !raised.contains(&error) {
+                    raised.push(error);
+                }
+            }
             if name == "__getitem__" {
                 self.fetch_errors
                     .entry(statement)
@@ -70,11 +90,7 @@ impl<'db> Body<'db> {
                     .extend(errors.iter().copied());
             }
         }
-        // The loop variable borrows an element handed out in place, as it does a list's.
-        if !item.1.borrows {
-            self.user_loops.insert(statement);
-        }
-        Some(self.operator_value(&item.1))
+        Some(element)
     }
 
     /// The `__getitem__` of the struct `ty` that reads `self` and takes an `int`.

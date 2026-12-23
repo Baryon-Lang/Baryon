@@ -60,3 +60,13 @@ fn misplaced_slices_are_explained() {
         include_str!("fixtures/class_items/bad_slices.expected")
     );
 }
+
+/// A `Borrow` through a trait, a loop over a type parameter, a method the trait does not list, and
+/// a class whose method hands out an element where its trait promises a new value.
+#[test]
+fn misused_traits_are_explained() {
+    assert_eq!(
+        check_one(include_str!("fixtures/class_items/bad_traits.byn")),
+        include_str!("fixtures/class_items/bad_traits.expected")
+    );
+}
