@@ -4,8 +4,8 @@
 //! In `if u[i] < c: total += exp(-x[i])`, eight iterations share the exponential, but `x[i]` may
 //! be read only for those whose test holds: LLVM does not know that the other elements are there.
 //! The oldest processors a program runs on cannot load some of a register's elements only, so LLVM
-//! writes a jump around each of the eight loads. In random order each is mispredicted half the time,
-//! and the loop took three to five times as long as one iteration at a time.
+//! writes a jump around each of the eight loads. In random order each is mispredicted half the
+//! time, and the loop took three to five times as long as one iteration at a time.
 //!
 //! An element that every iteration reads anyway, as `x[i]` in `if x[i] < c: total += exp(-x[i])`,
 //! needs no jump: LLVM loads all eight. A store behind the test needs one for each of the eight,
