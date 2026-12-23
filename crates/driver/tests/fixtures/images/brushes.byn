@@ -1,7 +1,7 @@
 """`images_brushes_dabs.byn` and `images_brushes_strokes.byn` (roadmap 4.8.16.1), copied beside this
 file: areas against their formulas, and where the marks of a stroke lie."""
 
-from math import pi
+from math import cos, pi, sin
 
 from images_brushes_dabs import Dab, Tip, cover, stroked
 from images_brushes_strokes import (
@@ -23,8 +23,10 @@ def main() -> Raises[None, ValueError]:
         )
 
     dab = Dab(0.0, 0.0, 10.0, 0.5, pi / 6.0, 0.4, 1.0, 1.0)
+    turn = (cos(dab.angle), sin(dab.angle))
     for tip in [Tip.ROUND, Tip.SQUARE, Tip.DIAMOND]:
-        print([round(1000.0 * cover(tip, dab, x, 0.5 * x)) for x in [0.0, 2.0, 4.0, 6.0, 8.0, 9.0]])
+        covered = [cover(tip, dab, turn, x, 0.5 * x) for x in [0.0, 2.0, 4.0, 6.0, 8.0, 9.0]]
+        print([round(1000.0 * share) for share in covered])
 
     print("strokes")
     line = [Touch(2.5, 2.5), Touch(8.5, 2.5)]

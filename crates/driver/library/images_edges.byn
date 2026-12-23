@@ -130,22 +130,33 @@ def sobel(picture: Array[f64, 3], across: bool, down: bool, signed: bool) -> Arr
     With both it is the root mean square of the two. With one and `signed`, half the slope is added
     to a middling 0.5, so that a rise is brighter than that and a fall darker. The outside is black,
     so the picture's own edge shows."""
+    rows, columns = picture.shape[0], picture.shape[1]
     result = picture.copy()
-    for row in prange(picture.shape[0]):
-        for column in range(picture.shape[1]):
+    for row in prange(rows):
+        # For each column, with one of 0 on either side, the pixels above and below: their sum with
+        # the pixel itself counted twice, and their difference.
+        sums = Array.zeros((columns + 2, 3), f64)
+        falls = Array.zeros((columns + 2, 3), f64)
+        for step in range(-1, 2):
+            if not 0 <= row + step < rows:
+                continue
+            count = 2.0 if step == 0 else 1.0
+            for column in range(columns):
+                for channel in range(3):
+                    value = picture[row + step, column, channel] / 4.0
+                    sums[column + 1, channel] += count * value
+                    falls[column + 1, channel] += f64(step) * value
+        for column in range(columns):
             for channel in range(3):
-                right = _side(picture, row, column + 1, 1, 0, channel)
-                left = _side(picture, row, column - 1, 1, 0, channel)
-                below = _side(picture, row + 1, column, 0, 1, channel)
-                above = _side(picture, row - 1, column, 0, 1, channel)
-                value = 0.0
+                x = sums[column + 2, channel] - sums[column, channel]
+                y = falls[column, channel] + falls[column + 2, channel]
+                y += 2.0 * falls[column + 1, channel]
+                value = 0.5 if signed else 0.0
                 if across and down:
-                    value = hypot(right - left, below - above) / sqrt(2.0)
+                    value = sqrt((x * x + y * y) / 2.0)
                 elif across or down:
-                    slope = right - left if across else below - above
+                    slope = x if across else y
                     value = 0.5 + 0.5 * slope if signed else abs(slope)
-                elif signed:
-                    value = 0.5
                 result[row, column, channel] = value
     return result
 
@@ -258,19 +269,6 @@ def _strongest(near: Array[f64, 2]) -> f64:
             total += number if step < 5 else -number
         best = max(best, total)
     return best
-
-
-def _side(
-    picture: Array[f64, 3], row: int, column: int, down: int, across: int, channel: int
-) -> f64:
-    """A quarter of the pixel at `row` and `column` counted twice and of its neighbours one step of
-    `down` and `across` to each side. Past the edges there is 0."""
-    total = 0.0
-    for step in range(-1, 2):
-        i, j = row + step * down, column + step * across
-        if 0 <= i < picture.shape[0] and 0 <= j < picture.shape[1]:
-            total += (2.0 if step == 0 else 1.0) * picture[i, j, channel] / 4.0
-    return total
 
 
 def _raised(value: f64, power: f64) -> f64:

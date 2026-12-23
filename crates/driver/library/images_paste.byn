@@ -8,6 +8,8 @@ def cut[T: Number](
 ) -> Array[T, 3]:
     """The samples from column `left` to `right` and row `top` to `bottom`, the ends left out. A
     part outside `samples` is 0 in every channel."""
+    if 0 <= left <= right <= samples.shape[1] and 0 <= top <= bottom <= samples.shape[0]:
+        return samples[top:bottom, left:right, :].copy()
     height = bottom - top
     width = right - left
     out: Array[T, 3] = Array.zeros((height, width, samples.shape[2]), T)
