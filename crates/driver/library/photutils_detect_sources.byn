@@ -38,8 +38,7 @@ def _statistics_values(
     be smaller than the values inside the final bounds, which can widen on a later pass, and
     it is not padded, so NumPy sums it in other pairs than the image. Without, every pixel row
     by row with NaN for the masked and the non-finite ones, and with `grow` for the clipped ones
-    too. Raises `ValueError` for a mask of
-    another shape."""
+    too. Raises `ValueError` for a mask of another shape."""
     rows = data.shape[0]
     columns = data.shape[1]
     if mask is not None:

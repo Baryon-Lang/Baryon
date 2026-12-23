@@ -3,9 +3,9 @@
 `photutils.background` maps the sky under the sources of an image, so that it can be subtracted
 before stars and galaxies are found and measured. It is Photutils-Baryon's port of the
 `Background2D` and `LocalBackground` classes of Photutils 3.1.1's module of the same name, with
-their background and RMS estimators (roadmap 4.7.3 and 4.7.27). Every name and argument is Photutils', and
-every number it gives is Photutils', to the last bit on Linux, unless boxes tie for a place among
-the neighbours that fill an empty box (see [Validation](#validation)).
+their background and RMS estimators (roadmap 4.7.3 and 4.7.27). Every name and argument
+is Photutils', and every number it gives is Photutils', to the last bit on Linux, unless boxes tie
+for a place among the neighbours that fill an empty box (see [Validation](#validation)).
 
 ```python
 from photutils.background import Background2D
