@@ -170,6 +170,8 @@ def main():
         ("fine-damaged-text",
          SIGNATURE + header + chunk(b"tEXt", b"a\0b")[:-1] + b"!" + rest),
         ("fine-trailing-bytes", good + b"more"),
+        ("fine-long-data",
+         SIGNATURE + grey(1, 1, 8, 0, 0, 0, 0) + rows(bytes(100000)) + end),
     ]
     with open("damaged.txt", "w") as out:
         for name, data in broken:

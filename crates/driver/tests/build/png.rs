@@ -12,8 +12,9 @@ use std::io;
 /// The program that reads both lists of files.
 const DECODE: &str = include_str!("../fixtures/png/decode.byn");
 
-/// The library's files that decode a PNG file, by name.
-const DECODER: [(&str, &str); 4] = [
+/// The library's files that decode a PNG file, by name, with the internal files of `zlib`
+/// they use.
+const DECODER: [(&str, &str); 6] = [
     (
         "images_limit.byn",
         include_str!("../../library/images_limit.byn"),
@@ -24,14 +25,22 @@ const DECODER: [(&str, &str); 4] = [
         "png_samples.byn",
         include_str!("../../library/png_samples.byn"),
     ),
+    (
+        "zlib_inflate.byn",
+        include_str!("../../library/zlib_inflate.byn"),
+    ),
+    (
+        "zlib_streams.byn",
+        include_str!("../../library/zlib_streams.byn"),
+    ),
 ];
 
 /// The program that writes every image again and reads it back.
 const ENCODE: &str = include_str!("../fixtures/png/encode.byn");
 
 /// The library's files that encode a PNG file beyond the decoder's, by name: the encoder, and the
-/// internal files of `zlib` it uses.
-const ENCODER: [(&str, &str); 4] = [
+/// internal files of `zlib` it uses besides.
+const ENCODER: [(&str, &str); 3] = [
     ("png_write.byn", include_str!("../../library/png_write.byn")),
     (
         "zlib_codes.byn",
@@ -40,10 +49,6 @@ const ENCODER: [(&str, &str); 4] = [
     (
         "zlib_deflate.byn",
         include_str!("../../library/zlib_deflate.byn"),
-    ),
-    (
-        "zlib_inflate.byn",
-        include_str!("../../library/zlib_inflate.byn"),
     ),
 ];
 
@@ -82,6 +87,7 @@ late-palette: PNG file: a PLTE chunk is repeated or follows the image data
 past-palette: PNG file: a pixel names a colour past the end of its palette
 fine-damaged-text: 4 5 3 4190469787
 fine-trailing-bytes: 4 5 3 4190469787
+fine-long-data: 1 1 1 3523407757
 ";
 
 /// Builds the package `name` of the `files`, runs it with both lists beside it, and expects it
