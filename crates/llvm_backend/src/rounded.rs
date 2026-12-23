@@ -6,6 +6,13 @@
 //! rather than the newer `memory(none)` is the one `clang` 15, the oldest the driver supports,
 //! reads too.
 //!
+//! `speculatable` lets a call whose arguments a loop does not change leave the loop even from
+//! behind a check. It would also let LLVM make a call the program skips, `exp(-r)` for an `r` past
+//! a cutoff: LLVM knows what its own `exp` costs, but takes one it does not know for as cheap as an
+//! addition, and turns the `if` around it into a choice between two values. An
+//! `llvm.sideeffect` before each call, which is no instruction in the program, is one LLVM may
+//! not move above a test, so the test stays (roadmap 1.9.2156).
+//!
 //! A sine and a cosine written with the same argument both come from
 //! `baryon_rt_sin_and_cos_f64`, which computes the two for less than the price of both. They are
 //! then the same call, which LLVM merges into one. In a loop LLVM can vectorize they stay apart,
@@ -55,6 +62,9 @@ impl<'db> Function<'_, '_, 'db> {
         } else {
             String::new()
         };
+        // Costs nothing, and keeps a test before the call where it is (the module documentation).
+        self.declare("llvm.sideeffect", "declare void @llvm.sideeffect()");
+        self.line("call void @llvm.sideeffect()");
         let call = self.emit(&format!(
             "call {result} @{symbol}({}){lanes}",
             values.join(", ")
