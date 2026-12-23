@@ -1,0 +1,89 @@
+"""Constants of text and truth values wherever a program can use a value (roadmap 1.9.3)."""
+
+import names
+from names import EMPTY, LOUD, MEAN, MEDIAN
+
+OWN: Final = 'a "quoted" one'
+
+
+class Mode(Struct):
+    name: str
+    other: str | None
+
+    def is_mean(self) -> bool:
+        return self.name == MEAN
+
+
+def show(name: str = MEAN, loud: bool = LOUD) -> str:
+    return name.upper() if loud else name.copy()
+
+
+def keep(text: Owned[str]) -> str:
+    text += "!"
+    return text
+
+
+def grow(text: InOut[str]):
+    text += "?"
+
+
+def pick(k: int) -> str:
+    if k == 0:
+        return MEAN
+    return names.MEDIAN
+
+
+def maybe(k: int) -> str | None:
+    return MEAN if k > 0 else None
+
+
+def checked(name: str) -> Raises[int, ValueError]:
+    if name != MEAN and name not in [MEDIAN, "x"]:
+        raise ValueError(OWN)
+    return len(name)
+
+
+def main() -> Raises[None, ValueError]:
+    print(show(MEAN), show(), show(loud=False), show(MEDIAN, False))
+    print(MEDIAN, names.MEAN, OWN, EMPTY, len(EMPTY))
+    print(keep(MEAN), keep(names.MEAN), MEAN)
+    x = MEAN
+    x += "s"
+    grow(x)
+    print(x, MEAN, MEAN + "s", MEAN[0], MEAN[1:], "ea" in MEAN, MEAN < OWN)
+    print(pick(0), pick(1), maybe(1), maybe(0))
+    m = Mode(MEAN, None)
+    n = Mode(MEAN, MEDIAN)
+    n.name = MEAN
+    m.other = MEAN
+    print(m, n, m.is_mean(), MEAN == "mean", "mean" == MEAN)
+    words = [MEAN, MEDIAN, "x"]
+    words.append(MEAN)
+    words[1] = MEAN
+    print(words, MEAN in words)
+    counts = {MEAN: 1, OWN: 2}
+    counts[MEDIAN] = 3
+    counts[MEAN] += 4
+    print(counts[MEAN], counts, MEAN in counts, counts.get(MEAN))
+    pair = (MEAN, LOUD)
+    a, b = pair
+    print(a, b, f"{MEAN:>8}|{LOUD}")
+    print(MEAN.replace("m", "l"), MEAN.split("e"), "-".join([MEAN, MEAN]), MEAN.startswith("me"))
+    for c in MEAN:
+        print(c, end=" ")
+    print()
+    if LOUD and not names.LOUD:
+        print("never")
+    print(checked(MEAN), checked("x"))
+    print(pick(k=0) == MEAN)
+    print(sorted([MEAN, EMPTY, "a"]), str(MEAN), {MEAN: MEAN})
+    while LOUD:
+        break
+    assert LOUD, MEAN
+    try:
+        checked("z")
+    except ValueError as error:
+        print(error.message)
+    print([k for k in range(2) if LOUD], [MEAN for _ in range(2)])
+    print(MEAN, end=EMPTY)
+    print(MEAN, sep=MEAN)

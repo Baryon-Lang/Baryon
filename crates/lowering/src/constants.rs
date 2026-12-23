@@ -99,8 +99,9 @@ impl<'db> Builder<'db> {
     }
 
     /// The `Final` constant the name `name` resolves to, as a constant of type `ty`, or `None`
-    /// when it names anything else. A constant whose value is not a number is reported at
-    /// `node`, the whole expression.
+    /// when it names anything else. A string or a truth value is read from the constant's own
+    /// line, since its declaration holds numbers alone. One the compiler could not compute is
+    /// reported at `node`, the whole expression.
     fn final_constant(
         &mut self,
         name: NodeId,
@@ -122,11 +123,34 @@ impl<'db> Builder<'db> {
             Some(Value::Integer(value)) => ConstantValue::Float((*value as f64).to_bits()),
             Some(Value::Float(bits)) => ConstantValue::Float(*bits),
             None => {
-                self.unsupported(node, "constants whose value is not a number");
-                ConstantValue::None
+                if let Some(value) = self.written_constant(item) {
+                    value
+                } else {
+                    self.unsupported(node, "constants whose value is not a number");
+                    ConstantValue::None
+                }
             }
         };
         Some(Constant { ty, value })
+    }
+
+    /// The value of the `Final` constant `item` when a string or a truth value is written for
+    /// it, as in `MEAN: Final = "mean"`.
+    fn written_constant(&self, item: Item<'db>) -> Option<ConstantValue> {
+        let tree = self.db.parse(item.file(self.db)).tree();
+        let text = item.file(self.db).source(self.db).text();
+        let statement = tree
+            .children_with(tree.root(), Role::Body)
+            .find(|&statement| tree.child(statement, Role::Target) == Some(item.name(self.db)))?;
+        let value = tree.child(statement, Role::Value)?;
+        match tree.kind(value) {
+            SyntaxKind::True => Some(ConstantValue::Bool(true)),
+            SyntaxKind::False => Some(ConstantValue::Bool(false)),
+            SyntaxKind::StringLiteral => {
+                crate::escapes::string(tree.text(value, text)).map(ConstantValue::Str)
+            }
+            _ => None,
+        }
     }
 
     /// The default of parameter `position` of `item`, for the call `node` that leaves that argument

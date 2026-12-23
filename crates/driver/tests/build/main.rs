@@ -315,6 +315,7 @@ mod testing;
 mod text;
 mod text_arrays;
 mod text_columns;
+mod text_constants;
 mod text_keys;
 mod text_methods;
 mod text_rows;

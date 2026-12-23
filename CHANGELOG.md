@@ -12,6 +12,8 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Added
 
+- `Final` constants of text and of truth values, `METHOD: Final = "median"`, where the build
+  stopped before ([Constants](docs/reference/types.md#constants), roadmap 1.9.3).
 - A field is read straight off a call's result, `fitted().slope`, or off a conditional expression's,
   where the build stopped before ([Structs](docs/reference/structs.md#structs), roadmap 1.7.43).
 - A struct's `@property` may raise: declare `-> Raises[f64, ValueError]`, and the function that
