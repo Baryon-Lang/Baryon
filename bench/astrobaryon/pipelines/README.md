@@ -33,8 +33,8 @@ python3 bench/astrobaryon/pipelines/run.py --baryon target/release/baryon --dir 
 
 The inputs take about 120 MB, and the outputs as much again: `catalog.fits` (a Gaia-like
 table), `second.fits` (the same sources moved by about 0.3 arcseconds and shuffled, and as many
-unrelated ones) and `sources.fits` (500 sources for pipeline C), all from fixed seeds. The run fails if a
-checksum differs between the sides by more than one part in 10⁹.
+unrelated ones) and `sources.fits` (500 sources for pipeline C), all from fixed seeds. The run
+fails if a checksum differs between the sides by more than one part in 10⁹.
 
 ## How it is timed
 
