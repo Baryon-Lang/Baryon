@@ -111,8 +111,8 @@ Preparing a pattern takes 3 to 130 microseconds, where Python takes 10 to 300.
 | Step | Contents |
 | --- | --- |
 | 0 | The engine, for all of the syntax for text but `\N{name}`: built, in internal files |
-| 1 | `compile`, `try_compile`, `match`, `search`, `fullmatch`, `findall`, `finditer`, `sub`, `split`, `escape`; `Pattern` and `Match`; the flags `I`, `M`, `S`, `X` and `A` |
-| 2 | A function as `sub`'s replacement, and what the first users ask for |
+| 1 | Built: `compile`, `try_compile`, `match`, `search`, `fullmatch`, `findall`, `finditer`, `sub`, `split`, `escape`; `Pattern` and `Match`; the flags `I`, `M`, `S`, `X` and `A` |
+| 2 | `m[1]`, with indexing on classes (roadmap 3.34.3), and what the first users ask for |
 | 3 | Patterns and text in bytes, `\N{name}`, and `warnings` and `bytest` filters that take patterns |
 
 Step 1 runs every written-out text pattern found in AstroPy, Photutils, Matplotlib and SciPy.
@@ -146,6 +146,8 @@ designer may still change them.
 - **Python's own results.** A script runs patterns and texts through Python 3.13's `re` and
   records the match, every group's position, and the message for a bad pattern. The tests compare
   3,324 recorded cases: random patterns, and written ones for each message.
+- **Every function of the module** is compared with Python in the same way, on 1,200 recorded cases,
+  and on 100,000 outside the repository.
 - **The patterns the libraries use** are compared outside the repository, on texts made to fit or
   nearly fit them: 534 patterns, those written out in the four libraries and those that AstroPy
   and Photutils build when they are imported.

@@ -11,6 +11,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- **Regular expressions**: the [`re`](docs/reference/regular-expressions.md) module with Python's
+  names, patterns and matches, written in Baryon. A pattern that breaks the rules stops the program
+  with Python's message, and `re.try_compile` raises instead, for a pattern that a user types. No
+  pattern without a backreference takes a time that doubles with each letter (roadmap 3.26).
 - **`{name!r}` and `{x=}` in f-strings**, as in Python, for text, numbers, and tuples, lists,
   dicts and optionals of them, and a string literal in several parts, `"a" "b"`
   ([Text](docs/reference/types.md#strings), roadmap 1.7.45).

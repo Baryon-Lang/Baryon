@@ -1,0 +1,145 @@
+"""Internal file of `re` (roadmap 3.26): `Match`, what a search found. A program cannot import this
+file; `re` exports the class.
+"""
+
+from argparse_text import quoted
+from re_match import Matcher
+from re_text import Characters
+
+
+class Match(Struct):
+    """Where a pattern matched, and the text of its groups. Group 0 is the whole match. A match
+    holds the texts of its groups, not the text that was searched."""
+
+    pos: int
+    """Where the search was to start."""
+    endpos: int
+    """Where the search was to end."""
+    lastindex: int | None
+    """The number of the group that was completed last, or `None`."""
+    _texts: list[str]  # each group's text, "" when it took no part, group 0 first
+    _starts: list[int]  # where each group starts, or -1
+    _ends: list[int]  # where each group ends, or -1
+    _names: list[str]  # each group's name, or "" for none
+
+    def group(self) -> str:
+        """The text of the whole match."""
+        return self._text_or(0, "")
+
+    def group(self, number: int) -> str | None:
+        """The text of the group `number`, or `None` when it took no part in the match. A number
+        the pattern does not have stops the program."""
+        return self._text(self._checked(number))
+
+    def group(self, name: str) -> str | None:
+        """The text of the group called `name`, or `None` when it took no part in the match. A
+        name the pattern does not have stops the program."""
+        return self._text(self._named(name))
+
+    def groups(self) -> list[str | None]:
+        """The texts of all groups but group 0, `None` for one that took no part."""
+        result: list[str | None] = []
+        for number in range(1, len(self._texts)):
+            result.append(self._text(number))
+        return result
+
+    def groups(self, default: str) -> list[str]:
+        """The texts of all groups but group 0, `default` for one that took no part."""
+        result: list[str] = []
+        for number in range(1, len(self._texts)):
+            result.append(self._text_or(number, default))
+        return result
+
+    def groupdict(self) -> dict[str, str | None]:
+        """The text of each group that has a name, `None` for one that took no part."""
+        result: dict[str, str | None] = {}
+        for number in range(1, len(self._names)):
+            if self._names[number] != "":
+                result[self._names[number].copy()] = self._text(number)
+        return result
+
+    def groupdict(self, default: str) -> dict[str, str]:
+        """The text of each group that has a name, `default` for one that took no part."""
+        result: dict[str, str] = {}
+        for number in range(1, len(self._names)):
+            if self._names[number] != "":
+                result[self._names[number].copy()] = self._text_or(number, default)
+        return result
+
+    def start(self, number: int = 0) -> int:
+        """Where the group `number` starts, in characters, or -1 when it took no part."""
+        return self._starts[self._checked(number)]
+
+    def start(self, name: str) -> int:
+        """Where the group called `name` starts, or -1 when it took no part."""
+        return self._starts[self._named(name)]
+
+    def end(self, number: int = 0) -> int:
+        """Where the group `number` ends: the place after its last character, or -1."""
+        return self._ends[self._checked(number)]
+
+    def end(self, name: str) -> int:
+        """Where the group called `name` ends, or -1 when it took no part."""
+        return self._ends[self._named(name)]
+
+    def span(self, number: int = 0) -> tuple[int, int]:
+        """Where the group `number` starts and ends, or `(-1, -1)`."""
+        return (self.start(number), self.end(number))
+
+    def span(self, name: str) -> tuple[int, int]:
+        """Where the group called `name` starts and ends, or `(-1, -1)`."""
+        return (self.start(name), self.end(name))
+
+    @property
+    def lastgroup(self) -> str | None:
+        """The name of the group that was completed last, or `None` when it has none."""
+        last = self.lastindex
+        if last is None or self._names[last] == "":
+            return None
+        return self._names[last].copy()
+
+    def _text(self, number: int) -> str | None:
+        """The text of the group `number`, which the pattern has."""
+        if self._starts[number] < 0:
+            return None
+        return self._texts[number].copy()
+
+    def _text_or(self, number: int, default: str) -> str:
+        """The text of the group `number`, or `default`."""
+        if self._starts[number] < 0:
+            return default.copy()
+        return self._texts[number].copy()
+
+    def _checked(self, number: int) -> int:
+        """`number`, after a check that the pattern has that group."""
+        groups = len(self._texts) - 1
+        assert 0 <= number <= groups, f"no such group: {number}, the pattern has {groups}"
+        return number
+
+    def _named(self, name: str) -> int:
+        """The number of the group called `name`."""
+        for number in range(1, len(self._names)):
+            if self._names[number] == name:
+                return number
+        assert False, f"no such group: {quoted(name)}"
+        return 0
+
+
+def found(
+    matcher: Matcher, text: Characters, names: list[str], pos: int, endpos: int
+) -> Match:
+    """The match that `matcher` has just found in `text`, for a pattern whose groups have
+    `names`."""
+    texts: list[str] = []
+    starts: list[int] = []
+    ends: list[int] = []
+    for group in range(len(names)):
+        start = matcher.slots[2 * group]
+        end = matcher.slots[2 * group + 1]
+        absent = start < 0 or end < 0
+        texts.append("" if absent else text.part(start, end))
+        starts.append(-1 if absent else start)
+        ends.append(-1 if absent else end)
+    last = matcher.slots[len(matcher.slots) - 1]
+    lastindex: int | None = last if last > 0 else None
+    return Match(pos, endpos, lastindex, texts, starts, ends, names.copy())
