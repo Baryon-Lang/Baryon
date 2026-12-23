@@ -1,0 +1,48 @@
+# Files that GIMP saved
+
+XCF files from GIMP 3.2.2 and 2.8.22 and what GIMP 3.2.2 shows for each, which
+[`../../build/gimp_xcf.rs`](../../build/gimp_xcf.rs) compares with `images_xcf` and `xcf_read` of the
+image library (roadmap 4.8.18.1, 4.8.18.2 and 4.8.18.4). GIMP is run as a finished program, as
+[`../gimp/README.md`](../gimp/README.md) says. The format is read from
+[the specification GIMP publishes](https://developer.gimp.org/core/standards/xcf/).
+
+| File | What it is |
+| --- | --- |
+| `layers.xcf`, `layers.npy` | 70 by 66 pixels, so four tiles: groups, one that passes through, one with a mask and one that is empty; layers over the edge, hidden, masked, with a mask turned off, and with six modes |
+| `zlib.xcf`, `plain.xcf` | The same with the other two kinds of tile, packed by `record.py` and opened by GIMP, which shows the same picture |
+| `rgb-*.xcf`, `gray-*.xcf`, `indexed.xcf` | 9 by 7 pixels in every kind of sample GIMP has |
+| `extras.xcf` | What a file holds beside its layers: guides, a path, a channel, a text, locks |
+| `small.npy` | What GIMP shows for those 26 files, as red, green, blue and alpha in linear light |
+| `older-*.xcf`, `older.npy` | Files that GIMP 2.8.22 saved, in versions 1 to 3 of the format: each of its modes in colour and in grey, groups with a masked and a hidden layer, and a palette; and what GIMP 3.2.2 shows for them |
+| `dissolve.xcf`, `erase.xcf`, `blend-space.xcf`, `composite-space.xcf`, `effect.xcf`, `floating.xcf` | Files that are refused, because a stack of layers cannot make their picture |
+| `main.byn`, `printed.txt` | The program that opens them all, and what it prints |
+| `write.byn`, `written-*.xcf` | The program that writes five of the stacks as new files (roadmap 4.8.18.3), and those files, for which GIMP shows the same picture within 1e-6 |
+| `channels-*.xcf`, `channels.npy` | 70 by 66 pixels with two saved channels, a slope and an ellipse, in three kinds of sample; and how much GIMP selects by each |
+| `channels.byn`, `written-channels-*.xcf` | The program that opens those and saves them again (roadmap 4.8.18.4), and the files it writes, by whose channels GIMP selects the same |
+| `record_channels.py`, `inside_gimp_channels.py` | The scripts that write and check them, the second run by GIMP |
+| `tell.byn` | Prints a stack, for both programs |
+| `record.py`, `inside_gimp.py` | The scripts that write the files, the second run by GIMP |
+| `record_older.py`, `inside_gimp_2_8.scm` | The same for GIMP 2.8, which `../gimp/prepare_gimp.sh` unpacks too |
+| `check_written.py` | Has GIMP open the files of `write.byn` and compares |
+
+The pictures are within 2e-6 on a scale of 1, and within 3e-5 where a mode works in LCh. Those of
+GIMP 2.8 are within 5e-6. GIMP rounded what it shows of `extras.xcf` and of the files with a palette
+to 8 bits.
+
+GIMP 2.8 itself showed its files a little differently, because it rounded to 8 bits after every
+layer: by 1 or 2 steps in most modes, by 10 at most in Dodge. In grey pictures it took the four HSV
+and HSL modes for Normal, as its published description says; GIMP 3 does not, and Baryon does what
+GIMP 3 does.
+
+## Read off GIMP's files
+
+The specification leaves these open:
+
+| What | Found |
+| --- | --- |
+| The version after `v003` | `v` and three digits |
+| Where the places in `PROP_ITEM_PATH` start | At 0, from the top; a group comes before its layers |
+| Where a layer in a group lies | Its offsets count from the picture's corner, as those of the group do |
+| How large a group and its mask are | As large as its layers together, hidden ones too; an empty group is 1 by 1 |
+| The space of each mode when it is left to GIMP | The table `modes` in `images_xcf` |
+| What a mask or a saved channel holds in a file of linear or sRGB samples | Shares that count as they are, in both |

@@ -26,8 +26,8 @@ class Particle(Struct):
 - `Particle(p, v, 1.0)` builds one, with arguments in field order, by position or by name.
 - Methods are `def` inside the class, with `self` first. How `self` is passed is in
   [Values and references](values-and-references.md#methods).
-- A field and a method never share a name. Methods may, when their parameter types differ
-  ([Overloads](overloads.md#methods-and-__init__-defined-more-than-once)).
+- A field and a method, or two methods, never share a name: a second `def f` in the class is an
+  error, as a second `def f` in a module is. Methods are not overloaded.
 - A method called through its class, as Python calls a function found on a class, takes no receiver:
   each argument goes to the parameter at its position. A `def` whose first parameter is not the
   class is a function of the class, called only through it, and `Particle.kinetic_energy(p)` is

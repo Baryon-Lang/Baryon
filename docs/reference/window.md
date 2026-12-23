@@ -1,13 +1,14 @@
 # Windows, the mouse and the keyboard
 
-The standard `window` module opens windows, shows pixels in them and says what a person does with
-the mouse and the keyboard. It draws nothing itself: a picture is an `Array[u8, 3]`, such as one the
-program computed.
+This chapter is a **preview**: a later release may change the `window` module, outside
+[what 1.0.0 promises](README.md#what-100-promises). The module opens windows, shows pixels in them
+and says what a person does with the mouse and the keyboard. It draws nothing itself: a picture is
+an `Array[u8, 3]`, such as one the program computed.
 
-This chapter is a preview and may change in any release, outside [what 1.0.0
-promises](README.md#what-100-promises). It works on Linux, where it needs the X11 library
-`libX11.so.6` that desktops install; a Wayland desktop shows the windows through its XWayland. The
-Mac side, through AppKit, is written but has never been run on a Mac, so expect faults there.
+It works on Linux, where it needs the X11 library `libX11.so.6` that desktops install; a Wayland
+desktop shows the windows through its XWayland. The Mac side, through AppKit, is written but has
+never been run on a Mac, so expect faults there. A program that never opens a window needs no such
+library to build or to start.
 
 ```python
 import window

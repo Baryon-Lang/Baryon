@@ -1,0 +1,48 @@
+"""Opens the files with saved channels, compares each channel with what GIMP selects by it, and
+saves them again as `written-channels-*.xcf`, which `record_channels.py` has GIMP open. Then opens
+files past a limit on their size."""
+
+from images import Image
+from images.layers import Layer, open_layers, save_layers
+from images.selections import Selection
+
+
+def limited(path: str, max_pixels: int) -> None:
+    """Prints how large the picture at `path` is, or why it is not opened."""
+    try:
+        picture = open_layers(path, max_pixels)
+        print(picture.size[0], "by", picture.size[1])
+    except OSError as error:
+        print(error.strerror)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    seen: Array[f32, 4] = Array.load("channels.npy")
+    names = ["rgb-u8", "rgb-float", "gray-u16"]
+    for i in range(3):
+        for start in ["", "written-"]:
+            picture = open_layers(f"{start}channels-{names[i]}.xcf")
+            print(start + names[i], picture.mode, len(picture.left_out))
+            k = 0
+            for name in picture.channels:
+                away = abs(picture.channels[name].to_array() - seen[i, k, :, :]).max()
+                print(" ", name, away < 1e-7)
+                k += 1
+            if start == "":
+                path = f"written-channels-{names[i]}.xcf"
+                save_layers(path, picture.layers, picture.size, channels=picture.channels)
+    ground: Array[u8, 2] = Array.zeros((7, 9), u8)
+    layers = [Layer(Image.fromarray(ground))]
+    small = {"Small": Selection.rectangle((5, 5), (1, 1, 3, 3))}
+    try:
+        save_layers("wrong.xcf", layers, (9, 7), channels=small)
+    except ValueError as error:
+        print(error.message)
+    # A small file with a masked group, whose header is made to say that the picture is vast.
+    claims = Array.fromfile("layers.xcf", u8)
+    for at in range(14, 22):
+        claims[at] = u8(8) if at % 4 == 3 else u8(0)
+    claims.tofile("vast.xcf")
+    limited("vast.xcf", 178_956_970)
+    limited("layers.xcf", 70 * 66 - 1)
+    limited("layers.xcf", 70 * 66)

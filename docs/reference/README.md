@@ -18,10 +18,15 @@ A program that builds with Baryon 1.0.0 keeps building with every 1.x release. T
 a fix for a memory-safety bug, which may have to refuse a program that builds today; the release
 notes then say what to change.
 
-Two parts are previews and may change in any release: the image library, and the
-[`gpu` module](gpu.md) with the loops that run on a graphics card. Each preview says so at the top
-of its page. The promise and its limits are
-[decision 0105](../decisions/0105-what-1-0-0-promises.md).
+A 1.x release may add modules to the standard library. If your program already has a file of that
+name, `import` goes on finding your file.
+A union that a library defines, such as [`Model1D`](astrobaryon-modeling.md), may gain members in a
+1.x release, so end a `match` on one with `case _:`. A union of your own never changes by itself.
+
+Three parts are previews and may change in any release: the image library, the [`gpu`
+module](gpu.md) with the loops that run on a graphics card, and [windows](window.md). Each preview
+says so at the top of its page. The promise and its limits are [decision
+0105](../decisions/0105-what-1-0-0-promises.md).
 
 ## How it relates to the other documents
 
@@ -129,7 +134,7 @@ of its page. The promise and its limits are
 | [AstroPy's units](astrobaryon-units.md) | `astrobaryon.units`: every unit `astropy.units` names, `u.Mpc`, `u.solMass`, `u.mJy`, with AstroPy's names and conversion factors, and what is not in it yet |
 | [Sigma clipping and robust statistics](astrobaryon-stats.md) | `astrobaryon.stats`: `sigma_clip`, `SigmaClip`, `sigma_clipped_stats`, `mad_std` and the biweight statistics, with AstroPy's bits, the two ways AstroPy clips, and what differs from AstroPy |
 | [Box least-squares periodograms](astrobaryon-bls.md) | `astrobaryon.timeseries`: `BoxLeastSquares`, the transit search by AstroPy's fast and slow methods, with the transit statistics, and what differs from AstroPy |
-| [Lomb-Scargle periodograms](astrobaryon-lombscargle.md) | `astrobaryon.timeseries`: `LombScargle` with AstroPy's seven methods, every normalization, the best-fit model and the false-alarm probability of a peak, and what differs from AstroPy |
+| [Lomb-Scargle periodograms](astrobaryon-lombscargle.md) | `astrobaryon.timeseries`: `LombScargle` with AstroPy's seven methods, every normalization, the best-fit model and the false-alarm probability of a peak, `LombScargleMultiband` for several filters, and what differs from AstroPy |
 | [Bayesian blocks and fitted histograms](astrobaryon-blocks.md) | `astrobaryon.stats`: `bayesian_blocks` with AstroPy's three fitness functions, and `histogram` with bins by Bayesian blocks or Knuth's, Scott's or Freedman and Diaconis's rule, and what differs from AstroPy |
 | [Circular statistics, Kuiper tests, resampling and count intervals](astrobaryon-stats-tests.md) | `astrobaryon.stats`: `circmean` and the other circular statistics, the Rayleigh and V tests, `kuiper` and `kuiper_two`, `bootstrap`, the jackknife, and `binom_conf_interval` and `poisson_conf_interval` with every interval, and what differs from AstroPy |
 | [Comparing models, success rates, exposure and clustering](astrobaryon-stats-models.md) | `astrobaryon.stats`: the Akaike and Bayesian information criteria, `signal_to_noise_oir_ccd`, `binned_binom_proportion`, `SigmaClippedStats`, the biweight covariance and correlation, the exposure of folded phases, and `RipleysKEstimator`, and what differs from AstroPy |
@@ -139,6 +144,8 @@ of its page. The promise and its limits are
 | [Cosmology](astrobaryon-cosmology.md) | `astrobaryon.cosmology`: AstroPy's FLRW models and built-in sets such as `Planck18()`, distances, ages, volumes and densities as quantities, arrays of redshifts, `z_at_value`, AstroPy's bits, and what differs from AstroPy |
 | [World coordinate systems](astrobaryon-wcs.md) | `astrobaryon.wcs`: celestial `WCS` from FITS header cards or filled in by hand, nine projections, pixel to world and back on numbers and arrays, pixel scales and areas, and what differs from AstroPy |
 | [Image stretches and normalizations](astrobaryon-visualization.md) | `astrobaryon.visualization`: AstroPy's stretches, intervals (zscale included), `ImageNormalize`, `simple_norm` and `imshow_norm` drawn with `byplot`, and what differs from AstroPy |
+| [Image cutouts and containers](astrobaryon-nddata.md) | `astrobaryon.nddata`: AstroPy's `Cutout2D`, `extract_array` and `overlap_slices`, `NDData` and `CCDData`, arithmetic with uncertainties, blocks of pixels, data quality flags, and what differs from AstroPy |
+| [Image stretches and normalizations](astrobaryon-visualization.md) | `astrobaryon.visualization`: AstroPy's stretches, intervals (zscale included), `ImageNormalize`, `simple_norm` and `imshow_norm` drawn with `byplot`, colour images with `make_lupton_rgb`, histograms with fitted bins, and what differs from AstroPy |
 | [Image cutouts and containers](astrobaryon-nddata.md) | `astrobaryon.nddata`: AstroPy's `Cutout2D`, `extract_array` and `overlap_slices`, `NDData` and `CCDData`, arithmetic with uncertainties, and what differs from AstroPy |
 | [Plots with sky axes](astrobaryon-sky-axes.md) | `astrobaryon.visualization.wcsaxes`: `WCSAxes`, a plot of an image with right ascension and declination along its edges, their grid, and catalog positions on it, and what differs from AstroPy |
 | [Fundamental astronomy](erfa.md) | `erfa`: ERFA's time scales, calendars, Earth rotation, precession, nutation and astrometry, with `pyerfa`'s names and bits, `ErfaError`, and its limits |
@@ -179,8 +186,9 @@ of its page. The promise and its limits are
 | [Image colours](image-colors.md) | The colour adjustments of `images.filters`: levels, curves, greys, hues, tints, colour maps, and colours taken apart into another model |
 | [Image detail, edges and noise](image-detail.md) | The filters of `images.filters` that sharpen, take noise away or add it, split detail by size, and find edges, shapes and distances |
 | [Image filters and layers](image-filters.md) | The `images.filters` and `images.layers` modules: how filters treat a picture's mode, and one picture on another through 33 blend modes |
+| [Image layers and GIMP files](image-layers.md) | The rest of `images.layers`: pictures kept apart as layers and groups, put together, and read from and written to XCF files |
 | [Image selections](image-selections.md) | The `images.selections` module: a part of a picture by shape or by colour, soft edges, and filters and layers limited to it |
-| [Images](images.md) | The `images` module: PNG files opened, converted and saved with Pillow's names, and their pixels as arrays of `u8`, `u16` or `f32` |
+| [Images](images.md) | The `images` module: PNG, JPEG and TIFF files opened, converted and saved with Pillow's names, and their pixels as arrays of `u8`, `u16` or `f32` |
 | [Plotting](plotting.md) | The `byplot` and `ticker` modules: line, scatter, bar, histogram, image and contour plots with matplotlib's names and look, saved as SVG, PNG or PDF |
 | [Patches](plot-patches.md) | `byplot`'s shapes in data coordinates: `Circle`, `Ellipse`, `Rectangle` and `Polygon` with `add_patch`, and how they differ from matplotlib's |
 | [Plot files: SVG, PNG and PDF](plot-files.md) | What `savefig` writes for each kind of file: sizes, fonts, how text and images are stored, and how large a file gets |
