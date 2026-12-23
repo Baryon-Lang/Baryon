@@ -1,0 +1,295 @@
+"""Writes `images.txt` and `damaged.txt`: TIFF files in hexadecimal, and what a reader should find.
+
+Needs NumPy, tifffile and imagecodecs; `README.md` says which versions. Each picture starts as an
+array. tifffile, or `made` below for the layouts tifffile does not write, stores it, and the array
+says what a reader should give. tifffile must read each file back to that array too.
+"""
+
+import io
+import struct
+import zlib
+
+import imagecodecs
+import numpy as np
+import tifffile
+
+SHORT, LONG = 3, 4  # the kinds of number that `made` writes
+
+
+def made(tags, strips, order="<"):
+    """A TIFF file of one page with `tags`, numbers or lists of them, and the bytes of `strips`."""
+    tags = dict(tags)
+    at = 8
+    places = []
+    body = b""
+    for strip in strips:
+        places.append(at + len(body))
+        body += strip + b"\0" * (len(strip) % 2)
+    tags.setdefault(273, places)
+    tags.setdefault(279, [len(strip) for strip in strips])
+    tags = {tag: value for tag, value in sorted(tags.items()) if value is not None}
+    directory = at + len(body)
+    extra = directory + 2 + 12 * len(tags) + 4
+    entries, more = b"", b""
+    for tag, value in tags.items():
+        values = value if isinstance(value, list) else [value]
+        kind = LONG if tag in (273, 279) or max(values) > 65535 else SHORT
+        packed = struct.pack(f"{order}{len(values)}{'I' if kind == LONG else 'H'}", *values)
+        entries += struct.pack(f"{order}HHI", tag, kind, len(values))
+        if len(packed) > 4:
+            entries += struct.pack(f"{order}I", extra + len(more))
+            more += packed
+        else:
+            entries += packed.ljust(4, b"\0")
+    head = (b"II*\0" if order == "<" else b"MM\0*") + struct.pack(f"{order}I", directory)
+    return head + body + struct.pack(f"{order}H", len(tags)) + entries + b"\0" * 4 + more
+
+
+def written(array, **options):
+    """The TIFF file that tifffile makes of `array`, read back as a check."""
+    out = io.BytesIO()
+    big = options.pop("bigtiff", False)
+    order = options.pop("byteorder", "<")
+    with tifffile.TiffWriter(out, bigtiff=big, byteorder=order) as writer:
+        writer.write(array, metadata=None, software=False, **options)
+    data = out.getvalue()
+    assert np.array_equal(tifffile.imread(io.BytesIO(data)), array, equal_nan=True), options
+    return data
+
+
+def packed(samples, bits):
+    """Rows of `samples`, `bits` bits each, the first in the highest bits, each row whole bytes."""
+    height, width = samples.shape
+    spread = (samples[:, :, None] >> np.arange(bits - 1, -1, -1)) & 1
+    return np.packbits(spread.reshape(height, width * bits).astype(np.uint8), axis=1)
+
+
+def picture(source, height, width, channels, kind):
+    """A picture with flat parts, slopes and noise, of `kind`, a NumPy type. Floats go past 0 and
+    1."""
+    rows, columns = np.mgrid[:height, :width]
+    base = (rows * 3 + columns * 5) % 97 / 97.0
+    out = np.stack([np.where(rows > height // 2, base, (i + 1) / 7) for i in range(channels)], 2)
+    out = np.where(source.random(out.shape) < 0.2, source.random(out.shape), out)
+    if np.dtype(kind).kind == "f":
+        return (out * 3 - 1).astype(kind)
+    return (out * np.iinfo(kind).max).astype(kind)
+
+
+def pictures():
+    """Yields each file's name, its bytes, its page and the array that a reader should give."""
+    source = np.random.default_rng(4613)
+    kinds = {"u8": np.uint8, "u16": np.uint16, "f16": np.float16, "f32": np.float32}
+    layouts = {
+        "strips": {"rowsperstrip": 5},
+        "one": {"rowsperstrip": 19},
+        "tiles": {"tile": (16, 16)},
+        "wide": {"tile": (16, 32), "bigtiff": True},
+        "big": {"rowsperstrip": 4, "byteorder": ">"},
+        "bigtiles": {"tile": (32, 16), "byteorder": ">", "bigtiff": True},
+    }
+    packings = {
+        "raw": [{}],
+        "lzw": [{"compression": "lzw"}],
+        "deflate": [{"compression": "adobe_deflate"}],
+        "packbits": [{"compression": "packbits"}],
+    }
+    for kind, number in kinds.items():
+        for layout, options in layouts.items():
+            for packing, (compression,) in packings.items():
+                for channels, apart in ((1, False), (3, False), (3, True)):
+                    predictors = [False]
+                    if packing in ("lzw", "deflate"):
+                        predictors.append(3 if number in (np.float16, np.float32) else 2)
+                    for predictor in predictors:
+                        pixels = picture(source, 19, 21, channels, number)
+                        held = np.moveaxis(pixels, 2, 0) if apart else pixels
+                        more = dict(options, **compression)
+                        if predictor:
+                            more["predictor"] = predictor
+                        if channels == 1:
+                            held = held[:, :, 0]
+                            more["photometric"] = "minisblack"
+                        else:
+                            more["photometric"] = "rgb"
+                            more["planarconfig"] = "separate" if apart else "contig"
+                        name = f"{kind}-{layout}-{packing}-{channels}{'a' if apart else ''}"
+                        name += f"-p{predictor}" if predictor else ""
+                        # The whole set is large, so three in four of the plain cases are left out.
+                        if source.random() < 0.72:
+                            continue
+                        yield name, written(held, **more), 0, pixels
+
+    # The last string of the table and the clear code after it need a longer strip.
+    long = picture(source, 61, 211, 1, np.uint8)
+    yield "lzw-long", written(
+        long[:, :, 0], compression="lzw", photometric="minisblack", rowsperstrip=61), 0, long
+    flat = np.zeros((90, 130, 1), np.uint8)
+    yield "lzw-flat", written(
+        flat[:, :, 0], compression="lzw", photometric="minisblack", rowsperstrip=90), 0, flat
+
+    for name, kind in (("a8", np.uint8), ("a16", np.uint16), ("af", np.float32)):
+        pixels = picture(source, 9, 11, 4, kind)
+        yield f"{name}-plain", written(
+            pixels, photometric="rgb", extrasamples=["unassalpha"]), 0, pixels
+        yield f"{name}-apart", written(
+            np.moveaxis(pixels, 2, 0), photometric="rgb", extrasamples=["unassalpha"],
+            planarconfig="separate"), 0, pixels
+        five = np.concatenate([pixels[:, :, :3], pixels[:, :, :1], pixels[:, :, 3:]], 2)
+        yield f"{name}-extra", written(
+            five, photometric="rgb", extrasamples=["unspecified", "unassalpha"]), 0, pixels
+        grey = pixels[:, :, 2:]
+        yield f"{name}-grey", written(
+            grey, photometric="minisblack", planarconfig="contig",
+            extrasamples=["unassalpha"]), 0, grey
+        pixels = pixels.copy()
+        pixels[0, 0, 3] = 0
+        if kind == np.float32:
+            alpha = pixels[:, :, 3:]
+            divided = np.where(alpha != 0, pixels / np.where(alpha == 0, 1, alpha), pixels)
+        else:
+            most = np.iinfo(kind).max
+            alpha = pixels[:, :, 3:].astype(np.int64)
+            divided = (pixels.astype(np.int64) * most + alpha // 2) // np.maximum(alpha, 1)
+            divided = np.where(alpha == 0, pixels, np.minimum(divided, most))
+        divided = np.concatenate([divided[:, :, :3], pixels[:, :, 3:]], 2).astype(kind)
+        yield f"{name}-multiplied", written(
+            pixels, photometric="rgb", extrasamples=["assocalpha"]), 0, divided
+    pixels = picture(source, 5, 6, 4, np.uint8)
+    yield "unexplained-fourth", made(
+        {256: 6, 257: 5, 258: [8] * 4, 259: 1, 262: 2, 277: 4, 278: 5}, [pixels.tobytes()]
+    ), 0, pixels
+
+    for kind in (np.uint8, np.uint16):
+        pixels = picture(source, 7, 10, 1, kind)
+        name = f"white-{kind.__name__}"
+        yield name, written(
+            pixels[:, :, 0], photometric="miniswhite"), 0, np.iinfo(kind).max - pixels
+    for bits in (1, 2, 4, 8):
+        for width in (8, 13):
+            indices = source.integers(0, 1 << bits, (6, width, 1), np.uint8)
+            rows = packed(indices[:, :, 0], bits)
+            tags = {256: width, 257: 6, 258: bits, 262: 1, 278: 4}
+            strips = [rows[:4].tobytes(), rows[4:].tobytes()]
+            spread = indices * (255 // ((1 << bits) - 1))
+            yield f"bits{bits}w{width}", made(tags, strips), 0, spread
+            yield f"bits{bits}w{width}-big-white", made(
+                dict(tags) | {262: 0}, strips, ">"), 0, 255 - spread
+            turned = [bytes(int(f"{byte:08b}"[::-1], 2) for byte in strip) for strip in strips]
+            yield f"bits{bits}w{width}-turned", made(dict(tags) | {266: 2}, turned), 0, spread
+            squeezed = [imagecodecs.packbits_encode(strip) for strip in strips]
+            yield f"bits{bits}w{width}-packbits", made(
+                dict(tags) | {259: 32773}, squeezed), 0, spread
+            colours = source.integers(0, 65536, (3, 1 << bits))
+            yield f"bits{bits}w{width}-palette", made(
+                dict(tags) | {262: 3, 320: colours.flatten().tolist()}, strips
+            ), 0, (colours[:, indices[:, :, 0]] >> 8).transpose(1, 2, 0).astype(np.uint8)
+
+    pixels = picture(source, 6, 5, 1, np.uint16)
+    tags = {256: 5, 257: 6, 258: 16, 262: 1}
+    yield "no-counts", made(tags | {279: None}, [pixels.tobytes()]), 0, pixels
+    yield "no-rows-a-strip", made(tags, [pixels.tobytes() + b"more"]), 0, pixels
+    yield "old-deflate", made(tags | {259: 32946}, [zlib.compress(pixels.tobytes())]), 0, pixels
+
+    out = io.BytesIO()
+    several = [picture(source, 4 + i, 5, 1, kind) for i, kind in enumerate(kinds.values())]
+    with tifffile.TiffWriter(out) as writer:
+        for pixels in several:
+            writer.write(pixels[:, :, 0], metadata=None, photometric="minisblack")
+    for i, pixels in enumerate(several):
+        yield f"page{i}", out.getvalue(), i, pixels
+
+
+def changed(data, tag, value, field=8):
+    """`data`, a file of `made`, with 4 bytes at `field` of the entry of `tag` set to `value`."""
+    at = struct.unpack_from("<I", data, 4)[0]
+    for i in range(struct.unpack_from("<H", data, at)[0]):
+        entry = at + 2 + 12 * i
+        if struct.unpack_from("<H", data, entry)[0] == tag:
+            return data[:entry + field] + struct.pack("<I", value) + data[entry + field + 4:]
+    raise KeyError(tag)
+
+
+def damaged():
+    """Yields the name and the bytes of each file that is broken, or not supported."""
+    rows = bytes(range(60))
+    tags = {256: 5, 257: 4, 258: [8] * 3, 259: 1, 262: 2, 277: 3, 278: 4}
+    good = made(tags, [rows])
+    grey = {256: 5, 257: 4, 258: 8, 262: 1}
+    directory = struct.unpack_from("<I", good, 4)[0]
+    yield "empty", b""
+    yield "not-tiff", b"II*\1" + good[4:]
+    yield "header-only", good[:8]
+    yield "no-pages", good[:4] + b"\0" * 4 + good[8:]
+    yield "cut-in-tags", good[:directory + 30]
+    yield "circle", good[:directory + 2 + 12 * 9] + good[4:8] + good[directory + 6 + 12 * 9:]
+    yield "big-header", b"II+\0\4\0\0\0" + good[8:]
+    yield "big-far-page", b"II+\0\x08\0\0\0" + b"\xff" * 8 + good
+    yield "no-width", made(tags | {256: None}, [rows])
+    yield "zero-height", made(tags | {257: 0}, [rows])
+    yield "past-limit", made(tags | {256: 13378, 257: 13378}, [rows])
+    yield "huge", made(tags | {256: 2**32 - 1, 257: 2**32 - 1}, [rows])
+    yield "many-channels", made(
+        {256: 13377, 257: 13377, 258: 8, 262: 1, 277: 100, 278: 13377}, [rows])
+    yield "large-tile", made({256: 1, 257: 1, 258: 8, 262: 1, 322: 1 << 20, 323: 1 << 20,
+                              324: 8, 325: 60}, [rows])
+    yield "zero-tile", made({256: 1, 257: 1, 258: 8, 262: 1, 322: 16, 324: 8, 325: 60}, [rows])
+    yield "far-width", changed(made(tags | {256: 70000}, [rows]), 256, 1 << 30, 4)
+    yield "outside-tag", changed(good, 258, 1 << 30)
+    yield "text-width", changed(good, 256, 0x10002, 2)
+    yield "mixed-sizes", made(tags | {258: [5, 6, 5]}, [rows])
+    yield "12-bits", made(grey | {258: 12}, [rows])
+    yield "32-bits", made(grey | {258: 32}, [rows * 2])
+    yield "signed", made(grey | {258: 16, 339: 2}, [rows])
+    yield "complex", made(grey | {258: 64, 339: 6}, [rows * 4])
+    yield "doubles", made(grey | {258: 64, 339: 3}, [rows * 4])
+    yield "no-meaning", made(tags | {262: None}, [rows])
+    for meaning in (4, 5, 6, 8, 32803, 32844):
+        yield f"meaning-{meaning}", made(tags | {262: meaning}, [rows])
+    yield "two-channel-rgb", made(tags | {258: 8, 277: 2}, [rows])
+    yield "white-floats", made(grey | {258: 32, 339: 3, 262: 0}, [rows * 2])
+    yield "deep-palette", made(grey | {258: 16, 262: 3}, [rows])
+    yield "no-palette", made(grey | {262: 3}, [rows])
+    yield "large-colour", made(grey | {258: 1, 262: 3, 320: [0, 1, 2, 3, 4, 65536]}, [rows])
+    for compression in (2, 6, 7, 34712, 34925, 50000, 50001, 50002, 9):
+        yield f"compression-{compression}", made(tags | {259: compression}, [rows])
+    yield "predictor-4", made(tags | {317: 4}, [rows])
+    yield "float-predictor", made(tags | {317: 3}, [rows])
+    yield "bit-predictor", made(grey | {258: 4, 317: 2}, [rows])
+    yield "arrangement", made(tags | {284: 3}, [rows])
+    yield "no-strips", made(tags | {273: None}, [rows])
+    yield "few-strips", made(tags | {278: 1}, [rows])
+    yield "lost-counts", made(tags | {259: 5, 279: None}, [rows])
+    yield "outside-strip", made(tags | {273: 1 << 20}, [rows])
+    yield "long-strip", made(tags | {279: 1 << 20}, [rows])
+    yield "short-strip", made(tags, [rows[:59]])
+    yield "uneven-tile", made({256: 8, 257: 1, 258: 1, 262: 1, 322: 4, 323: 1,
+                               324: [8, 9], 325: [1, 1]}, [rows])
+    packed = zlib.compress(rows)
+    yield "short-deflate", made(tags | {259: 8}, [zlib.compress(rows[:59])])
+    yield "cut-deflate", made(tags | {259: 8}, [packed[:-9]])
+    yield "bad-deflate", made(tags | {259: 8}, [b"\x78\x9c\xff\xff\xff"])
+    yield "short-packbits", made(tags | {259: 32773}, [b"\x3a" + rows[:59]])
+    yield "short-lzw", made(tags | {259: 5}, [imagecodecs.lzw_encode(rows[:59])])
+    yield "old-lzw", made(tags | {259: 5}, [b"\0\1" + rows])
+    yield "bad-lzw", made(tags | {259: 5}, [b"\x80\x7f\xff\xff"])
+    yield "fine-orientation", made(tags | {274: 9}, [rows])
+    yield "fine-trailing-bytes", good + b"more"
+
+
+def main():
+    """Writes both files."""
+    with open("images.txt", "w") as out:
+        for name, data, page, pixels in pictures():
+            if pixels.dtype == np.float16:
+                pixels = pixels.astype(np.float32)
+            height, width, channels = pixels.shape
+            crc = zlib.crc32(np.ascontiguousarray(pixels).tobytes())
+            print(name, data.hex(), page, height, width, channels,
+                  pixels.dtype.itemsize * 8, crc, file=out)
+    with open("damaged.txt", "w") as out:
+        for name, data in damaged():
+            print(name, data.hex() or "-", file=out)
+
+
+main()

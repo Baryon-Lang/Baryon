@@ -56,7 +56,7 @@ def main() -> Raises[None, OSError | ValueError]:
     small: Array[u8, 3] = Array.zeros((2, 3, 3), u8)
     image = Image.fromarray(small)
     attempt("fine.PNG", image)
-    attempt("picture.jpg", image)
+    attempt("picture.webp", image)
     attempt("picture", image)
     attempt("level.png", image, 10)
     attempt("missing/picture.png", image)

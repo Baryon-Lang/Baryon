@@ -76,16 +76,23 @@ building up data of unknown length; convert it to an `Array` with `Array(values)
   also pass it on, since a list moves ([values and references](values-and-references.md#moves)).
 - **`+`** joins two lists of one type into a new one, and **`*`** repeats a list, so `[0.0] * n` is
   a list of `n` zeros. A count of 0 or below gives an empty list. As `+` on text does, both leave
-  their lists as they were and copy the elements, which numbers, `bool`s, enums, `str`s and other
-  types that copy allow. Elements of any other type, such as lists, cannot be copied this way yet.
-  They can be added from a list that no variable holds, which gives them up: `rows += [[1, 2]]`.
+  their lists as they were and copy the elements: numbers, `bool`s, enums, `str`s and other types
+  that copy.
+- **Structs, arrays, lists and other elements that own memory are copied only where you say so.** A
+  slice, `+` or `*` of a list of them is a compile error, which shows the copies to write:
+  `[stars[i].copy() for i in range(1, len(stars))]` for `stars[1:]`, and `a.copy() + b.copy()` for
+  `a + b`. Python's new list would hold the same objects, which Baryon does not have, and copying
+  a list of images unasked could take gigabytes. To read part of a list, loop over the positions,
+  `for i in range(1, len(stars))`, which copies nothing. A list that no variable holds gives its
+  elements up, so `rows += [[1, 2]]` needs no copy, and a grid is
+  `[[0] * width for _ in range(height)]`, as it should be in Python too.
 - **`values += more`** and **`values.extend(more)`** add the elements of the list `more` to the
   end of `values`, where it is, and `values *= n` repeats it. Only a list can be added: for a
   range, write `[i for i in range(n)]`. A list written out takes the type of the one it joins, so
   `[1.5] + [2]` is `[1.5, 2.0]`.
 - **A slice**, `values[1:n]`, is a new list too, as in Python, unlike an array slice, which is a
   view. Its bounds follow the rules of [array slicing](arrays.md#slicing), so a bound past the
-  end panics.
+  end panics. A slice of structs, arrays or lists needs its copies written, as above.
 - **`x in values`** compares `x` with each element in the type both convert to, as `==` does:
   `2.5 in [1, 2, 3]` is `False`, and `300 in` a `list[u8]` is `False`. A value that can never
   equal an element, such as a `str` in a `list[int]`, is a compile error. A list written out there,
@@ -153,8 +160,9 @@ def main():
     print(levels)  # [0, 1, 9, 8, 7, 4, 5]
 ```
 
-`sum(values)`, `min(values)` and `max(values)` reduce a list, or a rank-1 array, of numbers;
-Python's `default=` and `key=` of `min` and `max` are not built.
+`sum(values)`, `min(values)` and `max(values)` reduce a list, or a rank-1 array, of numbers.
+[`min` and `max`](#the-smallest-and-largest-element) also take a list of `bool`s, `str`s or tuples,
+and Python's `key=` and `default=`.
 `sum(values, start)`, or `sum(values, start=...)`, starts from `start`, and its type is the common
 type of the elements and the start, as `+` mixes them. A list sums as CPython 3.12 sums it, bit
 for bit: integers exactly, each `+` checked for overflow; floats with Neumaier's compensation,
@@ -224,6 +232,51 @@ def main():
 - **Cost:** one call of `f` for each element, O(n log n) comparisons, and memory for the keys and
   a few integers for each element. A million structs sort by an `f64` in about 0.09 s with
   `--release`, where CPython takes 0.3 s.
+
+### The smallest and largest element
+
+`min(values)` and `max(values)` give an element of a list, compared as `sorted` compares keys:
+numbers, `bool`s, `str`s, or tuples of those. With `key=f` they compare what `f` gives for each
+element, of any type, and give the element itself, the first one where several are equal, as in
+Python.
+
+```python
+class Reading(Struct, Copy):
+    time: float
+    flux: float
+
+
+def flux(reading: Reading) -> float:
+    return reading.flux
+
+
+def main():
+    names = ["Vega", "Sirius", "Altair"]
+    print(min(names), max(names, key=len))   # Altair Sirius
+    print(max([(2, 0.5), (3, 0.1)]))         # (3, 0.1)
+    readings = [Reading(0.0, 4.0), Reading(1.0, 9.0), Reading(2.0, 6.0)]
+    print(max(readings, key=flux).time)      # 1.0
+    late = [r for r in readings if r.time > 5.0]
+    peak = max(late, key=flux, default=None)
+    if peak is None:
+        print("no reading")                  # no reading
+    empty: list[float] = []
+    print(max(empty, default=0.0))           # 0.0
+```
+
+- **An empty list** stops the program, unless `default=` says what to give. `default=` is a value
+  of the elements' type, or `None`, which makes the result a `T | None` to check before use. It
+  takes a rank-1 array of numbers too.
+- **`key=`** takes the functions a [sort](#sorting-by-a-key) takes, and an error from one passes on.
+- **The result is a new value**, so the elements are numbers and other [`Copy` types](copy-types.md)
+  or `str`s, as for `sorted`. For a list of anything else, sort it where it is,
+  `values.sort(key=f)`, and use its first element.
+- **A NaN** among the numbers or keys is the result of both `min` and `max`, and ends the search,
+  so `f` is not called for the elements after it. Inside a tuple a NaN compares as in Python,
+  neither smaller nor larger than any number.
+- **Two or more values**, `max(a, b)`, take no keyword: write `max([a, b], key=f)`.
+- **Cost:** one pass, with one call of `f` for each element and no memory: what a loop written by
+  hand costs. Only the result is copied.
 
 ## Dictionaries
 

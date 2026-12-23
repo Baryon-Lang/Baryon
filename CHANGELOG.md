@@ -223,6 +223,103 @@ Changes merged since 0.5.0. They become the notes of the next release.
   not always ([reference](docs/reference/machine-readable-tables.md), roadmap 4.2.6.16).
 - An enum member's `name`, `Phase.GAS.name`, is the `str` `"GAS"`, and a program copied from Python
   keeps its line `from enum import Enum` ([Enums](docs/reference/structs.md#enums), roadmap 1.7.52).
+- **Images.** The [`images`](docs/reference/images.md) module opens, converts and saves PNG,
+  JPEG and TIFF files with Pillow's names, 16-bit colour included, turns photographs upright, and
+  gives their pixels as arrays:
+  `Image.open("moon.png").to_array(f32)`. `resize`, `rotate`, `crop`, `paste`, `line`,
+  `rectangle` and `ellipse` give Pillow's pixels, and `Image.save_all` writes animated GIFs. A
+  program's own `images.byn` must be renamed. The module is a preview, whose names and forms may
+  still change (roadmap 4.6.3, 4.6.4, 4.6.5, 4.6.13).
+- **Images.** The [`images`](docs/reference/images.md) module opens, converts and saves PNG,
+  JPEG and TIFF files and older formats, from BMP to Radiance HDR, with Pillow's names, 16-bit
+  colour included, turns photographs upright, and gives their pixels as arrays:
+  `Image.open("moon.png").to_array(f32)`. `resize`, `rotate`, `crop`, `paste`, `line`,
+  `rectangle` and `ellipse` give Pillow's pixels, and `Image.save_all` writes animated GIFs. A
+  program's own `images.byn` must be renamed. The module is a preview, whose names and forms may
+  still change (roadmap 4.6.3, 4.6.4, 4.6.5, 4.6.13, 4.8.19).
+- **Images.** The [`images`](docs/reference/images.md) module opens, converts and saves PNG files
+  with Pillow's names, 16-bit colour included, and gives their pixels as arrays:
+  `Image.open("moon.png").to_array(f32)`. `resize`, `rotate`, `crop`, `paste`, `line`,
+  `rectangle` and `ellipse` give Pillow's pixels, `getchannel` and `putalpha` take and give an
+  alpha, and `Image.save_all` writes animated GIFs. A program's own `images.byn` must be renamed.
+  The module is a preview, whose names and forms may still change (roadmap 4.6.3, 4.6.5, 4.8.12.3).
+- **Layers, and GIMP's own files.** [`images.layers`](docs/reference/image-layers.md) keeps pictures
+  apart as a list of `Layer` values with places, masks, groups and opacities. `merge_layers` puts
+  them together, `open_layers` reads the XCF files of GIMP 2.8 to 3.2, and `save_layers` writes one
+  that GIMP opens (roadmap 4.8.12, 4.8.18).
+- More of `astropy.nddata` and `astropy.convolution` (roadmap 4.2.15.6): `block_reduce`,
+  `block_replicate`, `reshape_as_blocks`, `add_array`, `subpixel_indices`, `interpret_bit_flags`,
+  `bitfield_to_boolean_mask`, `fits_ccddata_reader` and `fits_ccddata_writer` in
+  `astrobaryon.nddata` ([reference](docs/reference/astrobaryon-nddata.md#blocks-and-flags)), and
+  `discretize_model` and `kernel_arithmetics` in `astrobaryon.convolution`
+  ([reference](docs/reference/astrobaryon-convolution.md#what-it-holds)).
+- Colour images in `astrobaryon.visualization` (roadmap 4.2.10.4): `make_lupton_rgb`, `make_rgb`,
+  `LuptonAsinhStretch`, `LuptonAsinhZscaleStretch`, `LinearMapping`, `AsinhMapping` and
+  `AsinhZScaleMapping`, written as PNG files with `filename=`; and `hist`, a histogram drawn with
+  bins fitted to the data ([reference](docs/reference/astrobaryon-visualization.md#colour-images)).
+- **`LombScargleMultiband`** in `astrobaryon.timeseries` finds the period of a star observed
+  through several filters, fitting one signal the filters share and a correction for each, with
+  AstroPy's `flexible` and `fast` methods
+  ([Several filters](docs/reference/astrobaryon-lombscargle.md#several-filters), roadmap 4.2.9.7).
+- **Time series as frames**: `start + steps * u.min` gives the times of an evenly sampled series,
+  `times - start` the time since its start, and `TimeDelta` takes many intervals. The bins of
+  `aggregate_downsample` keep the format of their times, so AstroPy's `TimeSeries` and
+  `BinnedTimeSeries` files are read, and written so that AstroPy reads them back
+  ([reference](docs/reference/astrobaryon-timeseries.md#making-and-saving-a-series),
+  roadmap 4.2.15.7).
+- `integrate`: `fixed_quad`, `dblquad` and `tplquad` matching `scipy.integrate` 1.18.1's names and
+  argument orders (roadmap 3.19.6, issue #2161). `fixed_quad` returns a plain `f64` (within a few
+  ULP of SciPy via `special.roots_legendre`); `dblquad` and `tplquad` match SciPy's Linux x86-64
+  bits, support callable and constant bounds and propagate `IntegrationError`. `nquad` is left out
+  of 1.0.0.
+- `astrobaryon.modeling.models` holds 23 more of AstroPy's models (roadmap 4.2.7.8): `Sine1D`,
+  `Cosine1D`, `Tangent1D` and their inverses, `Exponential1D`, `Logarithmic1D`,
+  `RedshiftScaleFactor`, `SmoothlyBrokenPowerLaw1D`, `Schechter1D`, `KingProjectedAnalytic1D`,
+  `Plummer1D`, `Drude1D`, `Hermite1D`, `RickerWavelet1D`, `RickerWavelet2D`, `Lorentz2D`, `Disk2D`,
+  `Ring2D`, `TrapezoidDisk2D`, `Ellipse2D` and `GeneralSersic2D`
+  ([Models](docs/reference/astrobaryon-modeling.md#what-it-holds)).
+- `astrobaryon.modeling.fitting` gains `SimplexLSQFitter` and `FittingWithOutlierRemoval`, which
+  drops the points far from a fit and fits again
+  ([Fitting](docs/reference/astrobaryon-fitting.md#dropping-outliers), roadmap 4.2.7.8).
+- `fits.getval`, `fits.setval`, `fits.delval` and `fits.info` (roadmap 4.2.5.8) read or change one
+  card of a FITS file and list what a file holds, as AstroPy's do
+  ([reference](docs/reference/data-files.md#changing-and-listing-a-file)).
+- A variable assigned in a `while True:` loop can be read after it when every `break` comes after
+  the assignment, as in `while True: answer = ask()` followed by `if good(answer): break`. The loop
+  ends only through a `break`, so the variable always has a value there. Before, the read was an
+  error, "`answer` is read before it is assigned", and the variable needed a first value above the
+  loop. When some `break` does come first, the error now points at it.
+- The functions of `math` can be passed as arguments: `integrate(math.cos, 0.0, 1.0)` works where a
+  `Callable[[f64], f64]` is taken, and so do `f = math.sqrt` and a default of `math.exp`
+  ([Functions as arguments](docs/reference/function-types.md#functions-as-arguments)). Before, each
+  needed a function written around it.
+- `match` on text: a string literal is a pattern on its own, `case "stop":`, and inside tuple and
+  class patterns ([Unions of structs](docs/reference/structs.md#unions-of-structs), roadmap 1.7.63).
+- `match` captures text, lists and other values that are not copied from any subject, so
+  `case other:` works on a local variable and on a value made for the `match`, such as
+  `match line.split():`. The capture borrows its part, the subject is whole after the `match`, and
+  changing either inside the case is an error. Before, only a borrowed subject, such as a
+  parameter, could be captured from
+  ([decision 0032](docs/decisions/0032-sum-types-are-unions-of-structs.md)).
+- `for ... else` and `while ... else`: the `else` runs when the loop ends without `break`
+  ([`else` on a loop](docs/reference/syntax.md#else-on-a-loop), roadmap 1.7.64).
+- An enum member's `value`, `Phase.GAS.value`; `auto()`, which numbers the members; and the member
+  with a value, `Phase(2)`, which raises `ValueError` when there is none, all as in Python
+  ([Enums](docs/reference/structs.md#enums), roadmap 1.7.52).
+- `min` and `max` of a list of `bool`s, `str`s or tuples, `max(words, key=len)`, and
+  `min(times, default=0.0)` or `default=None` for a list that may be empty
+  ([The smallest and largest element](docs/reference/collection-types.md#the-smallest-and-largest-element),
+  roadmap 1.7.57).
+- A slice, `+` or `*` of a list of structs, arrays or lists is a compile error that shows the
+  copies to write, such as `[stars[i].copy() for i in range(1, len(stars))]`, where the build
+  stopped with "not lowered yet" ([Lists](docs/reference/collection-types.md#lists), roadmap
+  1.7.83).
+- **CDS and AAS tables**: `Table.read(path, format="ascii.cds")` and `"ascii.mrt"` take the tables of
+  the CDS and the machine-readable ones of the AAS journals, with their units and missing values, and
+  `Table.write` with `"ascii.mrt"` writes them so that every number reads back, which AstroPy's do
+  not always. `readme="ReadMe"` reads a table that the `ReadMe` of its catalog describes, as most of
+  VizieR has them ([reference](docs/reference/machine-readable-tables.md), roadmap 4.2.6.16 and
+  4.2.6.17).
 
 ### Changed
 
@@ -351,6 +448,49 @@ Changes merged since 0.5.0. They become the notes of the next release.
   one such column, need no sort: 4 million in 7 ms, from 111. Nor do `unique` and `nunique` of
   numbers with up to 65,536 distinct values: 35 ms, from 258. The results are the same
   ([Array methods](docs/reference/array-methods.md#sorting-positions), roadmap 3.13.26).
+- Faster: a loop that takes `exp`, `sin` or `cos` behind a test, calls nothing but mathematical
+  functions and reads no array element but those it tests computes eight elements at a time where
+  they pass, and still nothing where none of the eight does, with the same bits. In random order
+  an `exp` takes 2.6 nanoseconds an element where half pass, 5.7 in 0.5.0, and 2.7 where nearly
+  all do, 4.7 in 0.5.0; where one in fifty does, 0.9 instead of 0.7. It needs `clang` 17 or newer
+  ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.30).
+- Faster: a loop that takes its `exp`, `sin` or `cos` through a small function of the program, such
+  as `bell(x[i], center, width)`, computes eight elements at a time as if it held the formula
+  itself, with the same bits: 1.7 nanoseconds an element where it took 5.3
+  ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.29).
+- Faster: a sine and a cosine, with the same bits. One at a time, a sine or a cosine takes 5.0
+  nanoseconds where it took 7.5, and the two of one angle 7.8 where they took 10.9. In a loop that
+  computes eight at a time, the two take 3.2 where they took 5.2, and 3.4 behind a test, where they
+  took 5.3 when half the elements pass and 10.8 when all do. Where only one element in fifty passes
+  they take 1.3 nanoseconds an element, up from 0.8. The larger ERFA routines take 0.75 to 0.85
+  times as long as before ([In loops](docs/reference/array-functions.md#in-loops), roadmap
+  1.13.31).
+- Faster: a loop that reads another row of the table it writes, `a[i, j] = 0.3 * a[i, j] + 0.7 *
+  a[i - 1, j]`, computes several elements at once, with the same bits: 0.24 nanoseconds an element
+  where it took 0.43, from about 12 elements a row up
+  ([Vector loops](docs/reference/parallel-loops.md#simd), roadmap 2.21).
+- Faster: `a[i, :] = 0.3 * a[i, :] + 0.7 * a[i - 1, :]` and other statements that store a part of an
+  array from other parts of it write straight into it, where each built its result in a new array
+  first: 0.23 nanoseconds an element where it took 0.68, with rows of 24. Parts that share some
+  elements still go through a new array
+  ([Compound assignment](docs/reference/values-and-references.md#compound-assignment), roadmap
+  2.23).
+- `BoxLeastSquares`' `"fast"` method is faster than AstroPy's compiled C, with the same answers to
+  the bit: one TESS sector's light curve takes 3.24 s on one core against 3.65 s, where Baryon was
+  the slower one before ([cost](docs/reference/astrobaryon-bls.md#cost)).
+- Faster: `fft`, `ifft`, `rfft` and `irfft` of 65,536 points or more run on every core and use the
+  processor's cache better, with the same digits. On 4 cores `fft` of 2²⁰ points takes 20 ms, where
+  it took 72, and of 2²² points 0.14 s, where it took 0.48; NumPy takes 36 ms and 0.20 s
+  ([`fft`](docs/reference/linear-algebra.md#fft), roadmap 3.10.12).
+- Faster: `convolve_fft` does less work twice, with the same digits. On one core a 2048 by 2048 image
+  takes 0.84 s, where it took 1.36 (AstroPy 0.73), and on four 0.33 s, where it took 0.59 (0.80). A
+  line of a million values takes 0.45 s on one core, where it took 2.5
+  ([Convolution by transforms](docs/reference/astrobaryon-convolution.md#cost), roadmap 2.24).
+- **Programs that use a wide union compile faster.** An arm of a `match`, or of a method called on
+  a union, for a struct that the program never makes is left out, with whatever only that arm
+  calls. A program that adds two AstroBaryon models compiled every model there is and now
+  compiles those two: 0.21 s instead of 0.40 s, and 0.69 s instead of 2.3 s with `--release`
+  ([Unions of structs](docs/reference/structs.md#unions-of-structs), roadmap 4.2.19.3).
 
 ### Fixed
 
@@ -412,6 +552,19 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `struve` no longer takes seconds at a huge order
   ([#2315](https://github.com/Baryon-Lang/Baryon/issues/2315), found by Claude, roadmap
   1.9.2150).
+- A change to part of what a property gives, as `a.values[0] = 5.0`, `a.values.append(2.0)` or a call
+  that takes `a.values` as `InOut`, is an error that says to name the value first. A property gives
+  a new value on every read, so the change was lost without a word
+  ([#2501](https://github.com/Baryon-Lang/Baryon/issues/2501), found by Claude, roadmap 4.2.19.1).
+- A `Final` constant may be computed from those of `math`: with `from math import pi`,
+  `G: Final = 4.0 * pi * pi` is a number in every use, and so is one built with `math.sqrt`
+  ([Constants](docs/reference/types.md#constants)). Before, the line was accepted and each use but
+  `print(G)` stopped the build. Another function of `math`, or `math.sin` without a call, is now
+  an error at the constant instead of at its first use.
+- `math.trunc(x)` in a generic function, where `x` has a `Float` type parameter's type, builds.
+  Before, the build stopped with "clang could not compile the program".
+- `break` or `continue` outside every loop is an error. Before, it compiled, and the rest of the
+  function was left out.
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

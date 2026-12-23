@@ -1,0 +1,272 @@
+"""Checks AstroBaryon's block functions, `add_array`, `subpixel_indices`, bit flags,
+`discretize_model` and `kernel_arithmetics` against the results AstroPy 8.0.3 recorded in
+`tools.txt` (see `record.py`), to the bit. Prints each case that differs, then how many it
+checked."""
+
+from astrobaryon.convolution import (
+    Kernel1D,
+    Kernel2D,
+    KernelArithmeticError,
+    discretize_model,
+    kernel_arithmetics,
+)
+from astrobaryon.modeling.models import Gaussian1D, Gaussian2D
+from astrobaryon.nddata import (
+    add_array,
+    bitfield_to_boolean_mask,
+    block_reduce,
+    block_replicate,
+    interpret_bit_flags,
+    reshape_as_blocks,
+    subpixel_indices,
+)
+
+
+def line(text: str) -> Raises[Array[f64, 1], ValueError]:
+    """The numbers of `text`, split at spaces; none for an empty text."""
+    if text.strip() == "":
+        return Array.zeros(0)
+    parts = text.strip().split(" ")
+    found = Array.zeros(len(parts))
+    for k in range(len(parts)):
+        found[k] = float(parts[k])
+    return found
+
+
+def image(text: str) -> Raises[Array[f64, 2], ValueError]:
+    """The image `text` holds: its number of rows, then its pixels."""
+    values = line(text)
+    rows = int(values[0])
+    columns = 0
+    if rows > 0:
+        columns = (len(values) - 1) // rows
+    pixels = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            pixels[i, j] = values[1 + i * columns + j]
+    return pixels
+
+
+def same(found: Array[f64, 1], wanted: Array[f64, 1]) -> bool:
+    """Whether two lines hold the same numbers."""
+    if len(found) != len(wanted):
+        return False
+    for k in range(len(found)):
+        if found[k] != wanted[k]:
+            return False
+    return True
+
+
+def same_image(found: Array[f64, 2], wanted: Array[f64, 2]) -> bool:
+    """Whether two images hold the same numbers; the shapes of two empty ones may differ, since
+    the file does not hold an empty image's number of columns."""
+    if found.shape[0] * found.shape[1] == 0:
+        return wanted.shape[0] * wanted.shape[1] == 0
+    if found.shape[0] != wanted.shape[0] or found.shape[1] != wanted.shape[1]:
+        return False
+    for i in range(found.shape[0]):
+        for j in range(found.shape[1]):
+            if found[i, j] != wanted[i, j]:
+                return False
+    return True
+
+
+def highest(block: Array[f64, 1]) -> f64:
+    """The largest value of a block."""
+    return block.max()
+
+
+def reduced(parts: list[str]) -> Raises[bool, ValueError]:
+    """One image and its first row reduced by blocks, and the image cut into blocks."""
+    data = image(parts[1])
+    sides = line(parts[2])
+    size = (int(sides[0]), int(sides[1]))
+    row = data[0, :].copy()
+    good = same_image(block_reduce(data, size), image(parts[3]))
+    good = good and same_image(block_reduce(data, size, highest), image(parts[4]))
+    good = good and same(block_reduce(row, size[1]), line(parts[5]))
+    good = good and same(block_reduce(row, size[1], highest), line(parts[6]))
+    if size[0] == size[1]:
+        good = good and same_image(block_reduce(data, size[0]), image(parts[3]))
+        good = good and same_image(block_reduce(data, size[0], func=highest), image(parts[4]))
+    try:
+        blocks = reshape_as_blocks(data, size)
+        found = Array.zeros(data.shape[0] * data.shape[1])
+        k = 0
+        for a in range(blocks.shape[0]):
+            for b in range(blocks.shape[1]):
+                for c in range(size[0]):
+                    for d in range(size[1]):
+                        found[k] = blocks[a, b, c, d]
+                        k += 1
+        return good and same(found, line(parts[7]))
+    except ValueError as error:
+        return good and parts[7] == "error " + error.message
+
+
+def replicated(parts: list[str]) -> Raises[bool, ValueError]:
+    """One image and a row replicated by blocks. The row is the longer one of the line before, so
+    it is taken back from its own replica."""
+    data = image(parts[1])
+    sides = line(parts[2])
+    size = (int(sides[0]), int(sides[1]))
+    repeated = line(parts[6])
+    row = Array.zeros(len(repeated) // size[1])
+    for k in range(len(row)):
+        row[k] = repeated[k * size[1]]
+    good = same_image(block_replicate(data, size), image(parts[3]))
+    good = good and same_image(block_replicate(data, size, conserve_sum=False), image(parts[4]))
+    good = good and same(block_replicate(row, size[1]), line(parts[5]))
+    return good and same(block_replicate(row, size[1], conserve_sum=False), repeated)
+
+
+def added(parts: list[str]) -> Raises[bool, ValueError]:
+    """A small image added to a large one, or refused."""
+    large = image(parts[1])
+    place = line(parts[3])
+    try:
+        add_array(large, image(parts[2]), (place[0], place[1]))
+    except ValueError as error:
+        return parts[4] == "error " + error.message
+    return same_image(large, image(parts[4]))
+
+
+def mask_image(mask: Array[bool, 2]) -> Array[f64, 2]:
+    """A mask as an image of 0 and 1."""
+    pixels = Array.zeros((mask.shape[0], mask.shape[1]))
+    for i in range(mask.shape[0]):
+        for j in range(mask.shape[1]):
+            if mask[i, j]:
+                pixels[i, j] = 1.0
+    return pixels
+
+
+def first_row(mask: Array[bool, 1], whole: Array[f64, 2]) -> bool:
+    """Whether the mask of a line is the first row of an image's."""
+    for j in range(len(mask)):
+        if mask[j] != (whole[0, j] == 1.0):
+            return False
+    return len(mask) == whole.shape[1]
+
+
+def flags(parts: list[str]) -> Raises[bool, ValueError | KeyError]:
+    """Flags given in every form, and the masks they make."""
+    names = {"CR": 1, "HOT": 2, "CLOUDY": 4, "RAINY": 8, "DEAD": 16}
+    chosen = parts[3].split(" ")
+    values: list[int] = []
+    total = 0
+    for name in chosen:
+        values.append(names[name])
+        total += names[name]
+    choices = line(parts[4])
+    flip = choices[0] == 1.0
+    good = choices[1] == 1.0
+    quality = image(parts[5]).astype(i64)
+    row = quality[0, :].copy()
+    wanted = line(parts[6])
+    named = interpret_bit_flags(parts[1], flag_name_map=names)
+    numbered = interpret_bit_flags(parts[2])
+    if named is None or numbered is None:
+        return False
+    if named != int(wanted[0]) or numbered != int(wanted[1]):
+        return False
+    if interpret_bit_flags(values, flip_bits=flip) != int(wanted[2]):
+        return False
+    if interpret_bit_flags(chosen, flip, flag_name_map=names) != int(wanted[2]):
+        return False
+    if interpret_bit_flags(total, flip) != int(wanted[3]):
+        return False
+    masks = [
+        bitfield_to_boolean_mask(quality, parts[1], good_mask_value=good, flag_name_map=names),
+        bitfield_to_boolean_mask(quality, values, flip_bits=flip, good_mask_value=good),
+        bitfield_to_boolean_mask(quality, total, flip_bits=flip, good_mask_value=good),
+        bitfield_to_boolean_mask(quality, good_mask_value=good),
+        bitfield_to_boolean_mask(quality, None, good_mask_value=good),
+    ]
+    rows = [
+        bitfield_to_boolean_mask(row, parts[1], good_mask_value=good, flag_name_map=names),
+        bitfield_to_boolean_mask(row, values, flip_bits=flip, good_mask_value=good),
+        bitfield_to_boolean_mask(row, total, flip_bits=flip, good_mask_value=good),
+        bitfield_to_boolean_mask(row, good_mask_value=good),
+        bitfield_to_boolean_mask(row, None, good_mask_value=good),
+    ]
+    for k in range(5):
+        whole = image(parts[7 + k])
+        if not same_image(mask_image(masks[k]), whole) or not first_row(rows[k], whole):
+            return False
+    return True
+
+
+def star(parts: list[str]) -> Raises[bool, ValueError]:
+    """A Gaussian star along a line and on an image, or the error of its range or mode."""
+    mode = parts[1].copy()
+    factor = int(line(parts[2])[0])
+    ends = line(parts[3])
+    v = line(parts[4])
+    along = (ends[0], ends[1])
+    up = (ends[2], ends[3])
+    good = False
+    try:
+        found = discretize_model(Gaussian1D(v[0], v[1], v[2]), along, mode=mode, factor=factor)
+        good = not parts[5].startswith("error") and same(found, line(parts[5]))
+    except ValueError as error:
+        good = parts[5] == "error " + error.message
+    model = Gaussian2D(v[0], v[1], 0.0, v[2], v[3], 0.4)
+    try:
+        pixels = discretize_model(model, along, y_range=up, mode=mode, factor=factor)
+        return good and not parts[6].startswith("error") and same_image(pixels, image(parts[6]))
+    except ValueError as error:
+        return good and parts[6] == "error " + error.message
+
+
+def kernels(parts: list[str]) -> Raises[bool, ValueError | KernelArithmeticError]:
+    """Two kernels added, subtracted and scaled, or the error of two that do not fit."""
+    first = image(parts[1])
+    second = image(parts[2])
+    scale = line(parts[3])[0]
+    row = Kernel1D(array=first[0, :].copy())
+    other_row = Kernel1D(array=second[0, :].copy())
+    kernel = Kernel2D(array=first)
+    other = Kernel2D(array=second)
+    good = True
+    operations = ["add", "sub"]
+    for k in range(2):
+        try:
+            summed = kernel_arithmetics(kernel, other, operations[k]).array.copy()
+            good = good and same_image(summed, image(parts[4 + k]))
+        except ValueError as error:
+            good = good and parts[4 + k] == "error " + error.message
+        try:
+            along = kernel_arithmetics(row, other_row, operations[k]).array.copy()
+            good = good and same(along, line(parts[7 + k]))
+        except ValueError as error:
+            good = good and parts[7 + k] == "error " + error.message
+    good = good and same_image(kernel_arithmetics(kernel, scale, "mul").array, image(parts[6]))
+    return good and same(kernel_arithmetics(row, scale, "mul").array, line(parts[9]))
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError | KernelArithmeticError]:
+    """Reads every case and prints the ones that differ."""
+    cases = 0
+    for text in open("tools.txt").read().strip().split("\n"):
+        parts = text.split(" ; ")
+        good = False
+        if parts[0] == "reduce":
+            good = reduced(parts)
+        elif parts[0] == "replicate":
+            good = replicated(parts)
+        elif parts[0] == "add":
+            good = added(parts)
+        elif parts[0] == "subpixel":
+            found = subpixel_indices(line(parts[1]), int(line(parts[2])[0]))
+            good = same(found, line(parts[3]))
+        elif parts[0] == "flags":
+            good = flags(parts)
+        elif parts[0] == "model":
+            good = star(parts)
+        elif parts[0] == "kernel":
+            good = kernels(parts)
+        if not good:
+            print("differs:", text)
+        cases += 1
+    print(cases, "cases done")

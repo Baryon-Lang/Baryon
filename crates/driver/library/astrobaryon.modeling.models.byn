@@ -1,9 +1,10 @@
 """The `astrobaryon.modeling.models` module: `AstroPy`'s models with `AstroPy`'s names (roadmap
-4.2.7.1, 4.2.7.3 to 4.2.7.5): so far `Gaussian1D`, `Gaussian2D`, `Moffat2D`, `Const2D`,
+4.2.7.1, 4.2.7.3 to 4.2.7.5, 4.2.7.8): so far `Gaussian1D`, `Gaussian2D`, `Moffat2D`, `Const2D`,
 `Lorentz1D`, `Moffat1D`, `Const1D`, `Linear1D`, `Box1D`, `Trapezoid1D`, `PowerLaw1D`,
 `BrokenPowerLaw1D`, `ExponentialCutoffPowerLaw1D`, `LogParabola1D`, `Box2D`, `Planar2D`,
-`AiryDisk2D`, `Sersic1D`, `Sersic2D`, the polynomial series, `Shift`, `Scale`, `Multiply` and
-`BlackBody`, a function that builds a `BlackBodyNu` or a `BlackBodyLambda`; and the compounds
+`AiryDisk2D`, `Sersic1D`, `Sersic2D`, the polynomial series, the waves and their inverses,
+exponentials, cluster profiles, wavelets, disks, rings and ellipses, `Shift`, `Scale`, `Multiply`
+and `BlackBody`, a function that builds a `BlackBodyNu` or a `BlackBodyLambda`; and the compounds
 `+`, `-`, `*`, `/`, `**` and `|` make of them, `CompoundModel1D` and `CompoundModel2D`.
 
 A model holds its parameters as `Parameter` fields, `model.amplitude.value`, and is called on
@@ -16,6 +17,11 @@ but for `AiryDisk2D` and the Sersic profiles, which go through Baryon's own `j1`
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+from astrobaryon_models_arcs import ArcCosine1D as ArcCosine1D
+from astrobaryon_models_arcs import ArcSine1D as ArcSine1D
+from astrobaryon_models_arcs import ArcTangent1D as ArcTangent1D
+from astrobaryon_models_bends import Schechter1D as Schechter1D
+from astrobaryon_models_bends import SmoothlyBrokenPowerLaw1D as SmoothlyBrokenPowerLaw1D
 from astrobaryon_models_blackbody import BlackBodyNu as BlackBodyNu
 from astrobaryon_models_blackbody_lambda import BlackBody as BlackBody
 from astrobaryon_models_blackbody_lambda import BlackBodyLambda as BlackBodyLambda
@@ -31,7 +37,19 @@ from astrobaryon_models_compound_leaves_2d import Submodel as Submodel
 from astrobaryon_models_curved_powerlaws import (
     ExponentialCutoffPowerLaw1D as ExponentialCutoffPowerLaw1D,
 )
+from astrobaryon_models_clusters import KingProjectedAnalytic1D as KingProjectedAnalytic1D
+from astrobaryon_models_clusters import Plummer1D as Plummer1D
 from astrobaryon_models_curved_powerlaws import LogParabola1D as LogParabola1D
+from astrobaryon_models_disks import Disk2D as Disk2D
+from astrobaryon_models_disks import Ring2D as Ring2D
+from astrobaryon_models_disks import TrapezoidDisk2D as TrapezoidDisk2D
+from astrobaryon_models_ellipses import Ellipse2D as Ellipse2D
+from astrobaryon_models_ellipses import GeneralSersic2D as GeneralSersic2D
+from astrobaryon_models_exponentials import Exponential1D as Exponential1D
+from astrobaryon_models_exponentials import Logarithmic1D as Logarithmic1D
+from astrobaryon_models_exponentials import RedshiftScaleFactor as RedshiftScaleFactor
+from astrobaryon_models_features import Drude1D as Drude1D
+from astrobaryon_models_features import RickerWavelet1D as RickerWavelet1D
 from astrobaryon_models_fittable import Bounded2DModel as Bounded2DModel
 from astrobaryon_models_fittable import Fittable1DModel as Fittable1DModel
 from astrobaryon_models_fittable import Fittable2DModel as Fittable2DModel
@@ -41,11 +59,14 @@ from astrobaryon_models_fittable import Linear2DModel as Linear2DModel
 from astrobaryon_models_fittable import Scaled2DModel as Scaled2DModel
 from astrobaryon_models_gaussian import Gaussian1D as Gaussian1D
 from astrobaryon_models_gaussian import Gaussian2D as Gaussian2D
+from astrobaryon_models_hermite import Hermite1D as Hermite1D
 from astrobaryon_models_lines import Const1D as Const1D
 from astrobaryon_models_lines import Linear1D as Linear1D
 from astrobaryon_models_moffat import Const2D as Const2D
 from astrobaryon_models_moffat import Moffat2D as Moffat2D
 from astrobaryon_models_parameter import Parameter as Parameter
+from astrobaryon_models_peaks_2d import Lorentz2D as Lorentz2D
+from astrobaryon_models_peaks_2d import RickerWavelet2D as RickerWavelet2D
 from astrobaryon_models_planes import Box2D as Box2D
 from astrobaryon_models_planes import Planar2D as Planar2D
 from astrobaryon_models_polynomial_2d import Polynomial2D as Polynomial2D
@@ -65,3 +86,6 @@ from astrobaryon_models_shifts import Multiply as Multiply
 from astrobaryon_models_shifts import Scale as Scale
 from astrobaryon_models_shifts import Shift as Shift
 from astrobaryon_models_voigt import Voigt1D as Voigt1D
+from astrobaryon_models_waves import Cosine1D as Cosine1D
+from astrobaryon_models_waves import Sine1D as Sine1D
+from astrobaryon_models_waves import Tangent1D as Tangent1D

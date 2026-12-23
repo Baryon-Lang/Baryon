@@ -91,10 +91,12 @@ and the Ricker wavelet keeps its height, 1/√(2π) for width 1, since a wavelet
 | `AiryDisk2DKernel(radius, x_size=None, y_size=None, mode="center", factor=10)` | The Airy pattern of a round aperture, its first dark ring at `radius` pixels, 8 radii wide by default |
 | `Moffat2DKernel(gamma, alpha, x_size=None, y_size=None, mode="center", factor=10)` | A Moffat profile of core width `gamma` and power `alpha`, 4 FWHM wide by default |
 | `Model1DKernel(model, x_size, mode="center", factor=10)`, `Model2DKernel(model, x_size, y_size=None, mode="center", factor=10)` | Any fittable model, the library's or a program's own, sampled at `x_size` pixels, or on `y_size` rows of them, centred on 0 and not normalized |
+| `discretize_model(model, x_range, mode="center", factor=10)`, `discretize_model(model, x_range, *, y_range, mode="center", factor=10)` | Any fittable model sampled in each pixel from `x_range[0]` up to `x_range[1]`, or on an image whose rows run over `y_range`: a line or an image of values, not a kernel. A range may start anywhere, and its ends are a whole number apart, or `ValueError` |
+| `kernel_arithmetics(kernel, value, operation)` | `kernel + value` for `"add"`, `kernel - value` for `"sub"`, and `kernel * value` with a number for `"mul"` |
 | `CustomKernel(array)` | A kernel of any odd-sized weights, kept as given |
 | `Kernel1D(array)`, `Kernel2D(array)` | What every kernel is: `kernel.array`, `shape` (images), `center`, `dimension`, `separable`, `is_bool`, `truncation` (how far the weights' sum is from 1) and `kernel.normalize(mode="integral")`, which divides by the sum, or by the largest weight with `"peak"` |
 | `KernelSizeError` | The error for an even kernel, or, with no boundary, a kernel as long as the data |
-| `KernelArithmeticError` | AstroPy's error for a kernel operation it does not support; Baryon refuses those when it compiles, so nothing raises it |
+| `KernelArithmeticError` | AstroPy's error for a kernel operation it does not support, which `kernel_arithmetics` raises; `+`, `-` and `*` do not compile instead |
 
 Every kernel but `CustomKernel`, the Ricker wavelets and the model kernels has weights normalized to
 sum to 1. Its weights are its model sampled at each pixel: at the pixel's centre (`mode="center"`),
@@ -162,11 +164,19 @@ million multiply-adds. Sampling a kernel evaluates its model once per pixel, fou
 `"integrate"`. The rows of an image, and the
 pieces of a line longer than 4096 values, run on every core.
 
-`convolve_fft` takes three transforms of the padded size n, five with NaN values to
-interpolate over, each about 5 n log₂ n operations, and holds five complex arrays of n, with two
-more during a transform. The transforms run on every core. A 2000 by 2000 image with a 101 by
+`convolve_fft` takes five transforms of the padded size n, three with `nan_treatment="fill"`, each
+about 5 n log₂ n operations, and holds three complex arrays of n with two more during a transform.
+Rows that are equal are transformed once: the zeros above and below the kernel, and the weights of
+the rows with nothing missing. The transforms run on every core. A 2000 by 2000 image with a 101 by
 101 kernel pads to 2112 by 2112 and costs about 0.5 billion operations per transform, where
-`convolve` would take 41 billion multiply-adds.
+`convolve` would take 41 billion multiply-adds. With a kernel of 25 weights a side, on a 2.3 GHz
+Xeon, beside AstroPy, which uses one core:
+
+| Data | One core | Four cores | AstroPy |
+| --- | ---: | ---: | ---: |
+| 1000 by 1000 | 0.18 s | 0.07 s | 0.15 s |
+| 2048 by 2048 | 0.84 s | 0.33 s | 0.73 s |
+| a line of 1 000 000 | 0.45 s | 0.24 s | 0.17 s |
 
 ## For AstroPy users
 
@@ -181,7 +191,9 @@ more during a transform. The transforms run on every core. A 2000 by 2000 image 
 | `kernel1 + kernel2`, `kernel1 - kernel2`, `2 * kernel` | The same | `2 * kernel` leaves `kernel` as it was, where AstroPy scales the original's weights too |
 | `kernel1 * kernel2` | Does not compile | AstroPy raises `KernelArithmeticError` |
 | `Model1DKernel(Gaussian1D(1, 0, 2), x_size=9)`, `Model2DKernel(model, x_size=9)` | `Model1DKernel(Gaussian1D(1.0, 0.0, 2.0), 9)` | None, to the last bit where the model's values are AstroPy's; `x_size` must be given, where AstroPy raises `AttributeError` without it; a polynomial makes a kernel, where AstroPy raises `TypeError` since its polynomials are not `Fittable1DModel`s |
-| `convolve(kernel1, kernel2)`, `discretize_model` with your own model | Not yet | Convolve their `array`s; sample a model through `Model1DKernel` |
+| `discretize_model(model, (-2, 3), (-4, 5))` | `discretize_model(model, (-2, 3), y_range=(-4, 5))` | `y_range` is given by name; the model is a fittable model, not a plain function. The same values to the last bit |
+| `kernel_arithmetics(kernel, 2.0, "mul")` | The same | `kernel` stays as it was, as with `*`; two kernels with an unknown operation raise `KernelArithmeticError`, where AstroPy raises `UnboundLocalError` |
+| `convolve(kernel1, kernel2)` | Not yet | Convolve their `array`s |
 | `convolve_fft(data, kernel, ...)` | The same | Within about 1e-15 of the largest value, not to the bit; an unknown boundary raises `ValueError`, where AstroPy runs it without padding; `"extend"` raises `ValueError`, not `NotImplementedError` |
 | `convolve_fft(..., return_fft=True)`, `fftn=`, `ifftn=`, `complex_dtype=`, `normalize_kernel=my_function` | Not yet | The result in real space only |
 | `interpolate_replace_nans(data, kernel, convolve=convolve_fft)` | `interpolate_replace_nans(data, kernel, fft=True)` | A switch, not a function |
@@ -219,3 +231,7 @@ integrated, and odd or even size, and
 `crates/driver/tests/build/astrobaryon_convolution_model_kernels.rs` checks them: every weight
 matches to the last bit, as the models' values do. It also builds kernels of a program's own
 models, and compares six of the named kernels, integrated.
+
+[`record.py`](../../crates/driver/tests/fixtures/astrobaryon_nddata_tools/record.py) of roadmap
+4.2.15.6 writes 24 cases of `discretize_model`, on ranges that start anywhere and in every mode, and
+24 of `kernel_arithmetics`: every value and message matches to the last bit.

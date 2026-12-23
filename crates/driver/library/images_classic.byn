@@ -1,0 +1,157 @@
+"""Internal file of the image library (roadmap 4.8.19.7): the older picture formats, for
+`images_files`: which reader takes a file, and which writer an extension names. A program cannot
+import it.
+
+Formats that start with a mark of their own are asked for first. PCX, icons and TGA have none, only
+headers that make sense or do not, so they come last, and TGA, the vaguest, last of all.
+"""
+
+from os import ErrorKind
+
+from bmp_read import is_bmp, read_bmp
+from bmp_write import write_bmp
+from farbfeld_files import is_farbfeld, read_farbfeld, write_farbfeld
+from hdr_files import is_hdr, read_hdr, write_hdr
+from icon_files import icons_in, is_icon, largest_icon, read_icon, write_icons
+from images_modes import mode_name
+from images_samples import Samples, of_bytes, of_floats, of_words
+from pcx_files import is_pcx, read_pcx, write_pcx
+from pnm_read import is_pnm, pnm_bytes, pnm_floats, pnm_words, read_pnm
+from pnm_write import pfm_of_floats, pnm_of_bytes, pnm_of_words
+from qoi_read import is_qoi, read_qoi
+from qoi_write import write_qoi
+from sgi_files import is_sgi, read_sgi, sgi_bytes, sgi_of_bytes, sgi_of_words, sgi_words
+from sun_files import is_sun, read_sun, write_sun
+from tga_read import is_tga, read_tga
+from tga_write import write_tga
+from xbm_files import is_xbm, read_xbm, write_xbm
+from xpm_files import is_xpm, read_xpm, write_xpm
+
+
+def classic_in(data: Array[u8, 1], max_pixels: int) -> Raises[Samples | None, OSError]:
+    """The picture in `data`, the bytes of a whole file, or `None` when it is none of these formats.
+    An icon or cursor file gives its largest picture. The samples of a Radiance HDR file are as
+    stored, not divided by its exposure.
+
+    # Errors
+
+    `OSError` for a damaged file, or a picture of more than `max_pixels`.
+    """
+    if is_farbfeld(data):
+        return of_words(read_farbfeld(data, max_pixels))
+    if is_hdr(data):
+        return of_floats(read_hdr(data, max_pixels).samples)
+    if is_pnm(data):
+        image = read_pnm(data, max_pixels)
+        if image.is_float:
+            return of_floats(pnm_floats(image, data))
+        if image.most > 255:
+            return of_words(pnm_words(image, data))
+        return of_bytes(pnm_bytes(image, data))
+    if is_sgi(data):
+        held = read_sgi(data, max_pixels)
+        if held.bytes == 2:
+            return of_words(sgi_words(held, data))
+        return of_bytes(sgi_bytes(held, data))
+    if is_bmp(data):
+        return of_bytes(read_bmp(data, max_pixels))
+    if is_qoi(data):
+        return of_bytes(read_qoi(data, max_pixels))
+    if is_sun(data):
+        return of_bytes(read_sun(data, max_pixels))
+    if is_xpm(data):
+        return of_bytes(read_xpm(data, max_pixels))
+    if is_xbm(data):
+        return of_bytes(read_xbm(data, max_pixels))
+    if is_icon(data):
+        icons = icons_in(data)
+        return of_bytes(read_icon(data, icons[largest_icon(icons)], max_pixels))
+    if is_pcx(data):
+        return of_bytes(read_pcx(data, max_pixels))
+    if is_tga(data):
+        return of_bytes(read_tga(data, max_pixels))
+    return None
+
+
+def classic_format(extension: str) -> str:
+    """The name of the format that `extension`, in small letters, stands for, or `""` when it is
+    none that is written here."""
+    extensions = [
+        ".bmp", ".dib", ".pgm", ".ppm", ".pnm", ".pam", ".pfm", ".tga", ".qoi", ".ff", ".ico",
+        ".xpm", ".xbm", ".sgi", ".rgb", ".rgba", ".bw", ".pcx", ".ras", ".hdr",
+    ]
+    names = [
+        "BMP", "BMP", "PNM", "PNM", "PNM", "PAM", "PFM", "TGA", "QOI", "farbfeld", "ICO", "XPM",
+        "XBM", "SGI", "SGI", "SGI", "SGI", "PCX", "Sun raster", "Radiance HDR",
+    ]
+    for i in range(len(extensions)):
+        if extensions[i] == extension:
+            return names[i].copy()
+    return ""
+
+
+def _holds(format: str, depth: int, channels: int) -> bool:
+    """Whether `format` can hold samples of `depth` bits in so many `channels` with nothing lost."""
+    has_alpha = channels == 2 or channels == 4
+    if format in ["PFM", "Radiance HDR"]:
+        return depth == 32 and not has_alpha
+    if format == "farbfeld":
+        return depth == 16
+    if format in ["PNM", "PAM", "SGI"]:
+        return depth != 32 and not (format == "PNM" and has_alpha)
+    if depth != 8:
+        return False
+    if format == "QOI":
+        return channels >= 3
+    if format == "XBM":
+        return channels == 1
+    return not (has_alpha and format in ["PCX", "Sun raster"])
+
+
+def classic_file(
+    format: str, bytes: Array[u8, 3], words: Array[u16, 3], floats: Array[f32, 3], depth: int
+) -> Raises[Array[u8, 1], OSError | ValueError]:
+    """The bytes of a file in `format`, a name `classic_format` gives, of the picture in one of the
+    three arrays: `bytes` for a `depth` of 8 bits, `words` for 16 and `floats` for 32.
+
+    # Errors
+
+    `OSError` for samples that the format cannot hold. `ValueError` for an empty picture, one of a
+    size the format has no room for, greys in XBM, or an alpha in XPM that is neither 0 nor 255.
+    """
+    height, width, channels = bytes.shape
+    if depth == 16:
+        height, width, channels = words.shape
+    elif depth == 32:
+        height, width, channels = floats.shape
+    if not _holds(format, depth, channels):
+        problem = f"cannot write mode {mode_name(depth, channels)} as {format}"
+        raise OSError(ErrorKind.INVALID_DATA, i32(0), problem, "")
+    if height == 0 or width == 0:
+        raise ValueError("cannot write empty image")
+    if format == "PFM":
+        return pfm_of_floats(floats)
+    if format == "Radiance HDR":
+        return write_hdr(floats)
+    if format == "farbfeld":
+        return write_farbfeld(words)
+    if format in ["PNM", "PAM"]:
+        is_pam = format == "PAM"
+        return pnm_of_words(words, is_pam) if depth == 16 else pnm_of_bytes(bytes, is_pam)
+    if format == "SGI":
+        return sgi_of_words(words) if depth == 16 else sgi_of_bytes(bytes)
+    if format == "ICO":
+        return write_icons([bytes.copy()], [])
+    if format == "BMP":
+        return write_bmp(bytes)
+    if format == "TGA":
+        return write_tga(bytes)
+    if format == "QOI":
+        return write_qoi(bytes)
+    if format == "XPM":
+        return write_xpm(bytes)
+    if format == "XBM":
+        return write_xbm(bytes)
+    if format == "PCX":
+        return write_pcx(bytes)
+    return write_sun(bytes)

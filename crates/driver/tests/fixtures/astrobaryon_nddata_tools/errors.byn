@@ -1,0 +1,94 @@
+"""The block functions, bit flags, `discretize_model` and `kernel_arithmetics` refuse what
+AstroPy refuses, with AstroPy's messages, and `fits_ccddata_writer` and `fits_ccddata_reader`
+write an image and read it back."""
+
+import warnings
+
+from math import inf, nan
+
+from astrobaryon.convolution import (
+    Kernel1D,
+    Kernel2D,
+    KernelArithmeticError,
+    discretize_model,
+    kernel_arithmetics,
+)
+from astrobaryon.modeling.models import Gaussian1D
+from astrobaryon.nddata import (
+    CCDData,
+    bitfield_to_boolean_mask,
+    block_reduce,
+    block_replicate,
+    fits_ccddata_reader,
+    fits_ccddata_writer,
+    interpret_bit_flags,
+    subpixel_indices,
+)
+
+
+def flags(text: str) -> None:
+    """Prints the bit mask of `text`, or the error."""
+    names = {"CR": 1, "CLOUDY": 4}
+    try:
+        print(interpret_bit_flags(text, flag_name_map=names))
+    except ValueError as error:
+        print(error.message)
+    except KeyError as error:
+        print("KeyError:", error.message)
+
+
+def star(ends: tuple[f64, f64], mode: str) -> None:
+    """Prints a star's samples along a line, or the error."""
+    try:
+        print(discretize_model(Gaussian1D(1.0, 0.0, 1.0), ends, mode=mode))
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError]:
+    """Prints one line for each case."""
+    data = Array.zeros((4, 4)) + 1.0
+    try:
+        print(block_reduce(data, (2, 0)))
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(block_replicate(data, -1))
+    except ValueError as error:
+        print(error.message)
+    print(block_reduce(data, 5).shape[0], block_reduce(data, (3, 4)))
+    for text in [
+        "", " indef ", "28", "~28", "((4, 8))", "CR", "1,~4", "(1,4", "1,(4)", "1,4|8", "~", "3,4",
+        "0", "0,1", "CR,HOT", "1,CR", "1,,4",
+    ]:
+        flags(text)
+    with warnings.catch_warnings(record=True) as seen:
+        warnings.simplefilter("always")
+        print(interpret_bit_flags([4, 4, 1]), interpret_bit_flags("CR+CR", flag_name_map={"CR": 1}))
+    for warning in seen:
+        print(warning.message)
+    none: list[int] = []
+    print(interpret_bit_flags(none), interpret_bit_flags(none, flip_bits=True))
+    print(bitfield_to_boolean_mask(Array([-1, 0, 4]), "NONE", good_mask_value=True))
+    print(subpixel_indices(Array([nan, inf, -0.7, 1e300]), 4))
+    star((0.0, 2.5), "center")
+    star((0.0, inf), "center")
+    star((0.0, 2.0), "integral")
+    star((2.0, -3.0), "center")
+    wide = Kernel1D(array=Array([1.0, 2.0, 1.0]))
+    for operation in ["mul", "div"]:
+        try:
+            print(kernel_arithmetics(wide, wide, operation).array)
+        except KernelArithmeticError as error:
+            print(error.message)
+    try:
+        print(kernel_arithmetics(Kernel2D(array=data), 2.0, "add").array)
+    except KernelArithmeticError as error:
+        print(error.message)
+    fits_ccddata_writer(CCDData(data, unit="adu"), "image.fits")
+    image = fits_ccddata_reader("image.fits")
+    print(image.unit, image.data.sum())
+    try:
+        fits_ccddata_writer(image, "image.fits")
+    except OSError as error:
+        print("not written:", error.strerror is not None)

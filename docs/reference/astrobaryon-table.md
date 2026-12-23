@@ -1,7 +1,7 @@
 # Tables with units: `astrobaryon.table`
 
-[What builds today](status.md) says which parts of AstroBaryon the compiler builds into programs
-yet.
+[What works and what is coming](status.md) says which parts of AstroBaryon the compiler
+builds into programs.
 
 An astronomer's table has a unit on most of its columns: a parallax in milliarcseconds, a proper
 motion in milliarcseconds a year, a colour in magnitudes. In Baryon a table is a
@@ -267,7 +267,7 @@ whatever AstroPy or Baryon wrote there. The column is named `place`, also in `co
 
 ## `Table.read`
 
-`Table.read(path, format=, columns=)` gives the frame its context names. It raises `OSError` when
+`Table.read(path, format=, columns=, readme=)` gives the frame its context names. It raises `OSError` when
 the file cannot be read, and `ValueError` when it does not fit the struct.
 
 - **The struct chooses the columns, by name.** A column of the file that no field names is skipped.
@@ -279,8 +279,10 @@ the file cannot be read, and `ValueError` when it does not fit the struct.
 - **The file's unit is converted to the field's**, by the number AstroPy's `to` multiplies by.
 - **`format=`** is `"ascii.ecsv"` or `"ecsv"`, `"fits"`, `"votable"`, or one of the
   formats of text at fixed places: [`"ascii.ipac"` and its sisters](fixed-width-tables.md), and
-  [`"ascii.cds"` and `"ascii.mrt"`](machine-readable-tables.md). It may be left out when the path ends in `.ecsv`, in `.fits`, `.fit` or `.fts`, or in `.vot` or `.votable`, in small letters or
-  capitals.
+  [`"ascii.cds"` and `"ascii.mrt"`](machine-readable-tables.md). It may be left out when the path ends
+  in `.ecsv`, in `.fits`, `.fit` or `.fts`, or in `.vot` or `.votable`, in small letters or capitals.
+- **`readme=`** names the file that describes the table of a catalog of the CDS
+  ([A catalog with a ReadMe](machine-readable-tables.md#a-catalog-with-a-readme)).
 
 | Field | The file's column |
 | --- | --- |
@@ -368,7 +370,7 @@ journals, and `"ascii.mrt"` writes them (roadmap 4.2.6.16).
 
 ## `Table.info`
 
-`Table.info(path, format=)` says what is in a file whose columns are not known, and
+`Table.info(path, format=, readme=)` says what is in a file whose columns are not known, and
 `info.struct("Star")` writes the struct that reads it (roadmap 4.2.6.8). For the file above:
 
 ```python
@@ -446,8 +448,7 @@ to 0.44, three runs each. AstroPy 8.0.3 on the same machine takes 1.22 and 2.42 
 
 - Columns of times or positions in VOTable files and in tables of text at fixed places. Each is an
   error that says so.
-- A table of the CDS whose description stands in a `ReadMe` of its own, AstroPy's `readme=` (roadmap
-  4.2.6.17), and columns whose unit is a logarithm, such as `[cm/s2]`.
+- In a table of the CDS, columns whose unit is a logarithm, such as `[cm/s2]`.
 - Times in a FITS file that count from a date in its header.
 - Stacking or joining positions in a frame that is itself at many times, such as an `AltAz` with a time
   for each row, which stops the program.

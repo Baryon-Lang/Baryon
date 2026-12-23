@@ -1,14 +1,20 @@
 # What images hold in every mode
 
 The list [`../../build/images.rs`](../../build/images.rs) checks `images` against (roadmap 4.6.3.3,
-4.6.5.1, 4.6.5.2 and 4.6.5.4).
+4.6.4.4, 4.6.5.1, 4.6.5.2, 4.6.5.4, 4.6.13.3 and 4.8.19.7).
 
 | File | What it is |
 | --- | --- |
 | `modes.txt` | For each of the 155 PNG files of [`../png/images.txt`](../png/README.md), the mode it opens in and the CRC-32 of its samples in each of the 12 modes. Pillow 13.0.0 makes the changes among 8-bit modes; it has no 16-bit or float colour, so NumPy makes the others, from the rules [the reference](../../../../../docs/reference/images.md) states |
 | `modes.byn` | The program that opens each file, converts it to every mode, and saves it and opens it again in each one PNG can hold |
+| `channels.byn` | The program that takes one channel out of a picture in every mode and puts another alpha in |
 | `numbers.byn` | The program that changes every 8-bit and 16-bit value to the other types and back, and tries each error |
 | `pieces.byn` | The program that saves and opens pictures larger than one piece of the compressor |
+| `turns.txt` | 19 small JPEG and TIFF files with a note that says how the camera was held, a damaged one among them, and what Pillow makes of each |
+| `pages.txt` | A TIFF file of two pages that Pillow wrote |
+| `files.byn` | The program that opens these, saves every mode as TIFF and two as JPEG, and tries the size limit and each error |
+| `classic.byn` | The program that opens the files of [`../classic`](../classic/README.md), and saves and opens every mode in each older format |
+| `classic_printed.txt` | What it prints: for each format the modes it takes, `=` when mode and samples come back the same |
 | `sizes.txt` | What Pillow makes of 565 resizes, crops, pastes and turns of small pictures of noise: a CRC-32 for 8 bits, the samples for 16-bit and float |
 | `sizes.byn` | The program that does the same and compares |
 | `shapes.txt` | 617 lines, rectangles and ellipses, and the CRC-32 of a small picture on which Pillow drew each |
@@ -16,6 +22,7 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `shapes.byn` | The program that draws the shapes and colours and compares, and tries `offset` and the errors |
 | `animations.byn` | The program that writes animations and their samples, which [`../../build/images_gif.rs`](../../build/images_gif.rs) reads back |
 | `record.py` | The script that writes `modes.txt` |
+| `record_files.py` | The script that writes `turns.txt` and `pages.txt` |
 | `record_sizes.py` | The script that writes `sizes.txt` |
 | `record_shapes.py` | The script that writes `shapes.txt` and `colors.txt` |
 | `filters.byn` | The program that checks `images.filters` and `images.layers` as a program calls them; the maths behind them is checked in [`../gimp`](../gimp/README.md) |
@@ -58,6 +65,7 @@ run this from this directory:
 
 ```sh
 python3 record.py
+python3 record_files.py
 python3 record_sizes.py
 python3 record_shapes.py
 python3 clean.py

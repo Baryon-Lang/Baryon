@@ -260,7 +260,7 @@ impl<'db> Body<'db> {
         {
             let item = Item::new(self.db, self.lowerer.package, nominal.file, nominal.name);
             let wanted = self.tree.text(attribute, self.text);
-            if let Declaration::Enum { variants } = &self.db.declaration(item).declaration
+            if let Declaration::Enum { variants, .. } = &self.db.declaration(item).declaration
                 && let Some(index) = variants.iter().position(|variant| variant == wanted)
             {
                 return (Pattern::Member(index), found);
@@ -360,7 +360,8 @@ impl<'db> Body<'db> {
             ),
             TypeKind::Enum(nominal) => {
                 let item = Item::new(self.db, self.lowerer.package, nominal.file, nominal.name);
-                let Declaration::Enum { variants } = &self.db.declaration(item).declaration else {
+                let Declaration::Enum { variants, .. } = &self.db.declaration(item).declaration
+                else {
                     return Space::Open;
                 };
                 let class = self

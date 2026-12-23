@@ -13,14 +13,37 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
     with_layer(photo, glow, Blend.SCREEN, 0.4).save("glow.png")
 ```
 
+`with_layer` lays one picture on another and is done. To keep them apart, so that one can still be
+changed, put them in a list of `Layer` values, which `merge_layers` puts together and GIMP's own
+files hold (roadmap 4.8.12, 4.8.18):
+
+```python
+from images import Image
+from images.layers import Blend, Layer, merge_layers, save_layers
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    photo = Image.open("moon.png")
+    layers = [Layer(photo), Layer(Image.open("title.png"), Blend.SCREEN, at=(40, 60))]
+    layers[1].opacity = 0.5
+    merge_layers(layers, photo.size).save("card.png")
+    save_layers("card.xcf", layers, photo.size)
+```
+
 The maths of the modes, and where each comes from, is in the file `images_blend`.
 """
 
 from images import Image
 from images.selections import Selection
 from images_blend import Blend as Blend
+from images_blend import Composite as Composite
 from images_blend import usual_composite
+from images_layered import Layer as Layer
+from images_layered import layered
+from images_limit import MOST_PIXELS
 from images_mixed import How, mixed
+from images_xcf import gimp_picture
+from xcf_write import written
 
 
 def with_layer(
@@ -62,3 +85,91 @@ def with_layer(
             raise ValueError("images and selection do not match")
         shares = selection.to_array()
     return mixed(image, layer, shares, How(False, mode, usual_composite(mode), opacity))
+
+
+def merge_layers(layers: list[Layer], size: tuple[int, int]) -> Raises[Image, ValueError]:
+    """The picture that `layers`, the lowest first, make together, `size` being its width and
+    height. What a layer has outside of it is cut off, and where no layer lies it is clear. Its mode
+    is `"RGBA"`, or `"RGBA;16"` or `"RGBA;F"` when a layer that is so deep is among them.
+
+    Colours are mixed as light, as in `with_layer`. The lowest layer that shows covers, whatever its
+    mode, as nothing lies under it to mix with. The time is that of `with_layer` for each layer,
+    and the memory 16 bytes a pixel, and as much again for each group inside another.
+
+    # Errors
+
+    `ValueError` when the size is not positive, an opacity is outside 0 to 1, or a mask is not as
+    large as its layer, or for a group as the picture.
+    """
+    deepest = _deepest(layers)
+    mode = "RGBA" if deepest == 8 else "RGBA;16" if deepest == 16 else "RGBA;F"
+    return layered(layers, size[0], size[1], mode)
+
+
+def _deepest(layers: list[Layer]) -> int:
+    """The most bits that a sample of the layers has, 8, 16 or 32."""
+    most = 8
+    for layer in layers:
+        if layer.is_group:
+            most = max(most, _deepest(layer.layers))
+        elif layer.image.mode.endswith(";F"):
+            most = 32
+        elif ";16" in layer.image.mode:
+            most = max(most, 16)
+    return most
+
+
+class LayeredImage(Struct):
+    """What `open_layers` reads of a file."""
+
+    layers: list[Layer]  # the lowest first, as `merge_layers` takes them
+    channels: dict[str, Selection]  # the saved channels by name, each as large as the picture
+    size: tuple[int, int]  # the width and the height
+    mode: str  # that of an image which holds the picture without loss, `"LA"` for a grey one
+    left_out: list[str]  # what the file also holds and the layers do not, such as guides, in words
+
+
+def open_layers(
+    path: str, max_pixels: int = MOST_PIXELS
+) -> Raises[LayeredImage, OSError]:
+    """The layers of an XCF file, the format of GIMP, as GIMP 2.8 to 3.2 saves them, packed or
+    not. `merge_layers(picture.layers, picture.size)` is what GIMP shows. A picture of more than
+    `max_pixels`, 178,956,970 unless you say otherwise, is refused before memory is taken for it.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        picture = open_layers("card.xcf")
+        for layer in picture.layers:
+            print(layer.name, layer.opacity, layer.visible)
+        for what in picture.left_out:
+            print("not read:", what)
+    ```
+
+    # Errors
+
+    `OSError` when the file cannot be read, is not an XCF file, is damaged or has more than
+    `max_pixels`. Also when the picture
+    would look wrong without something that is not read, such as a layer effect or the blend mode
+    Dissolve; the message then names the layer.
+    """
+    found = gimp_picture(Array.fromfile(path, u8), max_pixels)
+    size = (found.width, found.height)
+    mode, left_out = found.mode.copy(), found.left_out.copy()
+    return LayeredImage(found.layers, found.channels, size, mode, left_out)
+
+
+def save_layers(
+    path: str, layers: list[Layer], size: tuple[int, int], *,
+    channels: dict[str, Selection] | None = None,
+) -> Raises[None, OSError | ValueError]:
+    """Saves `layers`, the lowest first, as an XCF file that GIMP 2.10 and later open, with `size`,
+    the width and height of the picture. The file has colours when a layer has, and the depth of the
+    deepest layer. `channels` are selections kept beside the layers under a name, which GIMP lists
+    under Channels. A file at `path` is replaced.
+
+    # Errors
+
+    `ValueError` as for `merge_layers`, for a channel that is not as large as the picture, and for a
+    side longer than 524288 pixels. `OSError` when the file cannot be written.
+    """
+    written(layers, size[0], size[1], channels).tofile(path)
