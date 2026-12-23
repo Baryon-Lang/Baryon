@@ -93,7 +93,8 @@ def stack(
     MiB unless given, besides the stack. The stack does not depend on `memory`.
 
     A file is `.npy` or FITS. Of a FITS file it is the first image, with its `BSCALE`, `BZERO` and
-    `BLANK`; a compressed one cannot be read in parts.
+    `BLANK`. Of a tile-compressed one the tiles that hold the rows are decoded, so a file whose
+    tiles are taller than what `memory` allows is slow: they are decoded once for each strip.
 
     # Errors
 
@@ -113,13 +114,24 @@ def stack(
     image: Array[f64, 2] = Array.zeros((height, width))
     used: Array[i32, 2] = Array.zeros((height, width), i32)
     rows = max(memory // (8 * max(width, 1) * len(files)), 1)
+    tall = max([file.tall for file in files])
+    if rows > tall:
+        rows = rows // tall * tall  # so that no tile is decoded twice
     strips: list[Array[f64, 2]] = []
     for _ in files:
         strips.append(Array.zeros((min(rows, height), width)))
     for top in range(0, height, rows):
         count = min(rows, height - top)
+        again: Array[bool, 1] = Array.fill(len(files), False)
+        for i in prange(len(files)):
+            try:
+                read_rows(files[i], top, count, strips[i])
+            except OSError:
+                again[i] = True
+        # A parallel loop cannot raise, so what failed in it is read once more, for its error.
         for i in range(len(files)):
-            read_rows(files[i], top, count, strips[i])
+            if again[i]:
+                read_rows(files[i], top, count, strips[i])
         stacked(strips, plan, top, count, image, used, _same)
     return Stack(image, used)
 

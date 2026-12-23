@@ -2,14 +2,18 @@
 a stack of many large frames needs only a part of each in memory. A program cannot import this
 file.
 
-It reads what can be read in parts: a `.npy` file, and the first image of a FITS file that is not
-compressed. The values are those of `fits.getdata(path, dtype=f64)` and of `Array.load`.
+It reads what can be read in parts: a `.npy` file, and the first image of a FITS file, of which a
+tile-compressed one is read and decoded some tiles at a time. The values are those of
+`fits.getdata` into an array of `f64` and of `Array.load`.
 """
 
 import os
 from math import nan
 
-from fits_tiles_header import damaged, image_hdu, plain, text, value, whole
+from fits_tiles import tile_counts, tile_rows
+from fits_tiles_header import (
+    Tiled, damaged, first_image, image_hdu, plain, text, tiled_header, value, whole,
+)
 
 
 class FrameFile(Struct):
@@ -25,6 +29,8 @@ class FrameFile(Struct):
     blank: f64  # the whole number that marks a missing pixel
     big: bool  # whether a number's highest byte is first, as in FITS
     blanked: bool  # whether `blank` marks one
+    tall: int  # how many rows are best read together: those of a tile, or 1
+    tiled: Tiled | None  # what a tile-compressed image needs to be decoded
 
     def size(self) -> int:
         """The bytes of one number."""
@@ -36,7 +42,7 @@ def frame_file(path: str) -> Raises[FrameFile, OSError]:
     not a frame of rows and columns, or cannot be read in parts."""
     size = os.path.getsize(path)
     found = _npy(path, size) if path.endswith(".npy") else _fits(path)
-    if found.start + found.height * found.width * found.size() > size:
+    if found.tiled is None and found.start + found.height * found.width * found.size() > size:
         raise damaged(path, "the file is cut short inside its pixels")
     return found
 
@@ -46,9 +52,9 @@ def read_rows(
 ) -> Raises[None, OSError]:
     """Puts the `count` rows of the frame from row `top` on in the first rows of `out`."""
     row = file.width * file.size()
-    raw = Array.fromfile(file.path, u8, count=count * row, offset=file.start + top * row)
+    raw = _bytes(file, file.tiled, top, count)
     scaled = file.blanked or file.scale != 1.0 or file.zero != 0.0
-    for r in prange(count):
+    for r in range(count):
         numbers = _numbers(raw, r * row, file.width, file.kind, file.big)
         for column in range(file.width):
             number = numbers[column]
@@ -56,6 +62,16 @@ def read_rows(
                 missing = file.blanked and number == file.blank
                 number = nan if missing else number * file.scale + file.zero
             out[r, column] = number
+
+
+def _bytes(
+    file: FrameFile, tiled: Tiled | None, top: int, count: int
+) -> Raises[Array[u8, 1], OSError]:
+    """The bytes of the `count` rows of the frame from row `top` on. `tiled` is the file's own."""
+    if tiled is not None:
+        return tile_rows(tiled, file.path, top, count)
+    row = file.width * file.size()
+    return Array.fromfile(file.path, u8, count=count * row, offset=file.start + top * row)
 
 
 def _numbers(raw: Array[u8, 1], start: int, count: int, kind: str, big: bool) -> Array[f64, 1]:
@@ -103,27 +119,54 @@ def _fits(path: str) -> Raises[FrameFile, OSError]:
     cards, start, _ = image_hdu(path)
     if len(cards) == 0:
         raise damaged(path, "the file is neither FITS nor .npy")
-    if plain(value(cards, "ZIMAGE")) == "T":
-        raise damaged(path, "a compressed image cannot be read in parts; stack arrays of it")
+    tiled, is_tiled = tiled_header(path, first_image(path))
+    if is_tiled:
+        return _compressed(path, cards, tiled)
     if text(value(cards, "XTENSION")) not in ["", "IMAGE"]:
         raise damaged(path, "the first HDU with data is not an image")
     axes = whole(cards, "NAXIS", 0, path)
     if axes != 2:
         raise damaged(path, f"a frame has 2 axes, and this image has {axes}")
     bits = whole(cards, "BITPIX", 0, path)
-    kinds = {8: "u1", 16: "i2", 32: "i4", 64: "i8", -32: "f4", -64: "f8"}
-    if bits not in kinds:
-        raise damaged(path, f"the FITS header has BITPIX = {bits}")
+    kind = _kind(bits, path)
     height = whole(cards, "NAXIS2", 0, path)
     width = whole(cards, "NAXIS1", 0, path)
     if height > 1 << 28 or width > 1 << 28:
         raise damaged(path, "the header's shape is not one of a frame")
     return FrameFile(
-        path.copy(), start, height, width,
-        kinds[bits].copy(), _number(cards, "BSCALE", 1.0, path),
+        path.copy(), start, height, width, kind, _number(cards, "BSCALE", 1.0, path),
         _number(cards, "BZERO", 0.0, path), f64(whole(cards, "BLANK", 0, path)), True,
-        bits > 0 and value(cards, "BLANK") != "",
+        bits > 0 and value(cards, "BLANK") != "", 1, None,
     )
+
+
+def _compressed(
+    path: str, cards: list[str], tiled: Owned[Tiled]
+) -> Raises[FrameFile, OSError]:
+    """The tile-compressed image `tiled`, whose header is `cards`. Its tiles are decoded to numbers
+    in this machine's order, and a float that is missing is NaN already."""
+    axes = len(tiled.axes)
+    if axes != 2:
+        raise damaged(path, f"a frame has 2 axes, and this image has {axes}")
+    tile_counts(tiled, path)
+    height = tiled.axes[1]
+    width = tiled.axes[0]
+    bits = tiled.bitpix
+    blank = f64(tiled.blank)
+    blanked = bits > 0 and tiled.blanked
+    tall = tiled.tiles[1]
+    return FrameFile(
+        path.copy(), 0, height, width, _kind(bits, path), _number(cards, "BSCALE", 1.0, path),
+        _number(cards, "BZERO", 0.0, path), blank, False, blanked, tall, tiled,
+    )
+
+
+def _kind(bits: int, path: str) -> Raises[str, OSError]:
+    """The kind of number of a FITS image whose `BITPIX` is `bits`."""
+    kinds = {8: "u1", 16: "i2", 32: "i4", 64: "i8", -32: "f4", -64: "f8"}
+    if bits not in kinds:
+        raise damaged(path, f"the FITS header has BITPIX = {bits}")
+    return kinds[bits].copy()
 
 
 def _number(cards: list[str], key: str, default: f64, path: str) -> Raises[f64, OSError]:
@@ -174,7 +217,7 @@ def _npy(path: str, size: int) -> Raises[FrameFile, OSError]:
             raise damaged(path, "the header's shape is not one of a frame")
         return FrameFile(
             path.copy(), start + length, height, width, kind[1:].copy(), 1.0, 0.0, 0.0,
-            kind[:1] == ">", False,
+            kind[:1] == ">", False, 1, None,
         )
     except ValueError:
         raise damaged(path, "a frame has 2 axes, and this array has not")

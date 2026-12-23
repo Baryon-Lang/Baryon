@@ -1,4 +1,4 @@
-//! `images.stacking` (roadmap 4.9.10.2 and 4.9.10.3), built and run: stacks of small frames against `AstroPy`'s
+//! `images.stacking` (roadmap 4.9.10.2 to 4.9.10.4), built and run: stacks of small frames against `AstroPy`'s
 //! sigma clipping and `ccdproc`'s means and medians, frames read from files a few rows at a time, the
 //! errors, and the reference page's programs.
 //! The programs and what recorded them are in `tests/fixtures/image_stacking`.
@@ -63,7 +63,7 @@ an infinite offset: offsets must be finite
 nan 0 6.0 1
 ";
 
-/// Files of every kind of number read as `AstroPy` and `NumPy` read them, a stack of files has the
+/// Files of every kind of number and of every codec read as `AstroPy` and `NumPy` read them, a stack of files has the
 /// bits of the stack of their arrays however little memory it may take, and a file that is no frame
 /// raises its error.
 #[test]
@@ -88,9 +88,10 @@ columns.npy: an array stored by columns cannot be read in rows
 one_axis.npy: a frame has 2 axes, and this array has not
 complex.npy: a frame holds whole numbers or floats, and this file <c16
 cube.fits: a frame has 2 axes, and this image has 3
-packed.fits: a compressed image cannot be read in parts; stack arrays of it
+hcompress.fits: HCOMPRESS_1 tiles are not read yet (roadmap 4.2.5.4)
 cut_f64.fits: the file is cut short inside its pixels
 cut_big_f8.npy: the file is cut short inside its pixels
+damaged_rice.fits: a RICE_1 tile has unused bytes at its end
 none.fits: No such file or directory
 ../files.txt: the file is cut short inside a header
 memory must be > 0

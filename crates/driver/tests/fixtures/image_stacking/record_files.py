@@ -54,6 +54,25 @@ second = fits.HDUList([fits.PrimaryHDU(), fits.ImageHDU(real.astype("f4"))])
 second.writeto(HERE / "files/second.fits", overwrite=True)
 shown("second.fits", fits.getdata(HERE / "files/second.fits").astype("f8"))
 
+
+
+def packed(name: str, values: np.ndarray, tile: tuple[int, int], codec: str, **keys: int) -> None:
+    """Writes a tile-compressed FITS file of `values` in tiles of `tile`, and shows its numbers."""
+    path = HERE / "files" / name
+    fits.CompImageHDU(values, compression_type=codec, tile_shape=tile, **keys).writeto(
+        path, overwrite=True
+    )
+    shown(name, fits.getdata(path).astype("f8"))
+
+
+packed("rice.fits", (whole * 50 - 3000).astype("i2"), (1, 7), "RICE_1")
+packed("rice_blocks.fits", (whole * 200).astype("u2"), (2, 3), "RICE_1")
+packed("gzip.fits", (whole * 100000).astype("i4"), (3, 7), "GZIP_1")
+packed("plio.fits", whole.astype("i2"), (5, 7), "PLIO_1")
+packed("exact.fits", real, (2, 7), "GZIP_2", quantize_level=0)
+wide = {"quantize_level": 16, "quantize_method": 1, "dither_seed": 9999}
+packed("dithered.fits", real.astype("f4") + 100, (1, 7), "RICE_1", **wide)
+
 for kind in ["u1", "i1", "<u2", ">i2", "<i4", ">u4", "<i8", "<u8", "<f4", ">f8"]:
     name = kind.replace("<", "").replace(">", "big_") + ".npy"
     np.save(HERE / "files" / name, (whole // 2).astype(kind))
@@ -63,9 +82,15 @@ np.save(HERE / "files/columns.npy", np.asfortranarray(real))
 np.save(HERE / "files/one_axis.npy", real[0])
 np.save(HERE / "files/complex.npy", real + 0j)
 fits.PrimaryHDU(np.ones((2, 3, 4))).writeto(HERE / "files/cube.fits", overwrite=True)
-fits.CompImageHDU(np.ones((20, 20), "i2")).writeto(HERE / "files/packed.fits", overwrite=True)
+fits.CompImageHDU(whole.astype("i2"), compression_type="HCOMPRESS_1", tile_shape=SHAPE).writeto(
+    HERE / "files/hcompress.fits", overwrite=True
+)
 for name in ["f64.fits", "big_f8.npy"]:
     whole_file = (HERE / "files" / name).read_bytes()
     cut = whole_file[:3000] if name.endswith("fits") else whole_file[:200]
     (HERE / "files" / f"cut_{name}").write_bytes(cut)
+damaged = bytearray((HERE / "files/rice.fits").read_bytes())
+start = len(damaged) - 2880  # the data: five descriptors of 8 bytes, then the tiles
+damaged[start + 40 : start + 80] = bytes(40)
+(HERE / "files/damaged_rice.fits").write_bytes(damaged)
 (HERE / "files.txt").write_text("\n".join(lines) + "\n")

@@ -86,8 +86,11 @@ It prints:
 - **A `.npy` file** may hold any whole numbers or floats of 8 to 64 bits, in rows, as `Array.save` and
   `numpy.save` write them.
 - **Of a FITS file** `stack` takes the first image, applies `BSCALE` and `BZERO` in `f64`, and takes `BLANK`
-  as missing. A tile-compressed image cannot be read by rows: read it with `fits.getdata` and stack
-  arrays.
+  as missing.
+- **A tile-compressed FITS file,** as survey archives serve (`.fits.fz`), is decoded some tiles at a time,
+  with any codec that [`fits.getdata`](fits-compressed.md) reads: `RICE_1`, `GZIP_1`, `GZIP_2`, `PLIO_1` and
+  `NOCOMPRESS`, not yet `HCOMPRESS_1`. Tiles are one row tall unless the file's maker chose otherwise. Where
+  they are taller than the rows that fit in `memory`, each is decoded several times: give more `memory`.
 - **Files must hold aligned frames.** Save what `resample` gives, and give `stack` those paths.
 
 ## Throwing out what is far off
@@ -175,8 +178,11 @@ frames:
 | Stack | 4 cores | 1 core | Most memory | Reference |
 | --- | --- | --- | --- | --- |
 | Mean of 10 | 0.6 s | 1.5 s | 457 MiB | 12.4 s and 535 MiB, ccdproc's `combine` |
-| Mean of 100, 3.4 GB | 4.8 to 5.3 s | | 449 MiB | |
+| Mean of 100, 3.4 GB | 4.1 s | | 451 MiB | |
 | Mean of 100 with `SigmaClip(3.0)` | 15 s | | | |
+| Mean of 10, `RICE_1` | 1.7 s | 5.2 s | 522 MiB | 2.1 s for AstroPy to read them, one core |
+| Mean of 100, `RICE_1`, 1.5 GB | 12 s | | 456 MiB | |
+| Mean of 100 with `SigmaClip(3.0)`, `RICE_1` | 18 s | | | |
 
 A disk that is slower than that decides the time instead.
 
@@ -186,6 +192,6 @@ A disk that is slower than that decides the time instead.
 five ways of clipping, of `f64` and `f32`, with and without weights, scales and offsets. Every pixel has
 the bits of AstroPy's `sigma_clip(axis=0)` followed by the mean or median that ccdproc 2.5.1 takes.
 The same stack from files has the bits of the stack from arrays with room for one row, a few or all.
-Files of each kind of number, written by AstroPy and NumPy, are read as those two read them.
+Files of each kind of number and of each codec, written by AstroPy and NumPy, are read as those two read them.
 That one value of a few can only be so many standard deviations off was shown by Thompson (*On a
 Criterion for the Rejection of Observations*, 1935).

@@ -11,8 +11,11 @@ def same(a: Array[f64, 2], b: Array[f64, 2]) -> bool:
 def main() -> Raises[None, OSError | ValueError]:
     folder = "FOLDER/"
     fits = ["u8", "i16", "u16", "i32", "i64", "f32", "f64", "scaled", "second"]
+    packed = ["rice", "rice_blocks", "gzip", "plio", "exact", "dithered"]
     npy = ["u1", "i1", "u2", "big_i2", "i4", "big_u4", "i8", "u8", "f4", "big_f8"]
     names = [f"{name}.fits" for name in fits]
+    for name in packed:
+        names.append(f"{name}.fits")
     for name in npy:
         names.append(f"{name}.npy")
     paths: list[str] = []
@@ -43,8 +46,8 @@ def main() -> Raises[None, OSError | ValueError]:
         print(memory, same(parts.image, whole.image), used, same(halves.image, middle.image))
 
     others = [
-        "columns.npy", "one_axis.npy", "complex.npy", "cube.fits", "packed.fits", "cut_f64.fits",
-        "cut_big_f8.npy", "none.fits", "../files.txt",
+        "columns.npy", "one_axis.npy", "complex.npy", "cube.fits", "hcompress.fits", "cut_f64.fits",
+        "cut_big_f8.npy", "damaged_rice.fits", "none.fits", "../files.txt",
     ]
     for name in others:
         try:
