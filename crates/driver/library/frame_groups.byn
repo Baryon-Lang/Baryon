@@ -8,6 +8,10 @@ alone. `<std>/frame_sums.byn` reduces groups by one key of whole numbers without
 
 from math import fsum, isfinite, nan, sqrt
 
+# Below this many rows the work is done on one core: it is over before the others have woken,
+# which takes them up to 0.3 ms.
+SHORT: Final = 50000
+
 
 def exact_sum(values: list[f64]) -> f64:
     """The exact sum of `values`, which hold no NaN, rounded once: `math.fsum`, whose result is
@@ -90,12 +94,38 @@ def group_floats(
     leaves it out. `how` numbers the reduction: 0 sum, 1 min, 2 max, 3 first, 4 last,
     5 count, 6 mean, 7 var, 8 std, 9 median. `var` and `std` divide by one less than the
     count, and are NaN for a group of one value; a group with no values gives NaN, except
-    that its sum and its count are 0. The groups are reduced in parallel."""
+    that its sum and its count are 0. The groups of a long frame are reduced in parallel."""
     groups = len(starts) - 1
     result = Array.zeros(groups)
+    if len(order) < SHORT:
+        for group in range(groups):
+            values = _values(column, order, starts[group], starts[group + 1])
+            result[group] = _reduced(values, how)
+        return result
     for group in prange(groups):
         result[group] = _reduced(_values(column, order, starts[group], starts[group + 1]), how)
     return result
+
+
+def _reduced_integers(
+    column: Array[i64, 1], order: Array[i64, 1], low: int, high: int, how: int
+) -> i64:
+    """The values of one group, rows `low` to `high` of `order`, reduced the way `how` numbers; see
+    `group_integers`."""
+    if how == 5:
+        return high - low
+    value = column[order[high - 1]] if how == 4 else column[order[low]]
+    if how > 2:
+        return value
+    for at in range(low + 1, high):
+        other = column[order[at]]
+        if how == 0:
+            value += other
+        elif how == 1:
+            value = min(value, other)
+        else:
+            value = max(value, other)
+    return value
 
 
 def group_integers(
@@ -106,23 +136,12 @@ def group_integers(
     empty."""
     groups = len(starts) - 1
     result = Array.fill((groups,), 0)
+    if len(order) < SHORT:
+        for group in range(groups):
+            result[group] = _reduced_integers(column, order, starts[group], starts[group + 1], how)
+        return result
     for group in prange(groups):
-        low = starts[group]
-        high = starts[group + 1]
-        value = column[order[low]]
-        if how == 4:
-            value = column[order[high - 1]]
-        if how == 5:
-            value = high - low
-        for at in range(low + 1, high):
-            other = column[order[at]]
-            if how == 0:
-                value += other
-            if how == 1:
-                value = min(value, other)
-            if how == 2:
-                value = max(value, other)
-        result[group] = value
+        result[group] = _reduced_integers(column, order, starts[group], starts[group + 1], how)
     return result
 
 

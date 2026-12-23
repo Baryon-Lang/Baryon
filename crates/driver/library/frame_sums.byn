@@ -14,7 +14,7 @@ the exact sum of its values rounded once, so the result is the same bits on any 
 `bench/dataframe/README.md` has the times.
 """
 
-from frame_groups import exact_sum, group_floats, group_integers
+from frame_groups import SHORT, exact_sum, group_floats, group_integers
 from frame_order import ordered_integers, run_starts
 from math import isfinite, nan, sqrt
 
@@ -28,15 +28,20 @@ class _Span(Struct, Copy):
 
 
 def _span(key: Array[i64, 1]) -> _Span:
-    """The range of the values of `key`. Cost: one pass, in parallel."""
+    """The range of the values of `key`. Cost: one pass, in parallel when `key` is long."""
     rows = len(key)
     if rows == 0:
         return _Span(0, 0, False)
     low = key[0]
     high = key[0]
-    for row in prange(rows):
-        low = min(low, key[row])
-        high = max(high, key[row])
+    if rows < SHORT:
+        for value in key:
+            low = min(low, value)
+            high = max(high, value)
+    else:
+        for row in prange(rows):
+            low = min(low, key[row])
+            high = max(high, key[row])
     limit = rows + 1024
     # Keys this close to 0 cannot overflow the difference.
     if low < -limit or high > limit or high - low >= limit:
@@ -260,9 +265,14 @@ def keyed_spreads(
                 sorted_rows = ordered_integers(key, rows, True)
                 return group_floats(column, sorted_rows, run_starts(key, sorted_rows), how)
     squares = Array.zeros(len(key))
-    for row in prange(len(key)):
-        distance = column[row] - means[key[row] - span.low]
-        squares[row] = distance * distance
+    if len(key) < SHORT:
+        for row in range(len(key)):
+            distance = column[row] - means[key[row] - span.low]
+            squares[row] = distance * distance
+    else:
+        for row in prange(len(key)):
+            distance = column[row] - means[key[row] - span.low]
+            squares[row] = distance * distance
     spreads = _slot_sums(squares, key, span)
     groups = len(order)
     result = Array.fill((groups,), nan)
