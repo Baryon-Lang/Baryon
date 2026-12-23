@@ -36,9 +36,10 @@ impl<'db> Body<'db> {
             self.show(found)
         );
         let label = format!("{context} `{}`", self.show(expected));
-        let differing = self.function_note(expected, found);
-        self.lowerer
-            .error(node, &message, &label, differing.as_deref());
+        let hint = self
+            .function_note(expected, found)
+            .or_else(|| self.conversion_note(node, expected, found));
+        self.lowerer.error(node, &message, &label, hint.as_deref());
     }
 
     /// The two types a mismatch found, as its message words them: "`A` and `B`", or, when
