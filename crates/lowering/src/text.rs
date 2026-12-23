@@ -1,85 +1,19 @@
-//! `str` values (decision 0022). Building one: an f-string, a `copy()` of a `str` and `a + b`
+//! `str` values (decision 0022). Building one: an f-string (the `formatted` module), a `copy()` of
+//! a `str` and `a + b`
 //! all lower to one [`Format`](Rvalue::Format) rvalue, whose pieces are literal text and values
 //! read in place, each with its format specification. Reading one: comparisons, `in` and `len`
 //! call the runtime through [`Builtin::CompareStr`], [`Builtin::ContainsStr`] and
 //! [`Builtin::LengthStr`], with each string borrowed where it is (roadmap 1.13.2).
 
 use crate::builder::Builder;
-use crate::escapes::{self, string};
 use mir::{
     Argument, BinaryOperator, Builtin, Callee, Operand, Piece, Place, Rvalue, TerminatorKind,
     UnaryOperator,
 };
-use syntax::{Flags, NodeId, Operator, Role, SyntaxKind};
+use syntax::{NodeId, Operator};
 use types::FormatSpec;
 
 impl<'db> Builder<'db> {
-    /// Writes the f-string `node` into `place`: its literal text and each interpolated value with
-    /// its specification, which the checker has checked against the value's type.
-    pub(crate) fn formatted(&mut self, place: Place, node: NodeId) {
-        let mut pieces = Vec::new();
-        let raw = self
-            .text_of(node)
-            .chars()
-            .take_while(|&letter| letter != '"' && letter != '\'')
-            .any(|letter| letter.eq_ignore_ascii_case(&'r'));
-        let items: Vec<NodeId> = self.tree.children(node).collect();
-        for item in items {
-            match self.tree.kind(item) {
-                SyntaxKind::StringLiteral => match string(self.text_of(item)) {
-                    Some(text) => pieces.push(Piece::Text(text)),
-                    None => {
-                        return self
-                            .unsupported(item, "strings with `\\N{…}` escapes or a `b` prefix");
-                    }
-                },
-                SyntaxKind::FormattedText => match escapes::formatted(self.text_of(item), raw) {
-                    Some(text) => pieces.push(Piece::Text(text)),
-                    None => return self.unsupported(item, "f-string text with `\\N{…}` escapes"),
-                },
-                SyntaxKind::Interpolation => {
-                    let flags = self.tree.node(item).flags();
-                    if !flags.is_empty() && !flags.contains(Flags::CONVERT_STR) {
-                        return self.unsupported(item, "`=` and `!r` in an f-string");
-                    }
-                    let Some(value) = self.tree.child(item, Role::Value) else {
-                        return;
-                    };
-                    let Some(spec) = self.format_spec(item) else {
-                        return;
-                    };
-                    self.value_pieces(value, spec, &mut pieces);
-                }
-                _ => return self.unsupported(item, "this part of an f-string"),
-            }
-        }
-        self.assign(place, Rvalue::Format(pieces), node);
-    }
-
-    /// `str(value)` into `place`: a new `str` with the text `print` and `f"{value}"` write
-    /// (roadmap 1.7.68).
-    ///
-    /// Cost: one new string; `value` is only read.
-    pub(crate) fn text_of_value(&mut self, place: Place, value: NodeId, node: NodeId) {
-        let mut pieces = Vec::new();
-        self.value_pieces(value, FormatSpec::default(), &mut pieces);
-        self.assign(place, Rvalue::Format(pieces), node);
-    }
-
-    /// Adds to `pieces` the text of `value` as `spec` formats it. A unit is its name, a quantity
-    /// is followed by its unit (decision 0078), and a `Path` is its text, as in Python.
-    fn value_pieces(&mut self, value: NodeId, spec: FormatSpec, pieces: &mut Vec<Piece>) {
-        let unit = self.unit_text(value);
-        if let Some((name, true)) = unit {
-            pieces.push(Piece::Text(name));
-            return;
-        }
-        let ty = self.ty(value);
-        let place = self.borrow(value);
-        pieces.push(Piece::Value(self.shown_place(value, place, ty), spec));
-        pieces.extend(unit.map(|(suffix, _)| Piece::Text(suffix)));
-    }
-
     /// Writes a new `str` holding the text of each of `values` in order into `place`: one value
     /// for `copy()`, two for `a + b`.
     pub(crate) fn joined(&mut self, place: Place, values: &[NodeId], node: NodeId) {
@@ -108,25 +42,6 @@ impl<'db> Builder<'db> {
         let joined = self.temporary(ty, statement);
         self.assign(Place::from(joined), Rvalue::Format(pieces), statement);
         self.replace(place, Operand::Move(Place::from(joined)), statement);
-    }
-
-    /// The specification of the interpolation `node`, the default when it has none, or `None`
-    /// after reporting one this slice does not lower: one with a value inside, `{x:{width}}`.
-    fn format_spec(&mut self, node: NodeId) -> Option<FormatSpec> {
-        let Some(format) = self.tree.child(node, Role::Format) else {
-            return Some(FormatSpec::default());
-        };
-        let mut text = String::new();
-        let parts: Vec<NodeId> = self.tree.children(format).collect();
-        for part in parts {
-            if self.tree.kind(part) != SyntaxKind::FormattedText {
-                self.unsupported(part, "a value inside a format specification");
-                return None;
-            }
-            text.push_str(self.text_of(part));
-        }
-        // The checker reported a specification that does not parse.
-        FormatSpec::parse(&text).ok()
     }
 
     /// One link of a comparison chain between two `str`s, or two `Path`s compared with `==` or

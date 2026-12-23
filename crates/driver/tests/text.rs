@@ -127,38 +127,69 @@ error: `q` is not a format specification
     );
 }
 
-/// `{value=}`, `!r` and `!a` are reported by the checker, which lowering does not build yet
-/// (roadmap 1.9.71); `!s` is allowed, and so is `!r` in an `assert` message, which lowering
-/// does not compute yet.
+/// `!a` is reported by the checker, since lowering does not build it (roadmap 1.9.71), but
+/// for one in an `assert` message; `{value=}`, `!r` and `!s` are allowed. A specification that
+/// holds whole numbers is checked whatever the numbers are, one that holds other values only for
+/// its use on the type, and one after a conversion as a specification of text (roadmap 1.7.75).
 #[test]
-fn equals_and_conversions_in_f_strings_are_reported() {
-    let program = r#"
-def show(xs: list[f64], name: str) -> str:
-    assert len(xs) > 0, f"{name!r} is empty"
-    return f"{xs=} {name!r} {name!a} {name!s}"
+fn conversions_and_made_specifications_are_checked() {
+    let program = r#"def f(xs: list[i64], name: str, n: i64) -> str:
+    assert len(xs) > 0, f"{name!a} is empty"
+    return f"{xs=} {name!r} {name!a} {name!s} {xs!r:>{n}}"
+
+
+def g(xs: list[i64], name: str, n: i64) -> str:
+    a = f"{name:{n}d} {n:.{n}} {n:{n}q} {xs:{n}} {n!r:d}"
+    return a + f"{name:{name}{n}} {xs:{name}}"
 "#;
     assert_eq!(
         check(program),
-        r#"error: `{value=}` in an f-string is not supported yet
- --> main.byn:4:14
+        r#"error: `!a` in an f-string is not supported yet
+ --> main.byn:3:29
   |
-4 |     return f"{xs=} {name!r} {name!a} {name!s}"
-  |              ^^^^^ not supported yet
-  = note: write the name before the value: `f"xs={xs}"`
-
-error: `!r` in an f-string is not supported yet
- --> main.byn:4:20
-  |
-4 |     return f"{xs=} {name!r} {name!a} {name!s}"
-  |                    ^^^^^^^^ not supported yet
-  = note: leave out `!r`; for text, write the quotes: `f"'{name}'"`
-
-error: `!a` in an f-string is not supported yet
- --> main.byn:4:29
-  |
-4 |     return f"{xs=} {name!r} {name!a} {name!s}"
+3 |     return f"{xs=} {name!r} {name!a} {name!s} {xs!r:>{n}}"
   |                             ^^^^^^^^ not supported yet
-  = note: leave out `!a`; the value is shown as `print` shows it"#
+  = note: write `!r`, which leaves letters outside ASCII as they are
+
+error: format code `d` cannot format a `str`
+ --> main.byn:7:17
+  |
+7 |     a = f"{name:{n}d} {n:.{n}} {n:{n}q} {xs:{n}} {n!r:d}"
+  |                 ^^^^ formats a value of type `str`
+  = note: an f-string's format specification follows Python's format mini-language
+
+error: a precision cannot format an integer
+ --> main.byn:7:26
+  |
+7 |     a = f"{name:{n}d} {n:.{n}} {n:{n}q} {xs:{n}} {n!r:d}"
+  |                          ^^^^ formats a value of type `i64`
+  = note: an f-string's format specification follows Python's format mini-language
+
+error: `{n}q` is not a format specification
+ --> main.byn:7:35
+  |
+7 |     a = f"{name:{n}d} {n:.{n}} {n:{n}q} {xs:{n}} {n!r:d}"
+  |                                   ^^^^ formats a value of type `i64`
+  = note: an f-string's format specification follows Python's format mini-language
+
+error: a value of type `list[i64]` takes no format specification
+ --> main.byn:7:45
+  |
+7 |     a = f"{name:{n}d} {n:.{n}} {n:{n}q} {xs:{n}} {n!r:d}"
+  |                                             ^^^ a format specification
+
+error: format code `d` cannot format a `str`
+ --> main.byn:7:55
+  |
+7 |     a = f"{name:{n}d} {n:.{n}} {n:{n}q} {xs:{n}} {n!r:d}"
+  |                                                       ^ formats a value of type `str`
+  = note: an f-string's format specification follows Python's format mini-language
+
+error: a value of type `list[i64]` takes no format specification
+ --> main.byn:8:39
+  |
+8 |     return a + f"{name:{name}{n}} {xs:{name}}"
+  |                                       ^^^^^^ a format specification"#
     );
 }
 

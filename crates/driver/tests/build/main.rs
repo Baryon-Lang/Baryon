@@ -146,6 +146,7 @@ mod frame_sort;
 mod frame_stack;
 mod frames;
 mod from_name;
+mod fstring_forms;
 mod fusion;
 mod generic_methods;
 mod gpu;

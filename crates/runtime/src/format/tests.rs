@@ -6,63 +6,52 @@ use super::{FormatSpec, boolean, float, signed, text};
 /// complex numbers.
 const PYTHON: &str = include_str!("python.tsv");
 
-/// The [`FormatSpec`] of `text`, a specification the compiler would accept: a small parser for the
-/// tests, since the runtime gets specifications already parsed.
+/// The [`FormatSpec`] of `text`, a specification the compiler would accept.
 fn spec(text: &str) -> FormatSpec {
-    let characters: Vec<char> = text.chars().collect();
-    let mut spec = FormatSpec::DEFAULT;
-    let mut at = 0;
-    let is_align = |character: Option<&char>| matches!(character, Some('<' | '>' | '^' | '='));
-    if is_align(characters.get(1)) {
-        spec.fill = u32::from(characters[0]);
-        spec.align = characters[1] as u8;
-        at = 2;
-    } else if is_align(characters.first()) {
-        spec.align = characters[0] as u8;
-        at = 1;
+    super::parsing::parts(text).unwrap()
+}
+
+/// A specification made as the program ran is refused with the compiler's messages.
+#[test]
+fn a_bad_specification_says_what_is_wrong() {
+    use super::parsing::{Class, parse};
+    for (written, class, message) in [
+        ("5>>", Class::Integer, "`5>>` is not a format specification"),
+        (".f", Class::Float, "`.f` is not a format specification"),
+        ("5q", Class::Float, "`5q` is not a format specification"),
+        (
+            "99999999999",
+            Class::Text,
+            "`99999999999` is not a format specification",
+        ),
+        ("n", Class::Integer, "format code `n` is not supported yet"),
+        ("z.1f", Class::Float, "the `z` flag is not supported yet"),
+        ("d", Class::Text, "format code `d` cannot format a `str`"),
+        ("+5", Class::Text, "a sign cannot format a `str`"),
+        ("=5", Class::Text, "`=` alignment cannot format a `str`"),
+        ("#", Class::Text, "`#` cannot format a `str`"),
+        ("_", Class::Text, "the grouping `_` cannot format a `str`"),
+        ("s", Class::Bool, "format code `s` cannot format a `bool`"),
+        (".2", Class::Integer, "a precision cannot format an integer"),
+        (
+            ",x",
+            Class::Integer,
+            "the grouping `,` with format code `x` cannot format an integer",
+        ),
+        ("d", Class::Float, "format code `d` cannot format a float"),
+        (
+            "%",
+            Class::Complex,
+            "format code `%` cannot format a complex number",
+        ),
+        (
+            "05",
+            Class::Complex,
+            "zero padding `0` cannot format a complex number",
+        ),
+    ] {
+        assert_eq!(parse(written, class), Err(message.to_owned()), "{written}");
     }
-    if let Some(&sign @ ('+' | '-' | ' ')) = characters.get(at) {
-        spec.sign = sign as u8;
-        at += 1;
-    }
-    if characters.get(at) == Some(&'#') {
-        spec.alternate = 1;
-        at += 1;
-    }
-    if characters.get(at) == Some(&'0') {
-        spec.zero = 1;
-        if !is_align(characters.get(1)) {
-            spec.fill = u32::from(b'0');
-        }
-        at += 1;
-    }
-    let number = |at: &mut usize| {
-        let start = *at;
-        while characters.get(*at).is_some_and(char::is_ascii_digit) {
-            *at += 1;
-        }
-        let digits: String = characters[start..*at].iter().collect();
-        digits.parse::<i64>().unwrap_or(-1)
-    };
-    spec.width = number(&mut at);
-    if let Some(&separator @ (',' | '_')) = characters.get(at) {
-        spec.grouping = separator as u8;
-        at += 1;
-    }
-    if characters.get(at) == Some(&'.') {
-        at += 1;
-        spec.precision = number(&mut at);
-    }
-    if let Some(&letter) = characters.get(at) {
-        spec.presentation = letter as u8;
-        at += 1;
-    }
-    assert_eq!(
-        at,
-        characters.len(),
-        "the test parser does not read `{text}`"
-    );
-    spec
 }
 
 #[test]
