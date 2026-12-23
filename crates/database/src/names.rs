@@ -167,8 +167,9 @@ pub const BUILTINS: [&str; 68] = [
 /// `hashlib` is roadmap 1.13.22's SHA-1, SHA-256 and SHA-512, with Python's names, and
 /// `xml.etree.ElementTree` roadmap 3.28.1's XML reader and writer. `astrobaryon.table` is roadmap
 /// 4.2.6's `Table`, which reads and writes frames whose columns have units (decision 0100).
-/// `re` is roadmap 3.26's regular expressions, named as Python's `re` is.
-pub const STANDARD_MODULES: [&str; 67] = [
+/// `re` is roadmap 3.26's regular expressions, named as Python's `re` is. `images` is roadmap
+/// 4.6.3's image library, with Pillow's names (decision 0102).
+pub const STANDARD_MODULES: [&str; 68] = [
     "math",
     "random",
     "sys",
@@ -182,6 +183,7 @@ pub const STANDARD_MODULES: [&str; 67] = [
     "integrate",
     "interpolate",
     "ndimage",
+    "images",
     "spatial",
     "optimize",
     "fits",
