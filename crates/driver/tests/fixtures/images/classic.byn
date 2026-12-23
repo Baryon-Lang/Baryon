@@ -42,7 +42,7 @@ def told(image: Image) -> str:
 
 def opened() -> Raises[None, OSError | ValueError]:
     """Every file of the lists opens as the picture it was made from, whatever it is called."""
-    for name in ["bmp", "pnm", "tga", "qoi", "icons", "raster", "hdr"]:
+    for name in ["bmp", "pnm", "tga", "qoi", "icons", "raster", "hdr", "dds"]:
         good = 0
         with open(name + ".txt") as file:
             for line in file:

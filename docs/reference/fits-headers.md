@@ -196,7 +196,7 @@ because the keyword leaves no room for the string's opening quote and `&` in 80 
 
 These wait on decisions or on parts of Baryon that are still to come:
 
-- An HDU's `verify`, which comes with `fits.open`; `Card.fromstring`, and setting
+- An HDU's `verify`; `Card.fromstring`, and setting
   `card.value` or `card.comment`.
 - `Header.fromstring`, `fromfile`, `fromtextfile` and `fromkeys`, which wait for class methods;
   `len(header)` and `for card in header`.
