@@ -94,9 +94,8 @@ flux = lc.PDCSAP_FLUX[curve.timed]
 
 ## Accuracy
 
-Every value is AstroPy 8.0.3's to the last bit in the recorded cases, on macOS for the binned
-values and within 1e-14 for folds and dates (roadmap 3.31.3), since a difference between two time
-scales passes through `sin` and `cos`. AstroPy was recorded on Baryon's [correctly rounded
+Every value is AstroPy 8.0.3's to the last bit in the recorded cases. A difference between two time
+scales passes through `sin` and `cos`, so AstroPy was recorded on Baryon's [correctly rounded
 functions](array-functions.md#correct-rounding)
 ([fixtures](../../crates/driver/tests/fixtures/astrobaryon_timeseries/README.md)). AstroPy compares
 a bin's edges in `long double` seconds, which hold a difference's two parts exactly; Baryon holds

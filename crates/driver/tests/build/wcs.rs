@@ -10,16 +10,9 @@ use std::io;
 use std::path::Path;
 use std::process::Command;
 
-/// How far, relative to the value, a pixel area may stray from `AstroPy`'s where the C
-/// library is not glibc: 1e-14, the bound the chief designer approved for the platform's
-/// last-bit differences in its maths functions (2026-12-13). On Linux it is 0, every bit.
-fn tolerance() -> &'static str {
-    if cfg!(target_os = "linux") {
-        "0"
-    } else {
-        "1e-14"
-    }
-}
+/// How far, relative to the value, a pixel's area may stray from `AstroPy`'s: 0, every bit, on
+/// every platform, since Baryon's maths functions are correctly rounded (roadmap 3.31.3).
+const TOLERANCE: &str = "0";
 
 /// Builds and runs the fixture program `program` in a package with the fixture files `files`,
 /// and returns what it prints.
@@ -29,7 +22,7 @@ fn fixture_output(name: &str, program: &str, files: &[&str]) -> io::Result<Strin
     for file in files {
         fs::copy(fixtures.join(file), directory.join(file))?;
     }
-    fs::write(directory.join("tolerance.txt"), tolerance())?;
+    fs::write(directory.join("tolerance.txt"), TOLERANCE)?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).current_dir(&directory).output()?;

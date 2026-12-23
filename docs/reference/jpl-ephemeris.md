@@ -118,15 +118,14 @@ transform raises nothing, so there the same faults stop the program with
 
 ## Validation
 
-[`sky_ephemeris.rs`](../../crates/driver/tests/build/sky_ephemeris.rs) prints 409 lines of positions
-through `GCRS`, `CIRS`, `ITRS` and `AltAz` and back, positions at a time each, the Sun and the
-Moon from `get_body` with the settings file's file, a named file and ERFA's series, and stars
-and bodies between HCRS, the ecliptics centred on the Sun and the Earth, `PrecessedGeocentric`,
-FK4 and Galactocentric, one at a time and in arrays, against
-AstroPy 8.0.3 with `jplephem` 2.24 set to the same small file: every digit is the same on Linux.
-Outside the tests, the same checks with JPL's DE421 for all eleven bodies AstroPy names, from
-1975 to 2024 and into `AltAz`, gave AstroPy's digits too. Off Linux, the tests allow the
-macOS libm bound the other sky tests use.
+[`sky_ephemeris.rs`](../../crates/driver/tests/build/sky_ephemeris.rs) prints 409 lines of
+positions through `GCRS`, `CIRS`, `ITRS` and `AltAz` and back, positions at a time each, the Sun
+and the Moon from `get_body` with the settings file's file, a named file and ERFA's series, and
+stars and bodies between HCRS, the ecliptics centred on the Sun and the Earth,
+`PrecessedGeocentric`, FK4 and Galactocentric, one at a time and in arrays, against AstroPy 8.0.3
+with `jplephem` 2.24 set to the same small file: every digit is the same. Outside the tests, the
+same checks with JPL's DE421 for all eleven bodies AstroPy names, from 1975 to 2024 and into
+`AltAz`, gave AstroPy's digits too.
 
 ## The reader inside
 

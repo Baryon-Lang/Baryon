@@ -1,10 +1,9 @@
-"""The time series steps against the cases AstroPy 8.0.3 recorded in `steps.txt` (see
-`record.py`): the seconds from an epoch to each time and their fold on a period, and the
-Julian dates of a light curve's timed rows. Every value must equal AstroPy's to within the
-bound on the first line of `tolerance.txt`, relative to the value's size (to the period for a
-folded time, and to a day for a date's second part): 0, the last bit, where the maths library
-is glibc's, as AstroPy's was, since a difference between two scales passes through `sin` and
-`cos`. Prints `done`, or each value that differs."""
+"""The time series steps against the cases AstroPy 8.0.3 recorded in `steps.txt` (see `record.py`):
+the seconds from an epoch to each time and their fold on a period, and the Julian dates of a light
+curve's timed rows. Every value must equal AstroPy's to within the bound on the first line of
+`tolerance.txt`, relative to the value's size (to the period for a folded time, and to a day for a
+date's second part): 0, the last bit. A difference between two scales passes through `sin` and
+`cos`, which Baryon rounds correctly. Prints `done`, or each value that differs."""
 
 from math import isnan
 from astrobaryon.time import Time

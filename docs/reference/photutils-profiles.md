@@ -184,9 +184,9 @@ of growth of circles, ellipses and squares, of noisy sources centred on and off 
 and infinite pixels, error images, masks, every method, a first radius of 0, either normalization,
 and the curves read at sizes and enclosed fluxes in and out of range. Every value has the bits of
 Photutils on Baryon's [correctly rounded functions](array-functions.md#correct-rounding), but the
-sizes found from an enclosed flux, which agree to 1e-14 relative; on macOS the test still allows
-1e-14 of every value (roadmap 3.31.3). Another 40 radial profiles of Gaussian and Moffat stars,
-noisy, masked in the middle or wholly blank, check the two fits: every parameter, width and fitted
-value agrees with Photutils' to 1e-12 relative (8e-14 seen). In 320 other random cases four fits
-that their noise barely held strayed further, by 4e-10 at most. Photutils' error messages are
-checked too, and the page's examples run and print what the page shows.
+sizes found from an enclosed flux, which agree to 1e-14 relative. Another 40 radial profiles of
+Gaussian and Moffat stars, noisy, masked in the middle or wholly blank, check the two fits: every
+parameter, width and fitted value agrees with Photutils' to 1e-12 relative (8e-14 seen). In 320
+other random cases four fits that their noise barely held strayed further, by 4e-10 at most.
+Photutils' error messages are checked too, and the page's examples run and print what the page
+shows.

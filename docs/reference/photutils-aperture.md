@@ -463,8 +463,7 @@ Both print `10028.785 +- 175.680`, `5607.155 +- 175.680`, `8482.300 +- 175.680` 
 
 Every value agrees to the last bit with Photutils running on Baryon's [correctly rounded
 functions](array-functions.md#correct-rounding): the port visits the same pixels in the same order
-with the same arithmetic as Photutils' Cython driver. On macOS the tests still allow 1e-14 of the
-value, or of 1 when it is smaller (roadmap 3.31.3). The tests also check Photutils' thirty-three
+with the same arithmetic as Photutils' Cython driver. The tests also check Photutils' thirty-three
 error messages and what `BoundingBox` and `ApertureMask` print for a mask that runs off the image.
 
 ## Not built yet
