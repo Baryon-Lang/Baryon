@@ -261,6 +261,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   through several filters, fitting one signal the filters share and a correction for each, with
   AstroPy's `flexible` and `fast` methods
   ([Several filters](docs/reference/astrobaryon-lombscargle.md#several-filters), roadmap 4.2.9.7).
+- **Time series as frames**: `start + steps * u.min` gives the times of an evenly sampled series,
+  `times - start` the time since its start, and `TimeDelta` takes many intervals. The bins of
+  `aggregate_downsample` keep the format of their times, so AstroPy's `TimeSeries` and
+  `BinnedTimeSeries` files are read, and written so that AstroPy reads them back
+  ([reference](docs/reference/astrobaryon-timeseries.md#making-and-saving-a-series),
+  roadmap 4.2.15.7).
 
 ### Changed
 
