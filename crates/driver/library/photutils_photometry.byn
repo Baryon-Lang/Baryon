@@ -329,7 +329,8 @@ def segmented_sums(
     With `mask_nonfinite`, a NaN or infinite data pixel is left out too; without, it makes the
     sum NaN or infinite. An aperture with no weighted pixel on the image but one off it, or whose
     box misses the image, is flagged `NO_OVERLAP` and measures NaN. Cost: the box's pixels per
-    source, and for a box the image's edge cuts, outside `"exact"`, its pixels off the image.
+    source, and for a box the image's edge cuts, outside `"exact"`, its pixels off the image; the
+    positions run on every core, each summed as before, so the bits do not depend on the cores.
 
     With `segmentation`, the labels of the image's pixels, each unmasked pixel then goes
     through `classify` with the `photutils_apsegment` code `method` and the aperture's label
@@ -338,96 +339,131 @@ def segmented_sums(
     `NEIGHBOUR_PIXELS` and `UNCORRECTED_PIXELS`. With `mask_nonfinite`, a NaN or infinite
     mirror pixel leaves the pixel uncorrected."""
     count = positions.shape[0]
-    rows = data.shape[0]
-    columns = data.shape[1]
     sums: Array[f64, 1] = Array.zeros(count) + nan
     variances: Array[f64, 1] = Array.zeros(count) + nan
     areas: Array[f64, 1] = Array.zeros(count) + nan
     flags: Array[int, 1] = Array.zeros(count)
-    for k in range(count):
+    for k in prange(count):
         label = 0
         if method != NONE:
             label = labels[k]
-        segmenting = segmentation is not None and active(method, label)
-        cx = round_half_away(positions[k, 0])
-        cy = round_half_away(positions[k, 1])
-        grid = source_grid(positions[k, 0], positions[k, 1], shape)
-        if grid.ixmin >= columns or grid.ixmax <= 0 or grid.iymin >= rows or grid.iymax <= 0:
-            flags[k] = NO_OVERLAP | NO_PIXELS
-            continue
-        total = 0.0
-        variance = 0.0
-        area = 0.0
-        weighted = 0
-        valid = 0
-        neighbours = 0
-        uncorrected = 0
-        bits = 0
-        bounds = (
-            max(grid.ixmin, 0), min(grid.ixmax, columns), max(grid.iymin, 0),
-            min(grid.iymax, rows),
+        one = _summed(
+            data, error, mask, positions[k, 0], positions[k, 1], shape, use_exact, subpixels,
+            mask_nonfinite, segmentation, method, label,
         )
-        for iy in range(bounds[2], bounds[3]):
-            for ix in range(bounds[0], bounds[1]):
-                frac = pixel_frac(shape.code, shape.params, grid, ix, iy, use_exact, subpixels)
-                if frac <= 0.0:
-                    continue
-                weighted += 1
-                if _masked(mask, iy, ix):
-                    bits |= MASKED_PIXELS
-                    continue
-                if mask_nonfinite and not isfinite(data[iy, ix]):
-                    bits |= NON_FINITE_DATA
-                    continue
-                sx = ix
-                sy = iy
-                if segmenting and segmentation is not None:
-                    outcome, sx, sy = classify(
-                        segmentation, mask, method, label, ix, iy, bounds, cx, cy,
-                    )
-                    if outcome == EXCLUDED:
-                        continue
-                    if outcome != SOURCE:
-                        neighbours += 1
-                        if outcome == UNCORRECTED:
-                            uncorrected += 1
-                        if outcome != CORRECTED:
-                            continue
-                if mask_nonfinite and (sx != ix or sy != iy) and not isfinite(data[sy, sx]):
-                    uncorrected += 1
-                    continue
-                valid += 1
-                total += data[sy, sx] * frac
-                area += frac
-                variance += _error_squared(error, sy, sx) * frac * frac
-        if not isfinite(total):
-            bits |= NON_FINITE_DATA
-        if error is not None and not isfinite(variance):
-            bits |= NON_FINITE_ERROR
-        if neighbours > 0:
-            bits |= NEIGHBOUR_PIXELS
-        if uncorrected > 0:
-            bits |= UNCORRECTED_PIXELS
-        clipped = grid.ixmin < 0 or grid.ixmax > columns or grid.iymin < 0 or grid.iymax > rows
-        outside = False
-        if clipped:
-            outside = use_exact or _weighted_outside(
-                shape, grid, rows, columns, use_exact, subpixels,
-            )
-        if weighted == 0:
-            bits |= NO_PIXELS
-            if outside:
-                bits |= NO_OVERLAP
-        elif outside:
-            bits |= PARTIAL_OVERLAP
-        if weighted > 0 and valid == 0:
-            bits |= ALL_MASKED
-        flags[k] = bits
-        if bits & NO_OVERLAP == 0:
-            sums[k] = total
-            variances[k] = variance
-            areas[k] = area
+        flags[k] = one.flags
+        if one.flags & NO_OVERLAP == 0:
+            sums[k] = one.total
+            variances[k] = one.variance
+            areas[k] = one.area
     return Sums(sums=sums, variances=variances, areas=areas, flags=flags)
+
+
+class _Summed(Struct, Copy):
+    """One aperture's entry of `Sums`, before the NaN of an aperture off the image."""
+
+    total: f64  # the sum of data times fraction
+    variance: f64  # the sum of error squared times fraction squared
+    area: f64  # the sum of the fractions that counted
+    flags: int  # the flag bits
+
+
+def _summed(
+    data: Array[f64, 2], error: Array[f64, 2] | None, mask: Array[bool, 2] | None, x: f64,
+    y: f64, shape: Shape, use_exact: bool, subpixels: int, mask_nonfinite: bool,
+    segmentation: Array[int, 2] | None, method: int, label: int,
+) -> _Summed:
+    """`segmented_sums` for one aperture at (`x`, `y`)."""
+    rows = data.shape[0]
+    columns = data.shape[1]
+    segmenting = segmentation is not None and active(method, label)
+    cx = round_half_away(x)
+    cy = round_half_away(y)
+    grid = source_grid(x, y, shape)
+    if grid.ixmin >= columns or grid.ixmax <= 0 or grid.iymin >= rows or grid.iymax <= 0:
+        return _Summed(total=0.0, variance=0.0, area=0.0, flags=NO_OVERLAP | NO_PIXELS)
+    total = 0.0
+    variance = 0.0
+    area = 0.0
+    weighted = 0
+    valid = 0
+    neighbours = 0
+    uncorrected = 0
+    bits = 0
+    bounds = (
+        max(grid.ixmin, 0), min(grid.ixmax, columns), max(grid.iymin, 0),
+        min(grid.iymax, rows),
+    )
+    for iy in range(bounds[2], bounds[3]):
+        for ix in range(bounds[0], bounds[1]):
+            frac = pixel_frac(shape.code, shape.params, grid, ix, iy, use_exact, subpixels)
+            if frac <= 0.0:
+                continue
+            weighted += 1
+            if _masked(mask, iy, ix):
+                bits |= MASKED_PIXELS
+                continue
+            if mask_nonfinite and not isfinite(data[iy, ix]):
+                bits |= NON_FINITE_DATA
+                continue
+            sx = ix
+            sy = iy
+            if segmenting and segmentation is not None:
+                outcome, sx, sy = classify(
+                    segmentation, mask, method, label, ix, iy, bounds, cx, cy,
+                )
+                if outcome == EXCLUDED:
+                    continue
+                if outcome != SOURCE:
+                    neighbours += 1
+                    if outcome == UNCORRECTED:
+                        uncorrected += 1
+                    if outcome != CORRECTED:
+                        continue
+            if mask_nonfinite and (sx != ix or sy != iy) and not isfinite(data[sy, sx]):
+                uncorrected += 1
+                continue
+            valid += 1
+            total += data[sy, sx] * frac
+            area += frac
+            variance += _error_squared(error, sy, sx) * frac * frac
+    if not isfinite(total):
+        bits |= NON_FINITE_DATA
+    if error is not None and not isfinite(variance):
+        bits |= NON_FINITE_ERROR
+    counts = (weighted, valid, neighbours, uncorrected)
+    bits |= count_flags(shape, grid, rows, columns, use_exact, subpixels, counts)
+    return _Summed(total=total, variance=variance, area=area, flags=bits)
+
+
+def count_flags(
+    shape: Shape, grid: Grid, rows: int, columns: int, use_exact: bool, subpixels: int,
+    counts: tuple[int, int, int, int],
+) -> int:
+    """The flag bits, as Photutils' `_counts_to_flag_bits`, that follow from how the box `grid`
+    lies on an image of `rows` by `columns` and from the `counts` of its pixels on the image:
+    those with a positive fraction, those of them that counted, those of neighbouring sources,
+    and those of neighbours left uncorrected."""
+    weighted, valid, neighbours, uncorrected = counts
+    bits = 0
+    if neighbours > 0:
+        bits |= NEIGHBOUR_PIXELS
+    if uncorrected > 0:
+        bits |= UNCORRECTED_PIXELS
+    outside = False
+    if grid.ixmin < 0 or grid.ixmax > columns or grid.iymin < 0 or grid.iymax > rows:
+        outside = use_exact or _weighted_outside(
+            shape, grid, rows, columns, use_exact, subpixels,
+        )
+    if weighted == 0:
+        bits |= NO_PIXELS
+        if outside:
+            bits |= NO_OVERLAP
+    elif outside:
+        bits |= PARTIAL_OVERLAP
+    if weighted > 0 and valid == 0:
+        bits |= ALL_MASKED
+    return bits
 
 
 def _weighted_outside(

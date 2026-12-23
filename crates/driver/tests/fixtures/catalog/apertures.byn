@@ -1,0 +1,202 @@
+"""`SourceCatalog`'s per-source apertures against those Photutils 3.1.1 recorded in
+`apertures.txt` (see `apertures.py`): `kron_aperture`, `make_kron_apertures`,
+`make_circular_apertures` with one radius and with one per source, `local_background_aperture`,
+and what `AperturePhotometry` measures in each Kron aperture, each within the relative bound in
+`tolerance.txt`. Prints how many Kron apertures were compared, whether the plotting methods draw
+what each aperture's own `plot` does, and Photutils' errors, or each line that differs."""
+
+from math import isnan
+
+import byplot as plt
+from photutils.aperture import (
+    AperturePhotometry, CircularAperture, EllipticalAperture, RectangularAnnulus,
+)
+from photutils.segmentation import SegmentationImage, SourceCatalog
+
+LINES: Final = 13  # the lines of one case
+ROWS: Final = 45
+COLUMNS: Final = 60
+
+
+def _floats(line: str) -> Raises[Array[f64, 1], ValueError]:
+    """The line's numbers."""
+    return Array([float(word) for word in line.split(" ")])
+
+
+def _image(line: str) -> Raises[Array[f64, 2], ValueError]:
+    """The line's image."""
+    values = _floats(line)
+    image: Array[f64, 2] = Array.zeros((ROWS, COLUMNS))
+    for i in range(ROWS):
+        for j in range(COLUMNS):
+            image[i, j] = values[COLUMNS * i + j]
+    return image
+
+
+def _catalog(lines: list[str], at: int) -> Raises[SourceCatalog, ValueError]:
+    """The catalog of the case whose lines start at `at`."""
+    words = lines[at].split(" ")
+    width = int(words[2])
+    params = _floats(lines[at + 1])
+    data = _image(lines[at + 3])
+    names = lines[at + 4].split(" ")
+    labels: Array[int, 2] = Array.zeros((ROWS, COLUMNS))
+    for i in range(ROWS):
+        for j in range(COLUMNS):
+            labels[i, j] = int(names[COLUMNS * i + j])
+    segm = SegmentationImage(labels)
+    mask = _mask(lines[at + 5])
+    if words[1] == "0":
+        return SourceCatalog(data, segm, mask=mask, kron_params=params, local_bkg_width=width)
+    first = SourceCatalog(data, segm, kron_params=params, local_bkg_width=width)
+    return SourceCatalog(
+        _image(lines[at + 6]), segm, mask=mask, detection_catalog=first, local_bkg_width=width,
+    )
+
+
+def _mask(line: str) -> Array[bool, 2]:
+    """The line's mask."""
+    mask: Array[bool, 2] = Array.zeros((ROWS, COLUMNS), bool)
+    for i in range(ROWS):
+        for j in range(COLUMNS):
+            mask[i, j] = line[COLUMNS * i + j] == "1"
+    return mask
+
+
+def _agree(got: list[list[f64]], line: str, bound: f64) -> Raises[bool, ValueError]:
+    """Whether each source's numbers, none for `None`, are the line's."""
+    parts = line.split("|")
+    if len(parts) != len(got):
+        return False
+    for k in range(len(parts)):
+        if parts[k] == "None":
+            if len(got[k]) != 0:
+                return False
+            continue
+        want = _floats(parts[k])
+        if want.shape[0] != len(got[k]):
+            return False
+        for j in range(want.shape[0]):
+            near = abs(got[k][j] - want[j]) <= bound * max(abs(want[j]), 1.0)
+            if not near and not (isnan(want[j]) and isnan(got[k][j])):
+                return False
+    return True
+
+
+def _ellipses(apertures: list[EllipticalAperture | None]) -> list[list[f64]]:
+    """Each ellipse's numbers."""
+    found: list[list[f64]] = []
+    for one in apertures:
+        if one is None:
+            found.append([])
+        else:
+            found.append([one.positions[0, 0], one.positions[0, 1], one.a, one.b, one.theta])
+    return found
+
+
+def _circles(apertures: list[CircularAperture | None]) -> list[list[f64]]:
+    """Each circle's numbers."""
+    found: list[list[f64]] = []
+    for one in apertures:
+        if one is None:
+            found.append([])
+        else:
+            found.append([one.positions[0, 0], one.positions[0, 1], one.r])
+    return found
+
+
+def _rings(apertures: list[RectangularAnnulus | None]) -> list[list[f64]]:
+    """Each ring's numbers."""
+    found: list[list[f64]] = []
+    for one in apertures:
+        if one is None:
+            found.append([])
+        else:
+            found.append([
+                one.positions[0, 0], one.positions[0, 1], one.w_in, one.w_out, one.h_in,
+                one.h_out,
+            ])
+    return found
+
+
+def _measured(
+    data: Array[f64, 2], mask: Array[bool, 2], apertures: list[EllipticalAperture | None],
+) -> Raises[list[list[f64]], ValueError]:
+    """The flux, error, area and flags in each aperture by each method."""
+    error = data * 0.0 + 1.5
+    found: list[list[f64]] = []
+    for one in apertures:
+        if one is None:
+            continue
+        for method in ["exact", "center", "subpixel"]:
+            phot = AperturePhotometry(data, one, error=error, mask=mask, method=method)
+            found.append([
+                phot.flux[0], phot.flux_err[0], phot.area[0], float(phot.flags[0]),
+            ])
+    return found
+
+
+def _drawings(catalog: SourceCatalog) -> Raises[None, OSError | ValueError]:
+    """Prints whether each plotting method draws every aperture there is, as its own `plot`."""
+    params = Array([2.0, 1.0, 5.0])
+    ax = plt.axes()
+    catalog.plot_kron_apertures(ax, params, origin=(1.0, 2.0), color="r", lw=2.0)
+    catalog.plot_circular_apertures(4.0, ax, color="C1", fill=True)
+    ax.savefig("methods.svg")
+    each = plt.axes()
+    drawn = 0
+    for ellipse in catalog.make_kron_apertures(params):
+        if ellipse is not None:
+            ellipse.plot(each, origin=(1.0, 2.0), color="r", lw=2.0)
+            drawn += 1
+    for circle in catalog.make_circular_apertures(4.0):
+        if circle is not None:
+            circle.plot(each, color="C1", fill=True)
+            drawn += 1
+    each.savefig("each.svg")
+    same = open("methods.svg").read() == open("each.svg").read()
+    print(f"{drawn} apertures drawn alike: {same}")
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    bound = float(open("tolerance.txt").read().strip())
+    lines = open("apertures.txt").read().strip().split("\n")
+    compared = 0
+    for case in range(len(lines) // LINES):
+        at = LINES * case
+        catalog = _catalog(lines, at)
+        words = lines[at].split(" ")
+        kron = catalog.kron_aperture
+        compared += len(kron)
+        if not _agree(_ellipses(kron), lines[at + 7], bound):
+            print(f"case {case}: kron_aperture differs")
+        other = catalog.make_kron_apertures(_floats(lines[at + 2]))
+        if not _agree(_ellipses(other), lines[at + 8], bound):
+            print(f"case {case}: make_kron_apertures differs")
+        circles = catalog.make_circular_apertures(float(words[3]))
+        if not _agree(_circles(circles), lines[at + 9], bound):
+            print(f"case {case}: make_circular_apertures differs")
+        halves = catalog.make_circular_apertures(0.5 * catalog.flux_radius(0.5))
+        if not _agree(_circles(halves), lines[at + 10], bound):
+            print(f"case {case}: make_circular_apertures of one radius each differs")
+        if not _agree(_rings(catalog.local_background_aperture), lines[at + 11], bound):
+            print(f"case {case}: local_background_aperture differs")
+        data = _image(lines[at + 3 if words[1] == "0" else at + 6])
+        got = _measured(data, _mask(lines[at + 5]), kron)
+        if not _agree(got, lines[at + 12], bound):
+            print(f"case {case}: the photometry in the Kron apertures differs")
+    print(f"{compared} Kron apertures compared")
+    catalog = _catalog(lines, 0)
+    _drawings(catalog)
+    try:
+        catalog.make_circular_apertures(0.0)
+    except ValueError as error:
+        print(error.message)
+    try:
+        catalog.make_circular_apertures(Array([1.0]))
+    except ValueError as error:
+        print(error.message)
+    try:
+        catalog.make_kron_apertures(Array([0.0, 1.0]))
+    except ValueError as error:
+        print(error.message)
