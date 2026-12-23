@@ -310,3 +310,48 @@ error: `+` cannot combine `Offset` and `tuple[i64, i64]`
    = note: `Offset` defines no `__add__` that takes `tuple[i64, i64]`"
     );
 }
+
+/// A literal the held type cannot hold, `300` for a `u8 | None`, and a variable of another number
+/// type still fit no overload: only a literal climbs (roadmap 1.9.2163).
+#[test]
+fn only_a_literal_that_fits_climbs_into_an_optional() {
+    let program = "
+class Reader(Struct):
+    width: int
+
+    def show(self, x: int, level: u8 | None = None) -> None:
+        print(x)
+
+    def show(self, x: str, low: f64 | None = None) -> None:
+        print(x)
+
+
+def main():
+    reader = Reader(1)
+    whole = 2
+    reader.show(1, 255)
+    reader.show(1, 300)
+    reader.show(\"a\", whole)
+";
+    let overloads = "the overloads are `def show(self, x: int, level: u8 | None = None) -> None`, \
+                     `def show(self, x: str, low: f64 | None = None) -> None`";
+    assert_eq!(
+        check(program),
+        format!(
+            "\
+error: no overload of `show` takes these arguments
+  --> main.byn:15:5
+   |
+15 |     reader.show(1, 300)
+   |     ^^^^^^^^^^^^^^^^^^^ no overload fits
+   = note: {overloads}
+
+error: no overload of `show` takes these arguments
+  --> main.byn:16:5
+   |
+16 |     reader.show(\"a\", whole)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
+   = note: {overloads}"
+        )
+    );
+}

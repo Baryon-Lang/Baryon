@@ -127,6 +127,8 @@ but `\N{name}`:
 | `re.ASCII`, `re.A` | `\w`, `\d`, `\s` and `\b` go by ASCII alone, not all of Unicode |
 
 Join flags with `|`, as in `re.I | re.M`, or write them in the pattern, `(?im)...`.
+`re.A` together with `re.U`, which asks for all of Unicode as every pattern does by itself, breaks the
+rules, and so does Python's flag for `bytes`, 4.
 
 ## A pattern that breaks the rules
 
@@ -138,7 +140,8 @@ panic: assertion failed: re.PatternError: missing ), unterminated subpattern at 
 ```
 
 For a pattern that a user types, use `re.try_compile`, which raises instead. The error has Python's
-`msg`, `pattern` and `pos`, and `message`, the whole of it:
+`msg`, `pattern` and `pos`, and `message`, the whole of it. `pos` is -1, where Python has `None`,
+when the message is about no single place:
 
 ```python
 import re
@@ -180,6 +183,7 @@ Times with `--release`, on one core of a shared machine, the text being the line
 | Python | Baryon | Why |
 | --- | --- | --- |
 | A bad pattern raises `re.PatternError` everywhere | It stops the program; `re.try_compile` raises | An error that a function can raise is handled at every call, and `re.search(r"\d+", line)` should need no `try` |
+| `re.A \| re.U`, or the flag 4, raises `ValueError` | It is an error like any other in a pattern, `re.PatternError` | One kind of error to catch |
 | `m.group(1)` is a `str`, or `None` | It has the type `str \| None`, so check it before use; `m.group(0)` too, so write `m.group()` | The compiler points out where a group may be absent |
 | `m[1]` is the same | Not built yet. It will give a `str`, and stop the program when the group took no part | It needs [indexing on classes](../decisions/README.md) (roadmap 3.34.3) |
 | `findall` gives tuples for a pattern with two groups or more | It stops the program: use `finditer` | A function has one result type, and the pattern is read when the program runs |

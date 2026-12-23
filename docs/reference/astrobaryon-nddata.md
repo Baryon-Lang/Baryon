@@ -10,12 +10,15 @@ cutout's pixels map to the same places on the sky as the image's.
 
 ```python
 from astrobaryon.coordinates import SkyCoord
-from astrobaryon.nddata import Cutout2D
+from astrobaryon.nddata import Cutout2D, NoOverlapError, PartialOverlapError
 from astrobaryon.units import arcsec, deg
 from astrobaryon.wcs import WCS, NoConvergence
 
+# What a cutout raises.
+OverlapErrors = ValueError | NoOverlapError | PartialOverlapError
 
-def main() -> Raises[None, ValueError]:
+
+def main() -> Raises[None, OverlapErrors]:
     image: Array[f64, 2] = Array.zeros((8, 10))
     for i in range(8):
         for j in range(10):
@@ -26,6 +29,10 @@ def main() -> Raises[None, ValueError]:
     print(cutout.to_original_position((1.0, 1.0)), cutout.to_cutout_position((3.0, 7.0)))
     edge = Cutout2D(image, (9.2, 0.3), 3, mode="partial", fill_value=-1.0)
     print(edge.data)
+    try:
+        Cutout2D(image, (25.0, 0.0), 3)
+    except NoOverlapError as error:
+        print(error.message)
     w = WCS(naxis=2)
     w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
     w.wcs.crpix = Array([5.5, 4.5])
@@ -35,6 +42,8 @@ def main() -> Raises[None, ValueError]:
         sky = Cutout2D(image, SkyCoord(150.0 * deg, 2.0 * deg), 2.0 * arcsec, wcs=w)
         x, y = sky.input_position_cutout
         print(sky.shape, f"({x:.6f}, {y:.6f})")
+        wide = Cutout2D(image, (4.5, 3.5), (1.0 * arcsec, 3.0 * arcsec), wcs=w)
+        print(wide.shape)
         moved = sky.wcs
         if moved is not None:
             print(moved.wcs.crpix)
@@ -53,15 +62,18 @@ It prints, as AstroPy does:
 [[-1. -1. -1.]
  [ 8.  9. -1.]
  [18. 19. -1.]]
+Arrays do not overlap.
 (4, 4) (1.500000, 1.500000)
+(2, 6)
 [2.5 2.5]
 ```
 
 Pixel `(x, y)` is column `x` and row `y`, so the first cutout, 3 rows by 4 columns about
 `(2, 6)`, holds rows 5 to 7 and columns 0 to 3. The second leaves the image at its top right;
-in `"partial"` mode it keeps its 3 by 3 shape, with `fill_value` outside. The third is 2
-arcseconds on a side, 4 pixels at half an arcsecond each, about the reference point of the sky,
-and its system's reference pixel moves from `(5.5, 4.5)` to `(2.5, 2.5)` with it.
+in `"partial"` mode it keeps its 3 by 3 shape, with `fill_value` outside. The third is off the
+image, which is `NoOverlapError`. The fourth is 2 arcseconds on a side, 4 pixels at half an
+arcsecond each, about the reference point of the sky, and its system's reference pixel moves from
+`(5.5, 4.5)` to `(2.5, 2.5)` with it. The last is 1 arcsecond high and 3 wide.
 
 ## Cutout2D
 
@@ -70,8 +82,9 @@ and its system's reference pixel moves from `(5.5, 4.5)` to `(2.5, 2.5)` with it
 - `position` is `(x, y)` in pixels, or a `SkyCoord`, placed through `wcs` with its distortion.
 - `size` is `(rows, columns)` or one number for a square: whole pixels, numbers of pixels,
   which are rounded half to even, or angles, such as `2.0 * arcsec`, which become pixels through
-  `wcs`'s pixel scales. A pair of angles is a pair of `Quantity[deg]`s: annotate them, as
-  `side: Quantity[deg] = 3.0 * arcsec`, since a pair is not converted for you.
+  `wcs`'s pixel scales. A pair may be in any units of angle, `(1.0 * arcmin, 30.0 * arcsec)`; one
+  held in a variable is in degrees, `size: tuple[Quantity[deg], Quantity[deg]] = (1.0 * arcmin,
+  30.0 * arcsec)`.
 - `mode` is `"trim"`, which cuts a cutout that leaves the image to the image, `"partial"`, which
   keeps its shape and puts `fill_value` outside the image, or `"strict"`, which raises unless it
   lies wholly inside.
@@ -92,7 +105,8 @@ two agree when a system's pixels are not square.
 | `origin_original`, `origin_cutout` | The first overlapping pixel, `(x, y)`, on the image and in the cutout |
 | `center_original`, `center_cutout` | The centre of the overlapping pixels, `(x, y)` |
 | `bbox_original`, `bbox_cutout` | The overlapping pixels as `((ymin, ymax), (xmin, xmax))`, both ends included |
-| `xmin_original`, `xmax_original`, `ymin_original`, `ymax_original` and the same `_cutout` | The bounding boxes' ends one at a time |
+| `xmin_original`, `xmax_original`, `ymin_original`, `ymax_original` | The ends of `bbox_original` one at a time |
+| `xmin_cutout`, `xmax_cutout`, `ymin_cutout`, `ymax_cutout` | The ends of `bbox_cutout` |
 | `slices_original`, `slices_cutout` | The overlapping rows and columns, as an `ObjectSlice` |
 
 `cutout.to_original_position((x, y))` maps a cutout position to the image, and
@@ -100,11 +114,21 @@ two agree when a system's pixels are not square.
 and `extract_array(array, shape, position, mode="partial", fill_value=nan)` are the steps
 under `Cutout2D`, with `position` as `(y, x)`, as AstroPy has them.
 
-Errors are AstroPy's `ValueError` messages: no `wcs` for a sky position or an angle, an unknown
-mode, a position that is not finite, a size that is NaN, infinite or too large (AstroPy raises
-`OverflowError` for the last two), `Arrays do not overlap.` and, in `"strict"` mode, `Arrays
-overlap only partially.`; a sky position the distortion cannot place raises `NoConvergence`. A
-negative side gives a cutout with no pixels, or `ValueError` in `"partial"` mode, as in AstroPy.
+Errors are AstroPy's, with its messages:
+
+| Error | Raised for |
+| --- | --- |
+| `NoOverlapError` | A cutout that lies wholly off the image: `Arrays do not overlap.` |
+| `PartialOverlapError` | A cutout partly off the image in `"strict"` mode: `Arrays overlap only partially.` |
+| `ValueError` | No `wcs` for a sky position or an angle, an unknown mode, a position that is not finite, and a size that is NaN, infinite or too large (AstroPy raises `OverflowError` for the last two) |
+| `NoConvergence` | A sky position the distortion cannot place |
+
+The two overlap errors are kinds of `ValueError` in AstroPy. Baryon has no errors within errors, so
+`except ValueError` does not catch them: name them, as `except (NoOverlapError,
+PartialOverlapError):` to skip a star at the edge, and list them in `Raises`, as the example does
+once under a name of its own. `Cutout2D`, `overlap_slices`, `extract_array`, `add_array` and
+Photutils' `CutoutImage` all declare the three. A negative side gives a cutout with no pixels, or
+`ValueError` in `"partial"` mode, as in AstroPy.
 
 ### Cost
 
@@ -359,9 +383,9 @@ quality image as an `Array[i64, 2]`, or convert it with `.astype(i64)`. Text tak
 `flip_bits=`, since a `~` does its work.
 
 Errors are AstroPy's `ValueError` messages: a block side below 1, a block that does not divide the
-image, a small array larger than the large one or off it, a flag that is not a power of two, and
+image, a small array larger than the large one, a flag that is not a power of two, and
 text that is not a list of flags. A name the map does not hold raises `KeyError`. A flag given
-twice counts once, with AstroPy's warning. Each function makes one pass over its image.
+twice counts once, with AstroPy's warning. A small array off the large one is `NoOverlapError`. Each function makes one pass over its image.
 
 ## For AstroPy users
 
@@ -369,10 +393,10 @@ twice counts once, with AstroPy's warning. Each function makes one pass over its
 | --- | --- | --- |
 | `from astropy.nddata import Cutout2D` | `from astrobaryon.nddata import Cutout2D` | None |
 | `Cutout2D(data, ...)` with `copy=False` | The same | The cutout is always a copy: writing to it does not change the image |
-| `size=(3, 4.5)`, a list or an array | `(3, 4)`, `(3.0, 4.5)` or `3.5` | Whole numbers or floats, not mixed; a pair of angles as `Quantity[deg]`s |
+| `size=(3, 4.5)`, a list or an array | `(3, 4)`, `(3.0, 4.5)` or `3.5` | Whole numbers or floats, not mixed |
 | `size=[2, 3] * u.arcsec`, a pixel quantity | Two angles, or numbers of pixels | One quantity of two angles and `u.pixel` are not built |
 | `slices_original` | An `ObjectSlice` | A struct of the row and column starts and stops, not a tuple of slices |
-| `NoOverlapError`, `PartialOverlapError` | `ValueError` | The same messages |
+| `except ValueError` around a cutout | `except (ValueError, NoOverlapError, PartialOverlapError)` | The overlap errors are not kinds of `ValueError` |
 | `limit_rounding_method=` | Not built | Always `ceil`, AstroPy's default |
 | `data` an `NDData` or a lazily read FITS section | Not built | An array of floats; give its `wcs` |
 | `plot_on_original` | Not built | Draw a rectangle from `bbox_original` with byplot |

@@ -24,7 +24,10 @@ reads each file once. `SkyCoord.from_name` (roadmap 4.2.4.2) will build a `SkyCo
 `CatalogEntry` a lookup gives.
 
 `match_coordinates_sky` and `search_around_sky` match one set of positions to another, as
-`SkyCoord.match_to_catalog_sky` and `SkyCoord.search_around_sky` do (roadmap 4.2.4.5).
+`SkyCoord.match_to_catalog_sky` and `SkyCoord.search_around_sky` do (roadmap 4.2.4.5), and
+`match_coordinates_3d` and `search_around_3d` match them in space. The functions of angles and
+points, such as `angular_separation`, `offset_by` and `get_constellation`, are AstroPy's too
+(roadmap 4.2.18.1).
 """
 
 from coordinates_angle import Angle as Angle, Latitude as Latitude, Longitude as Longitude
@@ -33,6 +36,7 @@ from coordinates_angle_warnings import IllegalMinuteWarning as IllegalMinuteWarn
 from coordinates_angle_warnings import IllegalSecondWarning as IllegalSecondWarning
 from coordinates_catalog import Catalog as Catalog, CatalogEntry as CatalogEntry
 from coordinates_catalog import Catalogs as Catalogs, NameResolveError as NameResolveError
+from coordinates_distance import Distance as Distance
 from coordinates_earth import EarthLocation as EarthLocation
 from coordinates_earth import earth_geocentric_many as earth_geocentric_many
 from coordinates_earth import earth_geodetic_many as earth_geodetic_many
@@ -43,6 +47,9 @@ from coordinates_frames import FK5 as FK5, Galactic as Galactic, ICRS as ICRS
 from coordinates_frames import Supergalactic as Supergalactic
 from coordinates_frames_fk4 import FK4 as FK4, FK4NoETerms as FK4NoETerms
 from coordinates_frames_galactocentric import Galactocentric as Galactocentric
+from coordinates_frames_lsr import LSR as LSR
+from coordinates_frames_lsr import LSRD as LSRD
+from coordinates_frames_lsr import LSRK as LSRK
 from coordinates_frames_solar import GeocentricMeanEcliptic as GeocentricMeanEcliptic
 from coordinates_frames_solar import GeocentricTrueEcliptic as GeocentricTrueEcliptic
 from coordinates_frames_solar import HCRS as HCRS
@@ -52,7 +59,26 @@ from coordinates_frames_solar import PrecessedGeocentric as PrecessedGeocentric
 from coordinates_bodies import get_body as get_body, get_sun as get_sun
 from coordinates_bodies import get_body_barycentric as get_body_barycentric
 from coordinates_bodies import get_body_barycentric_posvel as get_body_barycentric_posvel
+from coordinates_apparent_frames import TEME as TEME, TETE as TETE
 from coordinates_dated_frames import AltAz as AltAz, CIRS as CIRS, GCRS as GCRS, ITRS as ITRS
+from coordinates_hadec import HADec as HADec
 from coordinates_sky import SkyCoord as SkyCoord
+from coordinates_sky_joined import concatenate as concatenate
+from coordinates_sky_offset import SkyOffsetFrame as SkyOffsetFrame
+from coordinates_matching import get_constellation as get_constellation
+from coordinates_matching import get_icrs_coordinates as get_icrs_coordinates
+from coordinates_matching import match_coordinates_3d as match_coordinates_3d
 from coordinates_matching import match_coordinates_sky as match_coordinates_sky
+from coordinates_matching import search_around_3d as search_around_3d
 from coordinates_matching import search_around_sky as search_around_sky
+from coordinates_points import UnitSphericalRepresentation as UnitSphericalRepresentation
+from coordinates_points import cartesian_to_spherical as cartesian_to_spherical
+from coordinates_points import golden_spiral_grid as golden_spiral_grid
+from coordinates_points import is_rotation_or_reflection as is_rotation_or_reflection
+from coordinates_points import rotation_matrix as rotation_matrix
+from coordinates_points import spherical_to_cartesian as spherical_to_cartesian
+from coordinates_points import (
+    uniform_spherical_random_surface as uniform_spherical_random_surface,
+)
+from coordinates_sphere import angular_separation as angular_separation
+from coordinates_sphere import offset_by as offset_by, position_angle as position_angle

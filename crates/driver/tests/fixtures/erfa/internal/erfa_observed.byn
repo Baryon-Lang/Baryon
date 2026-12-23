@@ -1,0 +1,11 @@
+"""Stands in for the library's `<std>/erfa_observed.byn` in a test that imports an engine file of
+`astrobaryon` as its own module, since a program cannot import the library's internal files. Its
+function gives what the library's gives, from the public routine."""
+
+from erfa import Astrom, atioq
+
+
+def horizontal(ri: f64, di: f64, astrom: Astrom) -> tuple[f64, f64]:
+    """The azimuth and zenith distance of `atioq`."""
+    azimuth, zenith, _, _, _ = atioq(ri, di, astrom)
+    return (azimuth, zenith)

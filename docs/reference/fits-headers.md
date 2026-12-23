@@ -37,6 +37,7 @@ as AstroPy writes it.
 | `header.insert(key, card, useblanks=True, after=False)` | puts `card` before the card at the index `key`, or before the first card named `key`; after it with `after`. At or past the end it goes at the very end. An index counts from the end when negative, as `list.insert` counts |
 | `header.remove(keyword, ignore_missing=False, remove_all=False)` | removes the first card `keyword`, or every one |
 | `header.rename_keyword(oldkeyword, newkeyword, force=False)` | renames the first card `oldkeyword`, keeping its value, comment and place |
+| `header.update(other)` | takes in every card of the header `other`: a keyword that is there gets its value and its comment, a new one is appended, and `COMMENT`, `HISTORY` and blank cards are added. The usual last step of a cutout, `header.update(cutout.wcs.to_header())` |
 | `header.count(keyword)` | how many cards have the keyword |
 | `header.index(keyword)` | the index of the first card `keyword` |
 | `header.keys()` | each card's keyword, in order, as a `list[str]` |
@@ -196,11 +197,11 @@ because the keyword leaves no room for the string's opening quote and `&` in 80 
 
 These wait on decisions or on parts of Baryon that are still to come:
 
-- An HDU's `verify`, which comes with `fits.open`; `Card.fromstring`, and setting
+- An HDU's `verify`; `Card.fromstring`, and setting
   `card.value` or `card.comment`.
 - `Header.fromstring`, `fromfile`, `fromtextfile` and `fromkeys`, which wait for class methods;
   `len(header)` and `for card in header`.
 - `header.set` and the `before` and `after` of `set`, `add_comment` and the like; `extend`,
-  `update`, `pop`, `popitem`, `setdefault`, `copy`, `clear`, `strip`, `items`, `values`,
+  `pop`, `popitem`, `setdefault`, `copy`, `clear`, `strip`, `items`, `values`,
   `tofile`, wildcards and slices.
 - Complex values in cards a program writes; they read as no type.

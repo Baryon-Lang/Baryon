@@ -162,8 +162,9 @@ impl<'db> Body<'db> {
                 self.show(left),
                 self.show(right)
             );
+            let hint = self.combining_note(operator, left, right);
             self.lowerer
-                .error(node, &message, "no such operation", None);
+                .error(node, &message, "no such operation", hint);
         }
         refused
     }

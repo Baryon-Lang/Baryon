@@ -48,13 +48,15 @@ class RendererSVG(Struct, RendererBase):
         linewidth: f64,
         dashes: list[f64],
         capstyle: str,
+        opacity: f64,
         clip: bool,
     ) -> None:
         """Strokes straight lines through the points `(x[i], y[i])`, in `color`, `linewidth`
         points wide, dashed by the on and off lengths `dashes` when it is not empty. A point
         with a NaN or infinite coordinate lifts the pen, so the line breaks there. `capstyle` is
         matplotlib's: `"projecting"` ends reach half the width past the last point, as data
-        lines and grid lines do, and `"butt"` ends stop at it, as ticks do. Joins are round."""
+        lines and grid lines do, and `"butt"` ends stop at it, as ticks do. Joins are round.
+        `opacity` is from 0 to 1."""
         cut = _clip(clip, self.clips)  # the clip attribute, if any
         path: list[str] = []
         pen_down = False
@@ -70,6 +72,8 @@ class RendererSVG(Struct, RendererBase):
         pattern = ""
         if len(dashes) > 0:
             pattern = ' stroke-dasharray="' + ",".join([_number(d) for d in dashes]) + '"'
+        if opacity < 1.0:
+            pattern += f' stroke-opacity="{opacity}"'
         self.elements.append(
             f'<path d="{"".join(path)}"{cut} fill="none" stroke="{color}" '
             + f'stroke-width="{linewidth}" stroke-linecap="{_cap(capstyle)}" '
@@ -111,6 +115,7 @@ class RendererSVG(Struct, RendererBase):
         size: f64,
         color: str,
         edgewidth: f64,
+        opacity: f64,
         clip: bool,
     ) -> None:
         """Draws the marker `marker` centred on each finite point, `size` points across, filled
@@ -118,13 +123,16 @@ class RendererSVG(Struct, RendererBase):
         `"o"` a circle, `"."` a circle half as big, `"s"` a square, `"^"` and `"v"` triangles
         pointing up and down, `"D"` a diamond, `"+"` and `"x"` crosses, and `"_"` and `"|"`
         lines across and up, which are edge only.
+        Each is `opacity` from 0 to 1 opaque, its edge and its fill together, where matplotlib's
+        edge darkens the fill under it.
         The marker is defined once and placed at each point, so a point costs one short element.
         """
         cut = _clip(clip, self.clips)  # the clip attribute, if any
         name = f"marker{len(self.elements)}"
+        shade = f' opacity="{opacity}"' if opacity < 1.0 else ""
         self.elements.append(
             f'<defs><path id="{name}" d="{_marker_path(marker, size)}" fill="{color}" '
-            + f'stroke="{color}" stroke-width="{edgewidth}"/></defs>'
+            + f'stroke="{color}" stroke-width="{edgewidth}"{shade}/></defs>'
         )
         group: list[str] = [f"<g{cut}>"]
         for i in range(len(x)):

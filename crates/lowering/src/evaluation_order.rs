@@ -235,6 +235,13 @@ impl<'db> Builder<'db> {
                     self.code_parts(child, parts);
                 }
             }
+            // `d.items()`, `range(n)` and `zip(a, b)` have no value of their own: the loop that
+            // `list` or `sorted` runs over one reads its parts (roadmap 1.7.66).
+            SyntaxKind::Call if self.is_loop_call(node) => {
+                for part in self.loop_call_parts(node) {
+                    self.code_parts(part, parts);
+                }
+            }
             _ => parts.push(node),
         }
     }

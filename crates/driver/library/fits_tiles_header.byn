@@ -133,22 +133,43 @@ def header_at(path: str, start: int, size: int) -> Raises[tuple[list[str], int],
     while at + 2880 <= size:
         block = Array.fromfile(path, u8, count=2880, offset=at)
         at += 2880
-        # A byte past ASCII reads as `?`, as AstroPy reads it, so each card stays 80
-        # characters; text of several bytes a character made the cards shorter.
-        for index in range(2880):
-            if block[index] > u8(126):
-                block[index] = u8(63)
-        written = ""
-        try:
-            written = block.decode()
-        except ValueError:
-            raise damaged(path, "a header holds bytes that are not text")
-        for card in range(36):
-            line = written[80 * card : 80 * card + 80].copy()
-            if line[:8].rstrip() == "END":
-                return (cards, at - start)
-            cards.append(line)
+        if _cards_added(cards, block, path):
+            return (cards, at - start)
     raise damaged(path, "the file is cut short inside a header")
+
+
+def header_in(file: Array[u8, 1], start: int) -> Raises[tuple[list[str], int], OSError]:
+    """`header_at` of a FITS file in memory, whose bytes are `file`."""
+    cards: list[str] = []
+    at = start
+    while at + 2880 <= len(file):
+        block = file[at : at + 2880].copy()
+        at += 2880
+        if _cards_added(cards, block, "the HDU"):
+            return (cards, at - start)
+    raise damaged("the HDU", "its header is cut short")
+
+
+def _cards_added(
+    cards: InOut[list[str]], block: InOut[Array[u8, 1]], path: str
+) -> Raises[bool, OSError]:
+    """Adds the cards of `block`, 2,880 bytes of a header, to `cards`; whether `END` was one."""
+    # A byte past ASCII reads as `?`, as AstroPy reads it, so each card stays 80
+    # characters; text of several bytes a character made the cards shorter.
+    for index in range(2880):
+        if block[index] > u8(126):
+            block[index] = u8(63)
+    written = ""
+    try:
+        written = block.decode()
+    except ValueError:
+        raise damaged(path, "a header holds bytes that are not text")
+    for card in range(36):
+        line = written[80 * card : 80 * card + 80].copy()
+        if line[:8].rstrip() == "END":
+            return True
+        cards.append(line)
+    return False
 
 
 def _times(a: int, b: int, path: str) -> Raises[int, OSError]:
@@ -212,6 +233,12 @@ def first_image(path: str) -> Raises[int, OSError]:
     if len(found[0]) == 0 or plain(value(found[0], "SIMPLE")) != "T":
         return 0
     return 1 if whole(found[0], "NAXIS", 0, path) == 0 else 0
+
+
+def image_hdu(path: str) -> Raises[tuple[list[str], int, int], OSError]:
+    """The cards of the HDU that `first_image` gives, where its data starts and its bytes. No
+    cards for a file that is not FITS."""
+    return hdu_at(path, first_image(path))
 
 
 def hdu_at(path: str, ext: int) -> Raises[tuple[list[str], int, int], OSError]:

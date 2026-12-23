@@ -28,10 +28,10 @@ impl<'db> Body<'db> {
             return;
         }
         let expected = match targets.as_slice() {
-            [target] => self.declared(*target),
+            [target] => self.declared(*target).map(|ty| self.without_units(ty)),
             _ => None,
         };
-        let ty = self.expression(value, expected);
+        let ty = self.swap_or_value(&targets, value, expected);
         if !self.unpacks_copies(&targets, ty) {
             self.consume(value, ty);
         }
@@ -56,6 +56,9 @@ impl<'db> Body<'db> {
             // makes `2` an `f32`, as `x: f32 = 2` does.
             // `path.name = "x"` is reported before `change`, which would add that a borrowed
             // `path` cannot change; a part reached through a field is reported once typed.
+            if self.hdu_data_store(target, value) {
+                return;
+            }
             if self.path_part_changed(target) || self.property_changed(target) {
                 self.expression(value, None);
                 return;
@@ -72,7 +75,9 @@ impl<'db> Body<'db> {
             if self.class_store(target, value) {
                 return;
             }
+            let reported = self.lowerer.diagnostics.len();
             let held = self.expression(target, None);
+            self.advise_new_column(target, reported);
             if self.property_changed(target) {
                 self.expression(value, None);
                 return;
@@ -500,8 +505,12 @@ impl<'db> Body<'db> {
                             self.show(ty),
                             targets.len()
                         );
+                        let hint = (self.show(ty) == "Figure").then_some(
+                            "a figure owns its axes: for one set write `ax = plt.axes()`, and for \
+                             a grid `fig = plt.subplots(2, 2)`, then `fig.axes[0].plot(x, y)`",
+                        );
                         self.lowerer
-                            .error(target, &message, "does not match the value", None);
+                            .error(target, &message, "does not match the value", hint);
                         vec![self.lowerer.unknown(); targets.len()]
                     }
                 };

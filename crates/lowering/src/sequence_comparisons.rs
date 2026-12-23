@@ -93,7 +93,8 @@ impl<'db> Builder<'db> {
 
     /// `value in container` or `value not in container` into `place`, for a tuple, or for a list
     /// whose elements are tuples, lists, structs or a `T | None`: whether any item equals `value`,
-    /// stopping at the first that does. The item is the left side of each `==`, as in Python. An item of another kind than `value`, as in `1 in (1, "a")`, equals nothing.
+    /// stopping at the first that does. The item is the left side of each `==`, as in Python. An
+    /// item of another kind than `value`, as in `1 in (1, "a")`, equals nothing.
     ///
     /// Cost: up to one comparison an item.
     pub(crate) fn sequence_contains(
@@ -174,9 +175,9 @@ impl<'db> Builder<'db> {
     }
 
     /// The first type inside `left` and `right` whose values `==` does not compare yet: a struct
-    /// other than a path or one with an [`__eq__`](Self::equality), a dict, an array, a union, or two quantities of different units or
-    /// values of different type parameters. `None` when there is none, and beside a `None`,
-    /// which is compared with whether a value is there.
+    /// other than a path or one with an [`__eq__`](Self::equality), a dict, an array, a union, or
+    /// two quantities of different units or values of different type parameters. `None` when there
+    /// is none, and beside a `None`, which is compared with whether a value is there.
     pub(crate) fn unbuilt_item(&self, left: Type<'db>, right: Type<'db>) -> Option<Type<'db>> {
         let present = |ty: Type<'db>| self.optional_value(ty).unwrap_or(ty);
         let (left, right) = (present(left), present(right));

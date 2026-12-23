@@ -29,16 +29,15 @@ impl<'db> Body<'db> {
         };
         let resolved = match self.tree.kind(function) {
             SyntaxKind::Name => self.lowerer.definition(function),
-            SyntaxKind::Attribute => self
-                .tree
-                .child(function, Role::Attribute)
+            SyntaxKind::Attribute => (self.tree.child(function, Role::Attribute))
                 .and_then(|attribute| self.lowerer.definition(attribute)),
             _ => None,
         };
-        if let Some(error) = self.untyped_call(node, function, &arguments) {
-            return error;
-        }
-        if let Some(error) = self.star_outside_value(function, resolved, &arguments) {
+        let refused = self
+            .untyped_call(node, function, &arguments)
+            .or_else(|| self.star_outside_value(function, resolved, &arguments))
+            .or_else(|| self.generator_outside_builtin(function, resolved, &arguments));
+        if let Some(error) = refused {
             return error;
         }
         let callee = self.tree.text(function, self.text).to_owned();
@@ -63,10 +62,6 @@ impl<'db> Body<'db> {
                 ty
             }
             Some(Definition::Builtin(builtin)) => self.builtin(node, builtin, &arguments),
-            Some(Definition::Standard {
-                module: "math",
-                member: Some(member),
-            }) if member == "fsum" => self.fsum(node, &arguments),
             Some(Definition::Standard {
                 module: "math",
                 member: Some(member),
@@ -161,7 +156,8 @@ impl<'db> Body<'db> {
 
     /// The type of a call of the item `name` of `file`, written as `callee`, checked as the
     /// library function its arguments route it to: the events form of `solve_ivp`
-    /// (decision 0065). A call that cannot be routed is reported, and has the unknown type.
+    /// (decision 0065). The quantities of `u.allclose` and `u.isclose` become numbers in one
+    /// unit first (`closeness.rs`). One that cannot be routed is reported, and is unknown.
     fn routed_call(
         &mut self,
         node: NodeId,
@@ -170,7 +166,7 @@ impl<'db> Body<'db> {
         arguments: &Arguments,
     ) -> Type<'db> {
         match self.ode_method(file, name, arguments) {
-            Ok((file, name)) => self.call_item(node, callee, file, name, arguments),
+            Ok(item) => self.call_in_one_unit(node, callee, item, arguments),
             Err(error) => error,
         }
     }
@@ -489,8 +485,12 @@ impl<'db> Body<'db> {
                 self.show(found)
             );
             let label = format!("type `{}`", self.show(found));
-            let note = self.callable_struct_note(parameter.ty, found);
-            self.lowerer.error(argument, &message, &label, note);
+            let note = self
+                .callable_struct_note(parameter.ty, found)
+                .map(str::to_owned)
+                .or_else(|| self.conversion_note(argument, parameter.ty, found));
+            self.lowerer
+                .error(argument, &message, &label, note.as_deref());
         } else if parameter.mode == Mode::InOut {
             // A narrowed variable is changed as the type it was narrowed to, though it may be
             // read whole: the call may store `None` in a `Cat | Dog | None` that the caller

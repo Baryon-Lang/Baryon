@@ -199,10 +199,6 @@ error: a value of type `str` has no absolute value
             "error: `list` needs a sequence, found `i64`",
         ),
         // These checked clean and stopped the build (roadmap 1.9.2074).
-        (
-            "print(list(d))",
-            "error: `list` of a `dict` is not built yet",
-        ),
         ("print(min(d))", "error: `min` of a `dict` is not built yet"),
         (
             "print(max(p))",
@@ -238,6 +234,8 @@ fn the_right_types_still_check_clean() {
         "print(abs(-1), round(1.5), len(d), max(xs))",
         "print(xs + xs, xs * 2, t + t, f\"{red}\")",
         "print(maybe == None, xs == xs)",
+        "print(list(d), sorted(d.items()), len(sorted([[1], [2, 3]], key=len)))",
+        "[(1, 2)].sort()",
     ] {
         assert_eq!(check_one(&program(statement)), "", "{statement}");
     }
@@ -265,7 +263,7 @@ error: `range` outside a `for` loop is not built yet
    |
 18 |     print(abs(range(3)))
    |               ^^^^^^^^ not built yet
-   = note: loop over it, or make a list: `[i for i in range(n)]` (roadmap I.103)"
+   = note: loop over it, or make a list: `list(range(n))` (roadmap I.103)"
     );
     for (statement, header) in [
         (
@@ -390,8 +388,8 @@ fn list_methods_and_held_shapes_name_what_they_refuse() {
             "error: `count` cannot find a `str` in a `list[i64]`",
         ),
         (
-            "[(1, 2)].sort()",
-            "error: `list.sort` of a `list[tuple[i64, i64]]` is not built yet",
+            "[[1, 2]].sort()",
+            "error: `list.sort` of a `list[list[i64]]` is not built yet",
         ),
         (
             "[1j].sort()",
@@ -439,7 +437,7 @@ fn a_sort_key_names_what_it_refuses() {
             "error: `key=` of `list.sort` gives `Color`, which cannot be sorted by",
         ),
         (
-            "print(len(sorted([[1], [2, 3]], key=len)))",
+            "print(len(sorted([[1], [2, 3]])))",
             "error: `sorted` of a `list[list[i64]]` is not built yet",
         ),
     ] {

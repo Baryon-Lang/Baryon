@@ -292,3 +292,50 @@ def main() -> None:
     );
     Ok(())
 }
+
+/// Images of whole numbers of 1, 2 and 4 bytes, from nearly flat to as wide as their type, with
+/// jumps, read back as they were from `RICE_1` tiles long enough for the decoder's quick way, a row
+/// or a part of several rows to a tile.
+#[test]
+fn rice_tiles_of_every_width_and_noise_read_back() -> io::Result<()> {
+    let program = r#"import fits
+from random import Philox
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    draw = Philox(5)
+    for bits in range(1, 32):
+        whole: Array[i32, 2] = Array.zeros((20, 300), i32)
+        for row in range(20):
+            for column in range(300):
+                jump = 2.0**bits if draw.uniform() < 0.01 else 2.0 ** (0.5 * f64(bits))
+                whole[row, column] = i32(int((draw.uniform() - 0.5) * jump))
+        tile = (1, 300) if bits % 2 == 0 else (7, 130)
+        fits.CompImageHDU(whole, compression_type="RICE_1", tile_shape=tile).writeto(
+            "wide.fits", overwrite=True
+        )
+        back: Array[i32, 2] = fits.getdata("wide.fits")
+        same = (back == whole).all()
+        if bits <= 16:
+            short = whole.astype(i16)
+            fits.CompImageHDU(short, compression_type="RICE_1", tile_shape=tile).writeto(
+                "short.fits", overwrite=True
+            )
+            shorts: Array[i16, 2] = fits.getdata("short.fits")
+            same = same and (shorts == short).all()
+        if bits <= 7:
+            byte = (whole + 64).astype(u8)
+            fits.CompImageHDU(byte, compression_type="RICE_1", tile_shape=tile).writeto(
+                "byte.fits", overwrite=True
+            )
+            bytes_back: Array[u8, 2] = fits.getdata("byte.fits")
+            same = same and (bytes_back == byte).all()
+        if not same:
+            print(f"images of {bits} bits differ")
+    print("done")
+"#;
+    let (ran, _directory) = run("fits-rice-widths", program)?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "done\n");
+    Ok(())
+}

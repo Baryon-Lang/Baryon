@@ -136,6 +136,23 @@ impl<'db> Body<'db> {
         }
     }
 
+    /// Reports at `node` a sort without a key, by `callee`, of `list`, a list of `item`s that
+    /// have no order.
+    pub(super) fn sorts(&mut self, node: NodeId, callee: &str, list: Type<'db>, item: Type<'db>) {
+        if self.complex(item).is_some() {
+            let message = format!("`{callee}` is not defined on complex numbers");
+            let hint = "complex numbers have no order; sort by their moduli, `key=abs`";
+            self.lowerer
+                .error(node, &message, "complex numbers", Some(hint));
+        } else if !self.has_order(item) && !relations::is_open(self.db, item) {
+            let message = format!("`{callee}` of a `{}` is not built yet", self.show(list));
+            let hint = "a list of numbers, `bool`s, `str`s or tuples of those can be sorted; give \
+                        `key=` for any other";
+            self.lowerer
+                .error(node, &message, "not built yet", Some(hint));
+        }
+    }
+
     /// Gives the built-in written at `value`, `len`, `abs`, `str.lower` or `str.upper`, the type
     /// of the function of `<std>/sort_keys.byn` that does the same for one `element`, and
     /// returns whether it did: not for any other expression, nor for an element the built-in

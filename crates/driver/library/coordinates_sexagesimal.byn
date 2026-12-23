@@ -1,0 +1,140 @@
+"""An angle's hours or degrees, minutes and seconds as numbers, AstroPy's `hms`, `dms` and
+`signed_dms` (roadmap 4.2.18.10).
+
+    from astrobaryon import units as u
+    from astrobaryon.coordinates import SkyCoord
+
+    andromeda = SkyCoord(ra=10.6847 * u.deg, dec=41.269 * u.deg)
+    print(andromeda.ra.hms.h, andromeda.ra.hms.m, andromeda.ra.hms.s)
+
+Each holds one angle's parts, `f64`s, or many angles', arrays, and reads by name, `.h`, or by
+place, `[0]`. AstroPy's named tuples also unpack, `h, m, s = angle.hms`, which these do not yet.
+To write an angle as text use `to_string`, which rounds the seconds and carries into the minutes.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from coordinates_angles import angle_to
+from math import copysign, fabs, floor, isinf, isnan
+
+
+@default_types(f64)
+class hms_tuple[V](Struct):
+    """The hours, minutes and seconds of an angle, AstroPy's `hms_tuple`. All three carry the sign
+    of a negative angle."""
+
+    h: V  # whole hours
+    m: V  # whole minutes
+    s: V  # seconds, with their fraction
+
+    def __getitem__(self: hms_tuple[f64], index: int) -> f64:
+        """The hours, minutes or seconds for 0, 1 or 2, from the end when negative."""
+        return [self.h, self.m, self.s][index + 3 if index < 0 else index]
+
+
+@default_types(f64)
+class dms_tuple[V](Struct):
+    """The degrees, minutes and seconds of arc of an angle, AstroPy's `dms_tuple`. All three carry
+    the sign of a negative angle."""
+
+    d: V  # whole degrees
+    m: V  # whole minutes of arc
+    s: V  # seconds of arc, with their fraction
+
+    def __getitem__(self: dms_tuple[f64], index: int) -> f64:
+        """The degrees, minutes or seconds for 0, 1 or 2, from the end when negative."""
+        return [self.d, self.m, self.s][index + 3 if index < 0 else index]
+
+
+@default_types(f64)
+class signed_dms_tuple[V](Struct):
+    """The sign of an angle and its degrees, minutes and seconds of arc without it, AstroPy's
+    `signed_dms_tuple`: what text such as `-00 16 08.4` needs, where `dms` gives -0.0 degrees."""
+
+    sign: V  # 1.0, -1.0, or 0.0 for an angle of zero
+    d: V  # whole degrees
+    m: V  # whole minutes of arc
+    s: V  # seconds of arc, with their fraction
+
+    def __getitem__(self: signed_dms_tuple[f64], index: int) -> f64:
+        """The sign, degrees, minutes or seconds for 0 to 3, from the end when negative."""
+        return [self.sign, self.d, self.m, self.s][index + 4 if index < 0 else index]
+
+
+def _split(a: f64) -> tuple[f64, f64, f64]:
+    """`a` as whole units, sixtieths and sixtieths of those with their fraction, each with the sign
+    of `a`, by AstroPy's `_decimal_to_sexagesimal`."""
+    if isnan(a):
+        return (a, a, a)
+    sign = copysign(1.0, a)
+    if isinf(a):
+        return (a, sign * 0.0, sign * 0.0)
+    whole = f64(floor(fabs(a)))
+    minutes = (fabs(a) - whole) * 60.0
+    m = f64(floor(minutes))
+    s = (minutes - m) * 60.0
+    return (sign * whole, sign * m, sign * s)
+
+
+def _sign(a: f64) -> f64:
+    """NumPy's `sign`: 0.0 for zero of either sign, NaN for NaN."""
+    if a == 0.0:
+        return 0.0
+    return a if isnan(a) else copysign(1.0, a)
+
+
+def one_hms(value: f64, unit: str) -> hms_tuple[f64]:
+    """The angle `value` in `unit` in hours, minutes and seconds."""
+    h, m, s = _split(angle_to(value, unit, "hourangle"))
+    return hms_tuple(h, m, s)
+
+
+def one_dms(value: f64, unit: str) -> dms_tuple[f64]:
+    """The angle `value` in `unit` in degrees, minutes and seconds of arc."""
+    d, m, s = _split(angle_to(value, unit, "deg"))
+    return dms_tuple(d, m, s)
+
+
+def one_signed_dms(value: f64, unit: str) -> signed_dms_tuple[f64]:
+    """`one_dms` with the sign apart."""
+    degrees = angle_to(value, unit, "deg")
+    d, m, s = _split(fabs(degrees))
+    return signed_dms_tuple(_sign(degrees), d, m, s)
+
+
+def _split_many(
+    values: Array[f64, 1], unit: str, to: str, positive: bool,
+) -> list[Array[f64, 1]]:
+    """`_split` of each of `values`, in `unit`, in the unit `to`, or of its size alone when
+    `positive`: the whole units, the sixtieths and the rest."""
+    n = values.shape[0]
+    whole = Array.zeros(n)
+    minutes = Array.zeros(n)
+    seconds = Array.zeros(n)
+    for i in range(n):
+        a = angle_to(values[i], unit, to)
+        whole[i], minutes[i], seconds[i] = _split(fabs(a) if positive else a)
+    return [whole, minutes, seconds]
+
+
+def many_hms(values: Array[f64, 1], unit: str) -> hms_tuple[Array[f64, 1]]:
+    """`one_hms` for many angles, an array of each part."""
+    parts = _split_many(values, unit, "hourangle", False)
+    return hms_tuple(parts[0].copy(), parts[1].copy(), parts[2].copy())
+
+
+def many_dms(values: Array[f64, 1], unit: str) -> dms_tuple[Array[f64, 1]]:
+    """`one_dms` for many angles, an array of each part."""
+    parts = _split_many(values, unit, "deg", False)
+    return dms_tuple(parts[0].copy(), parts[1].copy(), parts[2].copy())
+
+
+def many_signed_dms(values: Array[f64, 1], unit: str) -> signed_dms_tuple[Array[f64, 1]]:
+    """`one_signed_dms` for many angles, an array of each part."""
+    parts = _split_many(values, unit, "deg", True)
+    n = values.shape[0]
+    signs = Array.zeros(n)
+    for i in range(n):
+        signs[i] = _sign(angle_to(values[i], unit, "deg"))
+    return signed_dms_tuple(signs, parts[0].copy(), parts[1].copy(), parts[2].copy())

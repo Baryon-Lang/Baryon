@@ -1,0 +1,61 @@
+from astrobaryon.stats import SigmaClip
+from images.stacking import Method, stack
+from os import ErrorKind
+
+
+def same(a: Array[f64, 2], b: Array[f64, 2]) -> bool:
+    """Whether `a` and `b` have the same bits."""
+    return (a.tobytes() == b.tobytes()).all()
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    folder = "FOLDER/"
+    fits = ["u8", "i16", "u16", "i32", "i64", "f32", "f64", "scaled", "second"]
+    packed = ["rice", "rice_blocks", "gzip", "plio", "exact", "dithered"]
+    npy = ["u1", "i1", "u2", "big_i2", "i4", "big_u4", "i8", "u8", "f4", "big_f8"]
+    names = [f"{name}.fits" for name in fits]
+    for name in packed:
+        names.append(f"{name}.fits")
+    for name in npy:
+        names.append(f"{name}.npy")
+    paths: list[str] = []
+    arrays: list[Array[f64, 2]] = []
+    for name in names:
+        paths.append(folder + name)
+        image = stack([folder + name], memory=100).image
+        line = f"{name}:"
+        for row in range(5):
+            for column in range(7):
+                line += f" {image[row, column]}"
+        print(line)
+        arrays.append(image.copy())
+
+    count = len(paths)
+    weights: Array[f64, 1] = Array.zeros(count)
+    offsets: Array[f64, 1] = Array.zeros(count)
+    for i in range(count):
+        weights[i] = f64(i % 3)
+        offsets[i] = 3.0 * f64(i)
+    clip = SigmaClip(1.5)
+    whole = stack(arrays, clip=clip, weights=weights, offsets=offsets)
+    middle = stack(arrays, Method.MEDIAN)
+    for memory in [1, 2200, 1 << 20]:
+        parts = stack(paths, clip=clip, weights=weights, offsets=offsets, memory=memory)
+        halves = stack(paths, Method.MEDIAN, memory=memory)
+        used = (parts.used == whole.used).all()
+        print(memory, same(parts.image, whole.image), used, same(halves.image, middle.image))
+
+    others = [
+        "columns.npy", "one_axis.npy", "complex.npy", "cube.fits", "hcompress.fits", "cut_f64.fits",
+        "cut_big_f8.npy", "damaged_rice.fits", "none.fits", "../files.txt",
+    ]
+    for name in others:
+        try:
+            print(stack([folder + name]).image[0, 0])
+        except OSError as error:
+            why = error.strerror.split(": ")
+            print(f"{name}: {why[len(why) - 1]}")
+    try:
+        print(stack(paths, memory=0).image[0, 0])
+    except ValueError as error:
+        print(error.message)
