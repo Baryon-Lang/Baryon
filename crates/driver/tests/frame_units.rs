@@ -239,7 +239,7 @@ error: `Table.read` does not take the column `z` of type `complex128` yet
    |
 21 |     g: DataFrame[Wave] = Table.read("a.ecsv")
    |                          ^^^^^^^^^^^^^^^^^^^^ not built yet
-   = note: a column holds floats, with a unit or without, whole numbers, `bool` or `str`, any of which may hold `None` when it has no unit, or `Time`s; write positions as columns of numbers, `df.assign(ra=df.place.ra.degree)`
+   = note: a column holds floats, with a unit or without, whole numbers, `bool` or `str`, any of which may hold `None` when it has no unit, `Time`s or `SkyCoord`s
 
 error: expected `str`, found `i64`
   --> main.byn:22:37
