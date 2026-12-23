@@ -416,8 +416,24 @@ def classify(energy: f64) -> str:
 
 After a `try` statement, a variable assigned in the `try` body is assigned only if every `except`
 branch also assigns it or leaves the function. A loop body may run zero times, so a variable first
-assigned inside a loop is not assigned after it. A `match` that handles every value counts like an
-`if` with an `else`.
+assigned inside a loop is not assigned after it. `while True:` is the exception, because it ends
+only through a `break`: after it, a variable is assigned when every `break` is reached with it
+assigned. A `match` that handles every value counts like an `if` with an `else`.
+
+```python
+def first_square_above(limit: int) -> int:
+    n = 0
+    while True:
+        n += 1
+        square = n * n
+        if square > limit:
+            break
+    return square  # assigned before the only `break`
+
+
+def main():
+    print(first_square_above(50))  # 64
+```
 
 A function that returns a value must not reach its end: every path ends in `return` or `raise`.
 `while True:` with no `break` counts as never ending, so a search loop that returns from inside
@@ -434,9 +450,25 @@ VERBOSE: Final = False
 ```
 
 A module-level name annotated `Final` is a constant. Its value is computed by the compiler, so it
-must be built from literals, other constants, arithmetic and the `math` functions. Its type is the
-literal's default (`int`, `float`) unless written as `Final[T]`. Constants can be used where the
-compiler needs a compile-time value, such as the shape of a `Fixed` array.
+must be built from literals, other constants, those of `math` such as `math.pi`, arithmetic and
+`math.sqrt`. Its type is the literal's default (`int`, `float`) unless written as `Final[T]`.
+Constants can be used where the compiler needs a compile-time value, such as the shape of a `Fixed`
+array.
+
+```python
+from math import pi, sqrt
+
+G: Final = 4.0 * pi * pi  # the gravitational constant in au, years and solar masses
+HALF_WIDTH: Final = sqrt(2.0) / 2.0
+
+
+def period(axis: float, mass: float) -> float:
+    return 2.0 * pi * sqrt(axis**3 / (G * mass))
+
+
+def main():
+    print(period(5.2, 1.0))  # 11.857824421031035
+```
 
 A constant of text or of a truth value is one literal: `"median"`, `True` or `False`. It is read as
 that literal would be, so a function that changes its text changes a copy. An argument that must be

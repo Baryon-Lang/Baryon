@@ -275,6 +275,9 @@ impl<'db> Body<'db> {
                 self.unfixed_type_argument((node, before), callee, &constructor)
                     .unwrap_or(returns)
             }
+            (Kind::Class(_), Declaration::Enum { .. }) => {
+                self.member_of_value(node, callee, item, arguments)
+            }
             (Kind::Alias, Declaration::Alias(ty)) => self.construct(node, callee, ty, arguments),
             (Kind::Class(_), Declaration::Trait { .. }) => {
                 self.untyped(arguments);

@@ -164,11 +164,19 @@ million multiply-adds. Sampling a kernel evaluates its model once per pixel, fou
 `"integrate"`. The rows of an image, and the
 pieces of a line longer than 4096 values, run on every core.
 
-`convolve_fft` takes three transforms of the padded size n, five with NaN values to
-interpolate over, each about 5 n log₂ n operations, and holds five complex arrays of n, with two
-more during a transform. The transforms run on every core. A 2000 by 2000 image with a 101 by
+`convolve_fft` takes five transforms of the padded size n, three with `nan_treatment="fill"`, each
+about 5 n log₂ n operations, and holds three complex arrays of n with two more during a transform.
+Rows that are equal are transformed once: the zeros above and below the kernel, and the weights of
+the rows with nothing missing. The transforms run on every core. A 2000 by 2000 image with a 101 by
 101 kernel pads to 2112 by 2112 and costs about 0.5 billion operations per transform, where
-`convolve` would take 41 billion multiply-adds.
+`convolve` would take 41 billion multiply-adds. With a kernel of 25 weights a side, on a 2.3 GHz
+Xeon, beside AstroPy, which uses one core:
+
+| Data | One core | Four cores | AstroPy |
+| --- | ---: | ---: | ---: |
+| 1000 by 1000 | 0.18 s | 0.07 s | 0.15 s |
+| 2048 by 2048 | 0.84 s | 0.33 s | 0.73 s |
+| a line of 1 000 000 | 0.45 s | 0.24 s | 0.17 s |
 
 ## For AstroPy users
 
