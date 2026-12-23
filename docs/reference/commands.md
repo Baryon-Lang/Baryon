@@ -10,7 +10,7 @@ and `--run` for `watch`.
 | --- | --- |
 | [`baryon check <directory>`](#baryon-check) | Reports every error and warning in the package |
 | [`baryon build [--release] [--blas] [--timings] [-W error] <directory> <output>`](#baryon-build) | Compiles the package into the executable `output` |
-| [`baryon run [--release] [--blas] [--timings] [-W <filter>] <directory>`](#baryon-run) | Builds the package and runs it |
+| [`baryon run [--release] [--blas] [--timings] [-W <filter>] <directory> [-- <argument>...]`](#baryon-run) | Builds the package and runs it with the arguments after `--` |
 | [`baryon test [--release] [--blas] [--timings] [-W <filter>] [-k <text>] <directory>`](#baryon-test) | Builds and runs every `@test` function, or those whose name contains `text` |
 | [`baryon watch [--release] [--blas] [--run] <directory> <output>`](#baryon-watch) | Builds the package, then rebuilds it each time a file is saved |
 | [`baryon doc <directory> <output>`](#baryon-doc) | Writes the package's documentation as Markdown |
@@ -86,7 +86,7 @@ standard output and exit with 0. A command called wrongly prints how to call it 
 and exits with 2:
 
 ```text
-baryon: usage: baryon run [--release] [--blas] [--timings] [-W <filter>] <directory>
+baryon: usage: baryon run [--release] [--blas] [--timings] [-W <filter>] <directory> [-- <argument>...]
 ```
 
 Called with no arguments, `baryon` prints what `baryon --help` does, there:
@@ -94,7 +94,7 @@ Called with no arguments, `baryon` prints what `baryon --help` does, there:
 ```text
 usage: baryon check <directory>
        baryon build [--release] [--blas] [--timings] [-W error] <directory> <output>
-       baryon run [--release] [--blas] [--timings] [-W <filter>] <directory>
+       baryon run [--release] [--blas] [--timings] [-W <filter>] <directory> [-- <argument>...]
        baryon test [--release] [--blas] [--timings] [-W <filter>] [-k <text>] <directory>
        baryon watch [--release] [--blas] [--run] <directory> <output>
        baryon doc <directory> <output>
@@ -116,6 +116,7 @@ usage: baryon check <directory>
   --run        run the program after each build
   -W <filter>  add a warnings filter, as Python's -W does
   -k <text>    run only the tests whose name contains <text>
+  <argument>   everything after -- goes to the program, as its sys.argv[1:]
   --version    print the release
 ```
 
@@ -264,7 +265,7 @@ Running the executable runs `main`. It exits with:
 ## `baryon run`
 
 ```text
-baryon run [--release] [--blas] [--timings] [-W <filter>] <directory>
+baryon run [--release] [--blas] [--timings] [-W <filter>] <directory> [-- <argument>...]
 ```
 
 Builds the package as `build` does, into a scratch directory, runs it with the terminal's standard
@@ -277,6 +278,30 @@ nothing of its own on success, so the program's output is all you see:
 $ baryon run hello
 hello, world
 ```
+
+### Arguments for the program
+
+Everything after `--` goes to the program, which reads it in
+[`sys.argv`](files-and-processes.md#command-line-arguments). If `tool` holds this program,
+
+```python
+import sys
+
+
+def main():
+    print(sys.argv[1:])
+```
+
+then the same words arrive as when the built program is started with them:
+
+```text
+$ baryon run tool -- 1 2 "two words" --release
+['1', '2', 'two words', '--release']
+```
+
+`baryon` reads no option after `--`, so the `--release` above is the program's. Options for `baryon`
+go before it, `baryon run --release tool -- 1 2`. The `--` is always needed: `baryon run tool 1 2`
+prints the usage line and exits with 2.
 
 ### Warnings filters
 

@@ -28,6 +28,8 @@ def main():
 ```
 
 `baryon build . heat` followed by `./heat 64 1000` prints `argument: 64` and `argument: 1000`.
+`baryon run . -- 64 1000` does the same without keeping the program
+([Arguments for the program](commands.md#arguments-for-the-program)).
 Turning the text into numbers is `int(text)` and `float(text)`, which raise `ValueError` on text
 that is not a number ([Types](types.md#indexing-slicing-and-methods)). A tool with options and
 a help screen declares them as a struct and reads them with `argparse.parse_args`

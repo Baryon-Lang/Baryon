@@ -30,7 +30,7 @@ const COMMANDS: [Usage; 7] = [
     },
     Usage {
         name: "run",
-        form: " [--release] [--blas] [--timings] [-W <filter>] <directory>",
+        form: " [--release] [--blas] [--timings] [-W <filter>] <directory> [-- <argument>...]",
         purpose: "build a program and run it",
     },
     Usage {
@@ -65,6 +65,7 @@ const DETAILS: &str = "\
   --run        run the program after each build
   -W <filter>  add a warnings filter, as Python's -W does
   -k <text>    run only the tests whose name contains <text>
+  <argument>   everything after -- goes to the program, as its sys.argv[1:]
   --version    print the release";
 
 /// The text `baryon --help` prints: each command's form, what each does, and the options.
