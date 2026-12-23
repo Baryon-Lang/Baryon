@@ -1,5 +1,6 @@
-"""The function of `images_transfer.byn` (roadmap 4.8.5.8) against `transfer.py`, which works it out by
-NumPy. A picture given its own colours stays, and one of a single colour takes the sample's mean.
+"""The function of `images_transfer.byn` (roadmap 4.8.5.8) against `transfer.py`, which works it out
+by NumPy. A picture given its own colours stays, and one of a single colour takes the sample's
+mean.
 """
 
 from images_transfer import colors_given
