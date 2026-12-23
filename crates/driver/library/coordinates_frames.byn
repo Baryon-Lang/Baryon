@@ -41,6 +41,9 @@ OFFSET_FRAME: Final = 19  # another frame turned about a position, `coordinates_
 HADEC_FRAME: Final = 20  # hour angle and declination at a place and time, `coordinates_hadec`
 TETE_FRAME: Final = 21  # the true equator and equinox of a time, `coordinates_apparent`
 TEME_FRAME: Final = 22  # the true equator and mean equinox of a time, x, y and z, for satellites
+LSRK_FRAME: Final = 23  # ICRS at rest among the stars near the Sun, `coordinates_frames_lsr`
+LSRD_FRAME: Final = 24  # the same by the velocity of 1965
+LSR_FRAME: Final = 25  # the same by the velocity of 2010
 
 
 def frame_names() -> list[str]:
@@ -50,7 +53,7 @@ def frame_names() -> list[str]:
         "barycentricmeanecliptic", "barycentrictrueecliptic", "fk4", "fk4noeterms", "fk5",
         "galactic", "galactocentric", "geocentricmeanecliptic", "geocentrictrueecliptic",
         "hcrs", "heliocentricmeanecliptic", "heliocentrictrueecliptic", "icrs",
-        "precessedgeocentric", "supergalactic",
+        "lsr", "lsrd", "lsrk", "precessedgeocentric", "supergalactic",
     ]
 
 
@@ -59,7 +62,8 @@ def _named_codes() -> list[int]:
     return [
         ECLIPTIC_FRAME, TRUE_ECLIPTIC_FRAME, FK4_FRAME, FK4_NO_E_FRAME, FK5_FRAME,
         GALACTIC_FRAME, GALACTOCENTRIC_FRAME, GEO_MEAN_FRAME, GEO_TRUE_FRAME, HCRS_FRAME,
-        HELIO_MEAN_FRAME, HELIO_TRUE_FRAME, ICRS_FRAME, PRECESSED_FRAME, SUPERGALACTIC_FRAME,
+        HELIO_MEAN_FRAME, HELIO_TRUE_FRAME, ICRS_FRAME, LSR_FRAME, LSRD_FRAME, LSRK_FRAME,
+        PRECESSED_FRAME, SUPERGALACTIC_FRAME,
     ]
 
 
@@ -138,6 +142,11 @@ def is_geocentric(code: int) -> bool:
     """Whether the frame numbered `code` is a geocentric ecliptic or `PrecessedGeocentric`,
     which AstroPy reaches by turning the GCRS at the frame's time."""
     return code == GEO_MEAN_FRAME or code == GEO_TRUE_FRAME or code == PRECESSED_FRAME
+
+
+def is_rest(code: int) -> bool:
+    """Whether the frame numbered `code` is a local standard of rest, `LSRK`, `LSRD` or `LSR`."""
+    return code == LSRK_FRAME or code == LSRD_FRAME or code == LSR_FRAME
 
 
 def is_fk4(code: int) -> bool:

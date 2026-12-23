@@ -229,6 +229,8 @@ over. A header carries them as `A_ORDER` and the cards `A_p_q`, the coefficient 
 v**q`, and the same for `B`, with `-SIP` after the projection in `CTYPEi`; it may add the
 inverse polynomials `AP` and `BP`. `WCS(header)` reads them into `w.sip`, a `Sip` with AstroPy's
 fields `a`, `b`, `ap`, `bp` and `crpix`, and `Sip(a, b, ap, bp, crpix)` makes one by hand.
+`a_order`, `b_order`, `ap_order` and `bp_order` are the orders of the four polynomials, 0 for one
+it does not have.
 
 | Method | Does |
 | --- | --- |

@@ -19,7 +19,10 @@ from coordinates_dated_more import is_dated_more, made_frame
 from coordinates_dated_paths import EQUINOX, OBSTIME, Held, held_at_vector, held_radians
 from coordinates_dated_paths import held_vector, is_direction, position_vector
 from coordinates_frame_paths import FrameStep, carried, carried_by_angles, stepped
-from coordinates_frames import ECLIPTIC_FRAME, GALACTIC_FRAME, ICRS_FRAME, SUPERGALACTIC_FRAME
+from coordinates_frames import (
+    ECLIPTIC_FRAME, GALACTIC_FRAME, ICRS_FRAME, LSRD_FRAME, LSRK_FRAME, LSR_FRAME,
+    SUPERGALACTIC_FRAME,
+)
 from coordinates_frames import GALACTOCENTRIC_FRAME
 from coordinates_frames import CIRS_FRAME, FK4_FRAME, FK4_NO_E_FRAME, FK5_FRAME, GCRS_FRAME
 from coordinates_frames import GEO_MEAN_FRAME, GEO_TRUE_FRAME, HCRS_FRAME, HELIO_MEAN_FRAME
@@ -356,7 +359,7 @@ def equatorial_frames() -> list[int]:
     """The frames whose longitude and latitude AstroPy calls `ra` and `dec`."""
     return [
         ICRS_FRAME, FK5_FRAME, FK4_FRAME, FK4_NO_E_FRAME, GCRS_FRAME, CIRS_FRAME, HCRS_FRAME,
-        PRECESSED_FRAME, TETE_FRAME,
+        PRECESSED_FRAME, TETE_FRAME, LSRK_FRAME, LSRD_FRAME, LSR_FRAME,
     ]
 
 

@@ -42,7 +42,7 @@ largest change in altitude, microarcseconds: 0.051
   and a frame class or one of the frame names. Without the argument a transform is exact.
 - **`ErfaAstromInterpolator(time_resolution)`** is in `astrobaryon.coordinates.erfa_astrom`. A
   shorter time is more accurate and slower; 300 s is AstroPy's own example. It raises
-  `ValueError` unless the time is positive and finite.
+  `ValueError` unless the time is positive and finite. Its `mjd_resolution` is the time in days.
 - **The result is an ordinary `SkyCoord`** in the frame the program made, so a later transform
   without the argument is exact.
 - **`separation`, `match_to_catalog_sky` and the shorthand properties take no interpolator.**
