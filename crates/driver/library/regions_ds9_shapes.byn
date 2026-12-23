@@ -1,0 +1,230 @@
+"""The shapes of a DS9 region file as apertures (roadmap 4.7.35): their numbers read as AstroPy's
+`regions` 0.13 reads them, and the aperture that Photutils' `region_to_aperture` makes. Internal
+to the standard library.
+
+DS9 counts pixels from 1 and Photutils from 0. DS9 measures the angle of a shape on the sky from
+the longitude axis, Photutils from north, 90 degrees less.
+
+`regions` is copyright (c) 2015-2026, Regions Developers, and Photutils (c) 2011-2026, Photutils
+Developers, both under the BSD 3-clause license; the full notices are in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon.units import arcsec as _arcsec
+from astrobaryon.units import deg as _deg
+from coordinates_angle import Angle
+from coordinates_sky import SkyCoord
+from photutils_boxes import RectangularAnnulus, RectangularAperture
+from photutils_ellipticals import EllipticalAnnulus, EllipticalAperture
+from photutils_polyaperture import PolygonAperture
+from photutils_shapes import CircularAnnulus, CircularAperture
+from photutils_skyapertures import SkyCircularAnnulus, SkyCircularAperture
+from photutils_skyapertures import SkyEllipticalAnnulus, SkyEllipticalAperture
+from photutils_skyboxes import SkyRectangularAnnulus, SkyRectangularAperture
+from photutils_skypolygon import SkyPolygonAperture
+from regions_region import AnyAperture
+
+_RADIANS_TO_DEGREES: Final = 57.29577951308232
+
+
+class Shapes(Struct):
+    """The apertures of one statement."""
+
+    apertures: list[AnyAperture]  # last first, one for each ring of a nested annulus
+    reason: str  # why some or all of its shapes are not among them, "" when none is missing
+
+
+def apertures_of(
+    name: str, numbers: str, frame: str, line: str,
+) -> Raises[Shapes, ValueError]:
+    """The apertures of the shape `name` with the values `numbers` in `frame`. Raises
+    `ValueError`, naming the statement `line`, for a value that is not a number or a count of
+    them that the shape does not take."""
+    values = _words(numbers)
+    pixel = frame == "image"
+    count = len(values)
+    angled = name == "ellipse" or name == "box"
+    fits = {
+        "circle": count == 3, "annulus": count >= 4, "polygon": count >= 6 and count % 2 == 0,
+    }
+    if (angled and (count < 5 or count % 2 == 0)) or (not angled and not fits[name]):
+        raise ValueError(f"incorrect number of parameters ({count}) for shape \"{name}\": {line}")
+    places = count if name == "polygon" else 2
+    reason = _misplaced(values, places, angled, pixel)
+    if len(reason) > 0:
+        return Shapes([], reason)
+    coordinates: list[f64] = []
+    sizes: list[f64] = []
+    angle = 0.0
+    try:
+        for k in range(count):
+            if k < places:
+                coordinates.append(_coordinate(values[k], frame, k))
+            elif angled and k == count - 1:
+                angle = _degrees(values[k])
+            else:
+                sizes.append(_size(values[k], pixel))
+    except ValueError:
+        raise ValueError(f"a value is not a number in the region: {line}")
+    found = Shapes([], "")
+    if name == "polygon":
+        _add(found, name, frame, coordinates, sizes, angle)
+        return found
+    step = 2 if angled else 1
+    if len(sizes) == step:
+        _add(found, name, frame, coordinates, sizes, angle)
+    first = len(sizes) - 2 * step
+    while first >= 0:
+        ring = [sizes[k] for k in range(first, first + 2 * step)]
+        _add(found, name, frame, coordinates, ring, angle)
+        first -= step
+    return found
+
+
+def _words(numbers: str) -> list[str]:
+    """The values of a shape, which commas or spaces separate, parentheses may surround and a
+    composite's bars may follow."""
+    plain = numbers.strip(" |").replace("(", " ").replace(")", " ").replace(",", " ")
+    return plain.lower().split()
+
+
+def _misplaced(values: list[str], places: int, angled: bool, pixel: bool) -> str:
+    """AstroPy's reason why `values`, the first `places` of them coordinates, are in units the
+    frame does not take, or ""."""
+    for k in range(len(values)):
+        if k < places:
+            if _has(values[k], "drp:hms" if pixel else "ip"):
+                kind = "pixel" if pixel else "sky"
+                return f"Cannot parse {kind} region position coordinates"
+        elif angled and k == len(values) - 1:
+            if _has(values[k], "pi"):
+                return "Cannot parse sky region angle parameter"
+        elif pixel and _has(values[k], "\"'drp"):
+            return "Cannot parse pixel region size parameters - must not be in angular units"
+        elif not pixel and _has(values[k], "pi"):
+            return "Cannot parse sky region angle parameter"
+    return ""
+
+
+def _has(value: str, letters: str) -> bool:
+    """Whether `value` holds one of `letters`."""
+    for letter in letters:
+        if letter in value:
+            return True
+    return False
+
+
+def _coordinate(value: str, frame: str, k: int) -> Raises[f64, ValueError]:
+    """The `k`th coordinate of a shape, `value`: a pixel counted from 0, or degrees."""
+    last = value[-1].copy()
+    if frame == "image":
+        return float(value.rstrip("i")) - 1.0
+    if last == "r":
+        return float(value[:-1]) * _RADIANS_TO_DEGREES
+    if last == "d":
+        return float(value[:-1])
+    if "d" in value or "h" in value:
+        return Angle(value).degree
+    if ":" in value:
+        hours = k % 2 == 0 and frame != "galactic" and frame != "ecliptic"
+        return Angle(value, "hourangle" if hours else "deg").degree
+    return float(value)
+
+
+def _degrees(value: str) -> Raises[f64, ValueError]:
+    """The angle `value` in degrees: a number of them, or with DS9's mark of another unit."""
+    last = value[-1].copy()
+    if last == "\"":
+        return float(value[:-1]) / 3600.0
+    if last == "'":
+        return float(value[:-1]) / 60.0
+    if last == "r":
+        return float(value[:-1]) * _RADIANS_TO_DEGREES
+    return float(value.rstrip("d"))
+
+
+def _size(value: str, pixel: bool) -> Raises[f64, ValueError]:
+    """The length `value`, in pixels or in arcseconds."""
+    last = value[-1].copy()
+    if pixel:
+        return float(value.rstrip("i"))
+    if last == "\"":
+        return float(value[:-1])
+    if last == "'":
+        return float(value[:-1]) * 60.0
+    return _degrees(value) * 3600.0
+
+
+def _add(
+    found: InOut[Shapes], name: str, frame: str, coordinates: list[f64], sizes: list[f64],
+    angle: f64,
+) -> None:
+    """Adds the aperture of one shape to `found`, or the reason that there is none, such as a
+    radius of 0."""
+    try:
+        if frame == "image":
+            found.apertures.append(_pixel(name, coordinates, sizes, angle))
+        else:
+            found.apertures.append(_sky(name, frame, coordinates, sizes, angle - 90.0))
+    except ValueError as error:
+        found.reason = error.message.copy()
+
+
+def _pixel(
+    name: str, coordinates: list[f64], sizes: list[f64], angle: f64,
+) -> Raises[AnyAperture, ValueError]:
+    """The aperture of a shape in pixels, `angle` in degrees."""
+    if name == "polygon":
+        corners = [(coordinates[k], coordinates[k + 1]) for k in range(0, len(coordinates), 2)]
+        return PolygonAperture.from_vertices(corners)
+    at = (coordinates[0], coordinates[1])
+    turn = angle * _deg
+    if name == "circle":
+        return CircularAperture(at, sizes[0])
+    if name == "annulus":
+        return CircularAnnulus(at, sizes[0], sizes[1])
+    if name == "ellipse":
+        if len(sizes) == 2:
+            return EllipticalAperture(at, sizes[0], sizes[1], theta=turn)
+        return EllipticalAnnulus(at, sizes[0], sizes[2], sizes[3], b_in=sizes[1], theta=turn)
+    if len(sizes) == 2:
+        return RectangularAperture(at, sizes[0], sizes[1], theta=turn)
+    return RectangularAnnulus(at, sizes[0], sizes[2], sizes[3], h_in=sizes[1], theta=turn)
+
+
+def _sky(
+    name: str, frame: str, coordinates: list[f64], sizes: list[f64], angle: f64,
+) -> Raises[AnyAperture, ValueError]:
+    """The aperture of a shape on the sky, `sizes` in arcseconds and `angle` in degrees from
+    north."""
+    places: list[SkyCoord] = []
+    for k in range(0, len(coordinates), 2):
+        places.append(SkyCoord(
+            coordinates[k] * _deg, coordinates[k + 1] * _deg, frame=_astropy_frame(frame),
+        ))
+    if name == "polygon":
+        return SkyPolygonAperture.from_vertices(places)
+    at = places[0]
+    turn = angle * _deg
+    long = [size * _arcsec for size in sizes]
+    if name == "circle":
+        return SkyCircularAperture(at, long[0])
+    if name == "annulus":
+        return SkyCircularAnnulus(at, long[0], long[1])
+    if name == "ellipse":
+        if len(sizes) == 2:
+            return SkyEllipticalAperture(at, long[0], long[1], theta=turn)
+        return SkyEllipticalAnnulus(at, long[0], long[2], long[3], b_in=long[1], theta=turn)
+    if len(sizes) == 2:
+        return SkyRectangularAperture(at, long[0], long[1], theta=turn)
+    return SkyRectangularAnnulus(at, long[0], long[2], long[3], h_in=long[1], theta=turn)
+
+
+def _astropy_frame(frame: str) -> str:
+    """AstroPy's name of DS9's sky frame `frame`."""
+    if frame == "j2000":
+        return "fk5"
+    if frame == "b1950":
+        return "fk4"
+    if frame == "ecliptic":
+        return "barycentricmeanecliptic"
+    return frame.copy()

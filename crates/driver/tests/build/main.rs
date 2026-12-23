@@ -87,6 +87,7 @@ mod detection;
 mod dicts;
 mod dispatched_methods;
 mod drop_order;
+mod ds9_regions;
 mod edge_inputs;
 mod end_indices;
 mod erfa;

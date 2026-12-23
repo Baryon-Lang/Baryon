@@ -67,9 +67,9 @@ Baryon and in what order the rows are built.
 | `SkyRectangularAnnulus` | Mapped | [`SkyRectangularAnnulus`](photutils-sky-apertures.md) |
 | `SkyRectangularAperture` | Mapped | [`SkyRectangularAperture`](photutils-sky-apertures.md) |
 | `aperture_photometry` | Mapped | [`aperture_photometry`](photutils-aperture.md); one aperture a call, [`AperturePhotometry`](photutils-aperture.md#several-apertures-at-once) for several |
-| `aperture_to_region` | Not provided | Hands shapes to the `regions` package, which has no Baryon counterpart |
+| `aperture_to_region` | Not provided | A region holds its aperture: `Region(aperture)` of [`regions`](regions.md) |
 | `decode_aperture_flags` | Mapped | [`decode_aperture_flags`](photutils-aperture.md) |
-| `region_to_aperture` | Not provided | Hands shapes to the `regions` package, which has no Baryon counterpart |
+| `region_to_aperture` | Not provided | A region holds its aperture: `region.aperture` of [`regions`](regions.md) |
 
 ## `photutils.background`
 

@@ -461,4 +461,5 @@ and every colorbar has Photutils' ticks and labels.
 
 ## Not built yet
 
-- `to_regions`, `get_region` and `get_regions`: Baryon has no `regions` package.
+- `to_regions`, `get_region` and `get_regions`: a source's outline as a region of
+  [`regions`](regions.md).
