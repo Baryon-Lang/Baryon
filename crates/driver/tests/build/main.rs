@@ -199,6 +199,7 @@ mod list_methods;
 mod list_slices;
 mod list_unpacking;
 mod lists_and_loops;
+mod long_extremes;
 mod lz4;
 mod lzma;
 mod lzma_compress;
