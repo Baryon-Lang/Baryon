@@ -285,8 +285,8 @@ On 4 cores, along an ellipse 5,000 pixels wide on a picture of 24 million pixels
 seconds with a brush of 10 or 100 pixels and 1 second with one of 400. The work grows with the area
 that all marks cover together, so a wide brush with a small `spacing` is the slow case.
 
-`paint` mixes the whole picture as light, which adds 2.5 seconds there however short the stroke is.
-`erase` adds 1.2.
+`paint`, `erase` and `smudge` work on the box around the stroke alone and copy the rest: 0.2 to 0.3
+seconds in all for a stroke 500 pixels long, and 1.5 to 3.5 for one from corner to corner.
 
 ## Not built yet
 

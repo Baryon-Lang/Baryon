@@ -16,6 +16,7 @@ are **previews**: a later release may change their names and forms. [Roadmap](..
 | [`checkerboard(size, tile=(16.0, 16.0), first="black", second="white", offset=(0.0, 0.0))`](#checkerboards-grids-and-ripples) | Tiles in two colours, in mode "RGBA;F" |
 | [`grid(size, step=(16.0, 16.0), width=1.0, color="black", ground="#0000", offset=(0.0, 0.0))`](#checkerboards-grids-and-ripples) | Lines across and down, clear between them, in mode "RGBA;F" |
 | [`ripples(size, centers, length=16.0, phase=0.0)`](#checkerboards-grids-and-ripples) | Waves around points, added up, from 0 to 1, in mode "L;F" |
+| [`coupled_maps(size, chaos=1.75, coupling=0.3, ...)`](#numbers-that-sway-each-other) | A row of numbers that change step by step, each row a step later, in mode "L;F" |
 | [`mandelbrot(size, center=(-0.75, 0.0), width=3.5, rounds=256)`](#fractals) | The Mandelbrot set, from 0 to 1, in mode "L;F" |
 | [`julia(size, c, center=(0.0, 0.0), width=3.5, rounds=256)`](#fractals) | The Julia set of `c`, likewise |
 | [`flame(size, maps, stops, center=(0.0, 0.0), width=4.0, ...)`](#flames-and-ferns), in `images.flames` | Where a jumping point lands, in mode "RGBA;F" |
@@ -161,6 +162,39 @@ def main() -> Raises[None, ValueError]:
 [0.70589656 0.5647167  0.5228667  0.8903134 ]
 ```
 
+## Numbers that sway each other
+
+GIMP's CML Explorer draws numbers in a row that change step by step, each by a rule of its own and
+by its neighbours. `coupled_maps` does that with the rule physicists use most: a number x from -1 to
+1 becomes 1 - `chaos` x², and then takes the share `coupling` of the mean of its two neighbours.
+Each row of the picture is `steps` later than the one above it, and `unseen` steps go by first. The
+row goes around, so copies of the picture meet left and right. The random numbers of the first row
+come from `seed`.
+
+```python
+from images.render import coupled_maps
+
+
+def main() -> Raises[None, ValueError]:
+    calm = coupled_maps((300, 200), 1.2, unseen=1000).to_array(f32)
+    wild = coupled_maps((300, 200), 1.9, unseen=1000).to_array(f32)
+    # With little chaos all come back to the same number every 2 or 4 steps.
+    print("calm", calm[0:3, 7, 0], calm[4:7, 7, 0])
+    print("wild", wild[0:3, 7, 0], wild[4:7, 7, 0])
+```
+
+```text
+calm [0.9895182  0.44974425 0.9895182 ] [0.9895182  0.44974425 0.9895182 ]
+wild [0.6059776  0.9529607  0.22556631] [0.7945418 0.6428378 0.7953703]
+```
+
+| `chaos` and `coupling` | What the picture shows |
+| --- | --- |
+| Up to 1.4, any | A rhythm in time, in stripes and patches |
+| About 1.45 and 0.1 to 0.4 | Patches that stay for ever, each with a rhythm of its own |
+| About 1.75 and 0.3 | Triangles of calm within chaos, as on some sea shells |
+| 1.9 to 2 | Chaos everywhere |
+
 ## Fractals
 
 Each pixel is a number of the complex plane. It is squared and moved by `c`, again and again, and
@@ -255,6 +289,33 @@ the mean of those the point had there; each jump takes it half of the way to the
 `width` is how much of the plane the picture is wide, and y grows upward. `quality` is how many
 jumps there are for each pixel: 50 is enough for a look, and 500 for a smooth picture.
 
+With `symmetry=6` the figure is the same after each sixth of a turn about 0, 0. Below 0 it is also
+its own mirror image: -1 is that alone, and -5 a star. `last` is one map more that each place goes
+through before it is drawn, a lens over the whole figure:
+
+```python
+from images.flames import Map, Variation, flame
+
+
+def main() -> Raises[None, ValueError]:
+    arm = [
+        Map((0.7, -0.5, 0.6, 0.5, 0.7, -0.3), variations=[(Variation.SINUSOIDAL, 0.9)]),
+        Map((-0.7, 0.3, 0.8, -0.3, -0.7, 0.5), shade=1.0),
+    ]
+    stops = [(0.0, "gold"), (1.0, "crimson")]
+    star = flame((200, 200), arm, stops, symmetry=-5)
+    lens = Map((1.0, 0.0, 0.0, 0.0, 1.0, 0.0), variations=[(Variation.FISHEYE, 1.0)])
+    seen = flame((200, 200), arm, stops, symmetry=-5, last=lens)
+    for picture in [star, seen]:
+        alpha = picture.to_array(f32)[:, :, 3].copy()
+        print("left", round(alpha[:, :100].mean(), 2), "right", round(alpha[:, 100:].mean(), 2))
+```
+
+```text
+left 0.64 right 0.65
+left 0.34 right 0.35
+```
+
 ## Curves and mazes
 
 `spirograph` rolls a toothed wheel around in a ring, or around it with `outside`. The curve has
@@ -310,7 +371,7 @@ For 24 million pixels on four cores: 0.5 seconds for each octave of simplex nois
 Perlin noise, and 1.5 to 2 for cells. For 6 million: 0.3 for a checkerboard, and 0.2 for the whole
 Mandelbrot set with 500 rounds, which grows with the rounds and the share of pixels that stay. A
 flame takes 1.5 to 3 seconds for 100 million jumps, which is 50 for each of 2 million pixels, and a
-maze of a million cells 0.15.
+maze of a million cells 0.15. `coupled_maps` takes 0.1 for 24 million numbers.
 
 ## Sources
 
@@ -319,12 +380,13 @@ image synthesizer" (SIGGRAPH 1985). Simplex noise follows Gustavson and McEwan, 
 noise and flow noise in two and three dimensions" (Journal of Computer Graphics Techniques 11,
 2022), cells Worley, "A cellular texture basis function" (SIGGRAPH 1996). The sets follow Peitgen
 and Richter, "The Beauty of Fractals" (1986), and their counts Vepstas, "Renormalizing the
-Mandelbrot escape" (1997). Flames follow Draves and Reckase, "The fractal flame algorithm" (2003,
+Mandelbrot escape" (1997). Numbers in a row follow Kaneko, "Pattern dynamics in spatiotemporal
+chaos" (Physica D 34, 1989). Flames follow Draves and Reckase, "The fractal flame algorithm" (2003,
 revised 2008), and ferns Barnsley, "Fractals Everywhere" (1988). The random numbers are Baryon's
 own, so a seed gives another pattern than in GIMP. Settings are GIMP's as its manual describes them,
 except that its Cell Noise also has octaves.
 
 ## Not built yet
 
-A last map, symmetry and motion for flames, and GIMP's CML Explorer, Qbist and Sphere Designer
+Motion for flames, the other rules of GIMP's CML Explorer, and its Qbist and Sphere Designer
 (roadmap 4.8.11).

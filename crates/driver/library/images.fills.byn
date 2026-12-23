@@ -25,6 +25,7 @@ from math import atan2, floor, hypot, isfinite, pi
 from images import Image
 from images.layers import Blend, with_layer
 from images.selections import Selection
+from images_brushes_paint import painted
 from images_named import color_of
 
 
@@ -181,11 +182,13 @@ def fill(
 
     As above, and when `paint` is no colour.
     """
+    if selection is not None:
+        return painted(image, selection, paint, mode, opacity)
     color = color_of(paint)
     layer = Array.zeros((image.height, image.width, 4), f32)
     for k in range(4):
         layer[:, :, k] = f32(color[k] / 255.0)
-    return with_layer(image, Image.fromarray(layer), mode, opacity, selection)
+    return with_layer(image, Image.fromarray(layer), mode, opacity)
 
 
 def color_by_brightness(

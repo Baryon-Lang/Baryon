@@ -6,8 +6,9 @@ the pixel there, and the colour that goes with the maps it took is added up.
 
 Sources: Barnsley, "Fractals Everywhere" (Academic Press, 1988), for the game; Draves and Reckase,
 "The Fractal Flame Algorithm" (2003, revised 2008), <https://flam3.com/flame_draves.pdf>, for the
-variations, whose formulas are numbered there, the colours, and brightness by the logarithm of the
-count. That the brightest pixel is 1, and that brightness is given as alpha, are our own.
+variations, whose formulas are numbered there, the colours, brightness by the logarithm of the
+count, the map after the last jump, and the maps that make a flame even. That the brightest pixel
+is 1, and that brightness is given as alpha, are our own.
 """
 
 from math import atan2, cos, cosh, exp, floor, log, pi, sin, sinh, sqrt
@@ -69,8 +70,10 @@ def landed(
     """What `quality` jumps for each pixel leave in it: red, green and blue added up, and the count.
 
     `chances` has for each map the chance of it or one before it, `straight` its six numbers, and
-    `shades` its place in `colors`, a table of colours. The middle of the picture is `center`, y
-    grows upward, and the picture is `width` wide."""
+    `shades` its place in `colors`, a table of colours, or -1 for a map that leaves the colour as it
+    is. One map more in `straight` and `shades` than in `chances` is the one that a place goes
+    through before it is counted, and from which the point does not go on. The middle of the picture
+    is `center`, y grows upward, and the picture is `width` wide."""
     sums = Array.zeros((size[1], size[0], 4), f64)
     step = width / float(size[0])
     left = center[0] - 0.5 * width
@@ -80,6 +83,7 @@ def landed(
     where = Array.zeros((_POINTS, _JUMPS), i64)
     shade = Array.zeros((_POINTS, _JUMPS), i64)
     last = len(chances) - 1
+    through = straight.shape[0] > len(chances)
     for batch in range(batches):
         for point in prange(_POINTS):
             draws = Philox(seed, batch * _POINTS + point)
@@ -90,15 +94,9 @@ def landed(
                 which = 0
                 while which < last and draw >= chances[which]:
                     which += 1
-                a = straight[which, 0] * x + straight[which, 1] * y + straight[which, 2]
-                b = straight[which, 3] * x + straight[which, 4] * y + straight[which, 5]
-                x, y = 0.0, 0.0
-                for bend in bends:
-                    if bend.owner == which:
-                        right, down = bent(bend.kind, a, b, draws)
-                        x += bend.share * right
-                        y += bend.share * down
-                tint = 0.5 * (tint + shades[which])
+                x, y = _sent(straight, bends, which, x, y, draws)
+                if shades[which] >= 0.0:
+                    tint = 0.5 * (tint + shades[which])
                 if not (abs(x) < 1e10 and abs(y) < 1e10):
                     # Gone for good, so it begins anew.
                     x, y = 2.0 * draws.uniform() - 1.0, 2.0 * draws.uniform() - 1.0
@@ -107,10 +105,14 @@ def landed(
                 if unseen > 0:
                     unseen -= 1
                     continue
-                column, row = floor((x - left) / step), floor((top - y) / step)
+                seen_x, seen_y, seen_tint = x, y, tint
+                if through:
+                    seen_x, seen_y = _sent(straight, bends, last + 1, x, y, draws)
+                    seen_tint = 0.5 * (tint + shades[last + 1])
+                column, row = floor((seen_x - left) / step), floor((top - seen_y) / step)
                 if 0.0 <= column < float(size[0]) and 0.0 <= row < float(size[1]):
                     where[point, jump] = int(row) * size[0] + int(column)
-                    shade[point, jump] = int(tint * float(colors.shape[0] - 1) + 0.5)
+                    shade[point, jump] = int(seen_tint * float(colors.shape[0] - 1) + 0.5)
         # One after another, so that no two points count in one pixel at once.
         for point in range(_POINTS):
             for jump in range(_JUMPS):
@@ -122,6 +124,21 @@ def landed(
                     sums[row, column, 2] += colors[k, 2]
                     sums[row, column, 3] += 1.0
     return sums
+
+
+def _sent(
+    straight: Array[f64, 2], bends: list[Bend], which: int, x: f64, y: f64, draws: InOut[Philox]
+) -> tuple[f64, f64]:
+    """Where the map numbered `which` sends the place `x`, `y`."""
+    a = straight[which, 0] * x + straight[which, 1] * y + straight[which, 2]
+    b = straight[which, 3] * x + straight[which, 4] * y + straight[which, 5]
+    right, up = 0.0, 0.0
+    for bend in bends:
+        if bend.owner == which:
+            across, along = bent(bend.kind, a, b, draws)
+            right += bend.share * across
+            up += bend.share * along
+    return (right, up)
 
 
 def shown(sums: Array[f64, 3], gamma: f64) -> Array[f32, 3]:

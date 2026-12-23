@@ -5,7 +5,7 @@ Source: Heckbert (1989), "Fundamentals of texture mapping and image warping", se
 matrix that takes a square to four corners.
 """
 
-from math import floor, isfinite
+from math import ceil, floor, isfinite
 
 
 class Move(Struct):
@@ -61,21 +61,31 @@ def along_plane(
     return Move(there, back, step)
 
 
-def moved(pixels: Array[f32, 3], shape: tuple[int, int], move: Move) -> Array[f32, 3]:
+def moved(
+    pixels: Array[f32, 3],
+    shape: tuple[int, int],
+    move: Move,
+    corner: tuple[int, int] = (0, 0),
+    first: tuple[int, int] = (0, 0),
+) -> Array[f32, 3]:
     """The picture of `shape`, rows first, in which each place shows what `move` finds for it in
     `pixels`: red, green, blue and alpha, read between the four nearest pixels. What comes from
-    outside, or from beyond the horizon, is clear."""
+    outside, or from beyond the horizon, is clear. The first pixel of the new picture is at
+    `corner`, a column and a row, and that of `pixels` at `first`, when either is a part of a larger
+    one."""
     out = Array.zeros((shape[0], shape[1], 4), f32)
     width = shape[1]
     for row in prange(shape[0]):
         for column in range(width):
-            on = _led(move.there, float(column) + 0.5, float(row) + 0.5)
+            x, y = float(corner[0] + column) + 0.5, float(corner[1] + row) + 0.5
+            on = _led(move.there, x, y)
             if on[2] <= 0.0:
                 continue
             place = _led(move.back, on[0] / on[2] + move.step[0], on[1] / on[2] + move.step[1])
             if place[2] <= 0.0:
                 continue
-            x, y = place[0] / place[2] - 0.5, place[1] / place[2] - 0.5
+            x = place[0] / place[2] - 0.5 - float(first[0])
+            y = place[1] / place[2] - 0.5 - float(first[1])
             color = _between(pixels, x, y)
             if color[3] > 0.0:
                 out[row, column, 0] = f32(color[0] / color[3])
@@ -83,6 +93,29 @@ def moved(pixels: Array[f32, 3], shape: tuple[int, int], move: Move) -> Array[f3
                 out[row, column, 2] = f32(color[2] / color[3])
                 out[row, column, 3] = f32(color[3])
     return out
+
+
+def seen(
+    box: tuple[int, int, int, int], size: tuple[int, int], move: Move
+) -> tuple[int, int, int, int]:
+    """The box of a picture of `size`, width first, that `moved` reads to fill `box`: left, top,
+    right and bottom, the last two left out. It is empty when all comes from outside."""
+    left, top, right, bottom = float(size[0]), float(size[1]), 0.0, 0.0
+    # A plane leads straight lines to straight lines, so the corners hold all between them.
+    for x in [box[0], box[2]]:
+        for y in [box[1], box[3]]:
+            on = _led(move.there, float(x), float(y))
+            if on[2] <= 0.0:
+                return (0, 0, size[0], size[1])
+            place = _led(move.back, on[0] / on[2] + move.step[0], on[1] / on[2] + move.step[1])
+            if place[2] <= 0.0:
+                return (0, 0, size[0], size[1])
+            across, down = place[0] / place[2], place[1] / place[2]
+            left, top = min(left, across - 2.0), min(top, down - 2.0)
+            right, bottom = max(right, across + 2.0), max(bottom, down + 2.0)
+    first = (int(floor(max(left, 0.0))), int(floor(max(top, 0.0))))
+    last = (int(ceil(min(right, float(size[0])))), int(ceil(min(bottom, float(size[1])))))
+    return (first[0], first[1], max(last[0], first[0]), max(last[1], first[1]))
 
 
 def _between(pixels: Array[f32, 3], x: f64, y: f64) -> tuple[f64, f64, f64, f64]:

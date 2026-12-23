@@ -17,7 +17,7 @@ def main() -> Raises[None, OSError | ValueError]:
 ```
 """
 
-from math import isfinite
+from math import cos, isfinite, pi, sin
 
 from images import Image
 from images.fills import color_by_brightness
@@ -57,6 +57,8 @@ def flame(
     quality: f64 = 50.0,
     gamma: f64 = 2.2,
     seed: int = 0,
+    symmetry: int = 1,
+    last: Map | None = None,
 ) -> Raises[Image, ValueError]:
     """Where a point goes that jumps for ever by one of `maps`, drawn at random each time, as a
     picture of `size`, width first, in mode "RGBA;F".
@@ -71,6 +73,13 @@ def flame(
     the picture is wide. The point makes `quality` jumps for each pixel, on average: more is
     smoother and takes longer. A point that flies off to infinity begins anew.
 
+    With a `symmetry` of 2 or more the figure looks the same when it is turned about 0, 0 by that
+    part of a circle. Below 0 it is also its own mirror image, left and right: -1 is that alone, and
+    -5 a star of five. The maps of `maps` then make one part of it.
+
+    `last` is a map that each place goes through before it is drawn, a lens over the whole flame.
+    The point jumps on from where it was. Its `weight` does not count.
+
     ```python
     def main() -> Raises[None, ValueError]:
         corners = [(0.0, 0.0), (0.5, 0.0), (0.0, 0.5)]
@@ -83,7 +92,7 @@ def flame(
 
     `ValueError` when a side of `size` is below 1, there is no map, a `weight` is below 0 or all
     are 0, a `shade` is not from 0 to 1, `width`, `quality` or `gamma` is not above 0, a number is
-    not finite, or `stops` are not those of a gradient.
+    not finite, `symmetry` is 0 or beyond 100 either way, or `stops` are not those of a gradient.
     """
     if size[0] < 1 or size[1] < 1:
         raise ValueError(f"a picture has at least one pixel, not {size[0]} by {size[1]}")
@@ -92,33 +101,67 @@ def flame(
     for name, value in [("width", width), ("quality", quality), ("gamma", gamma)]:
         if not (value > 0.0 and isfinite(value)):
             raise ValueError(f"{name} is above 0, not {value}")
+    if symmetry == 0 or abs(symmetry) > 100:
+        raise ValueError(f"symmetry is -100 to 100 and not 0, not {symmetry}")
     ramp: Array[f32, 2] = Array.zeros((1, _COLORS), f32)
     for k in range(_COLORS):
         ramp[0, k] = f32(float(k) / float(_COLORS - 1))
     table = color_by_brightness(Image.fromarray(ramp), stops).to_array(f32).astype(f64)
-    chances, shades = Array.zeros((len(maps),), f64), Array.zeros((len(maps),), f64)
-    straight = Array.zeros((len(maps), 6), f64)
+    # The maps, those that turn, and the one that mirrors; after them the last.
+    turns, count = abs(symmetry), len(maps) + abs(symmetry) - 1 + (1 if symmetry < 0 else 0)
+    chances = Array.zeros((count,), f64)
+    shades = Array.zeros((count + (0 if last is None else 1),), f64)
+    straight = Array.zeros((len(shades), 6), f64)
     bends: list[Bend] = []
     total = 0.0
     for k in range(len(maps)):
         _check(maps[k])
         total += maps[k].weight
         chances[k] = total
-        shades[k] = maps[k].shade
-        a, b, c, d, e, f = maps[k].straight
-        straight[k, 0], straight[k, 1], straight[k, 2] = a, b, c
-        straight[k, 3], straight[k, 4], straight[k, 5] = d, e, f
-        if len(maps[k].variations) == 0:
-            bends.append(Bend(k, Variation.LINEAR, 1.0))
-        for kind, share in maps[k].variations:
-            bends.append(Bend(k, kind, share))
+        _write(maps[k], k, straight, shades, bends)
     if not (total > 0.0 and isfinite(total)):
         raise ValueError("a flame needs a map with a weight above 0")
+    # Each turn is drawn as often as all of `maps`, and the mirror as often as all before it. They
+    # leave the colour alone, or the parts of the figure would have different ones.
+    own = total
+    for k in range(len(maps), count):
+        turned = k - len(maps) + 1
+        total += own if turned < turns else total
+        chances[k] = total
+        shades[k] = -1.0
+        angle = 2.0 * pi * float(turned) / float(turns)
+        if turned < turns:
+            straight[k, 0], straight[k, 1] = cos(angle), -sin(angle)
+            straight[k, 3], straight[k, 4] = sin(angle), cos(angle)
+        else:
+            straight[k, 0], straight[k, 4] = -1.0, 1.0
+        bends.append(Bend(k, Variation.LINEAR, 1.0))
+    if last is not None:
+        _check(last)
+        _write(last, count, straight, shades, bends)
     chances /= total
     sums = landed(
         size, center, width, chances, straight, shades, bends, table[0, :, :], quality, seed
     )
     return Image.fromarray(shown(sums, gamma))
+
+
+def _write(
+    map: Map,
+    k: int,
+    straight: InOut[Array[f64, 2]],
+    shades: InOut[Array[f64, 1]],
+    bends: InOut[list[Bend]],
+) -> None:
+    """Writes `map` as the one numbered `k`."""
+    shades[k] = map.shade
+    a, b, c, d, e, f = map.straight
+    straight[k, 0], straight[k, 1], straight[k, 2] = a, b, c
+    straight[k, 3], straight[k, 4], straight[k, 5] = d, e, f
+    if len(map.variations) == 0:
+        bends.append(Bend(k, Variation.LINEAR, 1.0))
+    for kind, share in map.variations:
+        bends.append(Bend(k, kind, share))
 
 
 def _check(map: Map) -> Raises[None, ValueError]:

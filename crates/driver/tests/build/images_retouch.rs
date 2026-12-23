@@ -45,6 +45,20 @@ fn colour_is_dragged_and_light_goes_by_stops() -> io::Result<()> {
     Ok(())
 }
 
+/// Only the box that a mark can reach changes, and it changes as if the whole picture were worked
+/// on.
+#[test]
+fn a_mark_changes_only_its_box() -> io::Result<()> {
+    let found = printed_beside(
+        "images-boxes",
+        include_str!("../fixtures/images/boxes.byn"),
+        &[],
+        &[],
+    )?;
+    assert_eq!(found, BOXES);
+    Ok(())
+}
+
 /// Each program of the reference pages prints what the page says.
 #[test]
 fn the_retouch_pages_print_what_they_say() -> io::Result<()> {
@@ -125,4 +139,83 @@ rate is 0 to 1, not nan
 stops is -20 to 20, not nan
 stops is -20 to 20, not 21.0
 images and selection do not match
+";
+
+/// What `boxes.byn` prints: a mode, a pen, a call, a sum of the result and the pixels that changed.
+const BOXES: &str = "\
+RGB 0 paint 1876641.9873 1001
+RGB 0 erase 1833188.1206 1006
+RGB 0 smudge 1879097.7807 980
+RGB 0 clone 1869198.2896 1006
+RGB 0 plane 1869033.9130 1007
+RGB 0 heal 1870579.6303 1005
+RGB 0 dodge 1876918.5711 974
+RGB 0 layer 1873831.9400 832
+RGB 1 paint 1906487.5408 3931
+RGB 1 erase 1716157.2662 3958
+RGB 1 smudge 1888847.4203 3952
+RGB 1 clone 1870714.1459 3416
+RGB 1 plane 1872704.8789 3365
+RGB 1 heal 1864981.2580 3403
+RGB 1 dodge 1907856.9157 3864
+RGB 1 layer 1894825.4850 3325
+RGB 2 paint 1867766.0380 0
+RGB 2 erase 1867766.0380 0
+RGB 2 smudge 1867766.0380 0
+RGB 2 clone 1867766.0380 0
+RGB 2 plane 1867766.0380 0
+RGB 2 heal 1867766.0380 0
+RGB 2 dodge 1867766.0380 0
+RGB 2 layer 1867766.0380 0
+RGB fill 1981718.1456 14488
+LA;16 0 paint 1476686.8885 1025
+LA;16 0 erase 1438332.3726 908
+LA;16 0 smudge 1433303.0849 1310
+LA;16 0 clone 1463639.1207 1025
+LA;16 0 plane 1462808.2456 1025
+LA;16 0 heal 1463997.2207 903
+LA;16 0 dodge 1464497.2476 1025
+LA;16 0 layer 1462053.8678 905
+LA;16 1 paint 1553488.8188 4000
+LA;16 1 erase 1386122.2173 3532
+LA;16 1 smudge 1351629.4318 5273
+LA;16 1 clone 1489976.0326 3470
+LA;16 1 plane 1487773.5630 3416
+LA;16 1 heal 1483978.0538 3047
+LA;16 1 dodge 1500146.7708 3993
+LA;16 1 layer 1489476.2806 3530
+LA;16 2 paint 1453799.6251 0
+LA;16 2 erase 1453799.6251 0
+LA;16 2 smudge 1453799.6251 0
+LA;16 2 clone 1453799.6251 0
+LA;16 2 plane 1453799.6251 0
+LA;16 2 heal 1453799.6251 0
+LA;16 2 dodge 1453799.6251 0
+LA;16 2 layer 1453799.6251 0
+LA;16 fill 1486282.7057 12886
+RGBA;F 0 paint 1469126.3355 1025
+RGBA;F 0 erase 1435813.1217 909
+RGBA;F 0 smudge 1438256.4097 1310
+RGBA;F 0 clone 1463659.5560 1025
+RGBA;F 0 plane 1462543.0973 1025
+RGBA;F 0 heal 1465577.8444 903
+RGBA;F 0 dodge 1462119.8532 1025
+RGBA;F 0 layer 1457345.2516 909
+RGBA;F 1 paint 1528772.9565 4006
+RGBA;F 1 erase 1383602.9588 3542
+RGBA;F 1 smudge 1373836.8536 5281
+RGBA;F 1 clone 1494881.8457 3476
+RGBA;F 1 plane 1492004.3152 3423
+RGBA;F 1 heal 1488527.9257 3054
+RGBA;F 1 dodge 1498436.6859 4005
+RGBA;F 1 layer 1478352.9174 3542
+RGBA;F 2 paint 1451280.3701 0
+RGBA;F 2 erase 1451280.3701 0
+RGBA;F 2 smudge 1451280.3701 0
+RGBA;F 2 clone 1451280.3701 0
+RGBA;F 2 plane 1451280.3701 0
+RGBA;F 2 heal 1451280.3701 0
+RGBA;F 2 dodge 1451280.3701 0
+RGBA;F 2 layer 1451280.3701 0
+RGBA;F fill 1551936.9810 12838
 ";

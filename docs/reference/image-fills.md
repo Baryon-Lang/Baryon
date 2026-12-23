@@ -172,8 +172,8 @@ def main() -> Raises[None, ValueError]:
 ## Cost
 
 On 4 cores and 24 million pixels, `render` takes 0.4 seconds for a linear gradient and 0.6 for a
-conic one. `fill` takes 3 seconds, since it mixes the whole picture as light, whatever the size of
-the selection.
+conic one. `fill` takes 1.5 to 3 seconds for the whole picture, and 0.1 for a small selection, since
+only the box around that is mixed.
 
 ## Not built yet
 

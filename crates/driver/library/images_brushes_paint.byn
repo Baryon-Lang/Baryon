@@ -2,15 +2,19 @@
 A path becomes the touches of a pen, settings are checked, and a stroke paints a picture or clears
 it. A program cannot import this file."""
 
-from math import inf, isfinite
+from math import ceil, floor, inf, isfinite
 
 from images import Image
 from images.layers import Blend, with_layer
 from images.selections import Selection
+from images_box import box_of, part_of, put_back
+from images_brushes_dabs import Dab, Tip
 from images_brushes_strokes import Dynamic, Touch
+from images_linear import divided, light_of, multiplied, of_light
 from images_modes import channels_in, depth_in, mode_name
 from images_named import color_of
 from images_paths_curves import Curve, flattened
+from images_retouch_light import dragged
 
 # How far the lines that stand for a curve may stray from it, in pixels.
 _AWAY: Final = 0.01
@@ -30,27 +34,83 @@ def touches_on(curve: Curve) -> Raises[list[Touch], ValueError]:
 
 
 def painted(
-    image: Image, stroke: Selection, color: str, mode: Blend
+    image: Image, stroke: Selection, color: str, mode: Blend, opacity: f64 = 1.0
 ) -> Raises[Image, ValueError]:
-    """`image` with `color` where `stroke` is."""
+    """`image` with `color` where `stroke` is.
+
+    # Errors
+
+    `ValueError` when the sizes differ, `color` is no colour, or `opacity` is outside 0 to 1.
+    """
     samples = color_of(color)
-    layer = Array.zeros((image.height, image.width, 4), f32)
+    check("opacity", opacity, 0.0, 1.0)
+    width, height = stroke.size
+    if width != image.width or height != image.height:
+        raise ValueError("images and selection do not match")
+    mask = stroke.to_array()
+    box = box_of(mask)
+    if box[2] == 0:
+        return image.copy()
+    layer = Array.zeros((box[3] - box[1], box[2] - box[0], 4), f32)
     for k in range(4):
         layer[:, :, k] = f32(samples[k] / 255.0)
-    return with_layer(image, Image.fromarray(layer), mode, 1.0, stroke)
+    stroked = Selection.from_array(part_of(mask, box))
+    part = with_layer(image.crop(box), Image.fromarray(layer), mode, opacity, stroked)
+    return put_back(image, part, box)
 
 
 def cleared(image: Image, stroke: Selection) -> Raises[Image, ValueError]:
     """`image` with less alpha where `stroke` is, in its own mode with alpha."""
     channels = channels_in(image.mode)
     mode = mode_name(depth_in(image.mode), channels + channels % 2)
-    samples = image.convert("RGBA;F").to_array(f32)
     mask = stroke.to_array()
-    columns = image.width
+    box = box_of(mask)
+    if box[2] == 0:
+        return image.convert(mode)
+    mask = part_of(mask, box)
+    samples = image.crop(box).convert("RGBA;F").to_array(f32)
+    columns = samples.shape[1]
     for row in prange(samples.shape[0]):
         for column in range(columns):
             samples[row, column, 3] *= f32(1.0) - mask[row, column]
-    return Image.fromarray(samples).convert(mode)
+    return put_back(image.convert(mode), Image.fromarray(samples), box)
+
+
+def smudged(
+    image: Image, tip: Tip, strokes: list[list[Dab]], rate: f64
+) -> Raises[Image, ValueError]:
+    """`image` with its colours dragged along by each of `strokes` in turn."""
+    box = _around(strokes, image.size)
+    if box[2] <= box[0] or box[3] <= box[1]:
+        return image.copy()
+    part = image.crop(box)
+    light = multiplied(light_of(part))
+    for stroke in strokes:
+        dabs: list[Dab] = []
+        for dab in stroke:
+            dabs.append(Dab(
+                dab.x - float(box[0]), dab.y - float(box[1]), dab.radius, dab.aspect, dab.angle,
+                dab.hardness, dab.opacity, dab.flow, dab.picture,
+            ))
+        dragged(light, tip, dabs, rate)
+    return put_back(image, of_light(part, divided(light)), box)
+
+
+def _around(strokes: list[list[Dab]], size: tuple[int, int]) -> tuple[int, int, int, int]:
+    """The box of all that `strokes` can drag on a picture of `size`, and of where it comes from:
+    left, top, right and bottom, the last two left out. It is empty when they are beside it."""
+    left, top, right, bottom = float(size[0]), float(size[1]), 0.0, 0.0
+    for stroke in strokes:
+        for k in range(1, len(stroke)):
+            dab, last = stroke[k], stroke[k - 1]
+            # What a mark covers, turned any way, and a step back, between two pixels.
+            reach = 1.5 * max(dab.radius, 0.5) + max(abs(dab.x - last.x), abs(dab.y - last.y)) + 3.0
+            left, top = min(left, dab.x - reach), min(top, dab.y - reach)
+            right, bottom = max(right, dab.x + reach), max(bottom, dab.y + reach)
+    return (
+        int(floor(max(left, 0.0))), int(floor(max(top, 0.0))),
+        int(ceil(min(right, float(size[0])))), int(ceil(min(bottom, float(size[1])))),
+    )
 
 
 def check(name: str, value: f64, least: f64, most: f64) -> Raises[None, ValueError]:
