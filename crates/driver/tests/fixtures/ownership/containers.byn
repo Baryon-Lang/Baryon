@@ -481,3 +481,45 @@ def sort_list():
     show(xs[0])
     xs.sort(reverse=True)
     show(xs[0])
+
+
+# site: sort_by_key
+# A list sorted by a number, by a text and by a tuple that owns one, and by a key function that
+# fails, which leaves the list as it was.
+class SortByKeyItem(Struct):
+    item: ITEM
+    rank: int
+
+
+def sort_by_key_rank(value: SortByKeyItem) -> int:
+    return value.rank
+
+
+def sort_by_key_name(value: SortByKeyItem) -> str:
+    return f"n{value.rank}"
+
+
+def sort_by_key_both(value: SortByKeyItem) -> tuple[str, int]:
+    return (f"n{value.rank % 2}", value.rank)
+
+
+def sort_by_key_fails(value: SortByKeyItem) -> Raises[str, Oops]:
+    if value.rank == 2:
+        raise Oops(f"rank{value.rank}")
+    return f"n{value.rank}"
+
+
+def sort_by_key():
+    xs = [SortByKeyItem(make(4 - k), 4 - k) for k in range(4)]
+    xs.sort(key=sort_by_key_rank)
+    show(xs[0].item)
+    xs.sort(key=sort_by_key_name, reverse=True)
+    show(xs[0].item)
+    xs.sort(key=sort_by_key_both)
+    show(xs[0].item)
+    try:
+        xs.sort(key=sort_by_key_fails)
+    except Oops as e:
+        print(e.what)
+    show(xs[3].item)
+    print(sorted([f"b{1}", f"a{1}"], key=str.upper))

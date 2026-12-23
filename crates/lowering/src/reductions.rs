@@ -14,7 +14,8 @@
 //!   turn an infinite sum into a NaN. With an integer start, or none, the first element is
 //!   added to the start without compensation, as CPython adds it before its float loop starts.
 //!
-//! An array sums as `a.sum()` does, in `NumPy`'s pairwise order, so array code matches `NumPy`.
+//! An array sums as `a.sum()` does, in `NumPy`'s pairwise order, so array code matches `NumPy`,
+//! and a start is added to that sum.
 
 use crate::builder::Builder;
 use mir::{
@@ -78,11 +79,11 @@ impl<'db> Builder<'db> {
         let ty = self.ty(sequence);
         let element = match ty.kind(self.db) {
             TypeKind::List(element) => *element,
-            _ if self.is_array(ty) && start.is_none() => {
-                return self.array_sum(place, sequence, node);
-            }
             _ if self.is_array(ty) => {
-                return self.unsupported(node, "`sum` of an array with a start");
+                return match start {
+                    Some(start) => self.array_sum_from(place, (sequence, start), node),
+                    None => self.array_sum(place, sequence, node),
+                };
             }
             _ => return self.unsupported(node, "`sum` of this value"),
         };

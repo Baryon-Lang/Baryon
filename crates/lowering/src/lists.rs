@@ -10,7 +10,7 @@
 
 use crate::builder::Builder;
 use mir::{Argument, Builtin, Callee, Operand, Piece, Place, Projection, Rvalue, TerminatorKind};
-use syntax::{NodeId, Role, SyntaxKind};
+use syntax::{NodeId, Role};
 use types::{FormatSpec, Type, TypeKind};
 
 impl<'db> Builder<'db> {
@@ -150,23 +150,19 @@ impl<'db> Builder<'db> {
         Some(element)
     }
 
-    /// `sorted(list)` or `sorted(list, reverse=flag)` into `place` (roadmap 1.13.13): a copy of
-    /// the list, as `copy()` makes, sorted in place by [`Builtin::Sort`], which is stable and
-    /// puts every float NaN last (chief designer, 2026-11-10). The flag is a `bool`, `False` when
-    /// left out.
+    /// `sorted(list)`, with `reverse=` and `key=`, into `place` (roadmap 1.13.13): a copy of the
+    /// list, as `copy()` makes, sorted in place by [`Builtin::Sort`], which is stable and puts
+    /// every float NaN last (chief designer, 2026-11-10). With `key=`, the `sort_keys` module.
     ///
     /// Cost: the copy, then O(n log n) comparisons.
-    pub(crate) fn sorted(
-        &mut self,
-        place: &Place,
-        list: NodeId,
-        reverse: Option<NodeId>,
-        node: NodeId,
-    ) {
+    pub(crate) fn sorted(&mut self, place: &Place, list: NodeId, node: NodeId) {
         let ty = self.ty(list);
         let TypeKind::List(element) = ty.kind(self.db) else {
             return self.unsupported(node, "`sorted` of anything but a list");
         };
+        if let Some(key) = self.keyword_of(node, "key") {
+            return self.sorted_by_key(place, list, key, node);
+        }
         let orderable = matches!(
             element.kind(self.db),
             TypeKind::Str | TypeKind::Primitive(_)
@@ -174,20 +170,9 @@ impl<'db> Builder<'db> {
         if !orderable {
             return self.unsupported(node, "`sorted` of a list of these elements");
         }
-        let names: Vec<NodeId> = self
-            .tree
-            .child(node, Role::Arguments)
-            .into_iter()
-            .flat_map(|list| self.tree.children_with(list, Role::Item))
-            .filter(|&item| self.tree.kind(item) == SyntaxKind::Keyword)
-            .filter_map(|item| self.tree.child(item, Role::Name))
-            .collect();
-        if names.iter().any(|&name| self.text_of(name) != "reverse") {
-            return self.unsupported(node, "`sorted` with `key=`");
-        }
         self.built_copy(place.clone(), list, node);
         let nothing = self.temporary(Type::new(self.db, TypeKind::None), node);
-        self.sort_in_place(Place::from(nothing), place.clone(), reverse, node);
+        self.sort_in_place(Place::from(nothing), place.clone(), node);
     }
 
     /// Whether the elements of the list type `ty` can be copied into a new list: copy types and
