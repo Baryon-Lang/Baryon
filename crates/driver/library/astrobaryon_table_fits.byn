@@ -8,11 +8,13 @@ file for the rest: which file is FITS, what its header says of each column, and 
 
 The table read is the first binary table of the file, as in AstroPy. AstroPy describes what FITS
 has no cards for, such as the frame of a column of positions, as YAML in `COMMENT` cards; a column
-that is part of such a thing is refused, not read without it. Times have cards of their own, which
-`<std>/astrobaryon_table_fits_times.byn` reads.
+that is part of such a thing is refused, not read without it, and
+`<std>/astrobaryon_table_fits_positions.byn` makes the positions. Times have cards of their own,
+which `<std>/astrobaryon_table_fits_times.byn` reads.
 """
 
 from astrobaryon_table_columns import TableColumns, checked_columns, take_notes
+from astrobaryon_table_fits_positions import BEGIN, END
 from astrobaryon_table_fits_times import fits_time_kind, fits_time_values
 from astrobaryon_units_fits import fits_unit
 from astrobaryon_units_text import unit_text
@@ -35,20 +37,12 @@ from yaml_nodes import MAPPING, SEQUENCE, YamlNode, scalar
 from yaml_reader import read_yaml
 from math import isnan
 
-# The lines of comment between which AstroPy describes what FITS has no cards for.
-_BEGIN: Final = "--BEGIN-ASTROPY-SERIALIZED-COLUMNS--"
-_END: Final = "--END-ASTROPY-SERIALIZED-COLUMNS--"
 
-
-def table_is_fits(
-    path: str, format: str, names: list[str], datatypes: list[str]
-) -> Raises[bool, OSError | ValueError]:
+def table_is_fits(path: str, format: str) -> Raises[bool, OSError | ValueError]:
     """Whether `Table` reads and writes the file `path` as FITS: `format`, what the program wrote as
-    `format=`, is `fits`, or is empty and the path ends as AstroPy's FITS files do. `names` and
-    `datatypes` are the columns of the frame and their types.
+    `format=`, is `fits`, or is empty and the path ends as AstroPy's FITS files do.
 
-    Raises `ValueError` for a compressed file and for a column of positions, whose frame a FITS file
-    holds in cards that `Table` does not read or write yet."""
+    Raises `ValueError` for a compressed file."""
     name = path.lower()
     fits = format == "fits"
     for ending in [".fits", ".fit", ".fts"]:
@@ -57,10 +51,6 @@ def table_is_fits(
         return False
     if name.endswith(".gz"):
         raise ValueError(f"{path}: `Table` does not read or write compressed files yet")
-    for at in range(len(names)):
-        if datatypes[at] == "SkyCoord":
-            message = f"{path}: the column '{names[at]}' holds positions, which `Table` reads and"
-            raise ValueError(message + " writes in ECSV files, not yet in FITS files")
     return True
 
 
@@ -107,9 +97,9 @@ def _described(
         if card[:8] != "COMMENT ":
             continue
         text = card[8:].rstrip()
-        if text == _BEGIN:
+        if text == BEGIN:
             inside = True
-        elif text == _END:
+        elif text == END:
             break
         elif inside:
             piece = card[8:78].rstrip() if card[78:79] != "\\" else card[8:78].copy()
@@ -126,7 +116,6 @@ def _described(
         message = f"{path}: AstroPy's description of the columns cannot be read"
         raise ValueError(f"{message}: {error.message}")
     take_notes(header, root)
-    header.placed = []  # `Table` reads no positions from a FITS file yet
     at = root.find("datatype")
     if at < 0:
         return
@@ -173,7 +162,9 @@ def fits_table_open(
     """Plans the reading of the columns `names` of the first binary table of the FITS file `path`,
     the other lists being those of `ecsv_cells` in `<std>/astrobaryon_table_ecsv.byn`. Gives the
     plan, as `fits_table_plan_pairs` of `<std>/frame_fits.byn` does, and for each column the number
-    that converts it to its field's unit and, for one of times, their format, scale and precision.
+    that converts it to its field's unit and, for one of times, their format, scale and precision,
+    or for one of positions, what the header says of them. The plan goes on past the columns `names`
+    with those that hold the parts of positions.
 
     Raises `OSError` when the file cannot be read or is not FITS, and `ValueError`, naming the file,
     when it has no binary table or lacks one of `names`, and when a column's type or unit does not
@@ -184,8 +175,9 @@ def fits_table_open(
     positions, factors, kinds = fits_columns_checked(
         path, header, names, datatypes, quantities, units, scales, bases
     )
-    pairs = [kind != "" for kind in kinds]
-    return (fits_table_plan_pairs(path, hdu, names, pairs), factors, kinds)
+    titles = [header.names[at].copy() for at in positions]
+    pairs = [at < len(names) and datatypes[at] == "Time" for at in range(len(positions))]
+    return (fits_table_plan_pairs(path, hdu, titles, pairs), factors, kinds)
 
 
 def fits_columns_checked(
@@ -273,12 +265,12 @@ def _notes(cards: list[str], times: list[str]) -> YamlNode:
         key = card[:8].rstrip()
         if key == "COMMENT" or key == "HISTORY":
             text = card[8:].rstrip()
-            described = described or text == _BEGIN
+            described = described or text == BEGIN
             if key == "HISTORY":
                 history.append(scalar(text))
             elif not described:
                 comments.append(scalar(text))
-            described = described and text != _END
+            described = described and text != END
         elif key == "CONTINUE":
             # The rest of a text that did not fit in the card before, which ends with `&`.
             if len(items) > 0 and items[-1].text.endswith("&"):

@@ -10,10 +10,10 @@
 //!    the plan for reading the columns, the number that converts each to its field's unit, and for
 //!    each column of times what `fits_times` of `<std>/astrobaryon_table_fits_times.byn` needs to
 //!    make it.
-//! 3. To write, `fits_table_units` gives what each column's `TUNITn` card holds.
-//!
-//! A column of positions is not read from FITS or written to it yet: `table_is_fits` raises for a
-//! frame that has one, so such a frame needs the ECSV half alone.
+//! 3. To write, `fits_table_units` gives what each column's `TUNITn` card holds, and for a frame
+//!    with a column of positions `fits_described` of
+//!    `<std>/astrobaryon_table_fits_positions.byn` gives the lines of comment that name their
+//!    frame.
 
 use crate::builder::Builder;
 use crate::optional_arrays::VALUES;
@@ -24,30 +24,18 @@ use types::{Column, Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// Asks the library whether the file whose path and `format=` are at `file` is FITS, and
-    /// lowers `fits` for when it is and `ecsv` for when it is not. `columns` are the frame's, and
-    /// `fields` what the library is told of each.
+    /// lowers `fits` for when it is and `ecsv` for when it is not.
     pub(crate) fn table_by_format(
         &mut self,
-        (columns, file, fields): (&[Column<'db>], &[Place; 2], &TableFields),
+        file: &[Place; 2],
         node: NodeId,
         fits: impl FnOnce(&mut Self),
         ecsv: impl FnOnce(&mut Self),
     ) {
         let is_fits = Place::from(self.temporary(self.boolean_type(), node));
-        let given = file
-            .iter()
-            .cloned()
-            .chain([Place::from(fields[0]), Place::from(fields[1])])
-            .map(Argument::Borrow)
-            .collect();
+        let given = file.iter().cloned().map(Argument::Borrow).collect();
         if !self.csv_call("table_is_fits", given, is_fits.clone(), node) {
             return;
-        }
-        if columns
-            .iter()
-            .any(|column| self.is_position(column.element))
-        {
-            return ecsv(self);
         }
         let (then, otherwise) = (self.new_block(), self.new_block());
         let condition = Operand::Copy(is_fits);
@@ -127,7 +115,7 @@ impl<'db> Builder<'db> {
         }
         self.drop_later(units);
         let given = [path, names, Place::from(units), overwrite];
-        self.fits_columns_write(place, (frame, stored), given, node);
+        self.fits_columns_write(place, (frame, stored), given, Some(fields), node);
     }
 
     /// Makes the column `values`, whose field is of the type `written`, hold the very numbers of
