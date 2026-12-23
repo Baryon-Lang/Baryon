@@ -132,6 +132,10 @@ https://maia.usno.navy.mil/ser7/finals2000A.all, with IERS_A.read(path) or as ie
 table's end values with reduced accuracy.
 ```
 
+`t.ut1` of a [`Time`](astrobaryon-time.md#ut1) and the sky frames raise it too, from the default
+table; `iers_degraded_accuracy = ignore` in the [settings file](astrobaryon-settings.md) has
+all of them accept the table's end values.
+
 A program that accepts reduced accuracy sets the table's `iers_degraded_accuracy` field, as
 AstroPy's setting of the same name:
 
