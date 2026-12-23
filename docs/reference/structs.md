@@ -350,7 +350,7 @@ compile error for now; Python makes `CRIMSON` a second name of `RED`. Values com
 so `1`, `1.0` and `True` are one value, and so are `3` and `READ | WRITE` after `READ = 1` and
 `WRITE = 1 << 1`. Tuples compare item by item. A value that the check does not compute, such as a
 call, `abs(-1)`, is not compared, and a text with a prefix, a quote or a backslash in it, such as
-`"\n"`, is compared only with one written the same way (roadmap 1.9.2153).
+`"\n"`, is compared only with one written the same way (roadmap 1.9.2157).
 
 A `match` must handle every value of its subject. Over an enum, that means a `case` for each
 member or a final `case _:`; the compiler names a member that is missing, so adding a member to an
