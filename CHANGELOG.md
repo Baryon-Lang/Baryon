@@ -186,6 +186,11 @@ Changes merged since 0.4.2. They become the notes of the next release.
   `LocalBackground` takes lists of positions and runs on every core: 20,000 rings take 0.10 s on 4
   cores, where Photutils takes 0.20 s with 4 threads
   ([Background estimation](docs/reference/photutils-background.md), roadmap 4.7.27).
+- Polygon apertures from corners in an image or on the sky, `PolygonAperture.from_vertices`, and
+  regular ones, `from_regular_polygon`, with their radii, side and angles; `to_polygon` of circles,
+  ellipses and rectangles; `area_overlap`, the area of an aperture that lies on an image; and
+  `BoundingBox.from_float` ([Photutils' polygon
+  apertures](docs/reference/photutils-polygon-apertures.md), roadmap 4.7.29).
 - `make_model_image` draws each source on its own bounding box, on one of `bbox_factor` widths, or
   on one from `model_shapes`
   ([The box of each source](docs/reference/photutils-datasets.md#the-box-of-each-source)). It and the

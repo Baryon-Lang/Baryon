@@ -140,11 +140,15 @@ def main() -> Raises[None, ValueError]:
         print(f"{weighted.sum():.3f}")
 ```
 
-It prints `140 161 15 36` and `8447.650`, the same sum `aperture_photometry` gives.
+It prints `140 161 15 36` and `8447.650`, the same sum `aperture_photometry` gives. When only the
+area on the image is wanted, `aperture.area_overlap(image, mask=None, method="exact", subpixels=5)`
+gives it for each position: the sum of the weights on pixels that `mask` does not mark, NaN where
+the aperture misses the image.
 
 | `BoundingBox` | Gives |
 | --- | --- |
 | `BoundingBox(ixmin, ixmax, iymin, iymax)` | Columns `ixmin` up to but not including `ixmax`, rows `iymin` up to but not including `iymax`; `ValueError` when a minimum is above its maximum |
+| `BoundingBox.from_float(xmin, xmax, ymin, ymax)` | The smallest box holding a rectangle given in fractions of a pixel; `ValueError` when a minimum is above its maximum or an edge is not finite |
 | `BoundingBox((x1, x2, y1, y2))` | The same, each pair in either order, so it never raises |
 | `.ixmin`, `.ixmax`, `.iymin`, `.iymax` | The bounds |
 | `.shape` | `(rows, columns)` |
@@ -402,8 +406,7 @@ outside `"exact"`, a pass over the off-image pixels of each box the image's edge
 | `EllipticalAnnulus((30, 40), a_in=6, a_out=9, b_out=5)` | `EllipticalAnnulus((30.0, 40.0), 6.0, 9.0, 5.0)` | None |
 | `RectangularAperture((30, 40), w=8, h=4, theta=0.5)` | `RectangularAperture((30.0, 40.0), 8.0, 4.0, theta=0.5)` | None |
 | `RectangularAnnulus((30, 40), w_in=8, w_out=12, h_out=6)` | `RectangularAnnulus((30.0, 40.0), 8.0, 12.0, 6.0)` | None |
-| `PolygonAperture((30, 40), [(0, 0), (4, 0), (4, 3)])` | `PolygonAperture((30.0, 40.0), corners)` with `corners` a 3 by 2 array | A list of tuples is not taken yet |
-| `PolygonAperture.from_vertices`, `from_regular_polygon`; `is_regular`, `side_length` and the other regular-polygon properties | Not yet built | Row 4.7.29 |
+| `PolygonAperture`, `to_polygon` | The same | On [their own page](photutils-polygon-apertures.md#for-photutils-users) |
 | `CircularAperture([(30, 40), (50, 60)], r=3)` | `CircularAperture([(30.0, 40.0), (50.0, 60.0)], r=3)` | Positions are floats: a tuple of whole numbers is a compile error |
 | `aperture.area` | The same | None |
 | `aperture_photometry(data, aperture, error=error, mask=mask, method="subpixel", subpixels=5)` | The same | None: the same sums and errors, to the bit |
@@ -415,7 +418,8 @@ outside `"exact"`, a pass over the off-image pixels of each box the image's edge
 | `NDData` input, `Quantity` data | Not yet built | None |
 | `aperture.to_mask()` for one position | `aperture.to_mask().pop()` | Baryon always gives a list, one mask per position |
 | `aperture.bbox` for one position | `aperture.bbox[0]` | A list, as for masks |
-| `BoundingBox.from_float(xmin, xmax, ymin, ymax)` | Not yet built | Row 4.7.29 |
+| `BoundingBox.from_float(xmin, xmax, ymin, ymax)` | The same | An edge that is not finite raises `ValueError`, also where Photutils raises `OverflowError` |
+| `aperture.area_overlap(data, mask=mask)` for one position | `aperture.area_overlap(data, mask=mask)[0]` | An array, one area per position |
 | `mask.cutout(data, copy=False)` | `mask.cutout(data)` | Always a copy |
 | `aperture.plot(ax=ax, color="white", lw=1.5)` | `aperture.plot(ax, color="w", lw=1.5)` | `ax` is needed, as `byplot` has no current axes; only `color`, `lw` and `fill` are taken; nothing is returned, where Photutils returns the patches; color names are `byplot`'s |
 | `bbox.plot(ax=ax)` | `bbox.plot(ax)` | As for apertures |
@@ -501,6 +505,4 @@ error messages and what `BoundingBox` and `ApertureMask` print for a mask that r
 
 ## Not built yet
 
-- `PolygonAperture.from_vertices`, `from_regular_polygon` and the regular-polygon properties.
-- `BoundingBox.from_float`.
 - `aperture_photometry` with a list of apertures, whose columns are named when the program runs.
