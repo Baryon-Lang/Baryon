@@ -74,7 +74,7 @@ written with it in braces, as in Python: `<v:TABLE xmlns:v="http://x.org/v1">` h
   `mismatched tag: line 1, column 5`. Lines count from 1 and columns from 0, in characters. The
   same documents are accepted and refused as by Python 3.13, apart from the limits below. In a
   document cut off or broken in more than one place, the message can name another of the faults, and
-for a fault inside a tag it can name another place in that tag.
+  for a fault inside a tag it can name another place in that tag.
 - **Bytes are UTF-8 or ASCII.** A file that declares another encoding raises `ValueError`. The
   encoding a `str` declares means nothing and is passed over, as in Python.
 

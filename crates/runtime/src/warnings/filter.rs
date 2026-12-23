@@ -53,8 +53,9 @@ pub(crate) struct Filter {
     /// The start of the names of the modules it matches, such as `astropy`; empty matches every
     /// module.
     pub(crate) module: String,
-    /// Whether `module` is a whole name, which matches that module and those inside it alone, as
-    /// Python takes it in an entry of `PYTHONWARNINGS` and in its default filters.
+    /// Whether `module` is a whole name, as Python takes it in an entry of `PYTHONWARNINGS` and in
+    /// its default filters. It matches the modules inside that one too, which Python's does not,
+    /// so that `erfa` covers the internal files of `erfa`.
     pub(crate) whole_module: bool,
     /// The line it matches, or 0 for every line.
     pub(crate) line: u32,

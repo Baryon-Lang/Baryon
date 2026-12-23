@@ -105,10 +105,11 @@ matches a warning shown at `<std>/erfa_common.byn`. With no matching filter the 
 | `"ignore"` | Never shown |
 | `"error"` | A panic with the warning's line, category and message |
 
-`simplefilter` and `filterwarnings` put a filter first, or last with `append=True`. A filter equal to
-one already there moves to the front, and with `append=True` stays where it is. Any change to the filters forgets what the `"default"`,
-`"once"` and `"module"` actions have shown, as in Python, so a warning shown once shows again.
-Entering or leaving a [`catch_warnings`](#catch_warnings) block is such a change.
+`simplefilter` and `filterwarnings` put a filter first, or last with `append=True`. A filter equal
+to one already there moves to the front, and with `append=True` stays where it is. Any change to the
+filters forgets what the `"default"`, `"once"` and `"module"` actions have shown, as in Python, so a
+warning shown once shows again. Entering or leaving a [`catch_warnings`](#catch_warnings) block is
+such a change.
 `resetwarnings()` removes every filter, the defaults below too.
 
 A program starts with Python's default filters: `DeprecationWarning` is shown in `main` and
