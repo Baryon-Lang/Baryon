@@ -1,0 +1,117 @@
+"""`find_peaks` with a position on the sky beside each peak (roadmap 4.7.49), as Photutils 3.1.1's
+with `wcs`, from `detection/peakfinder.py`: the peaks of `photutils_peaks.byn`, their centroids of
+`photutils_peakcentres.byn` when asked for, and where the world coordinate system puts both.
+Internal to `photutils.detection`, which re-exports `SkyPeak` and `CentroidedSkyPeak`.
+
+Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon import units as u
+from astrobaryon_wcs_prm import setup
+from astrobaryon_wcs_sky import celestial_frame
+from astrobaryon_wcs_wcs import WCS
+from coordinates_sky import SkyCoord
+from photutils_peakcentres import centres, centres_with_error
+from photutils_peaks import Located, Search, located, numbered
+
+
+class SkyPeak(Struct):
+    """One row of the table of `find_peaks` with a `wcs`, in Photutils' columns."""
+
+    id: int  # 1, 2, 3, ... in the table's order
+    x_peak: int  # the peak pixel's column
+    y_peak: int  # the peak pixel's row
+    skycoord_peak: SkyCoord  # where the centre of the peak pixel is on the sky
+    peak_value: f64  # the peak pixel's value
+
+
+class CentroidedSkyPeak(Struct):
+    """One row of the table of `find_peaks` with a `wcs` and a `centroid_func`, in Photutils'
+    columns."""
+
+    id: int  # 1, 2, 3, ... in the table's order
+    x_peak: int  # the peak pixel's column
+    y_peak: int  # the peak pixel's row
+    skycoord_peak: SkyCoord  # where the centre of the peak pixel is on the sky
+    peak_value: f64  # the peak pixel's value
+    x_centroid: f64  # the centroid's x, pixels; NaN where the centroid function failed
+    y_centroid: f64  # the centroid's y, pixels; NaN where the centroid function failed
+    skycoord_centroid: SkyCoord  # where the centroid is on the sky; NaN where it is NaN
+
+
+def _on_the_sky(
+    wcs: WCS, x: Array[f64, 1], y: Array[f64, 1],
+) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+    """The positions of the pixels (`x`, `y`) in the frame `wcs` names, as AstroPy's
+    `wcs.pixel_to_world` gives them, through the distortion. NaN where a pixel is NaN or outside
+    the projection. Raises `ValueError` for a system without celestial axes or in a frame that is
+    not built."""
+    frame = celestial_frame(wcs.wcs)
+    first, second = wcs.pixel_to_world_values(x, y)
+    lon = first
+    lat = second
+    if setup(wcs.wcs).lng == 1:
+        lon, lat = (lat, lon)
+    if frame.name == "galactic":
+        return SkyCoord(l=lon * u.deg, b=lat * u.deg, frame=frame.name)
+    return SkyCoord(ra=lon * u.deg, dec=lat * u.deg, frame=frame.name, equinox=frame.equinox)
+
+
+def on_the_sky(
+    data: Array[f64, 2], threshold: f64, thresholds: Array[f64, 2] | None,
+    footprint: Array[bool, 2] | None, mask: Array[bool, 2] | None, search: Search, wcs: WCS,
+) -> Raises[DataFrame[SkyPeak] | None, RuntimeError | ValueError]:
+    """The table of `located`'s peaks with each one's position; None when there are none."""
+    found = located(data, threshold, thresholds, footprint, mask, search)
+    if found is None:
+        return None
+    return DataFrame({
+        "id": numbered(found.x.shape[0]), "x_peak": found.x.copy(), "y_peak": found.y.copy(),
+        "skycoord_peak": _on_the_sky(wcs, found.x.astype(f64), found.y.astype(f64)),
+        "peak_value": found.values.copy(),
+    })
+
+
+def centroided_on_the_sky(
+    data: Array[f64, 2], threshold: f64, thresholds: Array[f64, 2] | None, box_size: int,
+    footprint: Array[bool, 2] | None, mask: Array[bool, 2] | None, search: Search, wcs: WCS,
+    centroid_func: Callable[
+        [Array[f64, 2], Array[bool, 2] | None], Raises[Array[f64, 1], ValueError]
+    ],
+) -> Raises[DataFrame[CentroidedSkyPeak] | None, RuntimeError | ValueError]:
+    """`on_the_sky` with `centroid_func`'s centroid about each peak and its position."""
+    found = located(data, threshold, thresholds, footprint, mask, search)
+    if found is None:
+        return None
+    return _table(found, centres(data, found, box_size, footprint, centroid_func), wcs)
+
+
+def centroided_with_error_on_the_sky(
+    data: Array[f64, 2], threshold: f64, thresholds: Array[f64, 2] | None, box_size: int,
+    footprint: Array[bool, 2] | None, mask: Array[bool, 2] | None, search: Search, wcs: WCS,
+    error: Array[f64, 2] | None,
+    centroid_func: Callable[
+        [Array[f64, 2], Array[f64, 2] | None, Array[bool, 2] | None],
+        Raises[Array[f64, 1], ValueError],
+    ],
+) -> Raises[DataFrame[CentroidedSkyPeak] | None, RuntimeError | ValueError]:
+    """`centroided_on_the_sky` with a `centroid_func` that takes the errors, `error`."""
+    found = located(data, threshold, thresholds, footprint, mask, search)
+    if found is None:
+        return None
+    centroids = centres_with_error(data, found, box_size, footprint, error, centroid_func)
+    return _table(found, centroids, wcs)
+
+
+def _table(
+    found: Located, centroids: tuple[Array[f64, 1], Array[f64, 1]], wcs: WCS,
+) -> Raises[DataFrame[CentroidedSkyPeak], ValueError]:
+    """The table of the peaks `found`, their centroids, x then y, and the positions of both."""
+    return DataFrame({
+        "id": numbered(found.x.shape[0]), "x_peak": found.x.copy(), "y_peak": found.y.copy(),
+        "skycoord_peak": _on_the_sky(wcs, found.x.astype(f64), found.y.astype(f64)),
+        "peak_value": found.values.copy(), "x_centroid": centroids[0].copy(),
+        "y_centroid": centroids[1].copy(),
+        "skycoord_centroid": _on_the_sky(wcs, centroids[0], centroids[1]),
+    })
