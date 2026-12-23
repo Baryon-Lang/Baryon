@@ -6,7 +6,7 @@ What [`../../build/image_transforms.rs`](../../build/image_transforms.rs) checks
 | File | What it is |
 | --- | --- |
 | `moves.txt` | 200 moves of a picture of noise, 13 by 17 pixels. Each line holds a name, the kernel, the clamp, whether there are holes, whether flux is conserved, the fill, the new height and width, the nine numbers of the matrix, and every other pixel of every other row |
-| `record.py` | The NumPy program that writes `moves.txt`, from the published formulas [the reference](../../../../../docs/reference/images-transforms.md#sources) names |
+| `record.py` | The NumPy program that writes `moves.txt`, from the published formulas [the reference](../../../../../docs/reference/image-transforms.md#sources) names |
 | `moves.byn` | The program that makes the same moves and compares, then moves pictures with alpha and flat fields, and tries each error |
 | `points.txt` | 45 pairs of lists of places, exact and with scatter, for each `Motion`, and the best matrix SciPy's `least_squares` finds for each |
 | `record_points.py` | The program that writes `points.txt` |

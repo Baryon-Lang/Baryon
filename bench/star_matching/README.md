@@ -1,7 +1,7 @@
 # `match_stars` against astroalign
 
 This benchmark gives the same pairs of star lists to `match_stars` of
-[`images.transforms`](../../docs/reference/images-transforms.md#stars-without-a-first-guess) and to
+[`images.transforms`](../../docs/reference/image-transforms.md#stars-without-a-first-guess) and to
 [astroalign](https://github.com/quatrope/astroalign) 2.6.2 (Beroiz, Cabral and Sanchez 2020), each
 with its own settings left as they are (roadmap 4.9.9.1). `fields.py` draws the lists, `main.byn`
 matches them with Baryon, and `run.py` runs both and judges the answers.

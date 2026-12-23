@@ -114,7 +114,7 @@ noise: 4.03 in one frame, 1.88 in the stack
    does.
 3. **Moves the frame once** by `match.transform`, with `Kernel.LANCZOS`, which keeps stars sharp, and
    `Clamp.BELOW`, which removes the dark ring it leaves round bright ones.
-   [Which kernel](../reference/images-transforms.md#which-kernel) has the measurements behind that
+   [Which kernel](../reference/image-transforms.md#which-kernel) has the measurements behind that
    choice. The printed middle shows the match: each star is measured to about 0.05 pixels, and with
    all of them the middle of the frame comes back to within 0.01.
 4. **Stacks** what each frame shows. A place a frame does not reach is NaN there, so the program
@@ -125,7 +125,7 @@ noise: 4.03 in one frame, 1.88 in the stack
 That happens when they show different fields. It can also happen to good frames with only 3 stars in
 common: three stars of two unrelated fields often lie alike by accident, and a match that chance could
 explain is refused. Lower the finder's threshold to have more stars.
-[Stars without a first guess](../reference/images-transforms.md#stars-without-a-first-guess) tells
+[Stars without a first guess](../reference/image-transforms.md#stars-without-a-first-guess) tells
 what to change when frames that do overlap are refused.
 
 **Four frames halve the noise.** It falls a little more than that here, because moving a frame
@@ -145,14 +145,14 @@ noise is smoother than it was, and looks smaller than it is.
 | Come from optics that stretch one way | `AFFINE` |
 
 Frames of the Moon or a planet have no stars to match. `match_frames(first, frame)` finds their shift
-by [all that they show](../reference/images-transforms.md#frames-without-stars).
+by [all that they show](../reference/image-transforms.md#frames-without-stars).
 
 When a frame has a [world coordinate system](../reference/astrobaryon-wcs.md), its header already says
 where each pixel is on the sky, and stars can be paired by that.
 
 ## Where to go next
 
-- [Moving pictures](../reference/images-transforms.md) is the reference: every transform and kernel,
+- [Moving pictures](../reference/image-transforms.md) is the reference: every transform and kernel,
   and what they do to NaN, flux and noise.
 - [Calibrated frames, crowded stars and spectra](astronomy-calibration.md) turns a raw frame into
   light first, which should be done before moving it.

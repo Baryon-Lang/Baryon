@@ -1,5 +1,5 @@
 """Moves drawn stars and noise with each kernel, and prints how much changes: the table of
-`docs/reference/images-transforms.md`.
+`docs/reference/image-transforms.md`.
 """
 
 from math import exp

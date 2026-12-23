@@ -17,7 +17,7 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `rectangle` and `ellipse` give Pillow's pixels, and `Image.save_all` writes animated GIFs. A
   program's own `images.byn` must be renamed. The module is a preview, whose names and forms may
   still change (roadmap 4.6.3, 4.6.5).
-- **Moving pictures and frames.** [`images.transforms`](docs/reference/images-transforms.md)
+- **Moving pictures and frames.** [`images.transforms`](docs/reference/image-transforms.md)
   scales, rotates, shears, shifts and tilts a picture or an array in one pass, with linear, cubic,
   Mitchell and Lanczos kernels: `resample(frame, move, kernel=Kernel.LANCZOS, clamp=Clamp.BELOW)`.
   NaN counts as missing, `conserve_flux=True` keeps the sums of stars, and the clamp removes the
