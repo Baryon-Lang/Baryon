@@ -77,6 +77,8 @@ What they say:
   [they choose rows on every core](#rows-chosen-on-every-core-2026-12-23).
 - `sort` is ahead of pandas. `sort_values` by a column of `f64` deals the values into buckets and
   sorts each one, and half of what is left is copying the three columns into their new order.
+  Since roadmap 3.13.32 every core copies a part: with four cores a sort of a table of four
+  columns took 0.32 s, from 0.58, where one core takes 0.93.
 - `merge` was a little behind pandas, and is faster since
   [it looks keys up](#joins-that-look-keys-up-2026-12-23).
 - `groupby` is 1.3 times behind pandas, and its sums are still correctly rounded, where
