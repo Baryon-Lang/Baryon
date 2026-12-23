@@ -65,7 +65,7 @@ impl<'db> Builder<'db> {
 
     /// Whether the last statement of the current block assigns a whole-array expression to
     /// `place`, a temporary `Array` with no projection: the shape array expansion sums or
-    /// reduces in one pass when a call of `Builtin::Sum` or `Builtin::SumAlong` reads it next
+    /// reduces in one pass when a call of `Builtin::Sum`, `SumAlong`, `Min` or `Max` reads it next
     /// and nothing else does (decision 0041, amended).
     pub(crate) fn just_assigned_expression(&self, place: &Place) -> bool {
         let Some(declaration) = self.body.locals.get(place.local.index()) else {
