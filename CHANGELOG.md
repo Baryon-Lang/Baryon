@@ -12,6 +12,15 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Added
 
+- Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
+  `len(x)` and `for v in x` call `__getitem__`, `__setitem__`, `__delitem__`, `__contains__` and
+  `__len__`, with one definition for each type of index. `x[1:3]` passes a `slice`, which also
+  indexes a list, a `str` or an array. A `__getitem__` that returns `Borrow[T]` hands out the
+  element itself, so `root[0].text = "x"` changes the tree
+  ([reference](docs/reference/class-indexing.md), roadmap 3.34.3).
+- A comprehension goes over such a class, and so do `enumerate`, `zip` and `reversed`. A trait may
+  list the methods, so a function with a type parameter uses `x[i]`, `len(x)` and `v in x`
+  ([reference](docs/reference/class-indexing.md#through-a-trait), roadmap 3.34.4).
 - `Final` constants of text and of truth values, `METHOD: Final = "median"`, where the build
   stopped before ([Constants](docs/reference/types.md#constants), roadmap 1.9.3).
 - **Warnings.** The [`warnings`](docs/reference/warnings.md) module has Python's names: `warn` with

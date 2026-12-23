@@ -123,6 +123,17 @@ impl<'db> Function<'_, '_, 'db> {
             }
             Check::NonZeroDivisor => Failure::Message("integer division by zero".to_owned()),
             Check::NonNegativeShift => Failure::Message("negative shift count".to_owned()),
+            Check::NonNegativeLength => {
+                let call = self.constants.source(self.span);
+                Failure::Message(format!("the length `{call}` gives is negative"))
+            }
+            Check::NonNegativeBound => {
+                let bound = self.constants.source(self.span);
+                Failure::Message(format!(
+                    "the bound `{bound}` is negative, and only a literal such as `-1` counts from \
+                     the end"
+                ))
+            }
             Check::NonZeroStep { slice: true } => {
                 Failure::Message("slice step cannot be zero".to_owned())
             }

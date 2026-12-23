@@ -14,21 +14,11 @@ from fits import Header
 from fits_card_class import Card
 from fits_header_ops import entry_bool, entry_float, entry_int, entry_str
 from fits_header_values import CardParts as CardParts
-from fits_header_values import card_at, comment_at, comment_of, has, parts_at
+from fits_header_values import card_at, comment_at, comment_of, parts_at
 from fits_header_values import read_bool, read_float, read_int, read_str
 from fits_header_values import set_at, set_bool, set_comment, set_comment_at, set_float
 from fits_header_values import set_int, set_str
 from fits_header_values import value_bool, value_float, value_int, value_str
-
-
-def _contains(header: Header, key: str) -> bool:
-    """`key in header`: whether a card has the keyword `key`, in any case."""
-    return has(header._cards, key)
-
-
-def _lacks(header: Header, key: str) -> bool:
-    """`key not in header`: whether no card has the keyword `key`, in any case."""
-    return not has(header._cards, key)
 
 
 def _get_str(header: Header, key: str) -> Raises[str, KeyError]:
@@ -53,22 +43,22 @@ def _get_bool(header: Header, key: str) -> Raises[bool, KeyError]:
 
 def _get_str_or(header: Header, key: str, default: str) -> Raises[str, KeyError]:
     """`header.get(key, default)` of a `str`: `default` when there is no card `key`."""
-    return value_str(header._cards, key) if has(header._cards, key) else default.copy()
+    return value_str(header._cards, key) if key in header else default.copy()
 
 
 def _get_float_or(header: Header, key: str, default: float) -> Raises[float, KeyError]:
     """`header.get(key, default)` of a `float`: `default` when there is no card `key`."""
-    return value_float(header._cards, key) if has(header._cards, key) else default
+    return value_float(header._cards, key) if key in header else default
 
 
 def _get_int_or(header: Header, key: str, default: int) -> Raises[int, KeyError]:
     """`header.get(key, default)` of an `int`: `default` when there is no card `key`."""
-    return value_int(header._cards, key) if has(header._cards, key) else default
+    return value_int(header._cards, key) if key in header else default
 
 
 def _get_bool_or(header: Header, key: str, default: bool) -> Raises[bool, KeyError]:
     """`header.get(key, default)` of a `bool`: `default` when there is no card `key`."""
-    return value_bool(header._cards, key) if has(header._cards, key) else default
+    return value_bool(header._cards, key) if key in header else default
 
 
 def _set_str(header: InOut[Header], key: str, value: str):

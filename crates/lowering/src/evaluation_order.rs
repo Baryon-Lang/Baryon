@@ -211,9 +211,11 @@ impl<'db> Builder<'db> {
         }
     }
 
-    /// Whether `node` holds a call anywhere inside it.
+    /// Whether `node` holds a call anywhere inside it, one that finds an element of a struct,
+    /// `x[i]` (decision 0101), included.
     pub(crate) fn calls_within(&self, node: NodeId) -> bool {
         self.tree.kind(node) == SyntaxKind::Call
+            || self.is_class_element(node)
             || self
                 .tree
                 .children(node)
@@ -248,7 +250,7 @@ impl<'db> Builder<'db> {
         match self.tree.kind(node) {
             SyntaxKind::Lambda | SyntaxKind::Generator => false,
             SyntaxKind::Call => true,
-            _ if self.is_hidden_call(node) => true,
+            _ if self.is_hidden_call(node) || self.is_class_element(node) => true,
             _ => self.tree.children(node).any(|child| self.runs_code(child)),
         }
     }

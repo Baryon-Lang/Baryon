@@ -176,17 +176,18 @@ impl<'db> Lowerer<'db> {
                 default,
             });
         }
-        let returns = match self.tree.child(statement, Role::Returns) {
+        let (returns, borrows) = match self.tree.child(statement, Role::Returns) {
             Some(returns) => {
-                let ty = self.lower(returns);
-                self.kept_callable(returns, ty, Place::Return)
+                let (ty, borrows) = self.returned(returns, entry);
+                (self.kept_callable(returns, ty, Place::Return), borrows)
             }
-            None => Type::new(self.db, TypeKind::None),
+            None => (Type::new(self.db, TypeKind::None), false),
         };
         let signature = Signature {
             type_parameters,
             parameters,
             returns,
+            borrows,
         };
         if crate::initializers::is_initializer(self.db, self.file, entry) {
             return self.initializer_signature(statement, signature);

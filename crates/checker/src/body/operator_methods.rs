@@ -12,6 +12,7 @@
 
 use super::{Body, exclusive::Passed, relations};
 use crate::embed::{self, Own};
+use crate::traits::{self, Trait, UserTrait};
 use syntax::{NodeId, Operator};
 use types::{Call, Callee, Declaration, Item, Key, Mode, Primitive, Signature, Type, TypeKind};
 
@@ -78,8 +79,12 @@ impl<'db> Body<'db> {
 
     /// Every method named `name` the class of `ty` defines, in source order, each with the
     /// class's type arguments in its signature: one for each type of other operand (decision
-    /// 0081). Empty for a type that is not a struct.
+    /// 0081). For a type parameter, the one its trait lists, with `ty` for `Self`. Empty for any
+    /// other type.
     pub(super) fn operator_methods(&self, ty: Type<'db>, name: &str) -> Vec<Method<'db>> {
+        if let Some(Trait::User(bound)) = self.trait_of(ty) {
+            return self.trait_operator(ty, bound, name).into_iter().collect();
+        }
         let TypeKind::Struct(nominal) = ty.kind(self.db) else {
             return Vec::new();
         };
@@ -108,6 +113,20 @@ impl<'db> Body<'db> {
                 Some((item, signature))
             })
             .collect()
+    }
+
+    /// The method `name` that `bound`, the trait of the type parameter `ty`, or a trait it
+    /// requires lists.
+    fn trait_operator(&self, ty: Type<'db>, bound: UserTrait, name: &str) -> Option<Method<'db>> {
+        let package = self.lowerer.package;
+        let available = traits::closure(self.db, package, [bound]);
+        let (owner, item) = traits::find_method(self.db, package, &available, name)?;
+        let Declaration::Function(signature) = &self.db.declaration(item).declaration else {
+            return None;
+        };
+        let signature =
+            relations::substitute_signature(self.db, signature, owner.file, &[owner.name], &[ty]);
+        Some((item, signature))
     }
 
     /// The method `name` of the class of `ty` that takes `operand` as its other operand, or
@@ -247,6 +266,18 @@ impl<'db> Body<'db> {
         }
     }
 
+    /// The type arguments of a call of a method of the type of the first of `operands`: for a
+    /// type parameter, the parameter itself, since its trait's method is generic in the type
+    /// that implements it and each instance finds that type's method; none for a struct.
+    pub(super) fn trait_instance(&self, operands: &[Operand<'db>]) -> Vec<Type<'db>> {
+        operands
+            .first()
+            .map(|&(_, ty)| ty)
+            .filter(|&ty| self.trait_of(ty).is_some())
+            .into_iter()
+            .collect()
+    }
+
     /// Records the operator at `node` as a call of `method`, named `name`, with `operands` as
     /// its arguments, the receiver first, and returns the value it gives. `modes` is how the
     /// method must take them: read-only borrows, except that an in-place method changes its
@@ -293,7 +324,7 @@ impl<'db> Body<'db> {
             Key(node),
             Call {
                 callee: Callee::Method(item),
-                type_arguments: Vec::new(),
+                type_arguments: self.trait_instance(operands),
                 arguments: operands.iter().map(|&(node, _)| Some(Key(node))).collect(),
             },
         );

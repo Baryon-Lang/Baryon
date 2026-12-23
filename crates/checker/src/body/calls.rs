@@ -266,6 +266,7 @@ impl<'db> Body<'db> {
                     type_parameters,
                     parameters,
                     returns: Type::new(self.db, TypeKind::Struct(nominal)),
+                    borrows: false,
                 };
                 let (built, before) = (Callee::Constructor(item), self.lowerer.diagnostics.len());
                 let returns = self.check_call(node, callee, &constructor, None, built, arguments);
@@ -367,6 +368,10 @@ impl<'db> Body<'db> {
         target: Callee<'db>,
         arguments: &Arguments,
     ) -> Type<'db> {
+        if signature.borrows {
+            self.untyped(arguments);
+            return self.borrowed_by_name(node, callee);
+        }
         let skip = usize::from(receiver.is_some());
         let parameters = signature.parameters.get(skip..).unwrap_or_default();
         if arguments.positional.len() > parameters.len() {
@@ -459,7 +464,12 @@ impl<'db> Body<'db> {
 
     /// Checks one argument against its parameter, and returns the argument's type. For an
     /// `@elementwise` function, `each`, an array's element is checked instead.
-    fn argument(&mut self, argument: NodeId, parameter: &Parameter<'db>, each: bool) -> Type<'db> {
+    pub(super) fn argument(
+        &mut self,
+        argument: NodeId,
+        parameter: &Parameter<'db>,
+        each: bool,
+    ) -> Type<'db> {
         let found = self.expression(argument, Some(parameter.ty));
         let element = if each { self.element_of(found) } else { found };
         let converted = !each && self.unit_expected(argument, parameter.ty, found);
