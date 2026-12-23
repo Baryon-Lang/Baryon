@@ -114,6 +114,7 @@ mod text;
 mod text_arrays;
 mod uses;
 mod validate;
+mod warnings;
 
 pub use array_files::ArrayFile;
 pub use call::{Argument, Builtin, Callee};
@@ -135,6 +136,7 @@ pub use statement::{
 pub use text::TextMethod;
 pub use text_arrays::TextArrayStep;
 pub use validate::Invalid;
+pub use warnings::WarningsFunction;
 
 use source::Span;
 use types::{Mode, Type};

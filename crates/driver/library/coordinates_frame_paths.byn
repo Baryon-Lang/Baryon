@@ -103,6 +103,8 @@ def _climb(code: int) -> list[int]:
 def path_codes(source: int, target: int) -> list[int]:
     """The frames AstroPy's shortest path from `source` to `target` passes through, both ends
     included, for two different fixed frames."""
+    if _parent(source) == target or _parent(target) == source:
+        return [source, target]
     up = _climb(source)
     down = _climb(target)
     meet = 0

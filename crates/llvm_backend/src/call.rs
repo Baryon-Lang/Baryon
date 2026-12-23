@@ -236,8 +236,10 @@ impl<'db> Function<'_, '_, 'db> {
             Builtin::Copy => self.copy_through_parameter(arguments, destination, target),
             Builtin::FromBuffer => self.read_buffer(arguments, destination, target),
             Builtin::ToBytes => self.write_bytes(arguments, destination, target),
-            // `Device`, `File`, `ArrayFile`, `Path`, `Run` and `Input` can fail, so `call` sends them to
-            // `raising_builtin` with their error edge.
+            // The next change builds the `warnings` module (roadmap 1.7.23).
+            Builtin::Warnings(function) => Err(Unsupported::new(function.name())),
+            // `Device`, `File`, `ArrayFile`, `Path`, `Run` and `Input` can fail, so `call` sends
+            // them to `raising_builtin` with their error edge.
             Builtin::Device(_)
             | Builtin::File(_)
             | Builtin::ArrayFile(_)
@@ -249,8 +251,8 @@ impl<'db> Function<'_, '_, 'db> {
 }
 
 /// Whether a call of `builtin` can fail, and so raises through its error edge: an
-/// operation on a GPU's memory, a file operation, an array file, a path or directory operation, `subprocess.run`, `input`,
-/// `int(text)` and `float(text)`, or `data.decode()`.
+/// operation on a GPU's memory, a file operation, an array file, a path or directory operation,
+/// `subprocess.run`, `input`, `int(text)` and `float(text)`, or `data.decode()`.
 fn raises(builtin: Builtin) -> bool {
     matches!(
         builtin,

@@ -20,8 +20,9 @@ use syntax::NodeId;
 /// `elementwise` is the decorator decision 0073 gives the standard library, and `property` the
 /// one decision 0083 gives a struct's computed attributes. `Quantity`, a number with a unit of
 /// measure, and `def_unit`, which names a unit, are decision 0078's. `default_types` is the class
-/// decorator decision 0091 gives a generic class's default type arguments.
-pub const BUILTINS: [&str; 66] = [
+/// decorator decision 0091 gives a generic class's default type arguments. `Warning` is the base
+/// of a warning category, as `Exception` is of an error type (decision 0082).
+pub const BUILTINS: [&str; 67] = [
     "f64",
     "f32",
     "i64",
@@ -77,6 +78,7 @@ pub const BUILTINS: [&str; 66] = [
     "File",
     "input",
     "Exception",
+    "Warning",
     "Enum",
     "Number",
     "Float",
@@ -149,7 +151,13 @@ pub const BUILTINS: [&str; 66] = [
 /// `photutils.morphology`, `photutils.profiles`, `photutils.psf_matching` and `photutils.utils`
 /// roadmap 4.7.14's morphology, radial profiles and curves of growth, PSF matching kernels and
 /// utilities, and `photutils.isophote` roadmap 4.7.13's elliptical isophote fitting.
-pub const STANDARD_MODULES: [&str; 55] = [
+/// `argparse` is roadmap 1.13.27's command-line parser, named as Python's `argparse` is, so a
+/// tool built on any of these modules reads its flags and prints its help as a Python tool does.
+/// `astrobaryon.utils.exceptions` is roadmap 1.7.26's warning category, `AstroPy`'s.
+/// `warnings` is roadmap 1.7.23's warnings, named as Python's `warnings` is (decision 0082), and
+/// `bytest` roadmap 1.7.25's test helpers, with `pytest`'s names and no "py" in its own (the
+/// chief designer, 2026-12-09).
+pub const STANDARD_MODULES: [&str; 59] = [
     "math",
     "random",
     "sys",
@@ -178,6 +186,7 @@ pub const STANDARD_MODULES: [&str; 55] = [
     "time",
     "base64",
     "erfa",
+    "astrobaryon.utils.exceptions",
     "astrobaryon.utils.iers",
     "astrobaryon.coordinates",
     "astrobaryon.cosmology",
@@ -204,6 +213,9 @@ pub const STANDARD_MODULES: [&str; 55] = [
     "photutils.psf_matching",
     "photutils.utils",
     "photutils.isophote",
+    "argparse",
+    "warnings",
+    "bytest",
     "gpu",
 ];
 
