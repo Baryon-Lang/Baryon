@@ -402,7 +402,7 @@ pub(super) fn names<'db>(
             Declaration::Struct { fields, .. } => {
                 fields.iter().map(|field| field.name.clone()).collect()
             }
-            Declaration::Enum { variants } => variants.clone(),
+            Declaration::Enum { variants, .. } => variants.clone(),
             _ => Vec::new(),
         };
         llvm_backend::ClassNames {

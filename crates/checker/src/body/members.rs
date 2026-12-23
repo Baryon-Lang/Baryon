@@ -284,7 +284,7 @@ impl<'db> Body<'db> {
         if !is_enum {
             return self.class_function_value(node, item, attribute);
         }
-        let Declaration::Enum { variants } = &self.db.declaration(item).declaration else {
+        let Declaration::Enum { variants, .. } = &self.db.declaration(item).declaration else {
             return self.lowerer.unknown();
         };
         let wanted = self.tree.text(attribute, self.text);

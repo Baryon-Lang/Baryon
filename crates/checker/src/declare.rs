@@ -288,7 +288,7 @@ impl<'db> Lowerer<'db> {
         self.error(annotation, &message, "not a copy type", Some(hint));
     }
 
-    /// An enum: the names of its variants, in order. An enum has no methods in version 0, so
+    /// An enum: its variants' names and values, in order. An enum has no methods in version 0, so
     /// it cannot implement a trait yet. No two members may have one value (the `enum_values`
     /// module).
     fn enumeration(&mut self, class: NodeId) -> Declaration<'db> {
@@ -300,28 +300,19 @@ impl<'db> Lowerer<'db> {
                 Some("enums have no methods yet, so they cannot define a trait's methods"),
             );
         }
-        let mut variants = Vec::new();
         let statements: Vec<NodeId> = self.tree.children_with(class, Role::Body).collect();
         for statement in statements {
-            match self.tree.kind(statement) {
-                SyntaxKind::Assign => variants.extend(
-                    self.tree
-                        .children_with(statement, Role::Target)
-                        .map(|target| self.tree.text(target, self.text).to_owned()),
-                ),
-                SyntaxKind::AnnotatedAssign => {
-                    self.error(
-                        statement,
-                        "an enum member has a value, not a type",
-                        "not an enum member",
-                        Some("write a member as `PERIODIC = 1`"),
-                    );
-                }
-                _ => {}
+            if self.tree.kind(statement) == SyntaxKind::AnnotatedAssign {
+                self.error(
+                    statement,
+                    "an enum member has a value, not a type",
+                    "not an enum member",
+                    Some("write a member as `PERIODIC = 1`"),
+                );
             }
         }
-        self.repeated_values(class);
-        Declaration::Enum { variants }
+        let (variants, values) = self.members(class).into_iter().unzip();
+        Declaration::Enum { variants, values }
     }
 
     /// A constant, `N: Final = 64` or `DT: Final[f32] = 0.005`: its type and value.

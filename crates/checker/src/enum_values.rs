@@ -1,4 +1,5 @@
-//! Enum members that repeat a value (issue #2314, roadmap 1.9.2153).
+//! The values of an enum's members, and members that repeat one (issue #2314, roadmap
+//! 1.9.2153).
 //!
 //! In Python a member whose value an earlier one has is a second name of that one: with `RED = 1`
 //! and `CRIMSON = 1`, `Color.RED == Color.CRIMSON` is `True`. Baryon keeps a member's position and
@@ -12,7 +13,7 @@
 use crate::lower::Lowerer;
 use diagnostics::Diagnostic;
 use syntax::{NodeId, Role, SyntaxKind};
-use types::Value;
+use types::{MemberValue, Value};
 
 /// The value an enum member is given, in one form for all values that Python finds equal.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -26,6 +27,15 @@ enum Given {
 }
 
 impl Given {
+    /// The form of `value`.
+    fn of(value: &MemberValue) -> Self {
+        match value {
+            &MemberValue::Number(value) => Self::number(value),
+            &MemberValue::Bool(value) => Self::Whole(value.into()),
+            MemberValue::Text(text) => Self::Text(text.clone()),
+        }
+    }
+
     /// The number `value`.
     #[expect(
         clippy::cast_possible_truncation,
@@ -53,15 +63,16 @@ struct Member<'t> {
     /// The name's node.
     node: NodeId,
     /// The value it is given, or `None` when the check does not read it.
-    given: Option<Given>,
+    value: Option<MemberValue>,
 }
 
 impl Lowerer<'_> {
-    /// Reports each member of the enum `class` whose value an earlier member has. A name defined
-    /// twice is reported by the `classes` module and not here.
+    /// The members of the enum `class`, in order: each one's name and its value, or `None` for a
+    /// value the check does not read. Reports each member whose value an earlier one has. A name
+    /// defined twice is reported by the `classes` module and not here.
     ///
     /// Cost: one comparison per pair of members.
-    pub(crate) fn repeated_values(&mut self, class: NodeId) {
+    pub(crate) fn members(&mut self, class: NodeId) -> Vec<(String, Option<MemberValue>)> {
         let (tree, text) = (self.tree, self.text);
         let mut members: Vec<Member<'_>> = Vec::new();
         for statement in tree.children_with(class, Role::Body) {
@@ -71,23 +82,21 @@ impl Lowerer<'_> {
             let Some(value) = tree.child(statement, Role::Value) else {
                 continue;
             };
-            let names = tree
-                .children_with(statement, Role::Target)
-                .filter(|&target| tree.kind(target) == SyntaxKind::Name);
-            for node in names {
+            for node in tree.children_with(statement, Role::Target) {
                 let name = tree.text(node, text);
                 // `CRIMSON = RED` is a second name whatever `RED` is given.
                 let original = members.iter().find(|member| {
                     tree.kind(value) == SyntaxKind::Name && member.name == tree.text(value, text)
                 });
-                let given = match original {
-                    Some(member) => member.given.clone(),
-                    None => self.given(value),
+                let value = match original {
+                    Some(member) => member.value.clone(),
+                    None => self.member_value(value),
                 };
+                let given = value.as_ref().map(Given::of);
                 let earlier = original.or_else(|| {
-                    members
-                        .iter()
-                        .find(|member| given.is_some() && member.given == given)
+                    members.iter().find(|member| {
+                        given.is_some() && member.value.as_ref().map(Given::of) == given
+                    })
                 });
                 if let Some(earlier) = earlier.filter(|earlier| earlier.name != name) {
                     self.diagnostics.push(
@@ -107,20 +116,22 @@ impl Lowerer<'_> {
                             )),
                     );
                 }
-                members.push(Member { name, node, given });
+                members.push(Member { name, node, value });
             }
         }
+        let named = |member: Member<'_>| (member.name.to_owned(), member.value);
+        members.into_iter().map(named).collect()
     }
 
     /// The value written at `node`, or `None` when the check does not read it.
-    fn given(&mut self, node: NodeId) -> Option<Given> {
+    fn member_value(&mut self, node: NodeId) -> Option<MemberValue> {
         match self.tree.kind(node) {
-            SyntaxKind::True => Some(Given::Whole(1)),
-            SyntaxKind::False => Some(Given::Whole(0)),
+            SyntaxKind::True => Some(MemberValue::Bool(true)),
+            SyntaxKind::False => Some(MemberValue::Bool(false)),
             SyntaxKind::StringLiteral => {
-                crate::body::string_literal(self.tree, self.text, node).map(Given::Text)
+                crate::body::string_literal(self.tree, self.text, node).map(MemberValue::Text)
             }
-            _ => self.evaluate_quietly(node).map(Given::number),
+            _ => self.evaluate_quietly(node).map(MemberValue::Number),
         }
     }
 }
