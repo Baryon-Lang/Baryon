@@ -15,6 +15,9 @@
 //! - **`Array[T, rank]`** is a header pointing to the elements on the heap: a data pointer,
 //!   then the length of each dimension, then the stride of each dimension in elements, all
 //!   64-bit. A view of an array has the same header with its own pointer and strides.
+//! - **`DeviceArray[T, rank]`** (decision 0093) is a handle on the host: the runtime's name for
+//!   the device memory it owns, then what an `Array`'s header holds, whose pointer is an address
+//!   on the device that only a kernel can read or write.
 //! - **`Array[str, 1]`**, a text array, is two rank-1 array headers, one after the other: its
 //!   bytes, then its offsets ([`Type::text_storage`](crate::Type::text_storage)).
 //! - **`list[T]`** is a pointer, a length and a capacity; **`str`** a pointer and a length in
@@ -253,6 +256,9 @@ impl<'db> Layouter<'_, 'db> {
                 Ok(Layout::record([value, flag]).ok_or(too_large)?.layout())
             }
             TypeKind::Array { rank, .. } => WORD.repeat(1 + 2 * u64::from(*rank)).ok_or(too_large),
+            TypeKind::DeviceArray { rank, .. } => {
+                WORD.repeat(2 + 2 * u64::from(*rank)).ok_or(too_large)
+            }
             // Two rank-1 arrays, the bytes and the offsets, as `Type::text_storage` says.
             TypeKind::TextArray => {
                 let buffer = WORD.repeat(3).ok_or(too_large)?;

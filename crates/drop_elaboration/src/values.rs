@@ -88,6 +88,7 @@ impl<'db> Values<'_, 'db> {
             TypeKind::Str
             | TypeKind::TextArray
             | TypeKind::OptionalArray(_)
+            | TypeKind::DeviceArray { .. }
             | TypeKind::DataFrame { .. } => search == Search::Owned,
             TypeKind::List(element) | TypeKind::Array { element, .. } => {
                 search == Search::Owned || self.holds(*element, search, open)
