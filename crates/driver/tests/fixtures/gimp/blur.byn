@@ -22,7 +22,7 @@ def blur_names() -> list[str]:
         "matrix, alpha not weighed", "matrix, border loop", "matrix, border black",
         "matrix, border white", "matrix, normalized", "matrix, negative sum",
         "matrix, zero sum", "pixelize, offset", "pixelize, square", "pixelize, diamond",
-        "pixelize, round",
+        "pixelize, round", "gaussian blur, exact",
     ]
 
 
@@ -40,6 +40,8 @@ def blur(case: int, soft: Array[f64, 3]) -> Raises[Array[f64, 3], RuntimeError |
         return motion_blurred(soft, 5.0, 0.0)
     if case == 5:
         return motion_blurred(soft, 7.5, 30.0)
+    if case == 18:
+        return gaussian_blurred(soft, 0.8, 3.0, True)
     if case < 11:
         borders = [Border.NONE, Border.CLAMP, Border.LOOP, Border.BLACK, Border.WHITE]
         return convolved(soft, weights(2.0), 2.0, 0.1, borders[case - 6], case != 7)

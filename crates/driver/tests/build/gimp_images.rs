@@ -139,6 +139,7 @@ pixelize, offset: within 1e-05
 pixelize, square: within 1e-05
 pixelize, diamond: within 1e-05
 pixelize, round: within 1e-05
+gaussian blur, exact: within 1e-05
 gaussian blur, recursive, even: within 1e-05
 gaussian blur, recursive, uneven: within 1e-05
 gaussian blur, recursive, turned: within 1e-12
