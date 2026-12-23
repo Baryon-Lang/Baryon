@@ -548,6 +548,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   an angle's `hms`, `dms` and `signed_dms`
   ([positions](docs/reference/sky-coordinates.md#making-a-position),
   [angles](docs/reference/angles-and-locations.md#angles), roadmap 4.2.18.10).
+- **`TETE` and `TEME`**, the apparent right ascension and declination an almanac prints and the
+  frame satellite orbits come in, from and to every other frame, and `SkyCoord` made in a frame of a
+  time from what the program has there: `SkyCoord(ra=..., dec=..., frame=TETE(obstime=t))`, or
+  `SkyCoord(x=..., y=..., z=..., frame=TEME(obstime=t))`, whose `earth_location` in `ITRS` is the
+  ground below a satellite ([reference](docs/reference/sky-of-date.md), roadmap 4.2.18.8 and
+  4.2.18.9).
 
 ### Changed
 
