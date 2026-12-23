@@ -95,6 +95,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `SkyCoord(az=..., alt=..., frame=AltAz(...))` or `SkyCoord(ha=..., dec=..., frame=HADec(...))`, one
   position or a night's log of them, AstroPy 8.0.3's to the bit
   ([reference](docs/reference/sky-pointing.md), roadmap 4.2.18.7).
+- **`Distance`**, from a length, a parallax, a distance modulus or a redshift, one or many, and
+  `SkyCoord(..., distance=Distance(parallax=p))`; and `concatenate`, which joins the positions of
+  several `SkyCoord`s in one ([distances](docs/reference/angles-and-locations.md#distances),
+  [joining](docs/reference/sky-coordinate-arrays.md#joining-positions), roadmap 4.2.18.11 and
+  4.2.18.12).
 - **`TETE` and `TEME`**, the apparent right ascension and declination an almanac prints and the
   frame satellite orbits come in, from and to every other frame, and `SkyCoord` made in a frame of a
   time from what the program has there: `SkyCoord(ra=..., dec=..., frame=TETE(obstime=t))`, or

@@ -92,6 +92,39 @@ which lists the values for fewer than five and gives their range otherwise:
 `Latitude angle(s) must be within -90 deg <= angle <= 90 deg, got 10.0 deg <= angle <= 189.4
 deg`. `to_string` and `wrap_at` take one angle.
 
+## Distances
+
+```python
+from astrobaryon import units as u
+from astrobaryon.coordinates import Distance, SkyCoord
+
+
+def main() -> Raises[None, ValueError]:
+    sirius = Distance(parallax=379.21 * u.mas)
+    print(sirius.pc, sirius.lyr)                  # 2.637061258933045 8.600943480307569
+    andromeda = Distance(distmod=24.47)
+    print(andromeda.value, andromeda.unit)        # 783.429642766212 kpc
+    print(Distance(z=0.23).Mpc)                   # 1184.0165756581823
+    star = SkyCoord(ra=101.287 * u.deg, dec=-16.716 * u.deg, distance=sirius)
+```
+
+- **`Distance(value, unit)`** is a distance in `"pc"`, `"kpc"`, `"Mpc"`, `"Gpc"`, `"lyr"`, `"AU"`,
+  `"solRad"`, `"km"`, `"m"` or `"cm"`. **`Distance(quantity)`** takes a length in one of the first
+  three, light years, au, kilometres or metres, `Distance(4.25 * u.lyr)`; convert another first. It
+  keeps the unit it was made in, as AstroPy does: `d.value` is the number and `d.unit` the
+  unit's name. `unit=` converts it, `Distance(40.0 * u.pc, unit="kpc")`.
+- **`Distance(parallax=p)`** takes a parallax in milliarcseconds or arcseconds,
+  **`Distance(distmod=m)`** a distance modulus as a number or in `u.mag`, and **`Distance(z=z)`** a
+  redshift, whose luminosity distance it is in `cosmology=`, `Planck18()` unless given.
+- **`d.pc`, `d.kpc`, `d.Mpc`, `d.Gpc`, `d.lyr`, `d.AU`** (or `d.au`)**, `d.km` and `d.m`** are the
+  number in each unit. **`d.distmod`** is the distance modulus, a quantity in `u.mag`, and **`d.z`**
+  the redshift in the Planck 2018 cosmology; `d.compute_z(cosmology)` takes another.
+- A negative distance or parallax is a `ValueError`, with AstroPy's message, unless the call says
+  `allow_negative=True`; a negative parallax then gives NaN.
+- Each form takes an array for many distances, and `d[i]` is one of them.
+- `SkyCoord(ra=a, dec=b, distance=d)` takes a `Distance` with quantities in degrees. Elsewhere pass
+  a quantity, `d.pc * u.pc`: a `Distance` here has no arithmetic and no `to`.
+
 ## Places on Earth
 
 ```python
@@ -190,6 +223,7 @@ ellipsoid height at these sites; AstroPy's list takes such heights the same way.
 | `Longitude(-10 * u.deg)`, `Latitude(91 * u.deg)` | The same | `Latitude` takes degrees as a quantity |
 | `Longitude("10N", "deg")`, `Latitude("10E", "deg")` | `ValueError`, with AstroPy's message | AstroPy raises `TypeError` |
 | `Angle(1.0, unit="m")` | `ValueError` | AstroPy raises `UnitTypeError` or `UnitsError` |
+| `Distance(10 * u.kpc)`, `Distance(10, "kpc")`, `Distance(parallax=p)`, `Distance(distmod=m)`, `Distance(z=z)`, `d.kpc`, `d.distmod`, `d.z` | The same | `d.z` is NaN where AstroPy's search fails; AstroPy's `Distance` is also a quantity, with arithmetic, `to` and a `parallax`, and takes `unit=u.kpc` |
 | `EarthLocation.from_geodetic(lon, lat, height)` | The same, one place | Arrays go through `earth_geocentric_many` |
 | `EarthLocation(lat=30 * u.deg, lon=-100 * u.deg, height=1000 * u.m)` | The same | `ellipsoid` may be given too |
 | `EarthLocation(x, y, z)`, `loc.x`, `loc.lon`, `loc.lat`, `loc.height` | The same | `x`, `y`, `z` are kept in metres, where AstroPy keeps the unit given; `loc.lat` is an `Angle` |
