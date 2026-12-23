@@ -169,7 +169,7 @@ def main():
   |
 5 |         return self
   |                ^^^^ moved here
-  = note: a copy of `V` is not built yet, as `.copy()` on a struct is not; restructure so the value has one owner, or assign it a new value in place
+  = note: move a copy instead: `self.copy()`, or assign it a new value in place
 
 error: an in-place operator method returns nothing: `__isub__`
   --> main.byn:11:5

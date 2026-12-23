@@ -174,7 +174,7 @@ error: a conditional expression cannot lend `b` yet
    |
 17 |     print(f(A(1) if c else b))
    |                            ^ freed with the conditional's value
-   = note: choose with an `if` statement and pass `b` itself"
+   = note: lend a copy, `b.copy()`, or choose with an `if` statement and pass `b` itself"
     );
 }
 
@@ -213,7 +213,7 @@ error: a conditional expression cannot lend `it1` yet
    |
 14 |     for s in (it1 if cond else it2):
    |               ^^^ freed with the conditional's value
-   = note: choose with an `if` statement and pass `it1` itself"
+   = note: lend a copy, `it1.copy()`, or choose with an `if` statement and pass `it1` itself"
     );
 }
 
@@ -348,7 +348,7 @@ error: `f` was moved
   |
 5 |     with f as g:
   |          - `f` moved here
-  = note: a copy of `File` is not built yet, as `.copy()` on a struct is not; restructure so the value has one owner"
+  = note: a copy of `File` cannot be made; restructure so the value has one owner"
     );
 }
 
@@ -381,7 +381,7 @@ error: `f` was moved
   |
 5 |     with f as g:
   |          - `f` moved here
-  = note: a copy of `File` is not built yet, as `.copy()` on a struct is not; restructure so the value has one owner"
+  = note: a copy of `File` cannot be made; restructure so the value has one owner"
     );
 }
 
@@ -414,7 +414,7 @@ error: `ds` was moved
   |
 5 |     with ds as g:
   |          -- `ds` moved here
-  = note: a copy of `Dataset` is not built yet, as `.copy()` on a struct is not; restructure so the value has one owner"
+  = note: to keep both, move a copy: `ds.copy()`"
     );
 }
 

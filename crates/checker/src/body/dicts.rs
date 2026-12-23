@@ -349,7 +349,10 @@ impl<'db> Body<'db> {
                 self.change(receiver);
                 value
             }
-            ("copy", []) => base,
+            ("copy", []) => {
+                self.refuse_no_copy(node, base);
+                base
+            }
             ("keys" | "values" | "items", []) => {
                 let message = format!("`{name}()` of a dict is only for a `for` loop");
                 self.lowerer.error(

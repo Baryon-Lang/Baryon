@@ -23,7 +23,7 @@ impl Builder<'_> {
             ("append", &[value]) => self.list_append(place, list, value, node),
             ("extend", &[other]) => self.list_extend(place, list, other, node),
             ("pop", []) => self.list_pop(place, list, node),
-            ("copy", []) => self.list_copy(&place, list, node),
+            ("copy", []) => self.built_copy(place, list, node),
             ("sort", [] | [_]) => self.list_sort(place, list, arguments.first().copied(), node),
             ("reverse", []) => self.list_reverse(&place, list, node),
             ("count", &[value]) => self.list_count(&place, list, value, node),
