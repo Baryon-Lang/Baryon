@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Produced with astropy.io.votable version 8.0.3
+     http://www.astropy.org/ -->
+<VOTABLE version="1.4" xmlns="http://www.ivoa.net/xml/VOTable/v1.3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.ivoa.net/xml/VOTable/v1.3 http://www.ivoa.net/xml/VOTable/VOTable-1.4.xsd">
+ <RESOURCE type="results">
+  <TABLE>
+   <FIELD ID="name" arraysize="8" datatype="unicodeChar" name="name"/>
+   <FIELD ID="pair" arraysize="2" datatype="double" name="pair"/>
+   <FIELD ID="plx" datatype="double" name="plx" unit="mas"/>
+   <FIELD ID="B-V" datatype="float" name="B-V"/>
+   <FIELD ID="id" datatype="long" name="id">
+    <VALUES null="-99"/>
+   </FIELD>
+   <FIELD ID="good" datatype="bit" name="good"/>
+   <FIELD ID="byte" datatype="unsignedByte" name="byte"/>
+   <FIELD ID="short" datatype="short" name="short"/>
+   <FIELD ID="int" datatype="int" name="int"/>
+   <DATA>
+    <TABLEDATA>
+     <TR>
+      <TD>Véga &lt;&amp;&gt;</TD>
+      <TD>1 2</TD>
+      <TD>130.23</TD>
+      <TD>0</TD>
+      <TD>4611686018427387905</TD>
+      <TD>1</TD>
+      <TD>1</TD>
+      <TD>-1</TD>
+      <TD>-1</TD>
+     </TR>
+     <TR>
+      <TD/>
+      <TD>3 4</TD>
+      <TD>NaN</TD>
+      <TD>+InF</TD>
+      <TD/>
+      <TD>0</TD>
+      <TD>255</TD>
+      <TD>-32768</TD>
+      <TD>-2147483648</TD>
+     </TR>
+     <TR>
+      <TD>it"s 𝛼</TD>
+      <TD>5 6</TD>
+      <TD>-1.5e-300</TD>
+      <TD>0.1</TD>
+      <TD>-5</TD>
+      <TD/>
+      <TD>0</TD>
+      <TD>32767</TD>
+      <TD>2147483647</TD>
+     </TR>
+    </TABLEDATA>
+   </DATA>
+  </TABLE>
+ </RESOURCE>
+</VOTABLE>

@@ -359,6 +359,7 @@ mod structs;
 mod subprocess;
 mod tabbed_names;
 mod table_fits;
+mod table_votable;
 mod temporaries;
 mod testing;
 mod text;
