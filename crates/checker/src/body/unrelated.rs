@@ -307,7 +307,8 @@ impl<'db> Body<'db> {
                     "`in` needs a list, dict, tuple, text or array, found `{}`",
                     self.show(container)
                 );
-                self.lowerer.error(node, &message, "not a container", None);
+                let hint = self.class_hint(container, "__contains__");
+                self.lowerer.error(node, &message, "not a container", hint);
             }
             _ => {}
         }

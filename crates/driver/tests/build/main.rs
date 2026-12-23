@@ -73,6 +73,7 @@ mod chosen_rows;
 mod chosen_stores;
 mod clang;
 mod class_aliases;
+mod class_items;
 mod comparisons;
 mod complex;
 mod compressed_edges;

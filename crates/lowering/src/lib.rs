@@ -242,8 +242,12 @@
 //! #[salsa::tracked(returns(ref))]
 //! fn declaration<'db>(db: &'db dyn TypeDb, _: Item<'db>) -> Checked<'db> {
 //!     let x = Parameter { name: "x".into(), ty: f64_type(db), mode: Mode::Borrow, default: false };
-//!     let signature =
-//!         Signature { type_parameters: Vec::new(), parameters: vec![x], returns: f64_type(db), borrows: false };
+//!     let signature = Signature {
+//!         type_parameters: Vec::new(),
+//!         parameters: vec![x],
+//!         returns: f64_type(db),
+//!         borrows: false,
+//!     };
 //!     Checked { declaration: Declaration::Function(signature), diagnostics: Vec::new() }
 //! }
 //!
@@ -295,12 +299,15 @@ mod arrays;
 mod axes;
 mod axis_lines;
 mod boolean_chains;
+mod borrowed_items;
 mod builder;
 mod callable_defaults;
 mod calls;
 mod changed_arguments;
 mod chosen_rows;
 mod chosen_stores;
+mod class_items;
+mod class_loops;
 mod collections;
 mod complex;
 mod comprehensions;
@@ -383,6 +390,7 @@ mod range_walks;
 mod reductions;
 mod selection;
 mod shown_holders;
+mod slice_values;
 mod slices;
 mod spread;
 mod statements;

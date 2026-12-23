@@ -40,8 +40,9 @@ All ten [example programs](../examples/README.md) build and run:
 [`rod_boundaries.byn`](../examples/rod_boundaries.byn),
 [`energy_audit.byn`](../examples/energy_audit.byn),
 [`flight_log.byn`](../examples/flight_log.byn),
-[`spring_fit.byn`](../examples/spring_fit.byn) and
-[`kepler_orbit.byn`](../examples/kepler_orbit.byn). Each is built and run by a test that
+[`spring_fit.byn`](../examples/spring_fit.byn),
+[`kepler_orbit.byn`](../examples/kepler_orbit.byn) and
+[`light_curves.byn`](../examples/light_curves.byn). Each is built and run by a test that
 checks what it prints.
 
 | Example | Still needs |
@@ -56,6 +57,7 @@ checks what it prints.
 | [`flight_log.byn`](../examples/flight_log.byn) | Nothing: it builds and runs |
 | [`spring_fit.byn`](../examples/spring_fit.byn) | Nothing: it builds and runs |
 | [`kepler_orbit.byn`](../examples/kepler_orbit.byn) | Nothing: it builds and runs |
+| [`light_curves.byn`](../examples/light_curves.byn) | Nothing: it builds and runs |
 
 ## Syntax
 
@@ -79,6 +81,7 @@ checks what it prints.
 | [Methods and `__init__` defined more than once](overloads.md#methods-and-__init__-defined-more-than-once), picked by argument type, through an instance, the class or a trait (decision 0086) | A method read as a value |
 | [`__init__`, methods and properties for one receiver type](overloads.md#definitions-for-one-receiver-type), `self: Time[f64]`, found only on that type, an `__init__` deciding the struct's type arguments (decision 0087) | A receiver with a type parameter in its type arguments; meeting a trait's method |
 | [Operators on a struct](operators.md) through its own methods, `__add__`, `__neg__`, `__eq__`, `__lt__` and the rest, with the reflected forms such as `__rmul__`, the in-place forms such as `__iadd__`, `!=` from `__eq__`, a method that raises, a generic struct, and one operator method defined once for each operand type (decision 0081); [`f64x2`](array-functions.md#double-double-floats) has `+ - * /` and the comparisons | An operator on a type parameter through a trait; a chain of comparisons with a struct in it; a comparison method that returns anything but `bool`; `abs(x)` through `__abs__`; an `Owned` or `InOut` operand; `a += b` without an in-place method on a target at a computed index (roadmap 3.34.1) |
+| [Indexing, length and loops on a class](class-indexing.md) of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`, `len(x)` and `for v in x` through `__getitem__`, `__setitem__`, `__delitem__`, `__contains__` and `__len__`, one definition for each type of index, methods that raise, a generic class; `x[1:3]` as a `slice`, which also indexes a list, a `str` or an array; `-> Borrow[T]`, which hands out the element itself (decision 0101) | `None` and `...` in the index; a comprehension over a class, `enumerate`, `zip` and `reversed` of one; `x[i] += v` with a struct that has operators, or on a borrowed element that is not a copy type; an item as a target of unpacking or of a loop; the methods on a type parameter, through its trait; a `Borrow` method whose `return`s name different fields; a `slice` value as the index of an array of `str`, an array with missing values or a frame (roadmap 3.34.4) |
 | [Properties](properties.md): a struct's method decorated `@property`, read without parentheses and computed on every read, on a plain, `Copy` or generic struct, giving a number, text, a list or a struct, and read through an outer struct that embeds its struct (decision 0083, roadmap 1.7.37); a property that declares `Raises`, read under a call's rules (decision 0098, roadmap 1.7.42) | A property that takes `self` as `InOut` or `Owned`, one with type parameters of its own; setters |
 | [Units of measure](units.md): a quantity, `5.0 * u.km`, and its type, `Quantity[u.km / u.s]`, for an `f64`, an `f32` or an array of either; `*`, `/` and `**` on units; `+`, `-`, comparisons, `+=` and an element store that convert the right side; conversion at a parameter, a return type, a field and an annotation, optional ones, `Quantity[u.pc] | None`, included; `to`, `to_value`, `value` and `unit`; indexing, `len`, loops and the reductions of an array with a unit; `+`, `-` and comparisons between a plain number and a quantity whose unit reduces to a plain number, as AstroPy makes them; printing with the unit; units defined with `def_unit`; quantities as module-level constants (decision 0078) | A unit of a new kind; `%` and `//`; `min`, `max`, `sum`, `round`, `str` and number conversions of a quantity; `var`, `prod`, `dot` and the `math` functions; `decompose`, `si` and `cgs`; a variable that changes unit |
 | Number, string, `True`, `False` and `None` literals, with Python's backslash escapes such as `\n`, `\t` and `\u00e9`, and raw strings `r"..."`; f-strings with format specifications, and any value `print` writes, such as a list, a struct or `None`, written as `print` writes it when it has no specification; complex literals such as `2j` | A format specification on a value other than a number, `bool` or `str`, such as `{xs:>10}` for a list; `\N{name}` escapes; bytes `b"..."`; a literal written in parts, `"a" "b"` |

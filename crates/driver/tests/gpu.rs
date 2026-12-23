@@ -87,6 +87,10 @@ fn the_host_cannot_read_a_device_array() {
         ),
         ("e = d[1:]", "a slice of an array cannot be kept"),
         (
+            "e = d[slice(1, 3)]",
+            "a `slice` value cannot index `DeviceArray[f64, 1]`",
+        ),
+        (
             "gpu.copy_into(d[1:3], d[:2])",
             "`d[1:3]` is changed by this call and also passed to it",
         ),
