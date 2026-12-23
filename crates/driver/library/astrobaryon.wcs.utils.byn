@@ -1,9 +1,18 @@
 """The `astrobaryon.wcs.utils` module: `AstroPy`'s helpers for world coordinate systems with
-`AstroPy`'s names (roadmap 3.32.1): the size and area of a pixel, and positions on the sky from
-pixels and back, from either origin and with or without the distortion.
+`AstroPy`'s names (roadmap 3.32.1 and 4.2.18.5): the size, area and shape of a pixel, positions on
+the sky from pixels and back, from either origin and with or without the distortion, pixels of one
+image from another's, and a system made for a frame or fitted to stars.
 """
 
+from astrobaryon_wcs_convert import pixel_to_pixel as pixel_to_pixel
 from astrobaryon_wcs_convert import pixel_to_skycoord as pixel_to_skycoord
 from astrobaryon_wcs_convert import skycoord_to_pixel as skycoord_to_pixel
+from astrobaryon_wcs_fit import fit_wcs_from_points as fit_wcs_from_points
+from astrobaryon_wcs_made import celestial_frame_to_wcs as celestial_frame_to_wcs
+from astrobaryon_wcs_scales import is_proj_plane_distorted as is_proj_plane_distorted
+from astrobaryon_wcs_scales import (
+    local_partial_pixel_derivatives as local_partial_pixel_derivatives,
+)
+from astrobaryon_wcs_scales import non_celestial_pixel_scales as non_celestial_pixel_scales
 from astrobaryon_wcs_scales import proj_plane_pixel_area as proj_plane_pixel_area
 from astrobaryon_wcs_scales import proj_plane_pixel_scales as proj_plane_pixel_scales

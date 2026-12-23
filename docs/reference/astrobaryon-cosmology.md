@@ -91,6 +91,13 @@ method raises `integrate`'s `IntegrationError`, where SciPy would warn and retur
 ([decision 0065](../decisions/0065-integrate-api.md)), so those methods are written
 `Raises[..., IntegrationError]`.
 
+## Comparing two cosmologies
+
+`cosmology_equal(a, b)` is whether two cosmologies are equal, as AstroPy's: made by one constructor
+with equal parameters, and with one name, `Planck18` or none. With `allow_equivalent=True` the names
+may differ, and `FlatLambdaCDM(70.0, 0.3)` equals `LambdaCDM(70.0, 0.3, 0.7)`, which is flat too.
+AstroPy's `format=` is for cosmologies in other forms, such as tables, which are not here.
+
 ## Many redshifts at once
 
 `comoving_distance`, `comoving_transverse_distance`, `angular_diameter_distance`,
