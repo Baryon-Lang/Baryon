@@ -1,0 +1,44 @@
+"""The cases of Dilate, Erode, Distance Map and Normal Map, worked out in Baryon in the order of
+`maps.py`: `marks.byn` compares them with what GIMP gave.
+"""
+
+from images_maps import Metric, distance_map, normal_map, scaled_to, spread_by_one
+
+
+def map_names() -> list[str]:
+    """What each case is called in the output."""
+    return [
+        "dilate", "erode", "distance map", "distance map, open edges",
+        "distance map, manhattan", "distance map, chebyshev", "distance map, three levels",
+        "distance map, normalized", "distance map, nothing dark", "normal map",
+        "normal map, full z", "normal map, tiled",
+    ]
+
+
+def mapped(case: int, soft: Array[f64, 3]) -> Array[f64, 3]:
+    """The case numbered `case` on the picture `soft`."""
+    if case < 2:
+        return spread_by_one(soft, case == 0)
+    if case == 2:
+        return grey(distance_map(soft, 0.1, Metric.EUCLIDEAN, 0, False))
+    if case == 3:
+        return grey(distance_map(soft, 0.01, Metric.EUCLIDEAN, 0, True))
+    if case == 4:
+        return grey(distance_map(soft, 0.1, Metric.MANHATTAN, 0, False))
+    if case == 5:
+        return grey(distance_map(soft, 0.01, Metric.CHEBYSHEV, 0, True))
+    if case == 6:
+        return grey(distance_map(soft, 0.1, Metric.EUCLIDEAN, 3, False))
+    if case == 7:
+        return grey(scaled_to(distance_map(soft, 0.1, Metric.EUCLIDEAN, 0, False), 0.9))
+    if case == 8:
+        return grey(distance_map(soft, 0.0, Metric.EUCLIDEAN, 0, True))
+    return normal_map(soft, 10.0, (case == 10, case == 11), case == 10, case == 11)
+
+
+def grey(numbers: Array[f64, 2]) -> Array[f64, 3]:
+    """`numbers` as an opaque grey picture, as GIMP gives them."""
+    result = Array.ones((numbers.shape[0], numbers.shape[1], 4), f64)
+    for channel in range(3):
+        result[:, :, channel] = numbers
+    return result

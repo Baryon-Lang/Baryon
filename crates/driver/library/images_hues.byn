@@ -1,0 +1,216 @@
+"""Internal file of the image library (roadmap 4.8.5.2): the maths of the adjustments in GIMP's
+Colors menu that turn, balance or replace colours, one pixel at a time. `images_tones.byn` has
+those that work on brightness. A program cannot import this file.
+
+As there, a parameter called `rgb` is three sRGB numbers and one called `light` three amounts of
+linear light, 0 to 1. Each function names what GIMP's settings mean, so that they carry over.
+
+Sources: GIMP 3.2's manual, <https://docs.gimp.org/3.2/en/>, for what each adjustment does; CIE
+015:2018 for LCh; Krystek, "An algorithm to calculate correlated colour temperature" (Color Research
+& Application 10, 1985) for the colour of a glowing body. What the manual leaves open was settled by
+measuring what GIMP 3.2.2 gives for a chart of colours, which `crates/driver/tests/fixtures/gimp`
+holds. `sources.md` there says for each function where it comes from.
+"""
+
+from images_colors import (
+    d50,
+    d50_to_d65,
+    d65_to_d50,
+    hsl_to_rgb,
+    lab_to_lch,
+    lab_to_xyz,
+    lch_to_lab,
+    rgb_to_hsl,
+    rgb_to_xyz,
+    xyz_to_lab,
+    xyz_to_rgb,
+)
+from images_tones import luminance
+
+_NO_HUE: Final = 1e-6  # the chroma up to which a colour is a grey; rounding alone gives 1e-13
+
+
+def hue_weight(hue: f64, middle: f64, overlap: f64) -> f64:
+    """How much an adjustment to the sixth of the hues around `middle` applies to `hue`, both in
+    degrees: 1 inside the sixth and 0 outside. `overlap`, 0 to 1, softens each edge, 30 degrees
+    to either side at 1."""
+    apart = abs((hue - middle + 180.0) % 360.0 - 180.0)
+    soft = 30.0 * overlap
+    if apart <= 30.0 - soft:
+        return 1.0
+    if apart >= 30.0 + soft:
+        return 0.0
+    return (30.0 + soft - apart) / (2.0 * soft)
+
+
+def hue_saturated(
+    rgb: tuple[f64, f64, f64], turn: f64, saturation: f64, lightness: f64, weight: f64
+) -> tuple[f64, f64, f64]:
+    """Hue-Saturation on one colour, in HSL: the hue goes `turn` half-turns around, the saturation
+    grows by the share `saturation` as far as 1, and the lightness goes the share `lightness` of
+    the way to white, or to black below 0. Each is -1 to 1. `weight`, 0 to 1, is how much of the
+    change to make: 1 for all hues together, or `hue_weight` for one range, which then leaves
+    greys alone because they have no hue."""
+    hue, old, light = rgb_to_hsl(rgb[0], rgb[1], rgb[2])
+    new = max(0.0, min(1.0, old * (1.0 + saturation)))
+    room = light if lightness < 0.0 else 1.0 - light
+    return hsl_to_rgb(
+        hue + 180.0 * turn * weight,
+        old + (new - old) * weight,
+        light + room * lightness * weight,
+    )
+
+
+def color_balanced(
+    rgb: tuple[f64, f64, f64],
+    shadows: tuple[f64, f64, f64],
+    midtones: tuple[f64, f64, f64],
+    highlights: tuple[f64, f64, f64],
+    keep: bool,
+) -> tuple[f64, f64, f64]:
+    """Color Balance: moves red, green and blue by the settings, -1 to 1 each, and clips to 0 to 1.
+    Each range counts by a smooth curve of the colour's HSL lightness: the shadows most in black,
+    the highlights most in white, and the midtones most, by a half, midway. The three curves are
+    Bernstein's polynomials of degree 2, which add up to 1 everywhere, so the same setting in all
+    ranges moves every colour alike. With `keep`, GIMP's Preserve Luminosity, the colour then gets
+    its old HSL lightness back."""
+    _, _, lightness = rgb_to_hsl(rgb[0], rgb[1], rgb[2])
+    dark = (1.0 - lightness) * (1.0 - lightness)
+    middle = 2.0 * lightness * (1.0 - lightness)
+    bright = lightness * lightness
+    red = rgb[0] + shadows[0] * dark + midtones[0] * middle + highlights[0] * bright
+    green = rgb[1] + shadows[1] * dark + midtones[1] * middle + highlights[1] * bright
+    blue = rgb[2] + shadows[2] * dark + midtones[2] * middle + highlights[2] * bright
+    red, green, blue = _part(red), _part(green), _part(blue)
+    if not keep:
+        return (red, green, blue)
+    hue, saturation, _ = rgb_to_hsl(red, green, blue)
+    return hsl_to_rgb(hue, saturation, lightness)
+
+
+def colorized(
+    light: tuple[f64, f64, f64], hue: f64, saturation: f64, lightness: f64
+) -> tuple[f64, f64, f64]:
+    """Colorize: the linear light of a picture seen through coloured glass. The luminance of
+    `light` becomes the HSL lightness, moved the share `lightness`, -1 to 1, of the way to black or
+    white; `hue`, in degrees, and `saturation` take the place of its own.
+
+    The settings of a colour are the hue and saturation `rgb_to_hsl` gives for its sRGB numbers,
+    and twice its lightness less 1, as GIMP works them out from the colour picked."""
+    level = luminance(light[0], light[1], light[2])
+    room = level if lightness < 0.0 else 1.0 - level
+    return hsl_to_rgb(hue, saturation, level + room * lightness)
+
+
+def hue_chroma(
+    light: tuple[f64, f64, f64], turn: f64, chroma: f64, lightness: f64
+) -> tuple[f64, f64, f64]:
+    """Hue-Chroma: the linear light moved in LCh, its hue by `turn` degrees and its chroma and
+    lightness by as much as given, in the units of `lab_to_lch`. The chroma stops at 0, and a grey,
+    which has no hue, stays one."""
+    level, strength, hue = light_to_lch(light)
+    strength = max(0.0, strength + chroma) if strength > _NO_HUE else 0.0
+    return lch_to_light((level + lightness, strength, hue + turn))
+
+
+def light_to_lch(light: tuple[f64, f64, f64]) -> tuple[f64, f64, f64]:
+    """The lightness, chroma and hue in degrees of linear light, under the white of print, D50."""
+    level, a, b = light_to_lab(light)
+    return lab_to_lch(level, a, b)
+
+
+def lch_to_light(color: tuple[f64, f64, f64]) -> tuple[f64, f64, f64]:
+    """The linear light of a lightness, chroma and hue, the inverse of `light_to_lch`."""
+    return lab_to_light(lch_to_lab(color[0], color[1], color[2]))
+
+
+def light_to_lab(light: tuple[f64, f64, f64]) -> tuple[f64, f64, f64]:
+    """L*, a* and b* of linear light, under the white of print, D50."""
+    x, y, z = rgb_to_xyz(light[0], light[1], light[2])
+    x, y, z = d65_to_d50(x, y, z)
+    return xyz_to_lab(x, y, z, d50())
+
+
+def lab_to_light(color: tuple[f64, f64, f64]) -> tuple[f64, f64, f64]:
+    """The linear light of L*, a* and b*, the inverse of `light_to_lab`."""
+    x, y, z = lab_to_xyz(color[0], color[1], color[2], d50())
+    x, y, z = d50_to_d65(x, y, z)
+    return xyz_to_rgb(x, y, z)
+
+
+def temperature_gains(original: f64, intended: f64) -> tuple[f64, f64, f64]:
+    """What Color Temperature multiplies the linear light red, green and blue by, to show a picture
+    taken under a glowing body of `original` kelvins as if it had been one of `intended`. A lower
+    `intended` makes it bluer.
+
+    # Panics
+
+    When either is outside 2000 to 15000 kelvins. Colder bodies give almost no blue to divide by,
+    and the fit ends at 15000.
+    """
+    was = _glow(original)
+    wanted = _glow(intended)
+    return (was[0] / wanted[0], was[1] / wanted[1], was[2] / wanted[2])
+
+
+def color_to_alpha(
+    rgb: tuple[f64, f64, f64], color: tuple[f64, f64, f64], clear: f64, opaque: f64
+) -> tuple[f64, f64, f64, f64]:
+    """Color to Alpha: the red, green, blue and alpha which, laid over `color`, look as `rgb` does,
+    with as little alpha as can be. A pixel no further than `clear` from the colour in every
+    channel becomes fully clear, and one further than `opaque` in some channel stays opaque; 0 and
+    1 give the exact split."""
+    alpha = 0.0
+    share = 1.0
+    for channel in range(3):
+        part, whole = _apart(_pick(rgb, channel), _pick(color, channel), clear, opaque)
+        if part > alpha:
+            alpha = part
+            share = whole
+    if alpha == 0.0:
+        return (rgb[0], rgb[1], rgb[2], 0.0)
+    return (
+        color[0] + (rgb[0] - color[0]) / share,
+        color[1] + (rgb[1] - color[1]) / share,
+        color[2] + (rgb[2] - color[2]) / share,
+        alpha,
+    )
+
+
+def _apart(value: f64, color: f64, clear: f64, opaque: f64) -> tuple[f64, f64]:
+    """How opaque one channel makes a pixel, and the share of the way from `color` to `opaque`, or
+    to the end of the scale if that is nearer, that its `value` has gone."""
+    distance = abs(value - color)
+    if distance <= clear:
+        return (0.0, 1.0)
+    limit = min(opaque, 1.0 - color if value > color else color)
+    if distance >= limit:
+        return (1.0, 1.0)
+    return ((distance - clear) / (limit - clear), distance / limit)
+
+
+def _pick(color: tuple[f64, f64, f64], channel: int) -> f64:
+    """The channel of `color` numbered `channel`."""
+    if channel == 0:
+        return color[0]
+    return color[1] if channel == 1 else color[2]
+
+
+def _part(value: f64) -> f64:
+    """`value` moved into 0 to 1."""
+    return max(0.0, min(1.0, value))
+
+
+def _glow(kelvins: f64) -> tuple[f64, f64, f64]:
+    """The linear light red, green and blue of a glowing body, scaled to a luminance of 1, from
+    Krystek's fit to its chromaticity u and v of CIE 1960."""
+    assert kelvins >= 2000.0 and kelvins <= 15000.0, "a temperature is 2000 to 15000 kelvins"
+    t = kelvins
+    u = ((1.28641212e-7 * t + 1.54118254e-4) * t + 0.860117757) / (
+        (7.08145163e-7 * t + 8.42420235e-4) * t + 1.0
+    )
+    v = ((4.20481691e-8 * t + 4.22806245e-5) * t + 0.317398726) / (
+        (1.61456053e-7 * t - 2.89741816e-5) * t + 1.0
+    )
+    # x = 3 u / d and y = 2 v / d, where d = 2 u - 8 v + 4, and Y = 1.
+    return xyz_to_rgb(1.5 * u / v, 1.0, (4.0 - u - 10.0 * v) / (2.0 * v))
