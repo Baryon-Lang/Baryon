@@ -11,8 +11,8 @@
 
 use crate::builder::Builder;
 use mir::{
-    Argument, BinaryOperator, Builtin, Callee, Constant, ConstantValue, Local, Operand, Piece,
-    Place, Projection, Rvalue, SliceIndex, TerminatorKind,
+    Argument, BinaryOperator, Builtin, Callee, Local, Operand, Piece, Place, Projection, Rvalue,
+    SliceIndex, TerminatorKind,
 };
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{FormatSpec, Type, TypeKind};
@@ -209,22 +209,8 @@ impl<'db> Builder<'db> {
             return self.unsupported(node, "`sorted` with `key=`");
         }
         self.list_copy(place, list, node);
-        let boolean = self.boolean_type();
-        let flag = match reverse {
-            Some(reverse) => self.operand_as(reverse, boolean),
-            None => Operand::Constant(Constant {
-                ty: boolean,
-                value: ConstantValue::Bool(false),
-            }),
-        };
         let nothing = self.temporary(Type::new(self.db, TypeKind::None), node);
-        self.then(node, |next| TerminatorKind::Call {
-            callee: Callee::Builtin(Builtin::Sort),
-            arguments: vec![Argument::InOut(place.clone()), Argument::Owned(flag)],
-            destination: Place::from(nothing),
-            target: next,
-            error: None,
-        });
+        self.sort_in_place(Place::from(nothing), place.clone(), reverse, node);
     }
 
     /// Whether `xs[i:j:k]` names a slice of a list: a subscript of a list by one slice.

@@ -322,3 +322,49 @@ fn items_that_do_not_compare_are_errors() {
         assert_eq!(report.matches("error:").count(), 1, "{statement}: {report}");
     }
 }
+
+/// The list methods and shapes of roadmap 1.7.48 refuse what they cannot do at the check.
+#[test]
+fn list_methods_and_held_shapes_name_what_they_refuse() {
+    for (statement, header) in [
+        (
+            "xs.sort(key=1)",
+            "error: `list.sort` with `key=` is not built yet",
+        ),
+        (
+            "xs.sort(reverse=1)",
+            "error: `reverse=` takes a `bool`, found `i64`",
+        ),
+        (
+            "xs.sort(up=True)",
+            "error: `list.sort` has no parameter `up`",
+        ),
+        ("xs.sort(True)", "error: `list.sort` takes only `reverse=`"),
+        ("xs.reverse(1)", "error: `list.reverse` takes no arguments"),
+        ("xs.count()", "error: `list.count` takes one value"),
+        (
+            "print(xs.count(\"a\"))",
+            "error: `count` cannot find a `str` in a `list[i64]`",
+        ),
+        (
+            "[(1, 2)].sort()",
+            "error: `list.sort` of a `list[tuple[i64, i64]]` is not built yet",
+        ),
+        (
+            "[1j].sort()",
+            "error: `list.sort` is not defined on complex numbers",
+        ),
+        (
+            "for x in xs:\n        xs.reverse()",
+            "error: `xs` cannot be changed while a loop goes over it",
+        ),
+        (
+            "s = (1.5, 2)\n    print(Array.zeros(s))",
+            "error: a shape's lengths are integers, found `tuple[f64, i64]`",
+        ),
+    ] {
+        let report = check_one(&program(statement));
+        assert!(report.starts_with(header), "{statement}: {report}");
+        assert_eq!(report.matches("error:").count(), 1, "{statement}: {report}");
+    }
+}

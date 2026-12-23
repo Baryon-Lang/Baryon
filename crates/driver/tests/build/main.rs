@@ -177,6 +177,7 @@ mod library_wrong_results;
 mod linalg;
 mod list_choosers;
 mod list_literals;
+mod list_methods;
 mod list_slices;
 mod lists_and_loops;
 mod lz4;

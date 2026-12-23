@@ -96,15 +96,16 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// Reports `sought in container` on a list or a tuple when no item can equal `sought`:
+    /// Reports `sought in container`, or another way it is looked for that `asked` names, on a
+    /// list or a tuple when no item can equal `sought`:
     /// `"1" in [1, 2]`, `(1, 2) in names`, or `"b" in (1, 2)`. `1 in (1, "a")` is right, since one
     /// item can be equal. `items` are the types of the container's items.
     pub(super) fn never_an_item(
         &mut self,
         node: NodeId,
+        asked: &str,
         sought: Type<'db>,
-        container: Type<'db>,
-        items: &[Type<'db>],
+        (container, items): (Type<'db>, &[Type<'db>]),
     ) {
         let array = matches!(
             sought.kind(self.db),
@@ -116,7 +117,7 @@ impl<'db> Body<'db> {
             return;
         }
         let message = format!(
-            "`in` cannot find a `{}` in a `{}`",
+            "`{asked}` cannot find a `{}` in a `{}`",
             self.show(sought),
             self.show(container)
         );
@@ -190,8 +191,13 @@ impl<'db> Body<'db> {
             }
             _ => container,
         };
-        let context = self.literal_context(left, item, true);
+        let context = self.held_context(left, item);
         (self.expression(left, context), container)
+    }
+
+    /// The type to give `node`, looked for by value among items of type `item`.
+    pub(super) fn held_context(&mut self, node: NodeId, item: Type<'db>) -> Option<Type<'db>> {
+        self.literal_context(node, item, true)
     }
 
     /// Whether `node` is written out in literals: a number, a text, `True`, `False`, `None`, or
