@@ -38,7 +38,7 @@ def main() -> Raises[None, RuntimeError | ValueError | NonFiniteValueError]:
     rows, columns = result.epsf.shape
     print(f"{stars.n_stars} stars, a model of {rows} by {columns}")
     print(f"settled: {result.converged}, after {result.iterations} passes")
-    centre = result.fitted_stars.all_stars[0].center
+    centre = result.fitted_stars[0].center
     print(f"first star at ({centre[0]:.2f}, {centre[1]:.2f})")
     truth = CircularGaussianPRF(flux=1.0, fwhm=2.4)
     print(f"middle of the model {result.epsf(0.0, 0.0):.3f}, of a star {truth(0.0, 0.0):.3f}")
@@ -86,7 +86,7 @@ result = EPSFBuilder(oversampling=4, progress_bar=False)(stars)
 rows, columns = result.epsf.shape
 print(f"{len(stars)} stars, a model of {rows} by {columns}")
 print(f"settled: {result.converged}, after {result.iterations} passes")
-x, y = result.fitted_stars.all_stars[0].center
+x, y = result.fitted_stars[0].center
 print(f"first star at ({x:.2f}, {y:.2f})")
 truth = CircularGaussianPRF(flux=1.0, fwhm=2.4)
 print(f"middle of the model {result.epsf(0.0, 0.0):.3f}, of a star {truth(0.0, 0.0):.3f}")
@@ -117,7 +117,8 @@ it is good. `not_extracted` lists which, by their places in the catalog.
 
 The result, an `EPSFStars`, has `all_stars`, the list of `EPSFStar`; `n_stars`, which counts a
 linked star once, and `n_all_stars`, which counts its images; and `center_flat` and `flux`, with a
-row or value for each image. An `EPSFStar` has its `data`, `weights` and `mask`, its `flux`, its
+row or value for each image. `stars[0]` is its first `EPSFStar`, and `for star in stars:` goes
+through `all_stars`. An `EPSFStar` has its `data`, `weights` and `mask`, its `flux`, its
 `center` in the image and `cutout_center` in the box. `register_epsf(epsf)` draws the model at the
 star's place, and `compute_residual_image(epsf)` gives the star less it. A star without a flux in
 the catalog has the sum of its box, with its masked pixels filled from those around them.
@@ -216,6 +217,8 @@ four cores, release build, Linux (Photutils 3.1.1 uses one):
 | --- | --- | --- |
 | `extract_stars(NDData(image), table, size=25)` | `extract_stars(image, PSFInitParams(x, y), size=(25, 25))` | An array works too; a struct, not a table; `size` is always a pair |
 | One table with a `skycoord` column and several images | `extract_stars(images, places, flux=...)` | `places` is a `list[SkyCoord]`, one for each star |
+| `stars[0]`, `len(stars)` | The same | They go by image: a star linked across three images counts three times, where Photutils counts it once, as `n_stars` does |
+| `stars[2:5]`, `del stars[0]` | `EPSFStars([EPSFStar(star) for star in chosen])` | Make a new one of the stars wanted |
 | `LinkedEPSFStar` | `EPSFStars.linked` and `EPSFStars.wcs` | The groups are lists of places in `all_stars` |
 | `oversampling=(4, 2)` | `oversampling_yx=(4, 2)` | A setting that takes a word or a value is two arguments |
 | `smoothing_kernel=weights`, `alias_passband=0.8`, `fit_shape=5` | `kernel=weights`, `passband=0.8`, `fit_box=(5, 5)` | The same |
