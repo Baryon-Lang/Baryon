@@ -346,7 +346,7 @@ def main():
 | `del d[k]` | Removes the entry; a missing key panics |
 | `d.copy()` | A new dict with a copy of each key and value ([What `.copy()` makes](copy-types.md#what-copy-makes)) |
 | `{k: v for x in e if c}` | A dict comprehension: one entry per pass, a repeated key keeping its first place and its last value |
-| `for k in d`, `d.keys()`, `d.values()`, `d.items()` | The keys, values or `(key, value)` pairs, in insertion order |
+| `for k in d`, `d.keys()`, `d.values()`, `d.items()` | The keys, values or `(key, value)` pairs, in insertion order; with a count, `for i, k in enumerate(d)` |
 
 A loop borrows the dict, so its body cannot add, set or pop entries of the same dict; loop over a
 copy, `for k in d.copy():`, to change the original. `keys()`, `values()` and `items()` are only for

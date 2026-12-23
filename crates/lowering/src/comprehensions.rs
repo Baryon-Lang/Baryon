@@ -125,13 +125,7 @@ impl<'db> Builder<'db> {
                 _ => builder.jump(&mut Some(next), clause),
             }
         };
-        if self.is_range(iterator) {
-            self.range_loop(clause, target, iterator, pass);
-        } else if self.is_dict_loop(iterator) {
-            self.dict_loop(clause, target, iterator, pass);
-        } else if !self.user_loop(clause, target, iterator, &mut *pass) {
-            self.collection_loop(clause, target, iterator, pass);
-        }
+        self.loop_over(clause, target, iterator, pass);
     }
 
     /// Appends the value of the comprehension `node`, converted to the element type of `ty`, to

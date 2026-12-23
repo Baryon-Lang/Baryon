@@ -135,6 +135,7 @@ mod netcdf_writing;
 mod npy;
 mod number_builtins;
 mod number_conversions;
+mod numbered_loops;
 mod numbers;
 mod operator_methods;
 mod operators;

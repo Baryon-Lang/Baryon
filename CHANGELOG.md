@@ -107,6 +107,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `dict`, and `counts: Counter[str] = Counter()`, a call with no arguments of any generic struct,
   takes the type arguments of the type it is stored as
   ([Counting](docs/reference/collection-types.md#counting-with-counter), roadmap 1.7.94).
+- **`enumerate` of a `dict`, its views, a file or an iterator**, as in
+  `for i, (name, mass) in enumerate(masses.items()):` or `for i, row in enumerate(csv.reader(f)):`
+  ([`for` loops](docs/reference/syntax.md#enumerate-zip-and-reversed), roadmap 1.7.98).
 - `sorted(values, key=f)` and `values.sort(key=f)`, with a function you write, `len`, `abs`,
   `str.lower` or `str.upper`, and keys that may be tuples; and `sum(array, start)`
   ([Sorting by a key](docs/reference/collection-types.md#sorting-by-a-key), roadmap 1.7.56).

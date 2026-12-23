@@ -79,7 +79,7 @@ the spelling to use instead.
 | Star targets `a, *rest = e` | no | |
 | `if`, `elif`, `else` | yes | The condition must be a `bool`; see [Types](types.md#bool) |
 | `while` | yes | With [`else`](#else-on-a-loop) or without |
-| `for x in e` | yes | Over `range`, `prange`, `simd`, an array, a list, a string or a tuple of one type, over [`enumerate`, `zip` and `reversed`](#enumerate-zip-and-reversed) of these, and over a class with `__next__` or `__iter__`, see [iterators](#iterators), or with [`__len__` and `__getitem__`](class-indexing.md#loops). With [`else`](#else-on-a-loop) or without |
+| `for x in e` | yes | Over `range`, `prange`, `simd`, an array, a list, a string or a tuple of one type, over [`enumerate`, `zip` and `reversed`](#enumerate-zip-and-reversed) of these, over a `dict`, a file and `enumerate` of either, and over a class with `__next__` or `__iter__`, see [iterators](#iterators), or with [`__len__` and `__getitem__`](class-indexing.md#loops). With [`else`](#else-on-a-loop) or without |
 | `break`, `continue`, `pass`, `return` | yes | `break` and `return` are not allowed in a `prange` body |
 | `def` | yes | At module level, and as methods inside a class. Nested functions are not in version 0 |
 | `class` | yes | Only with the base `Struct` (optionally with `Copy`), `Exception`, `Enum` or `Warning` ([warning categories](warnings.md#categories)). No inheritance, by [decision 0015](../decisions/0015-no-class-inheritance.md); see [Types](structs.md#structs) |
@@ -410,10 +410,11 @@ message of a panic.
 
 These three walk sequences in a `for` loop or a comprehension, as in Python. The sequences are
 those a `for` loop takes: arrays, lists, strings, tuples of one type, `range` and a class with
-[a length and an index](class-indexing.md#loops). A `dict`, its
-`keys()`, `values()` and `items()`, a file and an iterator class are not built inside them yet,
-and are errors: loop over one alone and count with `i += 1`, or put a `dict`'s keys in a list
-first, `[key.copy() for key in d]`.
+[a length and an index](class-indexing.md#loops). `enumerate` also goes over a `dict`, its
+`keys()`, `values()` and `items()`, a file and an [iterator](#iterators), as in
+`for i, (name, mass) in enumerate(masses.items()):`, when the target takes the count and the value
+apart and `start` is a number or a variable. `zip` and `reversed` of these are errors for now: put
+a `dict`'s keys in a list first, `[key.copy() for key in d]`.
 
 - `enumerate(values)` gives `(count, value)` pairs, counting from 0, or from `start` when given:
   `enumerate(values, 1)` or `enumerate(values, start=1)`. The count is an `int`, and one past
@@ -437,6 +438,9 @@ def main():
         print(i, name, mass)          # 1 argon 39.948, then 2 neon 20.18, ...
     for k in reversed(range(3)):
         print(k)                      # 2, then 1, then 0
+    spectra = {"Vega": "A0", "Sun": "G2"}
+    for i, (star, kind) in enumerate(spectra.items()):
+        print(i, star, kind)          # 0 Vega A0, then 1 Sun G2
 ```
 
 None of them builds a list or copies a sequence: the loop reads each sequence in place at its own

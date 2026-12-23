@@ -269,6 +269,7 @@ mod none_values;
 mod npy;
 mod number_built_ins;
 mod number_constants;
+mod numbered_loops;
 mod numpy_methods;
 mod one_pass;
 mod openngc;

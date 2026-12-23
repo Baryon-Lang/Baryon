@@ -151,7 +151,7 @@ impl<'db> Builder<'db> {
     }
 
     /// The name of the built-in that `node` calls, or `None` when it calls none.
-    fn builtin_called(&self, node: NodeId) -> Option<&'static str> {
+    pub(crate) fn builtin_called(&self, node: NodeId) -> Option<&'static str> {
         if self.tree.kind(node) != SyntaxKind::Call {
             return None;
         }
