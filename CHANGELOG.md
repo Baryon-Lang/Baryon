@@ -269,7 +269,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   roadmap 4.2.15.7).
 - **Windows on Linux**: `window.open` shows an `Array[u8, 3]` and gives what a person does with the
   mouse and the keyboard as a list of events
-  ([reference](docs/reference/window.md), roadmap 4.6.6.1).
+  ([reference](docs/reference/window.md), roadmap 4.6.6.1). A program's own `window.byn` must be
+  renamed. The module is a preview, which a later release may change.
 
 ### Changed
 

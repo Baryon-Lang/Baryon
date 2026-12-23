@@ -23,10 +23,10 @@ name, `import` goes on finding your file.
 A union that a library defines, such as [`Model1D`](astrobaryon-modeling.md), may gain members in a
 1.x release, so end a `match` on one with `case _:`. A union of your own never changes by itself.
 
-Two parts are previews and may change in any release: the image library, and the
-[`gpu` module](gpu.md) with the loops that run on a graphics card. Each preview says so at the top
-of its page. The promise and its limits are
-[decision 0105](../decisions/0105-what-1-0-0-promises.md).
+Three parts are previews and may change in any release: the image library, the [`gpu`
+module](gpu.md) with the loops that run on a graphics card, and [windows](window.md). Each preview
+says so at the top of its page. The promise and its limits are [decision
+0105](../decisions/0105-what-1-0-0-promises.md).
 
 ## How it relates to the other documents
 
