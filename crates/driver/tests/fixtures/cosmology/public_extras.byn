@@ -1,4 +1,4 @@
-"""Checks the public cosmology module beyond `values.txt`: `z_at_value` against AstroPy 8.0.2
+"""Checks the public cosmology module beyond `values.txt`: `z_at_value` against AstroPy 8.0.3
 and SciPy 1.18.1 (`record.py` does not record it; the values below are what AstroPy gives), its
 errors, a constructor's error, and the array forms and `distances` against the scalar
 methods."""

@@ -96,7 +96,7 @@ DE file they differ by up to the 4.6 km ERFA's series is good to.
 | `solar_system_ephemeris.set(path)` | `solar_system_ephemeris = path` in `[coordinates]` of the settings file | Set for every program that reads the settings file, not by the program; no `with` block |
 | `solar_system_ephemeris.set("de440s")`, `"jpl"`, a URL | The path of a file you downloaded | AstroBaryon never downloads anything; any value but `builtin` is a path |
 | `get_body(body, time, location, ephemeris=...)` | The same, `table=` before `ephemeris=` | `"builtin"` or a path only, as above |
-| `get_body_barycentric`, `get_body_barycentric_posvel` | Not public yet | Their unit, au or km, depends on the ephemeris, which a static unit cannot follow; a later row decides the form |
+| `get_body_barycentric(body, time, ephemeris)`, `get_body_barycentric_posvel(...)` | The same | Always au and au a day, AstroPy's after `.to(u.au)`, where AstroPy gives km from a file ([Where a body is](sky-bodies.md#where-a-body-is-from-the-barycentre)) |
 | jplephem's `OutOfRangeError`, `KeyError`, `FileNotFoundError` | `ValueError` with the same message, or Python's `[Errno 2] ...` text | A frame or `get_body` raises one error type |
 | A transform raises for a time the file does not cover | Making `GCRS`, `CIRS`, `ITRS`, `AltAz` or a `SkyCoord` raises; a transform into `HCRS`, an ecliptic centred on the Sun or the Earth, or `PrecessedGeocentric`, or from a dated frame into `FK4(obstime=t)`, stops the program | `transform_to` those frames, and the property `c.hcrs`, raise no errors |
 | Type 3 segments read, their velocities as km a day | Refused | AstroPy's reading is wrong by a factor of 86,400; DE files are all type 2 |
@@ -151,8 +151,9 @@ date, `tdb1 + tdb2`, as AstroPy's `Time` splits one.
 `body` is one of AstroPy's names: `"sun"`, `"mercury"`, `"venus"`, `"earth"`, `"moon"`,
 `"earth-moon-barycenter"`, `"mars"`, `"jupiter"`, `"saturn"`, `"uranus"`, `"neptune"` and
 `"pluto"`, in any case. The reader raises `OSError` for a file it cannot read, `ValueError` for
-one that is not a little-endian SPK file or a segment of another type than 2, `KeyError` for a
-body AstroPy does not name or a segment the file lacks, and `OutOfRangeError` outside a segment.
+one that is damaged or not a little-endian SPK file or a segment of another type than 2,
+`KeyError` for a body AstroPy does not name or a segment the file lacks, and `OutOfRangeError`
+outside a segment, a time of NaN or infinity included.
 
 ## Limits
 

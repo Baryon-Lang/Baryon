@@ -1,0 +1,25 @@
+photometry
+photometry_not_finite
+    AstropyUserWarning: Input data contains unmasked nonfinite values (NaN or inf), which were automatically ignored.
+photometry_masked
+photometry_large_group
+    AstropyUserWarning: Some groups have more than 2 sources. Fitting such groups may take a long time and be error-prone. You may want to consider using different `SourceGrouper` parameters or changing the "group_id" column in "init_params".
+photometry_no_convergence
+    AstropyUserWarning: One or more fit(s) may not have converged. Please check the "flags" column in the output table.
+photometry_finds_none
+    NoDetectionsWarning: No sources were found.
+iterative
+iterative_finds_none
+    NoDetectionsWarning: No sources were found.
+iterative_not_finite
+    AstropyUserWarning: Input data contains unmasked nonfinite values (NaN or inf), which were automatically ignored.
+gaussian_without_shape
+    AstropyUserWarning: fit_shape is None, so the input data array is assumed to be a cutout image containing only one source. If your input data is not a cutout image, then the fit may not converge or may give poor results. For noncutout input data, you should provide a fit_shape value that is appropriate for the size of the sources in your image. Using fit_shape=(21, 21).
+gaussian_not_finite
+    AstropyUserWarning: Input data contains unmasked nonfinite values (NaN or inf), which were automatically ignored.
+fwhm_without_shape
+    AstropyUserWarning: fit_shape is None, so the input data array is assumed to be a cutout image containing only one source. If your input data is not a cutout image, then the fit may not converge or may give poor results. For noncutout input data, you should provide a fit_shape value that is appropriate for the size of the sources in your image. Using fit_shape=(21, 21).
+fwhm_flat
+    AstropyUserWarning: One or more fit(s) may not have converged. Please carefully check your results. You may need to change the input "xypos" and "fit_shape" parameters.
+model_image
+    AstropyUserWarning: Unable to produce 2 coordinates within the given shape and minimum separation. Only 1 coordinates were generated.

@@ -66,6 +66,10 @@ done
 # the driver's test `observing_list_builds_and_runs` gives them.
 cp "$repository/crates/driver/tests/fixtures/catalogs/bright.fits" \
     "$repository/data/openngc/openngc.tsv" "$packages/observing_list/"
+# moon_from_jpl reads the JPL file `ephemeris.bsp` from there too, as the driver's test
+# `moon_from_jpl_example_matches_astropy` gives it.
+cp "$repository/crates/driver/tests/fixtures/jpl_ephemeris/earth_sun_2025.bsp" \
+    "$packages/moon_from_jpl/ephemeris.bsp"
 mkdir -p "$packages/hello" "$packages/tests"
 cat >"$packages/hello/main.byn" <<'EOF'
 def main():

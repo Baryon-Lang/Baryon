@@ -615,7 +615,7 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     centred = here.transform_to(Galactocentric())
     print(centred.x, centred.y, centred.z)
     print(centred.icrs.ra.degree, centred.icrs.dec.degree, centred.icrs.distance)
-    here = SkyCoord(ra=272.71473696095535 * u.deg, dec=-49.41562457298496 * u.deg, distance=0.001241906296580516 * u.pc)
+    here = SkyCoord(ra=272.71473696095535 * u.deg, dec=-49.41562457298496 * u.deg, distance=0.0012419062965805163 * u.pc)
     moved = here.transform_to(HCRS(obstime=Time("2025-04-08 20:35:06.282", scale="utc")))
     print(moved.ra.degree, moved.dec.degree, moved.distance)
     then = moved.transform_to(GCRS(obstime=Time("2025-08-20 07:45:35.662", scale="tt")))
