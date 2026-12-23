@@ -493,6 +493,8 @@ to ask for and how to put a sky plot beside others.
 
 ## Where to go next
 
+- [From a raw frame to a catalog](astronomy-survey.md) measures a calibrated frame from its sky to
+  its fitted stars.
 - [Effective PSFs](../reference/photutils-epsf.md) builds the shape of a star from the image's own
   stars, for when a Gaussian is not close enough.
 - [Profiles](../reference/photutils-profiles.md) and [Isophotes](../reference/photutils-isophote.md)
