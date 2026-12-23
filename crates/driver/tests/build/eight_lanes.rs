@@ -95,6 +95,14 @@ def show(x: Array[f64, 1], cutoff: f64) -> None:
             continue
         out[i] = math.sin(x[i]) + math.cos(x[i])
     print(cutoff, total, out.sum())
+    for i in range(len(x)):
+        angle = 30.0 * x[i]
+        if x[i] < cutoff:
+            out[i] = 3.0 * math.cos(angle) - math.sin(angle)
+            total += math.sin(angle) * math.cos(2.0 * angle)
+        if x[i] < 0.5 * cutoff:
+            out[i] += math.cos(angle)
+    print(total, out.sum())
     count = 0
     for i in range(len(x)):
         if x[i] < cutoff and math.exp(-x[i]) > 0.7:
@@ -229,6 +237,10 @@ def two[T: Float](x: T, scale: T) -> T:
     return math.exp(-x) * scale + math.sin(x)
 
 
+def turned(x: f64, y: f64, angle: f64) -> f64:
+    return x * math.cos(angle) - y * math.sin(angle)
+
+
 def piece(x: f64) -> f64:
     if x > 1.2:
         return math.exp(-x)
@@ -276,6 +288,9 @@ def show(x: Array[f64, 1]) -> None:
             total += bell(x[i], 1.0, 0.5)
             out[i] = math.exp(x[i])
     print(total, out.sum(), apply(piece, x), apply(down, x))
+    for i in range(len(x)):
+        out[i] = turned(x[i], 2.0, 0.5 * x[i])
+    print(out.sum())
     try:
         for i in range(len(x)):
             total += root(x[i])
@@ -312,7 +327,7 @@ fn only_loops_of_plain_helpers_ask_for_eight_iterations() {
         ("return other(x) + 1.0", once, true),
         ("y = math.sin(x)\n    return y * math.exp(y)", once, true),
         ("return x * x + 1.0", once, false),
-        ("return math.sin(x) + math.cos(x)", once, false),
+        ("return math.sin(x) + math.cos(x)", once, true),
         (
             "if x < 1.0:\n        return x\n    return math.exp(-x)",
             once,
