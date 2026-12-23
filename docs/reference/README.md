@@ -23,6 +23,9 @@ name, `import` goes on finding your file.
 A union that a library defines, such as [`Model1D`](astrobaryon-modeling.md), may gain members in a
 1.x release, so end a `match` on one with `case _:`. A union of your own never changes by itself.
 
+The promise covers the names this reference describes. A name that starts with an underscore, or a
+library field, function or module that no reference page lists, may change in any release.
+
 Three parts are previews and may change in any release: the image library, the [`gpu`
 module](gpu.md) with the loops that run on a graphics card, and [windows](window.md). Each preview
 says so at the top of its page. The promise and its limits are [decision
@@ -96,6 +99,8 @@ says so at the top of its page. The promise and its limits are [decision
 | [Many positions on the sky](sky-coordinate-arrays.md) | `SkyCoord` holding an array of positions, `SkyCoord[Array[f64, 1]]`: made from arrays by the same keywords as one position, read as `Longitude` and `Latitude` arrays, and transformed into every frame one position takes, in parallel, each element with one position's bits |
 | [Faster transforms at many times](sky-interpolation.md) | `erfa_astrom=ErfaAstromInterpolator(300 * u.s)` on `SkyCoord.transform_to`: what it saves when every row has its own time, how far it moves stars, the Moon and satellites, and the paths it refuses |
 | [Matching catalogs](sky-matching.md) | `match_to_catalog_sky` and `search_around_sky` of `SkyCoord` arrays and AstroPy's functions of those names: each position's nearest catalog position, or every pair within an angle, on a k-d tree searched in parallel, AstroPy's to the last bit |
+| [Angles and points on the sky](sky-functions.md) | `angular_separation`, `position_angle`, `offset_by`, `get_constellation`, `cartesian_to_spherical`, `spherical_to_cartesian`, `rotation_matrix`, `golden_spiral_grid` and matching in space with `match_to_catalog_3d` and `search_around_3d`, as AstroPy names them and to its last bit |
+| [Offsets from a target](sky-offsets.md) | `SkyOffsetFrame`, `skyoffset_frame`, `spherical_offsets_to`, `spherical_offsets_by` and `directional_offset_by`: a frame centered on a target, for finder charts, dithers and slits, as AstroPy names them and to its last bit |
 | [FITS headers](fits-headers.md) | `fits.Header`: `fits.Header()`, `append`, `insert`, `remove`, `rename_keyword`, `count`, `index`, `keys`, commentary cards, `tostring` and `totextfile`; long strings on `CONTINUE` cards, HIERARCH keywords, cards that bend the standard, the errors and the differences from AstroPy |
 | [FITS compressed images and checksums](fits-compressed.md) | Tile-compressed images read by `fits.getdata` and written by `fits.CompImageHDU` (`RICE_1`, `GZIP_1`, `GZIP_2`, `PLIO_1`, `NOCOMPRESS`, quantized floats), and the `CHECKSUM` and `DATASUM` cards, as AstroPy writes and checks them |
 | [FITS binary tables](fits-tables.md) | `fits.getdata(path, ext)` into a `DataFrame`: which type codes each field reads, `TSCAL` and `TZERO`, missing values, the errors, the cost, and the differences from AstroPy |
@@ -186,10 +191,22 @@ says so at the top of its page. The promise and its limits are [decision
 | [Image blurs](image-blurs.md) | The blurs of `images.filters`, from a Gaussian to a lens, a moving camera and a mask, and the filters that work on an area: tiles of one colour, and weights of your own |
 | [Image colours](image-colors.md) | The colour adjustments of `images.filters`: levels, curves, greys, hues, tints, colour maps, and colours taken apart into another model |
 | [Image detail, edges and noise](image-detail.md) | The filters of `images.filters` that sharpen, take noise away or add it, split detail by size, and find edges, shapes and distances |
+| [Image tone mapping and dithering](image-range.md) | More of `images.filters`: a wide range of brightness brought onto a screen, contrast in dark and bright parts at once, greys that tell colours apart, and few colours that look like many |
 | [Image filters and layers](image-filters.md) | The `images.filters` and `images.layers` modules: how filters treat a picture's mode, and one picture on another through 33 blend modes |
 | [Image layers and GIMP files](image-layers.md) | The rest of `images.layers`: pictures kept apart as layers and groups, put together, and read from and written to XCF files |
 | [Image selections](image-selections.md) | The `images.selections` module: a part of a picture by shape or by colour, soft edges, and filters and layers limited to it |
+| [Image paths](image-paths.md) | The `images.paths` and `images.vectors` modules: curves through nodes, what they fill, pens with caps, joins and dashes, and the outline of a selection as a path, paths as SVG text, and layers of a path with colours |
+| [Image text](image-text.md) | The `images.fonts` module: a font file read, and text in it as a path to fill, stroke or lay on a picture |
+| [Image brushes](image-brushes.md) | The `images.brushes` module: pencil, paintbrush and eraser along a path or as a pen moves, and what pressure, speed and chance change |
+| [Image retouching](image-retouch.md) | The `images.retouch` module: a part of a picture copied over another, also along a wall or a floor, blemishes healed without a seam, colour smudged, and light added or taken away |
+| [Image symmetry](image-symmetry.md) | The `images.symmetry` module: a path mirrored, turned around a place, or side by side, for patterns |
+| [Image fills](image-fills.md) | The `images.fills` module: gradients in five shapes, patterns, and filling a selection or a stroke with one or with a colour |
+| [Image render](image-render.md) | The `images.render`, `images.flames` and `images.figures` modules: Perlin and simplex noise, cells around random points, checkerboards, grids, ripples, the Mandelbrot and Julia sets, flames and ferns, spirograph curves and mazes |
+| [Image resources](image-resources.md) | The `images.resources` module: palettes, gradients, patterns and brushes read from GIMP's files |
 | [Images](images.md) | The `images` module: PNG, JPEG and TIFF files opened, converted and saved with Pillow's names, and their pixels as arrays of `u8`, `u16` or `f32` |
+| [Moving pictures](image-transforms.md) | The `images.transforms` module: pictures and astronomical frames scaled, rotated, sheared, shifted and tilted, and what that does to stars, noise, NaN and the edge |
+| [Drizzle](image-drizzle.md) | `drizzle` of `images.stacking`: shifted frames put together on a finer grid, those of a colour camera too, and when that is worth it |
+| [Stacking frames](image-stacking.md) | The `images.stacking` module: one deep frame of many, without the satellites and cosmic rays, and how to throw them out with few frames or many |
 | [Plotting](plotting.md) | The `byplot` and `ticker` modules: line, scatter, bar, histogram, image and contour plots with matplotlib's names and look, saved as SVG, PNG or PDF |
 | [Patches](plot-patches.md) | `byplot`'s shapes in data coordinates: `Circle`, `Ellipse`, `Rectangle` and `Polygon` with `add_patch`, and how they differ from matplotlib's |
 | [Plot files: SVG, PNG and PDF](plot-files.md) | What `savefig` writes for each kind of file: sizes, fonts, how text and images are stored, and how large a file gets |

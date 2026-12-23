@@ -1,0 +1,56 @@
+"""Internal file of the image library (roadmap 4.8.17.3): a picture as the light it stands for, and
+back, in 64-bit numbers and always with an alpha, for brushes and retouching, which mix colours by
+it. `images_light` does so in 32 bits for the filters that average whole pictures. A program cannot
+import this file."""
+
+from images import Image
+from images_colors import encoded, linear
+
+
+def light_of(image: Image) -> Raises[Array[f64, 3], ValueError]:
+    """The red, green and blue of `image` in linear light, white being 1, and its alpha."""
+    pixels = image.convert("RGBA;F").to_array(f32)
+    columns = image.width
+    light = Array.zeros((image.height, columns, 4), f64)
+    for row in prange(image.height):
+        for column in range(columns):
+            for channel in range(3):
+                light[row, column, channel] = linear(f64(pixels[row, column, channel]))
+            light[row, column, 3] = f64(pixels[row, column, 3])
+    return light
+
+
+def of_light(image: Image, light: Array[f64, 3]) -> Raises[Image, ValueError]:
+    """The picture that stands for `light`, in the mode of `image`."""
+    columns = light.shape[1]
+    pixels = Array.zeros((light.shape[0], columns, 4), f32)
+    for row in prange(light.shape[0]):
+        for column in range(columns):
+            for channel in range(3):
+                pixels[row, column, channel] = f32(encoded(light[row, column, channel]))
+            pixels[row, column, 3] = f32(light[row, column, 3])
+    return Image.fromarray(pixels).convert(image.mode)
+
+
+def multiplied(light: Array[f64, 3]) -> Array[f64, 3]:
+    """`light` with its colours multiplied by its alpha, so that clear places have none."""
+    out = light.copy()
+    columns = light.shape[1]
+    for row in prange(light.shape[0]):
+        for column in range(columns):
+            for channel in range(3):
+                out[row, column, channel] = light[row, column, channel] * light[row, column, 3]
+    return out
+
+
+def divided(light: Array[f64, 3]) -> Array[f64, 3]:
+    """The inverse of `multiplied`."""
+    out = light.copy()
+    columns = light.shape[1]
+    for row in prange(light.shape[0]):
+        for column in range(columns):
+            alpha = light[row, column, 3]
+            for channel in range(3):
+                if alpha > 0.0:
+                    out[row, column, channel] = light[row, column, channel] / alpha
+    return out
