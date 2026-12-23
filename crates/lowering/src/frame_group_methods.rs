@@ -6,7 +6,8 @@
 //! Every spelling is the same work, which [`Builder::frame_agg`] builds: this module reads
 //! from the syntax where the grouping is and which column each column of the result
 //! reduces, and how. A method reduces each column into one of its own name, so there the
-//! columns are read from the type the checker gave the result.
+//! columns are read from the type the checker gave the result. The helpers at the end read the
+//! arguments of any such call.
 
 use crate::builder::Builder;
 use crate::frame_groups::{Groups, REDUCTIONS};
@@ -136,28 +137,23 @@ impl<'db> Builder<'db> {
         Some(reductions)
     }
 
-    /// Whether the library's `keyed_sums` makes every one of `reductions`, whose results are the
-    /// columns `made`: each is the sum of a column of floats or the mean of a column of numbers,
-    /// neither of which may hold `None`. `columns` are the frame's.
-    pub(crate) fn only_sums(
+    /// Whether none of `reductions` needs the rows of a group next to each other: each is a
+    /// `size`, or a sum, a mean, a spread, a least, greatest, first or last value or a count of a
+    /// column of numbers or `bool`s, or a count of a column of text, of `columns`, the frame's. A column
+    /// that may hold `None` leaves rows out of the sorted groups, so it needs them.
+    pub(crate) fn needs_no_sort(
         &self,
         columns: &[Column<'db>],
         reductions: &[(NodeId, String, i128)],
-        made: &[Column<'db>],
     ) -> bool {
-        let is_float = |column: &Column<'db>| {
-            matches!(
-                column.element.kind(self.db),
-                TypeKind::Primitive(Primitive::Float(_))
-            )
-        };
-        reductions.iter().zip(made).all(|((_, read, how), new)| {
+        reductions.iter().all(|(_, read, how)| {
             let read = columns.iter().find(|column| column.name == *read);
-            read.is_some_and(|read| {
-                matches!(read.element.kind(self.db), TypeKind::Primitive(_))
-                    && matches!(how, 0 | 6)
-                    && (is_float(read) || is_float(new))
-            })
+            match read.map(|read| read.element.kind(self.db)) {
+                _ if *how == 10 => true,
+                Some(TypeKind::Primitive(_)) => *how <= 8,
+                Some(TypeKind::Str) => *how == 5,
+                _ => false,
+            }
         })
     }
 
@@ -179,8 +175,9 @@ impl<'db> Builder<'db> {
         }
     }
 
-    /// The groups of the `count` rows of a frame by the whole numbers `key`, for `keyed_sums`
-    /// alone: the library's `group_firsts` finds the first row of each without sorting the rows.
+    /// The groups of the `count` rows of a frame by the whole numbers `key`, for reductions
+    /// that need no sort: the library's `group_firsts` finds the first row of each without
+    /// sorting the rows.
     pub(crate) fn first_groups(
         &mut self,
         count: Local,
@@ -212,5 +209,42 @@ impl<'db> Builder<'db> {
             value: ConstantValue::Bool(flag),
         });
         self.held(boolean, flag, node)
+    }
+
+    /// The arguments written in the call `call`, in order, keywords included.
+    pub(crate) fn written(&self, call: NodeId) -> Vec<NodeId> {
+        self.tree
+            .child(call, Role::Arguments)
+            .into_iter()
+            .flat_map(|list| self.tree.children_with(list, Role::Item))
+            .collect()
+    }
+
+    /// The value of the argument `argument`: what follows `name=` for a keyword, and the
+    /// argument itself otherwise.
+    pub(crate) fn keyword_value(&self, argument: NodeId) -> NodeId {
+        (self.tree.kind(argument) == SyntaxKind::Keyword)
+            .then(|| self.tree.child(argument, Role::Value))
+            .flatten()
+            .unwrap_or(argument)
+    }
+
+    /// The text the string literal `node` writes, without its quotes.
+    pub(crate) fn written_text(&self, node: NodeId) -> &'db str {
+        let text = self.text_of(node);
+        text.get(1..text.len().saturating_sub(1)).unwrap_or(text)
+    }
+
+    /// The column of `columns` that the string literal `node` names, with its position in
+    /// the tuple that stores the frame.
+    pub(crate) fn named_column(
+        &self,
+        columns: &'db [Column<'db>],
+        node: NodeId,
+    ) -> Option<(u32, &'db Column<'db>)> {
+        let name = self.written_text(node);
+        (0_u32..)
+            .zip(columns)
+            .find(|(_, column)| column.name == name)
     }
 }

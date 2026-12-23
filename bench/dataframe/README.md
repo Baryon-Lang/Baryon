@@ -118,9 +118,28 @@ Half the time went to sorting the rows by key, which a sum does not need, and al
 core. Now one pass finds the first row of each key and one pass for each new column adds each row
 to its key's sum, both in up to 64 parts in parallel. The parts follow from the rows and the keys,
 not from the cores, and each sum is the exact sum of its values rounded once, so every machine
-gives the same bits. A grouping with any other reduction, such as `size` or `max`, a key that may
-be `None`, several keys or a key of floats still sorts, on one core; its sums and means by one key
-of whole numbers are added in parallel.
+gives the same bits. A key that may be `None`, several keys or a key of floats still sorts, on one
+core.
+
+### Every reduction but two without a sort, 2026-12-23
+
+Other reductions of the same 10 million rows in 1,000 groups, before and after roadmap 3.13.31, on
+the same machine type with the same pandas on one core, in seconds, fastest of 3. The last row makes
+the `min` and `max` of one column and the `mean` and `count` of another:
+
+| | Before, 1 core | After, 1 core | After, 4 cores | pandas |
+| --- | --- | --- | --- | --- |
+| `size` | 0.312 | 0.096 | 0.014 | 0.108 |
+| `max` of floats | 0.306 | 0.091 | 0.017 | 0.126 |
+| `sum` of whole numbers | 0.278 | 0.071 | 0.016 | 0.121 |
+| `std` | 0.378 | 0.202 | 0.068 | 0.110 |
+| four together | 0.596 | 0.232 | 0.050 | 0.247 |
+
+Each took the time of the sort before; now each is one pass over the rows, in parts that are joined
+in their order. `std` is still 1.8 times behind pandas on one core: its mean and its sum of squares
+are exact sums rounded once, each a pass of its own, where pandas updates both in one pass and
+rounds at every step. `median` and `nunique` need the values of a group next to each other, so a
+grouping with either still sorts.
 
 ### With Polars, 2026-11-18
 

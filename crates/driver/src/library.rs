@@ -193,6 +193,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "frame_fits_put",
     "frame_fits_whole",
     "frame_fits_write",
+    "frame_groups",
     "frame_holders",
     "frame_joins",
     "frame_masks",

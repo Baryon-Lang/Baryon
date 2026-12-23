@@ -1,52 +1,22 @@
-"""The sums and means of `groupby` by one key of whole numbers, on every core, written in Baryon
-(decision 0045, roadmap 3.13.28).
+"""The reductions of `groupby` by one key of whole numbers that need no sort, on every core,
+written in Baryon (decision 0045, roadmap 3.13.28 and 3.13.31).
 
-The compiler calls these functions; a program cannot import this file. When each reduction of a
-grouping is the sum or the mean of a column and its key is one column of whole numbers, text or
-`bool`s, no reduction needs the rows sorted by the key. `group_firsts` then gives the first row of
-each group alone, without a sort, and `keyed_sums` adds each row to its key's sum.
+The compiler calls these functions; a program cannot import this file. A sum, a mean, a count, a
+size, a variance, a standard deviation, the least, the greatest, the first or the last value of a
+group needs no rows sorted by the key. When a grouping has no other reduction and its key is one
+column of whole numbers, text or `bool`s, `group_firsts` gives the first row of each group alone,
+without a sort, and `keyed_sums`, `keyed_spreads`, `keyed_floats` and `keyed_integers` take each
+row to its key's slot.
 
-Both read the rows in parts, in parallel. How many parts there are follows from the rows and the
-keys, never from the number of cores, and each group's sum is the exact sum of its values rounded
-once, so the result is the same bits on any machine. `bench/dataframe/README.md` has the times.
+All read the rows in parts, in parallel. How many parts there are follows from the rows and the
+keys, never from the number of cores. The parts are joined in their order, and a sum of floats is
+the exact sum of its values rounded once, so the result is the same bits on any machine.
+`bench/dataframe/README.md` has the times.
 """
 
-from frame_order import ordered_integers
-from math import fsum, isfinite, nan
-
-
-def exact_sum(values: list[f64]) -> f64:
-    """The exact sum of `values`, which hold no NaN, rounded once: `math.fsum`, whose result is
-    infinite when a running total passes the largest `f64` on the way, even if the sum itself does
-    not. Such values are added again in another order, a positive one whenever the total so far is
-    not positive and a negative one when it is, so that no total passes the largest `f64` before
-    the sum does. The order of the values then never changes a sum. Cost: `fsum`'s, and for such
-    values two lists and a second `fsum`."""
-    total = fsum(values)
-    if isfinite(total):
-        return total
-    above: list[f64] = []
-    below: list[f64] = []
-    for value in values:
-        if not isfinite(value):
-            return total
-        if value > 0.0:
-            above.append(value)
-        else:
-            below.append(value)
-    ordered: list[f64] = []
-    running = 0.0
-    high = 0
-    low = 0
-    while high < len(above) or low < len(below):
-        if low == len(below) or (running <= 0.0 and high < len(above)):
-            ordered.append(above[high])
-            high += 1
-        else:
-            ordered.append(below[low])
-            low += 1
-        running += ordered[len(ordered) - 1]
-    return fsum(ordered)
+from frame_groups import exact_sum, group_floats, group_integers
+from frame_order import ordered_integers, run_starts
+from math import isfinite, nan, sqrt
 
 
 class _Span(Struct, Copy):
@@ -173,8 +143,8 @@ def _joined(slots: InOut[_Slots], parts: int, width: int):
 def _summed_again(
     column: Array[f64, 1], key: Array[i64, 1], span: _Span, slots: InOut[_Slots]
 ):
-    """Sums with `exact_sum` the values of each slot whose two floats are not the exact sum, into the
-    slot's `high`, and sets its `low` to 0. Cost: none when every slot is exact, and otherwise a
+    """Sums with `exact_sum` the values of each slot whose two floats are not the exact sum, into
+    the slot's `high`, and sets its `low` to 0. Cost: none when every slot is exact, and otherwise a
     pass over the rows, a copy of those slots' values and their sums, in parallel."""
     again: list[int] = []
     place = Array.fill((span.width,), -1)
@@ -202,51 +172,11 @@ def _summed_again(
         slots.low[0, again[at]] = 0.0
 
 
-def _gathered(
-    column: Array[f64, 1], order: Array[i64, 1], starts: Array[i64, 1], mean: bool
-) -> Array[f64, 1]:
-    """Each group's sum or mean, its values read through `order`, in parallel: for keys too far
-    apart to have a slot each, and for groups that leave rows out."""
-    groups = len(starts) - 1
-    result = Array.zeros(groups)
-    for group in prange(groups):
-        values: list[f64] = []
-        for at in range(starts[group], starts[group + 1]):
-            value = column[order[at]]
-            if value == value:
-                values.append(value)
-        result[group] = exact_sum(values)
-        if mean:
-            result[group] = result[group] / f64(len(values)) if len(values) > 0 else nan
-    return result
-
-
-def keyed_sums(
-    column: Array[f64, 1],
-    key: Array[i64, 1],
-    order: Array[i64, 1],
-    starts: Array[i64, 1],
-    firsts: bool,
-    how: int,
-) -> Array[f64, 1]:
-    """The sum of each group's values of `column`, when `how` is 0, or their mean, when it is 6,
-    NaN left out: what `group_floats` of `<std>/frames.byn` gives, bit for bit, for rows grouped
-    by the one column `key`. `order` is the rows of the groups sorted by
-    `key`, or what `group_firsts` gives, which `firsts` says, and `starts` what `run_starts` gives
-    for it.
-
-    When every row is in a group and the keys lie in a range no wider than the number of rows and
-    1024 more, the rows are read once in the order they are stored, and each adds to the sum of
-    its key's slot. A slot's sum is kept exactly as two floats, and one addition of the two is
-    then the exact sum rounded once. A slot that could not stay exact is summed by
-    `exact_sum`, and so is every group when the keys are too far apart.
-
-    Cost: one pass over the rows, in parallel, and four arrays of one element for each key of the
-    range and each part."""
-    every = firsts or len(order) == len(key)
-    span = _span(key) if every else _Span(0, 0, False)
-    if not span.dense:
-        return _gathered(column, order, starts, how != 0)
+def _slot_sums(column: Array[f64, 1], key: Array[i64, 1], span: _Span) -> _Slots:
+    """The exact sum of the values of `column`, NaN left out, for each key of `span`, in the first
+    part of the slots: `high` and `low`, whose one addition rounds it once. Cost: one pass over the
+    rows, in parallel, four arrays of one element for each key of the range and each part, and
+    what `_summed_again` needs."""
     rows = len(key)
     width = span.width
     parts = _parts(rows, width)
@@ -261,6 +191,35 @@ def keyed_sums(
         )
     _joined(slots, parts, width)
     _summed_again(column, key, span, slots)
+    return slots
+
+
+def keyed_sums(
+    column: Array[f64, 1],
+    key: Array[i64, 1],
+    order: Array[i64, 1],
+    starts: Array[i64, 1],
+    firsts: bool,
+    how: int,
+) -> Array[f64, 1]:
+    """The sum of each group's values of `column`, when `how` is 0, or their mean, when it is 6,
+    NaN left out: what `group_floats` of `<std>/frame_groups.byn` gives, bit for bit, for rows
+    grouped by the one column `key`. `order` is the rows of the groups sorted by `key`, or what
+    `group_firsts` gives, which `firsts` says, and `starts` what `run_starts` gives for it.
+
+    When every row is in a group and the keys lie in a range no wider than the number of rows and
+    1024 more, the rows are read once in the order they are stored, and each adds to the sum of
+    its key's slot. A slot's sum is kept exactly as two floats, and one addition of the two is
+    then the exact sum rounded once. A slot that could not stay exact is summed by
+    `exact_sum`, and so is every group when the keys are too far apart.
+
+    Cost: one pass over the rows, in parallel, and four arrays of one element for each key of the
+    range and each part."""
+    every = firsts or len(order) == len(key)
+    span = _span(key) if every else _Span(0, 0, False)
+    if not span.dense:
+        return group_floats(column, order, starts, how)
+    slots = _slot_sums(column, key, span)
     groups = len(starts) - 1
     result = Array.zeros(groups)
     for group in range(groups):
@@ -272,3 +231,141 @@ def keyed_sums(
         else:
             result[group] = total / f64(count) if count > 0 else nan
     return result
+
+
+def keyed_spreads(
+    column: Array[f64, 1], key: Array[i64, 1], order: Array[i64, 1], starts: Array[i64, 1],
+    how: int,
+) -> Array[f64, 1]:
+    """The sample variance of each group's values of `column`, when `how` is 7, or their standard
+    deviation, when it is 8, NaN left out: what `group_floats` of `<std>/frame_groups.byn` gives,
+    bit for bit, when `order` is what `group_firsts` gives for `key` and `starts` what `run_starts`
+    gives for that. The means come first, then the sums of the squared distances from them. A mean
+    that is not finite makes some distances NaN, which a sum here would leave out, so the rows are
+    then sorted for `group_floats`.
+
+    Cost: two passes over the rows and one that writes the squares, in parallel, with an array of
+    one number for each row."""
+    span = _span(key)
+    if not span.dense:
+        return group_floats(column, order, starts, how)
+    slots = _slot_sums(column, key, span)
+    means = Array.zeros(span.width)
+    for slot in range(span.width):
+        if slots.count[0, slot] > 0:
+            total = slots.high[0, slot] + slots.low[0, slot]
+            means[slot] = total / f64(slots.count[0, slot])
+            if not isfinite(means[slot]):
+                rows = Array([row for row in range(len(key))])
+                sorted_rows = ordered_integers(key, rows, True)
+                return group_floats(column, sorted_rows, run_starts(key, sorted_rows), how)
+    squares = Array.zeros(len(key))
+    for row in prange(len(key)):
+        distance = column[row] - means[key[row] - span.low]
+        squares[row] = distance * distance
+    spreads = _slot_sums(squares, key, span)
+    groups = len(order)
+    result = Array.fill((groups,), nan)
+    for group in range(groups):
+        slot = key[order[group]] - span.low
+        count = spreads.count[0, slot]
+        if count > 1:
+            total = spreads.high[0, slot] + spreads.low[0, slot]
+            result[group] = total / f64(count - 1)
+            if how == 8:
+                result[group] = sqrt(result[group])
+    return result
+
+
+def _take_rows[T: Number](
+    column: Array[T, 1],
+    key: Array[i64, 1],
+    base: int,
+    begin: int,
+    end: int,
+    how: int,
+    values: InOut[Array[T, 1]],
+    counts: InOut[Array[i64, 1]],
+):
+    """Reduces the values of rows `begin` to `end`, NaN left out, each in the slot of its key,
+    `base` less than the key: `values` and how many there are, `counts`. `how` is a reduction as
+    `keyed_floats` numbers them, but the mean."""
+    for row in range(begin, end):
+        value = column[row]
+        if value == value:
+            slot = key[row] - base
+            if counts[slot] == 0 or how == 4:
+                values[slot] = value
+            elif how == 0:
+                values[slot] += value
+            elif (how == 1 and value < values[slot]) or (how == 2 and value > values[slot]):
+                values[slot] = value
+            counts[slot] += 1
+
+
+def _taken[T: Number](
+    column: Array[T, 1], key: Array[i64, 1], firsts: Array[i64, 1], span: _Span, how: int,
+    nothing: T,
+) -> tuple[Array[T, 1], Array[i64, 1]]:
+    """Each group's values of `column` reduced as `how` says, and how many there are, for the
+    groups whose first rows are `firsts`. `nothing` is the value of a group with none."""
+    rows = len(key)
+    width = span.width
+    parts = _parts(rows, width)
+    values = Array.fill((parts, width), nothing)
+    counts: Array[i64, 2] = Array.zeros((parts, width), i64)
+    for part in prange(parts):
+        _take_rows(
+            column, key, span.low, rows * part // parts, rows * (part + 1) // parts, how,
+            values[part, :], counts[part, :],
+        )
+    groups = len(firsts)
+    result = Array.fill((groups,), nothing)
+    found = Array.fill((groups,), 0)
+    for group in range(groups):
+        slot = key[firsts[group]] - span.low
+        for part in range(parts):
+            if counts[part, slot] > 0:
+                value = values[part, slot]
+                if found[group] == 0 or how == 4:
+                    result[group] = value
+                elif how == 0:
+                    result[group] += value
+                elif (how == 1 and value < result[group]) or (how == 2 and value > result[group]):
+                    result[group] = value
+                found[group] += counts[part, slot]
+    return (result, found)
+
+
+def keyed_floats(
+    column: Array[f64, 1], key: Array[i64, 1], order: Array[i64, 1], starts: Array[i64, 1],
+    how: int,
+) -> Array[f64, 1]:
+    """`group_floats` of `<std>/frame_groups.byn`, bit for bit, for 1 min, 2 max, 3 first, 4 last
+    and 5 count, when `order` is what `group_firsts` gives for `key` and `starts` what
+    `run_starts` gives for that. Cost: one pass over the rows, in parallel, and two arrays of one
+    element for each key of the range and each part."""
+    span = _span(key)
+    if not span.dense:
+        return group_floats(column, order, starts, how)
+    values, counts = _taken(column, key, order, span, how, nan)
+    if how == 5:
+        return counts.astype(f64)
+    return values
+
+
+def keyed_integers(
+    column: Array[i64, 1], key: Array[i64, 1], order: Array[i64, 1], starts: Array[i64, 1],
+    how: int,
+) -> Array[i64, 1]:
+    """`keyed_floats` for a column of integers: `group_integers` of `<std>/frame_groups.byn` for
+    0 sum, 1 min, 2 max, 3 first, 4 last and 5 count. The parts of a sum are added before they are
+    joined, so a debug build may find an overflow in other rows than it would in one pass; a
+    release build wraps to the same bits either way."""
+    span = _span(key)
+    if not span.dense:
+        return group_integers(column, order, starts, how)
+    values, counts = _taken(column, key, order, span, how, 0)
+    if how == 5:
+        return counts
+    return values
