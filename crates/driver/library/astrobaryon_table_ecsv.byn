@@ -22,6 +22,7 @@ from astrobaryon_table_votable import table_is_votable, votable_cells
 def ecsv_cells(
     path: str,
     format: str,
+    readme: str,
     names: list[str],
     datatypes: list[str],
     quantities: list[bool],
@@ -30,9 +31,10 @@ def ecsv_cells(
     bases: list[str],
 ) -> Raises[tuple[Array[u8, 1], list[int], list[float], list[str], int], OSError | ValueError]:
     """Reads the ECSV file, VOTable or table of text `path` and finds the cells of the columns
-    `names`. The other lists say what each one's field holds: its type in ECSV's names, `float64`,
-    or `Time` or `SkyCoord`; whether it is a quantity; and, for one, its unit as AstroPy writes it,
-    the unit's scale and its irreducible units.
+    `names`. `readme` is the file that describes a table of the CDS, or empty. The lists after
+    `names` say what each one's field holds: its type in ECSV's names, `float64`, or `Time` or
+    `SkyCoord`; whether it is a quantity; and, for one, its unit as AstroPy writes it, the unit's
+    scale and its irreducible units.
 
     Gives the file's bytes, the bounds of each cell, as `csv_cells` of `<std>/frame_csv.byn` does,
     for each column the number that converts it to its field's unit, and for each column of times
@@ -49,7 +51,7 @@ def ecsv_cells(
     if table_is_votable(path, format):
         return votable_cells(path, names, datatypes, quantities, units, scales, bases)
     if table_is_text(format):
-        return text_cells(path, format, names, datatypes, quantities, units, scales, bases)
+        return text_cells(path, format, readme, names, datatypes, quantities, units, scales, bases)
     file = ecsv_open(path, format)
     positions, factors, kinds = checked_columns(
         path, file.columns, names, datatypes, quantities, units, scales, bases

@@ -3,6 +3,8 @@
 Run it in this directory with `python3 generate.py`.
 """
 
+import gzip
+
 import numpy as np
 from astropy import units as u
 from astropy.table import MaskedColumn, Table
@@ -48,6 +50,44 @@ HD 333  B 00:00:00.0 -00 -1.46   -          +0.42 -546.01 >
 ------  A 23:59:59.9 +07 19.99 999 1.00E-10  0.00    0.00
 """
 
+CATALOG = """J/Made/Up/1        Two tables of one catalog               (Nobody, 2026)
+================================================================================
+File Summary:
+--------------------------------------------------------------------------------
+ FileName      Lrecl  Records   Explanations
+--------------------------------------------------------------------------------
+ReadMe            80        .   This file
+bright.dat        21        3   Bright stars
+field_?.dat       14        2   Stars of each field
+--------------------------------------------------------------------------------
+
+Byte-by-byte Description of file: field_*.dat, other.dat
+--------------------------------------------------------------------------------
+   Bytes Format Units   Label     Explanations
+--------------------------------------------------------------------------------
+   1-  6  A6    ---     Name      Name of the star
+   8- 14  F7.3  deg     GLON      Galactic longitude
+--------------------------------------------------------------------------------
+
+Byte-by-byte Description of file: bright.dat
+--------------------------------------------------------------------------------
+   Bytes Format Units   Label     Explanations
+--------------------------------------------------------------------------------
+   1-  6  A6    ---     Name      Name of the star
+   8- 12  F5.2  mag     Vmag      ?=99.99 Magnitude in V
+  14- 21  F8.2  mas     Plx       Parallax (1)
+--------------------------------------------------------------------------------
+Note (1): Made up, as is all of this.
+--------------------------------------------------------------------------------
+"""
+BRIGHT = """HD 1   -1.46   379.21
+HD 22  99.99     4.20
+------  5.00     0.11
+"""
+FIELD = """HD 7   359.500
+HD 8     0.125
+"""
+
 
 def main() -> None:
     """Writes each file."""
@@ -64,6 +104,13 @@ def main() -> None:
     table.write("stars.mrt", format="ascii.mrt", overwrite=True)
     with open("archive.dat", "w", encoding="utf-8") as out:
         out.write(ARCHIVE)
+    with open("ReadMe", "w", encoding="utf-8") as out:
+        out.write(CATALOG)
+    with open("bright.dat", "w", encoding="utf-8") as out:
+        out.write(BRIGHT)
+    # Without the time of the compression, so that the bytes are the same each time.
+    with open("field_1.dat.gz", "wb") as out:
+        out.write(gzip.compress(FIELD.encode(), mtime=0))
 
 
 if __name__ == "__main__":
