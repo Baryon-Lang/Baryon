@@ -46,7 +46,9 @@ column are bad, read 0 or 65,535, and are masked.
 | `psf` | `PSFPhotometry` of the 932 stars found, those within 8 pixels of each other fitted together |
 
 Each program runs in one process and times its steps with `time.perf_counter`, after the image is
-read. Python's imports are not counted.
+read. Python's imports are not counted. Photutils runs on one core with NumPy's libraries held to
+one thread, so the one-core columns compare like with like. Left free it is no faster, 4.20 s against
+4.15: neither it nor NumPy uses a second core for these steps.
 
 ## Results
 
@@ -55,23 +57,35 @@ Linux x86-64, a shared cloud machine with 4 cores (Intel Xeon, 2.1 GHz), 2026-12
 and then on one.
 
 ```text
-background       0.665    0.315    0.603      2.1      1.1
-smooth           0.120    0.087    0.190      1.4      0.6
-detect           0.066    0.055    0.064      1.2      1.0
-deblend          0.034    0.027    0.050      1.3      0.7
-catalog          0.308    0.185    0.504      1.7      0.6
-apertures        0.132    0.071    0.229      1.9      0.6
-star_finder      0.501    0.187    0.310      2.7      1.6
-psf              2.367    0.058    0.094     40.5     25.2
-total            4.192    0.986    2.043      4.3      2.1
+background       0.660    0.321    0.600      2.1      1.1
+smooth           0.117    0.075    0.114      1.6      1.0
+detect           0.064    0.056    0.063      1.1      1.0
+deblend          0.032    0.022    0.040      1.5      0.8
+catalog          0.304    0.191    0.500      1.6      0.6
+apertures        0.129    0.070    0.210      1.8      0.6
+star_finder      0.491    0.198    0.300      2.5      1.6
+psf              2.326    0.060    0.092     38.6     25.2
+total            4.123    0.994    1.920      4.1      2.1
 ```
 
 **The results are the same.** At 2048 pixels a side every pixel sum, centroid, flux, error and fit
 agrees to 7.8 × 10⁻¹⁶ of its value, and every area and flag is equal. At 4096 pixels a side, four of
-the grouped PSF fits stop up to 5 × 10⁻⁷ of a value apart, because Photutils estimates the
-derivatives that Baryon works out; the rest agree as before.
+the grouped PSF fits, two pairs of blended stars, stop up to 5 × 10⁻⁷ of a value apart. Baryon's
+are the better fits: their sums of squared residuals are lower, by 4 × 10⁻⁹ of 78 and 1.1 × 10⁻⁷ of
+401. Photutils estimates the derivatives that Baryon works out, and stops a little early. The rest
+agree to 2 × 10⁻¹⁵.
 
-**Baryon is faster at every step on four cores, and slower at four steps on one.** Smoothing,
-deblending, the catalog and the apertures are compiled code in Photutils too, and take it about
-0.6 of Baryon's time on one core. The whole field is twice as fast on one core and four times on four, mostly
-through the PSF fits, which Photutils runs in Python.
+**Baryon is faster at every step on four cores.** The whole field is four times as fast on four
+cores and twice on one, mostly through the PSF fits, which Photutils runs in Python.
+
+**On one core three steps are slower than Photutils**, whose loops for them are compiled too:
+
+- **The apertures and the catalog** take about 1.6 times as long. Photutils works a property out
+  when it is first read and keeps it, and Baryon has no property that can keep its value, so
+  `ApertureStats` and `SourceCatalog` measure everything when they are made. This field reads one
+  property of `ApertureStats`, the median; with only that measured the step takes 0.11 s, less than
+  Photutils' 0.13. In the catalog the measurements not read cost about 0.05 s. It also copies the
+  images, about 0.05 s, where Photutils refers to them, and its local backgrounds take 0.20 s
+  against 0.14.
+- **Deblending** takes 1.25 times as long, 8 ms on this field. Baryon's labels are 64-bit numbers
+  and Photutils' 32-bit, so copying the image of labels, the largest part, moves twice the memory.

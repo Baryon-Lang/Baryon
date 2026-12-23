@@ -7,10 +7,11 @@ Usage, from the repository root, on Linux, with Photutils 3.1.1 installed:
     python3 bench/photutils/survey/run.py --baryon target/release/baryon [--runs 3] [--side 2048]
 
 Each run is one process that measures the whole field and times its eight steps inside, after the
-image is read. A step's fastest run counts. Photutils runs as it comes, and Baryon once on every
-core and once on one, chosen with `taskset`. A first run of each side saves every result: the run
-fails if a value differs by more than one part in 10^12, or 10^6 for the grouped PSF fits, where
-Photutils estimates the derivatives, or if a source is missing on one side.
+image is read. A step's fastest run counts. Photutils runs on one core with its libraries held to
+one thread, and Baryon once on every core and once on one, chosen with `taskset`. A first run of
+each side saves every result: the run fails if a value differs by more than one part in 10^12, or
+10^6 for the grouped PSF fits, where Photutils estimates the derivatives, or if a source is
+missing on one side.
 """
 
 import argparse
@@ -33,10 +34,13 @@ SMALLEST = 1e-3
 
 
 def fastest(command, runs):
-    """The fastest time of each step over `runs` runs of `command`, by the step's name."""
+    """The fastest time of each step over `runs` runs of `command`, by the step's name. NumPy's
+    libraries get one thread, which Baryon does not use."""
+    single = {name: "1" for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")}
     best = {}
     for _ in range(runs):
-        printed = subprocess.run(command, check=True, capture_output=True, text=True).stdout
+        printed = subprocess.run(command, check=True, capture_output=True, text=True,
+                                 env=os.environ | single).stdout
         for line in printed.splitlines():
             name, seconds = line.split()
             best[name] = min(float(seconds), best.get(name, float("inf")))
@@ -78,7 +82,7 @@ def main():
         for command in (photutils, [program, directory]):
             subprocess.run([*command, "keep"], check=True, capture_output=True)
         worst, compared = differences(directory)
-        theirs = fastest(photutils, arguments.runs)
+        theirs = fastest(["taskset", "-c", "0", *photutils], arguments.runs)
         ours = fastest([program, directory], arguments.runs)
         alone = fastest(["taskset", "-c", "0", program, directory], arguments.runs)
     print(f"{'step':<12}{'Photutils':>10}{'Baryon':>9}{'1 core':>9}{'faster':>9}{'1 core':>9}")
