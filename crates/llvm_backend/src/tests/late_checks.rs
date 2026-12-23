@@ -6,7 +6,7 @@ use mir::{
     BinaryOperator, BlockId, Body, Check, Constant, Local, LocalKind, Operand, Rvalue,
     StatementKind, TerminatorKind,
 };
-use types::{Float, Integer, Mode, Primitive};
+use types::{Float, Integer, Mode, Primitive, Type, TypeKind};
 
 /// The loop's block that converts, and that adds 1 to the counter.
 const STEP: usize = 2;
@@ -78,13 +78,62 @@ fn a_loop_of_two_conversions_runs_again_to_report() {
     assert_eq!(saved, 1, "both conversions share one note: {text}");
 }
 
-/// LLVM writes three passes out one by one, which a note would only slow.
+/// `i8(i32(number))`, the first of which only a copy reads: the loop converts to the `i8` itself,
+/// and the loop that runs again keeps both, to name the one that failed.
 #[test]
-fn a_loop_of_few_passes_reports_at_once() {
+fn a_float_converted_twice_is_converted_once() {
+    let database = Database::default();
+    let i8 = primitive(&database, Primitive::Integer(Integer::I8));
+    let i32 = primitive(&database, Primitive::Integer(Integer::I32));
+    let copy = |local: Local| Operand::Copy(local.into());
+    for read_again in [false, true] {
+        let mut body = last(&database, 1);
+        let wide = body.push_local(i32, LocalKind::Temporary, span());
+        let copied = body.push_local(i32, LocalKind::Temporary, span());
+        let narrow = body.push_local(i8, LocalKind::Temporary, span());
+        let number = copy(Local::new(4));
+        let within = &mut body.blocks[STEP].statements;
+        within[1] = assign(wide, Rvalue::Convert(number, i32));
+        within.insert(2, assign(copied, Rvalue::Use(copy(wide))));
+        within.insert(3, assign(narrow, Rvalue::Convert(copy(copied), i8)));
+        if read_again {
+            within.insert(4, assign(Local::RETURN, Rvalue::Use(copy(copied))));
+        }
+        let text = module(&database, &[("last", body)]);
+        let kept = text.matches("= fptosi double ").count();
+        let joined = text.matches(" to i8").count() - text.matches("= trunc i32 ").count();
+        let expected = if read_again { (2, 0) } else { (2, 1) };
+        assert_eq!((kept, joined), expected, "{text}");
+    }
+}
+
+/// `i + 1`, whose overflow check a copy of the loop no longer makes, is as good an index as `i`.
+#[test]
+fn a_loop_that_adds_with_an_overflow_flag_reports_after_its_last_pass() {
     let database = Database::default();
     let i64 = primitive(&database, Primitive::Integer(Integer::I64));
-    for (passes, late) in [(3, false), (100, true)] {
-        let mut body = last(&database, 1);
+    let bool = primitive(&database, Primitive::Bool);
+    let pair = Type::new(&database, TypeKind::Tuple(vec![i64, bool]));
+    let mut body = last(&database, 1);
+    let next = body.push_local(pair, LocalKind::Temporary, span());
+    let one = Operand::Constant(Constant::integer(i64, 1));
+    let add = Rvalue::CheckedBinary(
+        BinaryOperator::Add,
+        Operand::Copy(Local::new(2).into()),
+        one,
+    );
+    let within = &mut body.blocks[STEP].statements;
+    within.insert(0, assign(next, add));
+    assert!(is_late(&database, body));
+}
+
+/// Three passes convert too little to be worth a second loop, unless each converts several times.
+#[test]
+fn a_loop_of_few_conversions_reports_at_once() {
+    let database = Database::default();
+    let i64 = primitive(&database, Primitive::Integer(Integer::I64));
+    for (passes, times, late) in [(3, 1, false), (7, 1, false), (8, 1, true), (3, 3, true)] {
+        let mut body = last(&database, times);
         let stop = body.push_local(i64, LocalKind::Temporary, span());
         let passes = Operand::Constant(Constant::integer(i64, passes));
         let set = assign(stop, Rvalue::Use(passes));
