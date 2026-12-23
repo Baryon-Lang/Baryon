@@ -13,6 +13,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 - An enum member's `name`, `Phase.GAS.name`, is the `str` `"GAS"`, and a program copied from Python
   keeps its line `from enum import Enum` ([Enums](docs/reference/structs.md#enums), roadmap 1.7.52).
+- An enum member's `value`, `Phase.GAS.value`; `auto()`, which numbers the members; and the member
+  with a value, `Phase(2)`, which raises `ValueError` when there is none, all as in Python
+  ([Enums](docs/reference/structs.md#enums), roadmap 1.7.52).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
