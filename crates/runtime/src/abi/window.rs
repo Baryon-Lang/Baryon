@@ -2,7 +2,7 @@
 //! windows, what they show and what happens in them (roadmap 4.6.6).
 //!
 //! A window is an `int` to Baryon: the address of the runtime's window, which only the private
-//! field of a `Window` holds. No type of Xlib appears here.
+//! field of a `Window` holds. No type of Xlib or `AppKit` appears here.
 //!
 //! # Example
 //!

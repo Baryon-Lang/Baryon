@@ -4,10 +4,10 @@ The standard `window` module opens windows, shows pixels in them and says what a
 the mouse and the keyboard. It draws nothing itself: a picture is an `Array[u8, 3]`, such as one the
 program computed.
 
-This chapter is a preview and may change in any release, outside
-[what 1.0.0 promises](README.md#what-100-promises). It works on Linux, where it needs the X11
-library `libX11.so.6` that desktops install; a Wayland desktop shows the windows through its
-XWayland. On a Mac, opening a window raises `WindowError` for now.
+This chapter is a preview and may change in any release, outside [what 1.0.0
+promises](README.md#what-100-promises). It works on Linux, where it needs the X11 library
+`libX11.so.6` that desktops install; a Wayland desktop shows the windows through its XWayland. The
+Mac side, through AppKit, is written but has never been run on a Mac, so expect faults there.
 
 ```python
 import window

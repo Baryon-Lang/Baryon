@@ -200,7 +200,7 @@ today, before it can be built.
 
 | Works today | Coming |
 | --- | --- |
-| [`window.open`](window.md), `show` of a picture or a part of one, `set_title` and `events`: the mouse, the wheel, keys, typed text, a new size, closing and focus, on Linux through X11 | A Mac; Wayland without XWayland; the clipboard, pen pressure and mouse cursors; buttons, sliders and text drawn by the library |
+| [`window.open`](window.md), `show` of a picture or a part of one, `set_title` and `events`: the mouse, the wheel, keys, typed text, a new size, closing and focus, on Linux through X11 | A Mac: written, not yet run on one; Wayland without XWayland; the clipboard, pen pressure and mouse cursors; buttons, sliders and text drawn by the library |
 
 ## Linear algebra and FFT
 

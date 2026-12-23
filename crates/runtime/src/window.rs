@@ -7,25 +7,29 @@
 //! added or replaced without touching anything else:
 //!
 //! - `x11` is Linux: Xlib, which a Wayland desktop also accepts through its `XWayland`;
+//! - `appkit` is macOS;
 //! - `none` is any other system, where opening a window says that it cannot.
 //!
 //! Nothing is linked. The system's library is opened with the first window, so a program that
 //! opens none starts on a machine with no screen.
 
 #![cfg_attr(
-    not(target_os = "linux"),
+    not(any(target_os = "linux", target_os = "macos")),
     allow(dead_code, reason = "a system without windows uses only the fault")
 )]
 
+#[cfg(target_os = "macos")]
+mod appkit;
 mod keys;
-
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 mod none;
 mod picture;
 #[cfg(target_os = "linux")]
 mod x11;
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
+pub(crate) use appkit::Window;
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 pub(crate) use none::Window;
 pub(crate) use picture::Picture;
 #[cfg(target_os = "linux")]
