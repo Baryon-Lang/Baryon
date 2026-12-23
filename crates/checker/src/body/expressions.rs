@@ -193,9 +193,6 @@ impl<'db> Body<'db> {
                     Err(error) => error,
                 }
             }
-            Some(Definition::Builtin(name)) => self
-                .number_class_value(name, expected)
-                .unwrap_or_else(|| self.lowerer.unknown()),
             Some(Definition::Standard {
                 module: "math",
                 member: Some(member),
@@ -218,6 +215,11 @@ impl<'db> Body<'db> {
             }
             Some(definition) => {
                 let definition = definition.clone();
+                if let Definition::Builtin(name) = &definition
+                    && let Some(ty) = self.number_class_value(name, expected)
+                {
+                    return ty;
+                }
                 self.name_without_value(node, &definition)
             }
             None => self.lowerer.unknown(),

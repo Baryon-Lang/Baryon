@@ -354,13 +354,14 @@ impl<'db> Body<'db> {
         let units = self.typed.units.clone();
         let mut given = Vec::new();
         for &argument in &arguments.positional {
-            let ty = self.expression(argument, None);
-            let ty = self.named_class(argument).unwrap_or(ty);
+            // A type is no value without the `type[...]` it is expected to be.
+            let named = self.named_class(argument);
+            let ty = named.unwrap_or_else(|| self.expression(argument, None));
             given.push((None, self.given_as(argument, ty)));
         }
         for &(name, value) in &arguments.keywords {
-            let ty = self.expression(value, None);
-            let ty = self.named_class(value).unwrap_or(ty);
+            let named = self.named_class(value);
+            let ty = named.unwrap_or_else(|| self.expression(value, None));
             let name = self.tree.text(name, self.text).to_owned();
             given.push((Some(name), self.given_as(value, ty)));
         }
