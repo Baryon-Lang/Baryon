@@ -217,3 +217,57 @@ def sum_labels(
         if at >= 0 and at < len(totals):
             sums[k] = totals[at]
     return sums
+
+
+def _centers(
+    input: Array[f64, 2], labels: Array[int, 2], wanted: int,
+) -> Raises[tuple[f64, f64], ValueError]:
+    """The centre of mass of the pixels `_kept` keeps for `wanted`."""
+    _same_shape(input, labels)
+    total = _kept(input, labels, wanted).sum()
+    row = _kept(_times_place(input, 0), labels, wanted).sum() / total
+    return (row, _kept(_times_place(input, 1), labels, wanted).sum() / total)
+
+
+def _times_place(input: Array[f64, 2], axis: int) -> Array[f64, 2]:
+    """Each pixel times its row for `axis` 0, or times its column for `axis` 1."""
+    product = input.copy()
+    for i in range(input.shape[0]):
+        for j in range(input.shape[1]):
+            product[i, j] *= f64(i if axis == 0 else j)
+    return product
+
+
+def center_of_mass(input: Array[f64, 2]) -> tuple[f64, f64]:
+    """The row and column where the pixels of `input`, as weights, balance. NaN when they sum to
+    0 and nothing else is left over, as float division gives."""
+    total = input.sum()
+    return (_times_place(input, 0).sum() / total, _times_place(input, 1).sum() / total)
+
+
+def center_of_mass(
+    input: Array[f64, 2], labels: Array[int, 2],
+) -> Raises[tuple[f64, f64], ValueError]:
+    """The centre of mass of the pixels with a label above 0."""
+    return _centers(input, labels, -1)
+
+
+def center_of_mass(
+    input: Array[f64, 2], labels: Array[int, 2], index: int,
+) -> Raises[tuple[f64, f64], ValueError]:
+    """The centre of mass of the pixels labelled `index`; NaN when no pixel is."""
+    return _centers(input, labels, index)
+
+
+def center_of_mass(
+    input: Array[f64, 2], labels: Array[int, 2], index: list[int],
+) -> Raises[list[tuple[f64, f64]], ValueError]:
+    """The centre of mass of the pixels of each label in `index`, in the order of `index`. Three
+    passes over the image, however many labels."""
+    totals = sum_labels(input, labels, index)
+    rows = sum_labels(_times_place(input, 0), labels, index)
+    columns = sum_labels(_times_place(input, 1), labels, index)
+    centers: list[tuple[f64, f64]] = []
+    for k in range(len(index)):
+        centers.append((rows[k] / totals[k], columns[k] / totals[k]))
+    return centers
