@@ -1,0 +1,124 @@
+"""Symmetry: copies of a path mirrored, turned around a place, or side by side, so that one drawn
+stroke becomes a pattern, as with GIMP's symmetry painting (roadmap 4.8.17.4).
+
+```python
+from images import Image
+from images.brushes import Brush
+from images.paths import Path
+from images.symmetry import turned_copies
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    paper = Image.open("paper.png")
+    petal = Path.from_svg("M 200 200 C 230 160 230 110 200 80")
+    flower = turned_copies(petal, (200.0, 200.0), 8, mirror=True)
+    Brush(5.0).paint(paper, flower, "teal").save("flower.png")
+```
+
+A path with all its copies is a path again, so it can be filled, stroked, changed, or copied once
+more by another symmetry. The copies are plane geometry; nothing is taken from GIMP.
+"""
+
+from math import cos, pi, sin
+
+from images.paths import Path
+
+
+def mirrored_copies(
+    path: Path, x: f64 | None = None, y: f64 | None = None
+) -> Raises[Path, ValueError]:
+    """`path` and its mirror image across the upright line at `x`, or the level one at `y`. With
+    both there are four: also the one turned by half around where the lines cross.
+
+    ```python
+    def main() -> Raises[None, ValueError]:
+        wing = Path.polygon([(50.0, 20.0), (90.0, 5.0), (80.0, 40.0)])
+        print(len(mirrored_copies(wing, x=50.0).curves))
+    ```
+
+    # Errors
+
+    `ValueError` when neither `x` nor `y` is given, or one is not finite.
+    """
+    if x is None and y is None:
+        raise ValueError("a mirror needs its x or its y")
+    whole = _same(path)
+    if x is not None:
+        whole.append(whole.transform((-1.0, 0.0, 2.0 * x, 0.0, 1.0, 0.0)))
+    if y is not None:
+        whole.append(whole.transform((1.0, 0.0, 0.0, 0.0, -1.0, 2.0 * y)))
+    return whole
+
+
+def turned_copies(
+    path: Path, center: tuple[f64, f64], count: int, mirror: bool = False
+) -> Raises[Path, ValueError]:
+    """`count` copies of `path` evenly around `center`, the first in its own place: a mandala. With
+    `mirror` each also has its mirror image across the line that leads up from `center`, turned
+    with it, so there are twice as many.
+
+    ```python
+    def main() -> Raises[None, ValueError]:
+        spoke = Path.polygon([(50.0, 50.0), (90.0, 50.0)], closed=False)
+        print(len(turned_copies(spoke, (50.0, 50.0), 12).curves))
+    ```
+
+    # Errors
+
+    `ValueError` when `count` is not from 1 to 10,000, or `center` is not finite.
+    """
+    _check_count(count)
+    one = mirrored_copies(path, x=center[0]) if mirror else _same(path)
+    whole = Path([])
+    for k in range(count):
+        angle = 2.0 * pi * float(k) / float(count)
+        c, s = cos(angle), sin(angle)
+        whole.append(one.transform((
+            c, -s, center[0] - c * center[0] + s * center[1],
+            s, c, center[1] - s * center[0] - c * center[1],
+        )))
+    return whole
+
+
+def tiled_copies(
+    path: Path, step: tuple[f64, f64], count: tuple[int, int], shift: f64 = 0.0
+) -> Raises[Path, ValueError]:
+    """`path` side by side: `count` copies to the right and downward, `step` pixels apart each way.
+    Every row starts `shift` pixels farther to the right than the one above it, but never more than
+    a whole step.
+
+    ```python
+    def main() -> Raises[None, ValueError]:
+        brick = Path.rectangle((0.0, 0.0, 18.0, 8.0))
+        print(len(tiled_copies(brick, (20.0, 10.0), (5, 8), shift=10.0).curves))
+    ```
+
+    # Errors
+
+    `ValueError` when a number of `count` is not from 1 to 10,000, there would be more than 100,000
+    copies, `step` or `shift` is not finite, or `step` to the right is 0 with a `shift`.
+    """
+    _check_count(count[0])
+    _check_count(count[1])
+    if count[0] * count[1] > 100_000:
+        raise ValueError("more than 100,000 copies")
+    if shift != 0.0 and step[0] == 0.0:
+        raise ValueError("a shift needs a step to the right")
+    whole = Path([])
+    for row in range(count[1]):
+        start = (shift * float(row)) % step[0] if shift != 0.0 else 0.0
+        for column in range(count[0]):
+            right = start + step[0] * float(column)
+            whole.append(path.transform((1.0, 0.0, right, 0.0, 1.0, step[1] * float(row))))
+    return whole
+
+
+def _same(path: Path) -> Raises[Path, ValueError]:
+    """A path like `path`, with nodes of its own."""
+    return path.transform((1.0, 0.0, 0.0, 0.0, 1.0, 0.0))
+
+
+def _check_count(count: int) -> Raises[None, ValueError]:
+    """`ValueError` unless there can be `count` copies."""
+    if count < 1 or count > 10_000:
+        raise ValueError(f"there are 1 to 10,000 copies, not {count}")

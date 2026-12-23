@@ -27,6 +27,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
   joins and dashes, or select a part of a picture; an outline of a selection comes back as a path.
   `images.vectors` keeps a path with its fill and pen to change until it is drawn. Previews, like
   every module of the image library (roadmap 4.8.14).
+- **Brushes, fills and retouching.** [`images.brushes`](docs/reference/image-brushes.md) paints,
+  erases and smudges along a path or as a pen moves, with round, square, diamond or picture tips
+  that follow pressure, speed, tilt and chance. [`images.fills`](docs/reference/image-fills.md) has
+  gradients, patterns and the bucket, [`images.resources`](docs/reference/image-resources.md)
+  reads GIMP's palettes, gradients, patterns and brushes,
+  [`images.retouch`](docs/reference/image-retouch.md) clones, heals, dodges and burns, and
+  [`images.symmetry`](docs/reference/image-symmetry.md) repeats a path (roadmap 4.8.16, 4.8.17).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

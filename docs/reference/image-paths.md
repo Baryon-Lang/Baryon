@@ -284,6 +284,8 @@ The words and the results of filling are what PDF and SVG define. What is not GI
   has a page of them. The nodes lie elsewhere than GIMP's.
 - GIMP's ready-made dash patterns are not offered. Give the lengths.
 
+A brush can follow a path: see [Image brushes](image-brushes.md).
+
 ## Errors
 
 | What went wrong | Error |

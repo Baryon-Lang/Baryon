@@ -1,0 +1,296 @@
+"""Fills: gradients, patterns and plain colours, laid into a selection or along a brush stroke, as
+with GIMP's Bucket Fill and Gradient tools (roadmap 4.8.16.4).
+
+```python
+from images import Image
+from images.fills import Gradient, Shape, fill
+from images.selections import Selection
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    photo = Image.open("moon.png")
+    glow = Gradient([(0.0, "gold"), (1.0, "#ffd70000")], (90.0, 60.0), (190.0, 60.0), Shape.RADIAL)
+    photo = fill(photo, glow.render(photo.size))
+    fill(photo, "navy", Selection.region(photo, (3, 3), 10.0)).save("night.png")
+```
+
+Sources: the linear and radial gradients, and what comes beyond their ends, are those of SVG 2,
+section 14.2. The conic one is that of CSS Images Module Level 4, section 3.3. Colours between two
+stops are those of CSS Images Module Level 3, section 3.4.2. The square and the spiral are plain
+geometry. Nothing is taken from GIMP.
+"""
+
+from math import atan2, floor, hypot, isfinite, pi
+
+from images import Image
+from images.layers import Blend, with_layer
+from images.selections import Selection
+from images_named import color_of
+
+
+class Shape(Enum):
+    """How a gradient runs from its `start` to its `end`."""
+
+    LINEAR = 0  # straight from one to the other
+    RADIAL = 1  # in circles around the start, the last one through the end
+    SQUARE = 2  # in squares around the start, the end in the middle of a side of the last
+    CONIC = 3  # once around the start, clockwise, from the direction of the end
+    SPIRAL = 4  # around and outward from the start, again and again
+
+
+class Spread(Enum):
+    """What a gradient does before its start and past its end. A conic one has no such places, and
+    a spiral always repeats."""
+
+    PAD = 0  # keeps its first and last colour
+    REFLECT = 1  # goes back, and forth again
+    REPEAT = 2  # begins again
+
+
+class Gradient(Struct):
+    """Colours that run into each other. Each of `stops` is a place from 0, the start, to 1, the
+    end, with the colour there. Two stops at one place make a sharp edge.
+
+    ```python
+    def main() -> Raises[None, ValueError]:
+        dusk = Gradient([(0.0, "navy"), (0.7, "purple"), (1.0, "gold")], (0.0, 0.0), (0.0, 80.0))
+        dusk.render((120, 80)).save("dusk.png")
+    ```
+    """
+
+    stops: list[tuple[f64, str]]  # places from 0 to 1, in order, and their colours
+    start: tuple[f64, f64]  # in pixels from the picture's upper left corner
+    end: tuple[f64, f64]
+    shape: Shape = Shape.LINEAR
+    spread: Spread = Spread.PAD
+
+    def render(self, size: tuple[int, int]) -> Raises[Image, ValueError]:
+        """The gradient as a picture of `size`, width first, in mode "RGBA;F".
+
+        ```python
+        def main() -> Raises[None, ValueError]:
+            ring = Gradient([(0.0, "red"), (1.0, "blue")], (8.0, 8.0), (16.0, 8.0), Shape.CONIC)
+            print(ring.render((16, 16)).convert("RGB").to_array(u8)[2, 8, :])
+        ```
+
+        # Errors
+
+        `ValueError` when there is no stop, a stop is not from 0 to 1 or comes before the one
+        ahead of it, a colour cannot be read, `start` and `end` are not finite or the same place,
+        or a side of `size` is below 1.
+        """
+        places, colors = _stops(self.stops)
+        across, down = self.end[0] - self.start[0], self.end[1] - self.start[1]
+        reach = hypot(across, down)
+        if not isfinite(reach) or not isfinite(self.start[0] + self.start[1]):
+            raise ValueError("a gradient must be finite")
+        if reach == 0.0:
+            raise ValueError("a gradient ends elsewhere than it starts")
+        if size[0] < 1 or size[1] < 1:
+            raise ValueError(f"a picture has at least one pixel, not {size[0]} by {size[1]}")
+        width = size[0]
+        samples = Array.zeros((size[1], size[0], 4), f32)
+        for row in prange(size[1]):
+            for column in range(width):
+                right = float(column) + 0.5 - self.start[0]
+                below = float(row) + 0.5 - self.start[1]
+                # The place as seen from the start, looking at the end, which is 1 ahead.
+                ahead = (right * across + below * down) / reach / reach
+                aside = (below * across - right * down) / reach / reach
+                share = _spread(_along(self.shape, ahead, aside), self.shape, self.spread)
+                red, green, blue, alpha = _color_at(places, colors, share)
+                samples[row, column, 0] = f32(red)
+                samples[row, column, 1] = f32(green)
+                samples[row, column, 2] = f32(blue)
+                samples[row, column, 3] = f32(alpha)
+        return Image.fromarray(samples)
+
+
+def tiled(
+    tile: Image, size: tuple[int, int], offset: tuple[int, int] = (0, 0)
+) -> Raises[Image, ValueError]:
+    """A pattern: `tile` side by side over a picture of `size`, width first, in the mode of `tile`.
+    One of them has its upper left corner at `offset`.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        photo, weave = Image.open("moon.png"), Image.open("weave.png")
+        fill(photo, tiled(weave, photo.size), opacity=0.3).save("woven.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `tile` has no pixels or a side of `size` is below 1.
+    """
+    if tile.width < 1 or tile.height < 1:
+        raise ValueError("a tile has at least one pixel")
+    if size[0] < 1 or size[1] < 1:
+        raise ValueError(f"a picture has at least one pixel, not {size[0]} by {size[1]}")
+    width, tall, wide = size[0], tile.height, tile.width
+    pixels = tile.convert("RGBA;F").to_array(f32)
+    samples = Array.zeros((size[1], size[0], 4), f32)
+    for row in prange(size[1]):
+        for column in range(width):
+            for channel in range(4):
+                samples[row, column, channel] = pixels[
+                    (row - offset[1]) % tall, (column - offset[0]) % wide, channel
+                ]
+    return Image.fromarray(samples).convert(tile.mode)
+
+
+def fill(
+    image: Image,
+    paint: Image,
+    selection: Selection | None = None,
+    mode: Blend = Blend.NORMAL,
+    opacity: f64 = 1.0,
+) -> Raises[Image, ValueError]:
+    """`image` with `paint` in it, a gradient or a pattern of the same size: everywhere, or in a
+    `selection`, which may be the stroke of a brush. It is `with_layer`, in the order a fill needs.
+
+    ```python
+    def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+        photo, weave = Image.open("moon.png"), Image.open("weave.png")
+        sky = Selection.region(photo, (3, 3), 10.0)
+        fill(photo, tiled(weave, photo.size), sky).save("woven.png")
+    ```
+
+    # Errors
+
+    `ValueError` when the sizes differ, or `opacity` is outside 0 to 1.
+    """
+    return with_layer(image, paint, mode, opacity, selection)
+
+
+def fill(
+    image: Image,
+    paint: str,
+    selection: Selection | None = None,
+    mode: Blend = Blend.NORMAL,
+    opacity: f64 = 1.0,
+) -> Raises[Image, ValueError]:
+    """The same with a plain colour. With `Selection.region` it is Bucket Fill.
+
+    ```python
+    def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+        photo = Image.open("moon.png")
+        fill(photo, "navy", Selection.region(photo, (3, 3), 10.0)).save("blue.png")
+    ```
+
+    # Errors
+
+    As above, and when `paint` is no colour.
+    """
+    color = color_of(paint)
+    layer = Array.zeros((image.height, image.width, 4), f32)
+    for k in range(4):
+        layer[:, :, k] = f32(color[k] / 255.0)
+    return with_layer(image, Image.fromarray(layer), mode, opacity, selection)
+
+
+def color_by_brightness(
+    image: Image, stops: list[tuple[f64, str]], repeats: f64 = 1.0
+) -> Raises[Image, ValueError]:
+    """`image` with each pixel in the colour that its brightness has among `stops`: the first of
+    them for black and the last for white. A picture with colours is first made grey, as
+    `convert("L")` does. The result is in mode "RGBA;F", and clear where `image` is.
+
+    With `repeats` the brightness goes through the stops that many times, each time from the
+    start, but white and anything brighter always has the last colour. That shows the bands around
+    a fractal, or the lines of equal height of a landscape.
+
+    ```python
+    def main() -> Raises[None, ValueError]:
+        photo = Image.fromarray(Array([[0, 128, 255]]).astype(u8))
+        warm = color_by_brightness(photo, [(0.0, "navy"), (0.5, "orange"), (1.0, "white")])
+        print(warm.convert("RGB").to_array(u8)[0, :, :])
+    ```
+
+    # Errors
+
+    `ValueError` when there is no stop, a stop is not from 0 to 1 or comes before the one ahead of
+    it, a colour cannot be read, or `repeats` is not above 0 and finite.
+    """
+    places, colors = _stops(stops)
+    if not (repeats > 0.0 and isfinite(repeats)):
+        raise ValueError(f"repeats is above 0, not {repeats}")
+    greys = image.convert("LA;F").to_array(f32)
+    samples = Array.zeros((image.height, image.width, 4), f32)
+    width = image.width
+    for row in prange(image.height):
+        for column in range(width):
+            share = float(greys[row, column, 0])
+            share = 1.0 if share >= 1.0 else _spread(share * repeats, Shape.LINEAR, Spread.REPEAT)
+            red, green, blue, alpha = _color_at(places, colors, share)
+            samples[row, column, 0] = f32(red)
+            samples[row, column, 1] = f32(green)
+            samples[row, column, 2] = f32(blue)
+            samples[row, column, 3] = f32(alpha * float(greys[row, column, 1]))
+    return Image.fromarray(samples)
+
+
+def _color_at(
+    places: Array[f64, 1], colors: Array[f64, 2], share: f64
+) -> tuple[f64, f64, f64, f64]:
+    """The colour that a gradient has at `share` of its way, with stops at `places`."""
+    last = 0
+    while last < len(places) and places[last] <= share:
+        last += 1
+    first = max(last - 1, 0)
+    last = min(last, len(places) - 1)
+    part = 0.0
+    if last > first:
+        part = (share - places[first]) / (places[last] - places[first])
+    alpha = colors[first, 3] + part * (colors[last, 3] - colors[first, 3])
+    if alpha <= 0.0:
+        return (0.0, 0.0, 0.0, 0.0)
+    # With alpha multiplied in, so a clear stop does not tint the others.
+    one, other = (1.0 - part) * colors[first, 3] / alpha, part * colors[last, 3] / alpha
+    return (
+        one * colors[first, 0] + other * colors[last, 0],
+        one * colors[first, 1] + other * colors[last, 1],
+        one * colors[first, 2] + other * colors[last, 2],
+        alpha,
+    )
+
+
+def _stops(
+    stops: list[tuple[f64, str]]
+) -> Raises[tuple[Array[f64, 1], Array[f64, 2]], ValueError]:
+    """The places of `stops`, and their colours from 0 to 1, one a row."""
+    if len(stops) == 0:
+        raise ValueError("a gradient needs a stop")
+    places = Array.zeros((len(stops),), f64)
+    colors = Array.zeros((len(stops), 4), f64)
+    for k, (place, color) in enumerate(stops):
+        if not (place >= 0.0 and place <= 1.0):
+            raise ValueError(f"a stop is from 0 to 1, not {place}")
+        if k > 0 and place < places[k - 1]:
+            raise ValueError("stops go from the start to the end")
+        places[k] = place
+        samples = color_of(color)
+        for channel in range(4):
+            colors[k, channel] = f64(samples[channel]) / 255.0
+    return (places, colors)
+
+
+def _along(shape: Shape, ahead: f64, aside: f64) -> f64:
+    """How far through the gradient a place is, 0 at the start and 1 at the end, from where it lies
+    in the direction of the end and square to it, clockwise."""
+    if shape == Shape.LINEAR:
+        return ahead
+    if shape == Shape.RADIAL:
+        return hypot(ahead, aside)
+    if shape == Shape.SQUARE:
+        return max(abs(ahead), abs(aside))
+    turn = (atan2(aside, ahead) / (2.0 * pi)) % 1.0
+    return turn if shape == Shape.CONIC else hypot(ahead, aside) - turn
+
+
+def _spread(share: f64, shape: Shape, spread: Spread) -> f64:
+    """`share` brought to 0 to 1, as `spread` says."""
+    if shape == Shape.SPIRAL or spread == Spread.REPEAT:
+        return share - floor(share)
+    if spread == Spread.REFLECT:
+        return 1.0 - abs(share - 2.0 * floor(share / 2.0) - 1.0)
+    return min(max(share, 0.0), 1.0)

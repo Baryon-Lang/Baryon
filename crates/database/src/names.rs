@@ -168,7 +168,7 @@ pub const BUILTINS: [&str; 67] = [
 /// roadmap 4.8.5.6's filters and blend modes for its pictures. `images.selections` is roadmap
 /// 4.8.13.2's selections, and `images.paths` and `images.vectors` roadmap 4.8.14's paths
 /// and vector layers.
-pub const STANDARD_MODULES: [&str; 71] = [
+pub const STANDARD_MODULES: [&str; 76] = [
     "math",
     "random",
     "sys",
@@ -183,10 +183,15 @@ pub const STANDARD_MODULES: [&str; 71] = [
     "interpolate",
     "ndimage",
     "images",
+    "images.brushes",
+    "images.fills",
     "images.filters",
     "images.layers",
     "images.paths",
+    "images.resources",
+    "images.retouch",
     "images.selections",
+    "images.symmetry",
     "images.vectors",
     "spatial",
     "optimize",
