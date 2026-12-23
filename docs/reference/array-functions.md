@@ -444,6 +444,7 @@ def temperature_at(times: Array[f64, 1]) -> Array[f64, 1]:
 
 - `xp` must increase. That is not checked, as NumPy does not check it; points out of order give
   values that mean nothing.
+- `x` may be one number, and the result is then one `f64`: `Array.interp(7.5, hours, celsius)`.
 - Below `xp[0]` the result is `left`, by default `fp[0]`, and above the last point it is
   `right`, by default the last value: `Array.interp(x, xp, fp, left=0.0, right=0.0)`.
 - With `period=`, `x` and `xp` are taken modulo the period, for angles or times of day, and `xp`
@@ -453,11 +454,7 @@ def temperature_at(times: Array[f64, 1]) -> Array[f64, 1]:
   where NumPy raises `ValueError`, as [decision 0040](../decisions/0040-linear-algebra-and-fft.md)
   does for shapes that do not fit.
 
-Differences from NumPy:
-
-- `x` must be an array. NumPy also takes one number and gives one back. Here, write
-  `Array.interp(Array([t]), xp, fp)[0]` until functions apply element by element (idea I.61).
-- Complex `fp` is not built yet.
+Difference from NumPy: complex `fp` is not built yet.
 
 Cost: a bisection of `xp` for each element of `x`, so `O(len(x) * log(len(xp)))`, and one new
 array as long as `x`. With `period=`, `xp` is also sorted into a copy.
