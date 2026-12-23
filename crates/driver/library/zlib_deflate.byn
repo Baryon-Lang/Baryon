@@ -268,6 +268,8 @@ def deflate(
     window: int,
     writer: InOut[_Writer],
     filtered: bool = False,
+    start: int = 0,
+    last: bool = True,
 ):
     """Compresses `data` as one raw DEFLATE stream (RFC 1951) at `level`, 0 to 9 with zlib's
     meanings: 0 stores, 1 to 3 take the first good match, 4 to 9 look one byte ahead for a
@@ -277,10 +279,15 @@ def deflate(
 
     `filtered` is zlib's `Z_FILTERED`, for data that is mostly small random numbers, as the
     filtered rows of a PNG image are: levels 4 to 9 then leave out matches shorter than 6
-    bytes, which cost such data more than its literals do."""
+    bytes, which cost such data more than its literals do.
+
+    `start` and `last` compress one piece of longer data, so that pieces can be compressed at the
+    same time and joined end to end. The bytes before `start` are not written, only matched
+    against: the decoder has them from the piece before. Without `last` the piece ends as zlib's
+    `Z_SYNC_FLUSH` does, on a whole byte with the stream left open."""
     n = len(data)
     if level == 0:
-        _write_stored(writer, data, 0, n, True)
+        _write_stored(writer, data, start, n, last)
         _align(writer)
         return
     goods = [4, 4, 4, 4, 8, 8, 8, 32, 32]
@@ -293,15 +300,19 @@ def deflate(
     chain = chains[level - 1]
     heads = Array.zeros(32768, i32)
     links = Array.zeros(32768, i32)
+    for inserted in range(min(start, n - 2)):
+        hash = _hash(data, inserted)
+        links[inserted & 32767] = heads[hash]
+        heads[hash] = i32(inserted + 1)
     block = _Block(
         Array.zeros(16383, i32),
         Array.zeros(16383, i32),
         0,
-        0,
+        start,
         Array.zeros(286, int),
         Array.zeros(30, int),
     )
-    position = 0
+    position = start
     # Lazy matching's state: a match found at the previous position, and whether that
     # position's literal is still to be written.
     previous_length = 2
@@ -368,5 +379,8 @@ def deflate(
             position += 1
     if waiting:
         _add(writer, data, block, int(data[n - 1]), 0, n)
-    _flush(writer, data, block, n, True)
-    _align(writer)
+    _flush(writer, data, block, n, last)
+    if last:
+        _align(writer)
+    else:
+        _write_stored(writer, data, n, n, False)

@@ -83,6 +83,23 @@ ValueError: an image has 1 to 4 channels, not 0
 ValueError: an image has 1 to 4 channels, not 5
 ";
 
+/// A picture whose rows fill exactly one piece of the compressor, two, or two and a part comes back
+/// the same at three levels, stored ones included.
+#[test]
+fn pictures_of_several_pieces_come_back_the_same() -> io::Result<()> {
+    let found = printed(
+        "images-pieces",
+        include_str!("../fixtures/images/pieces.byn"),
+        &[],
+    )?;
+    let expected: String = [1024, 2048, 2500]
+        .iter()
+        .flat_map(|height| [0, 1, 6].map(|level| format!("{height} {level} True\n")))
+        .collect();
+    assert_eq!(found, expected);
+    Ok(())
+}
+
 /// Each program of the reference page prints what the page says.
 #[test]
 fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {

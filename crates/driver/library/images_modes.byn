@@ -70,7 +70,7 @@ def _regrouped[T: Number](
     colored = held >= 3
     wanted = channels >= 3
     alpha = held == 2 or held == 4
-    for row in range(height):
+    for row in prange(height):
         for column in range(width):
             first = samples[row, column, 0]
             if colored and not wanted:

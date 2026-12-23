@@ -2,8 +2,8 @@
 keeps their scale, 0 to 255 in `u8`, 0 to 65535 in `u16` and 0 to 1 in `f32`. A program cannot
 import this file.
 
-The rules are card 265's (decision 0102). Each function makes one pass over the samples and
-gives a new array.
+The rules are card 265's (decision 0102). Each function makes one pass over the samples, its rows
+shared among the cores, and gives a new array.
 """
 
 from math import floor
@@ -13,7 +13,7 @@ def to_bytes(samples: Array[u16, 3]) -> Array[u8, 3]:
     """16-bit `samples` in 8 bits, each to the nearest: 65535 / 255 is 257."""
     height, width, channels = samples.shape
     out: Array[u8, 3] = Array.zeros((height, width, channels), u8)
-    for row in range(height):
+    for row in prange(height):
         for column in range(width):
             for channel in range(channels):
                 out[row, column, channel] = u8((int(samples[row, column, channel]) + 128) // 257)
@@ -24,7 +24,7 @@ def to_bytes(samples: Array[f32, 3]) -> Array[u8, 3]:
     """Float `samples` in 8 bits, as `_stepped` rounds them."""
     height, width, channels = samples.shape
     out: Array[u8, 3] = Array.zeros((height, width, channels), u8)
-    for row in range(height):
+    for row in prange(height):
         for column in range(width):
             for channel in range(channels):
                 out[row, column, channel] = u8(_stepped(samples[row, column, channel], 255))
@@ -35,7 +35,7 @@ def to_words(samples: Array[u8, 3]) -> Array[u16, 3]:
     """8-bit `samples` in 16 bits, which is exact: `to_bytes` gives them back."""
     height, width, channels = samples.shape
     out: Array[u16, 3] = Array.zeros((height, width, channels), u16)
-    for row in range(height):
+    for row in prange(height):
         for column in range(width):
             for channel in range(channels):
                 out[row, column, channel] = u16(samples[row, column, channel]) * 257
@@ -46,7 +46,7 @@ def to_words(samples: Array[f32, 3]) -> Array[u16, 3]:
     """Float `samples` in 16 bits, as `_stepped` rounds them."""
     height, width, channels = samples.shape
     out: Array[u16, 3] = Array.zeros((height, width, channels), u16)
-    for row in range(height):
+    for row in prange(height):
         for column in range(width):
             for channel in range(channels):
                 out[row, column, channel] = u16(_stepped(samples[row, column, channel], 65535))
@@ -55,12 +55,24 @@ def to_words(samples: Array[f32, 3]) -> Array[u16, 3]:
 
 def to_floats(samples: Array[u8, 3]) -> Array[f32, 3]:
     """8-bit `samples` as floats from 0 to 1. `to_bytes` gives all 256 values back."""
-    return samples.astype(f32) / f32(255)
+    height, width, channels = samples.shape
+    out: Array[f32, 3] = Array.zeros((height, width, channels), f32)
+    for row in prange(height):
+        for column in range(width):
+            for channel in range(channels):
+                out[row, column, channel] = f32(samples[row, column, channel]) / 255
+    return out
 
 
 def to_floats(samples: Array[u16, 3]) -> Array[f32, 3]:
     """16-bit `samples` as floats from 0 to 1. `to_words` gives all 65,536 values back."""
-    return samples.astype(f32) / f32(65535)
+    height, width, channels = samples.shape
+    out: Array[f32, 3] = Array.zeros((height, width, channels), f32)
+    for row in prange(height):
+        for column in range(width):
+            for channel in range(channels):
+                out[row, column, channel] = f32(samples[row, column, channel]) / 65535
+    return out
 
 
 def _stepped(sample: f32, top: int) -> int:

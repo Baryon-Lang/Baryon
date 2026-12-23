@@ -175,8 +175,10 @@ Convert a float picture first and say how many bits to keep:
 
 A picture takes its samples and nothing more: 72 MB for 24 million 8-bit RGB pixels, twice that in
 16 bits and four times in float. `to_array`, `fromarray` and `convert` make a copy, in one pass.
-Saving at the default level is the slow step, about 14 seconds for a photograph of that size on one
-core; `compress_level=1` is faster and gives a larger file. Making it faster is roadmap 4.6.3.4.
+
+A photograph of that size takes about 0.9 seconds to open and 5 to save on 4 cores, where Pillow takes
+0.6 and 9 ([the benchmark](../../bench/images/README.md)). Saving uses every core: on one it takes
+about 21 seconds. `compress_level=1` is faster and gives a larger file.
 
 ## Differences from Pillow
 

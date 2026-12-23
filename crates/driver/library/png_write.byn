@@ -1,5 +1,5 @@
-"""Internal file of the image library (roadmap 4.6.3.2): writes a `PngImage` as a PNG file (W3C, third
-edition, 2025). A program cannot import this file.
+"""Internal file of the image library (roadmap 4.6.3.2): writes a `PngImage` as a PNG file (W3C,
+third edition, 2025). A program cannot import this file.
 
 `packed8` and `packed16` pack an array of samples into rows as the file stores them, and
 `write_png` filters the rows, compresses them with `zlib` and lays out the chunks. Images are
@@ -7,7 +7,7 @@ written without interlacing, which makes a file larger.
 """
 
 from zlib import adler32, crc32
-from zlib_codes import Writer, put
+from zlib_codes import Writer
 from zlib_deflate import deflate
 
 from png_read import (
@@ -23,6 +23,8 @@ from png_read import (
     channels_of,
 )
 from png_rows import paeth
+
+PIECE: Final = 1048576  # the bytes compressed as one piece, large enough to lose almost nothing
 
 
 def packed8(samples: Array[u8, 3], depth: int) -> Array[u8, 1]:
@@ -167,33 +169,50 @@ def _chunk(out: InOut[Array[u8, 1]], at: int, kind: int, data: Array[u8, 1]) -> 
 def _compressed(raw: Array[u8, 1], level: int, filtered: bool) -> Array[u8, 1]:
     """`raw` as a zlib stream (RFC 1950) with a window of 32 KiB, compressed at `level` with
     `deflate`'s `filtered`, which `zlib.compress` does not offer. On a photograph's filtered
-    rows it takes a tenth off the size, and libpng compresses them the same way."""
-    writer = Writer(Array.zeros(len(raw) // 2 + 64, u8), 0, 0, 0)
+    rows it takes a tenth off the size, and libpng compresses them the same way.
+
+    Pieces of `PIECE` bytes are compressed on every core at once, each with the 32 KiB before it
+    to match against, so cutting costs a few dozen bytes a piece. The pieces do not
+    depend on how many cores there are, and neither does the file."""
+    count = max((len(raw) + PIECE - 1) // PIECE, 1)
+    # A piece that does not shrink is stored, at five bytes more for each block.
+    room = min(len(raw), PIECE) + PIECE // 1024 + 64
+    packed: Array[u8, 2] = Array.zeros((count, room), u8)
+    sizes = Array.zeros(count, int)
+    for i in prange(count):
+        start = i * PIECE
+        before = min(start, 32768)
+        piece = raw[start - before : min(start + PIECE, len(raw))].copy()
+        writer = Writer(Array.zeros(room, u8), 0, 0, 0)
+        deflate(piece, level, 15, writer, filtered, start=before, last=i == count - 1)
+        packed[i, : writer.length] = writer.data[: writer.length]
+        sizes[i] = writer.length
+    out: Array[u8, 1] = Array.zeros(int(sizes.sum()) + 6, u8)
     flags = 0 if level < 2 else (1 if level < 6 else (2 if level == 6 else 3))
     header = 0x7800 | (flags << 6)
     header += 31 - header % 31
-    put(writer, header >> 8, 8)
-    put(writer, header & 255, 8)
-    deflate(raw, level, 15, writer, filtered)
-    check = adler32(raw)
-    for shift in [24, 16, 8, 0]:
-        put(writer, (check >> shift) & 255, 8)
-    return writer.data[0 : writer.length].copy()
+    out[0] = u8(header >> 8)
+    out[1] = u8(header & 255)
+    at = 2
+    for i in range(count):
+        out[at : at + sizes[i]] = packed[i, : sizes[i]]
+        at += sizes[i]
+    _put32(out, at, adler32(raw))
+    return out
 
 
 def _filtered(image: PngImage, row_size: int, step: int, plain: bool) -> Array[u8, 1]:
     """The rows of `image`, each after the byte that names its filter: 0, no filter, for every
-    row when `plain`, as suits an indexed image and one of fewer than 8 bits a sample. Else a row takes the
-    filter that leaves the smallest sum of differences, each byte read as -128 to 127, the
-    choice the specification recommends (section 12.7)."""
-    out: Array[u8, 1] = Array.zeros((row_size + 1) * image.height, u8)
-    trial: Array[u8, 1] = Array.zeros(row_size, u8)
-    for row in range(image.height):
+    row when `plain`, as suits an indexed image and one of fewer than 8 bits a sample. Else a
+    row takes the filter that leaves the smallest sum of differences, each byte read as -128 to
+    127, the choice the specification recommends (section 12.7)."""
+    out: Array[u8, 2] = Array.zeros((image.height, row_size + 1), u8)
+    for row in prange(image.height):
         at = row * row_size
-        target = row * (row_size + 1)
-        out[target + 1 : target + 1 + row_size] = image.rows[at : at + row_size]
+        out[row, 1:] = image.rows[at : at + row_size]
         if plain:
             continue
+        trial: Array[u8, 1] = Array.zeros(row_size, u8)
         best = _filter_row(image.rows, at, row_size, step, 0, trial)
         for kind in range(1, 5):
             if row == 0 and kind != 1 and kind != 3:
@@ -201,9 +220,9 @@ def _filtered(image: PngImage, row_size: int, step: int, plain: bool) -> Array[u
             total = _filter_row(image.rows, at, row_size, step, kind, trial)
             if total < best:
                 best = total
-                out[target] = u8(kind)
-                out[target + 1 : target + 1 + row_size] = trial
-    return out
+                out[row, 0] = u8(kind)
+                out[row, 1:] = trial
+    return out.reshape((row_size + 1) * image.height).copy()
 
 
 def _filter_row(
