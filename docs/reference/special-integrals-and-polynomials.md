@@ -292,9 +292,9 @@ through their own recurrence, starting from sinᵐθ and carried under a power o
 is ever formed, so degrees in the thousands neither overflow nor underflow before the value
 does. `lpmv` runs the recurrence of Pᵥᵐ itself, as SciPy does, also carried under a power of 2,
 so that a value past the `f64` range is ±∞ with its sign, where SciPy gives NaN; that happens
-from orders of about 140. At a negative order the factors of (v − m)!/(v + m)! go into the recurrence's start, so a
-value such as `lpmv(-100, 100.0, 0.0)`, 8.5e-189, keeps its digits where the ratio alone
-underflows.
+from orders of about 140. At a negative order the factors of (v − m)!/(v + m)! go into the
+recurrence's start, so a value such as `lpmv(-100, 100.0, 0.0)`, 8.5e-189, keeps its digits
+where the ratio alone underflows.
 
 All eleven are held to their tolerances at the 1,487 cases of `orthogonal_polynomials.txt`.
 

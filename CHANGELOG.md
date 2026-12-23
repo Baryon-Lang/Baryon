@@ -316,17 +316,24 @@ Changes merged since 0.4.2. They become the notes of the next release.
   `tuple[bool, bool]`, and those after them, when eight others came first. It could also
   crash. `--release` was right. 0.4.0 to 0.4.2 have it; there, build with `--release`
   ([#2169](https://github.com/Baryon-Lang/Baryon/issues/2169), found by Claude, roadmap 1.9.2120).
+- Fixed: with `clang` 15, 16 or 17, a `--release` build of a function that calls itself, directly or
+  through others, could keep the result of an earlier call after a change to the tree it walks:
+  counting the nodes gave the old count. Debug builds and `clang` 18 were right. Apple numbers its
+  `clang` in its own way, and we have not tested which of its versions did the same. 0.4.2 has it
+  ([#2319](https://github.com/Baryon-Lang/Baryon/issues/2319), found by Neon, roadmap 1.9.1437).
 - Fixed: checking a `match` on a union of structs no longer takes time that multiplies with every
   optional field inside them: one on four structs of eight parameters each took 24 seconds, and
   one on AstroBaryon's 29 models nearly five minutes (issue #2113, found by Claude, roadmap
   1.9.2114).
-- Fixed: `special.struve` below its order from about 700, `special.modstruve` from about 1,600 and
-  `special.sph_harm_y` at some degrees, those with values near 1 from about 1,950, gave 0 or NaN
-  where the value fits an `f64`. All three are now right to orders and degrees in the thousands,
-  and `struve` no longer takes seconds at a huge order
-  ([#2315](https://github.com/Baryon-Lang/Baryon/issues/2315),
-  [#2322](https://github.com/Baryon-Lang/Baryon/issues/2322), found by Claude, roadmap 1.9.2150
-  and 1.9.2152).
+- Fixed: `special.struve` below its order from about 700 and `special.modstruve` from about 1,600
+  gave 0 or NaN where the value fits an `f64`. Both are now right to orders in the thousands, and
+  `struve` no longer takes seconds at a huge order
+  ([#2315](https://github.com/Baryon-Lang/Baryon/issues/2315), found by Claude, roadmap
+  1.9.2150).
+- Fixed: `special.sph_harm_y` gave 0 at some large degrees, those with values near 1 from about
+  1,950, as `sph_harm_y(2400, 600, 0.25, 0.0)`, which is 0.43. It is now right to degrees in the
+  thousands ([#2322](https://github.com/Baryon-Lang/Baryon/issues/2322), found by Claude,
+  roadmap 1.9.2152).
 - Fixed: `linalg.eig` gives accurate eigenvectors again for a matrix with subnormal entries beside
   entries near 1; one could be 33% off (roadmap 1.9.2116; #2124; found by Claude).
 - Fixed: two parts of one value, each indexed by an array or sliced from a list, go into one call
@@ -350,6 +357,14 @@ Changes merged since 0.4.2. They become the notes of the next release.
   alone ([#2217](https://github.com/Baryon-Lang/Baryon/issues/2217)). `special.zeta(s, q)` with `q`
   below 0 and an `s` that is not whole gives its NaN at once, not after `s` steps
   ([#2226](https://github.com/Baryon-Lang/Baryon/issues/2226)). Found by Claude.
+- A conditional expression no longer frees a value twice when a branch reads a part of a new value
+  and the conditional is only lent: `print(sys.argv[1] if len(sys.argv) > 1 else "none")`,
+  `show(names()[0] if ok else "")`, or a field of a new value whose class has `__del__`. The program
+  stopped with `double free` or read freed memory. The check now refuses it, as it does for a
+  variable, and says what to write: a copy, `sys.argv[1].copy()`, or an `if` statement. A part of a
+  list of literals, `["a", "b"][0] if ok else ""`, ran before and is refused too, since its type
+  does not say that its text is never freed
+  ([#2283](https://github.com/Baryon-Lang/Baryon/issues/2283), found by Neon).
 - `linalg.eig` and `eigvals` keep an entry near 1e-298 beside one near 1e298. The eigenvalues of
   `[[2, 1e-298], [1e298, 1]]` are 2.618 and 0.382, where they were 2 and 1, as NumPy still gives
   ([#2107](https://github.com/Baryon-Lang/Baryon/issues/2107)).
@@ -369,6 +384,14 @@ Changes merged since 0.4.2. They become the notes of the next release.
   longitude 0 ([#2236](https://github.com/Baryon-Lang/Baryon/issues/2236), found by Claude).
   `Const2D(-0.0)` called with arrays gives `-0.0`
   ([#2238](https://github.com/Baryon-Lang/Baryon/issues/2238), found by Claude).
+- Warnings in `prange` loops: the body reads a `catch_warnings(record=True)` block around the loop as
+  it was when the loop began, where it found nothing or the records of a block of its own
+  ([#2284](https://github.com/Baryon-Lang/Baryon/issues/2284), found by Neon). A loop in a
+  function that a one-step loop calls follows the program's filters and shows a warning once
+  ([#2302](https://github.com/Baryon-Lang/Baryon/issues/2302), found by Claude).
+- `warnings.filterwarnings` and `simplefilter` with a negative `lineno` panic with Python's message,
+  and a `lineno` past every file matches nothing. Both matched every line
+  ([#2285](https://github.com/Baryon-Lang/Baryon/issues/2285), found by Neon).
 - `baryon check` takes one pass over calls nested in an argument beside `[]` or `None`, where each
   level doubled the time ([#1960](https://github.com/Baryon-Lang/Baryon/issues/1960)).
 - A `SkyCoord` whose `pm_ra_cosdec` is NaN and whose `pm_dec` is a number has a proper motion, as
