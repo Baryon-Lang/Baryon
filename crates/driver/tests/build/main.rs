@@ -41,6 +41,7 @@ mod astrobaryon_lombscargle;
 mod astrobaryon_lombscargle_multiband;
 mod astrobaryon_modeling;
 mod astrobaryon_modeling_edges;
+mod astrobaryon_modeling_more;
 mod astrobaryon_nddata;
 mod astrobaryon_nddata_tools;
 mod astrobaryon_refused_values;
