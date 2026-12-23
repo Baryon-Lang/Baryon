@@ -1,7 +1,7 @@
 # Warnings
 
-[What builds today](status.md#warnings) says which parts of this chapter the compiler builds
-into programs yet.
+[What works and what is coming](status.md#warnings) says which parts of this chapter the compiler
+builds into programs yet.
 
 A warning tells the person running a program that a result is suspect, without stopping it: a
 date past the leap-second table, an integral that did not converge to the asked tolerance, a
@@ -318,7 +318,7 @@ The message is a string written out, since it is read when the program is compil
 | --- | --- | --- |
 | The `"error"` action raises the warning as an exception | It panics | A filter set while the program runs cannot add a type to the `Raises` the compiler checked ([decision 0082](../decisions/0082-warnings.md)) |
 | A category is a subclass of `Warning`, and a filter matches its subclasses | Categories are flat: a filter for `Warning` matches every category, any other filter its category alone | Baryon has no class inheritance ([decision 0015](../decisions/0015-no-class-inheritance.md)) |
-| `message` and `module` are regular expressions matched at the start | Both are plain text matched at the start, `message` ignoring case | No regular expressions in the standard library yet; plain text is what the ported libraries pass |
+| `message` and `module` are regular expressions matched at the start | Both are plain text matched at the start, `message` ignoring case | Plain text is what the ported libraries pass; filters that take patterns, now that there is [`re`](regular-expressions.md), are a later step (roadmap 3.26) |
 | The main script's module is `__main__` | It is `main`, the module `main.byn` holds; a `module` filter of `"__main__"` or `"main"` matches it | A Baryon program's entry module is `main`, and ported filters spell it `__main__` |
 | A shown warning is followed by its source line | Only the first line is printed | Reading the source back needs the file at run time |
 | `catch_warnings(record=True) as w` makes `w` a list, read as `len(w)` and `w[0]` | `w` is the block, and `w.records()` gives the list: `len(w.records())`, `w.records()[0]`; `for x in w:` works as in Python | A class cannot yet define `len` and indexing; the list is filled by the runtime as the block runs |

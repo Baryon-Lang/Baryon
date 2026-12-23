@@ -184,43 +184,43 @@ fn failures_raise_scipys_errors() {
 const BAD_INPUT: [(&str, &str); 8] = [
     (
         "minimize_scalar(line, xtol=-1.0)",
-        "panic: assertion failed: tolerance >= 0.0, f\"tolerance should be >= 0, got \
-         {tolerance}\"\n  --> <std>/optimize_minimize_scalar.byn:348:5\n",
+        "panic: assertion failed: tolerance should be >= 0, got \
+         -1.0\n  --> <std>/optimize_minimize_scalar.byn:348:5\n",
     ),
     (
         "minimize_scalar(line, [0.0, 1.0, 2.0, 3.0])",
-        "panic: assertion failed: length == 2 or length == 3, \"Bracketing interval must be \
-         length 2 or 3 sequence.\"\n  --> <std>/optimize_bracket.byn:106:5\n",
+        "panic: assertion failed: Bracketing interval must be \
+         length 2 or 3 sequence.\n  --> <std>/optimize_bracket.byn:106:5\n",
     ),
     (
         "minimize_scalar(line, [0.0, 3.0, 2.0])",
-        "panic: assertion failed: xa < xb and xb < xc, ( \"Bracketing values (xa, xb, xc) do \
-         not fulfill this requirement: (xa < xb) and (xb < xc)\" )\n  --> \
+        "panic: assertion failed: Bracketing values (xa, xb, xc) do \
+         not fulfill this requirement: (xa < xb) and (xb < xc)\n  --> \
          <std>/optimize_bracket.byn:114:5\n",
     ),
     (
         "minimize_scalar(line, bounds=(0.0, math.inf))",
-        "panic: assertion failed: math.isfinite(x1) and math.isfinite(x2), \"Optimization \
-         bounds must be finite scalars.\"\n  --> <std>/optimize_minimize_scalar.byn:246:5\n",
+        "panic: assertion failed: Optimization \
+         bounds must be finite scalars.\n  --> <std>/optimize_minimize_scalar.byn:246:5\n",
     ),
     (
         "minimize_scalar(line, bounds=(1.0, 0.0))",
-        "panic: assertion failed: x1 <= x2, \"The lower bound exceeds the upper bound.\"\n  \
+        "panic: assertion failed: The lower bound exceeds the upper bound.\n  \
          --> <std>/optimize_minimize_scalar.byn:247:5\n",
     ),
     (
         "minimize_scalar(line, bounds=(-1e308, 1e308))",
-        "panic: assertion failed: math.isfinite(x2 - x1), \"The bounds are too far apart: their \
-         distance overflows f64.\"\n  --> <std>/optimize_minimize_scalar.byn:248:5\n",
+        "panic: assertion failed: The bounds are too far apart: their \
+         distance overflows f64.\n  --> <std>/optimize_minimize_scalar.byn:248:5\n",
     ),
     (
         "minimize_scalar(line, [0.0, 2.0], method=\"golden\", tol=math.nan)",
-        "panic: assertion failed: not math.isnan(tolerance), \"tolerance should not be NaN\"\n  \
+        "panic: assertion failed: tolerance should not be NaN\n  \
          --> <std>/optimize_minimize_scalar.byn:372:5\n",
     ),
     (
         "minimize_scalar(line, bounds=(0.0, 1.0), xatol=math.nan)",
-        "panic: assertion failed: not math.isnan(tolerance), \"tolerance should not be NaN\"\n  \
+        "panic: assertion failed: tolerance should not be NaN\n  \
          --> <std>/optimize_minimize_scalar.byn:396:5\n",
     ),
 ];

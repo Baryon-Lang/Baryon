@@ -1,0 +1,47 @@
+"""Matches the cases of the file named on the command line and prints each result as
+`record.py` writes Python's: where the match and each group start and end, `no`, or the error."""
+
+import sys
+
+from re_compile import program
+from re_match import Matcher, expect, matches_at, search_from
+from re_parse import parse
+from re_source import PatternError, character_code
+
+
+def shown(pattern: str, flags: int, text: str, mode: str) -> Raises[str, PatternError]:
+    """The result of `pattern` on `text` by `mode`: `search`, `match` or `fullmatch`."""
+    parsed = parse(pattern, flags)
+    instructions = program(parsed.tree, parsed.flags, parsed.groups, pattern)
+    codes = Array([i32(character_code(character)) for character in text])
+    matcher = Matcher(instructions, len(codes))
+    expect(matcher, mode == "fullmatch", -1)
+    end = -1
+    if mode == "search":
+        end = search_from(matcher, instructions, codes, 0)
+    else:
+        end = matches_at(matcher, instructions, codes, 0)
+    if end < 0:
+        return "no"
+    spans: list[str] = []
+    for group in range(parsed.groups + 1):
+        spans.append(f"{matcher.slots[2 * group]},{matcher.slots[2 * group + 1]}")
+    return " ".join(spans)
+
+
+def written_out(text: str) -> str:
+    """A field of the file as the text it stands for: `␤` is a newline."""
+    return text.replace("␤", "\n")
+
+
+def main() -> Raises[None, OSError]:
+    with open(sys.argv[1]) as file:
+        for line in file:
+            fields = line.strip("\n").split("\t")
+            try:
+                pattern = written_out(fields[0])
+                print(shown(pattern, int(fields[1]), written_out(fields[2]), fields[3]))
+            except PatternError as error:
+                print("error: " + error.message)
+            except ValueError as error:
+                print(error)

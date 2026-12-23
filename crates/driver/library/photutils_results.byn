@@ -1,53 +1,72 @@
-"""Photutils-Baryon's `AperturePhotometry` and `decode_aperture_flags` (roadmap 4.7.4), as
-Photutils 3.1.1's: the flux, its error, the area that counted and quality flags of each
+"""Photutils-Baryon's `AperturePhotometry` (roadmap 4.7.4), as Photutils 3.1.1's: the flux, its error, the area that counted and quality flags of each
 aperture, with NaN and infinite data pixels left out and flagged.
 
-Internal to the standard library: `photutils.aperture` re-exports both. Photutils is copyright
+Internal to the standard library: `photutils.aperture` re-exports it. Photutils is copyright
 (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice is in
 `THIRD-PARTY-NOTICES.md`.
 """
-
-from math import nan, sqrt
 
 from coordinates_sky import SkyCoord
 
 from astrobaryon_wcs_wcs import WCS
 
-from photutils_apsegment import BACKGROUND_ONLY, NONE, method_code
-from photutils_labels import index_of, list_text
-from photutils_photometry import Method, Shape, Sums, named_method, segmented_sums
+from photutils_anyaperture import AnyPixelAperture, AnySkyAperture, every_mixed_placed
+from photutils_anyaperture import every_mixed_sky_placed, every_placed, every_sky_placed, placed
+from photutils_apflags import flag_names
+from photutils_apmeasure import measured_each, measured_one
+from photutils_nddata import AnyImage, image_parts
+from photutils_placing import PixelAperture, SkyAperture
 from photutils_segmimage import SegmentationImage
-from photutils_boxes import PolygonAperture, RectangularAnnulus, RectangularAperture
-from photutils_shapes import (
-    CircularAnnulus, CircularAperture, EllipticalAnnulus, EllipticalAperture,
-)
-from photutils_skyplaced import SkyAperture, placed, sky_centres
-
-class Measured(Struct):
-    """What `AperturePhotometry` measured, one entry per position."""
-
-    flux: Array[f64, 1]  # the sum of data times overlap fraction; NaN for no overlap
-    flux_err: Array[f64, 1]  # the sum's 1-sigma error; NaN without an error image
-    area: Array[f64, 1]  # the summed fractions of the pixels that counted, square pixels
-    flags: Array[int, 1]  # Photutils' quality flag bits
 
 
-class AperturePhotometry(Struct):
-    """Aperture photometry of one image with one aperture shape, as Photutils'
-    `AperturePhotometry`: for each position the flux, its error, the area that counted and
-    quality flags, which `decode_flags` names. Measured when made."""
+class PhotometryRow(Struct):
+    """One row of `AperturePhotometry.to_table`, Photutils' default columns but `sky_center`,
+    which no table column can hold yet (roadmap 4.2.6)."""
+
+    id: int  # 1, 2, 3, ... in the order of the positions
+    x_center: f64  # the aperture's x, pixels
+    y_center: f64  # the aperture's y, pixels
+    flux: f64  # the sum of data times overlap fraction; NaN for no overlap
+    flux_err: f64  # the sum's 1-sigma error; NaN without an error image
+    area: f64  # the summed fractions of the pixels that counted, square pixels
+    flags: int  # Photutils' quality flag bits
+
+
+@default_types(Array[f64, 1], Array[int, 1])
+class AperturePhotometry[V, F](Struct):
+    """Aperture photometry of one image, as Photutils' `AperturePhotometry`: for each position
+    the flux, its error, the area that counted and quality flags, which `decode_flags` names.
+    Measured when made.
+
+    With one aperture each quantity holds a value per position. With a list of apertures at the
+    same positions, such as circles of several radii, each has a row per position and a column
+    per aperture, and the type is `AperturePhotometry[Array[f64, 2], Array[int, 2]]`.
+
+    ```
+    from photutils.aperture import AperturePhotometry, CircularAperture
+
+    stars = [(71.4, 23.9), (42.1, 41.7), (54.6, 68.2)]
+    circles = [CircularAperture(stars, r) for r in [3.0, 4.0, 5.0]]
+    phot = AperturePhotometry(image, circles, error=error)
+    print(phot.flux[0, 2])  # the first star in the third circle
+    ```
+    """
 
     method: str  # `"exact"`, `"center"` or `"subpixel"`
     subpixels: int  # samples a side with `"subpixel"`
     mask_method: str  # how `segmentation_image` masks neighbours: `"none"`, `"mask"`, ...
     positions: Array[f64, 2]  # the apertures' positions, one row `(x, y)` each
-    measured: Measured  # what was measured; read it through the properties
     sky: list[SkyCoord] | None  # the positions on the sky, given a sky aperture or `wcs`
+    unit: str  # the unit of the fluxes, that of an `NDData` or `CCDData`; `""` for an array
+    _flux: V  # what was measured; read it through the properties
+    _flux_err: V
+    _area: V
+    _flags: F
 
-    def __init__(
-        self, data: Array[f64, 2], apertures: CircularAperture,
-        error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
-        method: str = "exact", subpixels: int = 5,
+    def __init__[A: PixelAperture](
+        self: AperturePhotometry[Array[f64, 1], Array[int, 1]], data: Array[f64, 2],
+        apertures: A, error: Array[f64, 2] | None = None,
+        mask: Array[bool, 2] | None = None, method: str = "exact", subpixels: int = 5,
         segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
         mask_method: str = "none", wcs: WCS | None = None,
     ) -> Raises[None, ValueError]:
@@ -63,145 +82,286 @@ class AperturePhotometry(Struct):
         the sky. Raises `ValueError` with Photutils' messages for an `error` or `mask` whose
         shape is not `data`'s, an unknown method, `subpixels` below 1 with `"subpixel"`, or
         segmentation arguments that do not fit."""
+        found = placed(apertures, wcs)
         self.method = method.copy()
         self.subpixels = subpixels
         self.mask_method = mask_method.copy()
-        self.positions = apertures.positions.copy()
-        self.sky = sky_centres(apertures.positions, wcs)
-        self.measured = _measure(
-            data, apertures.positions, apertures._shape(), error, mask, method, subpixels,
-            segmentation_image, labels, mask_method,
+        self.unit = ""
+        self.positions = found.positions.copy()
+        self.sky = _copied(found.sky)
+        measured = measured_one(
+            data, found, error, mask, method, subpixels, segmentation_image, labels, mask_method,
         )
+        self._flux = measured.flux.copy()
+        self._flux_err = measured.flux_err.copy()
+        self._area = measured.area.copy()
+        self._flags = measured.flags.copy()
 
-    def __init__(
-        self, data: Array[f64, 2], apertures: CircularAnnulus,
-        error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
-        method: str = "exact", subpixels: int = 5,
-        segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
-        mask_method: str = "none", wcs: WCS | None = None,
-    ) -> Raises[None, ValueError]:
-        """Measures `data` inside circular rings, otherwise as for circles."""
-        self.method = method.copy()
-        self.subpixels = subpixels
-        self.mask_method = mask_method.copy()
-        self.positions = apertures.positions.copy()
-        self.sky = sky_centres(apertures.positions, wcs)
-        self.measured = _measure(
-            data, apertures.positions, apertures._shape(), error, mask, method, subpixels,
-            segmentation_image, labels, mask_method,
-        )
-
-    def __init__(
-        self, data: Array[f64, 2], apertures: EllipticalAperture,
-        error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
-        method: str = "exact", subpixels: int = 5,
-        segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
-        mask_method: str = "none", wcs: WCS | None = None,
-    ) -> Raises[None, ValueError]:
-        """Measures `data` inside ellipses, otherwise as for circles."""
-        self.method = method.copy()
-        self.subpixels = subpixels
-        self.mask_method = mask_method.copy()
-        self.positions = apertures.positions.copy()
-        self.sky = sky_centres(apertures.positions, wcs)
-        self.measured = _measure(
-            data, apertures.positions, apertures._shape(), error, mask, method, subpixels,
-            segmentation_image, labels, mask_method,
-        )
-
-    def __init__(
-        self, data: Array[f64, 2], apertures: EllipticalAnnulus,
-        error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
-        method: str = "exact", subpixels: int = 5,
-        segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
-        mask_method: str = "none", wcs: WCS | None = None,
-    ) -> Raises[None, ValueError]:
-        """Measures `data` inside elliptical rings, otherwise as for circles."""
-        self.method = method.copy()
-        self.subpixels = subpixels
-        self.mask_method = mask_method.copy()
-        self.positions = apertures.positions.copy()
-        self.sky = sky_centres(apertures.positions, wcs)
-        self.measured = _measure(
-            data, apertures.positions, apertures._shape(), error, mask, method, subpixels,
-            segmentation_image, labels, mask_method,
-        )
-
-    def __init__(
-        self, data: Array[f64, 2], apertures: RectangularAperture,
-        error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
-        method: str = "exact", subpixels: int = 5,
-        segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
-        mask_method: str = "none", wcs: WCS | None = None,
-    ) -> Raises[None, ValueError]:
-        """Measures `data` inside rectangles, otherwise as for circles."""
-        self.method = method.copy()
-        self.subpixels = subpixels
-        self.mask_method = mask_method.copy()
-        self.positions = apertures.positions.copy()
-        self.sky = sky_centres(apertures.positions, wcs)
-        self.measured = _measure(
-            data, apertures.positions, apertures._shape(), error, mask, method, subpixels,
-            segmentation_image, labels, mask_method,
-        )
-
-    def __init__(
-        self, data: Array[f64, 2], apertures: RectangularAnnulus,
-        error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
-        method: str = "exact", subpixels: int = 5,
-        segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
-        mask_method: str = "none", wcs: WCS | None = None,
-    ) -> Raises[None, ValueError]:
-        """Measures `data` inside rectangular frames, otherwise as for circles."""
-        self.method = method.copy()
-        self.subpixels = subpixels
-        self.mask_method = mask_method.copy()
-        self.positions = apertures.positions.copy()
-        self.sky = sky_centres(apertures.positions, wcs)
-        self.measured = _measure(
-            data, apertures.positions, apertures._shape(), error, mask, method, subpixels,
-            segmentation_image, labels, mask_method,
-        )
-
-    def __init__(
-        self, data: Array[f64, 2], apertures: PolygonAperture,
-        error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
-        method: str = "exact", subpixels: int = 5,
-        segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
-        mask_method: str = "none", wcs: WCS | None = None,
-    ) -> Raises[None, ValueError]:
-        """Measures `data` inside polygons, otherwise as for circles."""
-        self.method = method.copy()
-        self.subpixels = subpixels
-        self.mask_method = mask_method.copy()
-        self.positions = apertures.positions.copy()
-        self.sky = sky_centres(apertures.positions, wcs)
-        self.measured = _measure(
-            data, apertures.positions, apertures._shape(), error, mask, method, subpixels,
-            segmentation_image, labels, mask_method,
-        )
-
-    def __init__(
-        self, data: Array[f64, 2],
-        apertures: SkyAperture,
-        error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
-        method: str = "exact", subpixels: int = 5,
+    def __init__[A: SkyAperture](
+        self: AperturePhotometry[Array[f64, 1], Array[int, 1]], data: Array[f64, 2],
+        apertures: A, error: Array[f64, 2] | None = None,
+        mask: Array[bool, 2] | None = None, method: str = "exact", subpixels: int = 5,
         segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
         mask_method: str = "none", *, wcs: WCS,
     ) -> Raises[None, ValueError]:
         """Measures `data` inside sky apertures carried to pixels through `wcs` by their
         `to_pixel`, otherwise as for their pixel shapes. `wcs` is needed, where Photutils
         raises `ValueError` without one."""
-        found = placed(apertures, wcs)
+        found = apertures._placed(wcs)
         self.method = method.copy()
         self.subpixels = subpixels
         self.mask_method = mask_method.copy()
+        self.unit = ""
         self.positions = found.positions.copy()
-        self.sky = found.sky.copy()
-        self.measured = _measure(
-            data, found.positions, found.shape, error, mask, method, subpixels,
-            segmentation_image, labels, mask_method,
+        self.sky = _copied(found.sky)
+        measured = measured_one(
+            data, found, error, mask, method, subpixels, segmentation_image, labels, mask_method,
         )
+        self._flux = measured.flux.copy()
+        self._flux_err = measured.flux_err.copy()
+        self._area = measured.area.copy()
+        self._flags = measured.flags.copy()
+
+    def __init__[A: PixelAperture](
+        self: AperturePhotometry[Array[f64, 2], Array[int, 2]], data: Array[f64, 2],
+        apertures: list[A], error: Array[f64, 2] | None = None,
+        mask: Array[bool, 2] | None = None, method: str = "exact", subpixels: int = 5,
+        segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
+        mask_method: str = "none", wcs: WCS | None = None,
+    ) -> Raises[None, ValueError]:
+        """Measures `data` inside each of several apertures at the same positions, such as
+        circles of several radii. Raises `ValueError` with Photutils' messages also for an empty
+        list and for positions that differ. Cost: that of each aperture on its own."""
+        found = every_placed(apertures, wcs)
+        self.method = method.copy()
+        self.subpixels = subpixels
+        self.mask_method = mask_method.copy()
+        self.unit = ""
+        self.positions = found[0].positions.copy()
+        self.sky = _copied(found[0].sky)
+        measured = measured_each(
+            data, found, error, mask, method, subpixels, segmentation_image, labels, mask_method,
+        )
+        self._flux = measured.flux.copy()
+        self._flux_err = measured.flux_err.copy()
+        self._area = measured.area.copy()
+        self._flags = measured.flags.copy()
+
+    def __init__[A: SkyAperture](
+        self: AperturePhotometry[Array[f64, 2], Array[int, 2]], data: Array[f64, 2],
+        apertures: list[A], error: Array[f64, 2] | None = None,
+        mask: Array[bool, 2] | None = None, method: str = "exact", subpixels: int = 5,
+        segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
+        mask_method: str = "none", *, wcs: WCS,
+    ) -> Raises[None, ValueError]:
+        """Several sky apertures at the same positions, carried to pixels through `wcs`."""
+        found = every_sky_placed(apertures, wcs)
+        self.method = method.copy()
+        self.subpixels = subpixels
+        self.mask_method = mask_method.copy()
+        self.unit = ""
+        self.positions = found[0].positions.copy()
+        self.sky = _copied(found[0].sky)
+        measured = measured_each(
+            data, found, error, mask, method, subpixels, segmentation_image, labels, mask_method,
+        )
+        self._flux = measured.flux.copy()
+        self._flux_err = measured.flux_err.copy()
+        self._area = measured.area.copy()
+        self._flags = measured.flags.copy()
+
+    def __init__(
+        self: AperturePhotometry[Array[f64, 2], Array[int, 2]], data: Array[f64, 2],
+        apertures: list[AnyPixelAperture], error: Array[f64, 2] | None = None,
+        mask: Array[bool, 2] | None = None, method: str = "exact", subpixels: int = 5,
+        segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
+        mask_method: str = "none", wcs: WCS | None = None,
+    ) -> Raises[None, ValueError]:
+        """Several apertures of different shapes at the same positions, such as a circle and a
+        ring, in a list declared `list[AnyPixelAperture]`."""
+        found = every_mixed_placed(apertures, wcs)
+        self.method = method.copy()
+        self.subpixels = subpixels
+        self.mask_method = mask_method.copy()
+        self.unit = ""
+        self.positions = found[0].positions.copy()
+        self.sky = _copied(found[0].sky)
+        measured = measured_each(
+            data, found, error, mask, method, subpixels, segmentation_image, labels, mask_method,
+        )
+        self._flux = measured.flux.copy()
+        self._flux_err = measured.flux_err.copy()
+        self._area = measured.area.copy()
+        self._flags = measured.flags.copy()
+
+    def __init__(
+        self: AperturePhotometry[Array[f64, 2], Array[int, 2]], data: Array[f64, 2],
+        apertures: list[AnySkyAperture], error: Array[f64, 2] | None = None,
+        mask: Array[bool, 2] | None = None, method: str = "exact", subpixels: int = 5,
+        segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
+        mask_method: str = "none", *, wcs: WCS,
+    ) -> Raises[None, ValueError]:
+        """Several sky apertures of different shapes, in a list declared
+        `list[AnySkyAperture]`."""
+        found = every_mixed_sky_placed(apertures, wcs)
+        self.method = method.copy()
+        self.subpixels = subpixels
+        self.mask_method = mask_method.copy()
+        self.unit = ""
+        self.positions = found[0].positions.copy()
+        self.sky = _copied(found[0].sky)
+        measured = measured_each(
+            data, found, error, mask, method, subpixels, segmentation_image, labels, mask_method,
+        )
+        self._flux = measured.flux.copy()
+        self._flux_err = measured.flux_err.copy()
+        self._area = measured.area.copy()
+        self._flags = measured.flags.copy()
+
+    def __init__[A: PixelAperture](
+        self: AperturePhotometry[Array[f64, 1], Array[int, 1]], data: AnyImage,
+        apertures: A, *, method: str = "exact", subpixels: int = 5,
+        segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
+        mask_method: str = "none",
+    ) -> Raises[None, ValueError]:
+        """Measures an `NDData` or `CCDData` inside each aperture, with its own errors, where they
+        are a `StdDevUncertainty`, mask and world coordinate system. Costs a copy of them."""
+        parts = image_parts(data, False)
+        found = placed(apertures, parts.wcs)
+        self.method = method.copy()
+        self.subpixels = subpixels
+        self.mask_method = mask_method.copy()
+        self.unit = parts.unit.copy()
+        self.positions = found.positions.copy()
+        self.sky = _copied(found.sky)
+        measured = measured_one(
+            parts.data, found, parts.error, parts.mask, method, subpixels, segmentation_image,
+            labels, mask_method,
+        )
+        self._flux = measured.flux.copy()
+        self._flux_err = measured.flux_err.copy()
+        self._area = measured.area.copy()
+        self._flags = measured.flags.copy()
+
+    def __init__[A: SkyAperture](
+        self: AperturePhotometry[Array[f64, 1], Array[int, 1]], data: AnyImage,
+        apertures: A, *, method: str = "exact", subpixels: int = 5,
+        segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
+        mask_method: str = "none",
+    ) -> Raises[None, ValueError]:
+        """Measures an `NDData` or `CCDData` inside sky apertures, which need its `wcs`."""
+        parts = image_parts(data, False)
+        found = apertures._placed(parts.sky())
+        self.method = method.copy()
+        self.subpixels = subpixels
+        self.mask_method = mask_method.copy()
+        self.unit = parts.unit.copy()
+        self.positions = found.positions.copy()
+        self.sky = _copied(found.sky)
+        measured = measured_one(
+            parts.data, found, parts.error, parts.mask, method, subpixels, segmentation_image,
+            labels, mask_method,
+        )
+        self._flux = measured.flux.copy()
+        self._flux_err = measured.flux_err.copy()
+        self._area = measured.area.copy()
+        self._flags = measured.flags.copy()
+
+    def __init__[A: PixelAperture](
+        self: AperturePhotometry[Array[f64, 2], Array[int, 2]], data: AnyImage,
+        apertures: list[A], *, method: str = "exact", subpixels: int = 5,
+        segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
+        mask_method: str = "none",
+    ) -> Raises[None, ValueError]:
+        """Measures an `NDData` or `CCDData` inside several apertures at the same positions."""
+        parts = image_parts(data, False)
+        found = every_placed(apertures, parts.wcs)
+        self.method = method.copy()
+        self.subpixels = subpixels
+        self.mask_method = mask_method.copy()
+        self.unit = parts.unit.copy()
+        self.positions = found[0].positions.copy()
+        self.sky = _copied(found[0].sky)
+        measured = measured_each(
+            parts.data, found, parts.error, parts.mask, method, subpixels, segmentation_image,
+            labels, mask_method,
+        )
+        self._flux = measured.flux.copy()
+        self._flux_err = measured.flux_err.copy()
+        self._area = measured.area.copy()
+        self._flags = measured.flags.copy()
+
+    def __init__[A: SkyAperture](
+        self: AperturePhotometry[Array[f64, 2], Array[int, 2]], data: AnyImage,
+        apertures: list[A], *, method: str = "exact", subpixels: int = 5,
+        segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
+        mask_method: str = "none",
+    ) -> Raises[None, ValueError]:
+        """Measures an `NDData` or `CCDData` inside several sky apertures."""
+        parts = image_parts(data, False)
+        found = every_sky_placed(apertures, parts.sky())
+        self.method = method.copy()
+        self.subpixels = subpixels
+        self.mask_method = mask_method.copy()
+        self.unit = parts.unit.copy()
+        self.positions = found[0].positions.copy()
+        self.sky = _copied(found[0].sky)
+        measured = measured_each(
+            parts.data, found, parts.error, parts.mask, method, subpixels, segmentation_image,
+            labels, mask_method,
+        )
+        self._flux = measured.flux.copy()
+        self._flux_err = measured.flux_err.copy()
+        self._area = measured.area.copy()
+        self._flags = measured.flags.copy()
+
+    def __init__(
+        self: AperturePhotometry[Array[f64, 2], Array[int, 2]], data: AnyImage,
+        apertures: list[AnyPixelAperture], *, method: str = "exact", subpixels: int = 5,
+        segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
+        mask_method: str = "none",
+    ) -> Raises[None, ValueError]:
+        """Measures an `NDData` or `CCDData` inside apertures of different shapes."""
+        parts = image_parts(data, False)
+        found = every_mixed_placed(apertures, parts.wcs)
+        self.method = method.copy()
+        self.subpixels = subpixels
+        self.mask_method = mask_method.copy()
+        self.unit = parts.unit.copy()
+        self.positions = found[0].positions.copy()
+        self.sky = _copied(found[0].sky)
+        measured = measured_each(
+            parts.data, found, parts.error, parts.mask, method, subpixels, segmentation_image,
+            labels, mask_method,
+        )
+        self._flux = measured.flux.copy()
+        self._flux_err = measured.flux_err.copy()
+        self._area = measured.area.copy()
+        self._flags = measured.flags.copy()
+
+    def __init__(
+        self: AperturePhotometry[Array[f64, 2], Array[int, 2]], data: AnyImage,
+        apertures: list[AnySkyAperture], *, method: str = "exact", subpixels: int = 5,
+        segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
+        mask_method: str = "none",
+    ) -> Raises[None, ValueError]:
+        """Measures an `NDData` or `CCDData` inside sky apertures of different shapes."""
+        parts = image_parts(data, False)
+        found = every_mixed_sky_placed(apertures, parts.sky())
+        self.method = method.copy()
+        self.subpixels = subpixels
+        self.mask_method = mask_method.copy()
+        self.unit = parts.unit.copy()
+        self.positions = found[0].positions.copy()
+        self.sky = _copied(found[0].sky)
+        measured = measured_each(
+            parts.data, found, parts.error, parts.mask, method, subpixels, segmentation_image,
+            labels, mask_method,
+        )
+        self._flux = measured.flux.copy()
+        self._flux_err = measured.flux_err.copy()
+        self._area = measured.area.copy()
+        self._flags = measured.flags.copy()
 
     @property
     def n_positions(self) -> int:
@@ -233,72 +393,64 @@ class AperturePhotometry(Struct):
         return _copied(self.sky)
 
     @property
-    def flux(self) -> Array[f64, 1]:
+    def flux(self) -> V:
         """The sum of data times overlap fraction over each aperture's pixels that counted; NaN
         for an aperture with no overlap."""
-        return self.measured.flux.copy()
+        return self._flux.copy()
 
     @property
-    def flux_err(self) -> Array[f64, 1]:
+    def flux_err(self) -> V:
         """The 1-sigma error of each flux, the square root of the summed
         `(error * fraction)**2`; NaN without an error image."""
-        return self.measured.flux_err.copy()
+        return self._flux_err.copy()
 
     @property
-    def area(self) -> Array[f64, 1]:
+    def area(self) -> V:
         """The summed fractions of each aperture's pixels that counted, in square pixels: masked,
         NaN and off-image pixels do not; NaN for an aperture with no overlap."""
-        return self.measured.area.copy()
+        return self._area.copy()
 
     @property
-    def flags(self) -> Array[int, 1]:
+    def flags(self) -> F:
         """Each aperture's quality flag bits, which `decode_aperture_flags` names."""
-        return self.measured.flags.copy()
+        return self._flags.copy()
 
-    def decode_flags(self) -> dict[int, list[str]]:
+    def decode_flags(
+        self: AperturePhotometry[Array[f64, 1], Array[int, 1]],
+    ) -> dict[int, list[str]]:
         """The names of each aperture's flags, by its `id`."""
         decoded: dict[int, list[str]] = {}
-        for k in range(self.measured.flags.shape[0]):
-            decoded[k + 1] = flag_names(self.measured.flags[k])
+        for k in range(self._flags.shape[0]):
+            decoded[k + 1] = flag_names(self._flags[k])
         return decoded
 
+    def decode_flags(
+        self: AperturePhotometry[Array[f64, 2], Array[int, 2]],
+    ) -> dict[int, list[list[str]]]:
+        """The names of each position's flags, by its `id`: a list for each aperture, so
+        `decode_flags()[id][j]` is aperture `j`'s."""
+        decoded: dict[int, list[list[str]]] = {}
+        for k in range(self._flags.shape[0]):
+            names: list[list[str]] = []
+            for j in range(self._flags.shape[1]):
+                names.append(flag_names(self._flags[k, j]))
+            decoded[k + 1] = names
+        return decoded
 
-def decode_aperture_flags(flags: int) -> Raises[list[str], ValueError]:
-    """The names of the flag bits set in `flags`, lowest bit first, as Photutils'
-    `decode_aperture_flags`; `ValueError` for a negative value."""
-    if flags < 0:
-        raise ValueError("Flag value must be a nonnegative integer")
-    return flag_names(flags)
-
-
-def decode_aperture_flags(flags: Array[int, 1]) -> Raises[list[list[str]], ValueError]:
-    """The names of the flag bits set in each of `flags`."""
-    decoded: list[list[str]] = []
-    for k in range(flags.shape[0]):
-        decoded.append(decode_aperture_flags(flags[k]))
-    return decoded
-
-
-def flag_names(flags: int) -> list[str]:
-    """The names of the bits set in `flags`, which is not negative."""
-    every = _flag_names()
-    names: list[str] = []
-    bit = 1
-    for k in range(len(every)):
-        if flags & bit != 0:
-            names.append(every[k].copy())
-        bit *= 2
-    return names
-
-
-def _flag_names() -> list[str]:
-    """Photutils' name for each flag bit, 1, 2, 4, ... 16384 in turn."""
-    return [
-        "no_overlap", "partial_overlap", "no_pixels", "masked_pixels", "non_finite_data",
-        "non_finite_error", "neighbor_pixels", "uncorrected_pixels", "all_masked",
-        "sigma_clipped", "all_clipped", "too_few_pixels", "undefined_shape",
-        "singular_covariance", "centroid_outside_bbox",
-    ]
+    def to_table(
+        self: AperturePhotometry[Array[f64, 1], Array[int, 1]],
+    ) -> DataFrame[PhotometryRow]:
+        """A table of Photutils' columns, one row per position: `id`, `x_center`, `y_center`,
+        `flux`, `flux_err`, `area` and `flags`. A photometry of several apertures has no table:
+        its columns would be named when the program runs (roadmap I.89)."""
+        rows: list[PhotometryRow] = []
+        for k in range(self.positions.shape[0]):
+            rows.append(PhotometryRow(
+                id=k + 1, x_center=self.positions[k, 0], y_center=self.positions[k, 1],
+                flux=self._flux[k], flux_err=self._flux_err[k], area=self._area[k],
+                flags=self._flags[k],
+            ))
+        return DataFrame(rows)
 
 
 def _copied(sky: list[SkyCoord] | None) -> list[SkyCoord] | None:
@@ -314,125 +466,3 @@ def _column(positions: Array[f64, 2], axis: int) -> Array[f64, 1]:
     for k in range(positions.shape[0]):
         values[k] = positions[k, axis]
     return values
-
-
-def _measure(
-    data: Array[f64, 2], positions: Array[f64, 2], shape: Shape, error: Array[f64, 2] | None,
-    mask: Array[bool, 2] | None, method: str, subpixels: int,
-    segmentation_image: SegmentationImage | None, labels: list[int] | None, mask_method: str,
-) -> Raises[Measured, ValueError]:
-    """`AperturePhotometry` for any shape: checks the arguments in Photutils' order, then
-    measures with NaN and infinite data pixels left out."""
-    if error is not None:
-        if error.shape[0] != data.shape[0] or error.shape[1] != data.shape[1]:
-            raise ValueError("data and error must have the same shape")
-    if mask is not None:
-        if mask.shape[0] != data.shape[0] or mask.shape[1] != data.shape[1]:
-            raise ValueError("data and mask must have the same shape")
-    how = named_method(method, subpixels, "method")
-    code = method_code(mask_method)
-    found = _sums(
-        data, error, mask, positions, shape, how, code,
-        _labels(segmentation_image, labels, code, positions.shape[0], data),
-        segmentation_image,
-    )
-    count = positions.shape[0]
-    errors: Array[f64, 1] = Array.zeros(count) + nan
-    if error is not None:
-        for k in range(count):
-            errors[k] = sqrt(found.variances[k])
-    return Measured(
-        flux=found.sums.copy(), flux_err=errors, area=found.areas.copy(),
-        flags=found.flags.copy(),
-    )
-
-
-def _sums(
-    data: Array[f64, 2], error: Array[f64, 2] | None, mask: Array[bool, 2] | None,
-    positions: Array[f64, 2], shape: Shape, how: Method, code: int, labels: Array[int, 1],
-    segmentation_image: SegmentationImage | None,
-) -> Sums:
-    """The photometry driver's sums, segmentation masked with `photutils_apsegment` code
-    `code` unless it is `NONE`."""
-    if code != NONE and segmentation_image is not None:
-        return segmented_sums(
-            data, error, mask, positions, shape, how.use_exact, how.subpixels, True,
-            segmentation_image._data, code, labels,
-        )
-    return segmented_sums(
-        data, error, mask, positions, shape, how.use_exact, how.subpixels, True, None, NONE,
-        labels,
-    )
-
-
-def _labels(
-    segmentation_image: SegmentationImage | None, labels: list[int] | None, code: int,
-    count: int, data: Array[f64, 2],
-) -> Raises[Array[int, 1], ValueError]:
-    """Each position's source label for segmentation masking with code `code`, checked in the
-    order and with the messages of Photutils' `process_segmentation_inputs`: one label per
-    position, a segmentation image of `data`'s shape unless `code` is `NONE`, labels unless it
-    is `BACKGROUND_ONLY` (which reads none, so they are all 0), and every nonzero label one
-    of the image's."""
-    resolved: Array[int, 1] = Array.zeros(count)
-    if code == NONE:
-        if labels is not None:
-            _check_length(labels, count)
-        return resolved
-    if segmentation_image is None:
-        raise ValueError("segmentation_image must be input when mask_method is not 'none'")
-    image_rows = segmentation_image._data.shape[0]
-    image_columns = segmentation_image._data.shape[1]
-    if image_rows != data.shape[0] or image_columns != data.shape[1]:
-        raise ValueError("segmentation_image must have the same shape as the data")
-    if labels is None:
-        if code == BACKGROUND_ONLY:
-            return resolved
-        raise ValueError(
-            "labels must be input when segmentation_image is input and mask_method is not "
-            + "'none'"
-        )
-    _check_length(labels, count)
-    if code == BACKGROUND_ONLY:
-        return resolved
-    missing: list[int] = []
-    for k in range(count):
-        label = labels[k]
-        resolved[k] = label
-        if label != 0 and not _present(segmentation_image._stats.labels, label):
-            _insert(missing, label)
-    if len(missing) > 0:
-        raise ValueError(
-            f"labels {list_text(missing)} are not present in the segmentation_image"
-        )
-    return resolved
-
-
-def _check_length(labels: list[int], count: int) -> Raises[None, ValueError]:
-    """`ValueError` with Photutils' message unless there is one label per position."""
-    if len(labels) != count:
-        raise ValueError(
-            "labels must have the same length as the number of aperture positions"
-        )
-
-
-def _present(sorted_labels: Array[int, 1], label: int) -> bool:
-    """Whether `label` is one of `sorted_labels`, which are in increasing order."""
-    at = index_of(sorted_labels, label)
-    return at < sorted_labels.shape[0] and sorted_labels[at] == label
-
-
-def _insert(values: InOut[list[int]], value: int) -> None:
-    """Adds `value` to `values`, kept in increasing order with no repeats, as NumPy's
-    `unique` lists them."""
-    at = 0
-    while at < len(values) and values[at] < value:
-        at += 1
-    if at < len(values) and values[at] == value:
-        return
-    values.append(value)
-    k = len(values) - 1
-    while k > at:
-        values[k] = values[k - 1]
-        k -= 1
-    values[at] = value

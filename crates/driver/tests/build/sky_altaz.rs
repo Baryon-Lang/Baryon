@@ -6,10 +6,7 @@
 //! with the Earth orientation table the release carries.
 //!
 //! The program and its expected output are written by `tests/fixtures/sky_altaz/generate.py`.
-//! Off Linux each number is checked as `sky_coord.rs` checks its own (the chief designer,
-//! 2026-12-13).
 
-use super::sky_coord::close;
 use super::{baryon_build, package, program_command, stderr};
 use std::io;
 
@@ -25,13 +22,6 @@ fn altaz_coordinates_match_astropy() -> io::Result<()> {
     assert!(ran.status.success(), "{}", stderr(&ran));
     let printed = String::from_utf8_lossy(&ran.stdout);
     let expected = include_str!("../fixtures/sky_altaz/expected.txt");
-    if cfg!(target_os = "linux") {
-        assert_eq!(printed, expected);
-    } else {
-        assert_eq!(printed.lines().count(), expected.lines().count());
-        for (got, want) in printed.lines().zip(expected.lines()) {
-            close(got, want);
-        }
-    }
+    assert_eq!(printed, expected);
     Ok(())
 }

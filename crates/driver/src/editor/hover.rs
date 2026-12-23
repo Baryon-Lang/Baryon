@@ -184,7 +184,7 @@ pub(super) fn member_signature(db: &dyn TypeDb, class: Item<'_>, name: &str) -> 
             .iter()
             .find(|method| tree.text(method.name(db), text) == name)
             .map(|&method| signature(db, method)),
-        Declaration::Enum { variants } => variants
+        Declaration::Enum { variants, .. } => variants
             .iter()
             .any(|variant| variant == name)
             .then(|| format!("{}.{name}", tree.text(class.name(db), text))),

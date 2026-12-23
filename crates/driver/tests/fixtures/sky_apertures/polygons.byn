@@ -98,7 +98,7 @@ def main() -> Raises[None, OSError | KeyError | ValueError]:
         stored = _floats(lines[first + 1])
         worst.offsets = max(worst.offsets, _table(sky.vertex_offsets, stored, 0))
         worst.offsets = max(worst.offsets, abs(sky.perimeter.value - stored[2 * corners]))
-        about = sky.vertices()
+        about = sky.vertices
         on_sky = _floats(lines[first + 2])
         _sky(worst, about[0], on_sky)
         rest: Array[f64, 1] = Array.zeros(2 * corners)

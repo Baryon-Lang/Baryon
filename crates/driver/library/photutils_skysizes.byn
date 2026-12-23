@@ -1,0 +1,83 @@
+"""What the sky apertures share (roadmap 4.7.6): their positions in pixels, their sizes carried
+to pixels at the first position, and the checks of both, with Photutils 3.1.1's messages.
+
+Internal to `photutils.aperture`. Photutils is copyright (c) 2011-2026, Photutils Developers,
+under the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon.units import arcsec as _arcsec
+from astrobaryon_wcs_wcs import WCS
+from coordinates_sky import SkyCoord
+from photutils_skywcs import DEGREES_TO_RADIANS, Ellipse, mean_scale, principal_axes
+from photutils_skywcs import sky_shape_to_pixel, sky_to_pixel_jacobian
+
+
+def centres_of(positions: list[SkyCoord], wcs: WCS) -> Raises[Array[f64, 2], ValueError]:
+    """The 0-based pixels of `positions`, one row `(x, y)` each."""
+    x, y = wcs.world_to_pixel(positions)
+    centres: Array[f64, 2] = Array.zeros((x.shape[0], 2))
+    for k in range(x.shape[0]):
+        centres[k, 0] = x[k]
+        centres[k, 1] = y[k]
+    return centres
+
+
+def inverse_scale(
+    wcs: WCS, centres: Array[f64, 2], first: SkyCoord,
+) -> Raises[f64, ValueError]:
+    """Pixels per arcsecond at the first position, the geometric mean of the inverse
+    Jacobian's singular values."""
+    return mean_scale(sky_to_pixel_jacobian(wcs, centres[0, 0], centres[0, 1], first))
+
+
+def pixel_axes(wcs: WCS, centres: Array[f64, 2], first: SkyCoord) -> Raises[Ellipse, ValueError]:
+    """Pixels per arcsecond along the inverse Jacobian's principal axes at the first position,
+    and the major axis's angle from x, degrees."""
+    return principal_axes(sky_to_pixel_jacobian(wcs, centres[0, 0], centres[0, 1], first), False)
+
+
+def carried_shape(
+    wcs: WCS, centres: Array[f64, 2], first: SkyCoord, width: f64, height: f64, theta: f64,
+) -> Raises[Ellipse, ValueError]:
+    """A sky shape of full `width` and `height` arcseconds at position angle `theta` degrees,
+    carried to pixels at the first position."""
+    return sky_shape_to_pixel(
+        wcs, centres[0, 0], centres[0, 1], first, width, height, theta * DEGREES_TO_RADIANS,
+    )
+
+
+def some_positions(positions: Owned[list[SkyCoord]]) -> Raises[list[SkyCoord], ValueError]:
+    """`positions`, which must hold at least one position."""
+    if len(positions) == 0:
+        raise ValueError("'positions' must hold at least one position")
+    return positions
+
+
+def positive_angle(size: Quantity[_arcsec], name: str) -> Raises[Quantity[_arcsec], ValueError]:
+    """`size`, which must be above zero, in Photutils' words."""
+    if not size.value > 0.0:
+        raise ValueError(f"'{name}' must be greater than zero")
+    return size
+
+
+def outer_angle(
+    inner: Quantity[_arcsec], outer: Quantity[_arcsec], inner_name: str, outer_name: str,
+) -> Raises[Quantity[_arcsec], ValueError]:
+    """`outer`, which must be above `inner`, in Photutils' words."""
+    if not outer.value > inner.value:
+        raise ValueError(f"'{outer_name}' must be greater than '{inner_name}'")
+    return outer
+
+
+def inner_angle(
+    given: Quantity[_arcsec] | None, default: Quantity[_arcsec], outer: Quantity[_arcsec],
+    inner_name: str, outer_name: str,
+) -> Raises[Quantity[_arcsec], ValueError]:
+    """The inner size `given`, or `default` without one, which must be above zero and below
+    `outer`."""
+    size = default
+    if given is not None:
+        size = given
+    positive_angle(size, inner_name)
+    outer_angle(size, outer, inner_name, outer_name)
+    return size

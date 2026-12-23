@@ -1,0 +1,14 @@
+True False
+True
+False
+123 False
+4.16
+True
+ValueError(message="invalid literal for int() with base 10: 'x'")
+True True True False
+2 4.0
+True 3.5
+[ 0. 10. 20. 30.] True
+True
+True
+250 250

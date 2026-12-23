@@ -1,0 +1,470 @@
+"""A VOTable file's header and rows (roadmap 4.2.6.6, decision 0100, rule 4). A program cannot
+import this file.
+
+VOTable is the XML format in which the Gaia archive, VizieR and the Virtual Observatory's services
+give their tables. A `FIELD` element describes each column, and the rows follow as elements of text,
+`<TR><TD>1.5</TD></TR>`, or as bytes in base64, `BINARY` and `BINARY2`, which
+`<std>/astrobaryon_table_votable_binary.byn` reads. A file that is compressed with gzip, as the
+archives' are, is read as it is.
+
+`votable_open` reads up to the rows and `votable_row` one row, as `ecsv_open` and `ecsv_row` do for
+an ECSV file: the cells of the wanted columns as runs of bytes, which the readers of a CSV file's
+columns then read. An empty cell is a missing value, and so is a NaN, the number a `VALUES` element
+names with `null=`, and a `boolean` of `?`. As in AstroPy, the spaces around a text are not part of
+it.
+
+The rows of text are read straight from the file's bytes, with the scanner of
+`<std>/xml_scan.byn`; `<std>/xml_reader.byn` reads the rest. Cost: the file's bytes are held in
+memory, twice for a compressed file or one with rows in base64.
+"""
+
+import gzip
+from base64 import b64decode
+
+from astrobaryon_table_columns import TableColumns
+from astrobaryon_table_votable_binary import binary_row
+from astrobaryon_table_votable_cells import missing_or_plain, unescaped
+from astrobaryon_units_votable import is_unit, votable_unit_read
+from xml_reader import DONE, END, START, XmlEvent, XmlReader, xml_reader
+from xml_scan import WHOLE, is_space, scan_markup, scan_section, scan_text, scan_reference
+from yaml_nodes import MAPPING, YamlNode, scalar
+
+NO_ROWS: Final = 0
+"""The table has no `DATA`."""
+TEXT_ROWS: Final = 1
+"""The rows are elements, `TABLEDATA`."""
+BINARY_ROWS: Final = 2
+"""The rows are bytes, `BINARY`."""
+MASKED_ROWS: Final = 3
+"""The rows are bytes, each after a bit for every column that says whether it is missing,
+`BINARY2`."""
+
+_LESS: Final = 60
+_AMPERSAND: Final = 38
+_SLASH: Final = 47
+_BANG: Final = 33
+_QUESTION: Final = 63
+_OPEN: Final = 91  # `[`
+_COLON: Final = 58
+
+_LARGEST: Final = 2147483647
+"""The most values a row can hold in one column. The product of two such sizes, and the bytes of the
+widest values of one, are still an `i64`."""
+
+
+class VotableFile(Struct):
+    """A VOTable whose header is read, and how far its rows are."""
+
+    columns: TableColumns
+    """What the header says about the columns, named by their `name`."""
+    ids: list[str]
+    """Each column's `ID`, by which AstroPy names it; empty for a column without one."""
+    datatypes: list[str]
+    """How VOTable names the type of each column's values, `double`."""
+    nulls: list[str]
+    """The number that stands for a missing value in each column; empty for none."""
+    sizes: list[int]
+    """How many values a row holds in each column, and -1 when each row says."""
+    reader: XmlReader
+    """The document, whose bytes are the file's."""
+    form: int
+    """How the rows are held, `NO_ROWS` to `MASKED_ROWS`."""
+    bytes: Array[u8, 1]
+    """The rows of a binary table."""
+    at: int
+    """The byte of `bytes` where the next row starts."""
+    cells: Array[u8, 1]
+    """The texts of a binary table's cells, one after another."""
+    used: int
+    """How many bytes of `cells` are in use."""
+    row: int
+    """How many rows have been read."""
+
+
+def _local(name: str) -> str:
+    """The name of an element without its namespace."""
+    return name.split("}")[-1].copy()
+
+
+def _attribute(event: XmlEvent, name: str) -> str:
+    """The value of the attribute `name` of a start tag; empty when it has none."""
+    for at in range(len(event.names)):
+        if event.names[at] == name:
+            return event.values[at].copy()
+    return ""
+
+
+def _kind(datatype: str) -> str:
+    """The type of a column in ECSV's names, for the `datatype` of its `FIELD`; empty for one that
+    VOTable does not have."""
+    kinds = {
+        "boolean": "bool", "bit": "bool", "unsignedByte": "uint8", "short": "int16",
+        "int": "int32", "long": "int64", "char": "string", "unicodeChar": "string",
+        "float": "float32", "double": "float64", "floatComplex": "complex64",
+        "doubleComplex": "complex128",
+    }
+    return kinds[datatype].copy() if datatype in kinds else ""
+
+
+def _size(path: str, shape: str) -> Raises[int, ValueError]:
+    """How many values the `arraysize` written `shape` says a row holds, -1 for as many as each row
+    says: `2x3` is 6. A size past `_LARGEST` is refused, as no file holds such a row."""
+    if shape.endswith("*"):
+        return -1
+    size = 1
+    for part in shape.split("x"):
+        try:
+            count = int(part)
+        except ValueError:
+            count = -1
+        if count < 0 or count > _LARGEST or size * count > _LARGEST:
+            raise ValueError(f"{path}: a column has the arraysize '{shape}', which is not a size")
+        size = size * count
+    return size
+
+
+def _add_field(
+    path: str, file: InOut[VotableFile], event: XmlEvent
+) -> Raises[None, ValueError]:
+    """Adds the column that a `FIELD` describes."""
+    identity = _attribute(event, "ID")
+    name = _attribute(event, "name")
+    name = name if name != "" else identity.copy()
+    datatype = _attribute(event, "datatype")
+    kind = _kind(datatype)
+    if kind == "":
+        raise ValueError(f"{path}: the column '{name}' has the datatype '{datatype}'")
+    shape = _attribute(event, "arraysize").strip()
+    size = 1 if shape == "" else _size(path, shape)
+    if "x" in shape or (kind != "string" and shape != "" and shape != "1"):
+        kind = f"{kind} [{shape}]"
+    written = _attribute(event, "unit")
+    unit = votable_unit_read(written)
+    # The unit of a text can be the way it is written, `h:m:s`, which a text keeps by itself.
+    unit_there = written != "" and (kind != "string" or is_unit(unit))
+    file.columns.names.append(name)
+    file.columns.types.append(kind)
+    file.columns.units.append(unit)
+    file.columns.marked.append(unit_there)
+    file.columns.whole.append("")
+    file.columns.times.append("")
+    file.columns.descriptions.append("")
+    file.ids.append(identity)
+    file.nulls.append("")
+    file.sizes.append(size)
+    file.datatypes.append(datatype)
+
+
+def _add_note(file: InOut[VotableFile], name: str, text: str) -> None:
+    """Adds the note `name` to the table's, after any there."""
+    file.columns.notes[0].items.append(scalar(name))
+    file.columns.notes[0].items.append(scalar(text))
+
+
+def _add_system(file: InOut[VotableFile], element: str, event: XmlEvent) -> None:
+    """Adds a note of a `COOSYS` or a `TIMESYS`, the frame of coordinates or the scale of times that
+    the columns whose `ref` names it are in."""
+    parts: list[str] = []
+    for at in range(len(event.names)):
+        if event.names[at] != "ID":
+            parts.append(f"{event.names[at]}={event.values[at]}")
+    name = f"{element} {_attribute(event, 'ID')}".strip()
+    _add_note(file, name, " ".join(parts))
+
+
+def _next(file: InOut[VotableFile]) -> Raises[XmlEvent, ValueError]:
+    """The next part of the document. The reader has every byte, so it never asks for more."""
+    return file.reader.read()
+
+
+def table_bytes(path: str) -> Raises[Array[u8, 1], OSError]:
+    """The bytes of the file `path`, decompressed when they are gzip's."""
+    data = Array.fromfile(path, u8)
+    if len(data) > 1 and int(data[0]) == 31 and int(data[1]) == 139:
+        try:
+            return gzip.decompress(data)
+        except OSError as error:
+            # It says what is wrong with the bytes, and not whose they are.
+            raise OSError(error.kind, error.errno, error.strerror, path.copy())
+    return data
+
+
+def votable_open(path: str) -> Raises[VotableFile, OSError | ValueError]:
+    """Reads the file `path` and its header, up to its first row. Raises `OSError` when the file
+    cannot be read, and `ValueError`, naming the file, when it is not a VOTable, has no table, or
+    holds its rows in a way that is not read."""
+    data = table_bytes(path)
+    # The columns of text are built from these bytes, so they must be UTF-8 as a whole.
+    try:
+        data.decode()
+    except ValueError as error:
+        raise ValueError(f"{path}: this is not a VOTable: {error.message}")
+    reader = xml_reader(False)
+    reader.data = data
+    reader.close()
+    columns = TableColumns([], [], [], [], [], [], [], [], [YamlNode("", "", [], MAPPING, False)])
+    none = Array.zeros(0, u8)
+    file = VotableFile(columns, [], [], [], [], reader, NO_ROWS, none.copy(), 0, none, 0, 0)
+    try:
+        _read_header(path, file)
+    except ValueError as error:
+        if error.message.startswith(path):
+            raise error
+        raise ValueError(f"{path}: this is not a VOTable: {error.message}")
+    return file
+
+
+def _read_header(path: str, file: InOut[VotableFile]) -> Raises[None, ValueError]:
+    """Reads `file` up to the rows of its first table, and past its end when it has none."""
+    open: list[str] = []
+    refused = ""
+    while True:
+        event = _next(file)
+        if event.kind == DONE:
+            raise ValueError(f"{path}: No table found{refused}")
+        if event.kind == END:
+            if open.pop() == "TABLE":
+                return _finish(path, file)
+            continue
+        if event.kind != START:
+            text = event.text.strip()
+            if open[-1] == "DESCRIPTION" and text != "" and len(open) > 1:
+                if open[-2] == "FIELD":
+                    file.columns.descriptions[-1] = text
+                elif open[-2] == "TABLE":
+                    _add_note(file, "description", text)
+            elif open[-1] == "INFO" and refused == ": " and text != "":
+                refused = f": {text}"
+            continue
+        element = _local(event.name)
+        if len(open) == 0 and element != "VOTABLE":
+            raise ValueError(f"{path}: this is not a VOTable: it holds a '{element}'")
+        parent = open[-1].copy() if len(open) > 0 else ""
+        open.append(element.copy())
+        if element == "FIELD":
+            _add_field(path, file, event)
+        elif element == "VALUES" and parent == "FIELD":
+            file.nulls[-1] = _attribute(event, "null").strip()
+        elif element == "TABLE":
+            for name in ["ID", "name"]:
+                if _attribute(event, name) != "":
+                    _add_note(file, name, _attribute(event, name))
+        elif element == "COOSYS" or element == "TIMESYS":
+            _add_system(file, element, event)
+        elif element == "PARAM" and parent == "TABLE":
+            value = f"{_attribute(event, 'value')} {_attribute(event, 'unit')}".strip()
+            _add_note(file, _attribute(event, "name"), value)
+        elif element == "INFO" and _attribute(event, "name") == "QUERY_STATUS":
+            refused = ": " if _attribute(event, "value") == "ERROR" else refused
+        elif element == "TABLEDATA":
+            file.form = TEXT_ROWS
+            return
+        elif element == "BINARY" or element == "BINARY2":
+            file.form = BINARY_ROWS if element == "BINARY" else MASKED_ROWS
+        elif element == "STREAM":
+            return _read_stream(path, file, event)
+        elif element == "FITS" or element == "PARQUET":
+            message = f"{path}: the table's rows are in {element}, which `Table` does not read"
+            raise ValueError(message + " in a VOTable")
+
+
+def _read_stream(
+    path: str, file: InOut[VotableFile], stream: XmlEvent
+) -> Raises[None, ValueError]:
+    """Reads the bytes of a binary table's rows, which `stream` starts."""
+    if file.form == NO_ROWS or _attribute(stream, "href") != "":
+        raise ValueError(f"{path}: the table's rows are in another file, which is not read")
+    encoding = _attribute(stream, "encoding")
+    if encoding != "base64":
+        raise ValueError(f"{path}: the table's rows are encoded as '{encoding}', not 'base64'")
+    parts: list[str] = []
+    event = _next(file)
+    while event.kind != END:
+        parts.append(event.text.copy())
+        event = _next(file)
+    file.bytes = b64decode("".join(parts).encode())
+    _finish(path, file)
+
+
+def _finish(path: str, file: InOut[VotableFile]) -> Raises[None, ValueError]:
+    """Reads what follows the table's rows, which is to hold no other table: a program could not say
+    which one it means."""
+    tables = 1
+    while True:
+        try:
+            event = _next(file)
+        except ValueError as error:
+            raise ValueError(f"{path}: this is not a VOTable: {error.message}")
+        if event.kind == DONE:
+            break
+        if event.kind == START and _local(event.name) == "TABLE":
+            tables += 1
+    if tables > 1:
+        raise ValueError(f"{path}: the file holds {tables} tables, and `Table` reads one")
+
+
+def _tag(data: Array[u8, 1], at: int, name: str, slash: bool) -> bool:
+    """Whether the tag at `at` is one of the element `name`, its end tag when `slash`, whatever the
+    prefix of its namespace."""
+    start = at + 2 if slash else at + 1
+    end = start
+    while end < len(data) and not is_space(int(data[end])):
+        byte = int(data[end])
+        if byte == _COLON:
+            start = end + 1
+        if byte == 62 or byte == _SLASH:
+            break
+        end += 1
+    if end - start != len(name):
+        return False
+    letters = name.encode()
+    for index in range(len(letters)):
+        if data[start + index] != letters[index]:
+            return False
+    return True
+
+
+def _fail(path: str, reader: XmlReader, at: int) -> Raises[None, ValueError]:
+    """Raises for the byte `at` of the rows, which is not what a table has there."""
+    line, column = reader.place(at)
+    message = f"{path}: the table's rows are not well formed: line {line}, column {column}"
+    raise ValueError(message)
+
+
+def _next_tag(path: str, reader: InOut[XmlReader], start: int) -> Raises[int, ValueError]:
+    """The byte from `start` where the next tag of the rows starts, past spaces, comments and
+    instructions."""
+    at = start
+    while True:
+        while at < len(reader.data) and is_space(int(reader.data[at])):
+            at += 1
+        if at + 1 >= len(reader.data) or int(reader.data[at]) != _LESS:
+            _fail(path, reader, min(at, len(reader.data)))
+        second = int(reader.data[at + 1])
+        if second != _BANG and second != _QUESTION:
+            return at
+        found = scan_markup(reader.data, at)
+        if found.result != WHOLE or int(reader.data[at + 2]) == _OPEN:
+            _fail(path, reader, found.at)
+        at = found.at
+
+
+def _text_row(
+    path: str, file: InOut[VotableFile], wanted: list[int], fields: InOut[list[int]]
+) -> Raises[bool, ValueError]:
+    """`votable_row` for rows of text. Each wanted cell is rewritten in place as the readers of a
+    column take it, in the bytes of its element, which are never fewer."""
+    at = file.reader.at
+    at = _next_tag(path, file.reader, at)
+    if int(file.reader.data[at + 1]) == _SLASH:
+        if not _tag(file.reader.data, at, "TABLEDATA", True):
+            _fail(path, file.reader, at)
+        file.reader.at = at
+        _finish(path, file)
+        return False
+    found = scan_markup(file.reader.data, at)
+    if found.result != WHOLE or not _tag(file.reader.data, at, "TR", False):
+        _fail(path, file.reader, at)
+    file.row += 1
+    column = 0
+    # An empty row, `<TR/>`, has no cells and no end tag.
+    ended = int(file.reader.data[found.at - 2]) == _SLASH
+    at = found.at
+    while not ended:
+        at = _next_tag(path, file.reader, at)
+        found = scan_markup(file.reader.data, at)
+        if found.result != WHOLE:
+            _fail(path, file.reader, found.at)
+        if int(file.reader.data[at + 1]) == _SLASH:
+            if not _tag(file.reader.data, at, "TR", True):
+                _fail(path, file.reader, at)
+            at = found.at
+            break
+        if not _tag(file.reader.data, at, "TD", False):
+            _fail(path, file.reader, at)
+        first = found.at
+        last = first
+        empty = int(file.reader.data[found.at - 2]) == _SLASH
+        at = found.at
+        plain = True
+        while not empty:
+            byte = int(file.reader.data[at]) if at < len(file.reader.data) else 0
+            if byte == _LESS:
+                if at + 1 == len(file.reader.data):
+                    # The file was cut short inside a tag, which no text can go past.
+                    _fail(path, file.reader, at)
+                second = int(file.reader.data[at + 1])
+                found = scan_markup(file.reader.data, at)
+                if second == _SLASH:
+                    last = at
+                    if found.result != WHOLE or not _tag(file.reader.data, at, "TD", True):
+                        _fail(path, file.reader, at)
+                    at = found.at
+                    break
+                if second != _BANG and second != _QUESTION:
+                    _fail(path, file.reader, at)
+                if found.result == WHOLE and int(file.reader.data[at + 2]) == _OPEN:
+                    found = scan_section(file.reader.data, found.at)
+                plain = False
+            elif byte == _AMPERSAND:
+                found = scan_reference(file.reader.data, at)
+                plain = False
+            else:
+                found = scan_text(file.reader.data, at)
+            if found.result != WHOLE:
+                _fail(path, file.reader, found.at)
+            at = found.at
+        if column < len(wanted) and wanted[column] == 1:
+            if not plain:
+                last = unescaped(path, file.reader.data, first, last)
+            start, end = missing_or_plain(
+                file.reader.data, first, last, file.columns.types[column], file.nulls[column]
+            )
+            fields[2 * column] = start
+            fields[2 * column + 1] = end
+        column += 1
+    file.reader.at = at
+    if column != len(file.columns.names):
+        message = f"{path}: row {file.row} has {column} cells"
+        raise ValueError(message + f", and the table has {len(file.columns.names)} columns")
+    return True
+
+
+def votable_row(
+    path: str, file: InOut[VotableFile], wanted: list[int], fields: InOut[list[int]]
+) -> Raises[bool, ValueError]:
+    """Reads the next row of `file` into `fields`, where each column's cell starts and ends in the
+    bytes `votable_bytes` gives, for the columns that `wanted` marks with 1. False when no row is
+    left. Raises `ValueError`, naming `path` and the row, for a row with another number of cells
+    than the table has columns, and for rows that are cut short or are not well formed."""
+    if file.form == NO_ROWS:
+        return False
+    if file.form == TEXT_ROWS:
+        return _text_row(path, file, wanted, fields)
+    if file.at >= len(file.bytes):
+        return False
+    file.row += 1
+    start = file.at
+    try:
+        file.at = binary_row(
+            file.bytes, file.at, file.form == MASKED_ROWS, file.datatypes, file.nulls,
+            file.sizes, wanted, file.cells, file.used, fields,
+        )
+    except ValueError as error:
+        raise ValueError(f"{path}: row {file.row} {error.message}")
+    if file.at == start:
+        # No number of such rows would use the bytes up.
+        raise ValueError(f"{path}: the table's rows hold bytes, and its columns take none")
+    return True
+
+
+def votable_columns(file: Owned[VotableFile]) -> TableColumns:
+    """What the header of `file` says about the columns."""
+    return file.columns
+
+
+def votable_bytes(file: Owned[VotableFile]) -> Array[u8, 1]:
+    """The bytes that the cells of the rows read from `file` are runs of."""
+    if file.form == BINARY_ROWS or file.form == MASKED_ROWS:
+        return file.cells
+    return file.reader.data

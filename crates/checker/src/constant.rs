@@ -1,12 +1,12 @@
 //! Constant evaluation: computing the value of a `Final` constant, an array's rank or a
 //! `Fixed` shape while compiling.
 //!
-//! A constant is built from number literals, other constants and the arithmetic operators
-//! (language reference, "Types", "Constants"). The arithmetic follows the rules the program
-//! follows when it runs: `//` rounds toward negative infinity and `%` takes the sign of the
-//! divisor, as in Python; `/` on two integers gives a float; an integer and a float give a float;
-//! an integer power needs a non-negative exponent. Integers are 64-bit, and a result that does
-//! not fit is an error rather than a wrapped number.
+//! A constant is built from number literals, other constants, those of `math` such as `math.pi`,
+//! the arithmetic operators and `math.sqrt` (language reference, "Types", "Constants"). The
+//! arithmetic follows the rules the program follows when it runs: `//` rounds toward negative
+//! infinity and `%` takes the sign of the divisor, as in Python; `/` on two integers gives a float;
+//! an integer and a float give a float; an integer power needs a non-negative exponent. Integers
+//! are 64-bit, and a result that does not fit is an error rather than a wrapped number.
 
 use crate::lower::Lowerer;
 use crate::outline::{Kind, outline};
@@ -87,8 +87,38 @@ impl Lowerer<'_> {
                     Err(Failure::NotArithmetic) => self.not_constant(node),
                 }
             }
+            SyntaxKind::Call => self.square_root(node),
             SyntaxKind::Missing => None,
             _ => self.not_constant(node),
+        }
+    }
+
+    /// The value of the call `node` of `math.sqrt` with a constant: the one function of `math`
+    /// with a single right answer on every machine, IEEE 754's nearest float, so the compiler
+    /// and the program it builds agree to the last bit.
+    fn square_root(&mut self, node: NodeId) -> Option<Value> {
+        let function = self.tree.child(node, Role::Function)?;
+        let arguments = self.tree.child(node, Role::Arguments)?;
+        let mut arguments = self.tree.children_with(arguments, Role::Item);
+        let (Some("sqrt"), Some(argument), None) = (
+            self.member_of_math(function),
+            arguments.next(),
+            arguments.next(),
+        ) else {
+            return self.not_constant(node);
+        };
+        let value = self.evaluate(argument)?;
+        Some(float(as_float(value).sqrt()))
+    }
+
+    /// The name of the member of `math` that `node` names, as `pi` or `math.pi`.
+    fn member_of_math(&self, node: NodeId) -> Option<&str> {
+        match self.definition(node)? {
+            Definition::Standard {
+                module: "math",
+                member: Some(member),
+            } => Some(member),
+            _ => None,
         }
     }
 
@@ -144,9 +174,12 @@ impl Lowerer<'_> {
 
     /// The value of the constant a name refers to.
     fn constant(&mut self, node: NodeId) -> Option<Value> {
+        if let Some(value) = self.member_of_math(node).and_then(of_math) {
+            return Some(float(value));
+        }
         let written = self.tree.text(node, self.text);
         let (file, name) = match self.definition(node) {
-            None | Some(Definition::Standard { .. }) => return None,
+            None => return None,
             Some(&Definition::Item(file, name)) => (file, name),
             Some(_) => {
                 let message = format!("`{written}` is not a constant");
@@ -192,7 +225,10 @@ impl Lowerer<'_> {
             node,
             "the compiler cannot compute this value",
             "not a constant expression",
-            Some("a constant is built from number literals, other constants and arithmetic"),
+            Some(
+                "a constant is built from number literals, other constants, `math.pi` and the \
+                 like, arithmetic and `math.sqrt`",
+            ),
         );
         None
     }
@@ -209,8 +245,20 @@ impl Lowerer<'_> {
     }
 }
 
+/// The value of the constant of `math` called `member`: Python's, the `f64` nearest it.
+fn of_math(member: &str) -> Option<f64> {
+    Some(match member {
+        "pi" => std::f64::consts::PI,
+        "e" => std::f64::consts::E,
+        "tau" => std::f64::consts::TAU,
+        "inf" => f64::INFINITY,
+        "nan" => f64::NAN,
+        _ => return None,
+    })
+}
+
 /// `-value`, or `None` if it overflows, as `-i64::MIN` does.
-fn negate(value: Value) -> Option<Value> {
+pub(crate) fn negate(value: Value) -> Option<Value> {
     match value {
         Value::Integer(value) => value.checked_neg().map(Value::Integer),
         Value::Float(bits) => Some(float(-f64::from_bits(bits))),

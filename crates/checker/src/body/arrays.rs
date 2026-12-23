@@ -145,8 +145,9 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// The rank a shape argument gives: the length of a tuple written out, or 1 for a single
-    /// integer. Reports a shape that is neither, and an entry that is not an integer.
+    /// The rank a shape argument gives: the length of a tuple, written out or held in a value as
+    /// `a.shape` is (roadmap 1.7.48), or 1 for a single integer. Reports a shape that is
+    /// neither, and an entry that is not an integer.
     pub(super) fn shape(&mut self, shape: NodeId) -> Option<u32> {
         let entries: Vec<NodeId> = if self.tree.kind(shape) == SyntaxKind::Tuple {
             self.tree.children_with(shape, Role::Item).collect()
@@ -159,10 +160,18 @@ impl<'db> Body<'db> {
         );
         for &entry in &entries {
             let found = self.expression(entry, Some(int));
-            let is_integer = matches!(
-                found.kind(self.db),
-                TypeKind::Primitive(Primitive::Integer(_))
-            );
+            let integer = |ty: Type<'db>| {
+                matches!(ty.kind(self.db), TypeKind::Primitive(Primitive::Integer(_)))
+            };
+            let is_integer = match found.kind(self.db) {
+                TypeKind::Tuple(lengths) if entry == shape && !lengths.is_empty() => {
+                    if lengths.iter().all(|&length| integer(length)) {
+                        return u32::try_from(lengths.len()).ok();
+                    }
+                    false
+                }
+                _ => integer(found),
+            };
             if !is_integer && !relations::is_unknown(self.db, found) {
                 let message = format!(
                     "a shape's lengths are integers, found `{}`",
@@ -265,55 +274,6 @@ impl<'db> Body<'db> {
         }
         matched
     }
-    /// Types the call of the list method `name` on `base`, a `list` of `item`s, with
-    /// `arguments`: `append`, `pop` and `copy`. `pop` with an index is not built yet (roadmap
-    /// 1.9.427).
-    fn list_method(
-        &mut self,
-        node: NodeId,
-        base: Type<'db>,
-        item: Type<'db>,
-        name: &str,
-        arguments: &Arguments,
-    ) -> Type<'db> {
-        let nothing = Type::new(self.db, TypeKind::None);
-        if matches!(name, "append" | "pop" | "copy")
-            && let Some(refused) = self.no_keywords(&format!("list.{name}"), arguments)
-        {
-            return refused;
-        }
-        match (name, arguments.positional.as_slice()) {
-            ("append", [value]) => {
-                let found = self.expression(*value, Some(item));
-                self.consume(*value, found);
-                self.expect(*value, item, found, "the list holds");
-                nothing
-            }
-            ("pop", []) => item,
-            ("pop", [_]) => {
-                self.untyped(arguments);
-                self.lowerer.error(
-                    node,
-                    "`pop` with an index is not built yet",
-                    "not built yet",
-                    Some("`xs.pop()` takes the last element (roadmap 1.9.427)"),
-                );
-                item
-            }
-            ("copy", []) => base,
-            _ => {
-                self.untyped(arguments);
-                let message = format!("`{}` has no method `{name}`", self.show(base));
-                self.lowerer.error(
-                    node,
-                    &message,
-                    "not defined",
-                    Some("a list has `append`, `pop` and `copy`, and works with `len`, indexing, slicing, `in` and loops"),
-                )
-            }
-        }
-    }
-
     /// A method call on an array or a list, `a.dot(b)` or `values.append(x)`, or `None` when
     /// `base` is neither.
     pub(super) fn container_method(

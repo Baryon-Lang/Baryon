@@ -1,0 +1,189 @@
+"""`AperturePhotometry` with a list of apertures against the fluxes, errors, areas and flags
+Photutils 3.1.1 recorded in `several.txt` (see `several.py`): circles of several radii, and a
+circle, a ring, an ellipse and a rectangle in one list, with every method and `mask_method`.
+Flags must be Photutils' and values within the relative bound in `tolerance.txt`. Each call is
+also made aperture by aperture, from positions in a list of tuples, and must give the same bits.
+Then prints a table, the decoded flags of several apertures, the errors for lists that do not
+fit, and `done`, or each value that differs."""
+
+from math import isnan, nan
+
+from photutils.aperture import (
+    AnyPixelAperture, AperturePhotometry, CircularAnnulus, CircularAperture, EllipticalAperture,
+    RectangularAperture,
+)
+from photutils.segmentation import SegmentationImage
+
+
+class Images(Struct):
+    """What the recorded calls measured."""
+
+    data: Array[f64, 2]
+    error: Array[f64, 2]
+    mask: Array[bool, 2]
+    labels: Array[int, 2]
+
+
+class Call(Struct):
+    """One arguments line."""
+
+    mixed: bool
+    radii: list[f64]
+    method: str
+    subpixels: int
+    error: Array[f64, 2] | None
+    mask: Array[bool, 2] | None
+    masking: str
+    labels: list[int]
+    positions: list[tuple[f64, f64]]
+
+
+def _images() -> Images:
+    """The images of `several.py`."""
+    data: Array[f64, 2] = Array.zeros((37, 53))
+    error: Array[f64, 2] = Array.zeros((37, 53))
+    mask: Array[bool, 2] = Array.zeros((37, 53)) != 0.0
+    labels: Array[int, 2] = Array.zeros((37, 53))
+    for i in range(37):
+        for j in range(53):
+            data[i, j] = float((31 * i + 17 * j) % 101) / 4.0
+            if (7 * i + 5 * j) % 41 == 0:
+                data[i, j] = nan
+            error[i, j] = 0.5 + float((7 * i + 3 * j) % 13) / 8.0
+            mask[i, j] = (5 * i + 11 * j) % 23 == 0
+            if i % 12 < 8 and j % 13 < 9:
+                labels[i, j] = 1 + 5 * (i // 12) + j // 13
+    return Images(data=data, error=error, mask=mask, labels=labels)
+
+
+def _call(images: Images, words: list[str]) -> Raises[Call, ValueError]:
+    """The call an arguments line describes."""
+    count = int(words[1])
+    radii = [float(words[2 + k]) for k in range(count)]
+    at = 2 + count
+    error: Array[f64, 2] | None = None
+    if words[at + 2] == "1":
+        error = images.error.copy()
+    mask: Array[bool, 2] | None = None
+    if words[at + 3] == "1":
+        mask = images.mask.copy()
+    labels = [int(words[at + 5 + k]) for k in range(5)]
+    positions = [(float(words[at + 10 + 2 * k]), float(words[at + 11 + 2 * k])) for k in range(5)]
+    return Call(
+        mixed=words[0] == "1", radii=radii, method=words[at].copy(),
+        subpixels=int(words[at + 1]), error=error, mask=mask, masking=words[at + 4].copy(),
+        labels=labels, positions=positions,
+    )
+
+
+def _mixture(call: Call) -> Raises[list[AnyPixelAperture], ValueError]:
+    """`several.py`'s four apertures of different shapes."""
+    at = call.positions.copy()
+    r = call.radii[0]
+    apertures: list[AnyPixelAperture] = []
+    apertures.append(CircularAperture(at, r))
+    apertures.append(CircularAnnulus(at, r, 1.5 * r))
+    apertures.append(EllipticalAperture(at, 1.5 * r, 0.5 * r, theta=0.25))
+    apertures.append(RectangularAperture(at, 2.0 * r, r, theta=0.5))
+    return apertures
+
+
+def _together(
+    images: Images, segm: SegmentationImage, call: Call,
+) -> Raises[AperturePhotometry[Array[f64, 2], Array[int, 2]], ValueError]:
+    """The call's apertures measured in one call."""
+    if call.mixed:
+        return AperturePhotometry(
+            images.data, _mixture(call), call.error, call.mask, call.method, call.subpixels,
+            segm, call.labels, call.masking,
+        )
+    circles = [CircularAperture(call.positions, r) for r in call.radii]
+    return AperturePhotometry(
+        images.data, circles, call.error, call.mask, call.method, call.subpixels, segm,
+        call.labels, call.masking,
+    )
+
+
+def _alone(
+    images: Images, segm: SegmentationImage, call: Call, r: f64,
+) -> Raises[AperturePhotometry, ValueError]:
+    """The circle of radius `r` measured on its own."""
+    return AperturePhotometry(
+        images.data, CircularAperture(call.positions, r), call.error, call.mask, call.method,
+        call.subpixels, segm, call.labels, call.masking,
+    )
+
+
+def _same(got: f64, want: f64, bound: f64) -> bool:
+    """Whether `got` is `want`, NaN matching NaN, to within `bound` relative to `max(|want|, 1)`."""
+    if isnan(want):
+        return isnan(got)
+    return abs(got - want) <= bound * max(abs(want), 1.0)
+
+
+def _differ(got: Array[f64, 2], line: str, bound: f64) -> Raises[int, ValueError]:
+    """How many of `got`'s values are not the recorded line's."""
+    words = line.split(" ")
+    rows = got.shape[0]
+    columns = got.shape[1]
+    if len(words) != rows * columns:
+        return max(len(words), 1)
+    differing = 0
+    for k in range(rows):
+        for j in range(columns):
+            if not _same(got[k, j], float(words[columns * k + j]), bound):
+                differing += 1
+    return differing
+
+
+def _recorded() -> Raises[None, OSError | ValueError]:
+    """Checks every recorded call."""
+    bound = float(open("tolerance.txt").read().strip())
+    lines = open("several.txt").read().strip().split("\n")
+    images = _images()
+    segm = SegmentationImage(images.labels.copy())
+    for case in range(len(lines) // 5):
+        call = _call(images, lines[5 * case].split(" "))
+        phot = _together(images, segm, call)
+        differing = _differ(phot.flux, lines[5 * case + 1], bound)
+        differing += _differ(phot.flux_err, lines[5 * case + 2], bound)
+        differing += _differ(phot.area, lines[5 * case + 3], bound)
+        flags = phot.flags
+        words = lines[5 * case + 4].split(" ")
+        for k in range(flags.shape[0]):
+            for j in range(flags.shape[1]):
+                if flags[k, j] != int(words[flags.shape[1] * k + j]):
+                    differing += 1
+        if differing > 0:
+            print(f"call {case}: {differing} values differ")
+        if not call.mixed:
+            flux = phot.flux
+            for j in range(len(call.radii)):
+                alone = _alone(images, segm, call, call.radii[j]).flux
+                for k in range(5):
+                    if not _same(alone[k], flux[k, j], 0.0):
+                        print(f"call {case}: circle {j} alone gives {alone[k]}, not {flux[k, j]}")
+
+
+def _refused(images: Images, circles: list[CircularAperture]) -> None:
+    """Prints the message `AperturePhotometry` raises for `circles`."""
+    try:
+        AperturePhotometry(images.data, circles)
+        print("nothing raised")
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    _recorded()
+    images = _images()
+    stars = [(20.0, 15.0), (52.0, 20.0)]
+    print(AperturePhotometry(images.data, CircularAperture(stars, 3.0)).to_table())
+    both = AperturePhotometry(images.data, [CircularAperture(stars, r) for r in [0.4, 3.0]])
+    print(both.decode_flags())
+    none: list[CircularAperture] = []
+    _refused(images, none)
+    _refused(images, [CircularAperture(stars, 2.0), CircularAperture((20.0, 15.0), 2.0)])
+    moved = [(20.0, 15.0), (52.0, 20.5)]
+    _refused(images, [CircularAperture(stars, 2.0), CircularAperture(moved, 2.0)])
+    print("done")

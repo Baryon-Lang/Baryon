@@ -11,12 +11,14 @@
 //! a cutoff: LLVM knows what its own `exp` costs, but takes one it does not know for as cheap as an
 //! addition, and turns the `if` around it into a choice between two values. An
 //! `llvm.sideeffect` before each call, which is no instruction in the program, is one LLVM may
-//! not move above a test, so the test stays (roadmap 1.9.2156).
+//! not move above a test, so the test stays (roadmap 1.9.2156). A call behind a test that eight
+//! iterations can share has no such mark, which would stop LLVM from sharing it. It calls a
+//! function that is not `speculatable` instead (the `eight_lanes` module).
 //!
 //! A sine and a cosine written with the same argument both come from
 //! `baryon_rt_sin_and_cos_f64`, which computes the two for less than the price of both. They are
-//! then the same call, which LLVM merges into one. In a loop LLVM can vectorize they stay apart,
-//! since eight of each at once take less time still (the `eight_lanes` module).
+//! then the same call, which LLVM merges into one. In a loop LLVM can vectorize, a function of
+//! eight angles gives both (the `functions_of_eight` module).
 
 use crate::function::Function;
 use mir::{
@@ -36,18 +38,16 @@ impl<'db> Function<'_, '_, 'db> {
         values: &[String],
     ) -> String {
         let part = match name {
-            "sin" => Some(0),
-            "cos" => Some(1),
+            "sin" if suffix == "f64" => Some(0),
+            "cos" if suffix == "f64" => Some(1),
             _ => None,
         };
-        let (symbol, result) = match part {
-            Some(_)
-                if suffix == "f64"
-                    && !self.lanes.apart(self.block)
-                    && self.takes_sine_and_cosine(arguments) =>
-            {
-                ("baryon_rt_sin_and_cos_f64".to_owned(), "{ double, double }")
+        let part = part.filter(|_| self.takes_sine_and_cosine(arguments));
+        let (symbol, result) = match (part, values) {
+            (Some(part), [angle]) if self.lanes.shares_pairs(self.block) => {
+                return self.half_of_pair_in_lanes(angle, part == 1);
             }
+            (Some(_), _) => ("baryon_rt_sin_and_cos_f64".to_owned(), "{ double, double }"),
             _ => (format!("baryon_rt_{name}_{suffix}"), llvm),
         };
         let parameters = vec![llvm; values.len()].join(", ");
@@ -57,23 +57,25 @@ impl<'db> Function<'_, '_, 'db> {
                 "declare {result} @{symbol}({parameters}) nounwind willreturn speculatable readnone"
             ),
         );
-        let lanes = if result == llvm {
+        let (tested, lanes) = if result == llvm {
             self.in_lanes(name, suffix)
         } else {
-            String::new()
+            (None, String::new())
         };
         // Costs nothing, and keeps a test before the call where it is (the module documentation).
-        self.declare("llvm.sideeffect", "declare void @llvm.sideeffect()");
-        self.line("call void @llvm.sideeffect()");
+        // One call before the loop does for every iteration where its argument never changes.
+        if tested.is_none() && !self.lanes.once(self.block) {
+            self.declare("llvm.sideeffect", "declare void @llvm.sideeffect()");
+            self.line("call void @llvm.sideeffect()");
+        }
+        let symbol = tested.unwrap_or(symbol);
         let call = self.emit(&format!(
             "call {result} @{symbol}({}){lanes}",
             values.join(", ")
         ));
         match part {
-            Some(part) if result != llvm => {
-                self.emit(&format!("extractvalue {result} {call}, {part}"))
-            }
-            _ => call,
+            Some(part) => self.emit(&format!("extractvalue {result} {call}, {part}")),
+            None => call,
         }
     }
 

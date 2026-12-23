@@ -1,7 +1,7 @@
 # CSV files
 
-[What builds today](status.md#data-files) says which parts of this chapter the compiler builds
-into programs yet.
+[What works and what is coming](status.md#data-files) says which parts of this chapter the compiler
+builds into programs yet.
 
 A CSV file (comma-separated values) is a table as text: one row on each line, the cells split
 by commas, and the first line naming the columns. Spreadsheets, databases and instruments all

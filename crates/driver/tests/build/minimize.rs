@@ -146,13 +146,13 @@ fn an_empty_start_stops_at_once() {
 const BAD_INPUT: [(&str, &str); 2] = [
     (
         "Array.zeros((2, 2))",
-        "panic: assertion failed: rows == columns + 1, \"`initial_simplex` should be an array \
-         of shape (N+1,N)\"\n  --> <std>/optimize_minimize.byn:222:9\n",
+        "panic: assertion failed: `initial_simplex` should be an array \
+         of shape (N+1,N)\n  --> <std>/optimize_minimize.byn:222:9\n",
     ),
     (
         "Array.zeros((4, 3))",
-        "panic: assertion failed: columns == n, \"Size of `initial_simplex` is not consistent \
-         with `x0`\"\n  --> <std>/optimize_minimize.byn:223:9\n",
+        "panic: assertion failed: Size of `initial_simplex` is not consistent \
+         with `x0`\n  --> <std>/optimize_minimize.byn:223:9\n",
     ),
 ];
 
@@ -247,8 +247,8 @@ fn bounded_nelder_mead_inverted_bounds_panics() {
     let run = Command::new(&executable).output().unwrap();
     assert_eq!(run.status.code(), Some(101));
     let report = concat!(
-        "panic: assertion failed: not infeasible, \"An upper bound is less than the \
-         corresponding lower bound.\"\n",
+        "panic: assertion failed: An upper bound is less than the \
+         corresponding lower bound.\n",
         "  --> <std>/optimize_minimize_bounds.byn:103:5\n",
     );
     assert_eq!(panic_report(&run), report);

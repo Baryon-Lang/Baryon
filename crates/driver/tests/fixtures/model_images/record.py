@@ -9,7 +9,7 @@ library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 import warnings
 
 import numpy as np
-from astropy.modeling.models import Gaussian2D, Moffat2D
+from astropy.modeling.models import Box2D, Gaussian2D, Moffat2D
 from astropy.table import Table
 from photutils.datasets import make_model_image
 from photutils.psf import CircularGaussianPRF, GaussianPSF
@@ -30,12 +30,37 @@ def table(seed, limits):
 
 def show(name, model, params, **options):
     """Draws one case and prints it."""
-    image = make_model_image(SHAPE, model, params, **options)
+    write(name, params, make_model_image(SHAPE, model, params, **options))
+
+
+def write(name, params, image):
+    """Prints one case's table and image."""
     print(name, len(params), len(params.colnames), *image.shape)
     for column in params.colnames:
         print(column, numbers(params[column]))
     for row in image:
         print(numbers(row))
+
+
+def boxed():
+    """Prints the cases of the box each source is drawn on and of integrated pixels."""
+    places = {"x_mean": (-4, 34), "y_mean": (-4, 28)}
+    own = {"x_name": "x_mean", "y_name": "y_mean"}
+    wide = table(5, places | {"x_stddev": (0.3, 3), "y_stddev": (0.3, 3), "theta": (-3, 3)})
+    show("around", Gaussian2D(amplitude=5), wide, **own)
+    show("factor", Gaussian2D(amplitude=5), wide, bbox_factor=1.7, **own)
+    middle = {"x_0": (-4, 34), "y_0": (-4, 28)}
+    show("flat", Box2D(amplitude=3), table(6, middle | {"x_width": (0.5, 9), "y_width": (1, 5)}))
+    show("psf", GaussianPSF(y_fwhm=1.2, bbox_factor=2.5),
+         table(7, middle | {"flux": (50, 500), "x_fwhm": (1, 4)}))
+    shaped = table(8, middle | {"amplitude": (5, 50), "gamma": (2, 5)})
+    sizes = [(3 + k, 15 - k) for k in range(9)]
+    shaped["model_shape"] = sizes
+    image = make_model_image(SHAPE, Moffat2D(alpha=2.5), shaped)
+    integral = make_model_image(SHAPE, Moffat2D(alpha=2.5), shaped, discretize_method="integrate")
+    shaped.remove_column("model_shape")
+    write("shapes", shaped, image)
+    write("integrate", shaped, integral)
 
 
 def main():
@@ -57,6 +82,7 @@ def main():
     show("galaxies", Gaussian2D(y_stddev=1.5, theta=0.4), galaxies, model_shape=(17, 17),
          x_name="x_mean", y_name="y_mean", params_map={"amplitude": "peak"},
          discretize_method="oversample", discretize_oversample=2)
+    boxed()
 
 
 if __name__ == "__main__":

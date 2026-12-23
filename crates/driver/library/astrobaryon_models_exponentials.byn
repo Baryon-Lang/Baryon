@@ -1,0 +1,382 @@
+"""AstroBaryon's exponential, logarithm and redshift (roadmap 4.2.7.8): `Exponential1D`,
+`Logarithmic1D` and `RedshiftScaleFactor` of `AstroPy` 8.0's `astropy.modeling.models`, evaluated
+and differentiated in the same order of operations, so every value has `AstroPy`'s bits when
+`AstroPy` runs on correctly rounded functions, as Baryon does.
+
+Internal to the standard library: `astrobaryon.modeling.models` re-exports the public names.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import exp, log
+
+from astrobaryon_models_compound import CompoundModel1D, joined, piped
+from astrobaryon_models_compound_leaves import Operand1D
+from astrobaryon_models_fittable import Fittable1DModel, copied, holding
+from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
+
+
+class Exponential1D(Struct, Fittable1DModel):
+    """An exponential, `amplitude * exp(x / tau)`, as `AstroPy`'s `Exponential1D`: growth, or with a
+    negative `tau` decay, such as a detector's afterglow.
+
+    ```
+    from astrobaryon.modeling.models import Exponential1D
+
+    decay = Exponential1D(amplitude=5.0, tau=-2.0)
+    print(decay(0.0), decay(2.0))
+    ```
+    """
+
+    amplitude: Parameter  # the value at 0
+    tau: Parameter  # the distance over which it grows by `e`
+
+    def __init__(self, amplitude: f64 = 1.0, tau: f64 = 1.0):
+        """An exponential with `AstroPy`'s defaults: 1 at 0, `tau` 1. Stops the program with
+        `AstroPy`'s message for a `tau` of 0."""
+        assert tau != 0.0, "0 is not an allowed value for tau"
+        self.amplitude = Parameter("amplitude", amplitude)
+        self.tau = Parameter("tau", tau)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in `AstroPy`'s order."""
+        return ["amplitude", "tau"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([self.amplitude.value, self.tau.value])
+
+    @property
+    def inverse(self) -> Logarithmic1D:
+        """The logarithm that gives `x` back, as `AstroPy`'s `inverse`."""
+        return Logarithmic1D(amplitude=self.tau.value, tau=self.amplitude.value)
+
+    def __call__(self, x: f64) -> f64:
+        """The exponential at `x`."""
+        return _exponential1d(x, self.amplitude.value, self.tau.value)
+
+    def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """The exponential at each point of `x`."""
+        return self.evaluate(x, self.amplitude.value, self.tau.value)
+
+    def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
+        """The exponential at each point of a grid `x`."""
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = _exponential1d(x[i, j], self.amplitude.value, self.tau.value)
+        return out
+
+    def evaluate(self, x: Array[f64, 1], amplitude: f64, tau: f64) -> Array[f64, 1]:
+        """The exponential of the parameters given, not the model's, at each point of `x`, as
+        `AstroPy`'s `evaluate`."""
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            out[k] = _exponential1d(x[k], amplitude, tau)
+        return out
+
+    def fit_deriv(self, x: Array[f64, 1], amplitude: f64, tau: f64) -> Array[f64, 2]:
+        """The derivatives of the exponential of the parameters given with respect to each
+        parameter, one row per parameter in the order of `param_names`, one column per point of `x`,
+        as `AstroPy`'s `fit_deriv`."""
+        out: Array[f64, 2] = Array.zeros((2, x.shape[0]))
+        for k in range(x.shape[0]):
+            growth = exp(x[k] / tau)
+            out[0, k] = growth
+            out[1, k] = -amplitude * (x[k] / (tau * tau)) * growth
+        return out
+
+    def __add__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined(self, other, ADD)
+
+    def __sub__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped(self, other)
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [copied(self.amplitude), copied(self.tau)]
+
+    def with_parameters(self, values: Array[f64, 1]) -> Exponential1D:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        model = Exponential1D()
+        model.amplitude = holding(self.amplitude, values[0])
+        model.tau = holding(self.tau, values[1])
+        return model
+
+    def fit_evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, values[0], values[1])
+
+    def fit_derivatives(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 2] | None:
+        """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
+        return self.fit_deriv(x, values[0], values[1])
+
+
+class Logarithmic1D(Struct, Fittable1DModel):
+    """A natural logarithm, `amplitude * log(x / tau)`, as `AstroPy`'s `Logarithmic1D`. NaN where `x
+    / tau` is negative.
+
+    ```
+    from astrobaryon.modeling.models import Logarithmic1D
+
+    curve = Logarithmic1D(amplitude=2.0, tau=0.5)
+    print(curve(0.5), curve(1.0))
+    ```
+    """
+
+    amplitude: Parameter  # the rise for each factor of `e` in `x`
+    tau: Parameter  # where the value is 0
+
+    def __init__(self, amplitude: f64 = 1.0, tau: f64 = 1.0):
+        """A logarithm with `AstroPy`'s defaults: rise 1, 0 at 1. Stops the program with `AstroPy`'s
+        message for a `tau` of 0."""
+        assert tau != 0.0, "0 is not an allowed value for tau"
+        self.amplitude = Parameter("amplitude", amplitude)
+        self.tau = Parameter("tau", tau)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in `AstroPy`'s order."""
+        return ["amplitude", "tau"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([self.amplitude.value, self.tau.value])
+
+    @property
+    def inverse(self) -> Exponential1D:
+        """The exponential that gives `x` back, as `AstroPy`'s `inverse`."""
+        return Exponential1D(amplitude=self.tau.value, tau=self.amplitude.value)
+
+    def __call__(self, x: f64) -> f64:
+        """The logarithm at `x`."""
+        return _logarithmic1d(x, self.amplitude.value, self.tau.value)
+
+    def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """The logarithm at each point of `x`."""
+        return self.evaluate(x, self.amplitude.value, self.tau.value)
+
+    def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
+        """The logarithm at each point of a grid `x`."""
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = _logarithmic1d(x[i, j], self.amplitude.value, self.tau.value)
+        return out
+
+    def evaluate(self, x: Array[f64, 1], amplitude: f64, tau: f64) -> Array[f64, 1]:
+        """The logarithm of the parameters given, not the model's, at each point of `x`, as
+        `AstroPy`'s `evaluate`."""
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            out[k] = _logarithmic1d(x[k], amplitude, tau)
+        return out
+
+    def fit_deriv(self, x: Array[f64, 1], amplitude: f64, tau: f64) -> Array[f64, 2]:
+        """The derivatives of the logarithm of the parameters given with respect to each parameter,
+        one row per parameter in the order of `param_names`, one column per point of `x`, as
+        `AstroPy`'s `fit_deriv`."""
+        out: Array[f64, 2] = Array.zeros((2, x.shape[0]))
+        for k in range(x.shape[0]):
+            out[0, k] = log(x[k] / tau)
+            out[1, k] = 0.0 - amplitude / tau
+        return out
+
+    def __add__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined(self, other, ADD)
+
+    def __sub__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped(self, other)
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [copied(self.amplitude), copied(self.tau)]
+
+    def with_parameters(self, values: Array[f64, 1]) -> Logarithmic1D:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        model = Logarithmic1D()
+        model.amplitude = holding(self.amplitude, values[0])
+        model.tau = holding(self.tau, values[1])
+        return model
+
+    def fit_evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, values[0], values[1])
+
+    def fit_derivatives(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 2] | None:
+        """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
+        return self.fit_deriv(x, values[0], values[1])
+
+
+class RedshiftScaleFactor(Struct, Fittable1DModel):
+    """A redshift, `x * (1 + z)`, as `AstroPy`'s `RedshiftScaleFactor`: the observed wavelength of
+    light sent at wavelength `x`.
+
+    ```
+    from astrobaryon.modeling.models import RedshiftScaleFactor
+
+    observed = RedshiftScaleFactor(z=0.5)
+    sent = observed.inverse
+    print(observed(656.3), sent(observed(656.3)))
+    ```
+    """
+
+    z: Parameter  # the redshift
+
+    def __init__(self, z: f64 = 0.0):
+        """A redshift of 0, `AstroPy`'s default, unless `z` is given."""
+        self.z = Parameter("z", z)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in `AstroPy`'s order."""
+        return ["z"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([self.z.value])
+
+    @property
+    def inverse(self) -> RedshiftScaleFactor:
+        """The scaling back to the wavelength sent, as `AstroPy`'s `inverse`."""
+        return RedshiftScaleFactor(1.0 / (1.0 + self.z.value) - 1.0)
+
+    def __call__(self, x: f64) -> f64:
+        """The scaled value at `x`."""
+        return _redshift_scale(x, self.z.value)
+
+    def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """The scaled value at each point of `x`."""
+        return self.evaluate(x, self.z.value)
+
+    def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
+        """The scaled value at each point of a grid `x`."""
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = _redshift_scale(x[i, j], self.z.value)
+        return out
+
+    def evaluate(self, x: Array[f64, 1], z: f64) -> Array[f64, 1]:
+        """The scaled value of the parameters given, not the model's, at each point of `x`, as
+        `AstroPy`'s `evaluate`."""
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            out[k] = _redshift_scale(x[k], z)
+        return out
+
+    def fit_deriv(self, x: Array[f64, 1], z: f64) -> Array[f64, 2]:
+        """The derivatives of the scaled value of the parameters given with respect to each
+        parameter, one row per parameter in the order of `param_names`, one column per point of `x`,
+        as `AstroPy`'s `fit_deriv`."""
+        out: Array[f64, 2] = Array.zeros((1, x.shape[0]))
+        for k in range(x.shape[0]):
+            out[0, k] = x[k]
+        return out
+
+    def __add__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined(self, other, ADD)
+
+    def __sub__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped(self, other)
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [copied(self.z)]
+
+    def with_parameters(self, values: Array[f64, 1]) -> RedshiftScaleFactor:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        model = RedshiftScaleFactor()
+        model.z = holding(self.z, values[0])
+        return model
+
+    def fit_evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, values[0])
+
+    def fit_derivatives(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 2] | None:
+        """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
+        return self.fit_deriv(x, values[0])
+
+
+def _exponential1d(x: f64, amplitude: f64, tau: f64) -> f64:
+    """`AstroPy`'s `amplitude * exp(x / tau)`."""
+    return amplitude * exp(x / tau)
+
+
+def _logarithmic1d(x: f64, amplitude: f64, tau: f64) -> f64:
+    """`AstroPy`'s `amplitude * log(x / tau)`."""
+    return amplitude * log(x / tau)
+
+
+def _redshift_scale(x: f64, z: f64) -> f64:
+    """`AstroPy`'s `(1 + z) * x`."""
+    return (1.0 + z) * x

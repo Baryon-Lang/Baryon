@@ -288,5 +288,5 @@ DejaVu Sans labels.
   program each time you save it ([The `baryon` command](../reference/commands.md#baryon-watch)).
 - [Differences from Python](../reference/differences-from-python.md) lists every place a
   Python programmer will be surprised.
-- [What builds today](../reference/status.md) says, feature by feature, what the compiler
-  builds, and the [language reference](../reference/README.md) defines the rest.
+- [What works and what is coming](../reference/status.md) says, feature by feature, what the
+  compiler builds, and the [language reference](../reference/README.md) defines the rest.

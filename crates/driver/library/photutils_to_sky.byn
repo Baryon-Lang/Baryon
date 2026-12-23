@@ -12,7 +12,7 @@ from coordinates_sky import SkyCoord
 from astrobaryon_wcs_wcs import WCS
 from photutils_skyapertures import SkyCircularAnnulus, SkyCircularAperture
 from photutils_skyapertures import SkyEllipticalAnnulus, SkyEllipticalAperture
-from photutils_skyapertures import SkyRectangularAnnulus, SkyRectangularAperture
+from photutils_skyboxes import SkyRectangularAnnulus, SkyRectangularAperture
 from photutils_skywcs import mean_scale, pixel_shape_to_sky, pixel_to_sky_jacobian, principal_axes
 
 def circle_to_sky(

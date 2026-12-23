@@ -1,7 +1,7 @@
 //! Photutils-Baryon's source catalog, `photutils.segmentation.SourceCatalog` (roadmap 4.7.10),
-//! against the catalogs Photutils 3.1.1 recorded in `tests/fixtures/catalog/`, and its errors.
-//! Its sums run in Photutils' order, `NumPy`'s pairwise sums and two-lane `einsum` included,
-//! so every property is Photutils' to the last bit on Linux on x86-64.
+//! against the catalogs Photutils 3.1.1 recorded in `tests/fixtures/catalog/`, and its errors. Its
+//! sums run in Photutils' order, `NumPy`'s pairwise sums and two-lane `einsum` included, so every
+//! property is Photutils' to the last bit.
 
 use super::examples::prints;
 use super::{baryon_build, package, stderr};
@@ -10,39 +10,67 @@ use std::io;
 use std::path::Path;
 use std::process::Command;
 
-/// How far, relative to the value, a result may stray from Photutils' where the C library is
-/// not glibc, as Photutils' was when it recorded them: 1e-14, the bound the chief designer
-/// approved for the platform's last-bit differences in its maths functions (2026-12-13). On
-/// Linux it is 0, every bit.
-fn tolerance() -> &'static str {
-    if cfg!(target_os = "linux") {
-        "0"
-    } else {
-        "1e-14"
-    }
-}
+/// How far, relative to the value, a property may stray from Photutils': 0, every bit, on every
+/// platform, since Baryon's maths functions are correctly rounded (roadmap 3.31.3).
+const TOLERANCE: &str = "0";
 
-/// `SourceCatalog` gives Photutils' properties, on Linux to the last bit and elsewhere to
-/// [`tolerance`], in 60 recorded catalogs of blended sources: masks, non-finite pixels, error and
-/// background images, convolved data, local backgrounds, every aperture mask method and Kron
-/// parameters; its Kron, circular and flux-radius photometry agree too, as do its cutouts,
-/// `make_cutouts` and 35 catalogs of a second image measured with a detection catalog. Quadratic
-/// centroids whose 3 x 3 box has a masked pixel, whose pseudo-inverse comes from a singular value
-/// decomposition, agree within 1e-13. `select_labels` gives each source of every catalog, in
-/// another order and without one of them, the values it has in the whole catalog.
+/// `SourceCatalog` gives Photutils' properties, to [`TOLERANCE`], in 60 recorded catalogs of
+/// blended sources: masks, non-finite pixels, error and background images, convolved data, local
+/// backgrounds, every aperture mask method and Kron parameters; its Kron, circular and flux-radius
+/// photometry agree too, as do its cutouts, `make_cutouts` and 35 catalogs of a second image
+/// measured with a detection catalog. Quadratic centroids whose 3 x 3 box has a masked pixel,
+/// whose pseudo-inverse comes from a singular value decomposition, agree within 1e-13.
+/// `select_labels` gives each source of every catalog, in another order and without one of them,
+/// the values it has in the whole catalog.
 #[test]
 fn catalogs_match_photutils() -> io::Result<()> {
     let program = include_str!("../fixtures/catalog/catalog.byn");
-    let directory = package("photutils-catalog", &[("main.byn", program)])?;
+    assert_eq!(
+        checked("photutils-catalog", program, "catalog.txt")?,
+        "done\n"
+    );
+    Ok(())
+}
+
+/// Each source's Kron, circular and local background apertures are Photutils' in 24 recorded
+/// catalogs with masks and detection catalogs, and `AperturePhotometry` measures in each Kron
+/// aperture what Photutils does in the ellipse, 52 of them ellipses of equal axes where Photutils
+/// gives a circle (card 262). The plotting methods draw what each aperture's `plot` draws, and
+/// bad radii and Kron parameters raise their errors.
+#[test]
+fn the_sources_apertures_match_photutils() -> io::Result<()> {
+    let program = include_str!("../fixtures/catalog/apertures.byn");
+    assert_eq!(
+        checked("photutils-catalog-apertures", program, "apertures.txt")?,
+        "181 Kron apertures compared\n\
+         16 apertures drawn alike: True\n\
+         radius must be > 0\n\
+         radius must have one value per source, 8\n\
+         kron_params[0] must be > 0\n"
+    );
+    Ok(())
+}
+
+/// Builds `program` as the package `name`, runs it beside the recorded file `recorded` and
+/// [`TOLERANCE`] in `tolerance.txt`, and returns what it printed.
+///
+/// # Errors
+///
+/// When writing the package, copying the file, or starting `baryon` or the program fails.
+///
+/// # Panics
+///
+/// When the program does not build or does not exit with status 0.
+fn checked(name: &str, program: &str, recorded: &str) -> io::Result<String> {
+    let directory = package(name, &[("main.byn", program)])?;
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/catalog");
-    fs::copy(fixtures.join("catalog.txt"), directory.join("catalog.txt"))?;
-    fs::write(directory.join("tolerance.txt"), tolerance())?;
+    fs::copy(fixtures.join(recorded), directory.join(recorded))?;
+    fs::write(directory.join("tolerance.txt"), TOLERANCE)?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).current_dir(&directory).output()?;
     assert!(ran.status.success(), "{}", stderr(&ran));
-    assert_eq!(String::from_utf8_lossy(&ran.stdout), "done\n");
-    Ok(())
+    Ok(String::from_utf8_lossy(&ran.stdout).into_owned())
 }
 
 /// Images of another shape, bad settings, an empty segmentation image, a radius or fraction
@@ -120,4 +148,36 @@ fn the_reference_s_choosing_example_runs() -> io::Result<()> {
     let shown = section.split("```text\n").nth(1).unwrap_or_default();
     let shown = &shown[..shown.find("```").unwrap_or_default()];
     prints("photutils-catalog-choosing-page", program, shown)
+}
+
+/// The reference page's table of chosen columns, with positions, units and magnitudes, builds and
+/// prints what the page shows.
+#[test]
+fn the_reference_s_table_example_runs() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/photutils-catalog.md");
+    let section = page
+        .split("### Choosing the table's columns\n")
+        .nth(1)
+        .unwrap_or_default();
+    let block = section.split("```python\n").nth(1).unwrap_or_default();
+    let program = &block[..block.find("```").unwrap_or_default()];
+    let shown = section.split("```text\n").nth(1).unwrap_or_default();
+    let shown = &shown[..shown.find("```").unwrap_or_default()];
+    prints("photutils-catalog-table-page", program, shown)
+}
+
+/// The reference page's example of the sources' apertures runs and prints the output the page
+/// shows, which is what Photutils prints.
+#[test]
+fn the_reference_s_apertures_example_runs() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/photutils-catalog.md");
+    let section = page
+        .split("### The sources' apertures\n")
+        .nth(1)
+        .unwrap_or_default();
+    let block = section.split("```python\n").nth(1).unwrap_or_default();
+    let program = &block[..block.find("```").unwrap_or_default()];
+    let shown = section.split("```text\n").nth(1).unwrap_or_default();
+    let shown = &shown[..shown.find("```").unwrap_or_default()];
+    prints("photutils-catalog-apertures-page", program, shown)
 }

@@ -1,0 +1,129 @@
+"""The `re` module: regular expressions with Python's names, Python's pattern syntax and Python's
+choice of match (roadmap 3.26), written in Baryon.
+
+    import re
+
+    m = re.search(r"(\\w+) = (\\d+)", "exposure = 30 s")
+
+A *regular expression* is a pattern that describes text. The matcher backs up as Python's does,
+but never tries the same thing twice, so no pattern without a backreference takes a time that
+doubles with each character. See `docs/design/regular-expressions-design.md`.
+
+A pattern that breaks the rules stops the program with Python's message. `try_compile` raises
+instead, for a pattern that a user types.
+"""
+
+from re_pattern import Pattern as Pattern, prepared, prepared_or_stop
+from re_result import Match as Match
+from re_source import PatternError as PatternError
+
+NOFLAG: Final = 0
+"""No flag."""
+IGNORECASE: Final = 2
+"""Large and small letters match each other."""
+I: Final = 2
+"""`IGNORECASE`."""
+MULTILINE: Final = 8
+"""`^` and `$` also match at the start and end of each line."""
+M: Final = 8
+"""`MULTILINE`."""
+DOTALL: Final = 16
+"""`.` matches a newline too."""
+S: Final = 16
+"""`DOTALL`."""
+UNICODE: Final = 32
+"""`\\w`, `\\d`, `\\s` and `\\b` go by all of Unicode, as they do without a flag."""
+U: Final = 32
+"""`UNICODE`."""
+VERBOSE: Final = 64
+"""Spaces and `#` comments in the pattern are skipped."""
+X: Final = 64
+"""`VERBOSE`."""
+ASCII: Final = 256
+"""`\\w`, `\\d`, `\\s` and `\\b` go by ASCII alone."""
+A: Final = 256
+"""`ASCII`."""
+
+_ESCAPED: Final = "()[]{}?*+-|^$\\.&~# \t\n\r\v\f"  # what `escape` puts a backslash before
+
+
+def compile(pattern: str, flags: int = 0) -> Pattern:
+    """The pattern `pattern` ready to use. Stops the program when it breaks the rules."""
+    return prepared_or_stop(pattern, flags)
+
+
+def try_compile(pattern: str, flags: int = 0) -> Raises[Pattern, PatternError]:
+    """The pattern `pattern` ready to use, for a pattern that a user types: raises `PatternError`
+    when it breaks the rules. Python has no such function; its `compile` raises."""
+    return prepared(pattern, flags)
+
+
+def search(pattern: str, string: str, flags: int = 0) -> Match | None:
+    """The first match of `pattern` in `string`, or `None`. Prepares the pattern at every call, as
+    each function here does: in a loop, call `compile` once before it."""
+    return compile(pattern, flags).search(string)
+
+
+def match(pattern: str, string: str, flags: int = 0) -> Match | None:
+    """The match of `pattern` that starts at the start of `string`, or `None`."""
+    return compile(pattern, flags).match(string)
+
+
+def fullmatch(pattern: str, string: str, flags: int = 0) -> Match | None:
+    """The match of `pattern` that takes the whole of `string`, or `None`."""
+    return compile(pattern, flags).fullmatch(string)
+
+
+def findall(pattern: str, string: str, flags: int = 0) -> list[str]:
+    """The texts of all matches, or of the one group of `pattern` in each. A pattern with two
+    groups or more stops the program: use `finditer`."""
+    return compile(pattern, flags).findall(string)
+
+
+def finditer(pattern: str, string: str, flags: int = 0) -> list[Match]:
+    """All matches of `pattern` in `string`, from left to right."""
+    return compile(pattern, flags).finditer(string)
+
+
+def sub(pattern: str, repl: str, string: str, *, count: int = 0, flags: int = 0) -> str:
+    """`string` with `repl` in place of each match of `pattern`, or of the first `count`. `\\1`
+    and `\\g<name>` in `repl` stand for groups."""
+    return compile(pattern, flags).sub(repl, string, count)
+
+
+def sub(
+    pattern: str, repl: Callable[[Match], str], string: str, *, count: int = 0, flags: int = 0
+) -> str:
+    """`string` with what `repl` gives for each match of `pattern` in its place."""
+    return compile(pattern, flags).sub(repl, string, count)
+
+
+def subn(
+    pattern: str, repl: str, string: str, *, count: int = 0, flags: int = 0
+) -> tuple[str, int]:
+    """What `sub` gives, and how many matches were replaced."""
+    return compile(pattern, flags).subn(repl, string, count)
+
+
+def subn(
+    pattern: str, repl: Callable[[Match], str], string: str, *, count: int = 0, flags: int = 0
+) -> tuple[str, int]:
+    """What `sub` gives, and how many matches were replaced."""
+    return compile(pattern, flags).subn(repl, string, count)
+
+
+def split(pattern: str, string: str, *, maxsplit: int = 0, flags: int = 0) -> list[str]:
+    """The texts between the matches of `pattern` in `string`, or between the first `maxsplit`,
+    with those of its groups between them."""
+    return compile(pattern, flags).split(string, maxsplit)
+
+
+def escape(pattern: str) -> str:
+    """`pattern` with a backslash before each character that has a meaning in a pattern, so that
+    it matches that text itself."""
+    pieces: list[str] = []
+    for character in pattern:
+        if character in _ESCAPED:
+            pieces.append("\\")
+        pieces.append(character.copy())
+    return "".join(pieces)

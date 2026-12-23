@@ -1,0 +1,45 @@
+error: an element handed out by `Borrow` through a trait is not built yet
+  --> main.byn:34:16
+   |
+34 |     return len(x[0])
+   |                ^^^^ not built yet
+   = note: let the trait's `__getitem__` return a new value, or take the class itself
+
+error: a loop over a type parameter through its trait is not built yet
+  --> main.byn:38:14
+   |
+38 |     for v in x:
+   |              ^ not built yet
+   = note: loop over the indices: `for i in range(len(x)):`
+
+error: a loop over a type parameter through its trait is not built yet
+  --> main.byn:40:23
+   |
+40 |     print([v for v in x], x["a"], "a" in x)
+   |                       ^ not built yet
+   = note: loop over the indices: `for i in range(len(x)):`
+
+error: `T` defines no `__getitem__` that takes `str`
+  --> main.byn:40:29
+   |
+40 |     print([v for v in x], x["a"], "a" in x)
+   |                             ^^^ type `str`
+   = note: it defines `def __getitem__(self, i: int) -> str`
+
+error: `T` defines no `__delitem__`
+  --> main.byn:41:11
+   |
+41 |     del x[0]
+   |           ^ type `i64`
+
+error: `B.__getitem__` does not match `__getitem__` in the trait `Gives`
+  --> main.byn:23:17
+   |
+23 | class B(Struct, Gives):
+   |                 ^^^^^ the trait is named here
+  ::: main.byn:26:9
+   |
+26 |     def __getitem__(self, i: int) -> Borrow[str]:
+   |         ----------- defined here
+   = note: `Gives` lists `def __getitem__(self, i: i64) -> str`
+   = note: `B` defines `def __getitem__(self, i: i64) -> Borrow[str]`

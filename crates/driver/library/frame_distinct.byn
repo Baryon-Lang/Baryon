@@ -1,0 +1,134 @@
+"""Rows with equal numbers, found without a sort where that is possible (roadmap 3.13.26):
+what an array's `unique` and `nunique` do first, and a frame's `merge`, `drop_duplicates` and
+`value_counts` by one column of integers or of text.
+
+The compiler calls these functions; a program cannot import this file. A column of a shorter
+type is turned into one of `i64` or `f64` first, and one of `str` into the integers
+`text_codes` of `<std>/frame_joins.byn` gives it. Whole numbers that are close together are
+looked up in an array with one slot for each, and floats with few distinct values in a hash
+table.
+"""
+
+from frame_joins import first_rows, group_ids, key_marks
+from frame_order import ordered_floats, ordered_integers
+from math import inf
+
+
+def _range(column: Array[i64, 1]) -> tuple[int, int]:
+    """The smallest value of `column`, and how many whole numbers there are from it to the
+    largest; 0 of them when there are more than about four for each row, or no rows, and a
+    table with a slot for each would cost more than a sort. One pass."""
+    count = len(column)
+    if count == 0:
+        return (0, 0)
+    low = column[0]
+    high = column[0]
+    for value in column:
+        low = min(low, value)
+        high = max(high, value)
+    limit = 4 * count + 1024
+    if low < -limit or high > limit or high - low > limit:
+        return (0, 0)
+    return (low, high - low + 1)
+
+
+def integer_ids(column: Array[i64, 1]) -> Array[i64, 1]:
+    """A number for each row, the same for two rows exactly when their values are equal, from 0
+    in the order of the values: what `group_ids` of `<std>/frame_joins.byn` gives for one key
+    column. When the values are close together it needs no sort: three passes over the rows
+    and one over an array with one slot for each integer of the range. Others are sorted by
+    `ordered_integers`."""
+    count = len(column)
+    low, width = _range(column)
+    if width == 0:
+        order = ordered_integers(column, Array.arange(0, count, 1), True)
+        return group_ids(order, key_marks(column, order, Array.fill((count,), False)))
+    numbers = Array.fill((width,), 0)
+    for value in column:
+        numbers[value - low] = 1
+    group = 0
+    for slot in range(width):
+        there = numbers[slot]
+        numbers[slot] = group
+        group += there
+    ids: Array[i64, 1] = Array.zeros(count, i64)
+    for at in range(count):
+        ids[at] = numbers[column[at] - low]
+    return ids
+
+
+def first_integers(column: Array[i64, 1]) -> Array[i64, 1]:
+    """The first row of each distinct value of `column`, in order: what `first_rows` of
+    `<std>/frame_joins.byn` gives for `integer_ids`, for an array's `unique` and `nunique`. When
+    the values are close together it is two passes over the rows, and otherwise they are
+    compared as floats when each is one exactly, below 2**53 in size."""
+    low, width = _range(column)
+    if width == 0:
+        if len(column) > 0 and max(column.max(), -(column.min() + 1)) < 9007199254740992:
+            return first_floats(Array([f64(value) for value in column]))
+        return first_rows(integer_ids(column))
+    seen = Array.fill((width,), False)
+    rows: list[int] = []
+    for at in range(len(column)):
+        if not seen[column[at] - low]:
+            seen[column[at] - low] = True
+            rows.append(at)
+    return Array(rows)
+
+
+def _table_rows(column: Array[f64, 1]) -> Array[i64, 1] | None:
+    """The first row of each distinct value of `column`, in order, NaN one of them, found with
+    a hash table of 131,072 slots; `None` when that does not suit the values. It gives up on
+    more than 65,536 distinct ones, on an infinity, and on values that lie so close together
+    beside a few far away that many hash to the same slot, after about four steps for each
+    row read so far.
+
+    The hash of a value is the fraction left of its place between the smallest and the
+    largest, times about 2**36: Baryon code cannot read a float's bits, and `0.0` and `-0.0`
+    must hash alike."""
+    size = 131072
+    low = inf
+    high = -inf
+    for value in column:
+        low = min(low, value)
+        high = max(high, value)
+    spread = high - low
+    scale = 68719476736.61803 / spread if spread > 0.0 else inf
+    if spread - spread != 0.0 or scale - scale != 0.0:
+        return None
+    held = Array.zeros(size)
+    used = Array.fill((size,), False)
+    rows: list[int] = []
+    missing = False
+    steps = 0
+    for at in range(len(column)):
+        value = column[at]
+        if value != value:
+            if not missing:
+                missing = True
+                rows.append(at)
+            continue
+        place = (value - low) * scale
+        slot = int((place - f64(int(place))) * f64(size))
+        while used[slot] and held[slot] != value:
+            slot = (slot + 1) % size
+            steps += 1
+        if not used[slot]:
+            used[slot] = True
+            held[slot] = value
+            rows.append(at)
+        if len(rows) > size // 2 or steps > 4 * at + 65536:
+            return None
+    return Array(rows)
+
+
+def first_floats(column: Array[f64, 1]) -> Array[i64, 1]:
+    """`first_integers` for a column of floats, where every NaN is one value and `0.0` and
+    `-0.0` are another. With few distinct values it is two passes over the rows and a hash
+    table (`_table_rows`), and with many a sort."""
+    found = _table_rows(column)
+    if found is not None:
+        return found
+    count = len(column)
+    order = ordered_floats(column, Array.arange(0, count, 1), True)
+    return first_rows(group_ids(order, key_marks(column, order, Array.fill((count,), False))))

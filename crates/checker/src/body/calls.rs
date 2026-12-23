@@ -29,16 +29,15 @@ impl<'db> Body<'db> {
         };
         let resolved = match self.tree.kind(function) {
             SyntaxKind::Name => self.lowerer.definition(function),
-            SyntaxKind::Attribute => self
-                .tree
-                .child(function, Role::Attribute)
+            SyntaxKind::Attribute => (self.tree.child(function, Role::Attribute))
                 .and_then(|attribute| self.lowerer.definition(attribute)),
             _ => None,
         };
-        if let Some(error) = self.untyped_call(node, function, &arguments) {
-            return error;
-        }
-        if let Some(error) = self.star_outside_value(function, resolved, &arguments) {
+        let refused = self
+            .untyped_call(node, function, &arguments)
+            .or_else(|| self.star_outside_value(function, resolved, &arguments))
+            .or_else(|| self.generator_outside_builtin(function, resolved, &arguments));
+        if let Some(error) = refused {
             return error;
         }
         let callee = self.tree.text(function, self.text).to_owned();
@@ -63,10 +62,6 @@ impl<'db> Body<'db> {
                 ty
             }
             Some(Definition::Builtin(builtin)) => self.builtin(node, builtin, &arguments),
-            Some(Definition::Standard {
-                module: "math",
-                member: Some(member),
-            }) if member == "fsum" => self.fsum(node, &arguments),
             Some(Definition::Standard {
                 module: "math",
                 member: Some(member),
@@ -176,12 +171,13 @@ impl<'db> Body<'db> {
     }
 
     /// Types every argument with no expectation, for a call this slice cannot check, and gives
-    /// the call an unknown type. A class is passed over: the call, `bytest.raises(ValueError)`,
-    /// may be one that takes classes, and it has its own error.
+    /// the call an unknown type. The name of a class or of a built-in type is passed over: the
+    /// call, `bytest.raises(ValueError)` or `a.astype(int, f32)`, may be one that takes types, and
+    /// it has its own error.
     pub(super) fn untyped(&mut self, arguments: &Arguments) -> Type<'db> {
         let keywords = arguments.keywords.iter().map(|&(_, value)| value);
         for argument in arguments.positional.iter().copied().chain(keywords) {
-            if !self.names_class(argument) {
+            if !self.names_type(argument) {
                 self.expression(argument, None);
             }
         }
@@ -267,11 +263,15 @@ impl<'db> Body<'db> {
                     type_parameters,
                     parameters,
                     returns: Type::new(self.db, TypeKind::Struct(nominal)),
+                    borrows: false,
                 };
                 let (built, before) = (Callee::Constructor(item), self.lowerer.diagnostics.len());
                 let returns = self.check_call(node, callee, &constructor, None, built, arguments);
                 self.unfixed_type_argument((node, before), callee, &constructor)
                     .unwrap_or(returns)
+            }
+            (Kind::Class(_), Declaration::Enum { .. }) => {
+                self.member_of_value(node, callee, item, arguments)
             }
             (Kind::Alias, Declaration::Alias(ty)) => self.construct(node, callee, ty, arguments),
             (Kind::Class(_), Declaration::Trait { .. }) => {
@@ -368,6 +368,10 @@ impl<'db> Body<'db> {
         target: Callee<'db>,
         arguments: &Arguments,
     ) -> Type<'db> {
+        if signature.borrows {
+            self.untyped(arguments);
+            return self.borrowed_by_name(node, callee);
+        }
         let skip = usize::from(receiver.is_some());
         let parameters = signature.parameters.get(skip..).unwrap_or_default();
         if arguments.positional.len() > parameters.len() {
@@ -460,7 +464,12 @@ impl<'db> Body<'db> {
 
     /// Checks one argument against its parameter, and returns the argument's type. For an
     /// `@elementwise` function, `each`, an array's element is checked instead.
-    fn argument(&mut self, argument: NodeId, parameter: &Parameter<'db>, each: bool) -> Type<'db> {
+    pub(super) fn argument(
+        &mut self,
+        argument: NodeId,
+        parameter: &Parameter<'db>,
+        each: bool,
+    ) -> Type<'db> {
         let found = self.expression(argument, Some(parameter.ty));
         let element = if each { self.element_of(found) } else { found };
         let converted = !each && self.unit_expected(argument, parameter.ty, found);

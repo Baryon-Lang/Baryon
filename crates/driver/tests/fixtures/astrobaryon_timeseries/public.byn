@@ -1,9 +1,8 @@
 """`astrobaryon.timeseries` against the cases AstroPy 8.0.3 recorded in `public.txt` (see
-`record_public.py`): `fold` into seconds and into phases, `aggregate_downsample` by a bin size
-and by starts, and AstroPy's `IndexError` where it indexes past the kept rows. Every value must
-equal AstroPy's to within the bound on the first line of `tolerance.txt`, relative to the
-value's size (to the period for a fold): 0, the last bit, where the maths library is glibc's.
-Prints `done`, or each value that differs."""
+`record_public.py`): `fold` into seconds and into phases, `aggregate_downsample` by a bin size and
+by starts, and AstroPy's `IndexError` where it indexes past the kept rows. Every value must equal
+AstroPy's to within the bound on the first line of `tolerance.txt`, relative to the value's size
+(to the period for a fold): 0, the last bit. Prints `done`, or each value that differs."""
 
 from astrobaryon import units as u
 from astrobaryon.time import Time

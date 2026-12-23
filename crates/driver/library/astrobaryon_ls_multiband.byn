@@ -1,0 +1,343 @@
+"""AstroBaryon's `LombScargleMultiband` class (roadmap 4.2.9.7), from AstroPy 8.0.3's
+`astropy/timeseries/periodograms/lombscargle_multiband/core.py`: the Lomb-Scargle periodogram of
+a source observed through several filters, or *bands*, at different times. Re-exported by
+`astrobaryon.timeseries`.
+
+Times are plain numbers in one unit, frequencies are in the inverse of that unit, and the
+power is a plain number, as AstroPy gives it for data without units.
+"""
+
+from linalg import LinAlgError
+
+from astrobaryon_ls_methods import frequency_limits, grid, lombscargle
+from astrobaryon_ls_multiband_fit import (
+    BandData,
+    BandTerms,
+    band_means,
+    band_model,
+    band_names,
+    band_numbers,
+    band_parameters,
+    flexible_power,
+)
+from astrobaryon_ls_trig import TrigSettings
+
+
+def _checked(times: int, values: int, bands: int, base: int, band: int) -> Raises[None, ValueError]:
+    """Raises `ValueError` for lengths that differ and for fewer than 0 harmonics."""
+    if values != times or bands != times:
+        raise ValueError("Inputs (t, y, bands, dy) must have the same length")
+    if base < 0 or band < 0:
+        raise ValueError("nterms_base and nterms_band must be 0 or more")
+
+
+def _chosen(values: Array[f64, 1], band: Array[int, 1], wanted: int) -> Array[f64, 1]:
+    """The values whose band is number `wanted`."""
+    count = 0
+    for j in range(len(band)):
+        if band[j] == wanted:
+            count += 1
+    out = Array.zeros(count)
+    place = 0
+    for j in range(len(band)):
+        if band[j] == wanted:
+            out[place] = values[j]
+            place += 1
+    return out
+
+
+class LombScargleMultiband(Struct):
+    """AstroPy's `LombScargleMultiband`: the periodogram of observations `y` at times `t`, each
+    through the filter `bands` names and with the error `dy` when given. The model at each
+    frequency is a Fourier series of `nterms_base` harmonics that every band shares plus one of
+    `nterms_band` harmonics for each band, whose parameters `reg_band` holds near 0 so that a
+    difference between the bands has to earn its place.
+
+    ```
+    ls = LombScargleMultiband(t, y, bands, 0.1)
+    frequency, power = ls.autopower()
+    best = frequency[power.argmax()]
+    ```
+    """
+
+    t: Array[f64, 1]  # the times of the observations
+    y: Array[f64, 1]  # the observations
+    bands: list[str]  # the name of each observation's band
+    dy: Array[f64, 1] | None  # each observation's error, or None for equal weights
+    normalization: str  # how the `fast` method's power is normalized when a call passes None
+    nterms_base: int  # the number of harmonics in the model the bands share
+    nterms_band: int  # the number of harmonics in each band's own model
+    reg_base: f64 | None  # the regularization of the shared model's parameters
+    reg_band: f64 | None  # the regularization of the bands' parameters
+    regularize_by_trace: bool  # whether both are multiplied by the normal equations' trace
+    center_data: bool  # whether each band's weighted mean is taken from `y` first
+    fit_mean: bool  # whether the `fast` method's mean floats with each frequency
+
+    def __init__(
+        self,
+        t: Array[f64, 1],
+        y: Array[f64, 1],
+        bands: list[str],
+        dy: Array[f64, 1] | None = None,
+        normalization: str = "standard",
+        nterms_base: int = 1,
+        nterms_band: int = 1,
+        reg_base: f64 | None = None,
+        reg_band: f64 | None = 1.0e-6,
+        regularize_by_trace: bool = True,
+        center_data: bool = True,
+        fit_mean: bool = True,
+    ) -> Raises[None, ValueError]:
+        """The periodogram of `y` at `t` in `bands`, with one error in `dy` for each observation
+        or one for all. Raises `ValueError` when `y`, `bands` or `dy` does not match `t` in
+        length, or a number of harmonics is negative."""
+        _checked(len(t), len(y), len(bands), nterms_base, nterms_band)
+        if dy is not None and len(dy) != len(t) and len(dy) != 1:
+            raise ValueError("Inputs (t, y, bands, dy) must have the same length")
+        self.t = t.copy()
+        self.y = y.copy()
+        self.bands = bands.copy()
+        self.dy = None
+        if dy is not None:
+            self.dy = Array.fill(len(t), dy[0]) if len(dy) == 1 else dy.copy()
+        self.normalization = normalization.copy()
+        self.nterms_base = nterms_base
+        self.nterms_band = nterms_band
+        self.reg_base = reg_base
+        self.reg_band = reg_band
+        self.regularize_by_trace = regularize_by_trace
+        self.center_data = center_data
+        self.fit_mean = fit_mean
+
+    def __init__(
+        self,
+        t: Array[f64, 1],
+        y: Array[f64, 1],
+        bands: list[str],
+        dy: f64,
+        normalization: str = "standard",
+        nterms_base: int = 1,
+        nterms_band: int = 1,
+        reg_base: f64 | None = None,
+        reg_band: f64 | None = 1.0e-6,
+        regularize_by_trace: bool = True,
+        center_data: bool = True,
+        fit_mean: bool = True,
+    ) -> Raises[None, ValueError]:
+        """The periodogram of `y` at `t` in `bands`, every observation with the error `dy`."""
+        _checked(len(t), len(y), len(bands), nterms_base, nterms_band)
+        self.t = t.copy()
+        self.y = y.copy()
+        self.bands = bands.copy()
+        self.dy = Array.fill(len(t), dy)
+        self.normalization = normalization.copy()
+        self.nterms_base = nterms_base
+        self.nterms_band = nterms_band
+        self.reg_base = reg_base
+        self.reg_band = reg_band
+        self.regularize_by_trace = regularize_by_trace
+        self.center_data = center_data
+        self.fit_mean = fit_mean
+
+    def autofrequency(
+        self,
+        samples_per_peak: f64 = 5.0,
+        nyquist_factor: f64 = 5.0,
+        minimum_frequency: f64 | None = None,
+        maximum_frequency: f64 | None = None,
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """AstroPy's `autofrequency`: a regular grid of frequencies fine enough to resolve each
+        peak with `samples_per_peak` points, up to `nyquist_factor` times the average Nyquist
+        frequency of all the observations together. Raises `ValueError` for no times, and for a
+        grid whose length is not a finite whole number, as for times all at one moment."""
+        low, df, count = frequency_limits(
+            self.t, samples_per_peak, nyquist_factor, minimum_frequency, maximum_frequency
+        )
+        return grid(low, df, count)
+
+    def autofrequency(
+        self,
+        samples_per_peak: f64 = 5.0,
+        nyquist_factor: f64 = 5.0,
+        minimum_frequency: f64 | None = None,
+        maximum_frequency: f64 | None = None,
+        *,
+        return_freq_limits: Literal[True],
+    ) -> Raises[tuple[f64, f64], ValueError]:
+        """The first and last frequency of the `autofrequency` grid. Raises as `autofrequency`
+        does."""
+        low, df, count = frequency_limits(
+            self.t, samples_per_peak, nyquist_factor, minimum_frequency, maximum_frequency
+        )
+        return (low, low + df * f64(count - 1))
+
+    def power(
+        self,
+        frequency: Array[f64, 1],
+        method: str = "flexible",
+        sb_method: str = "auto",
+        normalization: str | None = "standard",
+    ) -> Raises[Array[f64, 1], ValueError | LinAlgError]:
+        """AstroPy's `power`: the periodogram at each frequency. `"flexible"` fits the shared
+        and the bands' models together; its power is always normalized as `"standard"`. `"fast"`
+        averages each band's own `LombScargle` periodogram of `nterms_base` harmonics by the
+        method `sb_method`, each weighted by the sum of its squares. Raises AstroPy's
+        `ValueError` for an unknown method or normalization and a method the data does not suit,
+        and `LinAlgError` when a band's fit by `"fast"` is singular."""
+        if method == "flexible":
+            return flexible_power(self._data(), self._terms(), frequency, self.center_data)
+        if method != "fast":
+            raise ValueError(f"Invalid Method: {method}")
+        name = self.normalization.copy() if normalization is None else normalization.copy()
+        return self._fast_power(frequency, sb_method, name)
+
+    def power(
+        self,
+        frequency: f64,
+        method: str = "flexible",
+        sb_method: str = "auto",
+        normalization: str | None = "standard",
+    ) -> Raises[f64, ValueError | LinAlgError]:
+        """The periodogram at one frequency."""
+        return self.power(Array.fill(1, frequency), method, sb_method, normalization)[0]
+
+    def autopower(
+        self,
+        method: str = "flexible",
+        sb_method: str = "auto",
+        normalization: str | None = "standard",
+        samples_per_peak: f64 = 5.0,
+        nyquist_factor: f64 = 5.0,
+        minimum_frequency: f64 | None = None,
+        maximum_frequency: f64 | None = None,
+    ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError | LinAlgError]:
+        """AstroPy's `autopower`: the `autofrequency` grid and the periodogram on it. Raises as
+        `autofrequency` and `power` do."""
+        frequency = self.autofrequency(
+            samples_per_peak, nyquist_factor, minimum_frequency, maximum_frequency
+        )
+        power = self.power(frequency, method, sb_method, normalization)
+        return (frequency, power)
+
+    def offset(self) -> Array[f64, 1]:
+        """AstroPy's `offset`: for each observation the weighted mean of its band, which is
+        taken from `y` before a fit, or 0 without `center_data`."""
+        out = Array.zeros(len(self.y))
+        if self.center_data:
+            number = band_numbers(self.bands, band_names(self.bands))
+            means = self._means()
+            for j in range(len(out)):
+                out[j] = means[number[j]]
+        return out
+
+    def model_parameters(self, frequency: f64) -> Raises[Array[f64, 1], LinAlgError]:
+        """AstroPy's `model_parameters`: the best fit at `frequency`, the shared model's offset
+        and each harmonic's sine and cosine amplitudes, then the same for each band in the
+        sorted order of the names. Raises `LinAlgError` when the fit is singular."""
+        return band_parameters(self._data(), self._terms(), frequency)
+
+    def model(
+        self, t: Array[f64, 1], frequency: f64, bands_fit: list[str] | None = None
+    ) -> Raises[Array[f64, 2], ValueError | LinAlgError]:
+        """AstroPy's `model`: the best-fit model at `frequency`, a row for each band of
+        `bands_fit` (every band in the sorted order of the names when None) and a column for each
+        time of `t`. Each row holds its own band's mean; AstroPy adds another band's mean unless
+        the observations begin with one of each band in sorted order. Raises `ValueError` for a
+        band without observations and `LinAlgError` when the fit is singular."""
+        names = band_names(self.bands)
+        wanted = names.copy() if bands_fit is None else bands_fit.copy()
+        number = band_numbers(wanted, names)
+        for i in range(len(wanted)):
+            if number[i] < 0:
+                raise ValueError(
+                    f"bands_fit does not match training data: no observations in {wanted[i]}"
+                )
+        theta = self.model_parameters(frequency)
+        terms = self._terms()
+        means = self._means()
+        out: Array[f64, 2] = Array.zeros((len(wanted), len(t)))
+        for i in range(len(wanted)):
+            for j in range(len(t)):
+                fit = band_model(theta, terms, frequency, t[j], number[i])
+                out[i, j] = means[number[i]] + fit
+        return out
+
+    def _errors(self) -> Array[f64, 1]:
+        """Each observation's error, 1 for all when `dy` is None."""
+        match self.dy:
+            case None:
+                return Array.fill(len(self.t), 1.0)
+            case given:
+                return given.copy()
+
+    def _means(self) -> Array[f64, 1]:
+        """What is taken from each band's values first: its weighted mean, or 0 without
+        `center_data`."""
+        names = band_names(self.bands)
+        if not self.center_data:
+            return Array.zeros(len(names))
+        return band_means(self.y, self._errors(), band_numbers(self.bands, names), len(names))
+
+    def _data(self) -> BandData:
+        """The observations as the fit takes them."""
+        names = band_names(self.bands)
+        shift = self.offset()
+        y = Array.zeros(len(self.y))
+        for j in range(len(y)):
+            y[j] = self.y[j] - shift[j]
+        return BandData(
+            t=self.t.copy(),
+            y=y,
+            dy=self._errors(),
+            band=band_numbers(self.bands, names),
+            bands=len(names),
+        )
+
+    def _terms(self) -> BandTerms:
+        """The two models' lengths and regularization."""
+        return BandTerms(
+            base=self.nterms_base,
+            band=self.nterms_band,
+            reg_base=self.reg_base,
+            reg_band=self.reg_band,
+            by_trace=self.regularize_by_trace,
+        )
+
+    def _fast_power(
+        self, frequency: Array[f64, 1], sb_method: str, normalization: str
+    ) -> Raises[Array[f64, 1], ValueError | LinAlgError]:
+        """AstroPy's `lombscargle_mbfast`: the mean of the bands' periodograms, each weighted by
+        the sum of its squares."""
+        names = band_names(self.bands)
+        number = band_numbers(self.bands, names)
+        settings = TrigSettings(
+            use_fft=True, algorithm="lra", oversampling=5, mfft=4, eps=5.0e-13
+        )
+        out = Array.zeros(len(frequency))
+        total = 0.0
+        for k in range(len(names)):
+            dy: Array[f64, 1] | None = None
+            if self.dy is not None:
+                dy = _chosen(self._errors(), number, k)
+            one = lombscargle(
+                _chosen(self.t, number, k),
+                _chosen(self.y, number, k),
+                dy,
+                frequency,
+                sb_method,
+                False,
+                normalization,
+                self.fit_mean,
+                self.center_data,
+                self.nterms_base,
+                settings,
+            )
+            weight = 0.0
+            for i in range(len(one)):
+                weight += one[i] * one[i]
+            for i in range(len(one)):
+                out[i] += weight * one[i]
+            total += weight
+        for i in range(len(out)):
+            out[i] = out[i] / total
+        return out

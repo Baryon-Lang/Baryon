@@ -1,0 +1,18 @@
+sum gen           1.118
+sum list lit      1.624
+sum(xs)           1.017
+hand neumaier     1.310
+hand plain        0.505
+int gen           0.175
+int hand          0.174
+count bool        0.109
+count one         0.109
+count hand        0.109
+any gen           0.391
+any hand          0.392
+all gen           0.391
+all hand          0.391
+any list          0.163
+any list hand     0.163
+any array         0.156
+72007194854.2803

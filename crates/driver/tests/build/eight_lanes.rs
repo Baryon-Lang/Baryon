@@ -95,6 +95,14 @@ def show(x: Array[f64, 1], cutoff: f64) -> None:
             continue
         out[i] = math.sin(x[i]) + math.cos(x[i])
     print(cutoff, total, out.sum())
+    for i in range(len(x)):
+        angle = 30.0 * x[i]
+        if x[i] < cutoff:
+            out[i] = 3.0 * math.cos(angle) - math.sin(angle)
+            total += math.sin(angle) * math.cos(2.0 * angle)
+        if x[i] < 0.5 * cutoff:
+            out[i] += math.cos(angle)
+    print(total, out.sum())
     count = 0
     for i in range(len(x)):
         if x[i] < cutoff and math.exp(-x[i]) > 0.7:
@@ -121,6 +129,17 @@ def show(x: Array[f64, 1], cutoff: f64) -> None:
     except ValueError as error:
         print(error)
     print(total)
+    total = -0.0
+    twice = 0.0
+    left = 10.0
+    for i in range(len(x)):
+        if x[i] < cutoff:
+            total += math.exp(-x[i])
+            twice += x[i]
+            if x[i] > 0.25:
+                twice += math.exp(x[i])
+                left -= 0.5
+    print(total, twice, left)
 
 
 def main() -> None:
@@ -130,6 +149,55 @@ def main() -> None:
     for cutoff in [0.0, 0.02, 0.5, 1.0]:
         show(x, cutoff)
 ";
+
+/// Functions in a loop that a test of the loop around it guards: each is called, and what it gives
+/// added, many times in one pass of the outer loop. The numbers printed are `CPython`'s.
+const LOOP_BEHIND_A_TEST: &str = "\
+import math
+
+
+def main() -> None:
+    x = Array([1.0, -1.0, 0.05])
+    total = 0.0
+    for v in x:
+        if v > 0.0:
+            t = v
+            while t > 0.01:
+                total += math.exp(-t)
+                t *= 0.5
+    print(total)
+    total = 0.0
+    other = 0.0
+    for i in range(len(x)):
+        if x[i] > 0.0:
+            for j in range(5):
+                if j == 3:
+                    continue
+                total += math.exp(-x[i] * f64(j))
+                other += math.cos(x[i])
+            other += total
+    print(total, other)
+    total = 0.0
+    for i in range(len(x)):
+        if x[i] > 0.0:
+            while True:
+                total += math.sin(x[i])
+                if total > 2.0 * f64(i + 1):
+                    break
+            total += math.exp(-x[i])
+    print(total)
+";
+
+/// A sum in a loop behind a test adds every term, not the last of each pass of the outer loop.
+#[test]
+fn a_loop_behind_a_test_adds_every_term() -> io::Result<()> {
+    let printed = printed("eight-lanes-inner", LOOP_BEHIND_A_TEST)?;
+    assert_eq!(
+        printed,
+        "8.442967657858233\n5.196327958911445 12.874068587260659\n6.992209484148565\n"
+    );
+    Ok(())
+}
 
 /// The debug build, which vectorizes nothing, and the release build print the same digits.
 #[test]
@@ -144,8 +212,150 @@ fn loops_of_eight_give_the_bits_of_one_at_a_time() -> io::Result<()> {
 fn calls_behind_a_test_give_the_same_results_in_both_builds() -> io::Result<()> {
     let printed = printed("eight-lanes-tests", BEHIND_A_TEST)?;
     assert!(printed.starts_with("0.0 0.0 0.0\n"), "{printed}");
+    assert!(printed.contains("\n-0.0 0.0 10.0\n"), "{printed}");
     assert!(printed.contains("'too far'"), "{printed}");
     Ok(())
+}
+
+/// Loops that take their mathematics through functions of the program: one that calls another, a
+/// generic one, one with a branch, one that calls itself, one that can raise, one that holds a
+/// loop, one that is called behind a test, and one passed in as an argument.
+const HELPERS: &str = "\
+import math
+
+
+def bell(x: f64, center: f64, width: f64) -> f64:
+    z = (x - center) / width
+    return math.exp(-0.5 * z * z)
+
+
+def bells(x: f64) -> f64:
+    return bell(x, 1.0, 0.5) + 0.5 * bell(x, 2.0, 0.25)
+
+
+def two[T: Float](x: T, scale: T) -> T:
+    return math.exp(-x) * scale + math.sin(x)
+
+
+def turned(x: f64, y: f64, angle: f64) -> f64:
+    return x * math.cos(angle) - y * math.sin(angle)
+
+
+def piece(x: f64) -> f64:
+    if x > 1.2:
+        return math.exp(-x)
+    return x * x
+
+
+def down(x: f64) -> f64:
+    if x < 1.0:
+        return x
+    return math.exp(-x) + down(x - 1.0)
+
+
+def root(x: f64) -> Raises[f64, ValueError]:
+    if x > 2.99:
+        raise ValueError(\"too far\")
+    return math.exp(-x)
+
+
+def series(x: f64) -> f64:
+    total = 0.0
+    for k in range(3):
+        total += math.sin(f64(k) * x)
+    return total
+
+
+def apply(f: Callable[[f64], f64], x: Array[f64, 1]) -> f64:
+    total = 0.0
+    for i in range(len(x)):
+        total += f(x[i]) + math.cos(x[i])
+    return total
+
+
+def show(x: Array[f64, 1]) -> None:
+    out = Array.zeros(len(x), f64)
+    total = 0.0
+    for i in range(len(x)):
+        out[i] = bell(x[i], 1.0, 0.5)
+        total += bells(x[i]) + two(x[i], 0.5) + f64(two(f32(x[i]), 0.25))
+    print(len(x), total, out.sum())
+    for i in range(len(x)):
+        out[i] = piece(x[i]) + down(x[i]) + series(x[i])
+    print(out.sum())
+    for i in range(len(x)):
+        if x[i] < 1.0:
+            total += bell(x[i], 1.0, 0.5)
+            out[i] = math.exp(x[i])
+    print(total, out.sum(), apply(piece, x), apply(down, x))
+    for i in range(len(x)):
+        out[i] = turned(x[i], 2.0, 0.5 * x[i])
+    print(out.sum())
+    try:
+        for i in range(len(x)):
+            total += root(x[i])
+    except ValueError as error:
+        print(error)
+    print(total)
+
+
+def main() -> None:
+    for n in [0, 1, 7, 8, 9, 23, 1001]:
+        x = Array.zeros(n, f64)
+        for i in range(n):
+            x[i] = 3.0 * ((f64(i) * 0.6180339887498949) % 1.0)
+        show(x)
+";
+
+/// Mathematics in a function the loop calls gives the same results in both builds.
+#[test]
+fn helpers_give_the_same_results_in_both_builds() -> io::Result<()> {
+    let printed = printed("eight-lanes-helpers", HELPERS)?;
+    assert!(printed.starts_with("0 0.0 0.0\n"), "{printed}");
+    assert!(printed.contains("'too far'"), "{printed}");
+    Ok(())
+}
+
+/// A loop asks for eight iterations at once for the mathematics of a small function it calls
+/// every time round, directly or through another, and for that of no other function.
+#[test]
+fn only_loops_of_plain_helpers_ask_for_eight_iterations() {
+    let taken = "return math.exp(-x)";
+    let once = "total += helper(x[i])";
+    let cases = [
+        (taken, once, true),
+        ("return other(x) + 1.0", once, true),
+        ("y = math.sin(x)\n    return y * math.exp(y)", once, true),
+        ("return x * x + 1.0", once, false),
+        ("return math.sin(x) + math.cos(x)", once, true),
+        (
+            "if x < 1.0:\n        return x\n    return math.exp(-x)",
+            once,
+            false,
+        ),
+        (
+            "if x < 1.0:\n        return x\n    return math.exp(-x) * helper(x - 1.0)",
+            once,
+            false,
+        ),
+        ("return f64(math.exp(f32(x)))", once, false),
+        ("print(x)\n    return math.exp(-x)", once, false),
+        (taken, "total += helper(x[i]) if x[i] < 1.0 else 0.0", false),
+        (taken, "total += helper(x[i]) / x[i]", true),
+        (taken, "print(helper(x[i]))", false),
+    ];
+    for (body, call, shared) in cases {
+        let program = format!(
+            "import math\n\n\ndef other(x: f64) -> f64:\n    return math.exp(x)\n\n\n\
+             def helper(x: f64) -> f64:\n    {body}\n\n\n\
+             def main() -> None:\n    x = Array.zeros(9, f64)\n    total = 0.0\n    \
+             for i in range(len(x)):\n        {call}\n    print(total)\n"
+        );
+        let mut session = driver::Session::new();
+        session.add_file("main.byn", &program).unwrap();
+        let module = session.compile(None, driver::Profile::Release).unwrap();
+        assert_eq!(module.contains("vectorize.width"), shared, "{program}");
+    }
 }
 
 /// What `program`, built as the package `name`, prints in a debug and in a release build, which
