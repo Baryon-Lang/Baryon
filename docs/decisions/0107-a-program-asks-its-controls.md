@@ -1,6 +1,6 @@
 # 0107. A program asks its controls what happened, and no control stores a function
 
-Status: Proposed
+Status: Accepted for the preview in 1.0.0 (the chief designer, 2026-12-23)
 Date: 2026-12-23
 Roadmap: D.35, 4.6.8, 4.6.10
 

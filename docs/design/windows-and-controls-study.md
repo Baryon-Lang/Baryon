@@ -12,9 +12,9 @@ ownership, and a recommendation for each open decision, D.30 to D.35. The times 
 | D.30, system libraries | Decided on 2026-12-06 and in [0089](../decisions/0089-system-libraries-hidden-from-users.md). What was left, who makes the calls: the Rust runtime, as for the GPU driver. X11 first on Linux, AppKit on a Mac, Wayland's own protocol later | 4.6.6 |
 | D.31, drawing API | The processor first. On a GPU: Vulkan on Linux and Metal on a Mac | 4.6.7 |
 | D.32, shaders | Written in Baryon, `prange` loops first | 4.6.7 |
-| D.33, controls | Drawn by Baryon ([0106](../decisions/0106-baryon-draws-its-controls.md), Proposed) | 4.6.10 |
+| D.33, controls | Drawn by Baryon ([0106](../decisions/0106-baryon-draws-its-controls.md)) | 4.6.10 |
 | D.34, image library | Answered: [0102](../decisions/0102-image-library-named-images.md) | Nothing |
-| D.35, event handlers | A program asks what happened; nothing is stored ([0107](../decisions/0107-a-program-asks-its-controls.md), Proposed) | 4.6.9 and 4.6.10 |
+| D.35, event handlers | A program asks what happened; nothing is stored ([0107](../decisions/0107-a-program-asks-its-controls.md)) | 4.6.9 and 4.6.10 |
 
 ## An editor does not have to wait for GPU drawing
 

@@ -1,6 +1,6 @@
 # 0106. Baryon draws its buttons, menus and fields itself
 
-Status: Proposed
+Status: Accepted for the preview in 1.0.0 (the chief designer, 2026-12-23)
 Date: 2026-12-23
 Roadmap: D.33, 4.6.10
 
