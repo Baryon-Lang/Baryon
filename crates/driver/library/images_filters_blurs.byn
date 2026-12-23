@@ -55,8 +55,8 @@ def median_blur(image: Image, radius: int = 3) -> Raises[Image, ValueError]:
     """The picture with each sample replaced by the middle one, in order, of those in the circle of
     `radius` pixels around it. Specks vanish and edges stay sharp. The edge pixels repeat outwards.
 
-    For 8-bit and 16-bit pictures the time grows with the radius, and the memory with its square. For float ones it grows a little
-    faster than its square, and is much longer.
+    For 8-bit and 16-bit pictures the time grows with the radius, and the memory with its square.
+    For float ones the time grows a little faster than its square, and is much longer.
 
     ```python
     def main() -> Raises[None, OSError | ValueError]:
