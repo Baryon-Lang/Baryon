@@ -12,6 +12,17 @@ The compiler does not build all of version 0 yet. [What works and what is coming
 chapter by chapter, which features `baryon build` compiles into a working program and which it still
 rejects.
 
+## What 1.0.0 promises
+
+A program that builds with Baryon 1.0.0 keeps building with every 1.x release. The one exception is
+a fix for a memory-safety bug, which may have to refuse a program that builds today; the release
+notes then say what to change.
+
+Two parts are previews and may change in any release: the image library, and the
+[`gpu` module](gpu.md) with the loops that run on a graphics card. Each preview says so at the top
+of its page. The promise and its limits are
+[decision 0105](../decisions/0105-what-1-0-0-promises.md).
+
 ## How it relates to the other documents
 
 - The [decision records](../decisions/README.md) settle the large choices. This reference applies

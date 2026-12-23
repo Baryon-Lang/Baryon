@@ -4,9 +4,10 @@ The standard `gpu` module puts arrays in a graphics card's memory, and a `prange
 runs there. The loop is written as one over ordinary arrays, and its results are checked the same
 way. What moves between the processor and the card is always a call you can see.
 
-This chapter is a preview: it works on Linux with a Vulkan driver, and it may change. So far it
-has been tested on Mesa's software driver only, not on a graphics card. [What builds
-today](status.md#arrays-and-loops-on-a-gpu) lists what is left out. The choices behind it are
+This chapter is a preview: it works on Linux with a Vulkan driver, and it may change in any
+release, outside [what 1.0.0 promises](README.md#what-100-promises). So far it has been tested on
+Mesa's software driver only, not on a graphics card. [What works and what is
+coming](status.md#arrays-and-loops-on-a-gpu) lists what is left out. The choices behind it are
 decisions [0093](../decisions/0093-gpu-backends-and-device-arrays.md) and
 [0099](../decisions/0099-parallel-loops-on-a-gpu.md).
 

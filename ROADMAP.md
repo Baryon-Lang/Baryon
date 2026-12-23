@@ -2035,8 +2035,11 @@ the evening, Pacific time, with every pull request that merges by the cutoff (th
 Release 1.0.0 follows on Friday 2026-12-25 in the evening, Pacific time (the chief designer,
 2026-12-23; R.11). It is a release of the libraries and the book:
 
-- **AstroBaryon (4.2)** toward 75% of AstroPy's capability, with tables that keep units, times and
-  sky positions.
+- **AstroBaryon (4.2)** as it stands at the cutoff, with tables that keep units, times and sky
+  positions. The notes state the share of AstroPy's names it provides. The former condition, 75% of
+  all names on the [coverage list](docs/reference/astropy-coverage.md), cannot be met, since a third
+  of them is left out on purpose. The goal for a later 1.x release is 75% of the names meant to be
+  built, which stood at 179 of 492, or 36%, at 0.5.0 (the chief designer, 2026-12-23).
 - **Photutils-Baryon's first milestone (4.7):** aperture photometry of point sources, that is
   4.7.2, 4.7.3, 4.7.4 and 4.7.8 with their prerequisites 3.22.1, 3.22.2 and 4.2.9.1
   ([Photutils-Baryon plan](docs/design/photutils-roadmap.md#milestones)). Done in 0.5.0, with most
@@ -2045,6 +2048,10 @@ Release 1.0.0 follows on Friday 2026-12-25 in the evening, Pacific time (the chi
   [image editing plan](docs/design/image-editing-roadmap.md#build-order), with the files of 4.6.3,
   4.6.4, 4.6.5 and 4.6.13.
 - **The Baryon Basics book (0.8.24).**
+
+A program that builds with 1.0.0 keeps building through every 1.x release, unless a memory-safety
+fix has to refuse it. The image library and loops on a GPU ship as previews, outside that promise
+([decision 0105](docs/decisions/0105-what-1-0-0-promises.md)).
 
 1.0.0 does not wait for the image editor, step 3 of that plan, with the windows, controls and GPU
 drawing it needs (3.5, 4.6.6, 4.6.7, 4.6.8, 4.6.10, 4.8.3 and 4.8.4). Work on it goes on beside the
@@ -2149,7 +2156,7 @@ interop ([decision 0012](docs/decisions/0012-no-ffi-in-mvp.md)).
 | R.11 | Release 1.0.0, the libraries and the book: everything merged on `main` after 0.5.0, cut on Friday 2026-12-25 in the evening, Pacific time (the chief designer, 2026-12-23). What it holds is above; the image editor does not hold it | — | R.10 | In progress | Claude | [#2445](https://github.com/Baryon-Lang/Baryon/pull/2445) |
 | R.11.1 | Merge what is ready by the cutoff, Thursday 2026-12-24 22:00 Pacific (2026-12-25 06:00 UTC), long chains of pull requests as bundles, interface changes apart. What is not green by then waits for the next release; after it `main` is frozen, and only the hunt's fixes and the release pull request merge | — | R.11 | Planned | — | — |
 | R.11.2 | Pre-tag hunt on the cutoff commit ([Bug hunts](docs/bug-hunts.md)): the compiler, data, numerics, library and new-modules lanes and Neon report by 2026-12-25 16:00 UTC, the last fix merges by 20:00 UTC, and a re-scan is clean. An open memory-safety bug, or one that silently gives a wrong result in ordinary code, holds the tag | 0.5 | R.11.1 | Planned | — | — |
-| R.11.3 | Release pull request: notes in `CHANGELOG.md` for everything merged since 0.5.0's release commit, the versions set to 1.0.0, the Earth orientation table refreshed, and What works and what is coming, the README and the guides checked against `main`. The notes end with "Coming in future releases", what is being built next (the chief designer, 2026-12-23). The driver's `build` tests also pass with clang 15, 16 and 17, since CI runs clang 18 and one bug of 0.5.0's hunt showed only with the older ones ([#2319](https://github.com/Baryon-Lang/Baryon/issues/2319)). Merged green on Linux and macOS by 2026-12-25 22:00 UTC; its squash commit is the release commit | 0.25 | R.11.2 | Planned | — | — |
+| R.11.3 | Release pull request: notes in `CHANGELOG.md` for everything merged since 0.5.0's release commit, the versions set to 1.0.0, the Earth orientation table refreshed, and What works and what is coming, the README and the guides checked against `main`. The notes state what 1.0.0 promises and which parts are previews ([decision 0105](docs/decisions/0105-what-1-0-0-promises.md)), the share of AstroPy's names provided, and how many rows of What works and what is coming still list something as coming. They end with "Coming in future releases", what is being built next (the chief designer, 2026-12-23). The driver's `build` tests also pass with clang 15, 16 and 17, since CI runs clang 18 and one bug of 0.5.0's hunt showed only with the older ones ([#2319](https://github.com/Baryon-Lang/Baryon/issues/2319)). Merged green on Linux and macOS by 2026-12-25 22:00 UTC; its squash commit is the release commit | 0.25 | R.11.2 | Planned | — | — |
 | R.11.4 | Dry run: start the release workflow by hand on the release commit; both builds and both clean-machine tests pass before anyone tags | 0.1 | R.11.3 | Planned | — | — |
 | R.11.5 | Push the branch `release-1.0.0` at exactly the dry-run commit, for the chief designer to pick as the release's target on the GitHub website (the chief designer, 2026-12-13); delete it once the tag exists | 0.05 | R.11.4 | Planned | — | — |
 | R.11.6 | The chief designer approves and publishes 1.0.0 on the release commit, asked by 2026-12-26 00:00 UTC (Friday 16:00 Pacific), with the tag `v1.0.0`; check the five files the workflow attaches, and the notes | — | R.11.5 | Planned | — | — |
