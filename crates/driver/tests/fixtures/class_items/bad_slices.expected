@@ -66,6 +66,13 @@ error: a slice of a `list[list[str]]` would copy elements that own memory
    |          ^^^^^ not copied unasked
    = note: write the copies out: `[xs[i].copy() for i in range(len(xs))]`; to copy nothing, loop over the positions
 
+error: a slice of `list[list[str]]` cannot be assigned to: it takes copies, and `list[str]` moves
+  --> main.byn:30:5
+   |
+30 |     xs[s] = [["a"]]
+   |     ^^^^^ not built yet
+   = note: assign the elements one by one, `xs[i] = value`, or change the list with `insert` and `pop`
+
 error: `del` removes a dict entry, not an element of `list[list[str]]`
   --> main.byn:31:9
    |
