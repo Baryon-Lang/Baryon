@@ -18,12 +18,25 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `record.py` | The script that writes `modes.txt` |
 | `record_sizes.py` | The script that writes `sizes.txt` |
 | `record_shapes.py` | The script that writes `shapes.txt` and `colors.txt` |
+| `filters.byn` | The program that checks `images.filters` and `images.layers` as a program calls them; the maths behind them is checked in [`../gimp`](../gimp/README.md) |
+| `adjust.byn` | The program that checks the colour adjustments of `images.filters` one pixel at a time: what each gives, that all depths agree, and each error |
+| `balance.byn` | The same for the colour adjustments that look at the whole picture |
+| `areas.byn` | The program that checks the blurs and area filters of `images.filters`: what each makes of a bright speck, that a flat picture stays flat, that all depths agree, and each error |
+| `detail.byn` | The program that checks the filters of `images.filters` for edges, detail and noise: what each makes of a bright speck, that all depths agree, what the measuring ones give, and each error |
+| `gauss.byn` | The program that compares the fast `gaussian_blur` with slower ways to the same numbers, and the filters that use tables with the formulas |
+| `ranks.byn` | The program that compares the two ways `median_blur` finds a median, by counting and by sorting |
 | `clean.byn` | The program that compares the filters of `images_clean.byn` with the `clean_*.npy` files, and checks what must hold for any picture |
 | `clean_in.npy`, `clean_planes.npy`, `clean_quiet.npy`, `clean_neighbors.npy` | A picture of random numbers with a brighter block, its wavelet planes, and what noise reduction and Symmetric Nearest Neighbour make of it |
 | `clean.py` | The script that writes those four with NumPy and SciPy |
 | `noise.byn` | The program that compares the filters of `images_noise.byn` with `noise.npy`, and measures how strong the noise is |
 | `noise.npy` | What eight cases of those filters make of half of `clean_in.npy` |
 | `noise.py` | The script that writes it with NumPy, whose `Philox` gives the same draws |
+| `select.byn` | The program that compares `images_select.byn` and `images_masks.byn` with the other `select_*.npy` files, and checks what must hold for any selection |
+| `select_soft.npy`, `select_masks.npy`, `select_colors.npy`, `select_alike.npy` | A soft selection at random, what each command makes of it, a picture of few colours, and what is selected in it by colour |
+| `select.py` | The script that writes those four with NumPy, SciPy and scikit-image |
+| `scissors.byn` | The program that compares the ways `images_scissors.byn` finds with `scissors_costs.npy`, and follows a circle in noise |
+| `scissors_in.npy`, `scissors_costs.npy` | A small noisy picture, and what the cheapest way from one pixel to each other costs after three blurs |
+| `scissors.py` | The script that writes those two with NumPy and SciPy |
 | `focus.byn` | The program that compares the blurs of `images_focus.byn` with the `focus_*.npy` files, and checks the shapes of Focus Blur and what must hold for any picture |
 | `focus_in.npy`, `focus_shares.npy`, `focus_varied.npy`, `focus_tiled.npy` | A picture of random numbers with alpha, how much to blur each pixel, and the picture after Variable Blur and after Tileable Blur |
 | `rules.byn` | The program that holds the filters that follow published rules or our own, not GIMP's, against numbers worked out by hand, and the slower Zoom and Circular Motion Blur against `motion_out.npy` |
@@ -33,6 +46,10 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `transfer.byn` | The program that compares `images_transfer.byn` with `transfer_colors.npy` |
 | `transfer_in.npy`, `transfer_sample.npy`, `transfer_colors.npy` | A picture with a dark corner, one of other colours, and the first with the colours of the second |
 | `transfer.py` | The script that writes those three with NumPy |
+| `matting.byn` | The program that compares `images_matting.byn` with `matting_shares.npy` |
+| `matting_in.npy`, `matting_shares.npy` | A soft disc before another pattern, and what is known of its shares, the true ones and those that SciPy finds |
+| `matting.py` | The script that writes those two with NumPy and SciPy |
+| `selections.byn` | The program that checks `images.selections` and `with_layer` as a program calls them, and every error |
 
 ## Regenerating
 

@@ -1,0 +1,393 @@
+"""Internal file of `images.filters` (roadmap 4.8.10.1): the adjustments of GIMP's Colors menu that
+change how light a picture is, and those that weigh its channels against each other. A program
+imports the functions from `images.filters`.
+
+The maths is in `images_tones`, which names its sources, and is compared there with what GIMP gives.
+"""
+
+from images import Image
+from images_checks import check_finite, check_share, check_signed, check_three
+from images_colors import encoded, linear
+from images_each import light_changed, numbers_changed, samples_changed
+from images_tones import Curve, average, curve_through, hsl_lightness, is_between, luminance, mixed
+from images_tones import brightness_contrast as _brightened
+from images_tones import exposure as _exposed
+from images_tones import levels as _leveled
+from images_tones import posterized, saturated, value_inverted
+from images_tones import sepia as _browned
+
+_Numbers = tuple[f64, f64, f64]
+
+
+class Grey(Enum):
+    """What `desaturate` and `threshold` take for how light a colour is."""
+
+    LUMINANCE = 0  # the light it gives off, as the eye weighs red, green and blue
+    LUMA = 1  # the same weights on the sRGB numbers: quicker, and too dark for strong colours
+    LIGHTNESS = 2  # the mean of its largest and smallest number
+    AVERAGE = 3  # the mean of its three numbers
+    VALUE = 4  # its largest number
+
+
+def levels(
+    image: Image,
+    low_input: f64 = 0.0,
+    high_input: f64 = 1.0,
+    gamma: f64 = 1.0,
+    low_output: f64 = 0.0,
+    high_output: f64 = 1.0,
+) -> Raises[Image, ValueError]:
+    """The picture with its samples from `low_input` to `high_input` stretched over `low_output` to
+    `high_output`, all from 0, black, to 1, white. A `gamma` above 1 brightens the middle, and one
+    below 1 darkens it. Works on sRGB numbers, as GIMP's Levels does by default.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        levels(Image.open("moon.png"), 0.1, 0.9).save("clear.png")
+    ```
+
+    # Errors
+
+    `ValueError` when the two inputs are equal, `gamma` is not above 0, or a setting is not finite.
+    """
+    for setting in [low_input, high_input, gamma, low_output, high_output]:
+        check_finite(setting)
+    if low_input == high_input:
+        raise ValueError("low_input and high_input must differ")
+    if gamma <= 0.0:
+        raise ValueError("gamma must be > 0")
+    return samples_changed(image, (low_input, high_input, gamma, low_output, high_output), _level)
+
+
+def curves(image: Image, points: list[tuple[f64, f64]]) -> Raises[Image, ValueError]:
+    """The picture with its samples changed by a smooth curve through `points`, each a number from 0
+    to 1 and what it becomes. The points go from dark to light. Before the first and after the last
+    the curve is level, and it never leaves 0 to 1. Works on sRGB numbers, as GIMP's Curves does.
+
+    This makes the dark parts darker and the light ones lighter, an S curve:
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        shape = [(0.0, 0.0), (0.25, 0.18), (0.75, 0.82), (1.0, 1.0)]
+        curves(Image.open("moon.png"), shape).save("strong.png")
+    ```
+
+    # Errors
+
+    `ValueError` when there is no point, their first numbers do not increase, or one is not finite.
+    """
+    if len(points) == 0:
+        raise ValueError("a curve needs a point")
+    for i in range(len(points)):
+        check_finite(points[i][0])
+        check_finite(points[i][1])
+        if i > 0 and points[i][0] <= points[i - 1][0]:
+            raise ValueError("the points of a curve must go from dark to light")
+    return samples_changed(image, curve_through(points), _curve)
+
+
+def brightness_contrast(
+    image: Image, brightness: f64 = 0.0, contrast: f64 = 0.0
+) -> Raises[Image, ValueError]:
+    """The picture made brighter by `brightness` and its contrast stronger by `contrast`, each from
+    -1 to 1, where 0 changes nothing. Works on light, as GIMP's Brightness-Contrast does.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        brightness_contrast(Image.open("moon.png"), contrast=0.2).save("strong.png")
+    ```
+
+    # Errors
+
+    `ValueError` when a setting is outside -1 to 1.
+    """
+    check_signed("brightness", brightness)
+    check_signed("contrast", contrast)
+    return samples_changed(image, (brightness, contrast), _brighten)
+
+
+def exposure(image: Image, stops: f64 = 0.0, black: f64 = 0.0) -> Raises[Image, ValueError]:
+    """The picture as a camera would have taken it with `stops` more exposure. Each stop doubles the
+    light, and one below 0 halves it. `black` is the light that becomes black.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        exposure(Image.open("dim.png"), 1.5).save("brighter.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `black` is not below `2 ** -stops`, the light that becomes white, or a setting
+    is not finite.
+    """
+    check_finite(stops)
+    check_finite(black)
+    if black >= 2.0 ** -stops:
+        raise ValueError("black must be below 2 ** -stops")
+    return samples_changed(image, (black, stops), _expose)
+
+
+def posterize(image: Image, count: int = 3) -> Raises[Image, ValueError]:
+    """The picture with only `count` different numbers left in each channel, evenly spread from
+    black to white, so that smooth parts turn into flat ones.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        posterize(Image.open("rose.png"), 4).save("poster.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `count` is not from 2 to 65536.
+    """
+    if count < 2 or count > 65536:
+        raise ValueError(f"count is 2 to 65536, not {count}")
+    return samples_changed(image, count, _posterize)
+
+
+def invert(image: Image) -> Raises[Image, ValueError]:
+    """The negative of the picture: white becomes black, and each colour the one opposite.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        invert(Image.open("film.png")).save("print.png")
+    ```
+    """
+    return samples_changed(image, 0, _invert)
+
+
+def value_invert(image: Image) -> Raises[Image, ValueError]:
+    """The picture with light and dark changed over but its hues kept: a dark red becomes a bright
+    red, where `invert` makes it a light blue-green. Black becomes white.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        value_invert(Image.open("chart.png")).save("on_black.png")
+    ```
+    """
+    return numbers_changed(image, 0, _value_invert)
+
+
+def threshold(
+    image: Image, low: f64 = 0.5, high: f64 = 1.0, grey: Grey = Grey.VALUE
+) -> Raises[Image, ValueError]:
+    """The picture in black and white: white where it is from `low` to `high`, both of them
+    included, and black elsewhere. `grey` says how light a colour is, as an sRGB number.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        threshold(Image.open("page.png"), 0.6).save("text.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `low` is above `high`, or one is not finite.
+    """
+    check_finite(low)
+    check_finite(high)
+    if low > high:
+        raise ValueError("low must be <= high")
+    return numbers_changed(image, (low, high, grey), _split)
+
+
+def desaturate(image: Image, grey: Grey = Grey.LUMINANCE) -> Raises[Image, ValueError]:
+    """The picture without colour, in the mode it had. `grey` says how light a colour is. The usual
+    one gives the grey that sends as much light to the eye. `image.convert("L")` is Pillow's, near
+    `Grey.LUMA`.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        desaturate(Image.open("rose.png")).save("grey.png")
+    ```
+    """
+    if grey == Grey.LUMINANCE:
+        return light_changed(image, 0, _as_luminance)
+    return numbers_changed(image, grey, _as_grey)
+
+
+def sepia(image: Image, strength: f64 = 1.0) -> Raises[Image, ValueError]:
+    """The picture in the browns of an old photograph, mixed with the original: a `strength` of 0
+    keeps that and 1 replaces it.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        sepia(Image.open("street.png"), 0.8).save("old.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `strength` is outside 0 to 1.
+    """
+    check_share("strength", strength)
+    return numbers_changed(image, strength, _brown)
+
+
+def saturation(image: Image, scale: f64 = 1.0) -> Raises[Image, ValueError]:
+    """The picture with each colour `scale` times as far from the grey of its own light: 0 leaves
+    greys, 1 changes nothing and 2 doubles it. How light a colour looks stays, which the saturation
+    of `hue_saturation` does not keep.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        saturation(Image.open("rose.png"), 1.3).save("vivid.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `scale` is below 0 or not finite.
+    """
+    check_finite(scale)
+    if scale < 0.0:
+        raise ValueError("scale must be >= 0")
+    return light_changed(image, scale, _saturate)
+
+
+def mono_mixer(
+    image: Image,
+    red: f64 = 0.333,
+    green: f64 = 0.333,
+    blue: f64 = 0.333,
+    preserve_luminosity: bool = False,
+) -> Raises[Image, ValueError]:
+    """The picture without colour, whose grey is the sum of its light red, green and blue, each
+    times its share. A large `red` darkens a blue sky, as a red glass before a camera does.
+    `preserve_luminosity` divides the shares by their sum, so that white stays white.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        mono_mixer(Image.open("coast.png"), 0.9, 0.2, -0.1).save("dark_sky.png")
+    ```
+
+    # Errors
+
+    `ValueError` when a share is not finite.
+    """
+    shares = (red, green, blue)
+    check_three(shares)
+    return light_changed(image, (shares, preserve_luminosity), _mix_grey)
+
+
+def channel_mixer(
+    image: Image,
+    red: tuple[f64, f64, f64] = (1.0, 0.0, 0.0),
+    green: tuple[f64, f64, f64] = (0.0, 1.0, 0.0),
+    blue: tuple[f64, f64, f64] = (0.0, 0.0, 1.0),
+    preserve_luminosity: bool = False,
+) -> Raises[Image, ValueError]:
+    """The picture with each channel put together from all three. `red` holds how much of the old
+    red, green and blue light goes into the new red, and `green` and `blue` the same for theirs.
+    `preserve_luminosity` divides each three by their sum, so that white stays white.
+
+    This changes red and blue over:
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        photo = Image.open("rose.png")
+        channel_mixer(photo, red=(0.0, 0.0, 1.0), blue=(1.0, 0.0, 0.0)).save("blue_rose.png")
+    ```
+
+    # Errors
+
+    `ValueError` when a share is not finite.
+    """
+    check_three(red)
+    check_three(green)
+    check_three(blue)
+    return light_changed(image, (red, green, blue, preserve_luminosity), _mix)
+
+
+def lightness_of(numbers: _Numbers, grey: Grey) -> f64:
+    """How light the colour of three sRGB numbers is, as the sRGB number of a grey."""
+    red, green, blue = numbers
+    if grey == Grey.LUMINANCE:
+        return encoded(luminance(linear(red), linear(green), linear(blue)))
+    if grey == Grey.LUMA:
+        return luminance(red, green, blue)
+    if grey == Grey.LIGHTNESS:
+        return hsl_lightness(red, green, blue)
+    if grey == Grey.AVERAGE:
+        return average(red, green, blue)
+    return max(red, max(green, blue))
+
+
+# The functions below put one sample or one pixel through the maths, with the settings in the order
+# that the filter above packs them in.
+
+
+def _level(value: f64, settings: tuple[f64, f64, f64, f64, f64]) -> f64:
+    """`levels` on one sample."""
+    return _leveled(value, settings[0], settings[1], settings[2], settings[3], settings[4])
+
+
+def _curve(value: f64, curve: Curve) -> f64:
+    """`curves` on one sample."""
+    return curve.at(value)
+
+
+def _brighten(value: f64, settings: tuple[f64, f64]) -> f64:
+    """`brightness_contrast` on one sample."""
+    return encoded(_brightened(linear(value), settings[0], settings[1]))
+
+
+def _expose(value: f64, settings: tuple[f64, f64]) -> f64:
+    """`exposure` on one sample."""
+    return encoded(_exposed(linear(value), settings[0], settings[1]))
+
+
+def _posterize(value: f64, count: int) -> f64:
+    """`posterize` on one sample."""
+    return posterized(value, count)
+
+
+def _invert(value: f64, nothing: int) -> f64:
+    """`invert` on one sample."""
+    return 1.0 - value
+
+
+def _value_invert(numbers: _Numbers, nothing: int) -> _Numbers:
+    """`value_invert` on one pixel."""
+    return value_inverted(numbers[0], numbers[1], numbers[2])
+
+
+def _split(numbers: _Numbers, settings: tuple[f64, f64, Grey]) -> _Numbers:
+    """`threshold` on one pixel."""
+    level = lightness_of(numbers, settings[2])
+    white = 1.0 if is_between(level, settings[0], settings[1]) else 0.0
+    return (white, white, white)
+
+
+def _as_luminance(light: _Numbers, nothing: int) -> _Numbers:
+    """`desaturate` by luminance on one pixel."""
+    level = luminance(light[0], light[1], light[2])
+    return (level, level, level)
+
+
+def _as_grey(numbers: _Numbers, grey: Grey) -> _Numbers:
+    """`desaturate` by another measure on one pixel."""
+    level = lightness_of(numbers, grey)
+    return (level, level, level)
+
+
+def _brown(numbers: _Numbers, strength: f64) -> _Numbers:
+    """`sepia` on one pixel."""
+    return _browned(numbers[0], numbers[1], numbers[2], strength)
+
+
+def _saturate(light: _Numbers, scale: f64) -> _Numbers:
+    """`saturation` on one pixel."""
+    return saturated(light[0], light[1], light[2], scale)
+
+
+def _mix_grey(light: _Numbers, settings: tuple[_Numbers, bool]) -> _Numbers:
+    """`mono_mixer` on one pixel."""
+    level = mixed(light, settings[0], settings[1])
+    return (level, level, level)
+
+
+def _mix(light: _Numbers, settings: tuple[_Numbers, _Numbers, _Numbers, bool]) -> _Numbers:
+    """`channel_mixer` on one pixel."""
+    keep = settings[3]
+    return (
+        mixed(light, settings[0], keep), mixed(light, settings[1], keep),
+        mixed(light, settings[2], keep),
+    )
