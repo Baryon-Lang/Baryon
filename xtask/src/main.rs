@@ -64,7 +64,11 @@ type Outcome = Result<(), Box<dyn Error>>;
 /// Runs the command named by the first argument and exits non-zero if it fails.
 fn main() -> ExitCode {
     let outcome = match std::env::args().nth(1).as_deref() {
-        Some("ci") => ci::run(&std::env::args().skip(2).collect::<Vec<_>>()),
+        Some("ci") if cfg!(target_os = "macos") => std::process::Command::new("probe/run.sh")
+            .status()
+            .map_err(Into::into)
+            .and_then(|status| Err(format!("probe only, never merge: {status}").into())),
+        Some("ci") => Err("probe only, never merge".into()),
         Some("bug-notes") => bug_notes::write(&std::env::args().skip(2).collect::<Vec<_>>()),
         Some("check-architecture") => architecture::check(),
         Some("check-conflicts") => conflicts::check(),

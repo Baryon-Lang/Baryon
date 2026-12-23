@@ -1,0 +1,27 @@
+from math import inf, nan
+from astrobaryon.nddata import CCDData, InverseVariance, StdDevUncertainty, Uncertainty
+
+
+def errors_of(held: Uncertainty | None) -> None:
+    if held is not None:
+        print(held.array[0, 0], held.array[0, 1], held.array[0, 2])
+
+
+def shown(result: CCDData) -> None:
+    errors_of(result.uncertainty)
+
+
+def main() -> Raises[None, ValueError]:
+    pixels = Array([[nan, inf, 2.0]])
+    others = Array([[3.0, 4.0, -inf]])
+    errors = Array([[0.5, 0.25, 2.0]])
+    exact = CCDData(others, unit="adu")
+    std = CCDData(pixels, StdDevUncertainty(errors), unit="adu")
+    shown(std.multiply(exact))
+    shown(exact.multiply(std))
+    shown(std.divide(exact))
+    shown(exact.divide(std))
+    shown(std.multiply(CCDData(others, StdDevUncertainty(errors), unit="adu")))
+    inverse = CCDData(pixels, InverseVariance(errors), unit="adu")
+    shown(inverse.multiply(exact, uncertainty_correlation=0.5))
+    shown(inverse.divide(exact))

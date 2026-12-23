@@ -1,0 +1,58 @@
+class Small(Struct):
+    a: bool
+    b: bool
+    c: i8
+    d: u16
+    e: f32
+    f: bool
+
+
+def pair(
+    a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64, x: tuple[bool, bool],
+    y: bool, z: i64,
+) -> None:
+    print("pair", a + b + c + d + e + f + g + h, x[0], x[1], y, z)
+
+
+def three(
+    a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, x: tuple[bool, i8, bool],
+    y: tuple[u16, i32, bool],
+) -> None:
+    print("three", a + b + c + d + e + f + g, x[0], x[1], x[2], y[0], y[1], y[2])
+
+
+def fields(
+    a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64, s: Small, t: Small,
+) -> None:
+    print("fields", s.a, s.b, s.c, s.d, s.e, s.f, t.a, t.b, t.c, t.d, t.e, t.f)
+
+
+def maybe(
+    a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64, x: bool | None, y: bool | None,
+    z: f32 | None,
+) -> None:
+    print("maybe", x is None, y is None, z is None)
+    if x is not None:
+        print(x)
+    if y is not None:
+        print(y)
+    if z is not None:
+        print(z)
+
+
+def given(flag: bool) -> tuple[bool, bool, i8, u16, bool, f32, bool, bool, bool, bool]:
+    return flag, not flag, -3, 7, flag, 2.5, flag, not flag, flag, flag
+
+
+def main() -> None:
+    one = i8(-5)
+    pair(1, 2, 3, 4, 5, 6, 7, 8, (False, True), True, 9)
+    pair(1, 2, 3, 4, 5, 6, 7, 8, (True, False), False, 9)
+    three(1, 2, 3, 4, 5, 6, 7, (False, one, True), (u16(9), i32(-70000), True))
+    fields(
+        1, 2, 3, 4, 5, 6, 7, 8, Small(False, True, one, u16(500), f32(1.5), True),
+        Small(True, False, one, u16(600), f32(2.5), False),
+    )
+    maybe(1, 2, 3, 4, 5, 6, 7, 8, False, True, f32(1.5))
+    maybe(1, 2, 3, 4, 5, 6, 7, 8, None, True, None)
+    print(given(True), given(False))
