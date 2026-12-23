@@ -155,7 +155,7 @@ def _field_type(file: TableColumns, at: int, missing: int) -> str:
         kind = "str"
     else:
         return ""
-    if file.marked[at] and file.units[at] != "":
+    if file.marked[at] and (file.units[at] != "" or kind in ["f32", "f64"]):
         if kind == "bool" or kind == "str":
             return ""
         try:

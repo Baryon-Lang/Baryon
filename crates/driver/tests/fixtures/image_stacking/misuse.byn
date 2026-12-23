@@ -1,0 +1,39 @@
+"""Tries each misuse of `stack`, and stacks frames of which none is left at a pixel."""
+
+from math import inf, nan
+
+from images.stacking import Method, stack
+
+
+def tried(
+    name: str, frames: list[Array[f64, 2]], method: Method, weights: Array[f64, 1] | None,
+    scales: Array[f64, 1] | None, offsets: Array[f64, 1] | None,
+) -> None:
+    """Prints the error that stacking `frames` raises."""
+    try:
+        stack(frames, method, weights=weights, scales=scales, offsets=offsets)
+        print(f"{name}: no error")
+    except ValueError as error:
+        print(f"{name}: {error.message}")
+
+
+def main() -> Raises[None, ValueError]:
+    pair = [Array.fill((2, 3), 4.0), Array.fill((2, 3), 6.0)]
+    odd = [Array.fill((2, 3), 4.0), Array.fill((3, 2), 6.0)]
+    nothing: list[Array[f64, 2]] = []
+    mean = Method.MEAN
+    tried("no frames", nothing, mean, None, None, None)
+    tried("two shapes", odd, mean, None, None, None)
+    tried("weights of the median", pair, Method.MEDIAN, Array([1.0, 2.0]), None, None)
+    tried("one weight", pair, mean, Array([1.0]), None, None)
+    tried("a weight below 0", pair, mean, Array([1.0, -1.0]), None, None)
+    tried("no weight", pair, mean, Array([0.0, 0.0]), None, None)
+    tried("a weight that is no number", pair, mean, Array([1.0, nan]), None, None)
+    tried("three scales", pair, mean, None, Array([1.0, 1.0, 1.0]), None)
+    tried("an infinite offset", pair, mean, None, None, Array([0.0, inf]))
+
+    empty = stack([Array.zeros((0, 3))])
+    print(empty.image.shape, empty.used.shape)
+    pair[1][0, 0] = nan
+    found = stack(pair, weights=Array([0.0, 1.0]))
+    print(found.image[0, 0], found.used[0, 0], found.image[0, 1], found.used[0, 1])

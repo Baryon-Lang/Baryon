@@ -1,0 +1,153 @@
+"""Internal file of the image library (roadmap 4.8.15.3): rules of a font that wait for certain
+letters around a letter. A program cannot import this file.
+
+Source: the OpenType specification 1.9.1, "OpenType Layout Common Table Formats", the sequence
+contexts and the chained ones, which look at letters before and after too.
+"""
+
+from images_fonts_file import FontFile
+from images_fonts_tables import Rule, class_of, coverage_of, is_passed
+
+
+class Found(Struct):
+    """What `found_in` found."""
+
+    places: list[int]  # of the letters that the rules apply to, or none
+    calls: int  # where the rules to apply are named in the file, four bytes each
+    count: int  # how many there are
+
+
+class _Pattern(Struct):
+    """The glyphs that are waited for: where each list is in the file, and how long it is. The first
+    letter itself is not in `among`."""
+
+    before: int
+    befores: int
+    among: int
+    amongs: int
+    after: int
+    afters: int
+    calls: int
+    count: int
+
+
+class _Reading(Struct):
+    """What the numbers in a pattern are: glyphs, classes in one of three tables, or ways from
+    `origin` to lists of glyphs."""
+
+    layout: int  # 1, 2 or 3
+    origin: int
+    before: int  # the tables of classes
+    among: int
+    after: int
+
+
+def found_in(
+    font: FontFile, rule: Rule, glyphs: list[int], k: int, at: int, chained: bool
+) -> Raises[Found, OSError]:
+    """The first pattern in the part of `rule` at `at` that the glyphs around `k` fit."""
+    layout = font.short(at)
+    reading = _Reading(layout, at, 0, 0, 0)
+    if layout == 3:
+        pattern = _read_lists(font, at + 2, chained)
+        if coverage_of(font, at + font.short(pattern.among - 2), glyphs[k]) < 0:
+            return Found([], 0, 0)
+        places = _fitting(font, rule, glyphs, k, pattern, reading)
+        return Found(places, pattern.calls, pattern.count)
+    group = coverage_of(font, at + font.short(at + 2), glyphs[k])
+    if group < 0 or layout > 2:
+        return Found([], 0, 0)
+    groups = at + 4
+    if layout == 2:
+        reading.before = at + font.short(at + 4)
+        reading.among = at + font.short(at + 6) if chained else reading.before
+        reading.after = at + font.short(at + 8) if chained else 0
+        groups = at + 10 if chained else at + 6
+        group = class_of(font, reading.among, glyphs[k])
+    if group >= font.short(groups) or font.short(groups + 2 + 2 * group) == 0:
+        return Found([], 0, 0)
+    patterns = at + font.short(groups + 2 + 2 * group)
+    for j in range(font.short(patterns)):
+        pattern = _read_pattern(font, patterns + font.short(patterns + 2 + 2 * j), chained)
+        places = _fitting(font, rule, glyphs, k, pattern, reading)
+        if len(places) > 0:
+            return Found(places, pattern.calls, pattern.count)
+    return Found([], 0, 0)
+
+
+def _read_pattern(font: FontFile, at: int, chained: bool) -> Raises[_Pattern, OSError]:
+    """The pattern at `at` of layouts 1 and 2."""
+    if not chained:
+        amongs = max(font.short(at) - 1, 0)
+        return _Pattern(at, 0, at + 4, amongs, at, 0, at + 4 + 2 * amongs, font.short(at + 2))
+    befores = font.short(at)
+    among = at + 4 + 2 * befores
+    amongs = max(font.short(among - 2) - 1, 0)
+    after = among + 2 * amongs + 2
+    afters = font.short(after - 2)
+    calls = after + 2 * afters + 2
+    return _Pattern(at + 2, befores, among, amongs, after, afters, calls, font.short(calls - 2))
+
+
+def _read_lists(font: FontFile, at: int, chained: bool) -> Raises[_Pattern, OSError]:
+    """The pattern at `at` of layout 3, which has the first letter's list with the others."""
+    if not chained:
+        amongs = max(font.short(at) - 1, 0)
+        return _Pattern(at, 0, at + 6, amongs, at, 0, at + 6 + 2 * amongs, font.short(at + 2))
+    befores = font.short(at)
+    among = at + 6 + 2 * befores
+    amongs = max(font.short(among - 4) - 1, 0)
+    after = among + 2 * amongs + 2
+    afters = font.short(after - 2)
+    calls = after + 2 * afters + 2
+    return _Pattern(at + 2, befores, among, amongs, after, afters, calls, font.short(calls - 2))
+
+
+def _fitting(
+    font: FontFile, rule: Rule, glyphs: list[int], k: int, pattern: _Pattern, reading: _Reading
+) -> Raises[list[int], OSError]:
+    """The places of the letter `k` and of those after it that `pattern` waits for, or none where
+    the glyphs do not fit it."""
+    places = [k]
+    place = k
+    for j in range(pattern.amongs):
+        place = _next(font, rule, glyphs, place, 1)
+        at = pattern.among + 2 * j
+        if place < 0 or not _fits(font, reading, reading.among, at, glyphs[place]):
+            return []
+        places.append(place)
+    for j in range(pattern.afters):
+        place = _next(font, rule, glyphs, place, 1)
+        at = pattern.after + 2 * j
+        if place < 0 or not _fits(font, reading, reading.after, at, glyphs[place]):
+            return []
+    place = k
+    for j in range(pattern.befores):
+        place = _next(font, rule, glyphs, place, -1)
+        at = pattern.before + 2 * j
+        if place < 0 or not _fits(font, reading, reading.before, at, glyphs[place]):
+            return []
+    return places
+
+
+def _fits(
+    font: FontFile, reading: _Reading, classes: int, at: int, glyph: int
+) -> Raises[bool, OSError]:
+    """Whether `glyph` is what the number at `at` waits for."""
+    if reading.layout == 1:
+        return font.short(at) == glyph
+    if reading.layout == 2:
+        return class_of(font, classes, glyph) == font.short(at)
+    return coverage_of(font, reading.origin + font.short(at), glyph) >= 0
+
+
+def _next(
+    font: FontFile, rule: Rule, glyphs: list[int], place: int, step: int
+) -> Raises[int, OSError]:
+    """The nearest glyph after `place`, or before it for a `step` of -1, that `rule` sees, or -1."""
+    k = place + step
+    while 0 <= k < len(glyphs):
+        if not is_passed(font, rule, glyphs[k]):
+            return k
+        k += step
+    return -1
