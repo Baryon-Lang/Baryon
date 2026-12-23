@@ -548,6 +548,33 @@ class Time[V](Struct, Copy):
         i = index if index >= 0 else self.jd1.shape[0] + index
         return _made(self.jd1[i], self.jd2[i], self.scale_code, self.format_code, self.precision)
 
+    def __len__(self: Time[Array[f64, 1]]) -> int:
+        """How many times there are."""
+        return len(self.jd1)
+
+    def __getitem__(self: Time[Array[f64, 1]], index: int) -> Time[f64]:
+        """The time at `index`, as `at`: `times[-1]` is the last."""
+        return self.at(index)
+
+    def __getitem__(self: Time[Array[f64, 1]], rows: slice) -> Time[Array[f64, 1]]:
+        """The times in a range, `times[1:3]`, holding arrays of their own."""
+        return self._kept(self.jd1[rows].copy(), self.jd2[rows].copy())
+
+    def __getitem__(self: Time[Array[f64, 1]], mask: Array[bool, 1]) -> Time[Array[f64, 1]]:
+        """The times where `mask`, one `bool` for each, is true: `times[flux > 1.0]`."""
+        return self._kept(self.jd1[mask], self.jd2[mask])
+
+    def __getitem__(self: Time[Array[f64, 1]], positions: Array[i64, 1]) -> Time[Array[f64, 1]]:
+        """The times at `positions`, in their order, such as an `argsort` gives."""
+        return self._kept(self.jd1[positions], self.jd2[positions])
+
+    def _kept(
+        self: Time[Array[f64, 1]], jd1: Owned[Array[f64, 1]],
+        jd2: Owned[Array[f64, 1]],
+    ) -> Time[Array[f64, 1]]:
+        """Times of the parts `jd1 + jd2`, in this one's scale, format and precision."""
+        return Time(_TimeParts(jd1, jd2, self.scale_code, self.format_code, self.precision))
+
     def copy(self: Time[Array[f64, 1]]) -> Time[Array[f64, 1]]:
         """A copy of the times, holding arrays of its own, as AstroPy's `t.copy()`."""
         jd1 = self.jd1.copy()

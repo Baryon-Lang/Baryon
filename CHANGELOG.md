@@ -75,6 +75,8 @@ Changes merged since 0.4.2. They become the notes of the next release.
 - **`Table.info(path)`** lists a file's columns with their types, units, missing values and
   descriptions, and its notes. `info.struct("Star")` writes the struct and the `Table.read` call that
   read the file, to paste into a program (roadmap 4.2.6.8).
+- **`Time`, `TimeDelta` and `SkyCoord` of many** answer `len(t)`, `t[i]`, `t[1:3]`, `t[mask]` and
+  `t[order]`, and a `for` loop visits each (roadmap 4.2.6.9). `t.at(i)` stays.
 
 ### Arrays and loops on a GPU
 

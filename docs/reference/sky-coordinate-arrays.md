@@ -32,11 +32,15 @@ def main() -> Raises[None, ValueError]:
 - **Reading them**: `ra`, `dec`, `l`, `b`, `lon`, `lat`, `az` and `alt` are a `Longitude` or
   `Latitude` holding an array ([Angles](angles-and-locations.md#many-angles)), `distance` is a
   `Quantity` of parsecs, NaN where a position has none, and `frame_name` is the frame.
-- **Taking one out**: `stars.at(2)` is the position at an index, as AstroPy's `stars[2]`, with its
-  own distance, motion, time and frame; a negative index counts from the end. `stars.each()` is
-  the list of them all, as AstroPy's `list(stars)`, at about 1.3 microseconds a position, and is
-  the faster way to read many, above all in a frame of many times, whose frames `at` makes again
-  at each call.
+- **Choosing among them**: `stars[2]` is the position at an index, with its own distance, motion,
+  time and frame, and `stars[-1]` the last. `stars[1:3]`, `stars[mask]` with one `bool` for each
+  position and `stars[order]` with an array of positions, such as a match's indices, are the chosen
+  positions, copied, each with all it had. `len(stars)` counts them. A bound or a position outside
+  them, or a mask of another length, panics, as for an [array](arrays.md); AstroPy cuts a range
+  short. `stars.at(2)` is `stars[2]`'s older name.
+- **Going through them**: `for star in stars` visits each. `stars.each()` is the list of them all,
+  as AstroPy's `list(stars)`, at about 1.3 microseconds a position, and is faster in a frame of many
+  times, where the loop makes a frame for each position and `each` one for each distinct time.
 - **Moving them and their airmass**: `apply_space_motion(new_obstime)` moves every position to
   one new time, each from its own `obstime` or all from one, as one position moves; the
   result's `obstime` is `new_obstime` for every element. A start time shared by every element
