@@ -11,6 +11,9 @@ Photutils' model of a group has no derivatives, so its fitter differences it, wh
 some 1e-8 away from where the exact slope does. Baryon gives a group its exact derivatives, as
 Photutils gives a star that is alone; this script adds the same to Photutils' groups, so that the
 two take the same steps. `python record.py --plain` records Photutils as it is.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import sys

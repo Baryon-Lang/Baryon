@@ -66,11 +66,11 @@
 //!   Lowering passes the space between arguments and the line end as `str` constants, which
 //!   become byte constants. A tuple or a struct is taken apart into those calls when the program
 //!   is compiled; a list or a dict is a loop over its elements that makes them as it runs.
-//! - **Math functions are LLVM intrinsics.** A [`Builtin::Math`](mir::Builtin::Math) call, such
-//!   as `math.exp(x)`, becomes `llvm.exp.f64`, which LLVM folds, turns into one instruction where
-//!   the target has one, or calls the C math library for. A power calls C's `pow` in both builds:
-//!   LLVM may not rewrite it, so a debug and a release build give the same bits (the `math`
-//!   module).
+//! - **Math functions are calls of the runtime, instructions, or calls of the C library.** A
+//!   [`Builtin::Math`](mir::Builtin::Math) call such as `math.exp(x)` becomes one of
+//!   `baryon_rt_exp_f64`, which rounds correctly and so gives the same bits in every build and on
+//!   every platform. `math.sqrt(x)` is one instruction, and the rarer functions, such as
+//!   `math.erf(x)`, are the C math library's (the `math` module).
 //! - **Complex numbers are a pair of floats.** A `complex128` is `{ double, double }`, the real
 //!   part then the imaginary part. `+`, `-`, `*`, `/` and `==` work on the parts inline, with
 //!   CPython's formulas, so results have Python's bits; `**` and `print` call the runtime (the
@@ -188,6 +188,7 @@ mod print_array;
 mod print_collections;
 mod process;
 mod random;
+mod rounded;
 mod rvalue;
 mod sort;
 mod split;

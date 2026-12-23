@@ -12,6 +12,9 @@ with `repr` so it reads back to the same bits and every image in row order after
   values` or `=> error message`; `penalty` is `none`, `laplacian` or `biharmonic` (always
   `none` for `kernel`), `window` a window kind or `none`
 - `resize rows columns psf input output order => rows columns values`
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 from pathlib import Path

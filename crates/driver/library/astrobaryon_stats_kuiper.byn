@@ -57,7 +57,7 @@ def _between(d: f64, n: f64) -> Raises[f64, ValueError]:
             terms[k] = tt * first * second
         return terms.sum()
     z = d * sqrt(n)
-    # A number's `**2` is the C library's `pow` in Python, and an array's is a product.
+    # A correctly rounded square, `z * z` to the last bit.
     squared = pow(z, 2.0)
     count = max(0, int(ceil(_sized(18.82 / z - 1.0))))
     s1 = Array.zeros(count)

@@ -382,13 +382,11 @@ refraction, a GCRS at another time and `ITRS`. That is 224 lines, every digit As
 bodies of ERFA's series at 12 random times each and four of a small JPL file at 12, beside
 AstroPy's after its own `.to(u.au)`. That is 360 lines, every digit AstroPy's.
 
-That check holds on Linux, where Baryon and NumPy call the same maths library, glibc, for
-`sin`, `cos` and `atan2`. On a CPU with AVX-512, NumPy 2.5 uses its own `arctan2`, which
-differs from glibc's in the last bit for about one value in thirteen; the fixture is recorded
-with that code turned off, as `generate.py` says. On macOS, Apple's maths library can round a
-last bit differently, so there an angle may differ from AstroPy's by up to one microarcsecond
-and any other number by 1e-13 of itself or of 1, whichever is larger (the chief designer,
-2026-12-13).
+That check holds when AstroPy runs on Baryon's [correctly rounded
+functions](array-functions.md#correct-rounding). An ordinary AstroPy's `sin`, `cos` and `atan2` can
+round a last bit differently, and on a CPU with AVX-512 NumPy 2.5 uses its own `arctan2`, which
+does so for about one value in thirteen. On macOS the tests still allow an angle one microarcsecond
+and any other number 1e-13 of itself or of 1, whichever is larger (roadmap 3.31.3).
 
 A distance given to `SkyCoord` is held in parsecs, where AstroPy keeps the unit it was given. A
 transform rotates the position as a vector of that length, so with a distance in another unit the

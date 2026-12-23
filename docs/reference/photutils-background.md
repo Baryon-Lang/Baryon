@@ -294,9 +294,9 @@ both meshes, the counts, both medians and both maps at 25 pixels.
 
 The header of each case says how its distances tie, and the test checks it accordingly:
 
-- **40 cases with no tied distances** at any filled box: every value agrees to the last bit on
-  Linux. Each box's statistics take the steps of Photutils' Cython batch statistics in its
-  order, and the filling, filtering and resampling are [SciPy's own algorithms](ndimage.md).
+- **40 cases with no tied distances** at any filled box: every value agrees to the last bit. Each
+  box's statistics take the steps of Photutils' Cython batch statistics in its order, and the
+  filling, filtering and resampling are [SciPy's own algorithms](ndimage.md).
 - **34 cases where only boxes among a filled box's 10 nearest tie**: the same 10 are taken,
   perhaps summed in another order, so values may stray by 1e-14 of themselves.
 - **20 cases where boxes tie for a filled box's 10th place**: another equally near box may be
@@ -305,9 +305,9 @@ The header of each case says how its distances tie, and the test checks it accor
   Photutils' mesh, widened by a tenth of its span. The worst differences seen are 3.6% in the
   background mesh and 14% in the RMS mesh.
 
-Elsewhere than Linux the C library's `pow` can round a last bit differently in the spline's
-filter, so the tests allow 1e-14 of the value. The fixtures were recorded with NumPy's AVX-512
-code turned off, so its `exp` and `pow` are glibc's.
+The fixtures were recorded with NumPy and SciPy on Baryon's [correctly rounded
+functions](array-functions.md#correct-rounding). On macOS the tests still allow 1e-14 of the value
+(roadmap 3.31.3).
 
 `LocalBackground` is checked in `local_background_matches_photutils` against 150 cases that
 `tests/fixtures/background/record_local.py` recorded: random images with NaN and infinite
@@ -317,12 +317,11 @@ with other constants, which Photutils measures on its slower path, and Photutils
 value has Photutils' bits on every system: the ring's statistics need only sums, products and
 square roots.
 
-The estimators called on their own are checked in `estimators_on_their_own_match_photutils`
-against 200 cases that `tests/fixtures/background/record_calc.py` recorded: lines of up to 700
-values and images, with NaN and infinite values, every estimator with Photutils' default
-clipper, none or a random one. Every estimate has Photutils' bits on Linux; elsewhere the
-biweight scale, which raises its weights to the fourth power through the C library's `pow`,
-may stray by 1e-14 of itself.
+The estimators called on their own are checked in `estimators_on_their_own_match_photutils` against
+200 cases that `tests/fixtures/background/record_calc.py` recorded: lines of up to 700 values and
+images, with NaN and infinite values, every estimator with Photutils' default clipper, none or a
+random one. Every estimate has Photutils' bits; on macOS the biweight scale, which raises its
+weights to the fourth power, may still stray by 1e-14 of itself.
 
 ## Not built yet
 

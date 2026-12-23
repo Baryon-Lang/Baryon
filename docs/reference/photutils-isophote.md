@@ -333,13 +333,10 @@ does every pixel of `build_ellipse_model` of every fifth fit, high harmonics or 
 
 Photutils checks its fit against tables from IRAF's `ellipse` task, on images in the
 photutils-datasets repository that Baryon does not copy. Baryon's `fit_image` of
-`synth_highsnr.fits` was checked by hand against both: its 69 isophotes are Photutils' to the
-last bit, and every one is within the tolerances of Photutils' regression test against IRAF's
+`synth_highsnr.fits` was checked by hand against both: its 69 isophotes are Photutils' to the last
+bit, and every one is within the tolerances of Photutils' regression test against IRAF's
 `synth_highsnr_table.fits` (at worst 0.03% in intensity, 0.3% in ellipticity, 0.2 degrees in
-position angle and 0.002 pixels in the centre). They
-do because Baryon squares as Photutils does: a Python float's `x**2` is the C library's `pow`,
-which can differ in the last bit from `x * x`, the square a NumPy array takes; Baryon uses
-each where Photutils does.
+position angle and 0.002 pixels in the centre).
 
 It also checks the pieces against 60 cases that
 `tests/fixtures/isophote/record.py` recorded with Photutils 3.1.1 and SciPy 1.18.1: images of
@@ -352,14 +349,14 @@ inverts and multiplies in the order of the OpenBLAS that SciPy ships, fused mult
 included; on processors without FMA it can differ in the last bit. The page's example runs and
 prints what the page shows.
 
-Those bits hold on Linux, whose C library is glibc, as Photutils' was when recording. On other
-platforms the sines, cosines, arctangents and exponentials can differ in their last bit, and
-each fit iterates on samples those bits have moved, so it can stop a few iterations earlier or
-later, at a slightly different isophote. On macOS some fitted isophotes differ from Linux by
-up to about 1e-2 in intensity and 0.3 relative in ellipticity, inside each fit's own stated
-error. Photutils behaves the same way: run on Linux with those functions changed by one last
-bit, it moves from its own answers by as much. There the tests, as the chief designer approved
-(2026-12-21), allow:
+Those bits are of Photutils on Baryon's [correctly rounded
+functions](array-functions.md#correct-rounding). An ordinary Photutils' sines, cosines, arctangents
+and exponentials can differ in their last bit, and each fit iterates on samples those bits have
+moved, so it can stop a few iterations earlier or later, at a slightly different isophote. On macOS
+some fitted isophotes differ from Linux by up to about 1e-2 in intensity and 0.3 relative in
+ellipticity, inside each fit's own stated error. Photutils behaves the same way: run on Linux with
+those functions changed by one last bit, it moves from its own answers by as much. There the tests,
+as the chief designer approved (2026-12-21), allow:
 
 | Result | Allowed off Linux | Worst seen on macOS |
 | --- | --- | --- |

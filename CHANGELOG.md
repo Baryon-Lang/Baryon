@@ -348,12 +348,22 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Compiler and runtime
 
-- The runtime holds correctly rounded `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `exp`,
-  `log`, `log2`, `log10`, `pow`, `sinh`, `cosh`, `tanh`, `cbrt` and `hypot`, for `f64` and `f32`:
-  each gives the float nearest the exact value, so its bits are the same on every platform. `exp`,
-  `sin` and `cos` also come for eight numbers at once, with the same bits, for loops. Compiled
-  programs do not call them yet, so no program's output changes
-  ([study](docs/design/correctly-rounded-maths-study.md)).
+- The last digit of some results changes: `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`,
+  `exp`, `log`, `log2`, `log10`, `sinh`, `cosh`, `tanh`, `cbrt`, `hypot`, `math.pow` and `**` of
+  floats are now correctly rounded, for `f64` and `f32`. Each gives the float nearest the exact
+  value, the same on Linux and macOS, in a debug and a release build, on a processor with or without
+  fused multiply-add. The platform's maths library, called until now, misses that float now and
+  then, and so do Python and NumPy: against glibc 2.39, `log10` and `tanh` of a random number change
+  in 5 to 7% of cases, `sinh` and `cosh` in 23 to 26%, `cbrt` in 46%, `hypot` in 0.6%, and the others
+  in under 0.4%. A program compared digit for digit with an earlier version's output, or with
+  Python's, can differ there ([Correct rounding](docs/reference/array-functions.md#correct-rounding),
+  [study](docs/design/correctly-rounded-maths-study.md), roadmap 1.13.25).
+- Slower in some loops, for those same bits. On x86-64 with fused multiply-add, taking a time
+  series from UTC to TDB and folding it takes 1.21 times as long on one core and 1.13 times on four,
+  a loop that does little but `exp` 1.31 to 1.42 times, and moving stars between sky frames 1.10 to
+  1.18 times. A survey catalog's pipeline takes the same time, and the larger ERFA routines 0.82 to
+  1.04 times. On a processor without fused multiply-add, made before about 2013, the time series
+  takes 1.71 times as long (roadmap 1.13.25).
 
 ## 0.4.2: 480 fixes, and more of AstroBaryon and Photutils-Baryon
 

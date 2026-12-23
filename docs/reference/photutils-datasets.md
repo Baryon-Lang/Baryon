@@ -223,10 +223,11 @@ Both print a 300 by 500 image, a peak of 111.399 and a flux of 76315.909 above t
 
 `crates/driver/tests/build/photutils.rs` checks the noiseless images against Photutils 3.1.1:
 the sum of every row and every column of both images and every 97th pixel, 2,854 values that
-`tests/fixtures/photutils/record.py` recorded. Each agrees to within 1e-14 of the recorded value
-or of 1, whichever is larger; 80% agree to the last bit. The rest differ because NumPy's `exp`
-rounds the last bit differently from the C library's for some arguments, which no choice of
-order fixes; the largest difference is 1.4e-15.
+`tests/fixtures/photutils/record.py` recorded with Photutils running on Baryon's
+[correctly rounded functions](array-functions.md#correct-rounding). Every pixel and every row's sum
+agrees to the last bit. Each column's sum agrees to within 1e-14 of the recorded value or of 1,
+whichever is larger, as NumPy adds a column's values in another order. An ordinary Photutils' `exp`
+can round a pixel's last bit differently.
 
 The noise is checked for its distribution: the mean and standard deviation of 200,000 normal
 draws, the mean and variance of 200,000 Poisson counts at seven means from 0 to 400 across both

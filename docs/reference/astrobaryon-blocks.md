@@ -117,9 +117,9 @@ counts, edges = histogram(arrivals, "blocks")
 ## Validation
 
 [`record.py`](../../crates/driver/tests/fixtures/blocks/record.py) in `tests/fixtures/blocks/`
-records AstroPy 8.0.3's answers for 200 random `bayesian_blocks` calls (events with and
-without counts and repeated times, regular events, point measures with no, one or many errors,
-under each way of setting the prior), 150 histograms (each rule and equal bins, with and
-without a range) and 60 bin widths. `blocks.byn` checks every edge, count and width to the
-bit, and every error message word for word; `errors.byn` checks the error messages of bad
-calls. The recorder runs NumPy with its own vector code off, so NumPy's `log` is glibc's.
+records AstroPy 8.0.3's answers for 200 random `bayesian_blocks` calls (events with and without
+counts and repeated times, regular events, point measures with no, one or many errors, under each
+way of setting the prior), 150 histograms (each rule and equal bins, with and without a range) and
+60 bin widths. `blocks.byn` checks every edge, count and width to the bit, and every error message
+word for word; `errors.byn` checks the error messages of bad calls. The recorder runs NumPy on
+Baryon's [correctly rounded functions](array-functions.md#correct-rounding).

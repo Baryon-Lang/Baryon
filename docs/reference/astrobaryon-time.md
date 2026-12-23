@@ -308,14 +308,14 @@ These also differ from AstroPy, each on purpose:
 
 ## Accuracy
 
-Every result above is checked against AstroPy by `crates/driver/tests/build/astrobaryon_time.rs`
-to the last bit: about 1,400 checks against AstroPy 8.0.2 of every constructor, member, scale
-pair, operator and error message on random inputs, and about 4,400 against AstroPy 8.0.3 of
-the formats of roadmap 4.2.2.3, at random dates from 1800 to 2200 and at leap seconds, UTC
-before 1972, the turn of a year and five-digit FITS years. Many times are checked against
-single times, element by element, in every scale and format, to the last bit. TDB goes
-through `sin` and `cos`, so on macOS, whose maths library rounds a few results differently from
-glibc's, TDB and TCB may differ from AstroPy on Linux in the last bit or two ([ERFA's
+Every result above is checked against AstroPy by `crates/driver/tests/build/astrobaryon_time.rs` to
+the last bit: about 1,400 checks against AstroPy 8.0.2 of every constructor, member, scale pair,
+operator and error message on random inputs, and about 4,400 against AstroPy 8.0.3 of the formats
+of roadmap 4.2.2.3, at random dates from 1800 to 2200 and at leap seconds, UTC before 1972, the
+turn of a year and five-digit FITS years. Many times are checked against single times, element by
+element, in every scale and format, to the last bit. TDB goes through `sin` and `cos`: AstroPy was
+recorded on Baryon's [correctly rounded functions](array-functions.md#correct-rounding), and an
+ordinary AstroPy's TDB and TCB may differ in the last bit or two ([ERFA's
 Accuracy](erfa.md#accuracy)).
 
 A quantity reaches `TimeDelta` and `t + q` as seconds: the compiler converts it with one
