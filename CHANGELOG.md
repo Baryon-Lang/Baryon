@@ -128,6 +128,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `legend(["model", "data"])`; `alpha` for lines, markers and bars; `hist(density=True)`; and
   `errorbar` with one number as an error, and `ecolor`
   ([Plotting](docs/reference/plotting.md#short-forms), roadmap 3.15.11).
+- **`fig.tight_layout()`** moves and resizes the axes of a figure so that every label and title fits,
+  as Matplotlib's does ([Grids of plots](docs/reference/plotting.md#grids-of-plots),
+  roadmap 3.15.12).
 - Lists have `remove` and `index`, with `index`'s start and stop. A value that is not there stops
   the program and is named, `'flux' is not in the list`
   ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.58).

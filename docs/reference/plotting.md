@@ -77,6 +77,7 @@ A matplotlib script changes in two places:
 | `ax.errorbar(x, y, yerr=None)`, `ax.fill_between(x, y1, 0.5)` | leave `yerr` out; `ax.fill_between(x, y1, Array.fill(len(x), 0.5))` | An array argument that may be absent is an empty array by default, and the curves are arrays |
 | `ax.imshow(z, cmap=ListedColormap(table))` | `ax.imshow(z, cmap=table)` | The table of colors is the colormap |
 | `im = ax.imshow(z)`, `fig.colorbar(im)` | `ax.imshow(z)`, `ax.colorbar()` | The colorbar belongs to the axes and shows its last image, as there is no `fig` to ask |
+| `plt.tight_layout()` | `fig.tight_layout()` | The same: there is no hidden current figure |
 | `plt.plot(t, x)`, `plt.savefig(...)` | not provided | These draw on a hidden current figure, a module-level variable, and Baryon has none: a parallel loop would race on it |
 
 Everything else keeps matplotlib's names: the methods, their keyword arguments and the color and
@@ -386,9 +387,35 @@ def main() -> Raises[None, OSError | ValueError]:
     fig.savefig("motion.svg")
 ```
 
-Labels and titles of neighbouring axes can overlap when the grid is dense, as they do in
-matplotlib without `constrained_layout`, which is not offered yet; a larger `figsize`, the
-figure's width and height in inches, makes room. `subplots` panics when either count is below 1 or
+Labels and titles of neighbouring axes can overlap when the grid is dense, and a small figure can
+cut off its labels, as in matplotlib. `fig.tight_layout()` moves and resizes the axes so that every
+label fits; call it after the last label is set. A larger `figsize`, the figure's width and height
+in inches, makes room too.
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    t = Array.linspace(0.0, 5.0, 50)
+    fig = plt.subplots(2, 2, figsize=(5.0, 4.0))
+    for k in range(4):
+        fig.axes[k].plot(t, f64(k + 1) * t)
+        fig.axes[k].set_title(f"run {k}")
+        fig.axes[k].set_xlabel("time (s)")
+        fig.axes[k].set_ylabel("position (m)")
+    fig.tight_layout()
+    fig.savefig("runs.png")
+```
+
+`tight_layout(pad=1.08, h_pad=None, w_pad=None)` takes matplotlib's paddings, in font sizes of 10
+points: `pad` around the grid, `h_pad` between rows and `w_pad` between columns, both `pad` when left
+out. The axes land where matplotlib puts them, to about a pixel. A figure too small for its labels is
+left as it was, with matplotlib's [warning](warnings.md), `UserWarning: Tight layout not applied.` and
+the reason. A single plot takes it through `fig = plt.subplots()` and `fig.axes[0]`, since `ax` from
+`plt.axes()` has no figure to ask. `rect` and `constrained_layout` are not offered yet.
+
+`subplots` panics when either count is below 1 or
 either size is not a positive number, where matplotlib raises `ValueError`.
 
 ### Ticks you choose

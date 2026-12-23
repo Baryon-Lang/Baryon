@@ -25,8 +25,11 @@ backends to come.
 | `contour_set(x, y, z, levels, filled, colors, cmap, linewidth, alpha, artists)`, `contour_levels(z)`, `contour_lines(x, y, z, level)`, `contour_bands(x, y, z, lower, upper, lowest)` | Build `contour`'s and `contourf`'s artists; matplotlib's levels; one level's lines; one band's polygons | `ContourSet`, `ContourSet._autolev`, `contourpy`'s `mpl2014` |
 | `cmap.to_hex(x)` | The color of `x` as `#rrggbb`, each channel rounded to the nearest byte | `colors.to_hex(cmap(x))` |
 | `View(left, top, right, bottom, x0, x1, y0, y1, log_x, log_y)` | Where an axes sits, in points, the data range it shows and which axes are logarithmic; `view.to_x(x)` and `view.to_y(y)` map data to points | `Axes.transData` |
-| `Figure(axes, nrows, ncols, figsize)`, `fig.savefig(fname)` | A grid of axes, as `subplots` makes it, and its file | `figure.Figure` |
-| `subplot_box(row, column, nrows, ncols, across, down)` | The box, in points, of one cell of a grid in a figure `across` by `down` points | `GridSpec.get_grid_positions` |
+| `Figure(axes, nrows, ncols, figsize, title, title_size, subplotpars)`, `fig.savefig(fname)` | A grid of axes, as `subplots` makes it, and its file | `figure.Figure` |
+| `subplot_box(place, grid, params, across, down)` | The box, in points, of the cell at the row and column `place` of a `grid` in a figure `across` by `down` points | `GridSpec.get_grid_positions` |
+| `SubplotParams(left, right, bottom, top, wspace, hspace)`, `default_params()` | Where the grid of axes lies in the figure | `gridspec.SubplotParams` |
+| `extent()`, `Extent` | A renderer that draws nothing and keeps the box around what is not clipped, so labels are measured as they are drawn | `Artist.get_tightbbox` |
+| `tight_edges(overhangs, grid, figure, heading, pads)` | The `SubplotParams` that leave room for every axes' `Overhang`, or `None` with a warning | `_tight_layout._auto_adjust_subplotpars` |
 | `draw_axes(ax, cell, renderer)` | Finds an axes' ranges, places its box in its cell and draws all of it | `Figure.draw`, `Axes.draw` |
 | `check_format(fname)` | The format the file's extension names, `"svg"`, `"png"` or `"pdf"`; raises `savefig`'s `ValueError` for any other | `FigureCanvasBase.savefig`'s check |
 | `save_axes(ax, fname)` | Writes a figure of one axes in the format the name picks | `Axes.savefig` |

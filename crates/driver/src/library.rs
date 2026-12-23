@@ -499,6 +499,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "tiff_read",
     "tiff_samples",
     "tiff_write",
+    "tight_layout",
     "transforms",
     "warnings",
     "xbm_files",
