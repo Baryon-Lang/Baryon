@@ -50,6 +50,15 @@ impl<'db> Builder<'db> {
             return self.fits_call(place, &name, &given, node);
         }
         if let types::Callee::Builtin(name) = &call.callee
+            && let Some(function) = name.strip_prefix("Table.")
+        {
+            let function = function.to_owned();
+            return self.table_call(place, &function, &given, node);
+        }
+        if matches!(&call.callee, types::Callee::Builtin(name) if name == "TimeSeries.read") {
+            return self.time_series_read(place, &given, node);
+        }
+        if let types::Callee::Builtin(name) = &call.callee
             && name.starts_with("netCDF4.")
         {
             let name = name.clone();
@@ -223,10 +232,9 @@ impl<'db> Builder<'db> {
             }
             (Some(("str", method)), _) => self.text_method(place, method, arguments, node),
             (Some(("complex", "conjugate")), [value]) => self.conjugate(place, *value, node),
-            (Some(("list", "append")), [list, value]) => {
-                self.list_append(place, *list, *value, node);
+            (Some(("list", method)), [list, rest @ ..]) => {
+                self.list_method(place, method, (*list, rest), node);
             }
-            (Some(("list", "copy")), [list]) => self.list_copy(&place, *list, node),
             (Some(("parameter", "copy")), [value]) => self.parameter_copy(place, *value, node),
             // A text array is two arrays in a tuple, as a frame is its columns, and so is an
             // array with missing values.
@@ -254,7 +262,6 @@ impl<'db> Builder<'db> {
             (Some(("Array", "fillna")), [array, value]) => {
                 self.optional_array_filled(place, *array, *value, node);
             }
-            (Some(("list", "pop")), [list]) => self.list_pop(place, *list, node),
             (Some(("dict", method)), _) => self.dict_method(place, method, arguments, node),
             (Some(("Array" | "Fixed", method)), _) => {
                 self.array_call(place, method, arguments, node);

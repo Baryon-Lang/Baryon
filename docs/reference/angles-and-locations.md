@@ -232,10 +232,7 @@ with and without an element out of range, and `Latitude` raising for arrays of e
 
 That digit-for-digit check holds when AstroPy runs on Baryon's [correctly rounded
 functions](array-functions.md#correct-rounding); an ordinary AstroPy's `sin`, `cos` and `atan2` can
-round a last bit differently. On macOS the test still allows 1e-14 of each number or of 1,
-whichever is larger, as with [ERFA](erfa.md#accuracy) (roadmap 3.31.3). A height is the exception:
-it comes out of geocentric coordinates near 6,000 km and carries their last-bit error, so its bound
-is 1e-14 of the Earth's equatorial radius, 64 nanometres.
+round a last bit differently.
 
 ## Not built yet
 

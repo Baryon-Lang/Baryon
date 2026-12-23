@@ -105,67 +105,67 @@ fn b_splines_give_scipys_bits() {
 const BAD_INPUT: [(&str, &str); 13] = [
     (
         "print(BSpline(Array([0.0, 1.0]), Array([1.0]), -1)(0.5))",
-        "panic: assertion failed: k >= 0, \"Spline order cannot be negative.\"\n  \
+        "panic: assertion failed: Spline order cannot be negative.\n  \
          --> <std>/interpolate_bspline.byn:56:9\n",
     ),
     (
         "print(BSpline(Array([0.0, 1.0, 2.0]), Array([1.0, 2.0]), 1)(0.5))",
-        "panic: assertion failed: (len(t) - 2) // 2 >= k, f\"Need at least {2 * k + 2} knots for degree {k}\"\n  \
+        "panic: assertion failed: Need at least 4 knots for degree 1\n  \
          --> <std>/interpolate_bspline.byn:59:9\n",
     ),
     (
         "print(BSpline(Array([0.0, 1.0, 0.5, 2.0]), Array([1.0, 2.0]), 1)(0.5))",
-        "panic: assertion failed: not (t[i + 1] - t[i] < 0.0), \"Knots must be in a non-decreasing order.\"\n  \
+        "panic: assertion failed: Knots must be in a non-decreasing order.\n  \
          --> <std>/interpolate_bspline.byn:62:13\n",
     ),
     (
         "print(BSpline(Array([0.0, 0.0, 1.0, 1.0]), Array([1.0]), 1)(0.5))",
-        "panic: assertion failed: len(c) >= n, \"Knots, coefficients and degree are inconsistent.\"\n  \
+        "panic: assertion failed: Knots, coefficients and degree are inconsistent.\n  \
          --> <std>/interpolate_bspline.byn:66:9\n",
     ),
     (
         "print(BSpline(Array([0.0, 0.0, 1.0, 1.0]), Array([1.0, 2.0]), 1)(0.5, -1))",
-        "panic: assertion failed: nu >= 0, f\"Cannot do derivative order nu= {nu}\"\n  \
+        "panic: assertion failed: Cannot do derivative order nu= -1\n  \
          --> <std>/interpolate_bspline.byn:82:9\n",
     ),
     (
         "print(BSpline(Array([0.0, 0.0, 1.0, 1.0]), Array([1.0, 2.0]), 1).derivative(2)(0.5))",
-        "panic: assertion failed: nu <= k, f\"Order of derivative (n = {nu}) must be <= order of spline (k = {k})\"\n  \
+        "panic: assertion failed: Order of derivative (n = 2) must be <= order of spline (k = 1)\n  \
          --> <std>/interpolate_bspline.byn:181:5\n",
     ),
     (
         "print(make_interp_spline(Array([0.0, 1.0, 2.0, 3.0]), Array([1.0, 2.0, 0.0, 1.0]), bc_type=\"cubic\")(0.5))",
-        "panic: assertion failed: known, f\"Unknown boundary condition : {name}\"\n  \
+        "panic: assertion failed: Unknown boundary condition : cubic\n  \
          --> <std>/interpolate_make.byn:122:5\n",
     ),
     (
         "print(make_interp_spline(Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0, 2.0]), 5, bc_type=\"clamped\")(0.5))",
-        "panic: assertion failed: count - n == 2 * sides, ( \"The number of derivatives at boundaries does not match: \" f\"expected {count - n}, got {sides}+{sides}\" )\n  \
+        "panic: assertion failed: The number of derivatives at boundaries does not match: expected 4, got 1+1\n  \
          --> <std>/interpolate_make.byn:128:5\n",
     ),
     (
         "print(make_interp_spline(Array([0.0, 1.0, 2.0, 3.0]), Array([1.0, 2.0, 0.0, 1.5]), bc_type=\"periodic\")(0.5))",
-        "panic: assertion failed: fabs(y[0] - last) <= 1e-15 + 1e-5 * fabs(last), ( \"First and last points does not match while periodic case expected\" )\n  \
+        "panic: assertion failed: First and last points does not match while periodic case expected\n  \
          --> <std>/interpolate_make.byn:71:9\n",
     ),
     (
         "print(make_interp_spline(Array([0.0, 2.0, 1.0, 3.0]), Array([1.0, 2.0, 0.0, 1.0]))(0.5))",
-        "panic: assertion failed: not (x[i + 1] < x[i]), \"Expect x to be a 1D strictly increasing sequence.\"\n  \
+        "panic: assertion failed: Expect x to be a 1D strictly increasing sequence.\n  \
          --> <std>/interpolate_make.byn:78:9\n",
     ),
     (
         "print(make_interp_spline(Array([0.0, 1.0, 2.0, 3.0]), Array([1.0, 2.0, 0.0, 1.0]), 0, bc_type=\"natural\")(0.5))",
-        "panic: assertion failed: t is None and (known and not derivatives), ( \"Too much info for k=0: t and bc_type can only be None.\" )\n  \
+        "panic: assertion failed: Too much info for k=0: t and bc_type can only be None.\n  \
          --> <std>/interpolate_make.byn:80:9\n",
     ),
     (
         "print(make_interp_spline(Array([0.0, 1.0, 2.0, 3.0]), Array([1.0, nan, 0.0, 1.0]))(0.5))",
-        "panic: assertion failed: isfinite(values[i]), \"array must not contain infs or NaNs\"\n  \
+        "panic: assertion failed: array must not contain infs or NaNs\n  \
          --> <std>/interpolate_make.byn:148:9\n",
     ),
     (
         "print(make_interp_spline(Array([0.0, 0.5, 1.0, 2.5]), Array([1.0, 2.0, 3.0, 4.0]), 2, t=Array([0.0, 0.0, 0.0, 1.0, 2.0, 3.0, 4.0]))(0.5))",
-        "panic: assertion failed: not (x[0] < knots[k] or x[n - 1] > knots[m - k - 1]), f\"Out of bounds w/ x = {x}.\"\n  \
+        "panic: assertion failed: Out of bounds w/ x = [0.  0.5 1.  2.5].\n  \
          --> <std>/interpolate_make.byn:119:5\n",
     ),
 ];

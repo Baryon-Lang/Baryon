@@ -15,10 +15,10 @@ use types::{Callee, Declaration, Key, Mode, Parameter, Primitive, Signature, Typ
 
 impl<'db> Body<'db> {
     /// Whether the container method `callee` on a value of type `base` changes that value:
-    /// `append` and `pop` on a list, `fill` on an array.
+    /// `append`, `pop`, `sort` and `reverse` on a list, `fill` on an array.
     fn container_method_changes(&self, base: Type<'db>, callee: &str) -> bool {
         match base.kind(self.db) {
-            TypeKind::List(_) => matches!(callee, "append" | "pop"),
+            TypeKind::List(_) => matches!(callee, "append" | "extend" | "pop" | "sort" | "reverse"),
             TypeKind::Array { .. } | TypeKind::Fixed { .. } => callee == "fill",
             _ => false,
         }
@@ -318,6 +318,11 @@ impl<'db> Body<'db> {
                 Some(match ty.kind(self.db) {
                     TypeKind::Fixed { .. } => self.fixed_function(node, ty, callee, arguments),
                     TypeKind::Struct(nominal) => {
+                        if let Some(result) =
+                            self.table_function(node, ty, callee, arguments, expected)
+                        {
+                            return Some(result);
+                        }
                         let nominal = nominal.clone();
                         if !nominal.arguments.is_empty() {
                             // Lowering finds the class's type arguments here (`Call`).
@@ -442,5 +447,6 @@ pub(super) fn copy_signature(base: Type<'_>) -> Signature<'_> {
             default: false,
         }],
         returns: base,
+        borrows: false,
     }
 }

@@ -1,0 +1,321 @@
+# %ECSV 1.0
+# ---
+# datatype:
+# - {name: name, datatype: string}
+# - {name: icrs.ra, unit: deg, datatype: float64}
+# - {name: icrs.dec, unit: deg, datatype: float64}
+# - {name: far.ra, unit: deg, datatype: float64}
+# - {name: far.dec, unit: deg, datatype: float64}
+# - {name: far.distance, unit: pc, datatype: float64}
+# - {name: fk5.ra, unit: deg, datatype: float64}
+# - {name: fk5.dec, unit: deg, datatype: float64}
+# - {name: besselian.ra, unit: deg, datatype: float64}
+# - {name: besselian.dec, unit: deg, datatype: float64}
+# - {name: fk4.ra, unit: deg, datatype: float64}
+# - {name: fk4.dec, unit: deg, datatype: float64}
+# - {name: galactic.l, unit: deg, datatype: float64}
+# - {name: galactic.b, unit: deg, datatype: float64}
+# - {name: supergalactic.sgl, unit: deg, datatype: float64}
+# - {name: supergalactic.sgb, unit: deg, datatype: float64}
+# - {name: supergalactic.distance, unit: pc, datatype: float64}
+# - {name: ecliptic.lon, unit: deg, datatype: float64}
+# - {name: ecliptic.lat, unit: deg, datatype: float64}
+# - {name: true.lon, unit: deg, datatype: float64}
+# - {name: true.lat, unit: deg, datatype: float64}
+# - {name: hcrs.ra, unit: deg, datatype: float64}
+# - {name: hcrs.dec, unit: deg, datatype: float64}
+# - {name: earth.lon, unit: deg, datatype: float64}
+# - {name: earth.lat, unit: deg, datatype: float64}
+# - {name: moving.ra, unit: deg, datatype: float64}
+# - {name: moving.dec, unit: deg, datatype: float64}
+# - {name: moving.distance, unit: pc, datatype: float64}
+# - {name: moving.pm_ra_cosdec, unit: mas / yr, datatype: float64}
+# - {name: moving.pm_dec, unit: mas / yr, datatype: float64}
+# - {name: moving.radial_velocity, unit: km / s, datatype: float64}
+# - {name: seen.ra, unit: deg, datatype: float64}
+# - {name: seen.dec, unit: deg, datatype: float64}
+# - {name: seen.pm_ra_cosdec, unit: mas / yr, datatype: float64}
+# - {name: seen.pm_dec, unit: mas / yr, datatype: float64}
+# - {name: seen.obstime, datatype: string}
+# - {name: days.ra, unit: deg, datatype: float64}
+# - {name: days.dec, unit: deg, datatype: float64}
+# - {name: days.obstime, datatype: float64}
+# - {name: extra.ra, unit: deg, datatype: float64}
+# - {name: extra.dec, unit: deg, datatype: float64}
+# - {name: when, datatype: string}
+# - {name: flux, unit: Jy, datatype: float64}
+# meta: !!omap
+# - __serialized_columns__:
+#     besselian:
+#       __class__: astropy.coordinates.sky_coordinate.SkyCoord
+#       dec: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Latitude
+#         unit: &id001 !astropy.units.Unit {unit: deg}
+#         value: !astropy.table.SerializedColumn {name: besselian.dec}
+#       equinox: !astropy.time.Time {format: byear_str, in_subfmt: '*', jd1: 2433282.0, jd2: 0.4234590499982005, out_subfmt: '*', precision: 3,
+#         scale: tt}
+#       frame: fk5
+#       ra: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Longitude
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: besselian.ra}
+#         wrap_angle: &id002 !astropy.coordinates.Angle
+#           unit: *id001
+#           value: 360.0
+#       representation_type: spherical
+#     days:
+#       __class__: astropy.coordinates.sky_coordinate.SkyCoord
+#       dec: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Latitude
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: days.dec}
+#       frame: icrs
+#       obstime: !astropy.table.SerializedColumn
+#         __class__: astropy.time.core.Time
+#         format: mjd
+#         in_subfmt: '*'
+#         out_subfmt: '*'
+#         precision: 3
+#         scale: utc
+#         value: !astropy.table.SerializedColumn {name: days.obstime}
+#       ra: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Longitude
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: days.ra}
+#         wrap_angle: *id002
+#       representation_type: spherical
+#     earth:
+#       __class__: astropy.coordinates.sky_coordinate.SkyCoord
+#       equinox: !astropy.time.Time {format: jyear_str, in_subfmt: '*', jd1: 2453371.0, jd2: 0.25, out_subfmt: '*', precision: 3, scale: tt}
+#       frame: geocentrictrueecliptic
+#       lat: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Latitude
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: earth.lat}
+#       lon: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Longitude
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: earth.lon}
+#         wrap_angle: *id002
+#       obstime: !astropy.time.Time {format: iso, in_subfmt: '*', jd1: 2458882.0, jd2: -0.5, out_subfmt: '*', precision: 6, scale: utc}
+#       representation_type: spherical
+#     ecliptic:
+#       __class__: astropy.coordinates.sky_coordinate.SkyCoord
+#       equinox: !astropy.time.Time {format: jyear_str, in_subfmt: '*', jd1: 2451545.0, jd2: 0.0, out_subfmt: '*', precision: 3, scale: tt}
+#       frame: barycentricmeanecliptic
+#       lat: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Latitude
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: ecliptic.lat}
+#       lon: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Longitude
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: ecliptic.lon}
+#         wrap_angle: *id002
+#       representation_type: spherical
+#     extra:
+#       __class__: astropy.coordinates.sky_coordinate.SkyCoord
+#       dec: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Latitude
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: extra.dec}
+#       equinox: !astropy.time.Time {format: jyear_str, in_subfmt: '*', jd1: 2455198.0, jd2: -0.5, out_subfmt: '*', precision: 3, scale: tt}
+#       frame: icrs
+#       ra: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Longitude
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: extra.ra}
+#         wrap_angle: *id002
+#       representation_type: spherical
+#     far:
+#       __class__: astropy.coordinates.sky_coordinate.SkyCoord
+#       dec: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Latitude
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: far.dec}
+#       distance: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.distances.Distance
+#         unit: &id003 !astropy.units.Unit {unit: pc}
+#         value: !astropy.table.SerializedColumn {name: far.distance}
+#       frame: icrs
+#       ra: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Longitude
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: far.ra}
+#         wrap_angle: *id002
+#       representation_type: spherical
+#     fk4:
+#       __class__: astropy.coordinates.sky_coordinate.SkyCoord
+#       dec: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Latitude
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: fk4.dec}
+#       equinox: !astropy.time.Time {format: byear_str, in_subfmt: '*', jd1: 2442413.0, jd2: 0.4784285749992705, out_subfmt: '*', precision: 3,
+#         scale: tt}
+#       frame: fk4noeterms
+#       obstime: !astropy.time.Time {format: jyear_str, in_subfmt: '*', jd1: 2444240.0, jd2: 0.0, out_subfmt: '*', precision: 3, scale: tt}
+#       ra: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Longitude
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: fk4.ra}
+#         wrap_angle: *id002
+#       representation_type: spherical
+#     fk5:
+#       __class__: astropy.coordinates.sky_coordinate.SkyCoord
+#       dec: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Latitude
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: fk5.dec}
+#       equinox: !astropy.time.Time {format: jyear_str, in_subfmt: '*', jd1: 2442596.0, jd2: 0.375, out_subfmt: '*', precision: 3, scale: tt}
+#       frame: fk5
+#       ra: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Longitude
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: fk5.ra}
+#         wrap_angle: *id002
+#       representation_type: spherical
+#     galactic:
+#       __class__: astropy.coordinates.sky_coordinate.SkyCoord
+#       b: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Latitude
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: galactic.b}
+#       frame: galactic
+#       l: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Longitude
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: galactic.l}
+#         wrap_angle: *id002
+#       representation_type: spherical
+#     hcrs:
+#       __class__: astropy.coordinates.sky_coordinate.SkyCoord
+#       dec: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Latitude
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: hcrs.dec}
+#       frame: hcrs
+#       obstime: !astropy.time.Time {format: jyear_str, in_subfmt: '*', jd1: 2457024.0, jd2: -0.25, out_subfmt: '*', precision: 3, scale: tt}
+#       ra: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Longitude
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: hcrs.ra}
+#         wrap_angle: *id002
+#       representation_type: spherical
+#     icrs:
+#       __class__: astropy.coordinates.sky_coordinate.SkyCoord
+#       dec: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Latitude
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: icrs.dec}
+#       frame: icrs
+#       ra: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Longitude
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: icrs.ra}
+#         wrap_angle: *id002
+#       representation_type: spherical
+#     moving:
+#       __class__: astropy.coordinates.sky_coordinate.SkyCoord
+#       dec: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Latitude
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: moving.dec}
+#       differential_type: sphericalcoslat
+#       distance: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.distances.Distance
+#         unit: *id003
+#         value: !astropy.table.SerializedColumn {name: moving.distance}
+#       frame: icrs
+#       obstime: !astropy.time.Time {format: jyear_str, in_subfmt: '*', jd1: 2457389.0, jd2: 0.0, out_subfmt: '*', precision: 3, scale: tt}
+#       pm_dec: !astropy.table.SerializedColumn
+#         __class__: astropy.units.quantity.Quantity
+#         unit: &id004 !astropy.units.Unit {unit: mas / yr}
+#         value: !astropy.table.SerializedColumn {name: moving.pm_dec}
+#       pm_ra_cosdec: !astropy.table.SerializedColumn
+#         __class__: astropy.units.quantity.Quantity
+#         unit: *id004
+#         value: !astropy.table.SerializedColumn {name: moving.pm_ra_cosdec}
+#       ra: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Longitude
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: moving.ra}
+#         wrap_angle: *id002
+#       radial_velocity: !astropy.table.SerializedColumn
+#         __class__: astropy.units.quantity.Quantity
+#         unit: !astropy.units.Unit {unit: km / s}
+#         value: !astropy.table.SerializedColumn {name: moving.radial_velocity}
+#       representation_type: spherical
+#     seen:
+#       __class__: astropy.coordinates.sky_coordinate.SkyCoord
+#       dec: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Latitude
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: seen.dec}
+#       differential_type: sphericalcoslat
+#       frame: icrs
+#       obstime: !astropy.table.SerializedColumn
+#         __class__: astropy.time.core.Time
+#         format: iso
+#         in_subfmt: '*'
+#         out_subfmt: '*'
+#         precision: 3
+#         scale: tdb
+#         value: !astropy.table.SerializedColumn {name: seen.obstime}
+#       pm_dec: !astropy.table.SerializedColumn
+#         __class__: astropy.units.quantity.Quantity
+#         unit: *id004
+#         value: !astropy.table.SerializedColumn {name: seen.pm_dec}
+#       pm_ra_cosdec: !astropy.table.SerializedColumn
+#         __class__: astropy.units.quantity.Quantity
+#         unit: *id004
+#         value: !astropy.table.SerializedColumn {name: seen.pm_ra_cosdec}
+#       ra: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Longitude
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: seen.ra}
+#         wrap_angle: *id002
+#       representation_type: spherical
+#     supergalactic:
+#       __class__: astropy.coordinates.sky_coordinate.SkyCoord
+#       distance: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.distances.Distance
+#         unit: *id003
+#         value: !astropy.table.SerializedColumn {name: supergalactic.distance}
+#       frame: supergalactic
+#       representation_type: spherical
+#       sgb: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Latitude
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: supergalactic.sgb}
+#       sgl: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Longitude
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: supergalactic.sgl}
+#         wrap_angle: *id002
+#     'true':
+#       __class__: astropy.coordinates.sky_coordinate.SkyCoord
+#       equinox: !astropy.time.Time {format: jyear_str, in_subfmt: '*', jd1: 2455198.0, jd2: -0.5, out_subfmt: '*', precision: 3, scale: tt}
+#       frame: barycentrictrueecliptic
+#       lat: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Latitude
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: true.lat}
+#       lon: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Longitude
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: true.lon}
+#         wrap_angle: *id002
+#       representation_type: spherical
+#     when:
+#       __class__: astropy.time.core.Time
+#       format: iso
+#       in_subfmt: '*'
+#       out_subfmt: '*'
+#       precision: 3
+#       scale: tdb
+#       value: !astropy.table.SerializedColumn {name: when}
+# schema: astropy-2.0
+name icrs.ra icrs.dec far.ra far.dec far.distance fk5.ra fk5.dec besselian.ra besselian.dec fk4.ra fk4.dec galactic.l galactic.b supergalactic.sgl supergalactic.sgb supergalactic.distance ecliptic.lon ecliptic.lat true.lon true.lat hcrs.ra hcrs.dec earth.lon earth.lat moving.ra moving.dec moving.distance moving.pm_ra_cosdec moving.pm_dec moving.radial_velocity seen.ra seen.dec seen.pm_ra_cosdec seen.pm_dec seen.obstime days.ra days.dec days.obstime extra.ra extra.dec when flux
+x 10.684583333333332 41.26916666666666 10.684583333333332 41.26916666666666 1.5 10.684583333333332 41.26916666666666 10.684583333333332 41.26916666666666 10.684583333333332 41.26916666666666 10.684583333333332 41.26916666666666 10.684583333333332 41.26916666666666 1.5 10.684583333333332 41.26916666666666 10.684583333333332 41.26916666666666 10.684583333333332 41.26916666666666 10.684583333333332 41.26916666666666 10.684583333333332 41.26916666666666 1.5 1.0 7.0 5.0 10.68458333333333 41.269166666666656 1.0 7.0 "2024-01-01 00:00:00.000" 10.684583333333332 41.26916666666666 60000.5 10.684583333333332 41.26916666666666 "2024-01-01 00:00:00.000" 1.0
+"y y" 350.0 -89.5 350.0 -89.5 1000.25 350.0 -89.5 350.0 -89.5 350.0 -89.5 350.0 -89.5 350.0 -89.5 1000.25 350.0 -89.5 350.0 -89.5 350.0 -89.5 350.0 -89.5 350.0 -89.5 1000.25 -2.5 8.0 6.0 350.0 -89.5 -2.5 7.999999999999999 "2024-01-02 03:04:05.678" 350.0 -89.5 60001.0 350.0 -89.5 "2024-01-02 03:04:05.678" 2.0
+z 0.0 1e-07 0.0 1e-07 3000000.0 0.0 1e-07 0.0 1e-07 0.0 1e-07 0.0 1e-07 0.0 1e-07 3000000.0 0.0 1e-07 0.0 1e-07 0.0 1e-07 0.0 1e-07 0.0 1e-07 3000000.0 0.0 0.001 -7.5 0.0 1e-07 0.0 0.001 "2015-06-30 00:00:00.000" 0.0 1e-07 60002.25 0.0 1e-07 "2015-06-30 00:00:00.000" 3.0

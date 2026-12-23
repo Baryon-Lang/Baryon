@@ -8,20 +8,12 @@
 //! never has its text read.
 
 use crate::builder::Builder;
+use crate::item_comparisons::Compared;
 use mir::{
-    Argument, BinaryOperator, Builtin, Constant, ConstantValue, Operand, Place, Projection, Rvalue,
-    TerminatorKind, UnaryOperator,
+    BinaryOperator, Constant, ConstantValue, Operand, Place, Projection, Rvalue, TerminatorKind,
 };
 use syntax::{NodeId, Operator};
 use types::{Type, TypeKind};
-
-/// One side of the comparison: where its value is, and its type.
-struct Side<'db> {
-    /// The place that holds the side, a `T | None`, a `T` or `None`.
-    place: Place,
-    /// The side's type.
-    ty: Type<'db>,
-}
 
 impl<'db> Builder<'db> {
     /// Whether `ty` is a `T | None` or `None`, which makes `==` on it the comparison of this
@@ -41,30 +33,37 @@ impl<'db> Builder<'db> {
         previous: Option<Operand<'db>>,
         node: NodeId,
     ) -> Option<Operand<'db>> {
-        let (left_type, right_type) = (self.ty(left), self.ty(right));
-        let left_place = match previous {
-            Some(Operand::Copy(place) | Operand::Move(place)) => place,
-            Some(operand) => {
-                let temporary = self.temporary(left_type, node);
-                self.assign(Place::from(temporary), Rvalue::Use(operand), node);
-                Place::from(temporary)
-            }
-            None => self.borrow(left),
+        let left = Compared {
+            place: self.previous_place(previous, left, node),
+            ty: self.ty(left),
         };
-        let right_place = self.borrow(right);
-        let returned = Some(Operand::Copy(right_place.clone()));
-        let left = Side {
-            place: left_place,
-            ty: left_type,
+        let right = Compared {
+            place: self.borrow(right),
+            ty: self.ty(right),
         };
-        let right = Side {
-            place: right_place,
-            ty: right_type,
-        };
+        if let Some(unbuilt) = self.unbuilt_item(left.ty, right.ty) {
+            let shown = unbuilt.display(self.db);
+            self.unsupported(node, &format!("`==` on values of type `{shown}`"));
+            return None;
+        }
+        let equal = Place::from(self.temporary(self.boolean_type(), node));
+        self.present_and_equal(&equal, &left, &right, node);
+        self.answer(place, equal, operator == Operator::NotEqual, node);
+        Some(Operand::Copy(right.place))
+    }
+
+    /// Whether `left` and `right`, either of which may be `None`, are equal, into the `bool`
+    /// `equal`: both missing, or both present with equal values.
+    pub(crate) fn present_and_equal(
+        &mut self,
+        equal: &Place,
+        left: &Compared<'db>,
+        right: &Compared<'db>,
+        node: NodeId,
+    ) {
         let left_present = self.holds_value(&left.place, left.ty, node);
         let right_present = self.holds_value(&right.place, right.ty, node);
         let boolean = self.boolean_type();
-        let equal = Place::from(self.temporary(boolean, node));
         // Both present or both missing; the values decide only when both are present.
         self.assign(
             equal.clone(),
@@ -94,18 +93,23 @@ impl<'db> Builder<'db> {
                 node,
             );
             self.start(compare);
-            self.values_equal(equal.clone(), &left, &right, node)?;
+            self.items_equal(
+                equal,
+                &self.value_inside(left),
+                &self.value_inside(right),
+                node,
+            );
             self.terminate(TerminatorKind::Goto(join), node);
             self.start(join);
         }
-        let result = Operand::Copy(equal);
-        let rvalue = if operator == Operator::NotEqual {
-            Rvalue::Unary(UnaryOperator::Not, result)
-        } else {
-            Rvalue::Use(result)
-        };
-        self.assign(place, rvalue, node);
-        returned
+    }
+
+    /// The value inside `side`, a `T | None` that holds one, or `side` itself.
+    fn value_inside(&self, side: &Compared<'db>) -> Compared<'db> {
+        match self.optional_value(side.ty) {
+            Some(ty) => side.part(Projection::Value, ty),
+            None => side.clone(),
+        }
     }
 
     /// Whether `place`, of type `ty`, holds a value, as a `bool` operand: read from a `T | None`
@@ -128,68 +132,5 @@ impl<'db> Builder<'db> {
             ty: self.boolean_type(),
             value: ConstantValue::Bool(!matches!(ty.kind(self.db), TypeKind::None)),
         })
-    }
-
-    /// `place = left == right` on the values both sides hold, which are present: texts by the
-    /// runtime's comparison, copy types by `==` on their common type. Returns `None`, with the
-    /// error reported, for values this slice does not compare.
-    fn values_equal(
-        &mut self,
-        place: Place,
-        left: &Side<'db>,
-        right: &Side<'db>,
-        node: NodeId,
-    ) -> Option<()> {
-        let value = |builder: &Self, side: &Side<'db>| match builder.optional_value(side.ty) {
-            Some(ty) => (side.place.clone().project(Projection::Value), ty),
-            None => (side.place.clone(), side.ty),
-        };
-        let (left_place, left_type) = value(self, left);
-        let (right_place, right_type) = value(self, right);
-        let text = |builder: &Self, ty: Type<'db>| matches!(ty.kind(builder.db), TypeKind::Str);
-        if text(self, left_type) && text(self, right_type) {
-            let int = self.int_type();
-            let order = self.temporary(int, node);
-            let arguments = vec![Argument::Borrow(left_place), Argument::Borrow(right_place)];
-            self.text_call(Place::from(order), Builtin::CompareStr, arguments, node);
-            let zero = Operand::Constant(self.number_constant(int, 0));
-            let order = Operand::Copy(Place::from(order));
-            self.assign(
-                place,
-                Rvalue::Binary(BinaryOperator::Equal, order, zero),
-                node,
-            );
-            return Some(());
-        }
-        // As for values that are not optional, numbers, `bool`s, enums and `str`s are compared
-        // so far, and a tuple or a `Copy` struct is not, though it is copied (roadmap 1.9.224).
-        let compared = |builder: &Self, ty: Type<'db>| {
-            builder.is_copy(ty)
-                && !matches!(
-                    ty.kind(builder.db),
-                    TypeKind::Tuple(_) | TypeKind::Struct(_)
-                )
-        };
-        if !compared(self, left_type) || !compared(self, right_type) {
-            let shown = if compared(self, left_type) {
-                right.ty
-            } else {
-                left.ty
-            };
-            self.unsupported(
-                node,
-                &format!("`==` on values of type `{}`", shown.display(self.db)),
-            );
-            return None;
-        }
-        let common = self.common(left_type, right_type);
-        let left = self.convert(Operand::Copy(left_place), left_type, common, node);
-        let right = self.convert(Operand::Copy(right_place), right_type, common, node);
-        self.assign(
-            place,
-            Rvalue::Binary(BinaryOperator::Equal, left, right),
-            node,
-        );
-        Some(())
     }
 }

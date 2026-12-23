@@ -1,0 +1,17 @@
+"""Repeating a text, `text * count` (language reference, "Text"). The compiler calls `times` for
+the operator; a program does not import this file."""
+
+
+def times(text: str, count: i64) -> str:
+    """`text`, `count` times over; empty for a count of 0 or below, as in Python. Built by
+    doubling, so the cost is about twice the length of the result."""
+    result = ""
+    doubled = text.copy()
+    left = count
+    while left > 0:
+        if left % 2 == 1:
+            result += doubled
+        left //= 2
+        if left > 0:
+            doubled += doubled
+    return result

@@ -6,7 +6,6 @@
 //! as Baryon does (`tests/build/openngc.rs`); `tests/fixtures/from_name/generate.py` writes what
 //! `AstroPy` 8.0.2 makes of them.
 
-use super::sky_coord::close;
 use super::{baryon_build, package, stderr};
 use std::fs;
 use std::io;
@@ -59,22 +58,8 @@ fn from_name_gives_astropys_coordinates() -> io::Result<()> {
     assert!(output.status.success(), "{}", stderr(&output));
     let run = Command::new(&executable).current_dir(&directory).output()?;
     assert!(run.status.success(), "{}", stderr(&run));
-    same_or_close(&String::from_utf8_lossy(&run.stdout), EXPECTED);
+    assert_eq!(String::from_utf8_lossy(&run.stdout), EXPECTED);
     Ok(())
-}
-
-/// Checks `printed` against `expected`: exactly on Linux, where the coordinates are `AstroPy`'s to
-/// the bit, and elsewhere each number within the sky tests' bound for another platform's
-/// mathematics library (`sky_coord::close`), the words between them exactly.
-fn same_or_close(printed: &str, expected: &str) {
-    if cfg!(target_os = "linux") {
-        assert_eq!(printed, expected);
-        return;
-    }
-    assert_eq!(printed.lines().count(), expected.lines().count());
-    for (got, want) in printed.lines().zip(expected.lines()) {
-        close(&got.replace('\t', " "), &want.replace('\t', " "));
-    }
 }
 
 /// The program of [`from_name_reads_the_settings_file`]: two names with no catalogs given,
@@ -148,7 +133,7 @@ fn from_name_reads_the_settings_file() -> io::Result<()> {
          Unable to find coordinates for name 'Xyzzy' in {folder}/mine.csv, {folder}/openngc.tsv\n\
          121.17440830574387\n"
     );
-    same_or_close(&run(&variable())?, &found);
+    assert_eq!(run(&variable())?, found);
     fs::write(&settings, "[coordinates.catalogs.mine]\nnames = name\n")?;
     let path = settings.display();
     let unread = format!("{path}, line 1: [coordinates.catalogs.mine] sets no `path`\n");

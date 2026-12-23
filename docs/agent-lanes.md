@@ -75,7 +75,7 @@ Both agents edit these files, each only in the parts its work touches:
 
 - [`ROADMAP.md`](../ROADMAP.md): each agent adds and updates only its own rows.
 - [`CHANGELOG.md`](../CHANGELOG.md): each agent adds its own lines under Unreleased.
-- [`docs/reference/status.md`](reference/status.md), What builds today.
+- [`docs/reference/status.md`](reference/status.md), What works and what is coming.
 - The `LIBRARY` list in `crates/driver/src/library.rs`.
 
 Two open pull requests that change the same shared file conflict once the first merges. The rule

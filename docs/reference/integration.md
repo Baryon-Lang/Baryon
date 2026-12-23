@@ -63,7 +63,7 @@ Samples that do not fit a rule are a mistake in the program, so they panic where
 `initial` other than 0.0, or a number of samples for `romb` that is not one plus a power of 2.
 
 ```text
-panic: assertion failed: n == intervals, "romb needs one plus a power of 2 samples"
+panic: assertion failed: romb needs one plus a power of 2 samples
 ```
 
 ## `quad`: integrating a function
@@ -198,10 +198,9 @@ error: `"tan"` is not a `weight` that `quad` takes
    = note: `weight` takes "cos", "sin", "cauchy", "alg", "alg-loga", "alg-logb", "alg-log"
 ```
 
-The integral and its error have SciPy's bits wherever SciPy gives a defined result. The
-routines call `math.cos`, `math.sin`, `pow` and `math.log` for the weight, so on a system whose
-mathematical library rounds those differently from Linux's, such as macOS, a result can differ
-from SciPy's on Linux in its last bits.
+The integral and its error have SciPy's bits wherever SciPy gives a defined result. The routines
+call `math.cos`, `math.sin`, `pow` and `math.log` for the weight, which Baryon [rounds
+correctly](array-functions.md#correct-rounding), so a result is the same on every platform.
 
 - **`"cos"` and `"sin"`** run QAWO on a finite interval: the modified Clenshaw-Curtis rule of
   degree 24 on pieces where ω times the half-length exceeds 2, against Chebyshev moments of
@@ -255,7 +254,7 @@ below 1, `epsabs <= 0` with `epsrel` below max(50 × 2.2e-16, 5e-29), a break po
 interval with too small a `limit`, or as many break points as `limit`.
 
 ```text
-panic: assertion failed: limit >= 1, "Invalid 'limit' argument. There must be at least one subinterval"
+panic: assertion failed: Invalid 'limit' argument. There must be at least one subinterval
 ```
 
 ## `solve_ivp`: solving an ODE

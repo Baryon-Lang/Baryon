@@ -170,7 +170,7 @@ a radius of 15 takes about a hundred thousand spline evaluations.
 | `centroid_quadratic(data, fit_boxsize=7)` | The same | Agrees to 1e-13 pixels: NumPy solves the fit with LAPACK, Baryon with its own decomposition |
 | `fit_boxsize=(5, 7)` | Not taken | One odd side for both axes |
 | `centroid_1dg(data, error=error, mask=mask)`, `centroid_2dg(...)` | The same | Agree to 1e-12 pixels: the fits' singular value decompositions are Baryon's own, not LAPACK's. A fit that does not converge can end elsewhere |
-| `centroid_symmetry(data, mask=mask, radius=4.0)` | The same | None: the same centroid, to the bit on Linux |
+| `centroid_symmetry(data, mask=mask, radius=4.0)` | The same | None: the same centroid, to the bit |
 | `xpeak=`, `ypeak=`, `search_boxsize=` | Not taken | Deprecated in Photutils 3 |
 | `centroid_sources(data, x, y, box_size=21, error=error, centroid_func=centroid_2dg)` | The same | `error=` only with a `centroid_func` that takes it, else a compile error; Photutils refuses it for the others too, when the program runs |
 | `centroid_sources(..., centroid_func=centroid_quadratic, fit_boxsize=7)`, or `centroid_func=CentroidQuadratic(fit_boxsize=7)` | A function of the image and the mask that calls `centroid_quadratic(data, mask, fit_boxsize=7)`, as `_quadratic7` above | Baryon has no `**kwargs`, and passes a function only where its parameters are the image and the mask, or the image, its errors and the mask |
@@ -194,14 +194,13 @@ largest difference recorded being 7e-14; every centre of symmetry has the bits o
 Baryon's [correctly rounded functions](array-functions.md#correct-rounding), and NaN matches NaN.
 With an ordinary Photutils the Gaussian that fills masked pixels goes through another `exp`, and a
 last-bit difference there can lead Nelder-Mead, which stops within 1e-5 pixels of the minimum, to
-another point that close. On macOS the test still allows 1e-5 pixels (roadmap 3.31.3).
+another point that close.
 
 The other 180, from `gaussian.py`, are `centroid_1dg` and `centroid_2dg` of 80 images of a turned
 star, 5 to 25 pixels a side, half with errors, some with masks or NaN and infinite pixels, and four
 that Photutils refuses; and `centroid_sources` with `centroid_2dg` and errors on 20 images of two
-stars. Every one is within 1e-12 pixels of Photutils' on Linux, the largest difference recorded
-being 5e-15; on macOS the test still allows 1e-9 (roadmap 3.31.3). A further test checks every
-other error message.
+stars. Every one is within 1e-12 pixels of Photutils', the largest difference recorded being 5e-15.
+A further test checks every other error message.
 
 ## Not built yet
 

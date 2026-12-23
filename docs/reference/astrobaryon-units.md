@@ -2,8 +2,8 @@
 
 `astrobaryon.units` is AstroPy's table of units: every unit `astropy.units` names, under every
 name AstroPy gives it, for the compile-time quantities of [Units of measure](units.md)
-(roadmap 4.2.3.1). [What builds today](status.md#fundamental-astronomy) lists what is in and
-what is not.
+(roadmap 4.2.3.1). [What works and what is coming](status.md#fundamental-astronomy) lists what is in
+and what is not.
 
 ```python
 from astrobaryon import units as u
@@ -100,9 +100,9 @@ def main() -> Raises[None, u.UnitConversionError]:
 
 The pairs live in `crates/driver/library/astrobaryon_units_equivalencies.byn` and
 `astrobaryon_units_equivalency_kinds.byn`. The tests
-`crates/driver/tests/build/astrobaryon_equivalencies.rs` check 2,510 conversions of the library
-and 872 through these names, single values and arrays, and AstroPy's message for 167 pairs of
-units no pair joins, against AstroPy 8.0.3, to the last bit on Linux.
+`crates/driver/tests/build/astrobaryon_equivalencies.rs` check 2,510 conversions of the library and
+872 through these names, single values and arrays, and AstroPy's message for 167 pairs of units no
+pair joins, against AstroPy 8.0.3, to the last bit.
 
 ## Cost
 
