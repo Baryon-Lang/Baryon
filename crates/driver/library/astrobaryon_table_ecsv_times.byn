@@ -7,7 +7,7 @@ The compiler calls these functions for a field that is a `Time`; a program canno
 """
 
 from astrobaryon.time import Time
-from astrobaryon_table_ecsv_file import time_cells
+from astrobaryon_table_columns import time_cells
 from astrobaryon_table_ecsv_write import ecsv_text_cells
 from astrobaryon_time_many import numbers_written, texts_written
 from astrobaryon_time_rules import DATETIME

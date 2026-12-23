@@ -328,7 +328,7 @@ def main() -> Raises[None, OSError | ValueError]:
     except ValueError as error:
         print(error.message)
     try:
-        Table.write(stars, "new.fits")
+        Table.write(stars, "new.vot")
     except ValueError as error:
         print(error.message)
 "##;
@@ -353,11 +353,11 @@ number: column 'd', row 2: could not read 'two' as f64
 quote: bad.ecsv: a quote opened in row 1 is never closed
 delimiter: bad.ecsv: only a space or a comma may separate the fields of ECSV
 no file: No such file or directory absent.ecsv
-ending: stars.txt: the file's name does not say its format; end it in .ecsv, or give format="ascii.ecsv"
-format: bad.ecsv: `Table` has no format 'votable' yet; it has 'ascii.ecsv'
+ending: stars.txt: the file's name does not say its format; end it in .ecsv or .fits, or give `format=`
+format: bad.ecsv: `Table` has no format 'votable' yet; it has 'ascii.ecsv' and 'fits'
 True File bad.ecsv already exists. If you mean to replace it then use the argument "overwrite=True".
 new.ecsv: two columns would be named 'd'
-new.fits: the file's name does not say its format; end it in .ecsv, or give format="ascii.ecsv"
+new.vot: the file's name does not say its format; end it in .ecsv or .fits, or give `format=`
 "#;
 
 /// Each error says what is wrong and where; blank lines, notes and runs of spaces are read.
@@ -437,7 +437,7 @@ comments = [first, second]
 
 
 table: DataFrame[Row] = Table.read("empty.ecsv", columns={"B_V": "B-V"})]
-catalog.txt: the file's name does not say its format; end it in .ecsv, or give format="ascii.ecsv"
+catalog.txt: the file's name does not say its format; end it in .ecsv or .fits, or give `format=`
 No such file or directory none.ecsv
 "#;
 

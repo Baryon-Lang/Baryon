@@ -59,6 +59,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `Table.write` keep the three in an ECSV file as AstroPy does, and a time that says more than a
   `Time` holds is an error ([reference](docs/reference/astrobaryon-table.md#columns-of-times),
   roadmap 4.2.6.4).
+- **FITS tables with units**: `Table.read("stars.fits")` converts each column from its `TUNITn` to the
+  field's unit, `Table.write` writes the units as AstroPy does, and `Table.info` lists the columns.
+  A unit, a time's scale or a position's frame that would be lost is an error
+  ([reference](docs/reference/astrobaryon-table.md#fits-files), roadmap 4.2.6.7).
 
 ### Changed
 

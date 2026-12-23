@@ -348,6 +348,7 @@ mod struct_operators;
 mod structs;
 mod subprocess;
 mod tabbed_names;
+mod table_fits;
 mod temporaries;
 mod testing;
 mod text;
