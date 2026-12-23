@@ -1,13 +1,20 @@
-"""Repeating a text, `text * count` (language reference, "Text"). The compiler calls `times` for
-the operator; a program does not import this file."""
+"""Repeating a text or a list, `text * count` and `values * count` (language reference, "Text" and
+"Lists"). The compiler calls `times` for a text, and `repeats` before it repeats a list; a program
+does not import this file."""
+
+MOST: Final = 9223372036854775807  # the largest `i64`
+LARGE: Final = 268435456  # bytes, 2**28, from which the memory is asked for before the work starts
 
 
 def times(text: str, count: i64) -> str:
     """`text`, `count` times over; empty for a count of 0 or below, as in Python. Built by
-    doubling, so the cost is about twice the length of the result."""
+    doubling, so the cost is about twice the length of the result. Stops the program when the
+    memory has no room for it."""
     result = ""
+    left = repeats(len(text), 1, count)
+    if left == 0:
+        return result
     doubled = text.copy()
-    left = count
     while left > 0:
         if left % 2 == 1:
             result += doubled
@@ -15,3 +22,18 @@ def times(text: str, count: i64) -> str:
         if left > 0:
             doubled += doubled
     return result
+
+
+def repeats(length: i64, size: i64, count: i64) -> i64:
+    """How many times to go over `length` elements of `size` bytes or more to repeat them `count`
+    times: 0 when that gives nothing. Stops the program when the memory has no room for the result,
+    as Python raises `MemoryError`, where adding the elements one by one would first fill it."""
+    bytes = length * size
+    if bytes == 0 or count <= 0:
+        return 0
+    total = bytes * count if count <= MOST // bytes else MOST
+    if total >= LARGE:
+        # The system refuses here what it cannot give, and sets nothing aside for the rest.
+        room: Array[u8, 1] = Array.zeros(total)
+        assert len(room) == total
+    return count
