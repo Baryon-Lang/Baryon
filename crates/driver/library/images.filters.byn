@@ -33,6 +33,7 @@ from images_edges import sharpened
 from images_gauss import blurred_bytes, blurred_floats, blurred_words
 from images_hues import hue_saturated
 from images_modes import depth_in
+from images_ranks import median_bytes, median_words
 from images_smooth import Neighborhood, median_blurred
 from images_tones import brightness_contrast as _brightened
 from images_tones import levels as _leveled
@@ -173,7 +174,8 @@ def median_blur(image: Image, radius: int = 3) -> Raises[Image, ValueError]:
     """The picture with each sample replaced by the middle one, in order, of those in the circle of
     `radius` pixels around it. Specks vanish and edges stay sharp. The edge pixels repeat outwards.
 
-    The time grows a little faster than the square of the radius.
+    For 8-bit and 16-bit pictures the time grows with the radius. For float ones it grows a little
+    faster than its square, and is much longer.
 
     ```python
     def main() -> Raises[None, OSError | ValueError]:
@@ -186,6 +188,11 @@ def median_blur(image: Image, radius: int = 3) -> Raises[Image, ValueError]:
     """
     if radius < 0:
         raise ValueError("radius must be >= 0")
+    depth = depth_in(image.mode)
+    if depth == 8:
+        return Image.fromarray(median_bytes(image.to_array(u8), radius))
+    if depth == 16:
+        return Image.fromarray(median_words(image.to_array(u16), radius))
     return _of_light(
         image, median_blurred(_light(image), radius, Neighborhood.CIRCLE, 0.5, 0.5)
     )

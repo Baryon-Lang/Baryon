@@ -299,6 +299,27 @@ on its side: equal to 1e-6
 16 bits against floats: at most 1 step True
 ";
 
+/// `median_blur` counts the samples of 8-bit and 16-bit pictures and sorts those of float ones: both
+/// give the same, with every alpha, and where the circle is larger than the picture.
+#[test]
+fn counting_and_sorting_find_the_same_medians() -> io::Result<()> {
+    let found = printed(
+        "images-ranks",
+        include_str!("../fixtures/images/ranks.byn"),
+        &[],
+    )?;
+    assert_eq!(found, RANKS);
+    Ok(())
+}
+
+/// What `ranks.byn` prints.
+const RANKS: &str = "\
+1 by 1: 24 pixels, 0 samples differ
+7 by 2: 336 pixels, 0 samples differ
+1 by 13: 312 pixels, 0 samples differ
+24 by 19: 10944 pixels, 0 samples differ
+";
+
 /// The filters and layers a program calls: nothing changes without a setting, single pixels follow
 /// their formulas, the mode and the alpha stay, and wrong settings raise.
 #[test]

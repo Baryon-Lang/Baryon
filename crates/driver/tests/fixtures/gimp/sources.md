@@ -68,6 +68,7 @@ cannot be read from the output, and **Red Eye Removal**. Each waits for a publis
 | `convolved` | Published: the definition. Tried: how alpha counts |
 | `balance` | Published: GIMP's manual on Convolution Matrix gives the divisor and the offsets of 128 and 255 |
 | `pixelized` | Published: the manual. Read off: where the blocks lie |
+| `images_ranks` | Published: Huang, Yang and Tang (1979). It gives what `median_blurred` gives |
 | `median_blurred` | Published: the median. Read off: the shape of the area. Tried: 18 numbers of steps for the alpha |
 | `selectively_blurred` | Published: the manual. Read off: the deviation, from a single bright pixel. Tried: which pixels are compared |
 | `curvature_blurred` | Published: Osher and Sethian (1988). Read off: the size of a step |
