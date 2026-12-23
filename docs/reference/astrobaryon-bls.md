@@ -94,6 +94,8 @@ for each phase of each duration of each period.
 | `power` with a NaN or infinite time | `ValueError` with AstroBaryon's message; AstroPy's `"fast"` crashes Python and `"slow"` raises `TypeError` |
 | Times more than 2**52 periods apart | Folded into one period and searched; AstroPy's C may leave entries unset |
 | `compute_stats` with a transit number past the largest `int` | `ValueError` with AstroBaryon's message |
+| `compute_stats` of times that span more transits than an array holds, 2**60 | `ValueError`, as in AstroPy, with AstroBaryon's message |
+| `power` with an infinite period, or one of 2**60 bins | `ValueError`; AstroPy raises `MemoryError` |
 
 ## Validation
 
