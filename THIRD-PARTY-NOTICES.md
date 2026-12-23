@@ -846,6 +846,46 @@ DAMAGE.
 | [`crates/driver/library/astrobaryon_viz_normalize.byn`](crates/driver/library/astrobaryon_viz_normalize.byn) | `ImageNormalize`, `SimpleNorm`, `simple_norm`, `imshow_norm` and `imshow_simple_norm` of `astropy/visualization/mpl_normalize.py` |
 | [`crates/driver/tests/fixtures/visualization/`](crates/driver/tests/fixtures/visualization/) | The script that records AstroPy's stretches, intervals and normalizations, and the programs that check them, with its values |
 
+## PyYAML
+
+The YAML header of an ECSV table (roadmap 4.2.6.1) is read and written by the rules of PyYAML 6.0.5,
+which AstroPy uses for it, ported to Baryon: how `yaml/scanner.py` finds the ends of a scalar, what
+`yaml/resolver.py` takes a scalar without quotes for, and how `yaml/emitter.py` chooses quotes and
+breaks lines.
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/yaml_nodes.byn`](crates/driver/library/yaml_nodes.byn) | The types of scalars without quotes |
+| [`crates/driver/library/yaml_scanner.byn`](crates/driver/library/yaml_scanner.byn) | Scalars, tags, anchors and aliases read |
+| [`crates/driver/library/yaml_reader.byn`](crates/driver/library/yaml_reader.byn) | Mappings and sequences read |
+| [`crates/driver/library/yaml_writer.byn`](crates/driver/library/yaml_writer.byn) | A document written |
+| [`crates/driver/tests/fixtures/ecsv_headers/`](crates/driver/tests/fixtures/ecsv_headers/) | The script that records what PyYAML writes and reads, and its values |
+
+PyYAML is under the MIT license:
+
+```text
+Copyright (c) 2017-2021 Ingy döt Net
+Copyright (c) 2006-2016 Kirill Simonov
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Photutils
 
 Photutils-Baryon (roadmap 4.7) ports Photutils 3.1.1, keeping its names. `photutils.datasets`
