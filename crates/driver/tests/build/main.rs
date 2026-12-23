@@ -285,6 +285,7 @@ mod signed_literals;
 mod sky_altaz;
 mod sky_apertures;
 mod sky_barycentric;
+mod sky_benchmark;
 mod sky_bodies;
 mod sky_centre;
 mod sky_chains;
