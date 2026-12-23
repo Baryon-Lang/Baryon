@@ -20,9 +20,7 @@ with those files beside it, copies its data file in, and expects it to print onl
 | `record_public.py` | The script that writes `public.txt`, `light_curve.fits` and `other.fits` |
 
 Every expected value is AstroPy's, written as the shortest decimal that reads back as the same
-`f64`, and every check asks for it to the last bit: the binned values on every platform, the
-seconds, folds and dates where the maths library is glibc's, as on the Linux x86_64 machine
-that recorded them, since a difference between two time scales passes through `sin` and `cos`.
+`f64`, and every check asks for it to the last bit.
 
 ## Regenerating
 

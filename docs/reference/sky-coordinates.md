@@ -385,8 +385,7 @@ AstroPy's after its own `.to(u.au)`. That is 360 lines, every digit AstroPy's.
 That check holds when AstroPy runs on Baryon's [correctly rounded
 functions](array-functions.md#correct-rounding). An ordinary AstroPy's `sin`, `cos` and `atan2` can
 round a last bit differently, and on a CPU with AVX-512 NumPy 2.5 uses its own `arctan2`, which
-does so for about one value in thirteen. On macOS the tests still allow an angle one microarcsecond
-and any other number 1e-13 of itself or of 1, whichever is larger (roadmap 3.31.3).
+does so for about one value in thirteen.
 
 A distance given to `SkyCoord` is held in parsecs, where AstroPy keeps the unit it was given. A
 transform rotates the position as a vector of that length, so with a distance in another unit the
