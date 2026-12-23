@@ -38,8 +38,8 @@ def line_weights(
     first that counts and how many do. Pixel centres are at whole numbers.
 
     `widened` is how many old pixels one new pixel covers, at least 1: the curve is widened by it,
-    so that a picture that shrinks uses every pixel (Turkowski, "Filters for Common Resampling Tasks",
-    1990). The weights add up to 1 over the pixels there are, so that a flat picture stays flat up
+    so that a picture that shrinks uses every pixel (Turkowski, "Filters for Common Resampling
+    Tasks", 1990). The weights add up to 1 over the pixels there are, so that a flat picture stays flat up
     to its edge. `center` is at most half a pixel outside the line, and `weights` holds `length`."""
     if kernel == Kernel.NEAREST:
         weights[0] = 1.0
@@ -54,8 +54,9 @@ def line_weights(
     if kernel == Kernel.CUBIC and widened == 1.0 and center >= 1.0 and center < f64(length - 2):
         return _cubic_weights(center, weights)
     reach = kernel_reach(kernel) * widened
-    first = max(int(floor(center - reach)) + 1, 0)
-    last = min(int(floor(center + reach)), length - 1)
+    # Cut to the line before they become whole numbers, which cannot hold every `reach`.
+    first = floor(max(center - reach, -1.0)) + 1
+    last = floor(min(center + reach, f64(length - 1)))
     count = last - first + 1
     total = 0.0
     for i in range(count):

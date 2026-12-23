@@ -185,6 +185,10 @@ def main() -> Raises[None, OSError | ValueError]:
     print("there and back:", abs(x - 5.0) < 1e-12 and abs(y - 7.0) < 1e-12)
     same = Transform.from_matrix(move.matrix)
     print("from its matrix:", same.apply(5.0, 7.0)[0] == move.apply(5.0, 7.0)[0])
+    for scale in [1e-20, 1e-100]:
+        seven = Array.fill((5, 6), 7.0)
+        mean = resample(seven, Transform.scaling(scale, scale), shape=(1, 1))[0, 0]
+        print(f"shrunk to {scale}: {mean:.6f}")
     refused("no width", no_width)
     refused("not finite", not_finite)
     refused("flattened", flattened)

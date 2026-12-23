@@ -1,6 +1,6 @@
-//! `images.transforms` (roadmap 4.8.9.2 and 4.8.9.3), built and run: moves of small pictures against a
-//! `NumPy` program written from the published formulas, drawn stars and noise, the errors, and the
-//! reference page's programs. The programs and `record.py` are in
+//! `images.transforms` (roadmap 4.8.9.2 and 4.8.9.3), built and run: moves of small pictures
+//! against a `NumPy` program written from the published formulas, drawn stars and noise, the errors,
+//! and the reference page's programs. The programs and `record.py` are in
 //! `tests/fixtures/image_transforms`.
 
 use super::{baryon_build, package, program_command, stderr};
@@ -44,6 +44,8 @@ const MOVES: &str = "\
 as Image.resize: True
 there and back: True
 from its matrix: True
+shrunk to 1e-20: 7.000000
+shrunk to 1e-100: 7.000000
 no width: the transform has no inverse: it leaves a line or a point
 not finite: every number of a transform must be finite
 flattened: the transform has no inverse: it leaves a line or a point
@@ -128,8 +130,8 @@ on one line: ValueError(message='the frames do not match: no three stars lie as 
 one place: ValueError(message='the frames do not match: no three stars lie as three of the other do')
 ";
 
-/// Drawn planets and ground are lined up across shifts, noise and holes; unrelated ground is refused,
-/// and so is each misuse.
+/// Drawn planets and ground are lined up across shifts, noise and holes; unrelated ground is
+/// refused, and so is each misuse.
 #[test]
 fn frames_without_stars_are_lined_up_or_refused() -> io::Result<()> {
     let found = printed(
@@ -151,6 +153,7 @@ unrelated ground: 0 of 20 matched
 with holes: True
 flat: the frames do not match: chance explains what they have in common
 nothing finite: the frames do not match: chance explains what they have in common
+too large: the frames do not match: chance explains what they have in common
 other shapes: both frames must have the same shape
 small: a frame must be at least 16 pixels on each side
 no smoothing: smoothing must be from 0.5 to 20 pixels

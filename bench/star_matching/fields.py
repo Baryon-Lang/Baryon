@@ -52,7 +52,8 @@ def seen(random, places, flux, missed, false, error):
 
 
 def pairs(count, only=""):
-    """`count` pairs of every kind whose name holds `only`: the kind, the two lists and the matrix between them."""
+    """`count` pairs of every kind whose name holds `only`: the kind, the two lists and the matrix
+    between them."""
     for number, (kind, settings) in enumerate(KINDS.items()):
         if only not in kind:
             continue

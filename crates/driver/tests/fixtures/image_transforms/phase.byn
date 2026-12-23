@@ -132,6 +132,7 @@ def main() -> Raises[None, ValueError]:
     flat: Array[f64, 2] = Array.fill((40, 40), 7.0)
     refused("flat", flat, flat, 2.0)
     refused("nothing finite", Array.fill((40, 40), nan), flat, 2.0)
+    refused("too large", ground(what, 0.0, 0.0) * 1e200, ground(what, 4.3, -2.6) * 1e200, 2.0)
     refused("other shapes", flat, Array.fill((40, 41), 7.0), 2.0)
     refused("small", Array.fill((15, 40), 7.0), Array.fill((15, 40), 7.0), 2.0)
     refused("no smoothing", flat, flat, 0.0)

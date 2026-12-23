@@ -31,7 +31,8 @@ def row(found, shifts, seconds):
     away = np.hypot(*(found - shifts).T)
     right = given & (away < 2)
     middle = f"{np.median(away[right]):.3f}" if right.any() else "-"
-    return f"{right.sum()} | {(given & ~right).sum()} | {middle} | {1000 * seconds / len(found):.1f}"
+    wrong = (given & ~right).sum()
+    return f"{right.sum()} | {wrong} | {middle} | {1000 * seconds / len(found):.1f}"
 
 
 def main():
