@@ -52,7 +52,7 @@ def measured_one(
     count = found.positions.shape[0]
     sums = _sums(
         data, error, mask, found.positions, found.shape, how, code,
-        _labels(segmentation_image, labels, code, count, data), segmentation_image,
+        resolved_labels(segmentation_image, labels, code, count, data), segmentation_image,
     )
     errors: Array[f64, 1] = Array.zeros(count) + nan
     if error is not None:
@@ -105,7 +105,7 @@ def _sums(
     )
 
 
-def _labels(
+def resolved_labels(
     segmentation_image: SegmentationImage | None, labels: list[int] | None, code: int,
     count: int, data: Array[f64, 2],
 ) -> Raises[Array[int, 1], ValueError]:

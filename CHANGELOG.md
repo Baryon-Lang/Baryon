@@ -170,6 +170,12 @@ Changes merged since 0.4.2. They become the notes of the next release.
   circles take 0.12 s on 4 cores, where they took 0.33 s
   ([Several apertures at once](docs/reference/photutils-aperture.md#several-apertures-at-once),
   roadmap 4.7.24).
+- `ApertureStats` leaves out or corrects neighbouring sources' light with `segmentation_image=`,
+  `labels=` and `mask_method=`, chooses apertures with `select_id` and `select_ids`, and gives
+  `to_table`, `bbox` and the cutouts `data_cutout`, `data_sum_cutout` and `error_sum_cutout` with
+  their masks. It runs on every core: 100,000 circles take 0.6 s on 4 cores, where Photutils takes
+  1.1 s ([Crowded fields](docs/reference/photutils-aperture-stats.md#crowded-fields), roadmap
+  4.7.25).
 - `SourceCatalog` gives each source's own apertures, to draw or to measure another image in:
   `kron_aperture`, `make_kron_apertures`, `make_circular_apertures`, `local_background_aperture`,
   `plot_kron_apertures` and `plot_circular_apertures`. A Kron aperture is always an ellipse, where

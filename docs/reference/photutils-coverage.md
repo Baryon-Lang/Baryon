@@ -39,7 +39,7 @@ Baryon and in what order the rows are built.
 | `ApertureAttribute` | Not provided | A descriptor that checks an attribute when it is set: each aperture checks its arguments in `__init__`, with Photutils' messages |
 | `ApertureMask` | Mapped | [`ApertureMask`](photutils-aperture.md#masks-and-bounding-boxes) |
 | `AperturePhotometry` | Mapped | [`AperturePhotometry`](photutils-aperture.md); a list of apertures in one call; `to_table` for one aperture |
-| `ApertureStats` | Mapped | [`ApertureStats`](photutils-aperture-stats.md) |
+| `ApertureStats` | Mapped | [`ApertureStats`](photutils-aperture-stats.md), with segmentation masking, `select_ids`, `to_table` and cutouts |
 | `BoundingBox` | Mapped | [`BoundingBox`](photutils-aperture.md#masks-and-bounding-boxes) |
 | `CircularAnnulus` | Mapped | [`CircularAnnulus`](photutils-aperture.md) |
 | `CircularAperture` | Mapped | [`CircularAperture`](photutils-aperture.md) |
@@ -259,7 +259,7 @@ Baryon and in what order the rows are built.
 
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
-| `SEGMENTATION_FLAGS` | Not yet built | 4.7.9 |
+| `SEGMENTATION_FLAGS` | Not provided | Photutils' registry object of flag definitions: [`decode_segmentation_flags`](photutils-catalog.md#making-a-catalog) names the bits |
 | `Segment` | Mapped | [`Segment`](photutils-segmentation.md#segments-and-outlines); `mask` in place of the masked arrays; its `polygon` is an `Outline` |
 | `SegmentationImage` | Mapped | [`SegmentationImage`](photutils-segmentation.md#segmentationimage); labels are given as lists; `polygons` are `Outline`s with GDAL's rings; patches and `plot_patches` drawn as Photutils draws them; `imshow` and `imshow_map` draw on an axes with matplotlib's pixels; `cmap` is a table of RGBA colours; no regions or indexing yet |
 | `SourceCatalog` | Mapped | [`SourceCatalog`](photutils-catalog.md); arrays always, no units; cutouts as lists, `cutout_mask` for the masked forms; sky properties with `wcs=`; `select_label` and `select_labels`; per-source apertures as lists, a Kron one always an ellipse; in 4.7.20, `catalog[i]` waits for class indexing (`__getitem__`) and `to_table(columns=...)` for a table whose columns are named when the program runs ([idea I.89](../../ROADMAP.md#ideas)); `detection_catalog` as Photutils |

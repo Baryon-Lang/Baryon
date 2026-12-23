@@ -872,10 +872,14 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils.utils.byn`](crates/driver/library/photutils.utils.byn) | The names `photutils.utils` re-exports |
 | [`crates/driver/library/photutils_anyaperture.byn`](crates/driver/library/photutils_anyaperture.byn) | The conversion and checks of a list of apertures, from `aperture/photometry.py` and `aperture/stats.py` |
 | [`crates/driver/library/photutils_aperstats.byn`](crates/driver/library/photutils_aperstats.byn) | `ApertureStats` and its properties, from `aperture/stats.py` |
+| [`crates/driver/library/photutils_apcutout.byn`](crates/driver/library/photutils_apcutout.byn) | `ApertureStats`' cutouts and their masks, from `aperture/stats.py` |
 | [`crates/driver/library/photutils_apmeasure.byn`](crates/driver/library/photutils_apmeasure.byn) | `AperturePhotometry`'s measuring, from `aperture/photometry.py`, and the segmentation inputs' checks, from `aperture/_segmentation.py` |
+| [`crates/driver/library/photutils_appixels.byn`](crates/driver/library/photutils_appixels.byn) | Each aperture's pixel gathering and sigma clipping, from `aperture/_batch_stats.pyx` |
 | [`crates/driver/library/photutils_apsegment.byn`](crates/driver/library/photutils_apsegment.byn) | The segmentation masking of one aperture pixel, from `aperture/_batch_overlap.pxd`'s `_classify_seg_pixel` |
+| [`crates/driver/library/photutils_apselect.byn`](crates/driver/library/photutils_apselect.byn) | `ApertureStats.select_ids`, from `aperture/stats.py` |
 | [`crates/driver/library/photutils_apshape.byn`](crates/driver/library/photutils_apshape.byn) | `ApertureStats`' checks and quality flags, from `aperture/stats.py`, and the covariance, its floor and eigenvalues, from `utils/_moments.py` |
-| [`crates/driver/library/photutils_apstats.byn`](crates/driver/library/photutils_apstats.byn) | Each aperture's pixel gathering, sigma clipping, statistics, moments and clipped sums, from `aperture/_batch_stats.pyx` |
+| [`crates/driver/library/photutils_apstable.byn`](crates/driver/library/photutils_apstable.byn) | `ApertureStats.to_table`'s default columns, from `aperture/stats.py` |
+| [`crates/driver/library/photutils_apstats.byn`](crates/driver/library/photutils_apstats.byn) | Each aperture's statistics, moments and clipped sums, from `aperture/_batch_stats.pyx` |
 | [`crates/driver/library/photutils_background.byn`](crates/driver/library/photutils_background.byn) | `Background2D`, from `background/background_2d.py` |
 | [`crates/driver/library/photutils_boxes.byn`](crates/driver/library/photutils_boxes.byn) | The rectangular apertures and annuli, and polygon apertures |
 | [`crates/driver/library/photutils_boxstats.byn`](crates/driver/library/photutils_boxstats.byn) | Each box's sigma clipping, median, median absolute deviation and biweight sums, from `aperture/_batch_stats.pyx` |

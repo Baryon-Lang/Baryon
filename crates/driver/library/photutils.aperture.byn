@@ -23,6 +23,7 @@ from photutils_anyaperture import AnyPixelAperture as AnyPixelAperture
 from photutils_anyaperture import AnySkyAperture as AnySkyAperture
 from photutils_anyaperture import placed, sky_placed
 from photutils_aperstats import ApertureStats as ApertureStats
+from photutils_apstable import ApertureStatsRow as ApertureStatsRow
 from photutils_boxes import PolygonAperture as PolygonAperture
 from photutils_boxes import RectangularAnnulus as RectangularAnnulus
 from photutils_boxes import RectangularAperture as RectangularAperture

@@ -431,13 +431,27 @@ def _summed(
         bits |= NON_FINITE_DATA
     if error is not None and not isfinite(variance):
         bits |= NON_FINITE_ERROR
+    counts = (weighted, valid, neighbours, uncorrected)
+    bits |= count_flags(shape, grid, rows, columns, use_exact, subpixels, counts)
+    return _Summed(total=total, variance=variance, area=area, flags=bits)
+
+
+def count_flags(
+    shape: Shape, grid: Grid, rows: int, columns: int, use_exact: bool, subpixels: int,
+    counts: tuple[int, int, int, int],
+) -> int:
+    """The flag bits, as Photutils' `_counts_to_flag_bits`, that follow from how the box `grid`
+    lies on an image of `rows` by `columns` and from the `counts` of its pixels on the image:
+    those with a positive fraction, those of them that counted, those of neighbouring sources,
+    and those of neighbours left uncorrected."""
+    weighted, valid, neighbours, uncorrected = counts
+    bits = 0
     if neighbours > 0:
         bits |= NEIGHBOUR_PIXELS
     if uncorrected > 0:
         bits |= UNCORRECTED_PIXELS
-    clipped = grid.ixmin < 0 or grid.ixmax > columns or grid.iymin < 0 or grid.iymax > rows
     outside = False
-    if clipped:
+    if grid.ixmin < 0 or grid.ixmax > columns or grid.iymin < 0 or grid.iymax > rows:
         outside = use_exact or _weighted_outside(
             shape, grid, rows, columns, use_exact, subpixels,
         )
@@ -449,7 +463,7 @@ def _summed(
         bits |= PARTIAL_OVERLAP
     if weighted > 0 and valid == 0:
         bits |= ALL_MASKED
-    return _Summed(total=total, variance=variance, area=area, flags=bits)
+    return bits
 
 
 def _weighted_outside(

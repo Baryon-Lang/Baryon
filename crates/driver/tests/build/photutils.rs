@@ -204,6 +204,45 @@ fn aperture_stats_match_photutils() -> io::Result<()> {
     Ok(())
 }
 
+/// `ApertureStats` with a segmentation image gives Photutils' table, flags, cutouts and masks for
+/// 50 recorded calls, ten per `mask_method`, and the same bits for apertures chosen by id; then
+/// its messages for labels, a method and an id that do not fit.
+#[test]
+fn masked_aperture_stats_match_photutils() -> io::Result<()> {
+    let program = include_str!("../fixtures/photutils/stats_masked.byn");
+    assert_eq!(
+        printed("photutils-stats-masked", program, &["stats_masked.txt"])?,
+        "[2] 1 {2: ['partial_overlap', 'non_finite_data']}\n\
+         BoundingBox(ixmin=49, ixmax=56, iymin=17, iymax=24)\n\
+         7 is not a valid source ID number\n\
+         mask_method must be one of ('none', 'mask', 'source_only', 'background_only', \
+         'correct')\n\
+         segmentation_image must be input when mask_method is not 'none'\n\
+         labels must be input when segmentation_image is input and mask_method is not 'none'\n\
+         labels [21] are not present in the segmentation_image\n\
+         labels must have the same length as the number of aperture positions\n\
+         done\n"
+    );
+    Ok(())
+}
+
+/// The `ApertureStats` page's crowded-field program, read from the page itself, prints what the
+/// page shows, which is what Photutils prints for the same image.
+#[test]
+fn the_reference_s_crowded_field_example_runs() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/photutils-aperture-stats.md");
+    let section = page.split("## Crowded fields\n").nth(1).unwrap_or_default();
+    let block = |kind: &str| -> String {
+        let rest = section.split(kind).nth(1).unwrap_or_default();
+        rest[..rest.find("```").unwrap_or_default()].to_owned()
+    };
+    prints(
+        "photutils-crowded-page",
+        &block("```python\n"),
+        &block("```text\n"),
+    )
+}
+
 /// The `ApertureStats` page's example, read from the page itself, prints the table the page
 /// shows: the four sources of Photutils' example image.
 #[test]

@@ -19,9 +19,11 @@ from astrobaryon_wcs_wcs import WCS
 
 from astrobaryon_stats_clip import SigmaClip
 from photutils_anyaperture import placed
-from photutils_aperstats_results import ApertureResults, results
+from photutils_aperstats_results import ApertureResults, results, results_at
+from photutils_apselect import id_places
 from photutils_apshape import measure
 from photutils_placing import PixelAperture, SkyAperture
+from photutils_segmimage import SegmentationImage
 
 
 class ApertureStats(Struct):
@@ -50,23 +52,32 @@ class ApertureStats(Struct):
         sigma_clip: SigmaClip | None = None,
         sum_method: str = "exact", subpixels: int = 5, ddof: int = 0,
         local_bkg: Array[f64, 1] | None = None, wcs: WCS | None = None,
+        segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
+        mask_method: str = "none",
     ) -> Raises[None, ValueError]:
         """Measures `data` inside each aperture of `aperture`. `error` is each pixel's
         1-sigma error, `mask` marks pixels to leave out, `sigma_clip` clips each aperture's
         values before measuring, `sum_method` and `subpixels` weight the pixels of the sums as
         in `aperture_photometry`, `ddof` is the delta degrees of freedom of `var` and `std`, and
         `local_bkg` is a background per pixel to subtract, one value for every aperture or one
-        per aperture. `wcs`, a world coordinate system, gives the sky properties. Raises
-        `ValueError` with Photutils' messages for an `error` or `mask` whose shape is not
-        `data`'s, an unknown `sum_method`, `subpixels` below 1 with `"subpixel"`, a negative
-        `ddof`, or a `local_bkg` of another length or not finite.
-        Cost: each aperture's bounding box four times and one sort of its values."""
+        per aperture. `wcs`, a world coordinate system, gives the sky properties.
+        `segmentation_image` and `labels`, the source of each aperture, leave out or replace
+        the pixels of other sources by `mask_method`: `"none"`, `"mask"`, `"source_only"`,
+        `"background_only"` or `"correct"`, as in `aperture_photometry`. Raises
+        `ValueError` with Photutils' messages for an `error`, `mask` or `segmentation_image`
+        whose shape is not `data`'s, an unknown `sum_method`, `subpixels` below 1 with
+        `"subpixel"`, a negative `ddof`, a `local_bkg` of another length or not finite, an
+        unknown `mask_method`, or `labels` missing, of another length or not in the image.
+        Cost: each aperture's bounding box twice and one sort of its values, shared among
+        the cores, and a copy of the part of the images the apertures cover."""
         found = placed(aperture, None)
-        measured = measure(
+        measured, pictures = measure(
             data, found.positions, found.shape, error, mask, sigma_clip, sum_method,
-            subpixels, ddof, local_bkg,
+            subpixels, ddof, local_bkg, segmentation_image, labels, mask_method,
         )
-        self.results = results(measured, found.positions, sum_method, subpixels, ddof, wcs)
+        self.results = results(
+            measured, pictures, found.positions, sum_method, subpixels, ddof, wcs,
+        )
 
     def __init__[A: SkyAperture](
         self, data: Array[f64, 2],
@@ -75,13 +86,36 @@ class ApertureStats(Struct):
         sigma_clip: SigmaClip | None = None,
         sum_method: str = "exact", subpixels: int = 5, ddof: int = 0,
         local_bkg: Array[f64, 1] | None = None, *, wcs: WCS,
+        segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
+        mask_method: str = "none",
     ) -> Raises[None, ValueError]:
         """Measures `data` inside sky apertures carried to pixels through `wcs` by their
         `to_pixel`, otherwise as for their pixel shapes. `wcs` is needed, where Photutils
         raises `ValueError` without one."""
         found = aperture._placed(wcs)
-        measured = measure(
+        measured, pictures = measure(
             data, found.positions, found.shape, error, mask, sigma_clip, sum_method,
-            subpixels, ddof, local_bkg,
+            subpixels, ddof, local_bkg, segmentation_image, labels, mask_method,
         )
-        self.results = results(measured, found.positions, sum_method, subpixels, ddof, wcs)
+        self.results = results(
+            measured, pictures, found.positions, sum_method, subpixels, ddof, wcs,
+        )
+
+    def __init__(self, results: Owned[ApertureResults]):
+        """The statistics of measurements already made. Internal: `select_ids` makes one."""
+        self.results = results
+
+    def select_id(self, id_num: int) -> Raises[ApertureStats, ValueError]:
+        """The statistics of the aperture whose `id` is `id_num` alone, as `select_ids`."""
+        return self.select_ids([id_num])
+
+    def select_ids(self, id_nums: list[int]) -> Raises[ApertureStats, ValueError]:
+        """The statistics of the apertures whose `id` is in `id_nums`, in that order; each
+        keeps its `id`, and nothing is measured again. Raises Photutils' `ValueError` for an
+        id this one lacks. Cost: a copy of the images it keeps and of the measurements."""
+        return ApertureStats(results_at(self.results, id_places(self.results.ids, id_nums)))
+
+    def select_ids(self, id_nums: Array[int, 1]) -> Raises[ApertureStats, ValueError]:
+        """The statistics of the apertures `id_nums`, as `stats.id[stats.sum > 1000.0]` gives
+        them."""
+        return self.select_ids([id_num for id_num in id_nums])

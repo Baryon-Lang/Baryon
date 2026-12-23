@@ -39,7 +39,8 @@ flags of each of the four sources of Photutils' example image, as Photutils does
 ## Making one
 
 `ApertureStats(data, aperture, error=None, mask=None, sigma_clip=None, sum_method="exact",
-subpixels=5, ddof=0, local_bkg=None, wcs=None)` measures `data`, an `Array[f64, 2]`, inside
+subpixels=5, ddof=0, local_bkg=None, wcs=None, segmentation_image=None, labels=None,
+mask_method="none")` measures `data`, an `Array[f64, 2]`, inside
 each position of `aperture`, any of the seven aperture shapes or a
 [sky aperture](photutils-sky-apertures.md) with `wcs=`. It measures when it is made;
 each statistic is then a property holding one value per position, in the order of the
@@ -57,15 +58,96 @@ positions.
   every aperture, `Array([0.25])`, or one per aperture.
 - `wcs` is an [`astrobaryon.wcs.WCS`](astrobaryon-wcs.md), the image's world coordinate system.
   It carries a sky aperture into the image and gives the sky properties.
+- `segmentation_image`, `labels` and `mask_method` keep other sources' light out
+  ([Crowded fields](#crowded-fields)).
 
 Every statistic other than the three sums uses the pixels whose centres lie inside the aperture,
 each counted whole, as Photutils does: a median or a minimum has no meaning for a fraction of a
 pixel. A statistic with no pixel left is NaN.
 
-`ApertureStats` raises `ValueError` with Photutils' messages for an `error` or `mask` whose
-shape is not `data`'s, an unknown `sum_method`, `subpixels` below 1 with `"subpixel"`, a
-negative `ddof`, and a `local_bkg` of another length or with a value that is not finite. Cost:
-each aperture's bounding box is walked four times and its values are sorted once.
+`ApertureStats` raises `ValueError` with Photutils' messages for an `error`, `mask` or
+`segmentation_image` whose shape is not `data`'s, an unknown `sum_method`, `subpixels` below 1
+with `"subpixel"`, a negative `ddof`, a `local_bkg` of another length or with a value that is not
+finite, an unknown `mask_method`, and `labels` that are missing, of another length or not in the
+image. Cost: each aperture's bounding box is walked twice and its values are sorted once, with
+the apertures shared among the cores and the same bits on any number of them; and the part of
+the images the apertures cover is copied, for the cutouts. 100,000 circles of radius 5 on a 2048
+by 2048 image take 0.6 seconds on 4 cores with their table, where Photutils 3.1.1 takes 1.5 to
+2.1 seconds, and 1.1 to 1.2 with `n_threads=4`.
+
+## Crowded fields
+
+Where stars lie close, one aperture holds a neighbour's light too. A
+[segmentation image](photutils-segmentation.md) says whose each pixel is; give it with the label
+of each aperture's own source, and `mask_method` says what happens to the other sources' pixels:
+
+| `mask_method` | Pixels of other sources |
+| --- | --- |
+| `"none"`, the default | Count as any other: the segmentation image is not read |
+| `"mask"` | Left out |
+| `"source_only"` | Left out, and the background's too: only the aperture's own source counts |
+| `"background_only"` | Left out with the aperture's own source: only the background counts, and `labels` is not needed |
+| `"correct"` | Read the pixel mirrored across the aperture's centre; left out when that one is unusable |
+
+A label of 0 turns masking off for its aperture. The masking applies to every statistic, and the
+flags `neighbor_pixels` and `uncorrected_pixels` say where it did.
+
+```python
+from photutils.aperture import ApertureStats, CircularAperture
+from photutils.datasets import make_4gaussians_image
+from photutils.segmentation import detect_sources
+
+
+def main() -> Raises[None, ValueError]:
+    image = make_4gaussians_image(noise=False) - 5.0
+    segm = detect_sources(image, 1.0, 5)
+    if segm is None:
+        return
+    circles = CircularAperture([(150.0, 25.0), (160.0, 70.0)], 40.0)
+    labels = [segm.data[25, 150], segm.data[70, 160]]
+    alone = ApertureStats(image, circles)
+    apart = ApertureStats(
+        image, circles, segmentation_image=segm, labels=labels, mask_method="correct",
+    )
+    print(alone.to_table()[["id", "sum", "fwhm", "flags"]])
+    print(apart.to_table()[["id", "sum", "fwhm", "flags"]])
+    wide = apart.select_ids(apart.id[apart.fwhm > 10.0])
+    print(wide.id, wide.data_cutout[0].shape, wide.bbox[0])
+```
+
+The two apertures hold each other's stars. `"correct"` brings the width of the first from 16.5
+pixels to 8.0; the star's own is 7.1:
+
+```text
+   id           sum       fwhm  flags
+0   1   8995.410496  16.495382      2
+1   2  12475.741289  25.694508      2
+   id           sum       fwhm  flags
+0   1   8513.624867   7.954233    194
+1   2  12320.710026  24.885991    194
+[2] (70, 80) BoundingBox(ixmin=120, ixmax=201, iymin=30, iymax=111)
+```
+
+## Choosing apertures, tables and cutouts
+
+- `stats.select_ids(ids)` is an `ApertureStats` of the apertures whose `id` is in `ids`, a list or
+  an array such as `stats.id[stats.sum > 1000.0]`, in that order; `stats.select_id(id)` of one.
+  Each aperture keeps its `id`, and nothing is measured again. An id it lacks raises
+  `ValueError`.
+- `stats.to_table()` is a `DataFrame[ApertureStatsRow]` of Photutils' default columns, one row
+  per aperture. `ApertureStatsRow` is in `photutils.aperture`, for a function that takes the
+  table.
+- `stats.bbox` is each aperture's `BoundingBox`, possibly off the image.
+- `stats.data_cutout` is each aperture's bounding box on the image as an array: the pixels whose
+  centres lie inside, less `local_bkg`. `stats.cutout_mask` is True for each pixel left out:
+  outside the aperture, masked, not finite, of another source or sigma clipped.
+- `stats.data_sum_cutout` holds each pixel times its fraction inside the aperture by
+  `sum_method`, so its total is `sum`, and `stats.error_sum_cutout` each pixel's error times that
+  fraction, so its quadrature sum is `sum_err`, or `None` without an error image.
+  `stats.sum_cutout_mask` is the mask of both.
+
+A cutout holds 0 where its mask is True, and an aperture off the image gives one NaN pixel. The
+cutouts are made each time they are read, so keep one you read in a loop.
 
 ## Statistics
 
@@ -115,13 +197,18 @@ pixels and for the pixels of the sums, `no_overlap` only when both have it, and 
 | `stats.mean` for an aperture of one position | `stats.mean[0]` | Always an array; Photutils gives a number for a single position |
 | `local_bkg=0.25` | `local_bkg=Array([0.25])` | An array of one value or one per aperture |
 | `stats.sum_aper_area`, `stats.covariance`, `stats.fwhm`, `stats.orientation` | The same | Numbers in square pixels, pixels or degrees, not `Quantity` values |
-| `stats.bbox` | `stats.bbox_xmin` and the other three | `BoundingBox` objects are not made |
-| `stats.data_cutout`, `data_sum_cutout`, `error_sum_cutout` | Not yet built | No masked arrays yet |
+| `stats.bbox` | The same | A list, also for one position |
+| `stats.data_cutout`, `data_sum_cutout`, `error_sum_cutout` | The same, with `cutout_mask` and `sum_cutout_mask` | A list of arrays that hold 0 where masked and a list of masks, not masked arrays; an aperture off the image gives an array of shape `(1, 1)`, not `(1,)` |
 | `stats.inertia_tensor` | `stats.moments_central` | Deprecated in Photutils 3.1, so not ported |
 | `ApertureStats(data, sky_aperture, wcs=w)`, `stats.sky_centroid`, `sky_centroid_icrs`, `sky_orientation` | The same, with an [`astrobaryon.wcs.WCS`](astrobaryon-wcs.md) | `wcs` is needed with a [sky aperture](photutils-sky-apertures.md), a compile error without it where Photutils raises `ValueError`; without `wcs` the sky properties are `None`, not arrays of `None`; centroids are lists of `SkyCoord`; `sky_orientation` is a number of degrees within 1e-6 degrees of Photutils' |
-| `segmentation_image=`, `labels=`, `mask_method=` | Not yet built | Row 4.7.25; `AperturePhotometry` has it |
-| `n_threads=` | Not yet built | One thread |
-| `stats.to_table()`, `properties`, `copy()`, `stats[0]`, `select_id`, `select_ids`, `ids`, `n_apertures`, `isscalar` | Not yet built | Read the properties; `id` and `n_positions` are there |
+| `segmentation_image=`, `labels=`, `mask_method=` | The same | None |
+| `n_threads=4` | Left out | Every core is used, with the same bits |
+| `stats.select_id(2)`, `stats.select_ids([3, 1])` | The same | They work on one position too, where Photutils raises `TypeError` |
+| `stats.to_table()` | A `DataFrame[ApertureStatsRow]`, read as `table.fwhm` | The default columns but `sky_centroid`, as a table column cannot hold a `SkyCoord` until the tables of roadmap 4.2.6; None is NaN |
+| `stats.to_table(columns=[...])` | Not yet built | Choose from the table: `stats.to_table()[["id", "sum"]]` |
+| `stats[0]`, `stats[mask]` | `stats.select_id(1)`, `stats.select_ids(stats.id[mask])` | Indexing waits for indexing of classes, as `catalog[i]` does (roadmap 4.7.20) |
+| `stats.ids`, `stats.n_apertures` | `stats.id`, `stats.n_positions` | Deprecated in Photutils 3.1, so not ported |
+| `properties`, `copy()`, `isscalar` | Not yet built | Read the properties |
 | `decode_flags(return_bit_values=True)` | Not yet built | Test the bits with `&` |
 
 [Photutils-Baryon coverage](photutils-coverage.md) lists every public name of Photutils and
@@ -139,6 +226,12 @@ still to 1e-14 of the value, or of 1 when it is smaller (roadmap 3.31.3), with P
 on Baryon's [correctly rounded functions](array-functions.md#correct-rounding). The test also
 checks the seven error messages, and the clipping and centroid flags in small cases the recorded
 calls do not reach.
+
+`stats_masked.py` recorded 50 more calls with a segmentation image, ten with each `mask_method`: an
+ellipse, a circle or a rectangle at five positions, with and without an error image, a mask,
+clipping and a local background. The table's 21 columns of numbers, the flags, and the cutouts
+and masks of the first 20 calls must agree in the same way, and apertures chosen by id must keep
+their bits.
 
 With a sky aperture and `wcs=`, `crates/driver/tests/build/sky_apertures.rs` checks the sums,
 centroids, sky centroids and sky orientations on 20 systems against Photutils within the bounds
