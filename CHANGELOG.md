@@ -320,6 +320,27 @@ Changes merged since 0.5.0. They become the notes of the next release.
   not always. `readme="ReadMe"` reads a table that the `ReadMe` of its catalog describes, as most of
   VizieR has them ([reference](docs/reference/machine-readable-tables.md), roadmap 4.2.6.16 and
   4.2.6.17).
+- `str(x)` of any value `print` writes, such as `str(1.5)`, `str([1, 2])` or `str(None)`
+  ([Everyday built-in functions](docs/reference/built-in-functions.md#str), roadmap 1.7.68).
+- `count`, `title`, `isdigit`, `splitlines`, `ljust`, `rjust` and `center` on a `str`, and `chr`
+  and `ord`, each as in Python, over every script Unicode knows
+  ([Text methods](docs/reference/types.md#indexing-slicing-and-methods), roadmap 1.7.71 and
+  1.7.74).
+- `any` and `all`, and generators in `sum`, `any` and `all`: `sum(x * x for x in xs)` adds as it
+  goes and builds no list, and `any(x < 0.0 for x in xs)` stops at the first `True`. `sum` of
+  `bool`s counts the `True`s ([Everyday built-in
+  functions](docs/reference/built-in-functions.md#any-and-all), roadmap 1.7.69 and 1.7.70).
+- f-strings take their format from variables, `f"{x:{width}.{digits}f}"`, as fast as one written
+  out, and `!r` and `{x=}` take a value of any type, an array or a struct included
+  ([Text](docs/reference/types.md#indexing-slicing-and-methods), roadmap 1.7.75 and 1.7.76).
+- `divmod(a, b)`, `pow(a, b)` and `pow(a, b, m)`, exact for every `int` modulus, and
+  `math.isclose` ([Everyday built-in functions](docs/reference/built-in-functions.md#divmod),
+  [Nearly equal numbers](docs/reference/array-functions.md#nearly-equal-numbers), roadmap 1.7.72
+  and 1.7.73).
+- `sorted(pairs)` and `pairs.sort()` of a list of tuples, and `list(values)` and `sorted(values)` of
+  whatever a `for` loop goes over: a `dict`, `d.items()`, `range`, `zip`, `enumerate`, `reversed`,
+  the characters of a `str`, a tuple or an array. `sorted(stars, key=f)` takes a list of any type
+  that has a copy ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.65 and 1.7.66).
 
 ### Changed
 
@@ -491,6 +512,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   calls. A program that adds two AstroBaryon models compiled every model there is and now
   compiles those two: 0.21 s instead of 0.40 s, and 0.69 s instead of 2.3 s with `--release`
   ([Unions of structs](docs/reference/structs.md#unions-of-structs), roadmap 4.2.19.3).
+- `sum` of a list of floats takes about 14% less time, with the same result bit for bit, rounding
+  error included ([Everyday built-in functions](docs/reference/built-in-functions.md), roadmap
+  1.7.70).
 
 ### Fixed
 

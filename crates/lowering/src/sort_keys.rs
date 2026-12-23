@@ -32,7 +32,13 @@ impl<'db> Builder<'db> {
     /// copy types and `str`s; a list of others is sorted in place, `xs.sort(key=key)`.
     ///
     /// Cost: one call of `key` for each element, O(n log n) comparisons and one copy of the list.
-    pub(crate) fn sorted_by_key(&mut self, place: &Place, list: NodeId, key: NodeId, node: NodeId) {
+    pub(crate) fn sorted_by_key(
+        &mut self,
+        place: &Place,
+        list: NodeId,
+        key: Option<NodeId>,
+        node: NodeId,
+    ) {
         let ty = self.ty(list);
         if !self.copyable_elements(ty, "sorted", node) {
             return;
@@ -57,7 +63,7 @@ impl<'db> Builder<'db> {
         &mut self,
         place: &Place,
         (list, ty): (&Place, Type<'db>),
-        key: NodeId,
+        key: Option<NodeId>,
         node: NodeId,
     ) {
         let Some(element) = self.list_element(ty, node) else {
@@ -108,18 +114,18 @@ impl<'db> Builder<'db> {
     fn key_order(
         &mut self,
         (list, ty): (&Place, Type<'db>),
-        key: NodeId,
+        key: Option<NodeId>,
         node: NodeId,
     ) -> Option<Local> {
         let boolean = self.boolean_type();
         let flag = self.reversed_flag(node);
         let reverse = self.held(boolean, flag, node);
-        let (columns, mut order) = self.key_columns((list, ty), Some(key), node)?;
+        let (columns, mut order) = self.key_columns((list, ty), key, node)?;
         let positions = self.positions_type();
         // The last item first: each sort keeps the order of the one before among equal keys.
         for keys in columns.iter().rev() {
             let Some((function, type_arguments)) = self.key_sort(keys.ty) else {
-                self.unsupported(key, "a `key=` that gives a value of this type");
+                self.unsupported(node, "sorting by a value of this type");
                 return None;
             };
             let arguments = vec![keys.list.clone(), Place::from(order), Place::from(reverse)];

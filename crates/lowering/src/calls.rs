@@ -110,6 +110,8 @@ impl<'db> Builder<'db> {
             | types::Callee::Method(_)
             | types::Callee::Constructor(_) => {}
             types::Callee::Conversion(to) => self.conversion(place, *to, &arguments, node),
+            types::Callee::Builtin(name)
+                if self.everyday_builtin(&place, name, &arguments, node) => {}
             types::Callee::Builtin(name) => self.named_builtin(place, name, &arguments, node),
             types::Callee::Value => self.value_call(place, &arguments, node),
         }
@@ -176,6 +178,7 @@ impl<'db> Builder<'db> {
                 self.round_digits(place, (*value, *digits), node);
             }
             (None, [list, ..]) if name == "sorted" => self.sorted(&place, *list, node),
+            (None, [source]) if name == "list" => self.list_call(&place, *source, node),
             (None, [argument]) if name == "abs" => self.absolute(place, *argument, node),
             (None, _) if name == "print" => self.print(place, arguments, node),
             (None, [list]) if name == "Array" && self.is_text_array(node) => {
@@ -202,11 +205,7 @@ impl<'db> Builder<'db> {
                 self.frame_method(place, method, (*frame, rest), node);
             }
             (None, _) if name == "open" => self.open(place, arguments, node),
-            (None, [value]) if name == "str" => {
-                if !self.text_of_value(&place, *value, node) {
-                    self.unsupported(node, "the built-in `str`");
-                }
-            }
+            (None, [value]) if name == "str" => self.text_of_value(place, *value, node),
             (Some(("pathlib", "Path")), _) => self.path_new(place, arguments, node),
             (None, [] | [_]) if name == "input" => {
                 self.input(place, arguments.first().copied(), node);
