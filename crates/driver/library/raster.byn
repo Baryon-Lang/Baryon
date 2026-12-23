@@ -366,11 +366,15 @@ def _line(
     if top >= bottom:
         return
     slope = (x1 - x0) / (y1 - y0)
-    x = x0 + slope * (top - y0)
+    # Rounding must not carry x past the edge's own ends: one that ends on the box's left side
+    # came out at -1e-16, which is in no column (roadmap 1.9.2154).
+    left = min(x0, x1)
+    right = max(x0, x1)
+    x = min(max(x0 + slope * (top - y0), left), right)
     row = floor(top)
     while float(row) < bottom:
         dy = min(float(row + 1), bottom) - max(float(row), top)
-        following = x + slope * dy
+        following = min(max(x + slope * dy, left), right)
         signed = dy * direction
         start = row * stride
         low = min(x, following)

@@ -52,10 +52,12 @@ Python and NumPy do, so numbers of any two types may meet there. A number litera
 the elements' type when it fits, as with `==`, so `0.1 in ys` finds `f32(0.1)` in a `list[f32]`; a
 whole number that does not fit, `300 in xs` for a `list[u8]`, is not found. A list of number
 literals after `in` takes the type of a float on the left, so `f32(0.1) in [0.1, 0.2]` is `True`
-(roadmap 1.9.2144). Any other value compares in a type that holds both: two floats in the wider one,
-an integer and a float as a float, a `bool` as 0 or 1. A value that no element's type can hold is
-simply not found: `-1` is in no `list[u64]` or `u8` array, and 2**64 - 1 in no `list[i64]`, with no
-overflow and no panic (roadmap 1.9.435).
+(roadmap 1.9.2144), unless every literal is a whole number: `f32(16777216.0) in [16777217, 1]` is
+`False`, though beside a `0.5` the `16777217` is an `f32` too and rounds to 16777216. Any other
+value compares in a type that holds both: two floats in the wider one, an integer and a float as a
+float, a `bool` as 0 or 1. A value that no element's type can hold is simply not found: `-1` is in
+no `list[u64]` or `u8` array, and 2**64 - 1 in no `list[i64]`, with no overflow and no panic
+(roadmap 1.9.435).
 
 `//` rounds toward negative infinity and `%` takes the sign of the divisor, as in Python, so
 `-7 // 2` is `-4` and `-7 % 2` is `1`. This costs one or two instructions over C's truncating
