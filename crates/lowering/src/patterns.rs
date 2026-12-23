@@ -76,7 +76,7 @@ impl<'db> Builder<'db> {
         });
         self.then(statement, |target| TerminatorKind::Assert {
             condition: never,
-            check: Check::Assertion,
+            check: Check::Assertion { message: None },
             target,
         });
         self.terminate(TerminatorKind::Unreachable, statement);

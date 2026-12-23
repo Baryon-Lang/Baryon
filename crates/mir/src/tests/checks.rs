@@ -1,9 +1,9 @@
 //! Tests of the messages failed checks report: the lengths of a whole-array length check,
-//! the exponent of integer `**`, and the count of a shift.
+//! the exponent of integer `**`, the count of a shift, and the message of an assertion.
 
 use super::{Database, end, primitive, span};
 use crate::{BlockId, Body, Check, LocalKind, Operand, TerminatorKind};
-use types::{Integer, Primitive};
+use types::{Integer, Primitive, Type, TypeKind};
 
 /// `a + b` over arrays checks that each dimension of `b` has `a`'s length, and the check reports
 /// both lengths.
@@ -76,4 +76,38 @@ fn exponent_check_reports_the_exponent() {
     assert!(text.contains("assert(copy _2, non-negative exponent: copy _1) -> bb1;"));
     assert!(text.contains("assert(copy _2, non-zero step) -> bb2;"));
     assert!(text.contains("assert(copy _2, non-negative shift count) -> bb3;"));
+}
+
+/// An assertion reports its message's text when the statement has a message, and nothing
+/// otherwise.
+#[test]
+fn assertion_check_reports_its_message() {
+    let database = Database::default();
+    let bool = primitive(&database, Primitive::Bool);
+    let mut body = Body::new(bool, span());
+    let str = Type::new(&database, TypeKind::Str);
+    let text = body.push_local(str, LocalKind::Temporary, span());
+    let fits = body.push_local(bool, LocalKind::Temporary, span());
+    let checks =
+        [None, Some(Operand::Move(text.into()))].map(|message| Check::Assertion { message });
+    assert_eq!(
+        checks.each_ref().map(|check| check.operands().len()),
+        [0, 1]
+    );
+    for check in checks {
+        body.push_block(end(TerminatorKind::Assert {
+            condition: Operand::Copy(fits.into()),
+            check,
+            target: BlockId::new(1),
+        }));
+    }
+    let written = body.display(&database).to_string();
+    assert!(
+        written.contains("assert(copy _2, assertion) -> bb1;"),
+        "{written}"
+    );
+    assert!(
+        written.contains("assert(copy _2, assertion: move _1) -> bb1;"),
+        "{written}"
+    );
 }

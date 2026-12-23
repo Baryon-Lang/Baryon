@@ -147,7 +147,7 @@ impl<'db> Function<'_, '_, 'db> {
                     exponent: self.widen(&exponent, ty)?,
                 }
             }
-            Check::Assertion => {
+            Check::Assertion { .. } => {
                 let source = self.constants.source(self.span);
                 let condition = source.strip_prefix("assert ").unwrap_or(&source);
                 Failure::Message(format!("assertion failed: {condition}"))
