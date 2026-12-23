@@ -10,7 +10,7 @@ from images import Image
 
 def main() -> Raises[None, OSError | ValueError]:
     pixels = Image.open("moon.png").to_array(f32)
-    Image.fromarray(1 - pixels[:, :, 0].copy()).save("negative.png")
+    Image.fromarray(1 - pixels).convert("L").save("negative.png")
 ```
 
 An image holds 8-bit, 16-bit or float samples, height by width by channel, and its `mode` says
