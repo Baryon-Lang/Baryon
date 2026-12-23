@@ -267,6 +267,7 @@ fn outlined_bodies_are_substituted() {
             reductions: Vec::new(),
             accumulations: Vec::new(),
             target: BlockId::new(0),
+            device: None,
         },
         span: span(),
     });
