@@ -131,7 +131,8 @@ the fit weights by it, and the table then has `reduced_chi2`. Without it the err
 are scaled by how far the pixels scatter about the fit.
 
 `data` can also be an [`NDData` or a `CCDData`](astrobaryon-nddata.md), as in `photometry(frame)`.
-Its own mask is used, and its uncertainty of any kind, turned into standard deviations.
+Its own mask is used, and its uncertainty of any kind, turned into standard deviations. The fluxes
+are plain numbers in the frame's unit, whose name is then `photometry.unit`.
 
 `init_params=PSFInitParams(x, y, ...)` gives the stars' first places, and if you have them their
 `flux`, `id`, `group_id`, `local_bkg` and, in `extra`, other free parameters by name, as
@@ -380,8 +381,8 @@ Photutils 3.1.1 took as long with `n_threads=4` as without:
 | `IterativePSFPhotometry.fit_results` | `photometry`, the last pass | Earlier passes are in the table, by `iter_detected` |
 | `groups.plot(5.0, ax=ax)` | `groups.plot(ax, 5.0)` | `ax` is needed; the seeded colors are [Baryon's](photutils-utils.md); `cmap` is a colormap's name; no `label_kwargs`; nothing is returned |
 | `make_psf_model` | Not provided | Deprecated in Photutils 3.1 |
-| `photometry(nddata)` | The same, for an `NDData` or a `CCDData` | Fluxes are plain numbers in its unit; `mask=` and `error=` beside it are a compile error, where Photutils raises `ValueError` |
-| Images with units; `make_residual_image(nddata)` | Plain arrays; `make_residual_image(nddata.data)` | Not built |
+| `photometry(nddata)` | The same, for an `NDData` or a `CCDData` | Fluxes are plain numbers in its unit, `photometry.unit`; `mask=` and `error=` beside it are a compile error, where Photutils raises `ValueError` |
+| An image times a unit; `make_residual_image(nddata)` | A `CCDData` with its unit; `make_residual_image(nddata.data)` | The residual is a plain array in the frame's unit |
 | Photutils' warnings | The same | The flags say the same, star by star |
 | `n_threads`, `progress_bar` | Not taken | Every core is used |
 
