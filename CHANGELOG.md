@@ -338,6 +338,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   twice, with the same results: four million `f64`s take 1.3 ms, where they took 10.5, and as many
   `int`s 1.6, where they took 3.5 ([Array methods](docs/reference/array-methods.md), roadmap
   1.14.28).
+- `abs(a - b).max()`, and any `min` or `max` of a whole-array expression of numbers, no longer
+  stores the expression: `abs(a).max()` of four million `f64`s takes 4 ms, where it took 25, and
+  `abs(a - b).max()` of 100 a quarter of the time, with the same results ([Array
+  methods](docs/reference/array-methods.md), roadmap 3.9.2).
 
 ### Fixed
 
