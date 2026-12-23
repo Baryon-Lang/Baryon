@@ -15,11 +15,12 @@ from coordinates_angle import Angle
 from coordinates_sky import SkyCoord
 from photutils_boxes import RectangularAnnulus, RectangularAperture
 from photutils_ellipticals import EllipticalAnnulus, EllipticalAperture
-from photutils_polyaperture import PolygonAperture
+from photutils_pinched import polygon_of_file
 from photutils_shapes import CircularAnnulus, CircularAperture
 from photutils_skyapertures import SkyCircularAnnulus, SkyCircularAperture
 from photutils_skyapertures import SkyEllipticalAnnulus, SkyEllipticalAperture
 from photutils_skyboxes import SkyRectangularAnnulus, SkyRectangularAperture
+from photutils_sizes import listed_positions
 from photutils_skypolygon import SkyPolygonAperture
 from regions_region import AnyAperture
 
@@ -175,7 +176,7 @@ def _pixel(
     """The aperture of a shape in pixels, `angle` in degrees."""
     if name == "polygon":
         corners = [(coordinates[k], coordinates[k + 1]) for k in range(0, len(coordinates), 2)]
-        return PolygonAperture.from_vertices(corners)
+        return polygon_of_file(listed_positions(corners))
     at = (coordinates[0], coordinates[1])
     turn = angle * _deg
     if name == "circle":

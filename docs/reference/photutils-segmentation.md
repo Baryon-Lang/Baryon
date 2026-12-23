@@ -7,8 +7,7 @@ size of the data where 0 is the background and every other value is the label of
 pixel belongs to. It is Photutils-Baryon's port of Photutils 3.1.1's module of the same name
 (roadmap 4.7.9). Every name and argument is Photutils'. `detect_threshold`, `detect_sources`,
 `deblend_sources`, `SourceFinder`, `make_2dgaussian_kernel`, `SegmentationImage` and its
-`Segment` objects and outlines are built;
-what is not yet is listed under [Not built yet](#not-built-yet).
+`Segment` objects, outlines and regions are built.
 
 ```python
 from math import exp
@@ -270,6 +269,7 @@ the polygon around its pixels:
 | --- | --- |
 | `segments`, `get_segment(label)`, `get_segments(labels)` | A `Segment` for every label, in the order of `labels`, or for the labels given |
 | `polygons`, `get_polygon(label)`, `get_polygons(labels)` | The `Outline` of every label, or of the labels given |
+| `to_regions()`, `get_region(label)`, `get_regions(labels)` | The [`Regions`](regions.md) round every label, round one, or a list of those of several. Each piece of a label is one polygon, without its holes, whose text is the label. `settings={"color": "red"}` gives them all DS9's settings |
 | `segment.label`, `segment.area`, `segment.slices`, `segment.bbox` | The label, its pixel count, and where it lies as an `ObjectSlice` and a `BoundingBox` |
 | `segment.data`, `segment.mask` | The labels inside the bounding box with every other label set to 0, and True outside the segment |
 | `segment.make_cutout(data)` | A copy of `data` inside the bounding box |
@@ -418,7 +418,8 @@ it drops.
 | `segm.imshow(ax=ax)`, `im, cbar_info = segm.imshow_map(ax=ax)` | `segm.imshow(ax)`, `bar = segm.imshow_map(ax)` | `ax` is needed; `bar` is the ticks and labels alone, as `byplot` has no image or colorbar objects; no `cbar_labelsize`, `figsize` or `dpi`, and one `alpha` for the whole image |
 | `segm.cmap`, `segm.make_cmap(seed=0)` | A table of RGBA rows | `byplot`'s `imshow` takes the table as `cmap`; the random colours are drawn with Philox, so a seed gives other colours than Photutils' |
 | `segm[10:50, 20:80]` | The same | A `ValueError` when no pixel is left; `segm[0]` is a compile error, and Photutils' `TypeError` |
-| `segm.to_regions()` | Not built yet | See below |
+| `segm.to_regions(edgecolor="red")` | `segm.to_regions(settings={"color": "red"})` | DS9's settings, not matplotlib's; the label is `region.text`, where Photutils has `region.meta["label"]` |
+| `segm.to_regions(group=True)` | `segm.get_regions(labels)` | A list with the `Regions` of each label, one or several long, where Photutils gives a lone region for a label in one piece |
 | `NoDetectionsWarning`, `AstropyUserWarning`, `DeblendWarning` | The same | Given as in Photutils: no source found, a negative threshold, `relabel_consecutive` of an image with no labels, a deblending mode that fell back |
 | `Quantity` data | Not taken | Plain numbers |
 
@@ -454,12 +455,9 @@ the page's four examples run and print what the page shows. `tests/build/segment
 at a corner and labels in many pieces, drawn rectangles and rings with islands in their holes,
 and labels up to 100000. Every area, box and cutout is Photutils', and every ring of
 `get_polygon` and of `polygons` is vertex for vertex, and every patch's vertices are Photutils'
-to the last bit; only the order of a label's pieces is sorted. `tests/build/segment_images.rs`
+to the last bit; only the order of a label's pieces is sorted.
+`tests/build/segment_regions.rs` checks the regions of a label image with holes, several pieces and
+pixels that touch at a corner against Photutils' with `regions` 0.13. `tests/build/segment_images.rs`
 checks `imshow` and `imshow_map` against 36 drawings Photutils 3.1.1 made with matplotlib 3.11.2,
 in tables of colours and a named colormap at six opacities: every pixel has matplotlib's bytes,
 and every colorbar has Photutils' ticks and labels.
-
-## Not built yet
-
-- `to_regions`, `get_region` and `get_regions`: a source's outline as a region of
-  [`regions`](regions.md).

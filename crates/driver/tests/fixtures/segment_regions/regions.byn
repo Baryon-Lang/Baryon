@@ -1,0 +1,62 @@
+"""Prints the regions round the labels of a segmentation image, as `record.py` prints Photutils',
+then what the region file of them reads back as (roadmap 4.7.35)."""
+
+from photutils.aperture import AperturePhotometry, PolygonAperture
+from photutils.segmentation import SegmentationImage
+from regions import Region, Regions
+
+
+def corners(region: Region) -> str:
+    """The region's label and its corners in the image, from the lowest row's leftmost on."""
+    match region.aperture:
+        case PolygonAperture() as polygon:
+            count = polygon.vertex_offsets.shape[0]
+            xs = [polygon.positions[0, 0] + polygon.vertex_offsets[k, 0] for k in range(count)]
+            ys = [polygon.positions[0, 1] + polygon.vertex_offsets[k, 1] for k in range(count)]
+            first = 0
+            for k in range(count):
+                if 100.0 * ys[k] + xs[k] < 100.0 * ys[first] + xs[first] - 0.01:
+                    first = k
+            line = f"{region.text}:"
+            for k in range(count):
+                at = (first + k) % count
+                line += f" {xs[at]:.1f},{ys[at]:.1f}"
+            return line
+        case _:
+            return "not a polygon"
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Prints every case."""
+    labels = Array([
+        [1, 1, 0, 0, 4, 4, 0, 6, 6, 6],
+        [0, 0, 0, 0, 0, 4, 0, 6, 0, 6],
+        [0, 0, 3, 3, 0, 0, 0, 6, 6, 6],
+        [7, 0, 0, 0, 0, 5, 0, 0, 0, 0],
+        [7, 7, 0, 5, 5, 5, 0, 9, 0, 0],
+        [7, 7, 0, 0, 5, 5, 0, 0, 9, 0],
+        [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        [4, 4, 0, 0, 0, 0, 0, 0, 0, 1],
+    ])
+    segm = SegmentationImage(labels)
+    regions = segm.to_regions(settings={"color": "red"})
+    lines = [corners(regions[k]) for k in range(len(regions))]
+    for line in sorted(lines):
+        print(line)
+    print(len(segm.get_region(4)), [len(group) for group in segm.get_regions([1, 7])])
+    try:
+        segm.get_region(2)
+    except ValueError as error:
+        print(error.message)
+    ones: Array[f64, 2] = Array.zeros((8, 10)) + 1.0
+    areas: list[str] = []
+    for k in range(len(regions)):
+        flux = AperturePhotometry(ones, regions[k].to_pixel()).flux
+        areas.append(f"{regions[k].text} {flux[0]:.6f}")
+    for line in sorted(areas):
+        print(line)
+    text = regions.serialize(precision=2)
+    again = Regions.parse(text)
+    print(len(again), again.serialize(precision=2) == text)
+    crossed = "image\npolygon(1,1,5,5,5,1,1,4)\npolygon(1,1,3,3,6,6,6,0,3,3,1,5)\n"
+    print([skipped.reason.copy() for skipped in Regions.parse(crossed).skipped])

@@ -267,6 +267,7 @@ mod reductions;
 mod reference_edges;
 mod root_scalar;
 mod segment_images;
+mod segment_regions;
 mod segmentation;
 mod segments;
 mod shapes;

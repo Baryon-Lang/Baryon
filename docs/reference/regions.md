@@ -70,6 +70,20 @@ and warns that the line was left out. DS9 counts pixels from 1 and Baryon from 0
 and of an arcsecond for a size there. Both calls take time in proportion to the file: 100,000
 circles take 2.9 s to read and 0.8 s to write in a `--release` build.
 
+## The outlines of detected sources
+
+`segm.to_regions()` of a [segmentation image](photutils-segmentation.md) is a polygon round each
+source, with its label as the text, so a detection can be looked at in DS9, corrected there and
+read back as apertures:
+
+```python
+segm.to_regions(settings={"color": "red"}).write("sources.reg")
+```
+
+Where two pixels of a source touch only at a corner, its outline meets itself there. Such a polygon
+is read and written as it is, although `PolygonAperture.from_vertices` refuses one and Photutils
+leaves it out: the pixels inside are clear.
+
 ## A region
 
 `Region(aperture, include=True, text="", tags=[], settings={})` is an aperture and what the file
