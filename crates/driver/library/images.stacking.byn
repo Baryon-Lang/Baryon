@@ -1,0 +1,134 @@
+"""Stacks frames of one field into one deeper frame, without the satellites, aeroplanes and cosmic
+rays that cross some of them (roadmap 4.9.10.2).
+
+The frames must be aligned first, as `images.transforms` does. This stacks twelve that differ by
+their noise, one of which a satellite crosses:
+
+```python
+from astrobaryon.stats import SigmaClip
+from images.stacking import stack
+from random import Philox
+
+
+def main() -> Raises[None, ValueError]:
+    draw = Philox(1)
+    frames: list[Array[f64, 2]] = []
+    for _ in range(12):
+        frame: Array[f64, 2] = Array.zeros((60, 80))
+        for row in range(60):
+            for column in range(80):
+                frame[row, column] = 100.0 + draw.uniform()
+        frames.append(frame)
+    frames[4][30, :] = 5000.0
+    found = stack(frames, clip=SigmaClip(3.0))
+    print(found.image[30, 40] < 101.0, found.used[30, 40])
+```
+
+The loop over the pixels is in `images_stack`.
+"""
+
+from math import isfinite
+
+from astrobaryon.stats import SigmaClip
+from images_depth import from_float
+from images_stack import Method as Method
+from images_stack import Plan, stacked
+
+
+class Stack(Struct):
+    """What `stack` made."""
+
+    image: Array[f64, 2]  # the stacked frame, NaN where no frame has a value
+    used: Array[i32, 2]  # how many frames' values each pixel of it was made from
+
+
+def stack(
+    frames: list[Array[f64, 2]], method: Method = Method.MEAN, *, clip: SigmaClip | None = None,
+    weights: Array[f64, 1] | None = None, scales: Array[f64, 1] | None = None,
+    offsets: Array[f64, 1] | None = None,
+) -> Raises[Stack, ValueError]:
+    """Makes one frame of `frames`, which are aligned and have one shape: at each pixel the mean, or
+    the median, of the frames' values there.
+
+    A value that is not finite does not count, so a frame that does not reach a pixel leaves it to
+    the others. `clip` throws out the values far from the rest at each pixel, by the rules of
+    `astrobaryon.stats`. `SigmaClip(3.0)` suits 10 frames or more. **Among 7 or fewer it throws out
+    nothing**, since one value far off widens the spread it is measured by:
+    `SigmaClip(5.0, stdfunc="mad_std")` suits 3 to 9.
+
+    Each value is multiplied by its frame's entry of `scales`, and that of `offsets` is added, before
+    the values are compared: use them for frames of other exposures and another sky. `weights` are
+    for the mean, and do not change what is thrown out.
+
+    # Errors
+
+    `ValueError` when there are no frames or their shapes differ; when `weights`, `scales` or
+    `offsets` have another length than `frames` or hold a number that is not finite, a weight below 0
+    or no weight above 0; and when `weights` are given for the median.
+    """
+    plan = _plan(len(frames), method, clip, weights, scales, offsets)
+    return _stacked(frames, plan, _same)
+
+
+def stack(
+    frames: list[Array[f32, 2]], method: Method = Method.MEAN, *, clip: SigmaClip | None = None,
+    weights: Array[f64, 1] | None = None, scales: Array[f64, 1] | None = None,
+    offsets: Array[f64, 1] | None = None,
+) -> Raises[Stack, ValueError]:
+    """The same for frames of `f32`, which take half the memory. The stack is of `f64`."""
+    plan = _plan(len(frames), method, clip, weights, scales, offsets)
+    return _stacked(frames, plan, from_float)
+
+
+def _stacked[T: Number](
+    frames: list[Array[T, 2]], plan: Plan, load: Callable[[T], f64]
+) -> Raises[Stack, ValueError]:
+    """`frames` stacked by `plan`, once their shapes are found alike."""
+    height, width = frames[0].shape
+    for i in range(1, len(frames)):
+        rows, columns = frames[i].shape
+        if rows != height or columns != width:
+            raise ValueError(
+                f"frame {i} is {rows} by {columns} pixels, and frame 0 is {height} by {width}"
+            )
+    image: Array[f64, 2] = Array.zeros((height, width))
+    used: Array[i32, 2] = Array.zeros((height, width), i32)
+    stacked(frames, plan, 0, image, used, load)
+    return Stack(image, used)
+
+
+def _same(number: f64) -> f64:
+    """`number` itself."""
+    return number
+
+
+def _plan(
+    count: int, method: Method, clip: SigmaClip | None, weights: Array[f64, 1] | None,
+    scales: Array[f64, 1] | None, offsets: Array[f64, 1] | None,
+) -> Raises[Plan, ValueError]:
+    """The settings of a stack of `count` frames, checked."""
+    if count == 0:
+        raise ValueError("there are no frames to stack")
+    if method == Method.MEDIAN and weights is not None:
+        raise ValueError("weights are for the mean, and the median has none")
+    shares = _each(weights, count, 1.0, "weights")
+    if shares.min() < 0.0 or shares.max() == 0.0:
+        raise ValueError("weights must be >= 0, and one of them > 0")
+    clipping = SigmaClip()._clipping() if clip is None else clip._clipping()
+    return Plan(
+        method, clip is not None, clipping, shares, _each(scales, count, 1.0, "scales"),
+        _each(offsets, count, 0.0, "offsets"),
+    )
+
+
+def _each(
+    given: Array[f64, 1] | None, count: int, otherwise: f64, name: str
+) -> Raises[Array[f64, 1], ValueError]:
+    """One number for each of `count` frames: those `given`, or `otherwise` for all."""
+    if given is None:
+        return Array.fill(count, otherwise)
+    if len(given) != count:
+        raise ValueError(f"{name} must have one number for each of the {count} frames")
+    if not isfinite(given).all():
+        raise ValueError(f"{name} must be finite")
+    return given.copy()

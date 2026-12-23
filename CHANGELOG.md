@@ -26,6 +26,11 @@ Changes merged since 0.4.2. They become the notes of the next release.
   of the Moon or a planet, which have no stars
   ([Line up and stack a night's frames](docs/guide/astronomy-align.md), roadmap 4.8.9, 4.9.9.1,
   4.9.9.2).
+- **Stacking frames.** [`images.stacking`](docs/reference/images-stacking.md) makes one deep frame of
+  many aligned ones, and leaves out satellites and cosmic rays: `stack(frames, clip=SigmaClip(3.0))`
+  takes the mean or the median at each pixel, with a weight, a scale and an offset for each frame,
+  and says how many frames each pixel used. The numbers are ccdproc's and AstroPy's to the last
+  bit (roadmap 4.9.10).
 - `Final` constants of text and of truth values, `METHOD: Final = "median"`, where the build
   stopped before ([Constants](docs/reference/types.md#constants), roadmap 1.9.3).
 - **Warnings.** The [`warnings`](docs/reference/warnings.md) module has Python's names: `warn` with

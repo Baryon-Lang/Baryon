@@ -1,0 +1,90 @@
+"""Internal file of `images.stacking` (roadmap 4.9.10.2): the loop over the pixels of a stack. A
+program cannot import this file.
+
+What is thrown out at a pixel is what `AstroPy`'s `sigma_clip(axis=0)` throws out, and the mean and
+the median of the rest are `ccdproc`'s `average_combine` and `median_combine`, to the last bit.
+"""
+
+from math import isfinite, nan
+
+from astrobaryon_stats_bounds import Clipping, buffer_bounds
+from stats_select import median_of
+
+
+class Method(Enum):
+    """What a stack holds at each pixel: the `MEAN` of the frames' values there, which has the least
+    noise, or their `MEDIAN`, which a few values far off hardly change, with up to 23% more noise."""
+
+    MEAN = 0
+    MEDIAN = 1
+
+
+class Plan(Struct):
+    """How frames are stacked, checked."""
+
+    method: Method
+    clips: bool  # whether values far from the rest are thrown out, by `clipping`
+    clipping: Clipping
+    weights: Array[f64, 1]  # of each frame, in the mean
+    scales: Array[f64, 1]  # what each frame's values are multiplied by
+    offsets: Array[f64, 1]  # and what is then added
+
+
+def stacked[T: Number](
+    frames: list[Array[T, 2]], plan: Plan, top: int, image: InOut[Array[f64, 2]],
+    used: InOut[Array[i32, 2]], load: Callable[[T], f64],
+) -> None:
+    """Stacks `frames`, which hold the rows of the stack from `top` on, into those rows of `image`,
+    and puts in `used` how many values each pixel has. Every core takes rows."""
+    count = len(frames)
+    height, width = frames[0].shape
+    for row in prange(top, top + height):
+        values: Array[f64, 1] = Array.zeros(count)
+        shares: Array[f64, 1] = Array.zeros(count)
+        buffer: Array[f64, 1] = Array.zeros(count)
+        for column in range(width):
+            there = 0
+            for k in range(count):
+                value = load(frames[k][row - top, column]) * plan.scales[k] + plan.offsets[k]
+                if isfinite(value):
+                    values[there] = value
+                    buffer[there] = value
+                    shares[there] = plan.weights[k]
+                    there += 1
+            if plan.clips and there > 0:
+                lower, upper = buffer_bounds(buffer, there, plan.clipping)
+                there = _kept(values, shares, there, lower, upper)
+            image[row, column] = _combined(values, shares, there, plan.method)
+            for k in range(there):
+                used[row, column] += i32(shares[k] > 0.0)
+
+
+def _kept(
+    values: InOut[Array[f64, 1]], shares: InOut[Array[f64, 1]], count: int, lower: f64, upper: f64
+) -> int:
+    """Packs those of the first `count` values from `lower` to `upper` to the front, with their
+    shares, in order, and gives how many there are."""
+    kept = 0
+    for i in range(count):
+        if values[i] >= lower and values[i] <= upper:
+            values[kept] = values[i]
+            shares[kept] = shares[i]
+            kept += 1
+    return kept
+
+
+def _combined(
+    values: InOut[Array[f64, 1]], shares: Array[f64, 1], count: int, method: Method
+) -> f64:
+    """The median of the first `count` values, or their mean by their shares; NaN of none, or when
+    their shares are all 0. Reorders `values`."""
+    if count == 0:
+        return nan
+    if method == Method.MEDIAN:
+        return median_of(values, count)
+    total = 0.0
+    weight = 0.0
+    for i in range(count):
+        total += values[i] * shares[i]
+        weight += shares[i]
+    return total / weight if weight > 0.0 else nan

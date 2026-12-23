@@ -267,6 +267,7 @@ today, before it can be built.
 | Builds today | Not built yet |
 | --- | --- |
 | [`images`](images.md), roadmap 4.6.3: `Image.open` of every PNG file, `Image.fromarray`, `to_array(u8)`, `to_array(u16)` and `to_array(f32)`, `size`, `width`, `height`, `mode`, `convert` among 12 modes, `resize` with Pillow's six filters, `thumbnail`, `rotate`, `transpose`, `crop`, `paste` with a mask, and `save` to PNG with `compress_level` | A palette's indexes and the modes `"P"` and `"1"`; colour profiles and text in a file; other formats; drawing |
+| [`images.stacking`](images-stacking.md), roadmap 4.9.10: `stack` of aligned frames of `f64` or `f32`, their mean or median, with `SigmaClip`, weights, scales and offsets | Frames read from files a part at a time, so that a stack larger than memory can be made; the other rejection rules of roadmap 4.9.10 |
 | [`images.transforms`](images-transforms.md), roadmap 4.8.9: `Transform` with `shift`, `rotation`, `scaling`, `shear`, `resizing`, `from_matrix`, `from_points`, `then`, `inverse` and `apply`; `resample` for an `Image` and for arrays of `f64` and `f32` with two dimensions, by five kernels, with a clamp against ringing, NaN as missing, and `conserve_flux`; `match_stars`, which pairs the stars of two frames, roadmap 4.9.9.1; `match_frames`, which finds the shift between frames without stars, roadmap 4.9.9.2 | The handle, cage and warp tools; lens distortion and panorama projections |
 
 ## Astronomy
