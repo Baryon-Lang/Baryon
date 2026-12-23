@@ -1,6 +1,7 @@
 //! `AstroBaryon`'s compound models, `CompoundModel1D` and `CompoundModel2D` of
-//! `astrobaryon.modeling.models` and `astrobaryon.modeling.fix_inputs` (roadmap 4.2.7.5), against the values and derivatives `AstroPy` 8.0.3 recorded in
-//! `tests/fixtures/astrobaryon_compound/`, their names and parameters, and compounds fitted.
+//! `astrobaryon.modeling.models` and `astrobaryon.modeling.fix_inputs` (roadmap 4.2.7.5), against
+//! the values and derivatives `AstroPy` 8.0.3 recorded in `tests/fixtures/astrobaryon_compound/`,
+//! their names and parameters, and compounds fitted.
 //! A compound joins its models' values point by point as `NumPy` does, so its values are
 //! `AstroPy`'s to the last bit where its models' are.
 
