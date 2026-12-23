@@ -1,0 +1,188 @@
+"""The header of a table of the CDS in Strasbourg or of the AAS journals, their machine-readable
+tables (roadmap 4.2.6.16, decision 0100, rule 4). A program cannot import this file.
+
+The header is a text for people with one part that programs read, the byte-by-byte description: for
+each column its bytes, its Fortran format, its unit, its name and an explanation, which may say
+first the column's limits and, after `?`, the text of a missing value:
+
+    ------------------------------------------------------------
+       Bytes Format Units  Label  Explanations
+    ------------------------------------------------------------
+       1-  8 A8     ---    Name   Name of the star
+      10- 15 F6.3   mag    Vmag   [-1.5/20]?=99.999 Magnitude
+    ------------------------------------------------------------
+
+The rows start after the last line of dashes or equal signs in the file, as AstroPy 8.0.3 has it.
+`<std>/astrobaryon_table_text.byn` reads them. The places count characters, not bytes, as in
+AstroPy; the two are the same in the ASCII that the format asks for. """
+
+from astrobaryon_table_columns import TableColumns
+from astrobaryon_table_text_header import MACHINE, TextTable, add_column, text_line
+from astrobaryon_units_votable import is_unit, votable_unit_read
+
+_LINE: Final = 10
+_RETURN: Final = 13
+_DASH: Final = 45
+_EQUALS: Final = 61
+_LARGE_B: Final = 66
+_SMALL_B: Final = 98
+
+
+def is_ruler(line: str) -> bool:
+    """Whether `line` divides the parts of the file: six dashes or seven equal signs, or more, and
+    nothing else."""
+    if not line.startswith("------") and not line.startswith("======="):
+        return False
+    return line.rstrip().replace(line[:1], "") == ""
+
+
+def _digits(line: str, start: int) -> int:
+    """Where the digits of `line` that start at `start` end."""
+    end = start
+    while end < len(line) and "0" <= line[end] <= "9":
+        end += 1
+    return end
+
+
+def _spaces(line: str, start: int) -> int:
+    """Where the spaces of `line` that start at `start` end."""
+    end = start
+    while end < len(line) and (line[end] == " " or line[end] == "\t"):
+        end += 1
+    return end
+
+
+def _kind(format: str) -> str:
+    """The type, in ECSV's names, of the Fortran format `format`, such as `F6.3`. Empty for what is
+    no such format."""
+    at = _digits(format, 0)
+    if at + 1 >= len(format) or _digits(format, at + 1) == at + 1:
+        return ""
+    letter = format[at].lower()
+    if letter == "i":
+        return "int64"
+    if letter == "f" or letter == "e":
+        return "float64"
+    return "string" if letter == "a" else ""
+
+
+def _null(explained: str) -> tuple[str, str]:
+    """The text of a missing value that `explained`, what is written about a column, names after `?`
+    and perhaps its limits, `[0/24]?=99 Hours`, empty for none, and what follows."""
+    at = 0
+    if explained.startswith("[") or explained.startswith("]"):
+        end = 1
+        while end < len(explained) and explained[end] != " ":
+            if explained[end] == "[" or explained[end] == "]":
+                at = end + 1
+            end += 1
+        at = _spaces(explained, at)
+    if at >= len(explained) or explained[at] != "?":
+        return ("", explained.copy())
+    rest = explained[at + 1 :].copy()
+    null = ""
+    if rest.startswith("="):
+        end = 1
+        while end < len(rest) and rest[end] != " ":
+            end += 1
+        null = rest[1:end].copy()
+        rest = rest[end:].copy()
+    # What is left may say that the column is in order: `?+`, `?-=`.
+    if rest.startswith("+") or rest.startswith("-"):
+        rest = rest[1:].copy()
+    if rest.startswith("="):
+        rest = rest[1:].copy()
+    return (null, rest.strip())
+
+
+def _described(file: InOut[TextTable], line: str) -> Raises[bool, ValueError]:
+    """Adds the column that `line`, of the byte-by-byte description, is about. False when it is not
+    about one, but goes on with what the line before says."""
+    start = _digits(line, 0)
+    if start == 0:
+        return False
+    first = int(line[:start])
+    last = first
+    at = _spaces(line, start)
+    if at < len(line) and line[at] == "-":
+        after = _spaces(line, at + 1)
+        at = _digits(line, after)
+        if at == after:
+            return False
+        last = int(line[after:at])
+    elif at == start:
+        return False
+    words = line[at:].split()
+    if len(words) < 3 or _kind(words[0]) == "":
+        return False
+    # What stands after the format, the unit and the name, with its own spaces.
+    for index in range(3):
+        at = _spaces(line, at) + len(words[index])
+    null, explained = _null(line[at:].strip())
+    add_column(file, words[2], first - 1, last)
+    place = len(file.starts) - 1
+    kind = _kind(words[0])
+    unit = votable_unit_read(words[1])
+    file.columns.types[place] = kind.copy()
+    file.columns.units[place] = unit.copy()
+    # The unit of a text can be the way it is written, which a text keeps by itself.
+    file.columns.marked[place] = unit != "" and (kind != "string" or is_unit(unit))
+    file.columns.descriptions[place] = explained
+    file.nulls[place] = null.encode()
+    return True
+
+
+def _check_places(path: str, file: TextTable) -> Raises[None, ValueError]:
+    """Raises `ValueError` for a column that ends before it starts, or starts before the line."""
+    for at in range(len(file.starts)):
+        if file.starts[at] < 0 or file.ends[at] <= file.starts[at]:
+            name = file.columns.names[at].copy()
+            message = f"{path}: the column '{name}' has the bytes {file.starts[at] + 1}-"
+            raise ValueError(message + f"{file.ends[at]}, which are no place in a line")
+
+
+def cds_header(path: str, data: Owned[Array[u8, 1]]) -> Raises[TextTable, ValueError]:
+    """The table whose bytes are `data`, read up to its first row. Raises `ValueError`, naming
+    `path`, when it has no byte-by-byte description, or several, and for a line of it that says
+    nothing a program can use."""
+    header = TableColumns([], [], [], [], [], [], [], [], [])
+    file = TextTable(MACHINE, header, [], [], [], data, 0, 0)
+    size = len(file.data)
+    at = 0
+    rows = -1
+    described = False
+    rulers = 0
+    while at < size:
+        # After the description only the lines that may matter are taken out of the bytes.
+        first = int(file.data[at])
+        wanted = first == _DASH or first == _EQUALS or first == _LARGE_B or first == _SMALL_B
+        if not wanted and (rulers >= 3 or not described):
+            while at < size and int(file.data[at]) != _LINE and int(file.data[at]) != _RETURN:
+                at += 1
+            at += 1
+            continue
+        line, after = text_line(file, at)
+        at = after
+        if is_ruler(line):
+            rows = min(after, size)
+            if described:
+                rulers += 1
+        elif line.lower().startswith("byte-by-byte description"):
+            if described and rulers > 0:
+                message = f"{path}: the file describes several tables; make a file of one"
+                raise ValueError(message + " description and its rows")
+            described = True
+        elif described and rulers == 2 and line != "" and not _described(file, line.strip()):
+            place = len(file.starts) - 1
+            if place < 0:
+                raise ValueError(f"{path}: this line describes no column: {line}")
+            before = file.columns.descriptions[place].copy()
+            file.columns.descriptions[place] = (before + " " + line.strip()).strip()
+    if not described:
+        message = f"{path}: the file has no line `Byte-by-byte Description of file`; put the part"
+        raise ValueError(message + " of the ReadMe that describes the table above its rows")
+    if rulers < 3:
+        raise ValueError(f"{path}: the byte-by-byte description does not end in a line of dashes")
+    _check_places(path, file)
+    file.at = rows
+    return file

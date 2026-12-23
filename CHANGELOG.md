@@ -217,6 +217,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   AstroPy's `ascii.fixed_width`, `ascii.fixed_width_two_line` and `ascii.fixed_width_no_header`. A
   character outside the columns is an error, where AstroPy drops it
   ([reference](docs/reference/fixed-width-tables.md), roadmap 4.2.6.15).
+- **CDS and AAS tables**: `Table.read(path, format="ascii.cds")` and `"ascii.mrt"` take the tables of
+  the CDS and the machine-readable ones of the AAS journals, with their units and missing values, and
+  `Table.write` with `"ascii.mrt"` writes them so that every number reads back, which AstroPy's do
+  not always ([reference](docs/reference/machine-readable-tables.md), roadmap 4.2.6.16).
 
 ### Changed
 
