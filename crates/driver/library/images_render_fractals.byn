@@ -6,8 +6,7 @@ is drawn is how many rounds it takes to leave for good.
 
 Sources: Peitgen and Richter, "The Beauty of Fractals" (Springer, 1986), for the sets and the
 potential that gives counts between whole ones; Vepstas, "Renormalizing the Mandelbrot escape"
-(1997), <https://linas.org/art-gallery/escape/escape.html>, for the count's formula. GIMP's source
-was not read.
+(1997), <https://linas.org/art-gallery/escape/escape.html>, for the count's formula.
 """
 
 from math import log

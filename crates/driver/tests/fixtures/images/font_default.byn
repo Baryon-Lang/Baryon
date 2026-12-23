@@ -10,8 +10,8 @@ def main() -> Raises[None, OSError | ValueError]:
     print(font.getmetrics())
     for text in ["AVATAR To Type, LT", "Crater Tycho 43.3° S", "Ty. We. αβ"]:
         print(f"{text}: {font.getlength(text)}")
-    every = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuv"
-    every += "wxyz{|}~×−°±·µαβγδεζηθικλμνξοπρστυφχψωΓΔΘΛΞΠΣΦΨΩʰᵐˢ"
+    every = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqr"
+    every += "stuvwxyz{|}~×−°±·µαβγδεζηθικλμνξοπρστυφχψωΓΔΘΛΞΠΣΦΨΩʰᵐˢ"
     curves, points = 0, 0
     for letter in every:
         for curve in font.path(letter).curves:

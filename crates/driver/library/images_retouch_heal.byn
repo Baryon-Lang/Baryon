@@ -5,7 +5,7 @@ Source: Pérez, Gangnet and Blake (2003), "Poisson image editing", equations 2 t
 the differences between neighbours that the copy has, and the values of the picture around it. So
 the copy is changed by a smooth surface, each of whose values is the mean of its neighbours. That is
 solved by conjugate gradients (Hestenes and Stiefel 1952), led by a round of multigrid (Tatebe 1993,
-"The multigrid preconditioned conjugate gradient method"). Nothing is taken from GIMP.
+"The multigrid preconditioned conjugate gradient method").
 """
 
 # What a place of the surface is.

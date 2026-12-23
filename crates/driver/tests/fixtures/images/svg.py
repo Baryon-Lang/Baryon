@@ -30,7 +30,8 @@ def path(random: np.random.Generator) -> str:
         rows = 1 if letter == "Z" else random.integers(1, 3)
         words.append(letter if random.random() < 0.5 else letter.lower())
         for _ in range(rows):
-            numbers = [written(random, value) for value in random.uniform(-40, 40, COMMANDS[letter])]
+            values = random.uniform(-40, 40, COMMANDS[letter])
+            numbers = [written(random, value) for value in values]
             if letter == "A":
                 numbers[3:5] = [str(flag) for flag in random.integers(0, 2, 2)]
             words.extend(numbers)

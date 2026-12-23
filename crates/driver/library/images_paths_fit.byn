@@ -1,7 +1,7 @@
 """Internal file of the image library (roadmap 4.8.14.2): the outline of a selection, as curves of
 few nodes. A program cannot import this file.
 
-Sources, none of them GIMP, some of whose settings for this the author remembers:
+Sources:
 
 - the outline runs where the mask crosses one half between the middles of its pixels, as marching
   squares finds it (the two-dimensional case of Lorensen and Cline, "Marching cubes", 1987);

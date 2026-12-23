@@ -3,7 +3,7 @@ program cannot import this file.
 
 Checks and lines are plain geometry: each pixel gets the exact share of it that they cover, so any
 size in pixels, also a broken one, gives even edges. Waves that meet add up, which is Young's rule
-of superposition. GIMP's source was not read.
+of superposition.
 """
 
 from math import cos, floor, hypot, pi

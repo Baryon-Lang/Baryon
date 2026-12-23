@@ -41,8 +41,8 @@ fn brushes_paint_and_erase_every_kind_of_picture() -> io::Result<()> {
     Ok(())
 }
 
-/// Gradients have the colours that Chromium and `NumPy` give them, patterns repeat from their offset,
-/// and a fill keeps to its selection.
+/// Gradients have the colours that Chromium and `NumPy` give them, patterns repeat from their
+/// offset, and a fill keeps to its selection.
 #[test]
 fn fills_have_the_right_colours() -> io::Result<()> {
     let found = printed_beside(
@@ -69,8 +69,8 @@ fn resources_are_read_from_their_files() -> io::Result<()> {
     Ok(())
 }
 
-/// Marks of pictures cover what they should at every size, take turns or are chosen, and brush files
-/// are read as their published formats say.
+/// Marks of pictures cover what they should at every size, take turns or are chosen, and brush
+/// files are read as their published formats say.
 #[test]
 fn stamps_leave_their_pictures() -> io::Result<()> {
     let found = printed_beside(
@@ -340,8 +340,10 @@ gradients
 0.000 #ffffffff, 0.250 #ffffffff, 0.250 #ff0000ff, 1.000 #ff0000ff, 4
 0.000 #000080ff, 0.250 #806c40ff, 1.000 #ffd700ff, 3
 0.000 #00008000, 0.250 #00008000, 0.250 #ffd70000, 1.000 #ffd70000, 4
-0.000 #ffffffff, 0.031 #f7f7f7f7, 0.062 #efefefef, 0.094 #e7e7e7e7, 0.125 #dfdfdfdf, 0.156 #d7d7d7d7, 33
-0.000 #ffffffff, 0.100 #ff8080ff, 0.500 #ff0000ff, 0.500 #ff0000ff, 0.600 #ff8080ff, 1.000 #ffffffff, 6
+0.000 #ffffffff, 0.031 #f7f7f7f7, 0.062 #efefefef, 0.094 #e7e7e7e7, 0.125 #dfdfdfdf, \
+0.156 #d7d7d7d7, 33
+0.000 #ffffffff, 0.100 #ff8080ff, 0.500 #ff0000ff, 0.500 #ff0000ff, 0.600 #ff8080ff, \
+1.000 #ffffffff, 6
 '' is no whole number
 '' is no whole number
 'x' is no whole number

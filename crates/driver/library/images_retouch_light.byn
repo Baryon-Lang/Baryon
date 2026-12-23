@@ -5,7 +5,7 @@ Sources: dragging is the movement of what a stream carries, by the upwind scheme
 Isaacson and Rees (1952), "On the solution of nonlinear hyperbolic differential equations by finite
 differences". Light goes by stops, as in a darkroom, each twice the one before. Which tones count as
 dark, middle and light is our own: Bernstein's polynomials (1912) of the lightness of CIE 15, which
-add up to 1. Nothing is taken from GIMP.
+add up to 1.
 """
 
 from math import ceil, floor
