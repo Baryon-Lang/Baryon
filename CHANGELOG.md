@@ -194,6 +194,16 @@ Changes merged since 0.4.2. They become the notes of the next release.
   instead of 4.9 s, with the same results (roadmap 4.2.15.3; #1854).
 - Faster: `x in [a, b, c]` with the list written out there compares `x` with each item and makes
   no list, for numbers, `bool`s, enum members and text literals (roadmap 4.2.4.15).
+- `transform_to(frame, erfa_astrom=ErfaAstromInterpolator(300 * u.s))`: into and out of `GCRS`,
+  `CIRS`, `ITRS` and `AltAz` about 45 times faster when every position has its own time, as
+  AstroPy's interpolator is, for a largest change of 0.06 microarcseconds in a star. Leave it out
+  for satellites, which can move by arcseconds
+  ([Faster transforms at many times](docs/reference/sky-interpolation.md), roadmap 4.2.4.6).
+- `get_body_barycentric` and `get_body_barycentric_posvel`: where the Sun, the Moon and the
+  planets are from the solar system's barycentre, and how fast they move, always in au and au a
+  day, where AstroPy gives km from a JPL file
+  ([Where a body is](docs/reference/sky-bodies.md#where-a-body-is-from-the-barycentre),
+  roadmap 4.2.4.10).
 - `SkyCoord(c.ra, c.dec)` and `SkyCoord(ra=c.ra, dec=c.dec)` make a position from the angles of
   another, one or many, and two arrays of `Angle` make many positions, as in AstroPy
   ([Making a position](docs/reference/sky-coordinates.md#making-a-position), roadmap 4.2.4.14).
@@ -1991,7 +2001,7 @@ New since 0.4.0. Each is tested and documented, and each may still change before
   centre or from an `EarthLocation`, with light travel time, deflection and aberration, the
   distance held in au and the observer carried into later GCRS frames, each matching AstroPy
   8.0.2 to the last bit through every frame
-  ([The Sun, the Moon and the planets](docs/reference/sky-coordinates.md#the-sun-the-moon-and-the-planets),
+  ([The Sun, the Moon and the planets](docs/reference/sky-bodies.md),
   roadmap 4.2.4.2).
 - Added: the `ITRS` frame in `astrobaryon.coordinates`, axes fixed to the turning Earth:
   `ITRS(obstime=t)` takes any `SkyCoord` in, read as `x`, `y` and `z` in parsecs or as a
