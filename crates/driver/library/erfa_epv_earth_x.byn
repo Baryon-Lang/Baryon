@@ -10,10 +10,11 @@ Copyright (C) 2013-2021, NumFOCUS Foundation. Derived, with permission, from the
 The full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+from erfa_epv_terms import epv_terms
 
 
-def e0x() -> Array[f64, 1]:
-    """`e0x`: the Sun-to-Earth terms in T^0 of the x-coordinate, 501 triples."""
+def e0x(t: f64, sums: tuple[f64, f64]) -> tuple[f64, f64]:
+    """`sums` with the Sun-to-Earth terms in T^0 of the x-coordinate, 501 triples, added."""
     values: list[f64] = [
         0.9998292878132, 1.753485171504, 6.283075850446, 0.008352579567414, 1.710344404582,
         12.56615170089, 0.005611445335148, 0.0, 0.0, 1046664295572e-16, 1.66722541677,
@@ -317,11 +318,11 @@ def e0x() -> Array[f64, 1]:
         305.281943071, 1661626624624e-22, 0.7830125621203, 252.6661704812, 9015823460025e-23,
         3.807792942715, 417.1445043968,
     ]
-    return Array(values)
+    return epv_terms(values, t, 0, sums)
 
 
-def e1x() -> Array[f64, 1]:
-    """`e1x`: the Sun-to-Earth terms in T^1 of the x-coordinate, 79 triples."""
+def e1x(t: f64, sums: tuple[f64, f64]) -> tuple[f64, f64]:
+    """`sums` with the Sun-to-Earth terms in T^1 of the x-coordinate, 79 triples, added."""
     values: list[f64] = [
         1234046326004e-18, 0.0, 0.0, 5150068824701e-19, 6.002664557501, 12.56615170089,
         1290743923245e-20, 5.959437664199, 18.84922755134, 1068615564952e-20, 2.015529654209,
@@ -372,14 +373,14 @@ def e1x() -> Array[f64, 1]:
         2630195021491e-23, 5.727468918743, 0.0262983232899, 2548395840944e-23, 26283518594e-14,
         1.349867339771,
     ]
-    return Array(values)
+    return epv_terms(values, t, 1, sums)
 
 
-def e2x() -> Array[f64, 1]:
-    """`e2x`: the Sun-to-Earth terms in T^2 of the x-coordinate, 5 triples."""
+def e2x(t: f64, sums: tuple[f64, f64]) -> tuple[f64, f64]:
+    """`sums` with the Sun-to-Earth terms in T^2 of the x-coordinate, 5 triples, added."""
     values: list[f64] = [
         -4143818297913e-23, 0.0, 0.0, 2171497694435e-23, 4.398225628264, 12.56615170089,
         9845398442516e-24, 0.2079720838384, 6.283075850446, 9256833552682e-25, 4.191264694361,
         18.84922755134, 1022049384115e-25, 5.381133195658, 83.99684731857,
     ]
-    return Array(values)
+    return epv_terms(values, t, 2, sums)

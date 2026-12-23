@@ -1,0 +1,42 @@
+"""The sum over one table of `eraEpv00`'s terms (roadmap 3.31.1), ported from ERFA 2.0.1 for
+`erfa_epv_earth_x`, `erfa_epv_earth_y`, `erfa_epv_earth_z` and `erfa_epv_sun`. Each of their
+functions holds one table and lends it to `epv_terms`, so the compiler reads it in place from
+constant data (roadmap 2.10).
+
+The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
+
+Copyright (C) 2013-2021, NumFOCUS Foundation. Derived, with permission, from the SOFA library.
+The full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import cos, sin
+
+
+def epv_terms(
+    coefficients: list[f64], t: f64, power: int, sums: tuple[f64, f64]
+) -> tuple[f64, f64]:
+    """`sums`, a coordinate and its rate in `t` so far, with one array of `epv00`'s terms added,
+    first to last, as ERFA adds them: a triple (a, b, c) is a cos(b + c t) times t to `power`."""
+    xyz, xyzd = sums
+    t2 = t * t
+    j = 0
+    while j < len(coefficients):
+        a = coefficients[j]
+        b = coefficients[j + 1]
+        c = coefficients[j + 2]
+        if power == 0:
+            p = b + c * t
+            xyz += a * cos(p)
+            xyzd -= a * c * sin(p)
+        else:
+            ct = c * t
+            p = b + ct
+            cp = cos(p)
+            if power == 1:
+                xyz += a * t * cp
+                xyzd += a * (cp - ct * sin(p))
+            else:
+                xyz += a * t2 * cp
+                xyzd += a * t * (2.0 * cp - ct * sin(p))
+        j += 3
+    return (xyz, xyzd)

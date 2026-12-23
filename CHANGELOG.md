@@ -12,6 +12,10 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Changed
 
+- A list literal of constants that its function only reads is read in place, with no allocation and
+  no copy, so a table of coefficients inside a function costs nothing to make. ERFA's routines use
+  it: `erfa.nut00a` takes 42 µs where it took 59, `epv00` 31 where it took 34 and `dtdb` 7.4 where
+  it took 9.6, with the same bits (row 2.10).
 - Faster builds of functions with many loops: a 71-line program of array reductions builds in 1.3
   seconds instead of 6.5. The pass that moves bounds checks out of loops asks which blocks come
   before others only where it needs to know (roadmap 2.11).
