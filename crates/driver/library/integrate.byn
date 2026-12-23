@@ -12,9 +12,9 @@ decision 0040 for shapes).
 
 It also holds `solve_ivp`'s overloads (decision 0067, amendment of 2026-12-05): one for each
 `method` written as a literal, each running one integrator, and one for a `method` held in a
-variable, picked at run time. They live here because together they call every integrator's file. `_solve_ivp_named_events` and
-`_solve_ivp_named_event` pick the integrator at run time for a call with `events=`, which the
-checker still routes.
+variable, picked at run time. They live here because together they call every integrator's file.
+`_solve_ivp_named_events` and `_solve_ivp_named_event` pick the integrator at run time for a call
+with `events=`, which the checker still routes.
 """
 
 import math

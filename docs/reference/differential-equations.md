@@ -278,4 +278,5 @@ singularity. DOP853's error estimate is a sum of thirteen terms that nearly canc
 rounding moves a step's size more: its results agree to about eight digits. Radau and BDF divide
 small differences of large terms, so the times they step to can move in the sixth digit, while
 the state at a given time agrees to about eight; where a solution jumps, as van der Pol's does,
-rounding can add or drop a step, in SciPy as here. Each step keeps one state; the result stores `len(t)` states.
+rounding can add or drop a step, in SciPy as here. Each step keeps one state; the result stores
+`len(t)` states.
