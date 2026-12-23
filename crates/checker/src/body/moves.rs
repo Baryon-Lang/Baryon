@@ -24,6 +24,7 @@
 //! loop, and not assigned again before the loop's next pass, is reported at the move.
 
 use super::Body;
+use crate::copies::{NoCopy, no_copy};
 use crate::traits::{Bound, Trait};
 use database::Definition;
 use diagnostics::Diagnostic;
@@ -192,8 +193,8 @@ impl<'db> Body<'db> {
     /// The advice to keep a copy of the value `node` writes, for a hint that suggests moving
     /// one: `lead`, such as "move a copy instead", and the copy, as [`Body::copy_of`] writes
     /// it. A conditional copy, `o.copy() if o is not None else None`, needs an expected type
-    /// where it is assigned, so the advice says to annotate the target. A value whose copy is
-    /// not built, such as a struct with no `copy` of its own, gets no code that would not
+    /// where it is assigned, so the advice says to annotate the target. A value with no copy,
+    /// such as a file, or whose copy is not built, such as a union, gets no code that would not
     /// build: the advice says so instead (roadmap 1.9.217).
     pub(super) fn copy_advice(&self, node: NodeId, lead: &str) -> String {
         // A bare `raise` moved the error it raises, and no copy can be written for it.
@@ -224,10 +225,12 @@ impl<'db> Body<'db> {
                          restructure so the value has one owner"
                     );
                 }
-                format!(
-                    "a copy{name} is not built yet, as `.copy()` on a struct is not; restructure \
-                     so the value has one owner"
-                )
+                let copy = if ty.is_some_and(|ty| self.uncopyable(ty)) {
+                    "cannot be made"
+                } else {
+                    "is not built yet"
+                };
+                format!("a copy{name} {copy}; restructure so the value has one owner")
             }
         }
     }
@@ -237,7 +240,7 @@ impl<'db> Body<'db> {
     /// new tuple of copies of its items, `(t[0].copy(), t[1])`, with an item of a copy type
     /// taken as it is. A `T | None` variable is copied where it is not `None`:
     /// `o.copy() if o is not None else None` (roadmap 1.9.83). `None` when the copy is not
-    /// built: the value holds a struct with no `copy` method of its own, or a union.
+    /// built, as of a union, or the value has none, as a file.
     pub(super) fn copy_of(&self, node: NodeId) -> Option<String> {
         let text = self.tree.text(node, self.text);
         let ty = self.typed.expressions.get(&Key(node)).copied();
@@ -278,18 +281,24 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// Whether `.copy()` on a value of `ty` builds, as far as a hint needs to know: not on a
-    /// struct with no `copy` method of its own, nor on a union.
+    /// Whether `.copy()` can be written on a value of `ty`, as far as a hint needs to know: a
+    /// union has no `copy` method, and a file or a value that holds one has no copy (the
+    /// [`copies`](crate::copies) module). A struct that defines `copy` itself has one, whatever
+    /// its shape.
     fn copy_built(&self, ty: Type<'db>) -> bool {
         match ty.kind(self.db) {
-            TypeKind::Struct(nominal) if self.moves(ty) => matches!(
-                crate::embed::own(self.db, self.lowerer.package, nominal, "copy"),
-                Some(crate::embed::Own::Method { .. })
-            ),
             TypeKind::Union(_) => !self.moves(ty),
             TypeKind::Unpacked(_) => false,
-            _ => true,
+            _ => !self.uncopyable(ty),
         }
+    }
+
+    /// Whether `ty` is or holds a value that has no copy, such as a file.
+    fn uncopyable(&self, ty: Type<'db>) -> bool {
+        matches!(
+            no_copy(self.db, self.lowerer.package, ty),
+            Some(NoCopy::Held(_) | NoCopy::Destroyed(_))
+        )
     }
 
     /// Whether `ty` is or holds `*Ts`, as `tuple[f64, *Ts]` does.

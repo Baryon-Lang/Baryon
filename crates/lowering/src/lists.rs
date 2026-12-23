@@ -154,25 +154,6 @@ impl<'db> Builder<'db> {
         Some(element)
     }
 
-    /// `xs.copy()` into `place`: a new list holding a copy of each element, in order, appended
-    /// one at a time. Elements of a copy type are copied as they are and `str`s with `copy()`;
-    /// a list of any other element type is reported as not built yet.
-    ///
-    /// Cost: one pass over the elements, and the appends' amortized growth of the new buffer.
-    pub(crate) fn list_copy(&mut self, place: &Place, list: NodeId, node: NodeId) {
-        let ty = self.ty(list);
-        if !self.copyable_elements(ty, "copy", node) {
-            return;
-        }
-        let source = self.borrow(list);
-        let length = self.length(&source, ty, 0, node);
-        self.assign(place.clone(), Rvalue::Aggregate(ty, Vec::new()), node);
-        self.loop_nest(&[length], &mut Vec::new(), node, &mut |builder, indices| {
-            let from = source.clone().project(Projection::Index(indices.to_vec()));
-            builder.append_copy(place, from, ty, node);
-        });
-    }
-
     /// `sorted(list)` or `sorted(list, reverse=flag)` into `place` (roadmap 1.13.13): a copy of
     /// the list, as `copy()` makes, sorted in place by [`Builtin::Sort`], which is stable and
     /// puts every float NaN last (chief designer, 2026-11-10). The flag is a `bool`, `False` when
@@ -208,7 +189,7 @@ impl<'db> Builder<'db> {
         if names.iter().any(|&name| self.text_of(name) != "reverse") {
             return self.unsupported(node, "`sorted` with `key=`");
         }
-        self.list_copy(place, list, node);
+        self.built_copy(place.clone(), list, node);
         let nothing = self.temporary(Type::new(self.db, TypeKind::None), node);
         self.sort_in_place(Place::from(nothing), place.clone(), reverse, node);
     }

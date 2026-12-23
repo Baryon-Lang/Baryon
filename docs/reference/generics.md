@@ -173,15 +173,14 @@ operations its bound allows apply to it.
   union with `None`, and is false for any other type. `x == None` and `case None:` on a `T` are
   compile errors.
 - **What `copy` does.** Each copy for a type argument copies as that type does: a copy type is
-  the value itself, a `str`, a list of copy types or `str`s and an array of copy types are new
-  ones, and a struct that defines its own `copy` method calls it. That method has one shape,
+  the value itself; a `str`, a list, an array, a `dict`, a frame and a struct are new ones, with a
+  copy of each part ([What `.copy()` makes](copy-types.md#what-copy-makes)); and a struct that
+  defines its own `copy` method calls it. That method has one shape,
   `def copy(self) -> Name`: `self` borrowed, nothing else, no `Raises`, and for a generic struct
   its own type arguments, `Box[U]` returning `Box[U]`. A `copy` of another shape is an error at
   the call that makes `T` the struct.
 - **What cannot be copied.** A call that makes `T` a type with no copy, such as a tuple, a
-  `T | None` or a struct without its own `copy`, is an error at that call. So is one that makes
-  it a `dict`, a frame, a text array, an array with missing values, a `Path` or a list of
-  lists, which are not copied through a type parameter yet (idea I.76).
+  `T | None` or a struct that holds a file, is an error at that call.
 
 ```python
 def last[T](xs: list[T]) -> T:
