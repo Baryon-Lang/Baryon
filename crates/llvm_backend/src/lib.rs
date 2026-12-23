@@ -168,6 +168,7 @@ mod destructors;
 mod device;
 mod device_loop;
 mod dict;
+mod eight_lanes;
 mod entry;
 mod errors;
 mod files;

@@ -286,11 +286,41 @@ program against Python to the last digit, compare it with Python
 [running on these functions](../../crates/driver/tests/fixtures/rounded/README.md), as this
 repository's own tests do.
 
-**Cost.** On one 2.1 GHz x86-64 core a call takes 6 to 17 ns. That is between a third of and twice the time
-of the C library's, which is fastest when arguments rise smoothly, as a time series does, and
-slowest when they come in random order. A processor without fused multiply-add, an x86-64 one from
-before about 2013, takes up to twice as long again. The algorithms and every measurement are in the
-[study](../design/correctly-rounded-maths-study.md).
+**Cost.** On one 2.1 GHz x86-64 core a call takes 6 to 17 ns. That is between a third of and twice
+the time of the C library's, which is fastest when arguments rise smoothly, as a time series does,
+and slowest when they come in random order. A processor without fused multiply-add, an x86-64 one
+from before about 2013, takes up to twice as long again. The algorithms and every measurement are in
+the [study](../design/correctly-rounded-maths-study.md).
+
+### In loops
+
+A loop that takes `exp`, `sin` or `cos` of an `f64`, and calls nothing but mathematical functions,
+runs eight iterations at a time in a release build (`baryon build --release`):
+
+```python
+import math
+
+
+def gaussian(x: Array[f64, 1], center: f64, width: f64) -> Array[f64, 1]:
+    y = Array.zeros(len(x), f64)
+    for i in range(len(x)):
+        z = (x[i] - center) / width
+        y[i] = math.exp(-0.5 * z * z)
+    return y
+```
+
+Nothing needs to be asked for, `simd` included, and no result shows it: the eight results have the
+bits of eight calls, and a sum still adds in the order of the loop. On one core of a 2.3 GHz Xeon
+an `exp` takes 1.5 nanoseconds in such a loop and 4.3 outside one, a `sin` or a `cos` 2.5 and 7.4.
+On an x86-64 processor without AVX2 and fused multiply-add, those from before 2013, the loop takes
+as long as the calls.
+
+LLVM, the compiler behind Baryon, runs a loop that way when each iteration does not need the one
+before it. One that ends early, with `break` or a `raise`, is run one iteration at a time. When only
+the mathematics matters, move it to a loop of its own that writes to an array, and read the array
+in the loop that ends early. The same holds for a check that an index is in bounds or a divisor is
+not zero: `for i in range(...)` makes its index checks once, before the loop, and a `while` loop
+makes them each time round, so write such a loop with `for`.
 
 ### Exact sums
 

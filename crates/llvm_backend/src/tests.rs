@@ -10,6 +10,7 @@ mod copies;
 mod debug;
 mod device;
 mod dicts;
+mod eight_lanes;
 mod errors;
 mod files;
 mod lists;
