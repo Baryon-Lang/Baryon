@@ -402,6 +402,7 @@ mod unpacking;
 mod user_iterators;
 mod value_calls;
 mod views;
+mod warnings;
 
 use builder::Builder;
 use diagnostics::Diagnostic;
@@ -429,7 +430,7 @@ pub fn lower<'db>(db: &'db dyn TypeDb, item: Item<'db>) -> Result<Body<'db>, Vec
         return Err(Vec::new());
     };
     let typed = db.body(item);
-    if !db.declaration(item).diagnostics.is_empty() || !typed.diagnostics.is_empty() {
+    if has_errors(&db.declaration(item).diagnostics) || has_errors(&typed.diagnostics) {
         return Err(Vec::new());
     }
     let tree = db.parse(item.file(db)).tree();
@@ -461,4 +462,13 @@ pub(crate) fn definition(tree: &SyntaxTree, name: NodeId) -> Option<(NodeId, Opt
                     .map(|method| (method, Some(statement)))
             })?
         })
+}
+
+/// Whether `diagnostics` hold an error. A warning, such as a call of a `@deprecated` function
+/// (decision 0082), leaves the body to be lowered: only an error means the checker could not
+/// type it.
+fn has_errors(diagnostics: &[Diagnostic]) -> bool {
+    diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.severity() == diagnostics::Severity::Error)
 }

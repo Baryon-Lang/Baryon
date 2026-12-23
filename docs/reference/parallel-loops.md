@@ -111,6 +111,10 @@ variable was assigned before the loop on every path.
    `` `i` is this parallel loop's variable and cannot be assigned in its body `` is an error; use
    another name. The same holds in a `simd` loop.
 
+A `warnings.warn` in the body, or in a function it calls, is held until the loop ends and then
+shown in iteration order, so the output does not depend on the thread count
+([Warnings in parallel loops](warnings.md#warnings-in-parallel-loops)).
+
 Anything else that writes a shared variable is a compile error naming the variable, the line, and
 the rule. The most common one:
 
@@ -307,7 +311,8 @@ A `simd` body follows [the rules of a `prange` body](#what-a-prange-body-may-do)
 variable of the `simd` loop in place of the `prange` one: shared arrays are written only at the
 loop variable's index, shared scalars only as reductions, and the body never ends early. Running
 several iterations at once is safe exactly when running them in any order is, so one set of rules
-covers both.
+covers both. A `simd` body also cannot call `warnings.warn`: count with a reduction and warn after
+the loop.
 
 ```python
 for i in prange(n):

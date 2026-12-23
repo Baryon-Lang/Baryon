@@ -55,21 +55,21 @@ def _all_in(
     jd1: Array[f64, 1] = Array.zeros(n)
     jd2: Array[f64, 1] = Array.zeros(n)
     refused = n
+    # Every text is read in one scale, which each finds: a second reading of one text for it
+    # would warn of that text twice.
+    code = -1
     for i in prange(n):
         try:
             read = text_in(values[i], format, named)
             jd1[i] = read.jd1
             jd2[i] = read.jd2
+            code = max(code, read.scale)
         except ValueError:
             refused = min(refused, i)
     if refused < n:
         text_in(values[refused], format, named)
-    code = 6
-    if n > 0:
-        first = text_in(values[0], format, named)
-        code = first.scale
-    elif named is not None:
-        code = scale_code(named)
+    if n == 0:
+        code = scale_code(named) if named is not None else 6
     return (jd1, jd2, code)
 
 
@@ -122,20 +122,27 @@ def numbers_in(
                 "Input val and val2 have inconsistent shape; they cannot be broadcast together."
             )
         second = val2.copy()
-    probe = read_number(val[0] if n > 0 else 2000.0, second[0] if n > 0 else 0.0, format, scale)
     jd1: Array[f64, 1] = Array.zeros(n)
     jd2: Array[f64, 1] = Array.zeros(n)
     refused = n
+    # Every number is read in one scale and format, which each reading gives.
+    scale_read = -1
+    format_read = -1
     for i in prange(n):
         try:
             read = read_number(val[i], second[i], format, scale)
             jd1[i] = read.jd1
             jd2[i] = read.jd2
+            scale_read = max(scale_read, read.scale)
+            format_read = max(format_read, read.format)
         except ValueError:
             refused = min(refused, i)
     if refused < n:
         read_number(val[refused], second[refused], format, scale)
-    return (jd1, jd2, probe.scale, probe.format)
+    if n == 0:
+        read = read_number(2000.0, 0.0, format, scale)
+        return (jd1, jd2, read.scale, read.format)
+    return (jd1, jd2, scale_read, format_read)
 
 
 def _number_of(jd1: f64, jd2: f64, scale: int, format: int) -> f64:
@@ -189,9 +196,10 @@ def texts_written(
     """The dates `jd1 + jd2` in scale `scale` written in the text format `format`, each as one
     time writes it."""
     name = scale_name(scale)
-    texts: list[str] = []
-    for i in range(jd1.shape[0]):
-        texts.append(_text_of(jd1[i], jd2[i], name, precision, format))
+    n = jd1.shape[0]
+    texts = ["" for _ in range(n)]
+    for i in prange(n):
+        texts[i] = _text_of(jd1[i], jd2[i], name, precision, format)
     return Array(texts)
 
 
@@ -201,9 +209,16 @@ def datetimes(
     """`datetime` text of each date, as `to_datetime` writes one. Raises its `ValueError` for
     the first date that raises."""
     name = scale_name(scale)
-    texts: list[str] = []
-    for i in range(jd1.shape[0]):
-        texts.append(to_datetime(jd1[i], jd2[i], name, leap_second_strict))
+    n = jd1.shape[0]
+    texts = ["" for _ in range(n)]
+    refused = n
+    for i in prange(n):
+        try:
+            texts[i] = to_datetime(jd1[i], jd2[i], name, leap_second_strict)
+        except ValueError:
+            refused = min(refused, i)
+    if refused < n:
+        to_datetime(jd1[refused], jd2[refused], name, leap_second_strict)
     return Array(texts)
 
 

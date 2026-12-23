@@ -15,6 +15,7 @@
 //! `SciPy`'s values the same way. Math that rounds alike everywhere is a separate question, not
 //! this engine's.
 
+use super::erfa::INTERNAL;
 use super::{baryon_build, package, program_command, stderr};
 use std::fs;
 use std::io;
@@ -81,6 +82,7 @@ const ENGINE: [(&str, &str); 10] = [
 fn passes(name: &str, program: &str, recorded: &[&str]) -> io::Result<()> {
     let mut files = vec![("main.byn", program)];
     files.extend_from_slice(&ENGINE);
+    files.extend_from_slice(&INTERNAL);
     let directory = package(name, &files)?;
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/astropy");
     for file in recorded {

@@ -203,6 +203,9 @@ impl<'db> Function<'_, '_, 'db> {
             Builtin::SumAlong => Err(Unsupported::new(
                 "a sum along an axis left by array expansion",
             )),
+            Builtin::Min | Builtin::Max => Err(Unsupported::new(
+                "a smallest or largest element left by array expansion",
+            )),
             Builtin::Dot => self.dot(arguments, destination, target),
             Builtin::PairwiseLeaves | Builtin::PairwiseLeafEnd => {
                 self.pairwise_leaf(arguments, destination, target)
@@ -233,8 +236,9 @@ impl<'db> Function<'_, '_, 'db> {
             Builtin::Copy => self.copy_through_parameter(arguments, destination, target),
             Builtin::FromBuffer => self.read_buffer(arguments, destination, target),
             Builtin::ToBytes => self.write_bytes(arguments, destination, target),
-            // The next change builds the `warnings` module (roadmap 1.7.23).
-            Builtin::Warnings(function) => Err(Unsupported::new(function.name())),
+            Builtin::Warnings(function) => {
+                self.warnings_call(function, arguments, destination, target)
+            }
             // `File`, `ArrayFile`, `Path`, `Run` and `Input` can fail, so `call` sends them to
             // `raising_builtin` with their error edge.
             Builtin::File(_)

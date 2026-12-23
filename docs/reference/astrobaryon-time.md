@@ -297,6 +297,11 @@ These also differ from AstroPy, each on purpose:
   cannot write; AstroPy raises there.
 - **`t.value` is not built**, since its type would depend on the format; read the format's own
   member, `t.jd`, `t.unix`, `t.yday` and the rest.
+- **A "dubious" year warns once for each `erfa` routine.** A UTC date before 1960 or past the
+  leap-second table's reach gives AstroPy's `ErfaWarning`s, `yielded 2 of "dubious year"` for two
+  such dates of an array ([Errors and warnings](erfa.md#errors-and-warnings)). AstroPy can call a
+  routine several times for one operation and repeats its warning each time, which Python's
+  default action then hides; here the operation gives it once.
 - **A time remembers no earlier change of scale.** AstroPy keeps TDB − TT from a change and
   reuses it when the time changes again; Baryon works it out each time, as a fresh AstroPy
   `Time` does.

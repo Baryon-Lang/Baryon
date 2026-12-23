@@ -54,7 +54,9 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
    file the settings file names, and `SkyCoord.from_name` looks names up in the program's own
    catalogs ([Settings](astrobaryon-settings.md#coming-from-astropy),
    [Star catalogs](catalogs.md#for-astropy-users)).
-9. **There are no run-time warnings yet.** Where AstroPy warns, AstroBaryon either says nothing,
+9. **Only `erfa` and `Time` warn yet.** They give `pyerfa`'s `ErfaWarning`s with its text and
+   counts ([Errors and warnings](erfa.md#errors-and-warnings)). Elsewhere, where AstroPy warns,
+   AstroBaryon either says nothing,
    as when it writes a long keyword as a HIERARCH card, or raises, as when an integral misses
    its tolerance or a FITS checksum does not match
    ([FITS headers](fits-headers.md#differences-from-astropy),

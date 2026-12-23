@@ -161,6 +161,7 @@ mod constant;
 mod copy_types;
 mod declare;
 mod default_types;
+mod deprecated;
 mod destructors;
 mod elementwise;
 mod embed;
@@ -408,6 +409,7 @@ pub fn check_file(db: &dyn TypeDb, package: Package, file: File) -> Vec<Diagnost
             diagnostics
         })
         .chain(classes::check(db, package, file))
+        .chain(deprecated::check(db, file))
         .chain(destructors::check(db, package, file))
         .chain(elementwise::check(db, package, file))
         .chain(padding::padding(db, package, file))

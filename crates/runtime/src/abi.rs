@@ -37,6 +37,7 @@ mod subprocess;
 mod sum;
 mod text;
 mod utf8;
+mod warnings;
 
 pub use accumulate::{
     baryon_rt_accumulator_chunk_done, baryon_rt_accumulator_finish, baryon_rt_accumulator_new,
@@ -129,6 +130,12 @@ pub use text::{
     baryon_rt_text_i64, baryon_rt_text_new, baryon_rt_text_str, baryon_rt_text_u64,
 };
 pub use utf8::{baryon_rt_array_decode, baryon_rt_str_encode};
+pub use warnings::{
+    baryon_rt_warn, baryon_rt_warn_counted, baryon_rt_warnings_close, baryon_rt_warnings_fail,
+    baryon_rt_warnings_filter, baryon_rt_warnings_record, baryon_rt_warnings_record_line,
+    baryon_rt_warnings_record_text, baryon_rt_warnings_recorded, baryon_rt_warnings_reset,
+    baryon_rt_warnings_restore, baryon_rt_warnings_save,
+};
 
 use crate::Location;
 
