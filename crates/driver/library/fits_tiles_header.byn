@@ -125,7 +125,7 @@ def whole(cards: list[str], key: str, default: int, path: str) -> Raises[int, OS
         raise damaged(path, f"the card {key} does not hold a whole number")
 
 
-def _header(path: str, start: int, size: int) -> Raises[tuple[list[str], int], OSError]:
+def header_at(path: str, start: int, size: int) -> Raises[tuple[list[str], int], OSError]:
     """The cards of the header that starts at byte `start` of the file `path`, of `size`
     bytes, before its `END` card, and the bytes the header takes, a multiple of 2,880."""
     cards: list[str] = []
@@ -160,7 +160,7 @@ def _times(a: int, b: int, path: str) -> Raises[int, OSError]:
     return a * b
 
 
-def _data_bytes(cards: list[str], path: str) -> Raises[int, OSError]:
+def data_bytes(cards: list[str], path: str) -> Raises[int, OSError]:
     """The bytes of data after the header `cards`, before the padding to 2,880: `BITPIX`
     over 8, times `GCOUNT`, times `PCOUNT` and the product of the axes. Raises the runtime's
     `INVALID_DATA` errors for a `NAXIS` outside 0 to 999, a count below 0, or more data than a
@@ -208,13 +208,13 @@ def first_image(path: str) -> Raises[int, OSError]:
     size = os.path.getsize(path)
     if size < 2880:
         return 0
-    found = _header(path, 0, size)
+    found = header_at(path, 0, size)
     if len(found[0]) == 0 or plain(value(found[0], "SIMPLE")) != "T":
         return 0
     return 1 if whole(found[0], "NAXIS", 0, path) == 0 else 0
 
 
-def _hdu(path: str, ext: int) -> Raises[tuple[list[str], int, int], OSError]:
+def hdu_at(path: str, ext: int) -> Raises[tuple[list[str], int, int], OSError]:
     """The cards of the HDU `ext` of the FITS file `path`, where its data starts and its
     bytes. An `ext` below 0 counts from the last HDU, -1, as AstroPy's does. A file that is not
     FITS or has no such HDU gives no cards, which the runtime then reports with its own
@@ -224,18 +224,18 @@ def _hdu(path: str, ext: int) -> Raises[tuple[list[str], int, int], OSError]:
     index = 0
     wanted = ext
     while at + 2880 <= size:
-        found = _header(path, at, size)
+        found = header_at(path, at, size)
         cards = found[0].copy()
         if index == 0 and (len(cards) == 0 or plain(value(cards, "SIMPLE")) != "T"):
             break
-        data = _data_bytes(cards, path)
+        data = data_bytes(cards, path)
         start = at + found[1]
         if index == wanted:
             return (cards, start, data)
         at = start + (data + 2879) // 2880 * 2880
         index += 1
     if wanted < 0 and wanted + index >= 0:
-        return _hdu(path, wanted + index)
+        return hdu_at(path, wanted + index)
     empty: list[str] = []
     return (empty, 0, 0)
 
@@ -326,7 +326,7 @@ def tiled_header(path: str, ext: int) -> Raises[tuple[Tiled, bool], OSError]:
     not say what the convention requires: `ZBITPIX`, `ZNAXIS` and each `ZNAXISn`, a known
     `ZCMPTYPE`, and a `COMPRESSED_DATA` column of descriptors; and when its sizes do not hang
     together: a column past its row, a heap outside the data, or a size past 2**62 bytes."""
-    found = _hdu(path, ext)
+    found = hdu_at(path, ext)
     cards = found[0].copy()
     axes: list[int] = []
     tiles: list[int] = []
