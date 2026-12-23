@@ -19,6 +19,7 @@ from coordinates_sky import SkyCoord
 from coordinates_sky_parts import unit_name
 
 from astrobaryon_wcs_wcs import WCS
+from photutils_places import chosen_places
 from photutils_polyaperture import PolygonAperture
 from photutils_placing import Placed, SkyAperture
 from photutils_polygon import Polygon, corner_column, corner_rows, numpy_sum, side_lengths
@@ -89,6 +90,36 @@ class SkyPolygonAperture(Struct, SkyAperture):
         conversions."""
         self.positions = some_positions(positions.copy())
         self.vertex_offsets = corner_rows(polygon)
+
+    def __init__(self, other: SkyPolygonAperture, at: Array[int, 1]):
+        """The polygons of `other` at the places `at`. Internal: indexing makes one."""
+        self.positions = [other.positions[k] for k in at]
+        self.vertex_offsets = other.vertex_offsets.copy()
+
+    def __len__(self) -> int:
+        """How many polygons there are."""
+        return len(self.positions)
+
+    def __getitem__(self, index: int) -> SkyPolygonAperture:
+        """The one of the polygons at `index`, counted from the end when negative. Panics past the
+        ends, as an array does."""
+        return SkyPolygonAperture(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: slice) -> SkyPolygonAperture:
+        """The polygons in the slice `index`."""
+        return SkyPolygonAperture(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: list[int]) -> SkyPolygonAperture:
+        """The polygons at the places `index`, in that order."""
+        return SkyPolygonAperture(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: Array[int, 1]) -> SkyPolygonAperture:
+        """The polygons at the places `index`, as an array's `argsort` gives them."""
+        return SkyPolygonAperture(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: Array[bool, 1]) -> SkyPolygonAperture:
+        """The polygons where the mask `index`, one value each, holds True."""
+        return SkyPolygonAperture(self, chosen_places(len(self), index))
 
     def from_vertices(vertices: list[SkyCoord]) -> Raises[SkyPolygonAperture, ValueError]:
         """The polygon with its corners at `vertices`, positions in one frame. Its position is

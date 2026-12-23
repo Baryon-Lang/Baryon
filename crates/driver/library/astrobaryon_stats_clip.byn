@@ -143,6 +143,16 @@ class SigmaClip(Struct):
         self.cenfunc = cenfunc.copy()
         self.stdfunc = stdfunc.copy()
 
+    def __init__(self, other: SigmaClip):
+        """A copy of `other`."""
+        self.sigma = other.sigma
+        self.sigma_lower = other.sigma_lower
+        self.sigma_upper = other.sigma_upper
+        self.maxiters = other.maxiters
+        self.cenfunc = other.cenfunc.copy()
+        self.stdfunc = other.stdfunc.copy()
+        self.grow = other.grow
+
     def _clipping(self) -> Clipping:
         """The settings both clipping paths read."""
         passes = 0

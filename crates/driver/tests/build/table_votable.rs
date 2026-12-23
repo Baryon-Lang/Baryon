@@ -499,7 +499,7 @@ x.vot: this is not a VOTable: it holds a 'html'
 x.vot: this is not a VOTable: syntax error: line 1, column 0
 True
 x.vot: the column 'x' holds string, which a field of float64 does not read
-x.vot: the column 'x' holds times, which `Table` reads and writes in ECSV files, not in VOTable files
+x.vot: the column 'x' holds times, which `Table` reads and writes in ECSV and FITS files, not in VOTable files
 wide.vot: the column 'x' holds uint16, which a VOTable cannot hold; convert it, or write an ECSV file
 wide.vot: the column 'x' has a text with the character 0, which a VOTable cannot hold; an ECSV file can
 wide.vot.gz: `Table` reads compressed VOTable files and does not write them

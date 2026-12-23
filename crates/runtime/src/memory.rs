@@ -68,6 +68,7 @@ pub(crate) fn allocate(layout: Layout) -> Result<NonNull<u8>, Failure<'static>> 
     // SAFETY: `GlobalAlloc::alloc` requires a layout of non-zero size, checked above.
     #[allow(unsafe_code, reason = "calls the system allocator")]
     let pointer = unsafe { System.alloc(layout) };
+    advise_large_pages(pointer, layout.size());
     NonNull::new(pointer).ok_or(Failure::OutOfMemory {
         bytes: layout.size(),
     })
@@ -89,6 +90,7 @@ pub(crate) fn allocate_zeroed(layout: Layout) -> Result<NonNull<u8>, Failure<'st
     // SAFETY: `GlobalAlloc::alloc_zeroed` requires a layout of non-zero size, checked above.
     #[allow(unsafe_code, reason = "calls the system allocator")]
     let pointer = unsafe { System.alloc_zeroed(layout) };
+    advise_large_pages(pointer, layout.size());
     NonNull::new(pointer).ok_or(Failure::OutOfMemory {
         bytes: layout.size(),
     })
@@ -109,6 +111,43 @@ pub(crate) unsafe fn deallocate(pointer: NonNull<u8>, layout: Layout) {
     // with this layout, and that it is still allocated.
     unsafe { System.dealloc(pointer.as_ptr(), layout) }
 }
+
+/// The smallest block that asks for large pages: 4 MiB, as in `NumPy`. A smaller one holds few
+/// or none.
+#[cfg(target_os = "linux")]
+const LARGE_BLOCK: usize = 4 << 20;
+
+/// Asks Linux to back the block of `bytes` at `pointer` with 2 MiB pages, as `NumPy` does. Memory
+/// is given to a program a page at a time as it is first written, so a new 32 MiB array takes 16
+/// large pages instead of 8,192 small ones, and copying into it half the time.
+/// Only a hint: on any failure the block keeps its small pages.
+#[cfg(target_os = "linux")]
+fn advise_large_pages(pointer: *mut u8, bytes: usize) {
+    #[allow(unsafe_code, reason = "declares a function of the C library")]
+    unsafe extern "C" {
+        /// `madvise(2)`.
+        fn madvise(address: *mut u8, length: usize, advice: i32) -> i32;
+    }
+    /// `MADV_HUGEPAGE`, the same on every architecture Baryon builds for.
+    const HUGE_PAGES: i32 = 14;
+    /// The smallest page `madvise` takes an address on.
+    const PAGE: usize = 4096;
+    if pointer.is_null() || bytes < LARGE_BLOCK {
+        return;
+    }
+    let skipped = pointer.addr().next_multiple_of(PAGE) - pointer.addr();
+    // SAFETY: the range starts at the first page boundary in the block, less than a page in, and
+    // ends with the block, so it lies inside memory just allocated here. The advice changes
+    // neither its contents nor its addresses.
+    #[allow(unsafe_code, reason = "calls the C library's madvise")]
+    unsafe {
+        madvise(pointer.wrapping_add(skipped), bytes - skipped, HUGE_PAGES);
+    }
+}
+
+/// Large pages are a Linux request; other systems choose their own.
+#[cfg(not(target_os = "linux"))]
+fn advise_large_pages(_: *mut u8, _: usize) {}
 
 /// The non-null, aligned pointer a zero-sized allocation stands for.
 fn dangling(layout: Layout) -> NonNull<u8> {

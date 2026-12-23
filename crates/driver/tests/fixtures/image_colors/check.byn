@@ -1,0 +1,149 @@
+"""Compares every colour conversion with the values of `colors.txt`, and takes each result back
+through the conversion's inverse. Prints one line for each kind: how many values it checked, and
+any that are further than `NEAR` from the reference, as a fraction of 1 or of the value
+where that is larger. The sRGB curve comes back within `JOINED`, and Lab from LCh to `NEAR` of its
+chroma, since a hue written in degrees is rounded by that much.
+"""
+
+from math import hypot
+
+from images_colors import (
+    ciede2000,
+    cmyk_to_rgb,
+    d50,
+    d50_to_d65,
+    d65,
+    d65_to_d50,
+    encoded,
+    hsl_to_rgb,
+    hsv_to_rgb,
+    lab_to_lch,
+    lab_to_xyz,
+    lch_to_lab,
+    linear,
+    rgb_to_cmyk,
+    rgb_to_hsl,
+    rgb_to_hsv,
+    rgb_to_xyz,
+    xyz_to_lab,
+    xyz_to_rgb,
+)
+
+NEAR: Final = 1e-14
+JOINED: Final = 4e-8  # the standard's two pieces of the sRGB curve do not quite meet
+
+Triple = tuple[f64, f64, f64]
+
+
+def listed(color: Triple) -> list[f64]:
+    """A colour's three numbers as a list."""
+    a, b, c = color
+    return [a, b, c]
+
+
+def converted(kind: str, given: list[f64]) -> list[f64]:
+    """What the library gives for the conversion `kind` of the numbers `given`."""
+    a, b, c = given[0], given[1], given[2]
+    if kind == "linear":
+        return [linear(a), linear(b), linear(c)]
+    if kind == "encoded":
+        return [encoded(a), encoded(b), encoded(c)]
+    if kind == "xyz":
+        return listed(rgb_to_xyz(a, b, c))
+    if kind == "rgb":
+        return listed(xyz_to_rgb(a, b, c))
+    if kind == "d50":
+        return listed(d65_to_d50(a, b, c))
+    if kind == "d65":
+        return listed(d50_to_d65(a, b, c))
+    if kind == "lab65":
+        return listed(xyz_to_lab(a, b, c, d65()))
+    if kind == "lab50":
+        return listed(xyz_to_lab(a, b, c, d50()))
+    if kind == "lch":
+        return listed(lab_to_lch(a, b, c))
+    if kind == "polar":
+        return listed(lch_to_lab(a, b, c))
+    if kind == "hsv":
+        return listed(rgb_to_hsv(a, b, c))
+    if kind == "hsl":
+        return listed(rgb_to_hsl(a, b, c))
+    if kind == "cmyk":
+        cyan, magenta, yellow, black = rgb_to_cmyk(a, b, c)
+        return [cyan, magenta, yellow, black]
+    return [ciede2000((a, b, c), (given[3], given[4], given[5]))]
+
+
+def returned(kind: str, found: list[f64]) -> list[f64]:
+    """The numbers `found` taken back through the inverse of the conversion `kind`."""
+    a, b, c = found[0], found[1], found[2]
+    if kind == "linear":
+        return [encoded(a), encoded(b), encoded(c)]
+    if kind == "encoded":
+        return [linear(a), linear(b), linear(c)]
+    if kind == "xyz":
+        return listed(xyz_to_rgb(a, b, c))
+    if kind == "rgb":
+        return listed(rgb_to_xyz(a, b, c))
+    if kind == "d50":
+        return listed(d50_to_d65(a, b, c))
+    if kind == "d65":
+        return listed(d65_to_d50(a, b, c))
+    if kind == "lab65":
+        return listed(lab_to_xyz(a, b, c, d65()))
+    if kind == "lab50":
+        return listed(lab_to_xyz(a, b, c, d50()))
+    if kind == "lch":
+        return listed(lch_to_lab(a, b, c))
+    if kind == "hsv":
+        return listed(hsv_to_rgb(a, b, c))
+    if kind == "hsl":
+        return listed(hsl_to_rgb(a, b, c))
+    return listed(cmyk_to_rgb(a, b, c, found[3]))
+
+
+def far(found: list[f64], wanted: list[f64]) -> f64:
+    """The largest distance between the numbers of two lists, as the module measures it."""
+    worst = 0.0
+    for i in range(len(wanted)):
+        worst = max(worst, abs(found[i] - wanted[i]) / max(1.0, abs(wanted[i])))
+    return worst
+
+
+def turned_away(found: list[f64], wanted: list[f64]) -> f64:
+    """The distance between two Lab colours on the plane of a* and b*, as a fraction of 1 or of
+    the chroma where that is larger."""
+    distance = hypot(found[1] - wanted[1], found[2] - wanted[2])
+    return distance / max(1.0, hypot(wanted[1], wanted[2]))
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Checks the file."""
+    counts: dict[str, int] = {}
+    with open("colors.txt") as file:
+        for line in file:
+            words = line.split()
+            given: list[f64] = []
+            wanted: list[f64] = []
+            after = False
+            for i in range(1, len(words)):
+                if words[i] == "=":
+                    after = True
+                elif after:
+                    wanted.append(float(words[i]))
+                else:
+                    given.append(float(words[i]))
+            found = converted(words[0], given)
+            error = far(found, wanted)
+            if not error <= NEAR:
+                print(f"{words[0]} {given}: {found}, {error:.1e} from {wanted}")
+            if words[0] != "difference" and words[0] != "polar":
+                error = far(returned(words[0], found), given)
+                if words[0] == "lch":
+                    error = turned_away(returned(words[0], found), given)
+                curve = words[0] == "linear" or words[0] == "encoded"
+                if not error <= (JOINED if curve else NEAR):
+                    print(f"{words[0]} {given}: comes back {error:.1e} away")
+            counts[words[0].copy()] = counts.get(words[0], 0) + 1
+    for kind, count in counts.items():
+        print(f"{kind}: {count}")

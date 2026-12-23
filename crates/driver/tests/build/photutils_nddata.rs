@@ -19,6 +19,17 @@ fn images_with_their_own_errors_match_photutils() -> io::Result<()> {
     )
 }
 
+/// The results of an `NDData` and a `CCDData` name the image's unit, and those of an array none, also
+/// after a call that had one.
+#[test]
+fn results_name_the_image_s_unit() -> io::Result<()> {
+    prints(
+        "photutils-nddata-units",
+        include_str!("../fixtures/nddata_photometry/units.byn"),
+        include_str!("../fixtures/nddata_photometry/units.txt"),
+    )
+}
+
 /// The example of an image that carries its own mask and errors prints what the page shows.
 #[test]
 fn the_reference_s_image_example_runs() -> io::Result<()> {

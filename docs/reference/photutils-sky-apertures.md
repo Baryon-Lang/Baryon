@@ -118,6 +118,7 @@ It prints `1.500 arcsec 1.299 arcsec 30.0 deg`, then `150.1000 2.1500 3599.0 arc
 | Photutils | Photutils-Baryon | Differences |
 | --- | --- | --- |
 | `SkyCircularAperture(positions, r=1.5 * u.arcsec)` with `positions` one `SkyCoord` holding many | The same, or `positions` a `list[SkyCoord]` | `aperture.positions` is always a list |
+| `sky[0]`, `sky[2:5]`, `sky[mask]`, `len(sky)` | The same | As for [pixel apertures](photutils-aperture.md#pixels-and-positions) |
 | `sky.r`, `sky.a`, `sky.w` and the other sizes | The same, as a `Quantity` in arcseconds; `sky.theta` in degrees | Photutils keeps the unit given; convert with `.to(...)` |
 | `sky.to_pixel(wcs)`, `aperture.to_sky(wcs)` | The same, with an [`astrobaryon.wcs.WCS`](astrobaryon-wcs.md) | The positions within 1e-11 degrees or 1e-8 pixels, sizes within 1e-8 of themselves and angles within 1e-6 degrees of Photutils', but for near-round shapes (see Validation) |
 | `to_pixel(wcs, as_ellipse=True)`, `to_sky(wcs, as_ellipse=True)` on circles and rings | The same: a union of the circle's and the ellipse's type, read with `match` | `as_ellipse` is a keyword without a default; the angle of a nearly round image can differ, see Validation |

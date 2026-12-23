@@ -72,10 +72,6 @@ impl<'db> Body<'db> {
 
     /// Whether `node` is `value.name` where the name is a property of the struct `value` is, or
     /// is a `Card`'s `value`.
-    ///
-    /// The value's type is the one the checker recorded, or, before it has typed the value,
-    /// the type of the variable it names, so an assignment can be checked before its target
-    /// is.
     pub(super) fn is_property_read(&self, node: NodeId) -> bool {
         if self.tree.kind(node) != SyntaxKind::Attribute {
             return false;
@@ -86,18 +82,17 @@ impl<'db> Body<'db> {
         ) else {
             return false;
         };
-        let recorded = self.typed.expressions.get(&Key(value)).copied();
-        let local = || match self.lowerer.definition(value) {
-            Some(&Definition::Local(binding)) => self.locals.get(&binding).copied(),
-            _ => None,
-        };
-        let Some(ty) = recorded.or_else(local) else {
-            return false;
-        };
-        let TypeKind::Struct(nominal) = ty.kind(self.db) else {
+        let Some(ty) = self.type_before(value) else {
             return false;
         };
         let wanted = self.tree.text(attribute, self.text);
+        // An enum member's name is chosen by its value on every read (roadmap 1.7.52).
+        if wanted == "name" && matches!(ty.kind(self.db), TypeKind::Enum(_)) {
+            return true;
+        }
+        let TypeKind::Struct(nominal) = ty.kind(self.db) else {
+            return false;
+        };
         // A `Card`'s value is read by a call the context picks (decision 0044), as a property.
         if wanted == "value" && self.is_card(ty) {
             return true;
@@ -108,16 +103,38 @@ impl<'db> Body<'db> {
         )
     }
 
+    /// The type of `value`: the one the checker recorded, or, before it has typed the value,
+    /// the type of the variable it names, so an assignment can be checked before its target
+    /// is.
+    fn type_before(&self, value: NodeId) -> Option<Type<'db>> {
+        let recorded = self.typed.expressions.get(&Key(value)).copied();
+        recorded.or_else(|| match self.lowerer.definition(value) {
+            Some(&Definition::Local(binding)) => self.locals.get(&binding).copied(),
+            _ => None,
+        })
+    }
+
     /// Reports the place `node` when it is a property, as in `t.jd = 2.0`, and returns
     /// whether it did: a property is computed, so there is nothing to assign to.
     pub(super) fn property_changed(&mut self, node: NodeId) -> bool {
         let property = self.is_property_read(node);
         if property {
+            // An enum has no other property, and a struct's type is a struct.
+            let of_enum = self
+                .tree
+                .child(node, Role::Value)
+                .and_then(|value| self.type_before(value))
+                .is_some_and(|ty| matches!(ty.kind(self.db), TypeKind::Enum(_)));
+            let hint = if of_enum {
+                "assign another member to the variable; a member's name is written in its class"
+            } else {
+                "assign the fields it is computed from; a property has no setter"
+            };
             self.lowerer.error(
                 node,
                 "a property cannot be assigned",
                 "computed on every read",
-                Some("assign the fields it is computed from; a property has no setter"),
+                Some(hint),
             );
         }
         property

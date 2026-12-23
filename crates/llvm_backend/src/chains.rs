@@ -121,7 +121,7 @@ impl<'db> Function<'_, '_, 'db> {
             function.destroy("%value", ty)?;
             let container = function.types.value(ty)?;
             let mut position = 0;
-            while let Ok(field) = function.field(ty, position) {
+            while let Ok(field) = function.types.field(ty, position) {
                 if function.owns_memory(field) {
                     let at = function.emit(&format!(
                         "getelementptr inbounds {container}, ptr %value, i32 0, i32 {position}"

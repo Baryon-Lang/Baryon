@@ -1,0 +1,502 @@
+"""Internal file of the image library (roadmap 4.8.18.1): reads the parts of an XCF file, the format
+GIMP saves its work in, as GIMP's published specification lays them out
+(https://developer.gimp.org/core/standards/xcf/). A program cannot import this file.
+
+`read_xcf` gives every layer with its settings as the file's own numbers and its pixels as bytes,
+not yet as colours. `images_xcf` makes a stack of layers of them, and says what a stack cannot hold.
+
+Nothing in the file is trusted. Every place is checked before it is read, and a file that claims
+more pixels than its bytes can hold is refused before memory is taken for them. No kind of
+compression here shrinks a tile more than 1032 times, which is the most DEFLATE can do.
+"""
+
+from os import ErrorKind
+
+from images_limit import MOST_PIXELS, past_limit
+from zlib_streams import first_bytes
+
+NEWEST: Final = 26  # the version of the format that GIMP 3.2.6 writes
+SIDE: Final = 64  # the width and the height of a tile that no edge cuts
+LONGEST: Final = 524288  # pixels: the longest side that is read
+DENSEST: Final = 1032  # how many bytes of pixels one byte of a file can stand for
+
+GREY: Final = 1  # the base type of a picture without colours; 0 is red, green and blue
+INDEXED: Final = 2  # that of a picture whose pixels are places in a palette
+
+COLORMAP: Final = 1  # properties, each by its number in the specification
+FLOATING: Final = 5
+OPACITY: Final = 6
+MODE: Final = 7
+VISIBLE: Final = 8
+APPLY_MASK: Final = 11
+OFFSETS: Final = 15
+COMPRESSION: Final = 17
+PARASITES: Final = 21
+USER_UNIT: Final = 24
+GROUP: Final = 29
+ITEM_PATH: Final = 30
+FLOAT_OPACITY: Final = 33
+COMPOSITE_MODE: Final = 35
+COMPOSITE_SPACE: Final = 36
+BLEND_SPACE: Final = 37
+
+
+class Property(Struct):
+    """One setting: its number, and where its bytes lie."""
+
+    kind: int
+    start: int
+    length: int
+
+
+class Pixels(Struct):
+    """The samples of a layer or a mask, row after row, as the file orders their bytes."""
+
+    data: Array[u8, 1]
+    width: int
+    height: int
+    channels: int
+
+
+class XcfLayer(Struct):
+    """A layer or a group, with its settings as the file has them."""
+
+    name: str
+    pixels: Pixels  # without data for a group
+    mask: Pixels  # without data when there is none
+    path: list[int]  # its place among its neighbours, after that of each group it lies in
+    properties: list[Property]
+    left: int
+    top: int
+    opacity: f64
+    mode: int
+    is_group: bool
+    has_mask: bool  # also when the mask is turned off, and `mask` has no data then
+    effects: int  # how many layer effects it has
+
+
+class XcfChannel(Struct):
+    """A saved channel, as large as the picture."""
+
+    name: str
+    pixels: Pixels
+
+
+class Xcf(Struct):
+    """What an XCF file holds."""
+
+    data: Array[u8, 1]  # the whole file, for the properties
+    layers: list[XcfLayer]  # the topmost first, and a group before what it holds
+    channels: list[XcfChannel]  # the topmost first
+    properties: list[Property]
+    palette: Array[u8, 1]  # red, green and blue of each entry
+    paths: int  # how many paths are kept outside the properties
+    width: int
+    height: int
+    base: int  # 0, `GREY` or `INDEXED`
+    precision: int  # 100 for 8 bits up to 750, as version 7 of the format numbers them
+
+
+class _File(Struct):
+    """What is needed to read any part of the file."""
+
+    pointer: int  # bytes in a pointer: 4, or 8 from version 11 on
+    compression: int  # 0 none, 1 runs, 2 zlib
+    depth: int  # bytes a sample
+    left: int  # how many more bytes of pixels the file may hold
+
+
+def bad_xcf(message: str) -> OSError:
+    """The error for a file that is damaged or holds what is not read, as `message` says."""
+    return OSError(ErrorKind.INVALID_DATA, i32(0), "XCF file: " + message, "")
+
+
+def is_xcf(data: Array[u8, 1]) -> bool:
+    """Whether `data` starts as every XCF file does, with "gimp xcf " and a version."""
+    if len(data) < 14:
+        return False
+    start = [103, 105, 109, 112, 32, 120, 99, 102, 32]
+    for i in range(9):
+        if int(data[i]) != start[i]:
+            return False
+    return True
+
+
+def word(data: Array[u8, 1], at: int) -> Raises[int, OSError]:
+    """The four bytes at `at` as a number, the highest byte first."""
+    return _number(data, at, 4)
+
+
+def signed(data: Array[u8, 1], at: int) -> Raises[int, OSError]:
+    """The four bytes at `at` as a number that can be negative."""
+    value = _number(data, at, 4)
+    return value - 4294967296 if value >= 2147483648 else value
+
+
+def text(data: Array[u8, 1], at: int) -> Raises[tuple[str, int], OSError]:
+    """The text at `at`, and where what follows it starts. The length counts the zero at the end."""
+    length = word(data, at)
+    start = at + 4
+    if length == 0:
+        return ("", start)
+    if length > len(data) - start:
+        raise _short()
+    if data[start + length - 1] != u8(0):
+        raise bad_xcf("a text has no end")
+    try:
+        return (data[start:start + length - 1].copy().decode(), start + length)
+    except ValueError:
+        raise bad_xcf("a text is not UTF-8")
+
+
+def last(properties: list[Property], kind: int) -> int:
+    """Which of `properties` is the last of its `kind`, which counts, or -1."""
+    for i in range(len(properties) - 1, -1, -1):
+        if properties[i].kind == kind:
+            return i
+    return -1
+
+
+def setting(
+    data: Array[u8, 1], properties: list[Property], kind: int, usual: int
+) -> Raises[int, OSError]:
+    """The number a property of one word holds, or `usual` when there is none."""
+    i = last(properties, kind)
+    if i < 0:
+        return usual
+    if properties[i].length < 4:
+        raise bad_xcf(f"property {kind} is too short")
+    return signed(data, properties[i].start)
+
+
+def read_xcf(
+    data: Owned[Array[u8, 1]], most_pixels: int = MOST_PIXELS
+) -> Raises[Xcf, OSError]:
+    """What the file `data`, one that `is_xcf`, holds.
+
+    # Errors
+
+    `OSError` when the file is damaged, of a version or precision that is not read, or of a picture
+    with more than `most_pixels`."""
+    version = _version(data)
+    if version > NEWEST:
+        raise bad_xcf(f"version {version} is newer than {NEWEST}, the newest that is read")
+    width, height = word(data, 14), word(data, 18)
+    _check_size(width, height, "the picture")
+    too_large = past_limit(width, height, most_pixels)
+    if too_large != "":
+        raise bad_xcf(too_large)
+    base = word(data, 22)
+    if base > INDEXED:
+        raise bad_xcf(f"there is no base type {base}")
+    at = 26
+    precision = 150
+    if version >= 4:
+        precision = _precision(version, word(data, at))
+        at += 4
+    properties, at = _properties(data, at, version)
+    file = _File(8 if version >= 11 else 4, 0, _depth(precision), DENSEST * len(data))
+    i = last(properties, COMPRESSION)
+    if i >= 0:
+        file.compression = _number(data, properties[i].start, 1)
+    if file.compression > 2:
+        raise bad_xcf(f"there is no compression {file.compression}")
+    palette = _palette(data, properties) if base == INDEXED else Array.zeros(0, u8)
+    places, at = _pointers(data, at, file.pointer)
+    channel_places, at = _pointers(data, at, file.pointer)
+    paths = len(_pointers(data, at, file.pointer)[0]) if version >= 18 else 0
+    layers: list[XcfLayer] = []
+    for place in places:
+        layers.append(_layer(data, place, version, base, file))
+    channels: list[XcfChannel] = []
+    for place in channel_places:
+        channels.append(_channel(data, place, version, width, height, file))
+    return Xcf(data, layers, channels, properties, palette, paths, width, height, base, precision)
+
+
+def _short() -> OSError:
+    """The error for a file that stops before something it must hold."""
+    return bad_xcf("the file ends too soon")
+
+
+def _number(data: Array[u8, 1], at: int, size: int) -> Raises[int, OSError]:
+    """The `size` bytes at `at` as a number, the highest byte first."""
+    if at < 0 or at > len(data) - size:
+        raise _short()
+    value = 0
+    for i in range(size):
+        value = (value << 8) | int(data[at + i])
+    return value
+
+
+def _place(data: Array[u8, 1], at: int, size: int) -> Raises[int, OSError]:
+    """The pointer of `size` bytes at `at`: a place in the file, or 0 for none."""
+    high = _number(data, at, 4) if size == 8 else 0
+    low = _number(data, at + size - 4, 4)
+    if high > 65535 or (high << 32) + low >= len(data):
+        raise bad_xcf("a part lies outside the file")
+    return (high << 32) + low
+
+
+def _version(data: Array[u8, 1]) -> Raises[int, OSError]:
+    """The version of the format: 0 for "file", else the three digits after a "v"."""
+    if data[13] != u8(0):
+        raise bad_xcf("the version is not one")
+    if word(data, 9) == 0x66696C65:  # "file"
+        return 0
+    value = 0
+    for i in range(10, 13):
+        digit = int(data[i]) - 48
+        if data[9] != u8(118) or digit < 0 or digit > 9:
+            raise bad_xcf("the version is not one")
+        value = 10 * value + digit
+    return value
+
+
+def _precision(version: int, value: int) -> Raises[int, OSError]:
+    """The kind of samples, numbered as version 7 does. Before version 12 GIMP wrote samples of more
+    than a byte in the order of its own machine, which the file does not say."""
+    known = value
+    if version == 4 and value <= 4:
+        known = [150, 250, 300, 500, 600][value]
+    if version == 5 or version == 6:
+        raise bad_xcf(f"version {version}, of a GIMP in development, is not read")
+    if _depth(known) == 0:
+        raise bad_xcf(f"there is no precision {value}")
+    if version < 12 and _depth(known) > 1:
+        raise bad_xcf(f"samples of more than 8 bits are not read from version {version}")
+    return known
+
+
+def _depth(precision: int) -> int:
+    """The bytes a sample of `precision` takes; 0 when there is no such precision."""
+    if precision % 50 != 0:
+        return 0
+    for kind, size in [(1, 1), (2, 2), (3, 4), (5, 2), (6, 4), (7, 8)]:
+        if precision // 100 == kind:
+            return size
+    return 0
+
+
+def _check_size(width: int, height: int, what: str) -> Raises[None, OSError]:
+    """Refuses a side of 0 pixels, or of more than `LONGEST`."""
+    if width < 1 or height < 1 or width > LONGEST or height > LONGEST:
+        raise bad_xcf(f"{what} is {width} by {height} pixels")
+
+
+def _properties(
+    data: Array[u8, 1], start: int, version: int
+) -> Raises[tuple[list[Property], int], OSError]:
+    """The properties that start at `start`, and where what follows them starts. GIMP wrote a wrong
+    length for two kinds, so those are measured."""
+    properties: list[Property] = []
+    at = start
+    while True:
+        kind = word(data, at)
+        length = word(data, at + 4)
+        at += 8
+        if kind == 0:
+            return (properties, at)
+        if kind == COLORMAP:
+            length = 4 + 3 * word(data, at)
+        if kind == USER_UNIT:
+            after = at + 8
+            for _ in range(5 if version < 21 else 3):
+                after = text(data, after)[1]
+            length = after - at
+        if length > len(data) - at:
+            raise _short()
+        properties.append(Property(kind, at, length))
+        at += length
+
+
+def _pointers(
+    data: Array[u8, 1], start: int, size: int
+) -> Raises[tuple[list[int], int], OSError]:
+    """The places listed from `start` up to a 0, and where what follows the list starts."""
+    places: list[int] = []
+    at = start
+    while True:
+        place = _place(data, at, size)
+        at += size
+        if place == 0:
+            return (places, at)
+        places.append(place)
+
+
+def _palette(data: Array[u8, 1], properties: list[Property]) -> Raises[Array[u8, 1], OSError]:
+    """The colours that the pixels of an indexed picture are places in."""
+    i = last(properties, COLORMAP)
+    if i < 0:
+        raise bad_xcf("an indexed picture has no palette")
+    start = properties[i].start + 4
+    return data[start:start + properties[i].length - 4].copy()
+
+
+def _nothing() -> Pixels:
+    """The pixels of what has none."""
+    return Pixels(Array.zeros(0, u8), 0, 0, 0)
+
+
+def _layer(
+    data: Array[u8, 1], place: int, version: int, base: int, file: InOut[_File]
+) -> Raises[XcfLayer, OSError]:
+    """The layer at `place`."""
+    width, height, kind = word(data, place), word(data, place + 4), word(data, place + 8)
+    name, at = text(data, place + 12)
+    if kind // 2 != base:
+        raise bad_xcf(f"layer \"{name}\" is of type {kind}, which its picture cannot hold")
+    properties, at = _properties(data, at, version)
+    is_group = last(properties, GROUP) >= 0
+    made = XcfLayer(
+        name, _nothing(), _nothing(), [], properties, 0, 0, 1.0, 0, is_group, False, 0
+    )
+    pixels = _place(data, at, file.pointer)
+    mask = _place(data, at + file.pointer, file.pointer)
+    made.has_mask = mask != 0
+    if version >= 20:
+        made.effects = len(_pointers(data, at + 2 * file.pointer, file.pointer)[0])
+    # The pixels of a group follow from its layers.
+    if not is_group:
+        _check_size(width, height, f"layer \"{made.name}\"")
+        channels = (3 if base == 0 else 1) + kind % 2
+        made.pixels = _pixels(data, pixels, width, height, channels, file)
+    if mask != 0 and setting(data, made.properties, APPLY_MASK, 1) != 0:
+        if word(data, mask) != width or word(data, mask + 4) != height:
+            raise bad_xcf(f"the mask of layer \"{made.name}\" is not as large as the layer")
+        _check_size(width, height, f"layer \"{made.name}\"")
+        after = _properties(data, text(data, mask + 8)[1], version)[1]
+        inside = _place(data, after, file.pointer)
+        made.mask = _pixels(data, inside, width, height, 1, file)
+    _set_place(data, made)
+    return made
+
+
+def _channel(
+    data: Array[u8, 1], place: int, version: int, width: int, height: int, file: InOut[_File]
+) -> Raises[XcfChannel, OSError]:
+    """The saved channel at `place` of a picture `width` by `height`."""
+    name, at = text(data, place + 8)
+    if word(data, place) != width or word(data, place + 4) != height:
+        raise bad_xcf(f"the channel \"{name}\" is not as large as the picture")
+    at = _properties(data, at, version)[1]
+    pixels = _pixels(data, _place(data, at, file.pointer), width, height, 1, file)
+    return XcfChannel(name, pixels)
+
+
+def _set_place(data: Array[u8, 1], made: InOut[XcfLayer]) -> Raises[None, OSError]:
+    """Fills in where the layer lies, in the picture and in the groups, and how it is mixed."""
+    made.mode = setting(data, made.properties, MODE, 0)
+    i = last(made.properties, OFFSETS)
+    if i >= 0:
+        made.left = signed(data, made.properties[i].start)
+        made.top = signed(data, made.properties[i].start + 4)
+    made.opacity = f64(setting(data, made.properties, OPACITY, 255)) / 255.0
+    i = last(made.properties, FLOAT_OPACITY)
+    if i >= 0:
+        word(data, made.properties[i].start)
+        made.opacity = f64(
+            Array.frombuffer(data, f32, count=1, offset=made.properties[i].start, byteorder=">")[0]
+        )
+    if not (made.opacity >= 0.0 and made.opacity <= 1.0):
+        raise bad_xcf(f"the opacity of layer \"{made.name}\" is not from 0 to 1")
+    i = last(made.properties, ITEM_PATH)
+    if i >= 0:
+        for j in range(made.properties[i].length // 4):
+            made.path.append(word(data, made.properties[i].start + 4 * j))
+
+
+def _pixels(
+    data: Array[u8, 1], place: int, width: int, height: int, channels: int, file: InOut[_File]
+) -> Raises[Pixels, OSError]:
+    """The samples of the hierarchy at `place`, which must have this size. Its first level holds the
+    tiles; the others are empty."""
+    pixel = channels * file.depth
+    if word(data, place) != width or word(data, place + 4) != height:
+        raise bad_xcf("the pixels of a layer are not as large as the layer")
+    if word(data, place + 8) != pixel:
+        raise bad_xcf(f"a pixel of {word(data, place + 8)} bytes, not {pixel}")
+    level = _place(data, place + 12, file.pointer)
+    if word(data, level) != width or word(data, level + 4) != height:
+        raise bad_xcf("the pixels of a layer are not as large as the layer")
+    tiles, _ = _pointers(data, level + 8, file.pointer)
+    across, down = (width + SIDE - 1) // SIDE, (height + SIDE - 1) // SIDE
+    if len(tiles) != across * down:
+        raise bad_xcf(f"a layer has {len(tiles)} tiles and not {across * down}")
+    file.left -= width * height * pixel
+    if file.left < 0:
+        raise bad_xcf("it claims more pixels than its bytes can hold")
+    line = width * pixel
+    bands: Array[u8, 2] = Array.zeros((down, SIDE * line), u8)
+    failed: Array[bool, 1] = Array.zeros(down, bool)
+    compression = file.compression
+    for band in prange(down):
+        high = min(SIDE, height - SIDE * band)
+        for column in range(across):
+            wide = min(SIDE, width - SIDE * column)
+            tile = _tile(data, tiles[band * across + column], compression, wide * high, pixel)
+            if len(tile) == 0:
+                failed[band] = True
+                break
+            for row in range(high):
+                start = row * line + column * SIDE * pixel
+                for i in range(wide * pixel):
+                    bands[band, start + i] = tile[row * wide * pixel + i]
+    whole: Array[u8, 1] = Array.zeros(height * line, u8)
+    for band in range(down):
+        if failed[band]:
+            raise bad_xcf("the pixels of a tile are damaged")
+        first, size = band * SIDE * line, min(SIDE, height - SIDE * band) * line
+        whole[first:first + size] = bands[band, 0:size]
+    return Pixels(whole, width, height, channels)
+
+
+def _tile(
+    data: Array[u8, 1], start: int, compression: int, count: int, pixel: int
+) -> Array[u8, 1]:
+    """The `count` pixels of `pixel` bytes in the tile at `start`, or nothing when it is damaged."""
+    size = count * pixel
+    if compression == 1:
+        return _runs(data, start, count, pixel)
+    if compression == 0:
+        return data[start:start + size].copy() if size <= len(data) - start else Array.zeros(0, u8)
+    # No stream of this many bytes is longer than this (RFC 1951, blocks stored as they are).
+    stop = min(len(data), start + size + size // 1000 + 64)
+    # One byte more than the tile has, so that a stream that holds more is seen to be damaged.
+    made, error = first_bytes(data[start:stop], size + 1)
+    return made if error == 0 and len(made) == size else Array.zeros(0, u8)
+
+
+def _runs(data: Array[u8, 1], start: int, count: int, pixel: int) -> Array[u8, 1]:
+    """`_tile` for runs: the first byte of every pixel, then the second, and so on. Each run starts
+    with how long it is, and holds one byte to repeat or all of its bytes."""
+    made: Array[u8, 1] = Array.zeros(count * pixel, u8)
+    at = start
+    for plane in range(pixel):
+        to = plane
+        left = count
+        while left > 0:
+            if at > len(data) - 2:
+                return Array.zeros(0, u8)
+            code = int(data[at])
+            at += 1
+            length = code + 1 if code < 127 else 256 - code
+            if code == 127 or code == 128:
+                if at > len(data) - 3:
+                    return Array.zeros(0, u8)
+                length = 256 * int(data[at]) + int(data[at + 1])
+                at += 2
+            held = 1 if code <= 127 else length
+            if length > left or at > len(data) - held:
+                return Array.zeros(0, u8)
+            if code <= 127:
+                value = data[at]
+                for i in range(length):
+                    made[to + i * pixel] = value
+            else:
+                for i in range(length):
+                    made[to + i * pixel] = data[at + i]
+            to += length * pixel
+            at += held
+            left -= length
+    return made

@@ -132,6 +132,23 @@ above.
 | --- | --- |
 | [`crates/driver/library/astrobaryon_ls_direct.byn`](crates/driver/library/astrobaryon_ls_direct.byn) | `lombscargle_scipy`, SciPy's `lombscargle` with equal weights and no floating mean |
 
+## SciPy's integrate (solve_ivp)
+
+The solvers of `solve_ivp` in SciPy 1.18.1 (`scipy/integrate/_ivp/`), ported to Baryon for
+`integrate.solve_ivp` (roadmap 3.19.7 to 3.19.11). They are part of SciPy, under the BSD 3-clause
+license whose text is given under [SciPy's FITPACK in C](#scipys-fitpack-in-c) above.
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/integrate_ivp.byn`](crates/driver/library/integrate_ivp.byn) | `RK45` and the steps it shares, from `rk.py` and `common.py` |
+| [`crates/driver/library/integrate_dop853.byn`](crates/driver/library/integrate_dop853.byn) | `DOP853` of `rk.py` |
+| [`crates/driver/library/integrate_dop853_tableau.byn`](crates/driver/library/integrate_dop853_tableau.byn) | The coefficients of `dop853_coefficients.py` |
+| [`crates/driver/library/integrate_implicit.byn`](crates/driver/library/integrate_implicit.byn) | What the implicit methods share: the checks and first step of `common.py`, and `num_jac` |
+| [`crates/driver/library/integrate_radau.byn`](crates/driver/library/integrate_radau.byn) | `Radau` of `radau.py` |
+| [`crates/driver/library/integrate_bdf.byn`](crates/driver/library/integrate_bdf.byn) | `BDF` of `bdf.py` |
+| [`crates/driver/library/integrate_events.byn`](crates/driver/library/integrate_events.byn) | The events of `ivp.py`, and `brentq` of `scipy/optimize/Zeros/brentq.c` |
+| [`crates/driver/library/integrate_solution.byn`](crates/driver/library/integrate_solution.byn) | `OdeResult` of `ivp.py`, and `OdeSolution` and the interpolants of `common.py`, `rk.py`, `radau.py` and `bdf.py` |
+
 ## SciPy's optimize (TRF least squares)
 
 The Trust Region Reflective nonlinear least-squares solver (`method="trf"`) of SciPy 1.18.1
@@ -384,7 +401,10 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon_wcs_sky.byn`](crates/driver/library/astrobaryon_wcs_sky.byn) | `wcs_to_celestial_frame` of `astropy/wcs/utils.py` |
 | [`crates/driver/library/astrobaryon_wcs_convert.byn`](crates/driver/library/astrobaryon_wcs_convert.byn) | `pixel_to_skycoord` and `skycoord_to_pixel` of `astropy/wcs/utils.py` |
 | [`crates/driver/library/astrobaryon_wcs_scales.byn`](crates/driver/library/astrobaryon_wcs_scales.byn) | `proj_plane_pixel_scales` and `proj_plane_pixel_area` of `astropy/wcs/utils.py` |
-| [`crates/driver/library/astrobaryon_nddata_utils.byn`](crates/driver/library/astrobaryon_nddata_utils.byn) | `overlap_slices` and `extract_array` of `astropy/nddata/utils.py`, which Photutils' `CutoutImage` calls too |
+| [`crates/driver/library/astrobaryon_nddata_bitmask.byn`](crates/driver/library/astrobaryon_nddata_bitmask.byn) | `interpret_bit_flags` and `bitfield_to_boolean_mask` of `astropy/nddata/bitmask.py` |
+| [`crates/driver/library/astrobaryon_nddata_blocks.byn`](crates/driver/library/astrobaryon_nddata_blocks.byn) | `reshape_as_blocks`, `block_reduce` and `block_replicate` of `astropy/nddata/blocks.py` |
+| [`crates/driver/library/astrobaryon_nddata_ccd_files.byn`](crates/driver/library/astrobaryon_nddata_ccd_files.byn) | `fits_ccddata_reader` and `fits_ccddata_writer` of `astropy/nddata/ccddata.py` |
+| [`crates/driver/library/astrobaryon_nddata_utils.byn`](crates/driver/library/astrobaryon_nddata_utils.byn) | `overlap_slices`, `extract_array`, `add_array` and `subpixel_indices` of `astropy/nddata/utils.py`, which Photutils' `CutoutImage` calls too |
 | [`crates/driver/library/astrobaryon_nddata_cutout.byn`](crates/driver/library/astrobaryon_nddata_cutout.byn) | `Cutout2D` of `astropy/nddata/utils.py`: its rounding, modes, cut world coordinate system and error messages |
 | [`crates/driver/tests/fixtures/astrobaryon_modeling/`](crates/driver/tests/fixtures/astrobaryon_modeling/) | The script that records AstroPy's models, and the program that checks them, with its values |
 | [`crates/driver/tests/fixtures/wcs/`](crates/driver/tests/fixtures/wcs/) | The scripts that record AstroPy's answers for 180 systems, four headers, 60 SIP distortions and `SkyCoord` results, and the programs that check `astrobaryon.wcs` against them |
@@ -427,6 +447,9 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon_ls_trig.byn`](crates/driver/library/astrobaryon_ls_trig.byn) | `trig_sum`, `extirpolate` and the low-rank NUFFT of `lombscargle/implementations/utils.py` |
 | [`crates/driver/library/astrobaryon_ls_methods.byn`](crates/driver/library/astrobaryon_ls_methods.byn) | The method choice of `lombscargle/implementations/main.py`, `autofrequency`, and the bootstrap of `lombscargle/_statistics.py` |
 | [`crates/driver/library/astrobaryon_ls_stats.byn`](crates/driver/library/astrobaryon_ls_stats.byn) | The single-frequency, naive, Davies and Baluev statistics of `lombscargle/_statistics.py` |
+| [`crates/driver/library/astrobaryon_ls_multiband.byn`](crates/driver/library/astrobaryon_ls_multiband.byn) | `LombScargleMultiband` of `lombscargle_multiband/core.py`, and `mbfast_impl.py` |
+| [`crates/driver/library/astrobaryon_ls_multiband_fit.byn`](crates/driver/library/astrobaryon_ls_multiband_fit.byn) | `mbflex_impl.py` and `mle.py` of `lombscargle_multiband/implementations/` |
+| [`crates/driver/tests/fixtures/lombscargle_multiband/`](crates/driver/tests/fixtures/lombscargle_multiband/) | The script that records AstroPy's multiband periodograms, and the programs that check them, with their values |
 | [`crates/driver/tests/fixtures/astrobaryon_tied/`](crates/driver/tests/fixtures/astrobaryon_tied/) | The script that records AstroPy's fits with tied parameters, and the program that checks them, with its results |
 | [`crates/driver/tests/fixtures/astrobaryon_functional/`](crates/driver/tests/fixtures/astrobaryon_functional/) | The script that records AstroPy's functional models, and the program that checks them, with its values |
 | [`crates/driver/tests/fixtures/astrobaryon_linear/`](crates/driver/tests/fixtures/astrobaryon_linear/) | The script that records AstroPy's linear fits, and the program that checks them, with its results |
@@ -858,6 +881,9 @@ DAMAGE.
 | [`crates/driver/library/astrobaryon_viz_apply.byn`](crates/driver/library/astrobaryon_viz_apply.byn) | The clipping and `invalid` rules of `stretch.py`, `CompositeStretch`, and `CompositeTransform` of `transform.py` |
 | [`crates/driver/library/astrobaryon_viz_interval.byn`](crates/driver/library/astrobaryon_viz_interval.byn) | The intervals of `astropy/visualization/interval.py` but zscale |
 | [`crates/driver/library/astrobaryon_viz_zscale.byn`](crates/driver/library/astrobaryon_viz_zscale.byn) | `ZScaleInterval` of `interval.py`, from `stsci.numdisplay`'s `zscale.py` |
+| [`crates/driver/library/astrobaryon_viz_lupton.byn`](crates/driver/library/astrobaryon_viz_lupton.byn) | The Lupton stretches and the mappings of `astropy/visualization/lupton_rgb.py` |
+| [`crates/driver/library/astrobaryon_viz_rgb.byn`](crates/driver/library/astrobaryon_viz_rgb.byn) | `make_rgb` of `astropy/visualization/basic_rgb.py` and `make_lupton_rgb` of `lupton_rgb.py` |
+| [`crates/driver/library/astrobaryon_viz_hist.byn`](crates/driver/library/astrobaryon_viz_hist.byn) | `hist` of `astropy/visualization/hist.py` |
 | [`crates/driver/library/astrobaryon_viz_normalize.byn`](crates/driver/library/astrobaryon_viz_normalize.byn) | `ImageNormalize`, `SimpleNorm`, `simple_norm`, `imshow_norm` and `imshow_simple_norm` of `astropy/visualization/mpl_normalize.py` |
 | [`crates/driver/tests/fixtures/visualization/`](crates/driver/tests/fixtures/visualization/) | The script that records AstroPy's stretches, intervals and normalizations, and the programs that check them, with its values |
 
@@ -972,6 +998,7 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_depth.byn`](crates/driver/library/photutils_depth.byn) | `ImageDepth`, from `utils/depths.py`, and `apply_separation`, from `utils/_coords.py` |
 | [`crates/driver/library/photutils_detect_sources.byn`](crates/driver/library/photutils_detect_sources.byn) | `detect_threshold` and `detect_sources`, from `segmentation/detect.py`, and `_make_binary_structure`, from `segmentation/utils.py` |
 | [`crates/driver/library/photutils_ellipse.byn`](crates/driver/library/photutils_ellipse.byn) | The exact and subpixel overlap of an ellipse and a pixel, with the unit-circle triangle overlap of `geometry/core.pyx` |
+| [`crates/driver/library/photutils_ellipticals.byn`](crates/driver/library/photutils_ellipticals.byn) | The elliptical apertures and annuli |
 | [`crates/driver/library/photutils_errors.byn`](crates/driver/library/photutils_errors.byn) | `calc_total_error` and `circular_footprint`, from `utils/errors.py` and `utils/footprints.py` |
 | [`crates/driver/library/photutils_boxgrow.byn`](crates/driver/library/photutils_boxgrow.byn) | A box measured by a clipper that grows, from `background/background_2d.py` |
 | [`crates/driver/library/photutils_estimators.byn`](crates/driver/library/photutils_estimators.byn) | The background estimators, from `background/core.py` |
@@ -1057,7 +1084,7 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_segmkernel.byn`](crates/driver/library/photutils_segmkernel.byn) | `make_2dgaussian_kernel`, from `segmentation/utils.py` |
 | [`crates/driver/library/photutils_segmplot.byn`](crates/driver/library/photutils_segmplot.byn) | The patches and random colour table of `SegmentationImage`, from `segmentation/core.py` |
 | [`crates/driver/library/photutils_segmrecord.byn`](crates/driver/library/photutils_segmrecord.byn) | The deblending record of `SegmentationImage` and `_remap_deblend_label_map`, `_remap_flags_map` and `_make_flags_map`, from `segmentation/core.py` and `segmentation/deblend.py` |
-| [`crates/driver/library/photutils_shapes.byn`](crates/driver/library/photutils_shapes.byn) | The circular and elliptical apertures and annuli |
+| [`crates/driver/library/photutils_shapes.byn`](crates/driver/library/photutils_shapes.byn) | The circular apertures and annuli |
 | [`crates/driver/library/photutils_skyapertures.byn`](crates/driver/library/photutils_skyapertures.byn) | The circular and elliptical sky apertures and their `to_pixel`, from `aperture/circle.py` and `aperture/ellipse.py` |
 | [`crates/driver/library/photutils_skypolygon.byn`](crates/driver/library/photutils_skypolygon.byn) | `SkyPolygonAperture` and `PolygonAperture.to_sky` of `aperture/polygon.py` |
 | [`crates/driver/library/photutils_skystats.byn`](crates/driver/library/photutils_skystats.byn) | `pixel_to_sky_covariance` and `sky_orientation_from_covariance`, from `utils/_moments.py`, and the sky centroids of `aperture/stats.py` |
@@ -1092,6 +1119,53 @@ were written by Photutils itself.
 
 ```text
 Copyright (c) 2011-2026, Photutils Developers
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+## AstroPy's regions
+
+`regions` (roadmap 4.7.35) follows the `regions` package 0.13 of the AstroPy project in reading and
+writing DS9 region files, warnings and error messages included, and Photutils 3.1.1 in turning the
+shapes into apertures. The recorded apertures were made by both. The notice below is `regions`',
+and Photutils' is [above](#photutils).
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/regions.byn`](crates/driver/library/regions.byn) | `Regions`, from `core/regions.py` |
+| [`crates/driver/library/regions_ds9_lines.byn`](crates/driver/library/regions_ds9_lines.byn) | The statements of a file and their settings, from `io/ds9/read.py` |
+| [`crates/driver/library/regions_ds9_read.byn`](crates/driver/library/regions_ds9_read.byn) | The frames, shapes and warnings of a file, from `io/ds9/read.py` |
+| [`crates/driver/library/regions_ds9_shapes.byn`](crates/driver/library/regions_ds9_shapes.byn) | Each shape's numbers and units, from `io/ds9/read.py`, and its aperture, from Photutils' `aperture/region_converters.py` |
+| [`crates/driver/library/regions_ds9_write.byn`](crates/driver/library/regions_ds9_write.byn) | The text of a file, from `io/ds9/write.py` |
+
+```text
+Copyright (c) 2015-2026, Regions Developers
 All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
@@ -1498,3 +1572,64 @@ mechanisms:
 2) It will contain specific license and restriction terms at the top of every
    file.
 ```
+
+## Pillow
+
+`images` follows Pillow 13.0.0's `src/libImaging/Draw.c` step for step to choose the pixels of a
+line, a rectangle and an ellipse (roadmap 4.6.5.4). Pillow is under the MIT-CMU license below.
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/images_shapes.byn`](crates/driver/library/images_shapes.byn) | The lines, rectangles, ellipses and the polygon behind a wide line |
+
+```text
+The Python Imaging Library (PIL) is
+
+    Copyright © 1997-2011 by Secret Labs AB
+    Copyright © 1995-2011 by Fredrik Lundh and contributors
+
+Pillow is the friendly PIL fork. It is
+
+    Copyright © 2010 by Jeffrey 'Alex' Clark and contributors
+
+Like PIL, Pillow is licensed under the open source MIT-CMU License:
+
+By obtaining, using, and/or copying this software and/or its associated
+documentation, you agree that you have read, understood, and will comply
+with the following terms and conditions:
+
+Permission to use, copy, modify and distribute this software and its
+documentation for any purpose and without fee is hereby granted,
+provided that the above copyright notice appears in all copies, and that
+both that copyright notice and this permission notice appear in supporting
+documentation, and that the name of Secret Labs AB or the author not be
+used in advertising or publicity pertaining to distribution of the software
+without specific, written prior permission.
+
+SECRET LABS AB AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS
+SOFTWARE, INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS.
+IN NO EVENT SHALL SECRET LABS AB OR THE AUTHOR BE LIABLE FOR ANY SPECIAL,
+INDIRECT OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE
+OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THIS SOFTWARE.
+```
+
+## PngSuite
+
+24 of the PNG test images of Willem van Schaik's PngSuite, as libpng ships them in
+`contrib/pngsuite`, which test the PNG decoder (roadmap 4.6.3.1). None is compiled into Baryon or
+packed into a release. Their notice is:
+
+```text
+Copyright (c) Willem van Schaik, 1999, 2011, 2012
+Two images (ftbbn0g01.png and ftbbn0g02.png) are by Glenn Randers-Pehrson, 2012
+
+Permission to use, copy, modify, and distribute these images for any
+purpose and without fee is hereby granted.
+```
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/tests/fixtures/png/suite/`](crates/driver/tests/fixtures/png/README.md) | The images |
+| [`crates/driver/tests/fixtures/png/images.txt`](crates/driver/tests/fixtures/png/images.txt) | The same images in hexadecimal, beside Baryon's own |

@@ -177,7 +177,7 @@ def _next(file: InOut[VotableFile]) -> Raises[XmlEvent, ValueError]:
     return file.reader.read()
 
 
-def _bytes_of(path: str) -> Raises[Array[u8, 1], OSError]:
+def table_bytes(path: str) -> Raises[Array[u8, 1], OSError]:
     """The bytes of the file `path`, decompressed when they are gzip's."""
     data = Array.fromfile(path, u8)
     if len(data) > 1 and int(data[0]) == 31 and int(data[1]) == 139:
@@ -193,7 +193,7 @@ def votable_open(path: str) -> Raises[VotableFile, OSError | ValueError]:
     """Reads the file `path` and its header, up to its first row. Raises `OSError` when the file
     cannot be read, and `ValueError`, naming the file, when it is not a VOTable, has no table, or
     holds its rows in a way that is not read."""
-    data = _bytes_of(path)
+    data = table_bytes(path)
     # The columns of text are built from these bytes, so they must be UTF-8 as a whole.
     try:
         data.decode()

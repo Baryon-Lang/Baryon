@@ -34,9 +34,8 @@ The chief designer chose on 2026-12-23 (card 261, "Images, with Pillow's names")
 4. **A 16-bit colour file keeps its 16 bits.** The reference lists this as a difference from
    Pillow.
 
-This record does not settle how a program reads an image's pixels as an array of a type it
-chooses, or what the modes deeper than Pillow's are called. Those go to the chief designer once a
-prototype shows what the compiler allows.
+How a program reads an image's pixels, and what the modes deeper than Pillow's are called, was
+settled later, in the amendments below.
 
 ## Alternatives considered
 
@@ -52,3 +51,52 @@ prototype shows what the compiler allows.
 - The library takes on Pillow's oddities, such as `"L"` for grey, and mixes borrowed names with
   new ones.
 - A program's own `images.byn` must be renamed, as for any standard module.
+
+## Amendment 1: pixels and deep modes
+
+The chief designer chose on 2026-12-23 (card 265, "Accept all five"):
+
+1. **Pixels come out by naming the number type:** `image.to_array(u16)`. It takes `u8`, `u16` or
+   `f32`, gives height by width by channels, and copies
+   ([decision 0096](0096-fields-trait-and-options-structs.md), as amended).
+2. **The numbers cover the type's whole range:** white is 255 in `u8`, 65535 in `u16` and 1.0 in
+   `f32`, whatever the file held.
+3. **`Image.fromarray(pixels)`** makes an image of an array of the same three types.
+4. **Deep modes add a suffix to Pillow's codes:** `"RGB;16"` for 16 bits and `"RGB;F"` for float.
+   16-bit grey keeps Pillow's `"I;16"`.
+5. **Errors are Pillow's:** `OSError` for a file that cannot be read or a mode its format cannot
+   hold, `ValueError` for an unknown mode or file extension.
+
+## Amendment 2: how a program calls the tools
+
+Accepted on 2026-12-23 (card 277, "Accept all seven"). What Pillow has on its image, and what changes
+the picture itself, is a method; GIMP's operations are functions. So:
+
+1. **Filters and blend modes are functions in modules of their own**, `images.filters` and
+   `images.layers`: `gaussian_blur(photo, 14.0)`. A program's own filter is called the same way, and a
+   new family of filters never touches `Image`.
+2. **Drawing is on the image itself:** `image.line(...)`, `image.rectangle(...)`,
+   `image.ellipse(...)`, with Pillow's arguments in Pillow's order.
+3. **A colour is text, as Pillow reads it:** a CSS name, `"#ff8800"` or `"rgb(255, 136, 0)"`.
+4. **`image.offset(x, y)`** moves a picture round, so that what leaves on one side comes back on the
+   other.
+5. **`Image.save_all(path, frames, duration, loop)`** saves an animation.
+6. **A part of a picture is a `Selection`**, a value of its own in `images.selections`.
+7. **A move is a `Transform` value and one function, `resample`**, in `images.transforms`. Places
+   there count from the middle of the first pixel, where `image.rotate` counts from its corner, as
+   Pillow does: half a pixel apart.
+
+## Amendment 3: opening and saving files
+
+Accepted on 2026-12-23:
+
+1. **`Image.open` turns a photograph upright** as its orientation note says. `upright=False` gives it
+   as stored, which is what Pillow gives.
+2. **A picture of more than 178,956,970 pixels is refused**, Pillow's number, in every format.
+   `max_pixels` says otherwise for one call, and there is no global setting.
+3. **`image.save("photo.jpg", quality=75)`** has Pillow's name and default. Alpha, 16 bits and
+   floats are an error for JPEG, because dropping them silently loses data.
+
+Two details follow from these. A page of a TIFF file is an argument, `page=1`, like the others,
+where Pillow keeps a place in an open file. TIFF is written with deflate, which every reader today
+knows and which loses nothing.

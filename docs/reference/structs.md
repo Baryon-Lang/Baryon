@@ -26,8 +26,8 @@ class Particle(Struct):
 - `Particle(p, v, 1.0)` builds one, with arguments in field order, by position or by name.
 - Methods are `def` inside the class, with `self` first. How `self` is passed is in
   [Values and references](values-and-references.md#methods).
-- A field and a method never share a name. Methods may, when their parameter types differ
-  ([Overloads](overloads.md#methods-and-__init__-defined-more-than-once)).
+- A field and a method, or two methods, never share a name: a second `def f` in the class is an
+  error, as a second `def f` in a module is. Methods are not overloaded.
 - A method called through its class, as Python calls a function found on a class, takes no receiver:
   each argument goes to the parameter at its position. A `def` whose first parameter is not the
   class is a function of the class, called only through it, and `Particle.kinetic_energy(p)` is
@@ -346,6 +346,16 @@ and can be compared with `==` and `!=`, but not ordered with `<`. A member compa
 member of its own enum: `Boundary.PERIODIC == 1` is a compile error, where Python answers `False`
 (roadmap 1.9.424). A value that is one of several
 kinds, each with its own data, is a [union of structs](#unions-of-structs) instead.
+
+A member's `name` is a `str`, the name it has in its class: `boundary.name` is `"REFLECTING"`
+where `boundary` is `Boundary.REFLECTING`. It is computed on every read, so it cannot be assigned.
+`print(boundary)` writes the class too, `Boundary.REFLECTING`. A member's `value`, the `2` written
+after it, is not built yet (roadmap 1.7.52).
+
+`Enum` is built in, so a program needs no import for it. The line a Python program has,
+`from enum import Enum`, is accepted and changes nothing. The base of the class must be written
+`Enum`: after `import enum`, or `from enum import Enum as Base`, a class with the base `enum.Enum`
+or `Base` is a compile error that says so.
 
 Give each member its own value. Two members with one value, `RED = 1` and `CRIMSON = 1`, are a
 compile error for now; Python makes `CRIMSON` a second name of `RED`. Values compare as in Python,
