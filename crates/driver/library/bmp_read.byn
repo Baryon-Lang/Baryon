@@ -1,0 +1,286 @@
+"""Internal file of the image library (roadmap 4.8.19.1): reads a BMP file, from Microsoft's
+description of bitmap files. A program cannot import this file.
+
+A file is a header, for some layouts a palette, and the rows, the lowest first unless the height is
+negative. This reads every layout that holds its own pixels: 1, 2, 4 and 8 bits with a palette,
+plain or run-length encoded, and 16, 24 and 32 bits, the headers of OS/2 and those of every Windows
+version. A JPEG or PNG file inside a BMP, which only printers take, is an error.
+"""
+
+from os import ErrorKind
+
+from images_limit import MOST_PIXELS, past_limit
+from images_indexed import colored
+
+_PLAIN: Final = 0  # the ways the rows are stored, as the header numbers them
+_RUNS_OF_8: Final = 1
+_RUNS_OF_4: Final = 2
+_MASKS: Final = 3
+_MASKS_WITH_ALPHA: Final = 6
+
+
+class _Bitmap(Struct):
+    """What the header says."""
+
+    width: int
+    height: int
+    is_down: bool  # whether the highest row comes first
+    bits: int  # a pixel: 1, 2, 4, 8, 16, 24 or 32
+    compression: int
+    start: int  # where the rows begin in the file
+    palette: Array[u8, 2]  # red, green and blue; no rows without a palette
+    masks: Array[int, 1]  # the bits of red, green, blue and alpha in a pixel of 16 or 32 bits
+
+
+def bad_bmp(problem: str) -> OSError:
+    """The error for a file that breaks the description, or uses what is not supported, as `problem`
+    says."""
+    return OSError(ErrorKind.INVALID_DATA, i32(0), "BMP file: " + problem, "")
+
+
+def is_bmp(data: Array[u8, 1]) -> bool:
+    """Whether `data` starts as a BMP file does, with `BM` and a header of a known size."""
+    if len(data) < 26 or data[0] != 66 or data[1] != 77:
+        return False
+    return _number(data, 14, 4) in [12, 16, 40, 52, 56, 64, 108, 124]
+
+
+def read_bmp(data: Array[u8, 1], most_pixels: int = MOST_PIXELS) -> Raises[Array[u8, 3], OSError]:
+    """The picture in `data`, the bytes of a whole BMP file, as rows by columns by channels: 3 for
+    red, green and blue, 4 with alpha, or 1 for greys, which is a palette that goes evenly from
+    black to white. Channels of other than 8 bits are spread over 0 to 255, to the nearest number.
+
+    A pixel of 32 bits has alpha only when the header names the bits that hold it. Files without
+    that often have zeros there, which would make the picture disappear.
+
+    # Errors
+
+    `OSError` with the kind `INVALID_DATA` for a file that is not BMP, is damaged or cut short, uses
+    what is not supported, or has more than `most_pixels` pixels.
+    """
+    bitmap = _header(data, most_pixels)
+    if bitmap.bits <= 8:
+        picture = colored(_indices(bitmap, data), bitmap.palette, bitmap.bits)
+        if picture is None:
+            raise bad_bmp("a pixel names a colour that its palette lacks")
+        return picture
+    size = (bitmap.width * bitmap.bits + 31) // 32 * 4
+    if size * bitmap.height > len(data) - bitmap.start:
+        raise bad_bmp("its image data is cut short")
+    channels = 3 if bitmap.masks[3] == 0 else 4
+    out: Array[u8, 3] = Array.zeros((bitmap.height, bitmap.width, channels), u8)
+    whole = _whole_bytes(bitmap)
+    tables = [_spread(mask) for mask in bitmap.masks]
+    for row in prange(bitmap.height):
+        at = bitmap.start + size * (row if bitmap.is_down else bitmap.height - 1 - row)
+        step = bitmap.bits // 8
+        if whole[0] >= 0:
+            for column in range(bitmap.width):
+                for channel in range(channels):
+                    out[row, column, channel] = data[at + column * step + whole[channel]]
+        else:
+            for column in range(bitmap.width):
+                pixel = _number(data, at + column * step, step)
+                for channel in range(channels):
+                    low, most = tables[channel]
+                    if most > 0:
+                        value = (pixel & bitmap.masks[channel]) >> low
+                        out[row, column, channel] = u8((value * 255 + most // 2) // most)
+    return out
+
+
+def _number(data: Array[u8, 1], at: int, size: int) -> int:
+    """The number in the `size` bytes of `data` from `at`, the lowest first."""
+    value = 0
+    for i in range(size):
+        value |= int(data[at + i]) << (8 * i)
+    return value
+
+
+def _signed(data: Array[u8, 1], at: int) -> int:
+    """The number with a sign in the 4 bytes of `data` from `at`."""
+    value = _number(data, at, 4)
+    return value - (1 << 32) if value >= 1 << 31 else value
+
+
+def _header(data: Array[u8, 1], most_pixels: int) -> Raises[_Bitmap, OSError]:
+    """What the header of the file says, with its palette, once all of it is known to make sense."""
+    if not is_bmp(data):
+        raise bad_bmp("the first bytes are not a BMP file's")
+    size = _number(data, 14, 4)
+    if len(data) < 14 + size:
+        raise bad_bmp("it ends inside the header")
+    is_old = size == 12  # OS/2 1 and Windows 2
+    width = _number(data, 18, 2) if is_old else _signed(data, 18)
+    tall = _number(data, 20, 2) if is_old else _signed(data, 22)
+    height = abs(tall)
+    if width <= 0 or height == 0:
+        raise bad_bmp("its width or height is 0 or less")
+    problem = past_limit(width, height, most_pixels)
+    if problem != "":
+        raise bad_bmp(problem)
+    bits = _number(data, 24 if is_old else 28, 2)
+    compression = _number(data, 30, 4) if size >= 40 else _PLAIN
+    if size == 64 and compression > _RUNS_OF_4:
+        raise bad_bmp("the compressions of OS/2 are not supported")
+    _check_layout(bits, compression, tall < 0)
+
+    start = _number(data, 10, 4)
+    after = 14 + size
+    masks: Array[int, 1] = Array.zeros(4, int)
+    if bits > 8:
+        if compression == _PLAIN:
+            five = bits == 16
+            wide = Array([255 << 16, 255 << 8, 255, 0])
+            masks = Array([31 << 10, 31 << 5, 31, 0]) if five else wide
+        else:
+            # The masks follow a header of 40 bytes, and are the same bytes inside a longer one.
+            count = 4 if size >= 56 or compression == _MASKS_WITH_ALPHA else 3
+            if len(data) < 54 + 4 * count:
+                raise bad_bmp("it ends inside the header")
+            for channel in range(count):
+                masks[channel] = _number(data, 54 + 4 * channel, 4)
+            _check_masks(masks, bits)
+            after = max(after, 54 + 4 * count)
+    if start < after or start > len(data):
+        raise bad_bmp("the place of its image data is damaged")
+    palette: Array[u8, 2] = Array.zeros((0, 3), u8)
+    if bits <= 8:
+        palette = _palette(data, after, start, bits, 3 if is_old else 4, size)
+    return _Bitmap(width, height, tall < 0, bits, compression, start, palette, masks)
+
+
+def _check_layout(bits: int, compression: int, is_down: bool) -> Raises[None, OSError]:
+    """Raises unless `bits` a pixel can be stored in this `compression`."""
+    if compression == 4 or compression == 5:
+        raise bad_bmp("a JPEG or PNG picture inside it is not supported")
+    if bits not in [1, 2, 4, 8, 16, 24, 32]:
+        raise bad_bmp(f"{bits} bits a pixel are not supported")
+    if compression not in [_PLAIN, _RUNS_OF_8, _RUNS_OF_4, _MASKS, _MASKS_WITH_ALPHA]:
+        raise bad_bmp(f"compression {compression} is not supported")
+    fits = True
+    if compression == _RUNS_OF_8:
+        fits = bits == 8 and not is_down
+    elif compression == _RUNS_OF_4:
+        fits = bits == 4 and not is_down
+    elif compression != _PLAIN:
+        fits = bits == 16 or bits == 32
+    if not fits:
+        order = "rows from the top" if is_down and bits <= 8 else f"{bits} bits a pixel"
+        raise bad_bmp(f"compression {compression} does not go with {order}")
+
+
+def _check_masks(masks: Array[int, 1], bits: int) -> Raises[None, OSError]:
+    """Raises unless each of `masks` is a row of neighbouring bits, inside a pixel of `bits` and
+    apart from the others, and there is a colour."""
+    taken = 0
+    for mask in masks:
+        low = mask & -mask
+        if mask >> bits != 0 or mask & taken != 0 or (mask + low) & mask != 0:
+            raise bad_bmp("its colour masks are damaged")
+        taken |= mask
+    if masks[0] | masks[1] | masks[2] == 0:
+        raise bad_bmp("its colour masks are damaged")
+
+
+def _spread(mask: int) -> tuple[int, int]:
+    """The lowest bit of `mask`, and the largest number it holds."""
+    low = 0
+    while mask != 0 and (mask >> low) & 1 == 0:
+        low += 1
+    return (low, mask >> low)
+
+
+def _whole_bytes(bitmap: _Bitmap) -> Array[int, 1]:
+    """Which byte of a pixel holds each channel, or -1 when they are not all whole bytes."""
+    places: Array[int, 1] = Array.zeros(4, int)
+    for channel in range(4):
+        low, most = _spread(bitmap.masks[channel])
+        if channel == 3 and most == 0:
+            continue
+        if bitmap.bits == 16 or most != 255 or low % 8 != 0:
+            return Array.fill(4, -1)
+        places[channel] = low // 8
+    return places
+
+
+def _palette(
+    data: Array[u8, 1], at: int, start: int, bits: int, each: int, size: int
+) -> Raises[Array[u8, 2], OSError]:
+    """The colours from byte `at`, `each` bytes apart, that a pixel of `bits` can name. The header
+    of `size` bytes may say how many there are; no more are read than lie before `start`."""
+    count = 1 << bits
+    if size >= 40:
+        said = _number(data, 46, 4)
+        if said > 0:
+            count = min(count, said)
+    count = min(count, (start - at) // each)
+    if count == 0:
+        raise bad_bmp("its palette is missing")
+    out: Array[u8, 2] = Array.zeros((count, 3), u8)
+    for index in range(count):
+        for channel in range(3):
+            out[index, channel] = data[at + index * each + 2 - channel]
+    return out
+
+
+def _indices(bitmap: _Bitmap, data: Array[u8, 1]) -> Raises[Array[u8, 2], OSError]:
+    """The number of each pixel's colour in the palette."""
+    if bitmap.compression != _PLAIN:
+        return _run_lengths(bitmap, data)
+    bits = bitmap.bits
+    size = (bitmap.width * bits + 31) // 32 * 4
+    if size * bitmap.height > len(data) - bitmap.start:
+        raise bad_bmp("its image data is cut short")
+    out: Array[u8, 2] = Array.zeros((bitmap.height, bitmap.width), u8)
+    most = (1 << bits) - 1
+    for row in prange(bitmap.height):
+        at = bitmap.start + size * (row if bitmap.is_down else bitmap.height - 1 - row)
+        for column in range(bitmap.width):
+            byte = int(data[at + (column * bits >> 3)])
+            out[row, column] = u8((byte >> (8 - bits - (column * bits & 7))) & most)
+    return out
+
+
+def _run_lengths(bitmap: _Bitmap, data: Array[u8, 1]) -> Raises[Array[u8, 2], OSError]:
+    """The same for run-length encoded rows. Each pair of bytes is a count and a colour, or two of
+    them by turns where a pixel has 4 bits; or 0 and a command: 0 ends the row, 1 the picture, 2
+    moves by the next two bytes, and more is that many pixels as they are, filled up to an even
+    number of bytes. A pixel that is passed over has the first colour, as in Pillow."""
+    out: Array[u8, 2] = Array.zeros((bitmap.height, bitmap.width), u8)
+    is_half = bitmap.bits == 4
+    at = bitmap.start
+    row, column = 0, 0  # `row` counts from the lowest
+    while at + 2 <= len(data):
+        count, value = int(data[at]), int(data[at + 1])
+        at += 2
+        if count == 0 and value == 0:
+            row += 1
+            column = 0
+        elif count == 0 and value == 1:
+            return out
+        elif count == 0 and value == 2:
+            if at + 2 > len(data):
+                break
+            column += int(data[at])
+            row += int(data[at + 1])
+            at += 2
+            if column > bitmap.width or row > bitmap.height:
+                raise bad_bmp("its image data runs past the picture")
+        else:
+            is_run = count > 0
+            pixels = count if is_run else value
+            if row >= bitmap.height or pixels > bitmap.width - column:
+                raise bad_bmp("its image data runs past the picture")
+            taken = 0 if is_run else (pixels + 1) // 2 if is_half else pixels
+            if at + taken > len(data):
+                break
+            line = bitmap.height - 1 - row
+            for i in range(pixels):
+                byte = value if is_run else int(data[at + (i // 2 if is_half else i)])
+                if is_half:
+                    byte = byte >> 4 if i % 2 == 0 else byte & 15
+                out[line, column + i] = u8(byte)
+            column += pixels
+            at += taken + taken % 2
+    raise bad_bmp("its image data is cut short")
