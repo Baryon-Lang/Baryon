@@ -30,6 +30,14 @@ Changes merged since 0.4.2. They become the notes of the next release.
 - `T | None` in a generic where `T` is a union is the union with `None`: `opt(pet)` gives a
   `Cat | Dog | None`, and one can be passed for a `T | None`. They were two types that did not
   convert (roadmap 1.7.29, #1046; found by Claude).
+- **[`hashlib`](docs/reference/hashlib.md)**: `sha1`, `sha256` and `sha512`, with Python's names and
+  digests, on byte arrays (roadmap 1.13.22).
+- **[`RBFInterpolator`](docs/reference/scattered-interpolation.md)** in `interpolate`: SciPy's
+  interpolation of scattered points in any number of dimensions, with its eight kernels,
+  `smoothing=`, `epsilon=` and `degree=` (roadmap 3.21.8).
+- **[`xml.etree.ElementTree`](docs/reference/xml.md)**: `fromstring`, `parse`, `tostring` and
+  `iterparse` read and write XML with namespaces, with Python's names and messages. No document
+  type declarations, so a crafted file cannot expand entities (roadmap 3.28.1).
 - A field is read straight off a call's result, `fitted().slope`, or off a conditional expression's,
   where the build stopped before ([Structs](docs/reference/structs.md#structs), roadmap 1.7.43).
 - `with Gate() as g:` binds a `g` declared before with a wider type, `g: Gate | None = None` or a
@@ -295,6 +303,11 @@ Changes merged since 0.4.2. They become the notes of the next release.
   [#2039](https://github.com/Baryon-Lang/Baryon/issues/2039)).
 - `baryon check` takes one pass over calls nested in an argument beside `[]` or `None`, where each
   level doubled the time ([#1960](https://github.com/Baryon-Lang/Baryon/issues/1960)).
+- A `SkyCoord` whose `pm_ra_cosdec` is NaN and whose `pm_dec` is a number has a proper motion, as
+  in AstroPy. It counted as having none, so `.galactic.pm_b` gave the old `pm_dec` and
+  `apply_space_motion` raised, where it now gives NaN; `pm_b` stops the program, as it does for
+  every motion after a change of frame
+  ([#2114](https://github.com/Baryon-Lang/Baryon/issues/2114)).
 
 ### Compiler and runtime
 
@@ -304,14 +317,6 @@ Changes merged since 0.4.2. They become the notes of the next release.
   `sin` and `cos` also come for eight numbers at once, with the same bits, for loops. Compiled
   programs do not call them yet, so no program's output changes
   ([study](docs/design/correctly-rounded-maths-study.md)).
-
-### Fixed
-
-- A `SkyCoord` whose `pm_ra_cosdec` is NaN and whose `pm_dec` is a number has a proper motion, as
-  in AstroPy. It counted as having none, so `.galactic.pm_b` gave the old `pm_dec` and
-  `apply_space_motion` raised, where it now gives NaN; `pm_b` stops the program, as it does for
-  every motion after a change of frame
-  ([#2114](https://github.com/Baryon-Lang/Baryon/issues/2114)).
 
 ## 0.4.2: 480 fixes, and more of AstroBaryon and Photutils-Baryon
 
