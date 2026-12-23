@@ -130,7 +130,13 @@ Each of these is a `ValueError` whose message names the file and the column:
 | gives a unit of another kind | `stars.ecsv: the column 'd' is in 's', which does not convert to 'pc'` |
 | gives no unit for a `Quantity` | `stars.ecsv: the column 'd' has no unit, and its field is a quantity in 'pc'; declare the field as a plain number to read it` |
 | gives a unit for a plain field | `stars.ecsv: the column 'a' has the unit 'm', which its field would lose; declare the field as a Quantity` |
+| holds a time or a position | `stars.ecsv: the column 'when' is stored as part of 'when', a Time, which Table does not read yet` |
 | holds another type | `stars.ecsv: the column 'd' holds string, which a field of float64 does not read` |
+
+The scale of a time and the frame of a position stand in the file's header, not in their columns, so
+reading `when` as text or `place.ra` as an angle would lose them. AstroPy's `Angle`, `Longitude`,
+`Latitude` and `Distance` columns read as quantities. A column AstroPy wrote with its mask beside it,
+`serialize_method` `"data_mask"`, is the same error.
 
 A file that is not ECSV, a header that cannot be read, a row with too few or too many fields and a
 quote that is never closed are `ValueError`s that name the file; a cell that is not a value of its

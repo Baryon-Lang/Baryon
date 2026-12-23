@@ -16,3 +16,7 @@ and write them again with `Table.write` (roadmap 4.2.6.2 and 4.2.6.3).
   same kind.
 - `units-expected.txt`: the values AstroPy converts those columns to, with `Quantity.to_value`.
 - `gap.ecsv`: a column with a unit and a missing value in its second row.
+- `objects.ecsv`: a `Time` in the TDB scale, a `SkyCoord` in FK5, an `Angle` and a quantity. The
+  header alone holds the scale and the frame, so the columns of the first two cannot be read as
+  plain ones.
+- `mask.ecsv`: a column whose missing values are marked in a second column, AstroPy's `data_mask`.

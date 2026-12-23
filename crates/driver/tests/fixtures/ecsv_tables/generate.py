@@ -9,7 +9,9 @@ from pathlib import Path
 
 import numpy as np
 from astropy import units as u
-from astropy.table import MaskedColumn, Table
+from astropy.coordinates import Angle, SkyCoord
+from astropy.table import MaskedColumn, QTable, Table
+from astropy.time import Time
 
 HERE = Path(__file__).parent
 ROWS = 24
@@ -92,6 +94,16 @@ def main() -> None:
 
     parallax = MaskedColumn([1.5, 2.5, 3.5], mask=[False, True, False], unit=u.mas)
     Table({"parallax": parallax}).write(HERE / "gap.ecsv", overwrite=True)
+
+    objects = QTable()
+    objects["when"] = Time(["2024-01-01", "2025-01-02"], scale="tdb")
+    objects["place"] = SkyCoord([1.0, 2.0] * u.deg, [3.0, 4.0] * u.deg, frame="fk5")
+    objects["turn"] = Angle([90.0, 180.0] * u.deg)
+    objects["flux"] = [1.5, 2.5] * u.Jy
+    objects.write(HERE / "objects.ecsv", overwrite=True)
+    masked = Table({"count": MaskedColumn([1, 2], mask=[False, True])})
+    masked["count"].info.serialize_method["ecsv"] = "data_mask"
+    masked.write(HERE / "mask.ecsv", overwrite=True)
 
 
 if __name__ == "__main__":

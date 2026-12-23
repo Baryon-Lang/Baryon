@@ -47,6 +47,9 @@ class _Header(Struct):
     """Whether the header gives each column a unit, which `''`, a plain number's unit, does."""
     split: int
     """The byte that separates the fields of a row, a space or a comma."""
+    whole: list[str]
+    """For each column, what it is a part of and cannot be read without: `'when', a Time`, whose
+    scale the header holds elsewhere. Empty for a column that says all there is by itself."""
 
 
 def ecsv_format(path: str, format: str) -> Raises[None, ValueError]:
@@ -121,6 +124,35 @@ def _text_of(path: str, column: YamlNode, key: str) -> Raises[str | None, ValueE
     return column.items[at].text.copy()
 
 
+def _stored_columns(node: YamlNode, names: InOut[list[str]]) -> None:
+    """Adds to `names` each column that `node`, how one of AstroPy's objects is stored, refers to."""
+    for item in node.items:
+        if item.tag == "!astropy.table.SerializedColumn":
+            at = item.find("name")
+            if at >= 0:
+                names.append(item.items[at].text.copy())
+        _stored_columns(item, names)
+
+
+def _mark_parts(header: InOut[_Header], objects: YamlNode) -> None:
+    """Fills in `header.whole` from `objects`, the header's `__serialized_columns__`: how AstroPy
+    stored each column that is more than numbers or text. A quantity or an angle in one column is
+    whole by itself, with its unit. A `Time` has a scale, a `SkyCoord` a frame of reference and a
+    masked column may have its mask in a second column, which one column read alone would lose."""
+    for at in range(0, len(objects.items), 2):
+        name = objects.items[at].text.copy()
+        stored = objects.items[at + 1].copied()
+        columns: list[str] = []
+        _stored_columns(stored, columns)
+        found = stored.find("__class__")
+        kind = "" if found < 0 else stored.items[found].text.split(".")[-1].copy()
+        if len(columns) <= 1 and kind in ["Quantity", "Angle", "Longitude", "Latitude", "Distance"]:
+            continue
+        for index in range(len(header.names)):
+            if header.names[index] in columns or header.names[index] == name:
+                header.whole[index] = f"'{name}', a {kind}" if kind != "" else f"'{name}'"
+
+
 def _read_header(path: str, lines: list[str]) -> Raises[_Header, ValueError]:
     """What `lines`, the header of the file `path`, say. Raises `ValueError` for a file that is not
     ECSV and for a header that lists no columns."""
@@ -138,7 +170,7 @@ def _read_header(path: str, lines: list[str]) -> Raises[_Header, ValueError]:
             split = _COMMA
         elif root.items[at].text != " ":
             raise ValueError(f"{path}: only a space or a comma may separate the fields of ECSV")
-    header = _Header([], [], [], [], split)
+    header = _Header([], [], [], [], split, [])
     at = root.find("datatype")
     if at < 0 or root.items[at].kind != SEQUENCE:
         raise ValueError(f"{path}: the header does not list the columns, as `datatype`")
@@ -150,6 +182,7 @@ def _read_header(path: str, lines: list[str]) -> Raises[_Header, ValueError]:
         if name is None or kind is None:
             raise ValueError(f"{path}: the header lists a column without its name and type")
         header.names.append(name.copy())
+        header.whole.append("")
         subtype = _text_of(path, column, "subtype")
         if subtype is None:
             header.types.append(kind.copy())
@@ -162,6 +195,16 @@ def _read_header(path: str, lines: list[str]) -> Raises[_Header, ValueError]:
         else:
             header.units.append(unit.copy())
             header.marked.append(True)
+    at = root.find("meta")
+    if at >= 0:
+        # AstroPy writes the table's notes as an ordered mapping: a sequence of one-key mappings.
+        notes = root.items[at].copied()
+        if notes.kind == MAPPING:
+            notes = YamlNode("", "", [notes.copied()], SEQUENCE, False)
+        for note in notes.items:
+            found = note.find("__serialized_columns__")
+            if found >= 0 and note.items[found].kind == MAPPING:
+                _mark_parts(header, note.items[found])
     return header
 
 
@@ -287,6 +330,9 @@ def _checked(
             message = f"{path}: the table has no column '{names[index]}'"
             raise ValueError(message + f"; it has {there}")
         where = f"{path}: the column '{names[index]}'"
+        if header.whole[at] != "":
+            message = f"{where} is stored as part of {header.whole[at]}"
+            raise ValueError(message + ", which `Table` does not read yet")
         if not _reads(datatypes[index], header.types[at]):
             message = f"{where} holds {header.types[at]}"
             raise ValueError(message + f", which a field of {datatypes[index]} does not read")

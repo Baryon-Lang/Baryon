@@ -195,6 +195,72 @@ parallax
     Ok(())
 }
 
+/// Reads the columns of `AstroPy`'s own objects as plain ones.
+const OBJECTS: &str = r#"
+from astrobaryon import units as u
+from astrobaryon.table import Table
+
+
+class Plain(Struct):
+    turn: Quantity[u.rad]
+    flux: Quantity[u.mJy]
+
+
+class Seen(Struct):
+    when: str
+
+
+class Place(Struct):
+    ra: Quantity[u.deg]
+
+
+class Count(Struct):
+    count: i64
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    plain: DataFrame[Plain] = Table.read("objects.ecsv")
+    print(plain)
+    try:
+        seen: DataFrame[Seen] = Table.read("objects.ecsv")
+        print(seen)
+    except ValueError as error:
+        print(error.message)
+    try:
+        place: DataFrame[Place] = Table.read("objects.ecsv", columns={"ra": "place.ra"})
+        print(place)
+    except ValueError as error:
+        print(error.message)
+    try:
+        count: DataFrame[Count] = Table.read("mask.ecsv")
+        print(count)
+    except ValueError as error:
+        print(error.message)
+"#;
+
+/// An angle and a quantity read by their units; a time's text without its scale, a position's
+/// coordinate without its frame and a column without its mask are errors, never plain values.
+#[test]
+fn no_scale_frame_or_mask_is_lost() -> io::Result<()> {
+    let (output, _directory) = run("tables-objects", OBJECTS, &["objects.ecsv", "mask.ecsv"])?;
+    assert_eq!(stderr(&output), "");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "       turn    flux
+        rad     mJy
+0  1.570796  1500.0
+1  3.141593  2500.0
+objects.ecsv: the column 'when' is stored as part of 'when', a Time, which `Table` does not read \
+         yet
+objects.ecsv: the column 'place.ra' is stored as part of 'place', a SkyCoord, which `Table` does \
+         not read yet
+mask.ecsv: the column 'count' is stored as part of 'count', a MaskedColumn, which `Table` does \
+         not read yet
+"
+    );
+    Ok(())
+}
+
 /// Tries every way a file, a format or a name can be wrong, and prints each error.
 const ERRORS: &str = r##"
 from os import ErrorKind
