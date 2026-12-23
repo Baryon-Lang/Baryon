@@ -355,6 +355,12 @@ after it, is not built yet (roadmap 1.7.52).
 `Enum`: after `import enum`, or `from enum import Enum as Base`, a class with the base `enum.Enum`
 or `Base` is a compile error that says so.
 
+Give each member its own value. Two members with one value, `RED = 1` and `CRIMSON = 1`, are a
+compile error for now; Python makes `CRIMSON` a second name of `RED`. Values compare as in Python,
+so `1`, `1.0` and `True` are one value. The check does not yet compare a value written with a shift
+or a bit operator, such as `1 << 2`, nor one that is not a number, a `bool` or a `str`, such as a
+tuple (roadmap 1.9.2157).
+
 A `match` must handle every value of its subject. Over an enum, that means a `case` for each
 member or a final `case _:`; the compiler names a member that is missing, so adding a member to an
 enum points at every `match` that needs a new case. The same holds for `bool` (`True` and `False`),
