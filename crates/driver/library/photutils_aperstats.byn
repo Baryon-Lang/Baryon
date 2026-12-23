@@ -22,6 +22,7 @@ from photutils_anyaperture import placed
 from photutils_aperstats_results import ApertureResults, results, results_at
 from photutils_apselect import id_places
 from photutils_apshape import measure
+from photutils_nddata import AnyImage, image_parts
 from photutils_placing import PixelAperture, SkyAperture
 from photutils_segmimage import SegmentationImage
 
@@ -96,6 +97,44 @@ class ApertureStats(Struct):
         measured, pictures = measure(
             data, found.positions, found.shape, error, mask, sigma_clip, sum_method,
             subpixels, ddof, local_bkg, segmentation_image, labels, mask_method,
+        )
+        self.results = results(
+            measured, pictures, found.positions, sum_method, subpixels, ddof, wcs,
+        )
+
+    def __init__[A: PixelAperture](
+        self, data: AnyImage, aperture: A, *, sigma_clip: SigmaClip | None = None,
+        sum_method: str = "exact", subpixels: int = 5, ddof: int = 0,
+        local_bkg: Array[f64, 1] | None = None,
+        segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
+        mask_method: str = "none",
+    ) -> Raises[None, ValueError]:
+        """Measures an `NDData` or `CCDData` inside each aperture, with its own errors, where they
+        are a `StdDevUncertainty`, mask and world coordinate system. Costs a copy of them."""
+        parts = image_parts(data, False)
+        found = placed(aperture, None)
+        measured, pictures = measure(
+            parts.data, found.positions, found.shape, parts.error, parts.mask, sigma_clip,
+            sum_method, subpixels, ddof, local_bkg, segmentation_image, labels, mask_method,
+        )
+        self.results = results(
+            measured, pictures, found.positions, sum_method, subpixels, ddof, parts.wcs,
+        )
+
+    def __init__[A: SkyAperture](
+        self, data: AnyImage, aperture: A, *, sigma_clip: SigmaClip | None = None,
+        sum_method: str = "exact", subpixels: int = 5, ddof: int = 0,
+        local_bkg: Array[f64, 1] | None = None,
+        segmentation_image: SegmentationImage | None = None, labels: list[int] | None = None,
+        mask_method: str = "none",
+    ) -> Raises[None, ValueError]:
+        """Measures an `NDData` or `CCDData` inside sky apertures, which need its `wcs`."""
+        parts = image_parts(data, False)
+        wcs = parts.sky()
+        found = aperture._placed(wcs)
+        measured, pictures = measure(
+            parts.data, found.positions, found.shape, parts.error, parts.mask, sigma_clip,
+            sum_method, subpixels, ddof, local_bkg, segmentation_image, labels, mask_method,
         )
         self.results = results(
             measured, pictures, found.positions, sum_method, subpixels, ddof, wcs,

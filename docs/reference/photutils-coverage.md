@@ -76,8 +76,8 @@ Baryon and in what order the rows are built.
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
 | `Background2D` | Mapped | [`Background2D`](photutils-background.md#background2d) |
-| `BackgroundBase` | Not provided | Its subclasses are joined in the union [`BackgroundEstimator`](photutils-background.md#estimators); an estimator of your own is not taken yet |
-| `BackgroundRMSBase` | Not provided | Its subclasses are joined in the union [`RMSEstimator`](photutils-background.md#estimators) |
+| `BackgroundBase` | Not provided | Its subclasses are joined in the union [`BackgroundEstimator`](photutils-background.md#estimators); [a function](photutils-background.md#an-estimator-of-your-own) is an estimator of your own |
+| `BackgroundRMSBase` | Not provided | Its subclasses are joined in the union [`RMSEstimator`](photutils-background.md#estimators); a function, as for `BackgroundBase` |
 | `BiweightLocationBackground` | Mapped | [`BiweightLocationBackground`](photutils-background.md#estimators), as a setting for `Background2D` and `LocalBackground` and called on its own, of the whole or along an axis |
 | `BiweightScaleBackgroundRMS` | Mapped | [`BiweightScaleBackgroundRMS`](photutils-background.md#estimators), as a setting for `Background2D` and `LocalBackground` and called on its own, of the whole or along an axis |
 | `BkgIDWInterpolator` | Not provided | Deprecated in Photutils 3.0; `Background2D` always resamples by its cubic spline |
@@ -222,7 +222,7 @@ Baryon and in what order the rows are built.
 | `ONE_PLANE` | Not provided | A constant inside `GriddedPSFModel` |
 | `PSFDataProcessor` | Not provided | A part of `PSFPhotometry` that Photutils lets show; Baryon has its own |
 | `PSFFitter` | Not provided | A part of `PSFPhotometry` that Photutils lets show; Baryon has its own |
-| `PSFPhotometry` | Mapped | [`PSFPhotometry`](photutils-psf-photometry.md#fitting-the-stars-of-an-image); starts from a `PSFInitParams`; no units or `NDData` |
+| `PSFPhotometry` | Mapped | [`PSFPhotometry`](photutils-psf-photometry.md#fitting-the-stars-of-an-image); starts from a `PSFInitParams`; no units |
 | `PSFResultsAssembler` | Not provided | A part of `PSFPhotometry` that Photutils lets show; Baryon has its own |
 | `PSF_FLAGS` | Mapped | [The bits](photutils-psf-photometry.md#the-table) and `decode_psf_flags`; no object of constants |
 | `STDPSFGrid` | Mapped | [`STDPSFGrid`](photutils-psf.md#looking-at-a-grid-of-models) |
@@ -251,8 +251,8 @@ Baryon and in what order the rows are built.
 | `TopHatWindow` | Mapped | [`TopHatWindow`](photutils-psf-matching.md#the-windows) |
 | `TukeyWindow` | Mapped | [`TukeyWindow`](photutils-psf-matching.md#the-windows) |
 | `create_matching_kernel` | Mapped | [`create_matching_kernel`](photutils-psf-matching.md#make_kernel-and-make_wiener_kernel); no deprecation warning |
-| `make_kernel` | Mapped | [`make_kernel`](photutils-psf-matching.md#make_kernel-and-make_wiener_kernel); one of the five windows; to about 1e-12, Baryon's own Fourier transforms |
-| `make_wiener_kernel` | Mapped | [`make_wiener_kernel`](photutils-psf-matching.md#make_kernel-and-make_wiener_kernel); a named penalty only; as `make_kernel` |
+| `make_kernel` | Mapped | [`make_kernel`](photutils-psf-matching.md#make_kernel-and-make_wiener_kernel); one of the five windows or a function; to about 1e-12, Baryon's own Fourier transforms |
+| `make_wiener_kernel` | Mapped | [`make_wiener_kernel`](photutils-psf-matching.md#make_kernel-and-make_wiener_kernel); as `make_kernel` |
 | `resize_psf` | Mapped | [`resize_psf`](photutils-psf-matching.md#resize_psf) |
 
 ## `photutils.segmentation`
