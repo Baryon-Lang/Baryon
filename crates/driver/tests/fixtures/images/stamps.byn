@@ -12,7 +12,8 @@ _PIPE: Final = "Pipe\n2 ncells:2 step:100 dim:1 rank0:2 sel0:"
 
 # A brush file: the size of the header, the version, width, height, channels, the mark, the spacing,
 # an empty name, the pixels.
-_FILE: Final = "\0\0\0\x1d\0\0\0\x02\0\0\0\x03\0\0\0\x02\0\0\0\x01GIMP\0\0\0\x32\0\x01\x02\x03\x04\x05z"
+_FILE: Final = "\0\0\0\x1d\0\0\0\x02\0\0\0\x03\0\0\0\x02\0\0\0\x01\
+GIMP\0\0\0\x32\0\x01\x02\x03\x04\x05z"
 
 
 def main() -> Raises[None, OSError | ValueError]:
