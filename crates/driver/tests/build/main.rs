@@ -309,6 +309,7 @@ mod segment_regions;
 mod segmentation;
 mod segments;
 mod sequence_comparisons;
+mod series_tables;
 mod shapes;
 mod shown_holders;
 mod signed_literals;
