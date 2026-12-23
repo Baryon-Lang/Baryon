@@ -108,7 +108,11 @@ from two cases:
 - **A resolution of an hour or more**, where a gap between support times crosses midnight. The
   polar motion there is each row's own here and interpolated in AstroPy: 2 × 10⁻⁹ degrees apart
   at 7,000 s and 10⁻⁶ degrees at 3 days, with the value here nearer the exact one.
-- **Times given in UT1**, up to 2 × 10⁻¹⁰ degrees apart.
+- **Times given in UT1**, up to 2 × 10⁻¹⁰ degrees apart. AstroPy counts its support times in the
+  scale of the times it is given; for UT1 they are counted in UTC here, up to 0.9 s away, because
+  UT1's TT and TDB would need the Earth orientation table again. Neither is nearer the exact
+  transform: at 4,000 random positions and times, both are at most 1.5 × 10⁻¹¹ degrees from it at
+  300 s, and 9 × 10⁻⁹ degrees at 7,000 s.
 
 ## Cost
 
