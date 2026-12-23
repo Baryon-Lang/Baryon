@@ -579,6 +579,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   nuclear norms of a matrix, and `norm(points, axis=1)`, the length of each row. It is right for
   lengths near 1e200 and 1e-200, where NumPy gives `inf` and 0
   ([reference](docs/reference/linear-algebra.md#linalgnorm), roadmap 3.10.13).
+- **`Array.polyfit(x, y, deg)`** and **`Array.polyval(p, x)`**, NumPy's: the least-squares
+  polynomial through measured points, with weights, and its values
+  ([Fitting a polynomial](docs/reference/array-functions.md#fitting-a-polynomial),
+  roadmap 3.20.8).
 
 ### Changed
 
