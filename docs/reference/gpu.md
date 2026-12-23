@@ -165,7 +165,8 @@ function around it declares `Raises[..., DeviceError]` or puts the loop in a `tr
 
 **A bug in the body** panics as on the host, with the same message and source line: an index out
 of range, a failed `assert`, whole-number overflow in a debug build, division of whole numbers by
-zero. The panic comes when the loop ends rather than at once. When several iterations fail, the
+zero. The message of an `assert` prints its value only when it is plain text: an f-string, say, is
+[shown as its source](errors.md#the-message-of-an-assert). The panic comes when the loop ends rather than at once. When several iterations fail, the
 one reported may differ from run to run.
 
 **A failure of the device** raises `DeviceError`, whose `message` names the device and whose

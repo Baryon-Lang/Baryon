@@ -344,9 +344,6 @@ struct Body<'db> {
     kept: BTreeSet<NodeId>,
     /// What the stages after the checker read about this body, filled as it is checked.
     typed: TypedBody<'db>,
-    /// Whether an `assert` message is being checked. Lowering does not compute one yet, so
-    /// what only lowering lacks, such as `!r` in an f-string, is not reported inside it.
-    in_message: bool,
     /// Inside `__init__`, the struct it builds and its `self` (the `initializers` module).
     initializer: Option<initializers::Initializer<'db>>,
     /// Arguments checked ahead of the call that takes them, in source order, with their types

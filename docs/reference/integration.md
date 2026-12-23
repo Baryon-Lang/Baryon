@@ -63,7 +63,7 @@ Samples that do not fit a rule are a mistake in the program, so they panic where
 `initial` other than 0.0, or a number of samples for `romb` that is not one plus a power of 2.
 
 ```text
-panic: assertion failed: n == intervals, "romb needs one plus a power of 2 samples"
+panic: assertion failed: romb needs one plus a power of 2 samples
 ```
 
 ## `quad`: integrating a function
@@ -255,7 +255,7 @@ below 1, `epsabs <= 0` with `epsrel` below max(50 × 2.2e-16, 5e-29), a break po
 interval with too small a `limit`, or as many break points as `limit`.
 
 ```text
-panic: assertion failed: limit >= 1, "Invalid 'limit' argument. There must be at least one subinterval"
+panic: assertion failed: Invalid 'limit' argument. There must be at least one subinterval
 ```
 
 ## `solve_ivp`: solving an ODE

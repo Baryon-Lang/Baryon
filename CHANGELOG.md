@@ -57,6 +57,10 @@ Changes merged since 0.4.2. They become the notes of the next release.
   ([Properties that raise](docs/reference/properties.md#properties-that-raise),
   [decision 0098](docs/decisions/0098-properties-that-raise.md), roadmap 1.7.42).
 
+- **`{name!r}` and `{x=}` in f-strings**, as in Python, for text, numbers, and tuples, lists,
+  dicts and optionals of them, and a string literal in several parts, `"a" "b"`
+  ([Text](docs/reference/types.md#strings), roadmap 1.7.45).
+
 ### Arrays and loops on a GPU
 
 - **The `gpu` module** (roadmap 4.5.2), a preview for Linux with a Vulkan driver.
@@ -75,6 +79,13 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Changed
 
+- **A failed `assert` prints the value of its message**, as Python does, where it printed the
+  source of the condition and the message: `assert v < 0.0, f"variance {v}"` ends the program
+  with `assertion failed: variance 1.25`. The message is computed only when the condition is
+  false. The library's own checks give their reason the same way. A message that calls a function
+  that raises, or shows a value that has no text yet, is now checked as it is elsewhere
+  ([The message of an `assert`](docs/reference/errors.md#the-message-of-an-assert), roadmap
+  1.7.44).
 - A guide page, [Calibrated frames, crowded stars and spectra](docs/guide/astronomy-calibration.md):
   CCD arithmetic with errors, PSF photometry, compound models with tied parameters and a finding
   chart with sky axes, each program beside its AstroPy and Photutils version (roadmap 4.2.12.3).

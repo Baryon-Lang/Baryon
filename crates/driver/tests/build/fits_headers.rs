@@ -117,42 +117,34 @@ def main() -> Raises[None, ValueError]:
 /// A NaN or infinite float, text or a comment that is not printable ASCII, and a keyword no card
 /// can hold stop the program with `AstroPy`'s message, as `header[key] = value`, `append`,
 /// `insert` or `add_history` writes them: a bug in the program, where `AstroPy` raises
-/// `ValueError` (the chief designer, card 207). The message is the failed `assert`'s source
-/// text, as every panic of an `assert` prints it until idea I.28 prints its value.
+/// `ValueError` (the chief designer, card 207).
 #[test]
 fn a_value_no_card_can_hold_panics() -> io::Result<()> {
     let directory = package("fits-bad-values", &[("main.byn", BAD_VALUES)])?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
-    let values = concat!(
-        r#"card_printable(text), ( f"FITS header values must contain standard printable ASCII "#,
-        r#"characters; {text!r} " "contains characters not representable in ASCII or "#,
-        r#"non-printable characters." )"#,
-    );
-    let comments = concat!(
-        r#"card_printable(comment), ( f"FITS header comments must contain standard printable "#,
-        r#"ASCII characters; {comment!r} " "contains characters not representable in ASCII or "#,
-        r#"non-printable characters." )"#,
-    );
-    let illegal = r#"standard or card_keyword_legal(name), f"Illegal keyword name: {name!r}.""#;
+    let printable = |what: &str, text: &str| {
+        format!(
+            "FITS header {what} must contain standard printable ASCII characters; {text} \
+             contains characters not representable in ASCII or non-printable characters."
+        )
+    };
+    let illegal = "Illegal keyword name: 'KEY=BAD'.".to_owned();
     let cases = [
         (
             "nan",
-            r#"value == value, "Floating point nan values are not allowed in FITS headers.""#,
+            "Floating point nan values are not allowed in FITS headers.".to_owned(),
         ),
         (
             "inf",
-            r#"value != -inf, "Floating point -inf values are not allowed in FITS headers.""#,
+            "Floating point -inf values are not allowed in FITS headers.".to_owned(),
         ),
-        ("text", values),
-        ("comment", comments),
-        ("keyword", illegal),
+        ("text", printable("values", "'café'")),
+        ("comment", printable("comments", "'café'")),
+        ("keyword", illegal.clone()),
         ("append", illegal),
-        (
-            "insert",
-            r#"not standard or name.upper() != "END", "Keyword 'END' not allowed.""#,
-        ),
-        ("history", values),
+        ("insert", "Keyword 'END' not allowed.".to_owned()),
+        ("history", printable("values", "'café'")),
     ];
     for (case, message) in cases {
         let ran = Command::new(&executable)
