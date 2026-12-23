@@ -42,7 +42,11 @@ gives. Python's `min(x, y)` of two numbers keeps its own rule instead: it return
 `y < x`. When `0.0` and `-0.0` tie for the smallest or largest, `a.min()` and `a.max()`, and
 their axis forms, return the one met first. NumPy's choice depends on which SIMD path it runs
 and is often the last one, so the sign of a zero result can differ from NumPy's; the two zeros
-compare equal (roadmap 1.9.186), as in [`quantile` and `percentile`](statistics.md).
+compare equal (roadmap 1.9.186), as in [`quantile` and `percentile`](statistics.md). Each makes
+one pass: four million `f64`s take 1.3 ms, and 2 ms when they are sorted. Of a whole-array
+expression, such as `abs(a - b).max()`, they give the same result without storing the
+expression ([decision 0041](../decisions/0041-one-pass-reductions.md)); one of `bool`s, and
+`e.max(axis=k)`, store it first.
 
 `a.dot(b)` of two `Array`s of different lengths panics, as whole-array arithmetic does:
 
@@ -85,7 +89,9 @@ def main() -> None:
   counts as both the largest and the smallest, as in NumPy, so with a NaN in the array both
   give the position of the first one. Of an array of `bool`s, `mask.argmax()` is the position
   of the first `True`. An empty array panics, where NumPy raises `ValueError`. Complex
-  numbers have no order and are a compile error.
+  numbers have no order and are a compile error. Four million `f64`s in random order take 1.1 ms,
+  as in NumPy; numbers that keep rising to the last take several times as long, since each is
+  the largest so far.
 - **`cumsum` and `cumprod` work from the left**, one element after another, as NumPy's do, so
   the last running sum can differ in its last bits from [`a.sum()`](#the-order-sum-adds-in),
   which adds in pairs. They take integers, floats and complex numbers; `bool`s count as 0 and
@@ -170,9 +176,10 @@ This prints `[2 0 1] [171.  189.5 410. ]`.
   real part.
 - `a` is read, not changed. Arrays of higher rank and NumPy's `axis=` and `kind=` are not
   built.
-- **Cost:** about `n` steps for `f64` elements spread evenly between the smallest and the
-  largest and for `i64` elements in a range not much wider than `n`, and about `n log n`
-  comparisons otherwise. Four arrays of `n` numbers while it runs.
+- **Cost:** about `n` steps for floats, on every core from 65,536 elements up, and for integers
+  in a range not much wider than `n`, on one. Integers further apart are sorted as floats when
+  each is below 2⁵³ in size. Larger ones, and floats crowded together with a few far away, take
+  about `n log n` comparisons. Up to six arrays of `n` numbers while it runs.
 
 ### Distinct elements
 
@@ -197,7 +204,9 @@ This prints `[3 1 2] 3`.
 - **Complex elements are a compile error** for now, since the elements are compared by
   sorting them.
 - `a` is read, not changed. Arrays of higher rank and pandas's `dropna=` are not built.
-- **Cost:** about `n log n` comparisons, and four arrays of `n` integers while it runs.
+- **Cost:** two passes for integers in a range not much wider than `n`, with a table of the
+  range, and for numbers with up to 65,536 distinct values, with a hash table. Otherwise that of
+  a sort, as [`argsort`](#sorting-positions) has, and four arrays of `n` integers while it runs.
 
 ### The order `sum` adds in
 

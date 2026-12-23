@@ -1,0 +1,172 @@
+"""The blurs and area filters of `images.filters` (roadmap 4.8.10.3): what each makes of a bright
+speck on grey, that one colour stays one colour up to the edges, that all depths and a grey picture
+agree, and that wrong settings raise. The maths behind them is compared with GIMP or SciPy in other
+files.
+"""
+
+from images import Image
+from images.filters import (
+    Block,
+    Border,
+    Shape,
+    box_blur,
+    circular_blur,
+    convolve,
+    focus_blur,
+    lens_blur,
+    mean_curvature_blur,
+    motion_blur,
+    pixelize,
+    selective_blur,
+    tileable_blur,
+    variable_blur,
+    zoom_blur,
+)
+
+
+def main() -> Raises[None, ValueError]:
+    alike()
+    placed()
+    refused()
+
+
+def names() -> list[str]:
+    """What each case of `changed` is called."""
+    return [
+        "box_blur", "selective_blur", "mean_curvature_blur", "pixelize", "convolve", "motion_blur",
+        "zoom_blur", "circular_blur", "lens_blur", "variable_blur", "focus_blur", "tileable_blur",
+    ]
+
+
+def changed(case: int, image: Image) -> Raises[Image, ValueError]:
+    """`image` after the filter numbered `case`."""
+    if case == 0:
+        return box_blur(image, 1)
+    if case == 1:
+        return selective_blur(image, 3.0, 1.0)
+    if case == 2:
+        return mean_curvature_blur(image, 2)
+    if case == 3:
+        return pixelize(image, (7, 7))
+    if case == 4:
+        return convolve(image, Array([[0.0, 1.0, 0.0], [1.0, 4.0, 1.0], [0.0, 1.0, 0.0]]))
+    if case == 5:
+        return motion_blur(image, 5.0)
+    if case == 6:
+        return zoom_blur(image, 0.3)
+    if case == 7:
+        return circular_blur(image, 30.0)
+    if case == 8:
+        return lens_blur(image, 2.0)
+    if case == 9:
+        mask = Image.fromarray(Array.fill((image.height, image.width), f32(0.5)))
+        return variable_blur(image, mask, 2.0)
+    if case == 10:
+        return focus_blur(image, 2.0, 1.0, center=(0.0, 0.0), sharpness=0.0)
+    return tileable_blur(image, 1.0)
+
+
+def speck(mode: str) -> Raises[Image, ValueError]:
+    """One bright pixel, a little right of the middle, on a brownish grey, 21 by 21."""
+    pixels: Array[u8, 3] = Array.zeros((21, 21, 3), u8)
+    for row in range(21):
+        for column in range(21):
+            bright = row == 10 and column == 11
+            pixels[row, column, 0] = u8(255 if bright else 100)
+            pixels[row, column, 1] = u8(255 if bright else 90)
+            pixels[row, column, 2] = u8(255 if bright else 80)
+    return Image.fromarray(pixels).convert(mode)
+
+
+def flat() -> Raises[Image, ValueError]:
+    """One colour, 9 by 12."""
+    pixels: Array[u8, 3] = Array.zeros((9, 12, 3), u8)
+    pixels[:, :, 0] = u8(200)
+    pixels[:, :, 1] = u8(100)
+    pixels[:, :, 2] = u8(50)
+    return Image.fromarray(pixels)
+
+
+def alike() -> Raises[None, ValueError]:
+    """What each filter makes of the speck and of the pixel left of it, and the two checks that hold
+    for all."""
+    for case, name in enumerate(names()):
+        start = speck("RGB")
+        made = changed(case, start)
+        print(name, made.mode, made.to_array(u8)[10, 11, :], made.to_array(u8)[10, 10, :])
+        for mode in ["RGB", "RGBA", "L", "LA"]:
+            deep = "I" if mode == "L" else mode.copy()
+            bytes = changed(case, start.convert(mode))
+            for other in [deep + ";16", mode + ";F"]:
+                fine = changed(case, start.convert(mode).convert(other))
+                wide = fine.to_array(f32).clip(0.0, 1.0)
+                most = 255.0 * f64(abs(wide - bytes.to_array(f32)).max())
+                if most > 0.6:
+                    print(f"{name}: {other} differs from {mode} by {most:.1f} steps")
+        if (changed(case, flat()).to_array(u8) != flat().to_array(u8)).any():
+            print(name, "changes a flat picture")
+
+
+def placed() -> Raises[None, ValueError]:
+    """Settings that say where: a mask that blurs one half, a focus on one side, blocks on a
+    background, and what is past the edges."""
+    stripes: Array[u8, 2] = Array.zeros((8, 40), u8)
+    stripes[:, ::2] = u8(255)
+    image = Image.fromarray(stripes)
+    half: Array[u8, 2] = Array.zeros((8, 40), u8)
+    half[:, 20:] = u8(255)
+    masked = variable_blur(image, Image.fromarray(half), 3.0).to_array(u8)
+    print("mask", masked[4, 9, 0], masked[4, 10, 0], masked[4, 30, 0], masked[4, 31, 0])
+    focus = focus_blur(image, 3.0, 10.0, (0.25, 0.5), Shape.VERTICAL, sharpness=0.6).to_array(u8)
+    print("focus", focus[4, 9, 0], focus[4, 10, 0], focus[4, 30, 0], focus[4, 31, 0])
+    dots = pixelize(flat(), (6, 6), (0, 0), (0.5, 0.5), Block.SQUARE, "black").to_array(u8)
+    print("blocks", dots[0, 0, :], dots[3, 3, :])
+    right = Array([[0.0, 0.0, 1.0]])
+    for border in [Border.CLAMP, Border.LOOP, Border.WHITE]:
+        print("past the edge", convolve(image, right, border=border).to_array(u8)[4, 39, 0])
+
+
+def refused() -> Raises[None, ValueError]:
+    """Each wrong setting raises an error that names it."""
+    image, nothing = flat(), 0.0 / 0.0
+    even: Array[f64, 2] = Array.ones((2, 3))
+    for case in range(18):
+        try:
+            if case == 0:
+                box_blur(image, -1)
+            elif case == 1:
+                box_blur(image, 9223372036854775807)
+            elif case == 2:
+                selective_blur(image, threshold=1.5)
+            elif case == 3:
+                mean_curvature_blur(image, -1)
+            elif case == 4:
+                pixelize(image, (0, 4))
+            elif case == 5:
+                pixelize(image, ratio=(0.5, 2.0))
+            elif case == 6:
+                pixelize(image, background="clouds")
+            elif case == 7:
+                convolve(image, even)
+            elif case == 8:
+                convolve(image, even[:, :1].copy()[:1, :].copy(), divisor=0.0)
+            elif case == 9:
+                motion_blur(image, 1e300)
+            elif case == 10:
+                motion_blur(image, 5.0, nothing)
+            elif case == 11:
+                zoom_blur(image, 2.0)
+            elif case == 12:
+                circular_blur(image, -5.0)
+            elif case == 13:
+                lens_blur(image, low=0.5, high=0.5)
+            elif case == 14:
+                variable_blur(image, speck("L"))
+            elif case == 15:
+                focus_blur(image, size=0.0)
+            elif case == 16:
+                focus_blur(image, midpoint=1.0)
+            else:
+                tileable_blur(image, -1.0)
+        except ValueError as error:
+            print(error.message)

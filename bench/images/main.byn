@@ -1,0 +1,57 @@
+"""Times `images` on a 24-megapixel photograph, one step a line: drawn here so that no file need be
+carried, then saved, opened, turned to numbers and converted. `run.py` times Pillow on the same
+file.
+"""
+
+from time import perf_counter
+
+from images import Image
+
+HEIGHT: Final = 4000
+WIDTH: Final = 6000
+
+
+def drawn() -> Array[u8, 3]:
+    """Smooth colour with noise of about 2 in 255, as a photograph's sky or skin has: large
+    areas that filters predict well, and low bits that do not compress."""
+    pixels: Array[u8, 3] = Array.zeros((HEIGHT, WIDTH, 3), u8)
+    for row in prange(HEIGHT):
+        state = row * 7919 + 1
+        for column in range(WIDTH):
+            for channel in range(3):
+                noise = 0
+                for _ in range(4):
+                    state = (state * 1103515245 + 12345) & 0x7FFFFFFF
+                    noise += (state >> 16) & 3
+                ramp = (row * (channel + 1) + 2 * column) // 90 % 400
+                level = ramp if ramp < 200 else 400 - ramp
+                pixels[row, column, channel] = u8(20 + level + noise)
+    return pixels
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Prints each step's name and its fastest time of three, in seconds."""
+    image = Image.fromarray(drawn())
+    saved = 1e9
+    opened = 1e9
+    floats = 1e9
+    grey = 1e9
+    for _ in range(3):
+        start = perf_counter()
+        image.save("photo.png")
+        saved = min(saved, perf_counter() - start)
+        start = perf_counter()
+        back = Image.open("photo.png")
+        opened = min(opened, perf_counter() - start)
+        start = perf_counter()
+        numbers = back.to_array(f32)
+        floats = min(floats, perf_counter() - start)
+        assert numbers.shape[2] == 3, "a colour picture has three channels"
+        start = perf_counter()
+        converted = back.convert("L")
+        grey = min(grey, perf_counter() - start)
+        assert converted.width == WIDTH, "converting keeps the size"
+    print(f"save {saved:.3f}")
+    print(f"open {opened:.3f}")
+    print(f"to_array(f32) {floats:.3f}")
+    print(f"convert(L) {grey:.3f}")

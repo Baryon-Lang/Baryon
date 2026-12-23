@@ -1,0 +1,116 @@
+"""One region of an image (roadmap 4.7.35): an aperture with what a region file says about it. The
+names follow AstroPy's `regions` 0.13, which has a class for each shape where this holds one of
+Photutils-Baryon's apertures. Internal to the standard library: `regions` re-exports it.
+"""
+
+from astrobaryon_wcs_wcs import WCS
+from photutils_boxes import RectangularAnnulus, RectangularAperture
+from photutils_anyaperture import AnyPixelAperture
+from photutils_ellipticals import EllipticalAnnulus, EllipticalAperture
+from photutils_polyaperture import PolygonAperture
+from photutils_shapes import CircularAnnulus, CircularAperture
+from photutils_skyapertures import SkyCircularAnnulus, SkyCircularAperture
+from photutils_skyapertures import SkyEllipticalAnnulus, SkyEllipticalAperture
+from photutils_skyboxes import SkyRectangularAnnulus, SkyRectangularAperture
+from photutils_skypolygon import SkyPolygonAperture
+
+AnyAperture = (
+    CircularAperture | CircularAnnulus | EllipticalAperture | EllipticalAnnulus
+    | RectangularAperture | RectangularAnnulus | PolygonAperture
+    | SkyCircularAperture | SkyCircularAnnulus | SkyEllipticalAperture | SkyEllipticalAnnulus
+    | SkyRectangularAperture | SkyRectangularAnnulus | SkyPolygonAperture
+)  # any of the fourteen apertures, on pixels or on the sky
+
+
+class Region(Struct):
+    """A region of an image: an aperture, whether it counts or cuts out, and its label.
+
+    ```
+    from photutils.aperture import CircularAperture
+    from regions import Region
+
+    star = Region(CircularAperture((30.0, 40.0), r=5.0), text="star 1", settings={"color": "red"})
+    ```
+    """
+
+    aperture: AnyAperture  # the shape and where it is
+    include: bool  # False for a region DS9 marks with `-`, to be left out of the ones around it
+    text: str  # the label drawn beside it, "" for none
+    tags: list[str]  # the groups it belongs to
+    settings: dict[str, str]  # DS9's other settings as written, such as `color` and `width`
+
+    def __init__(
+        self, aperture: Owned[AnyAperture], *, include: bool = True, text: str = "",
+        tags: Owned[list[str]] = [], settings: Owned[dict[str, str]] = {},
+    ):
+        """The region of `aperture`. One of many positions is a region at each once written."""
+        self.aperture = aperture
+        self.include = include
+        self.text = text.copy()
+        self.tags = tags
+        self.settings = settings
+
+    @property
+    def is_sky(self) -> bool:
+        """Whether the aperture is placed on the sky, not in pixels."""
+        match self.aperture:
+            case CircularAperture() | CircularAnnulus() | EllipticalAperture():
+                return False
+            case EllipticalAnnulus() | RectangularAperture() | RectangularAnnulus():
+                return False
+            case PolygonAperture():
+                return False
+            case _:
+                return True
+
+    def to_pixel(self, wcs: WCS | None = None) -> Raises[AnyPixelAperture, ValueError]:
+        """The aperture in pixels: a copy, or a sky aperture carried there by `wcs`, as its own
+        `to_pixel` does. Raises `ValueError` for a sky aperture without `wcs`, or where `wcs` has
+        no pixel for it."""
+        match self.aperture:
+            case CircularAperture() as circle:
+                return circle[:]
+            case CircularAnnulus() as ring:
+                return ring[:]
+            case EllipticalAperture() as ellipse:
+                return ellipse[:]
+            case EllipticalAnnulus() as oval:
+                return oval[:]
+            case RectangularAperture() as box:
+                return box[:]
+            case RectangularAnnulus() as frame:
+                return frame[:]
+            case PolygonAperture() as polygon:
+                return polygon[:]
+            case _:
+                if wcs is None:
+                    raise ValueError("a region on the sky needs wcs to be placed in pixels")
+        return _from_sky(self.aperture, wcs)
+
+
+def _from_sky(aperture: AnyAperture, wcs: WCS) -> Raises[AnyPixelAperture, ValueError]:
+    """The sky aperture `aperture` in the pixels of `wcs`."""
+    match aperture:
+        case SkyCircularAperture() as circle:
+            return circle.to_pixel(wcs)
+        case SkyCircularAnnulus() as ring:
+            return ring.to_pixel(wcs)
+        case SkyEllipticalAperture() as ellipse:
+            return ellipse.to_pixel(wcs)
+        case SkyEllipticalAnnulus() as oval:
+            return oval.to_pixel(wcs)
+        case SkyRectangularAperture() as box:
+            return box.to_pixel(wcs)
+        case SkyRectangularAnnulus() as frame:
+            return frame.to_pixel(wcs)
+        case SkyPolygonAperture() as polygon:
+            return polygon.to_pixel(wcs)
+        case _:
+            raise ValueError("the aperture is in pixels already")
+
+
+class SkippedRegion(Struct):
+    """A statement of a region file that no aperture can hold, and why."""
+
+    line: str  # the statement as the file has it
+    reason: str  # why it was left out

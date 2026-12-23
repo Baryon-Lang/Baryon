@@ -1,0 +1,458 @@
+"""Radau for `solve_ivp` (roadmap 3.19.11): the implicit Runge-Kutta method of the Radau IIA
+family of order 5, SciPy's `method="Radau"`, for stiff problems.
+
+Each step solves for the states at three times inside it at once, by at most six Newton
+iterations. The system of `3 n` equations is transformed into one real and one complex system of
+`n`, whose LU factors are kept while they serve. The error is measured by a third-order formula,
+and the next step starts from the last one's cubic. The constants, the first step, and the rules
+for the step size and for renewing the Jacobian are those of `scipy.integrate.Radau` 1.18, after
+Hairer and Wanner, "Solving Ordinary Differential Equations II", section IV.8. A run takes
+SciPy's steps; the states agree to the accuracy of the linear algebra, not bit for bit.
+
+The checker sends a call of `solve_ivp` with `method="Radau"` here (decision 0065 point 2); a
+program cannot import this file.
+"""
+
+from math import fabs, inf
+from integrate_implicit import ComplexFactors, Factors, Run, as_array, as_state, begin_run
+from integrate_implicit import checked_jacobian, complex_factored, end_run, factored, finite
+from integrate_implicit import first_size, growth, keep_nothing, keep_step, newton_tolerance
+from integrate_implicit import numeric_jacobian, scaled_norm
+from integrate_ivp import spacing
+from integrate_solution import RADAU_INTERPOLANT, OdeResult
+from linalg_complex import complex_lu_solve_vector
+from linalg_factor import lu_solve
+
+# SciPy's `6 ** 0.5`, from which its tableau is built.
+_S6: Final = 2.449489742783178
+# The times of the three stages, as parts of the step.
+_C0: Final = (4.0 - _S6) / 10.0
+_C1: Final = (4.0 + _S6) / 10.0
+# The weights of the error estimate.
+_E0: Final = (-13.0 - 7.0 * _S6) / 3.0
+_E1: Final = (-13.0 + 7.0 * _S6) / 3.0
+_E2: Final = -1.0 / 3.0
+# The eigenvalues of the inverse of the method's matrix: one real, and a complex pair.
+_MU_REAL: Final = 3.637834252744496
+_MU_COMPLEX_REAL: Final = 2.6810828736277523
+_MU_COMPLEX_IMAGINARY: Final = -3.050430199247411
+# The transformation to the eigenvectors' coordinates, SciPy's `T`, whose last row is
+# `(1, 1, 0)`, and its inverse `TI`.
+_T00: Final = 0.09443876248897524
+_T01: Final = -0.14125529502095421
+_T02: Final = 0.03002919410514742
+_T10: Final = 0.25021312296533332
+_T11: Final = 0.20412935229379994
+_T12: Final = -0.38294211275726192
+_TI00: Final = 4.17871859155190428
+_TI01: Final = 0.32768282076106237
+_TI02: Final = 0.52337644549944951
+_TI10: Final = -4.17871859155190428
+_TI11: Final = -0.32768282076106237
+_TI12: Final = 0.47662355450055044
+_TI20: Final = 0.50287263494578682
+_TI21: Final = -2.57192694985560522
+_TI22: Final = 0.59603920482822492
+# The most Newton iterations a step takes, and the most a step shrinks or grows.
+_ITERATIONS: Final = 6
+_MIN_FACTOR: Final = 0.2
+_MAX_FACTOR: Final = 10.0
+
+
+class _Radau(Struct):
+    """Where a Radau run stands between two Jacobians."""
+
+    # The state and slope at the time `t`, and the Jacobian used now.
+    y: Array[f64, 1]
+    f: Array[f64, 1]
+    jacobian: Array[f64, 2]
+    # The states of the last step's three stages, less the state it started from, and that
+    # state, its time and its length, for the next step's first guess. A length of 0 says that
+    # there was no step yet.
+    z: Array[f64, 2]
+    y_old: Array[f64, 1]
+    t_old: f64
+    h_old: f64
+    t: f64
+    # The factors of `mu / h - J` for the real and the complex eigenvalue, when `is_factored`.
+    real: Factors
+    complex: ComplexFactors
+    # The length the next step should have, that of the step before and that one's error, both
+    # -1 when there is none.
+    h_abs: f64
+    h_abs_old: f64
+    error_old: f64
+    # The length and end of the step being taken, a length of 0 when none is, and the last two
+    # lines as that step reads them.
+    h_taken: f64
+    t_taken: f64
+    h_before: f64
+    error_before: f64
+    tolerance: f64
+    is_factored: bool
+    # Whether the Jacobian was computed at `t`, and whether the step being taken was rejected
+    # before.
+    is_current: bool
+    is_rejected: bool
+    # Whether the run ended while it still computed a Jacobian, as SciPy's does.
+    is_over: bool
+
+
+class _Newton(Struct):
+    """What `_newton` found: the stages, less the step's starting state, how many iterations it
+    took, how fast it converged, and whether it did."""
+
+    z: Array[f64, 2]
+    iterations: int
+    rate: f64
+    converged: bool
+
+
+def _start[S: VectorSpace, *Ts](
+    run: InOut[Run[S]],
+    fun: Callable[[f64, S, *Ts], S],
+    t0: f64,
+    y0: S,
+    args: tuple[*Ts],
+    first_step: f64 | None,
+) -> _Radau:
+    """The run at its start, with no Jacobian yet. Calls `fun` once, or twice when it chooses
+    the first step."""
+    f = fun(t0, y0, *args)
+    run.nfev += 1
+    h_abs = first_size(run, fun, t0, y0, f, args, first_step, 0.25)
+    n = len(y0)
+    return _Radau(
+        as_array(y0), as_array(f), Array.zeros((n, n)), Array.zeros((3, n)), Array.zeros(n), 0.0,
+        0.0, t0, factored(Array.zeros((0, 0))), complex_factored(Array.zeros((0, 0), complex128)),
+        h_abs, -1.0, -1.0, 0.0, 0.0, -1.0, -1.0, newton_tolerance(run.rtol), False, True, False,
+        False
+    )
+
+
+def _factor(state: InOut[_Radau], h: f64):
+    """Factors `mu / h - J` for both eigenvalues: about 10 n³/3 multiply-adds in all."""
+    n = len(state.y)
+    real = state.jacobian * -1.0
+    complex_matrix = Array.zeros((n, n), complex128)
+    for i in range(n):
+        for j in range(n):
+            complex_matrix[i, j] = complex(real[i, j], 0.0)
+        real[i, i] += _MU_REAL / h
+        complex_matrix[i, i] += complex(_MU_COMPLEX_REAL / h, _MU_COMPLEX_IMAGINARY / h)
+    state.real = factored(real)
+    state.complex = complex_factored(complex_matrix)
+    state.is_factored = True
+
+
+def _guess(state: _Radau, h: f64) -> Array[f64, 2]:
+    """The first guess at a step's stages, less its starting state: the last step's cubic read
+    beyond its end, or 0 in the first step."""
+    n = len(state.y)
+    guess: Array[f64, 2] = Array.zeros((3, n))
+    if state.h_old == 0.0:
+        return guess
+    q = _cubic(state.z)
+    for stage in range(3):
+        x = (state.t + h * _part(stage) - state.t_old) / state.h_old
+        x2 = x * x
+        for i in range(n):
+            value = q[0, i] * x + q[1, i] * x2 + q[2, i] * (x2 * x)
+            guess[stage, i] = value + state.y_old[i] - state.y[i]
+    return guess
+
+
+def _part(stage: int) -> f64:
+    """The time of a stage as a part of the step."""
+    if stage == 0:
+        return _C0
+    if stage == 1:
+        return _C1
+    return 1.0
+
+
+def _cubic(z: Array[f64, 2]) -> Array[f64, 2]:
+    """The three coefficients of the cubic through a step's stages `z`, SciPy's `P`."""
+    n = z.shape[1]
+    q: Array[f64, 2] = Array.zeros((3, n))
+    for i in range(n):
+        a = z[0, i]
+        b = z[1, i]
+        c = z[2, i]
+        q[0, i] = (
+            a * (13.0 / 3.0 + 7.0 * _S6 / 3.0)
+            + b * (13.0 / 3.0 - 7.0 * _S6 / 3.0)
+            + c * (1.0 / 3.0)
+        )
+        q[1, i] = (
+            a * (-23.0 / 3.0 - 22.0 * _S6 / 3.0)
+            + b * (-23.0 / 3.0 + 22.0 * _S6 / 3.0)
+            + c * (-8.0 / 3.0)
+        )
+        q[2, i] = (
+            a * (10.0 / 3.0 + 5.0 * _S6) + b * (10.0 / 3.0 - 5.0 * _S6) + c * (10.0 / 3.0)
+        )
+    return q
+
+
+def _newton[S: VectorSpace, *Ts](
+    run: InOut[Run[S]],
+    state: _Radau,
+    fun: Callable[[f64, S, *Ts], S],
+    args: tuple[*Ts],
+    h: f64,
+    scale: Array[f64, 1],
+) -> _Newton:
+    """The stages of a step of `h`, SciPy's `solve_collocation_system`: Newton's method from
+    `_guess`, in the coordinates where the system falls into a real and a complex one. Stops
+    without converging when it would not reach the tolerance in time, or when `fun` is not
+    finite. Calls `fun` three times an iteration."""
+    n = len(state.y)
+    z = _guess(state, h)
+    if state.real.singular or state.complex.singular:
+        return _Newton(z, 1, 0.0, False)
+    w: Array[f64, 2] = Array.zeros((3, n))
+    for i in range(n):
+        w[0, i] = _TI00 * z[0, i] + _TI01 * z[1, i] + _TI02 * z[2, i]
+        w[1, i] = _TI10 * z[0, i] + _TI11 * z[1, i] + _TI12 * z[2, i]
+        w[2, i] = _TI20 * z[0, i] + _TI21 * z[1, i] + _TI22 * z[2, i]
+    mu_real = _MU_REAL / h
+    mu_complex = complex(_MU_COMPLEX_REAL / h, _MU_COMPLEX_IMAGINARY / h)
+    slopes: Array[f64, 2] = Array.zeros((3, n))
+    right_real: Array[f64, 1] = Array.zeros(n)
+    right_complex = Array.zeros(n, complex128)
+    norm_old = 0.0
+    rate = 0.0
+    for k in range(_ITERATIONS):
+        for stage in range(3):
+            y = as_state(run.like, state.y + z[stage, :])
+            slope = fun(state.t + h * _part(stage), y, *args)
+            for i in range(n):
+                slopes[stage, i] = slope[i]
+        run.nfev += 3
+        for stage in range(3):
+            if not finite(slopes[stage, :]):
+                return _Newton(z, k + 1, rate, False)
+        for i in range(n):
+            a = slopes[0, i]
+            b = slopes[1, i]
+            c = slopes[2, i]
+            right_real[i] = a * _TI00 + b * _TI01 + c * _TI02 - mu_real * w[0, i]
+            right_complex[i] = (
+                complex(a * _TI10 + b * _TI11 + c * _TI12, a * _TI20 + b * _TI21 + c * _TI22)
+                - mu_complex * complex(w[1, i], w[2, i])
+            )
+        change_real = lu_solve(state.real.lu, state.real.pivots, right_real)
+        change_complex = complex_lu_solve_vector(
+            state.complex.lu, state.complex.pivots, right_complex
+        )
+        total = 0.0
+        for i in range(n):
+            a = change_real[i] / scale[i]
+            b = change_complex[i].real / scale[i]
+            c = change_complex[i].imag / scale[i]
+            total += a * a + b * b + c * c
+        norm = (total / f64(3 * n)) ** 0.5
+        if k > 0:
+            rate = norm / norm_old
+            if rate >= 1.0 or rate ** (_ITERATIONS - k) / (1.0 - rate) * norm > state.tolerance:
+                return _Newton(z, k + 1, rate, False)
+        for i in range(n):
+            w[0, i] += change_real[i]
+            w[1, i] += change_complex[i].real
+            w[2, i] += change_complex[i].imag
+            z[0, i] = _T00 * w[0, i] + _T01 * w[1, i] + _T02 * w[2, i]
+            z[1, i] = _T10 * w[0, i] + _T11 * w[1, i] + _T12 * w[2, i]
+            z[2, i] = w[0, i] + w[1, i]
+        if norm == 0.0 or (k > 0 and rate / (1.0 - rate) * norm < state.tolerance):
+            return _Newton(z, k + 1, rate, True)
+        norm_old = norm
+    return _Newton(z, _ITERATIONS, rate, False)
+
+
+def _predicted(h_abs: f64, h_before: f64, error: f64, error_before: f64) -> f64:
+    """By what factor the step may change after a step of `h_abs` with the error `error`,
+    SciPy's `predict_factor`: from the error of this step, and from how it changed since the
+    last one, of `h_before`, when there was one."""
+    multiplier = 1.0
+    if error_before >= 0.0 and h_before >= 0.0 and error != 0.0:
+        multiplier = h_abs / h_before * (error_before / error) ** 0.25
+    return min(1.0, multiplier) * growth(error, -0.25)
+
+
+def _error[S: VectorSpace, *Ts](
+    run: InOut[Run[S]],
+    state: _Radau,
+    fun: Callable[[f64, S, *Ts], S],
+    args: tuple[*Ts],
+    z: Array[f64, 2],
+    scale: Array[f64, 1],
+) -> f64:
+    """The error of the step whose stages are `z`, against `scale`. A step that was rejected
+    before and still fails is measured again from a corrected state, which calls `fun` once."""
+    h = state.h_taken
+    weighted = (z[0, :] * _E0 + z[1, :] * _E1 + z[2, :] * _E2) / h
+    error = lu_solve(state.real.lu, state.real.pivots, state.f + weighted)
+    norm = scaled_norm(error, scale)
+    if state.is_rejected and norm > 1.0:
+        slope = as_array(fun(state.t, as_state(run.like, state.y + error), *args))
+        run.nfev += 1
+        error = lu_solve(state.real.lu, state.real.pivots, slope + weighted)
+        norm = scaled_norm(error, scale)
+    return norm
+
+
+def _advance[S: VectorSpace, E: VectorSpace, *Ts](
+    run: InOut[Run[S]],
+    state: InOut[_Radau],
+    fun: Callable[[f64, S, *Ts], S],
+    events: Callable[[f64, S, *Ts], E],
+    args: tuple[*Ts],
+) -> bool:
+    """Runs until it needs the Jacobian at `state.t`, `state.y`, and returns True, or until the
+    run is over, and returns False: SciPy's `Radau._step_impl` in a loop. The caller puts the
+    Jacobian in `state.jacobian` and calls again."""
+    n = len(state.y)
+    while not state.is_over:
+        if n == 0 or state.t == run.t_bound:
+            keep_nothing(run, events, args, state.t, as_state(run.like, state.y))
+            return False
+        min_step = 10.0 * spacing(state.t, run.direction)
+        h_abs = fabs(state.h_taken)
+        if state.h_taken == 0.0:
+            h_abs = min(max(state.h_abs, min_step), run.max_step)
+            state.h_before = state.h_abs_old
+            state.error_before = state.error_old
+            if h_abs != state.h_abs:
+                state.h_before = -1.0
+                state.error_before = -1.0
+            state.is_rejected = False
+        accepted = False
+        while not accepted:
+            if state.h_taken == 0.0:
+                if h_abs < min_step:
+                    run.status = -1
+                    return False
+                t_new = state.t + h_abs * run.direction
+                if run.direction * (t_new - run.t_bound) > 0.0:
+                    t_new = run.t_bound
+                state.t_taken = t_new
+                state.h_taken = t_new - state.t
+                h_abs = fabs(state.h_taken)
+            h = state.h_taken
+            scale = as_array(state.y)
+            for i in range(n):
+                scale[i] = run.atol + fabs(state.y[i]) * run.rtol
+            if not state.is_factored:
+                _factor(state, h)
+                run.nlu += 2
+            found = _newton(run, state, fun, args, h, scale)
+            if not found.converged:
+                state.is_factored = False
+                if not state.is_current:
+                    state.is_current = True
+                    return True
+                h_abs *= 0.5
+                state.h_taken = 0.0
+                continue
+            y_new = state.y + found.z[2, :]
+            for i in range(n):
+                scale[i] = run.atol + max(fabs(state.y[i]), fabs(y_new[i])) * run.rtol
+            error = _error(run, state, fun, args, found.z, scale)
+            safety = 0.9 * f64(2 * _ITERATIONS + 1) / f64(2 * _ITERATIONS + found.iterations)
+            factor = safety * _predicted(h_abs, state.h_before, error, state.error_before)
+            if error > 1.0:
+                h_abs *= max(_MIN_FACTOR, factor)
+                state.h_taken = 0.0
+                state.is_factored = False
+                state.is_rejected = True
+                continue
+            accepted = True
+            renew = found.iterations > 2 and found.rate > 1e-3
+            factor = min(_MAX_FACTOR, factor)
+            if not renew and factor < 1.2:
+                factor = 1.0
+            else:
+                state.is_factored = False
+            state.is_current = renew
+            state.h_abs_old = state.h_abs
+            state.error_old = error
+            state.h_abs = h_abs * factor
+            before = as_state(run.like, state.y)
+            y = as_state(run.like, y_new)
+            state.f = as_array(fun(state.t_taken, y, *args))
+            run.nfev += 1
+            q = _cubic(found.z)
+            coefficients: list[S] = []
+            for k in range(3):
+                coefficients.append(as_state(run.like, q[k, :].copy()))
+            step = (state.t, state.t_taken)
+            state.is_over = keep_step(run, events, args, step, before, y, coefficients)
+            state.t_old = state.t
+            state.h_old = h
+            state.y_old = state.y.copy()
+            state.z = found.z
+            state.t = state.t_taken
+            state.y = y_new
+            state.h_taken = 0.0
+            if renew:
+                return True
+    return False
+
+
+def radau_differences[S: VectorSpace, E: VectorSpace, *Ts](
+    fun: Callable[[f64, S, *Ts], S],
+    events: Callable[[f64, S, *Ts], E],
+    t_span: tuple[f64, f64],
+    y0: S,
+    t_eval: Array[f64, 1] | None,
+    dense_output: bool,
+    args: tuple[*Ts],
+    first_step: f64 | None,
+    controls: tuple[f64, f64, f64],
+    watching: bool,
+    terminal: list[int] | None,
+    direction: list[f64] | None,
+) -> OdeResult:
+    """Radau's run with the Jacobian from finite differences, `len(y0)` calls of `fun` each,
+    watching `events` when `watching`, with `controls` as `(max_step, rtol, atol)`."""
+    run = begin_run(
+        events, t_span, y0, t_eval, dense_output, args, controls, watching, terminal, direction,
+        (RADAU_INTERPOLANT, 3)
+    )
+    state = _start(run, fun, t_span[0], y0, args, first_step)
+    factor: Array[f64, 1] = Array.zeros(0)
+    wanted = True
+    while wanted:
+        y = as_state(y0, state.y)
+        f = as_state(y0, state.f)
+        state.jacobian = numeric_jacobian(fun, state.t, y, f, args, run.atol, factor)
+        run.njev += 1
+        wanted = _advance(run, state, fun, events, args)
+    return end_run(run, len(y0))
+
+
+def radau_called[S: VectorSpace, *Ts](
+    fun: Callable[[f64, S, *Ts], S],
+    jac: Callable[[f64, S, *Ts], Array[f64, 2]],
+    t_span: tuple[f64, f64],
+    y0: S,
+    t_eval: Array[f64, 1] | None,
+    dense_output: bool,
+    args: tuple[*Ts],
+    first_step: f64 | None,
+    controls: tuple[f64, f64, f64],
+) -> OdeResult:
+    """Radau's run with the Jacobian `jac(t, y, *args)`. Panics when it is not `n` by `n`."""
+    n = len(y0)
+    run = begin_run(
+        fun, t_span, y0, t_eval, dense_output, args, controls, False, None, None,
+        (RADAU_INTERPOLANT, 3)
+    )
+    state = _start(run, fun, t_span[0], y0, args, first_step)
+    wanted = True
+    while wanted:
+        state.jacobian = checked_jacobian(jac(state.t, as_state(y0, state.y), *args), n)
+        run.njev += 1
+        wanted = _advance(run, state, fun, fun, args)
+    return end_run(run, n)

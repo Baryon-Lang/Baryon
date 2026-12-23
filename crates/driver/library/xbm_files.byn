@@ -1,0 +1,164 @@
+"""Internal file of the image library (roadmap 4.8.19.5): reads and writes an XBM file, the bitmap
+files of the X Window System, as the manual page of `XReadBitmapFile` describes them. A program
+cannot import this file.
+
+A file is C text: a `#define` each for the width, the height and, in a cursor, the pixel that
+points, and an array of numbers with 8 pixels each, the leftmost in the lowest bit. A bit of 1 is
+black. The older files of version 10 have 16 pixels a number.
+"""
+
+from os import ErrorKind
+
+from images_limit import MOST_PIXELS, past_limit
+
+
+def bad_xbm(problem: str) -> OSError:
+    """The error for a file that breaks the description, as `problem` says."""
+    return OSError(ErrorKind.INVALID_DATA, i32(0), "XBM file: " + problem, "")
+
+
+def is_xbm(data: Array[u8, 1]) -> bool:
+    """Whether `data` looks like an XBM file: `#define` comes first, but for a comment, and a name
+    that ends in `_width` soon after."""
+    head = data[: min(len(data), 4096)].copy()
+    at = _past_comment(head)
+    return _is_at(head, at, "#define".encode()) and _find(head, "_width".encode(), at) >= 0
+
+
+def read_xbm(data: Array[u8, 1], most_pixels: int = MOST_PIXELS) -> Raises[Array[u8, 3], OSError]:
+    """The picture in `data`, the bytes of a whole XBM file, as rows by columns by 1 channel: 0 for
+    black and 255 for white.
+
+    # Errors
+
+    `OSError` with the kind `INVALID_DATA` for a file that is not XBM, is damaged or cut short, or
+    has more than `most_pixels` pixels.
+    """
+    if not is_xbm(data):
+        raise bad_xbm("the first bytes are not an XBM file's")
+    opening = _find(data, "{".encode(), 0)
+    if opening < 0:
+        raise bad_xbm("it has no pixels")
+    head = data[:opening].copy()
+    width, height = _defined(head, "_width".encode()), _defined(head, "_height".encode())
+    if width == 0 or height == 0:
+        raise bad_xbm("its width or height is 0")
+    problem = past_limit(width, height, most_pixels)
+    if problem != "":
+        raise bad_xbm(problem)
+    each = 16 if _find(head, "short".encode(), 0) >= 0 else 8
+    size = (width + each - 1) // each
+    if size * height > (len(data) - opening) // 2:  # a number takes a digit and a comma
+        raise bad_xbm("its image data is cut short")
+    out: Array[u8, 3] = Array.zeros((height, width, 1), u8)
+    at = opening + 1
+    for row in range(height):
+        for i in range(size):
+            while at < len(data) and (data[at] <= 32 or data[at] == 44):
+                at += 1
+            value, after = _number(data, at)
+            if value < 0:
+                raise bad_xbm("its image data is cut short")
+            if value >= 1 << each:
+                raise bad_xbm("a number of its image data is too large")
+            at = after
+            for column in range(i * each, min((i + 1) * each, width)):
+                out[row, column, 0] = u8(0 if value >> (column - i * each) & 1 == 1 else 255)
+    return out
+
+
+def _past_comment(data: Array[u8, 1]) -> int:
+    """Where the text starts, after spaces and one comment."""
+    at = 0
+    while at < len(data) and data[at] <= 32:
+        at += 1
+    if _is_at(data, at, "/*".encode()):
+        end = _find(data, "*/".encode(), at + 2)
+        at = len(data) if end < 0 else end + 2
+        while at < len(data) and data[at] <= 32:
+            at += 1
+    return at
+
+
+def _is_at(data: Array[u8, 1], at: int, word: Array[u8, 1]) -> bool:
+    """Whether `word` stands at byte `at`."""
+    if at + len(word) > len(data):
+        return False
+    for i in range(len(word)):
+        if data[at + i] != word[i]:
+            return False
+    return True
+
+
+def _find(data: Array[u8, 1], word: Array[u8, 1], start: int) -> int:
+    """Where `word` stands first from byte `start`, or -1."""
+    for at in range(start, len(data) - len(word) + 1):
+        if _is_at(data, at, word):
+            return at
+    return -1
+
+
+def _number(data: Array[u8, 1], at: int) -> tuple[int, int]:
+    """The number of C that stands at byte `at`, decimal or after `0x` hexadecimal, and the place
+    after it; -1 when there is none. One of 2**32 or more is given as 2**32."""
+    base = 10
+    if _is_at(data, at, "0x".encode()) or _is_at(data, at, "0X".encode()):
+        base = 16
+        at += 2
+    value, start = 0, at
+    while at < len(data):
+        code = int(data[at])
+        digit = code - 48 if 48 <= code <= 57 else 99
+        if 65 <= code <= 70 or 97 <= code <= 102:
+            digit = (code | 32) - 87
+        if digit >= base:
+            break
+        value = min(value * base + digit, 1 << 32)
+        at += 1
+    return (value if at > start else -1, at)
+
+
+def _defined(head: Array[u8, 1], name: Array[u8, 1]) -> Raises[int, OSError]:
+    """The number that `head` defines for the word that ends in `name`."""
+    at = _find(head, name, 0)
+    if at >= 0:
+        at += len(name)
+        start = at
+        while at < len(head) and (head[at] == 32 or head[at] == 9):
+            at += 1
+        value, _ = _number(head, at)
+        if value >= 0 and at > start:
+            return value
+    raise bad_xbm("its width or height is missing")
+
+
+def write_xbm(samples: Array[u8, 3]) -> Raises[Array[u8, 1], ValueError]:
+    """The bytes of an XBM file with the picture `samples`, rows by columns by 1 channel of black,
+    0, and white, 255. `read_xbm` gives the same back.
+
+    # Errors
+
+    `ValueError` for a picture without pixels, of more than 1 channel or with a grey in it.
+    """
+    height, width, channels = samples.shape
+    if height == 0 or width == 0:
+        raise ValueError("an XBM file needs at least one pixel")
+    if channels != 1:
+        raise ValueError("an XBM file holds black and white only")
+    text = f"#define image_width {width}\n#define image_height {height}\n"
+    text += "static unsigned char image_bits[] = {"
+    written = 0
+    for row in range(height):
+        for start in range(0, width, 8):
+            value = 0
+            for column in range(start, min(start + 8, width)):
+                sample = samples[row, column, 0]
+                if sample == 0:
+                    value |= 1 << (column - start)
+                elif sample != 255:
+                    raise ValueError("an XBM file holds black and white only")
+            text += "" if written == 0 else ","
+            text += "\n   " if written % 12 == 0 else ""
+            text += f" 0x{value:02x}"
+            written += 1
+    return (text + "\n};\n").encode()
