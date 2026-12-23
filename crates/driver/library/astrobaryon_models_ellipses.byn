@@ -1,0 +1,357 @@
+"""AstroBaryon's ellipse and boxy or disky galaxy (roadmap 4.2.7.8): `Ellipse2D` and
+`GeneralSersic2D` of `AstroPy` 8.0's `astropy.modeling.models`, evaluated and differentiated in the
+same order of operations, so every value has `AstroPy`'s bits when `AstroPy` runs on correctly
+rounded functions, as Baryon does. `GeneralSersic2D` goes through Baryon's own `gammaincinv`. They
+have no derivatives, as in `AstroPy`: a fitter estimates them by differences.
+
+Internal to the standard library: `astrobaryon.modeling.models` re-exports the public names.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import cos, exp, pow, sin
+
+from astrobaryon_models_compound_2d import CompoundModel2D, joined_2d, piped_2d
+from astrobaryon_models_compound_leaves import Operand1D
+from astrobaryon_models_compound_leaves_2d import Operand2D
+from astrobaryon_models_fittable import Fittable2DModel, copied, holding
+from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
+from special import gammaincinv
+
+
+class Ellipse2D(Struct, Fittable2DModel):
+    """An ellipse, `amplitude` inside it, the edge included, and 0 elsewhere, with half axes `a` and
+    `b` and `theta` the major axis's angle from x in radians, as `AstroPy`'s `Ellipse2D`: a tilted
+    disk or an elliptical aperture.
+
+    ```
+    from astrobaryon.modeling.models import Ellipse2D
+
+    aperture = Ellipse2D(amplitude=1.0, a=4.0, b=2.0, theta=0.5)
+    print(aperture(3.0, 1.5), aperture(-3.0, 1.5))
+    ```
+    """
+
+    amplitude: Parameter  # the value inside
+    x_0: Parameter  # the middle's x
+    y_0: Parameter  # the middle's y
+    a: Parameter  # half the length of the major axis
+    b: Parameter  # half the length of the minor axis
+    theta: Parameter  # the major axis's angle from x, in radians
+
+    def __init__(
+        self, amplitude: f64 = 1.0, x_0: f64 = 0.0, y_0: f64 = 0.0, a: f64 = 1.0, b: f64 = 1.0,
+        theta: f64 = 0.0,
+    ):
+        """An ellipse with `AstroPy`'s defaults: height 1, both half axes 1, not turned, about the
+        origin."""
+        self.amplitude = Parameter("amplitude", amplitude)
+        self.x_0 = Parameter("x_0", x_0)
+        self.y_0 = Parameter("y_0", y_0)
+        self.a = Parameter("a", a)
+        self.b = Parameter("b", b)
+        self.theta = Parameter("theta", theta)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in `AstroPy`'s order."""
+        return ["amplitude", "x_0", "y_0", "a", "b", "theta"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([
+            self.amplitude.value, self.x_0.value, self.y_0.value, self.a.value, self.b.value,
+            self.theta.value,
+        ])
+
+    def __call__(self, x: f64, y: f64) -> f64:
+        """The ellipse at `(x, y)`."""
+        along = cos(self.theta.value)
+        across = sin(self.theta.value)
+        return _ellipse2d(
+            x, y, self.amplitude.value, self.x_0.value, self.y_0.value, self.a.value, self.b.value,
+            along, across,
+        )
+
+    def __call__(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 1]:
+        """The ellipse at each point `(x[k], y[k])`."""
+        return self.evaluate(
+            x, y, self.amplitude.value, self.x_0.value, self.y_0.value, self.a.value, self.b.value,
+            self.theta.value,
+        )
+
+    def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
+        """The ellipse at each point of a grid, such as the `x` and `y` of `mgrid`."""
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        along = cos(self.theta.value)
+        across = sin(self.theta.value)
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = _ellipse2d(
+                    x[i, j], y[i, j], self.amplitude.value, self.x_0.value, self.y_0.value,
+                    self.a.value, self.b.value, along, across,
+                )
+        return out
+
+    def evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], amplitude: f64, x_0: f64, y_0: f64, a: f64,
+        b: f64, theta: f64,
+    ) -> Array[f64, 1]:
+        """The ellipse of the parameters given, not the model's, at each point, as `AstroPy`'s
+        `evaluate`."""
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        along = cos(theta)
+        across = sin(theta)
+        for k in range(x.shape[0]):
+            out[k] = _ellipse2d(x[k], y[k], amplitude, x_0, y_0, a, b, along, across)
+        return out
+
+    def __add__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined_2d(self, other, ADD)
+
+    def __sub__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined_2d(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined_2d(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined_2d(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined_2d(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel2D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped_2d(self, other)
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [
+            copied(self.amplitude), copied(self.x_0), copied(self.y_0), copied(self.a),
+            copied(self.b), copied(self.theta),
+        ]
+
+    def with_parameters(self, values: Array[f64, 1]) -> Ellipse2D:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        model = Ellipse2D()
+        model.amplitude = holding(self.amplitude, values[0])
+        model.x_0 = holding(self.x_0, values[1])
+        model.y_0 = holding(self.y_0, values[2])
+        model.a = holding(self.a, values[3])
+        model.b = holding(self.b, values[4])
+        model.theta = holding(self.theta, values[5])
+        return model
+
+    def fit_evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, y, values[0], values[1], values[2], values[3], values[4], values[5])
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """None: as in `AstroPy`, this model has no `fit_deriv`, so a fitter estimates its
+        derivatives by differences."""
+        return None
+
+
+class GeneralSersic2D(Struct, Fittable2DModel):
+    """A Sersic profile whose lines of equal brightness are boxy or disky, `Sersic2D` of the radius
+    `(|major|**(2 + c) + |minor|**(2 + c))**(1 / (2 + c))`, as `AstroPy`'s `GeneralSersic2D`: a
+    galaxy with a bar, or one seen edge on. With `c` 0 it is `Sersic2D`.
+
+    ```
+    from astrobaryon.modeling.models import GeneralSersic2D
+
+    galaxy = GeneralSersic2D(amplitude=1.0, r_eff=5.0, n=1.0, ellip=0.5, c=1.0)
+    print(galaxy(0.0, 0.0), galaxy(5.0, 0.0))
+    ```
+    """
+
+    amplitude: Parameter  # the brightness at `r_eff`
+    r_eff: Parameter  # the major axis radius holding half the light
+    n: Parameter  # the Sersic index
+    x_0: Parameter  # the middle's x
+    y_0: Parameter  # the middle's y
+    ellip: Parameter  # the ellipticity, 1 - b / a
+    theta: Parameter  # the major axis's angle from x, in radians
+    c: Parameter  # the shape: boxy above 0, disky below
+
+    def __init__(
+        self, amplitude: f64 = 1.0, r_eff: f64 = 1.0, n: f64 = 4.0, x_0: f64 = 0.0, y_0: f64 = 0.0,
+        ellip: f64 = 0.0, theta: f64 = 0.0, c: f64 = 0.0,
+    ):
+        """A Sersic profile with `AstroPy`'s defaults: round, brightness 1 at radius 1, index 4, at
+        the origin, neither boxy nor disky."""
+        self.amplitude = Parameter("amplitude", amplitude)
+        self.r_eff = Parameter("r_eff", r_eff)
+        self.n = Parameter("n", n)
+        self.x_0 = Parameter("x_0", x_0)
+        self.y_0 = Parameter("y_0", y_0)
+        self.ellip = Parameter("ellip", ellip)
+        self.theta = Parameter("theta", theta)
+        self.c = Parameter("c", c)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in `AstroPy`'s order."""
+        return ["amplitude", "r_eff", "n", "x_0", "y_0", "ellip", "theta", "c"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([
+            self.amplitude.value, self.r_eff.value, self.n.value, self.x_0.value, self.y_0.value,
+            self.ellip.value, self.theta.value, self.c.value,
+        ])
+
+    def __call__(self, x: f64, y: f64) -> f64:
+        """The profile at `(x, y)`."""
+        bn = gammaincinv(2.0 * self.n.value, 0.5)
+        along = cos(self.theta.value)
+        across = sin(self.theta.value)
+        return _general_sersic2d(
+            x, y, self.amplitude.value, self.r_eff.value, self.n.value, self.x_0.value,
+            self.y_0.value, self.ellip.value, self.c.value, bn, along, across,
+        )
+
+    def __call__(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 1]:
+        """The profile at each point `(x[k], y[k])`."""
+        return self.evaluate(
+            x, y, self.amplitude.value, self.r_eff.value, self.n.value, self.x_0.value,
+            self.y_0.value, self.ellip.value, self.theta.value, self.c.value,
+        )
+
+    def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
+        """The profile at each point of a grid, such as the `x` and `y` of `mgrid`."""
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        bn = gammaincinv(2.0 * self.n.value, 0.5)
+        along = cos(self.theta.value)
+        across = sin(self.theta.value)
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = _general_sersic2d(
+                    x[i, j], y[i, j], self.amplitude.value, self.r_eff.value, self.n.value,
+                    self.x_0.value, self.y_0.value, self.ellip.value, self.c.value, bn, along,
+                    across,
+                )
+        return out
+
+    def evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], amplitude: f64, r_eff: f64, n: f64, x_0: f64,
+        y_0: f64, ellip: f64, theta: f64, c: f64,
+    ) -> Array[f64, 1]:
+        """The profile of the parameters given, not the model's, at each point, as `AstroPy`'s
+        `evaluate`."""
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        bn = gammaincinv(2.0 * n, 0.5)
+        along = cos(theta)
+        across = sin(theta)
+        for k in range(x.shape[0]):
+            out[k] = _general_sersic2d(
+                x[k], y[k], amplitude, r_eff, n, x_0, y_0, ellip, c, bn, along, across,
+            )
+        return out
+
+    def __add__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined_2d(self, other, ADD)
+
+    def __sub__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined_2d(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined_2d(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined_2d(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined_2d(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel2D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped_2d(self, other)
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [
+            copied(self.amplitude), copied(self.r_eff), copied(self.n), copied(self.x_0),
+            copied(self.y_0), copied(self.ellip), copied(self.theta), copied(self.c),
+        ]
+
+    def with_parameters(self, values: Array[f64, 1]) -> GeneralSersic2D:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        model = GeneralSersic2D()
+        model.amplitude = holding(self.amplitude, values[0])
+        model.r_eff = holding(self.r_eff, values[1])
+        model.n = holding(self.n, values[2])
+        model.x_0 = holding(self.x_0, values[3])
+        model.y_0 = holding(self.y_0, values[4])
+        model.ellip = holding(self.ellip, values[5])
+        model.theta = holding(self.theta, values[6])
+        model.c = holding(self.c, values[7])
+        return model
+
+    def fit_evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(
+            x, y, values[0], values[1], values[2], values[3], values[4], values[5], values[6],
+            values[7],
+        )
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """None: as in `AstroPy`, this model has no `fit_deriv`, so a fitter estimates its
+        derivatives by differences."""
+        return None
+
+
+def _ellipse2d(
+    x: f64, y: f64, amplitude: f64, x_0: f64, y_0: f64, a: f64, b: f64, along: f64, across: f64,
+) -> f64:
+    """`amplitude` where `AstroPy`'s `(major / a)**2 + (minor / b)**2 <= 1`, else 0; `along` and
+    `across` are the cosine and sine of `theta`, found once per call."""
+    dx = x - x_0
+    dy = y - y_0
+    major = (dx * along + dy * across) / a
+    minor = (-(dx * across) + dy * along) / b
+    return amplitude if major * major + minor * minor <= 1.0 else 0.0
+
+
+def _general_sersic2d(
+    x: f64, y: f64, amplitude: f64, r_eff: f64, n: f64, x_0: f64, y_0: f64, ellip: f64, c: f64,
+    bn: f64, along: f64, across: f64,
+) -> f64:
+    """`AstroPy`'s `amplitude * exp(-bn * (z**(1 / n) - 1))`, `z` the boxy or disky radius in units
+    of `r_eff`, and `bn` the scale that puts half the light within it, found once per call as the
+    cosine and sine of `theta` are."""
+    dx = x - x_0
+    dy = y - y_0
+    major = abs(dx * along + dy * across) / r_eff
+    minor = abs(-dx * across + dy * along) / ((1.0 - ellip) * r_eff)
+    power = 2.0 + c
+    z = pow(pow(major, power) + pow(minor, power), 1.0 / power)
+    return amplitude * exp(-bn * (pow(z, 1.0 / n) - 1.0))

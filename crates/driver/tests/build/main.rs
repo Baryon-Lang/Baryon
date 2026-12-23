@@ -38,6 +38,7 @@ mod astrobaryon_linear;
 mod astrobaryon_lombscargle;
 mod astrobaryon_modeling;
 mod astrobaryon_modeling_edges;
+mod astrobaryon_modeling_more;
 mod astrobaryon_nddata;
 mod astrobaryon_refused_values;
 mod astrobaryon_settings;

@@ -19,7 +19,7 @@ fn every_astropy_name_is_in_the_coverage_list() -> io::Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let recorded = fs::read_to_string(root.join("tests/fixtures/astropy_names/public_names.txt"))?;
     let expected: BTreeSet<String> = recorded.lines().map(str::to_owned).collect();
-    assert_eq!(expected.len(), 738);
+    assert_eq!(expected.len(), 867);
     let pages = root.join("../../docs/reference");
     let text = fs::read_to_string(pages.join("astropy-coverage.md"))?
         + &fs::read_to_string(pages.join("astropy-coverage-stats-to-wcs.md"))?;

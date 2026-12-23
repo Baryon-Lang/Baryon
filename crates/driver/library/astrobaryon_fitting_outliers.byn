@@ -1,0 +1,381 @@
+"""AstroBaryon's fit that drops outliers (roadmap 4.2.7.8): `FittingWithOutlierRemoval` of
+`AstroPy` 8.0's `astropy.modeling.fitting`, which fits, sigma clips the residuals and fits the
+points that are left again, until no more are clipped.
+
+`FittingWithOutlierRemoval` is a function here, since a fitter of any model and one of models
+linear in their parameters take different models: it gives a `NonlinearOutlierRemoval` for the
+first and a `LinearOutlierRemoval` for the second, and both are called alike.
+
+Internal to the standard library: `astrobaryon.modeling.fitting` re-exports the public names.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon.modeling.fitting import LevMarLSQFitter, LinearLSQFitter, TRFLSQFitter
+from astrobaryon_fitting import NonFiniteValueError
+from astrobaryon_fitting_runs import grid_raveled
+from astrobaryon_fitting_simplex import SimplexLSQFitter
+from astrobaryon_models_fittable import (
+    Fittable1DModel, Fittable2DModel, FittableModel, Linear1DModel, Linear2DModel,
+)
+from astrobaryon_stats_clip import SigmaClip
+from linalg import LinAlgError
+
+# The fitters of any model, which `NonlinearOutlierRemoval` runs.
+NonlinearFitter = LevMarLSQFitter | TRFLSQFitter | SimplexLSQFitter
+
+
+class OutlierFitInfo(Struct, Copy):
+    """What a fit with outlier removal did."""
+
+    niter: int  # how many times the residuals were clipped and the model fitted again
+
+
+class _Kept(Struct):
+    """The data as the fit goes on: each value, and whether it has been clipped."""
+
+    values: Array[f64, 1]  # the data, as subtracting and adding back the model leaves it
+    clipped: Array[bool, 1]  # whether each value is left out
+    count: int  # how many are left out
+
+
+class NonlinearOutlierRemoval(Struct):
+    """A fit of any model that drops outliers, as `FittingWithOutlierRemoval` makes it from a
+    `LevMarLSQFitter`, a `TRFLSQFitter` or a `SimplexLSQFitter`."""
+
+    fitter: NonlinearFitter  # the fitter, whose own `fit_info` tells of its last fit
+    outlier_func: SigmaClip  # what clips the residuals
+    niter: int  # the most times to clip and fit again
+    fit_info: OutlierFitInfo | None  # what the last fit did, or None before the first
+
+    def __call__[M: Fittable1DModel](
+        self: InOut[Self], model: M, x: Array[f64, 1], y: Array[f64, 1],
+        weights: Array[f64, 1] | None = None,
+    ) -> Raises[tuple[M, Array[bool, 1]], NonFiniteValueError | ValueError]:
+        """The one-input `model` fitted to the values `y` at the points `x`, and a mask of
+        `y`, True where a value was clipped. `weights` are the fitter's, `1 / sigma` for
+        Gaussian errors.
+
+        # Errors
+
+        Raises what the fitter raises, such as when so many points are clipped that too few
+        are left."""
+        fitted = _fit_line(self.fitter, model, x, y, weights)
+        kept = _all_kept(y)
+        count = 0
+        for _ in range(self.niter):
+            count += 1
+            before = kept.count
+            _clip(kept, fitted.fit_evaluate(x, _values(fitted)), self.outlier_func)
+            fitted = _fit_line(
+                self.fitter, fitted, _left(x, kept),
+                _left(kept.values, kept), _weights_left(weights, kept),
+            )
+            if kept.count == before:
+                break
+        self.fit_info = OutlierFitInfo(count)
+        return (fitted, kept.clipped)
+
+    def __call__[M: Fittable2DModel](
+        self: InOut[Self], model: M, x: Array[f64, 1], y: Array[f64, 1], z: Array[f64, 1],
+        weights: Array[f64, 1] | None = None,
+    ) -> Raises[tuple[M, Array[bool, 1]], NonFiniteValueError | ValueError]:
+        """The two-input `model` fitted to the values `z` at the points `(x[k], y[k])`, and a
+        mask of `z`, True where a value was clipped."""
+        fitted = _fit_plane(self.fitter, model, x, y, z, weights)
+        kept = _all_kept(z)
+        count = 0
+        for _ in range(self.niter):
+            count += 1
+            before = kept.count
+            _clip(kept, fitted.fit_evaluate(x, y, _values(fitted)), self.outlier_func)
+            fitted = _fit_plane(
+                self.fitter, fitted, _left(x, kept), _left(y, kept),
+                _left(kept.values, kept), _weights_left(weights, kept),
+            )
+            if kept.count == before:
+                break
+        self.fit_info = OutlierFitInfo(count)
+        return (fitted, kept.clipped)
+
+    def __call__[M: Fittable2DModel](
+        self: InOut[Self], model: M, x: Array[f64, 2], y: Array[f64, 2], z: Array[f64, 2],
+        weights: Array[f64, 2] | None = None,
+    ) -> Raises[tuple[M, Array[bool, 2]], NonFiniteValueError | ValueError]:
+        """The two-input `model` fitted to an image `z` on the grid `x`, `y`, such as `mgrid`
+        gives, and a mask of the image, True where a pixel was clipped."""
+        fitted = _fit_grid(self.fitter, model, x, y, z, weights)
+        arrays, plain = grid_raveled(x, y, z, weights)
+        along, across, values = arrays
+        kept = _all_kept(values)
+        count = 0
+        for _ in range(self.niter):
+            count += 1
+            before = kept.count
+            _clip(kept, fitted.fit_evaluate(along, across, _values(fitted)), self.outlier_func)
+            fitted = _fit_plane(
+                self.fitter, fitted, _left(along, kept), _left(across, kept),
+                _left(kept.values, kept), _weights_left(plain, kept),
+            )
+            if kept.count == before:
+                break
+        self.fit_info = OutlierFitInfo(count)
+        return (fitted, _image(kept.clipped, z.shape[1]))
+
+
+class LinearOutlierRemoval(Struct):
+    """A fit of a model linear in its parameters, such as a polynomial, that drops outliers, as
+    `FittingWithOutlierRemoval` makes it from a `LinearLSQFitter`."""
+
+    fitter: LinearLSQFitter  # the fitter, whose own `fit_info` tells of its last fit
+    outlier_func: SigmaClip  # what clips the residuals
+    niter: int  # the most times to clip and fit again
+    fit_info: OutlierFitInfo | None  # what the last fit did, or None before the first
+
+    def __call__[M: Linear1DModel](
+        self: InOut[Self], model: M, x: Array[f64, 1], y: Array[f64, 1],
+        weights: Array[f64, 1] | None = None,
+    ) -> Raises[tuple[M, Array[bool, 1]], ValueError | LinAlgError]:
+        """The one-input `model` fitted to the values `y` at the points `x`, and a mask of
+        `y`, True where a value was clipped. `weights` are the fitter's, `1 / sigma` for
+        Gaussian errors.
+
+        # Errors
+
+        Raises what the fitter raises, such as when so many points are clipped that too few
+        are left."""
+        fitted = self.fitter(model, x, y, weights)
+        kept = _all_kept(y)
+        count = 0
+        for _ in range(self.niter):
+            count += 1
+            before = kept.count
+            _clip(kept, fitted.fit_evaluate(x, _values(fitted)), self.outlier_func)
+            fitted = self.fitter(
+                fitted, _left(x, kept),
+                _left(kept.values, kept), _weights_left(weights, kept),
+            )
+            if kept.count == before:
+                break
+        self.fit_info = OutlierFitInfo(count)
+        return (fitted, kept.clipped)
+
+    def __call__[M: Linear2DModel](
+        self: InOut[Self], model: M, x: Array[f64, 1], y: Array[f64, 1], z: Array[f64, 1],
+        weights: Array[f64, 1] | None = None,
+    ) -> Raises[tuple[M, Array[bool, 1]], ValueError | LinAlgError]:
+        """The two-input `model` fitted to the values `z` at the points `(x[k], y[k])`, and a
+        mask of `z`, True where a value was clipped."""
+        fitted = self.fitter(model, x, y, z, weights)
+        kept = _all_kept(z)
+        count = 0
+        for _ in range(self.niter):
+            count += 1
+            before = kept.count
+            _clip(kept, fitted.fit_evaluate(x, y, _values(fitted)), self.outlier_func)
+            fitted = self.fitter(
+                fitted, _left(x, kept), _left(y, kept),
+                _left(kept.values, kept), _weights_left(weights, kept),
+            )
+            if kept.count == before:
+                break
+        self.fit_info = OutlierFitInfo(count)
+        return (fitted, kept.clipped)
+
+    def __call__[M: Linear2DModel](
+        self: InOut[Self], model: M, x: Array[f64, 2], y: Array[f64, 2], z: Array[f64, 2],
+        weights: Array[f64, 2] | None = None,
+    ) -> Raises[tuple[M, Array[bool, 2]], ValueError | LinAlgError]:
+        """The two-input `model` fitted to an image `z` on the grid `x`, `y`, such as `mgrid`
+        gives, and a mask of the image, True where a pixel was clipped."""
+        fitted = self.fitter(model, x, y, z, weights)
+        arrays, plain = grid_raveled(x, y, z, weights)
+        along, across, values = arrays
+        kept = _all_kept(values)
+        count = 0
+        for _ in range(self.niter):
+            count += 1
+            before = kept.count
+            _clip(kept, fitted.fit_evaluate(along, across, _values(fitted)), self.outlier_func)
+            fitted = self.fitter(
+                fitted, _left(along, kept), _left(across, kept),
+                _left(kept.values, kept), _weights_left(plain, kept),
+            )
+            if kept.count == before:
+                break
+        self.fit_info = OutlierFitInfo(count)
+        return (fitted, _image(kept.clipped, z.shape[1]))
+
+
+def FittingWithOutlierRemoval(
+    fitter: Owned[NonlinearFitter], outlier_func: Owned[SigmaClip], niter: int = 3
+) -> NonlinearOutlierRemoval:
+    """A fit that drops outliers, as `AstroPy`'s `FittingWithOutlierRemoval`: called on a model
+    and data, it fits, clips the residuals with `outlier_func`, a `SigmaClip`, and fits the
+    points left again, up to `niter` times or until no more are clipped. It gives the fitted
+    model and a mask of the data, True where a value was clipped. `AstroPy` also takes the
+    function `sigma_clip` with its settings; here they go to `SigmaClip`, which `AstroPy` takes
+    too.
+
+    ```
+    from astrobaryon.modeling.fitting import (
+        FittingWithOutlierRemoval, LevMarLSQFitter, NonFiniteValueError,
+    )
+    from astrobaryon.modeling.models import Gaussian1D
+    from astrobaryon.stats import SigmaClip
+
+
+    def main() -> Raises[None, NonFiniteValueError | ValueError]:
+        x = Array.linspace(-4.0, 4.0, 41)
+        y = Gaussian1D(amplitude=3.0, mean=0.5, stddev=1.2)(x)
+        y[5] = 9.0
+        robust = FittingWithOutlierRemoval(LevMarLSQFitter(), SigmaClip(sigma=3.0), niter=3)
+        line, clipped = robust(Gaussian1D(), x, y)
+        print(line.amplitude.value, clipped[5], clipped[6])
+    ```
+    """
+    return NonlinearOutlierRemoval(fitter, outlier_func, niter, None)
+
+
+def FittingWithOutlierRemoval(
+    fitter: Owned[LinearLSQFitter], outlier_func: Owned[SigmaClip], niter: int = 3
+) -> LinearOutlierRemoval:
+    """The fit that drops outliers for a model linear in its parameters, such as a
+    `Chebyshev1D`."""
+    return LinearOutlierRemoval(fitter, outlier_func, niter, None)
+
+
+def _fit_line[M: Fittable1DModel](
+    fitter: InOut[NonlinearFitter], model: M, x: Array[f64, 1], y: Array[f64, 1],
+    weights: Array[f64, 1] | None,
+) -> Raises[M, NonFiniteValueError | ValueError]:
+    """`fitter(model, x, y, weights)` for whichever fitter it is. A fitter holds only
+    what its last fit did, so a new one of its kind makes the fit and takes its place."""
+    match fitter:
+        case LevMarLSQFitter():
+            levmar = LevMarLSQFitter()
+            fitted = levmar(model, x, y, weights)
+            fitter = levmar
+            return fitted
+        case TRFLSQFitter():
+            trf = TRFLSQFitter()
+            fitted = trf(model, x, y, weights)
+            fitter = trf
+            return fitted
+        case SimplexLSQFitter():
+            simplex = SimplexLSQFitter()
+            fitted = simplex(model, x, y, weights)
+            fitter = simplex
+            return fitted
+
+
+def _fit_plane[M: Fittable2DModel](
+    fitter: InOut[NonlinearFitter], model: M, x: Array[f64, 1], y: Array[f64, 1],
+    z: Array[f64, 1], weights: Array[f64, 1] | None,
+) -> Raises[M, NonFiniteValueError | ValueError]:
+    """`fitter(model, x, y, z, weights)` for whichever fitter it is, as `_fit_line`."""
+    match fitter:
+        case LevMarLSQFitter():
+            levmar = LevMarLSQFitter()
+            fitted = levmar(model, x, y, z, weights)
+            fitter = levmar
+            return fitted
+        case TRFLSQFitter():
+            trf = TRFLSQFitter()
+            fitted = trf(model, x, y, z, weights)
+            fitter = trf
+            return fitted
+        case SimplexLSQFitter():
+            simplex = SimplexLSQFitter()
+            fitted = simplex(model, x, y, z, weights)
+            fitter = simplex
+            return fitted
+
+
+def _fit_grid[M: Fittable2DModel](
+    fitter: InOut[NonlinearFitter], model: M, x: Array[f64, 2], y: Array[f64, 2],
+    z: Array[f64, 2], weights: Array[f64, 2] | None,
+) -> Raises[M, NonFiniteValueError | ValueError]:
+    """`fitter(model, x, y, z, weights)` for whichever fitter it is, on a grid, as `_fit_line`."""
+    match fitter:
+        case LevMarLSQFitter():
+            levmar = LevMarLSQFitter()
+            fitted = levmar(model, x, y, z, weights)
+            fitter = levmar
+            return fitted
+        case TRFLSQFitter():
+            trf = TRFLSQFitter()
+            fitted = trf(model, x, y, z, weights)
+            fitter = trf
+            return fitted
+        case SimplexLSQFitter():
+            simplex = SimplexLSQFitter()
+            fitted = simplex(model, x, y, z, weights)
+            fitter = simplex
+            return fitted
+
+
+def _values[M: FittableModel](model: M) -> Array[f64, 1]:
+    """The values of the model's parameters, in their order."""
+    parameters = model.fit_parameters()
+    out: Array[f64, 1] = Array.zeros(len(parameters))
+    for k in range(len(parameters)):
+        out[k] = parameters[k].value
+    return out
+
+
+def _all_kept(data: Array[f64, 1]) -> _Kept:
+    """`data` with nothing clipped yet."""
+    return _Kept(data.copy(), Array.zeros(len(data)) != 0.0, 0)
+
+
+def _clip(kept: InOut[_Kept], fitted: Array[f64, 1], clip: SigmaClip) -> Raises[None, ValueError]:
+    """Marks the values whose residuals from `fitted` the clipper leaves out. Each value left
+    becomes `(value - fitted) + fitted`, as `AstroPy` computes it, which can move its last
+    bit."""
+    n = len(fitted)
+    residuals: Array[f64, 1] = Array.zeros(n - kept.count)
+    at = 0
+    for k in range(n):
+        if not kept.clipped[k]:
+            residuals[at] = kept.values[k] - fitted[k]
+            at += 1
+    if at == 0:
+        return
+    lower, upper = clip.bounds(residuals)
+    at = 0
+    for k in range(n):
+        if not kept.clipped[k]:
+            residual = residuals[at]
+            at += 1
+            kept.values[k] = residual + fitted[k]
+            if residual < lower or residual > upper or residual - residual != 0.0:
+                kept.clipped[k] = True
+                kept.count += 1
+
+
+def _left(values: Array[f64, 1], kept: _Kept) -> Array[f64, 1]:
+    """The elements of `values` where nothing was clipped, in order."""
+    out: Array[f64, 1] = Array.zeros(len(values) - kept.count)
+    at = 0
+    for k in range(len(values)):
+        if not kept.clipped[k]:
+            out[at] = values[k]
+            at += 1
+    return out
+
+
+def _weights_left(weights: Array[f64, 1] | None, kept: _Kept) -> Array[f64, 1] | None:
+    """The weights of the points left, or None without weights."""
+    if weights is None:
+        return None
+    return _left(weights, kept)
+
+
+def _image(flags: Array[bool, 1], columns: int) -> Array[bool, 2]:
+    """`flags`, row after row, as an image of `columns` columns."""
+    out: Array[bool, 2] = Array.zeros((len(flags) // max(columns, 1), columns)) != 0.0
+    for i in range(out.shape[0]):
+        for j in range(columns):
+            out[i, j] = flags[i * columns + j]
+    return out
