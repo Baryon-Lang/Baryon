@@ -1,5 +1,5 @@
-"""Writes `drizzle.npy`: what STScI's `drizzle` package makes of the frames of `drizzle.byn`. For each
-case the picture, 0 where nothing fell, and the weight.
+"""Writes `drizzle.npy`: what STScI's `drizzle` package makes of the frames of `drizzle.byn`. For
+each case the picture, 0 where nothing fell, and the weight.
 
 The package leaves out part of the drops at the edge of a frame and of the picture, so both get a
 margin here, of pixels without weight and of pixels that are cut off again.

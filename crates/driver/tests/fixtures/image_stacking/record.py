@@ -1,5 +1,5 @@
-"""Writes `stacks.txt`: small stacks made with AstroPy 8.0.3's `sigma_clip(axis=0)` and NumPy, by the
-steps of ccdproc's `Combiner`, whose results they are where it has the same options.
+"""Writes `stacks.txt`: small stacks made with AstroPy 8.0.3's `sigma_clip(axis=0)` and NumPy, by
+the steps of ccdproc's `Combiner`, whose results they are where it has the same options.
 
 `stacks.byn` draws the same frames and prints the same lines.
 """
