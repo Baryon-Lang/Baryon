@@ -211,6 +211,9 @@ impl<'db> Body<'db> {
                     Err(error) => error,
                 }
             }
+            Some(Definition::Builtin(name)) => self
+                .number_class_value(name, expected)
+                .unwrap_or_else(|| self.lowerer.unknown()),
             Some(Definition::Standard {
                 module: "math",
                 member: Some(member),
