@@ -465,7 +465,8 @@ Credits: Mattia Verga
 ## DejaVu Sans
 
 The outlines, advances, kerning and character codes of DejaVu Sans, the font matplotlib draws
-text in, for 135 characters: printable ASCII, the Greek letters, `×`, `−`, `°`, `±`, `µ` and `·`.
+text in, for 138 characters: printable ASCII, the Greek letters, `×`, `−`, `°`, `±`, `µ`, `·`,
+`ʰ`, `ᵐ` and `ˢ`.
 `byplot` draws text in PNG files and embeds the font in PDF files from them (decision
 [0046](docs/decisions/0046-plotting.md)).
 

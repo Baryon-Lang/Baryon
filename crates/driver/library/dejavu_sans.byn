@@ -5,10 +5,10 @@ It is internal to the standard library: `font` decodes it, and a program cannot 
 
 The file is written by a script, from matplotlib's own copy of `DejaVuSans.ttf`; the reference
 fixtures' README holds the script. It has the printable ASCII characters, the minus sign,
-`×`, `°`, `±`, `µ` and `·`, and the Greek letters, lower case and the upper case ones that
-differ from Latin: 135 in all, and the font's empty box for any other. The outlines are
-quadratic curves in the font's units, 2048 to the em, as the font stores them; `font`
-documents their encoding.
+`×`, `°`, `±`, `µ` and `·`, the Greek letters, lower case and the upper case ones that differ
+from Latin, and the raised `ʰ`, `ᵐ` and `ˢ` of a right ascension: 138 in all, and the font's
+empty box for any other. The outlines are quadratic curves in the font's units, 2048 to the em,
+as the font stores them; `font` documents their encoding.
 
 The font is DejaVu Sans, whose license permits embedding it in other software. Its copyright and
 license notice, as the font states it, follows and is compiled in with the outlines.
@@ -118,7 +118,7 @@ def characters() -> str:
     box."""
     return (
         " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-        + "[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~×−°±µ·αβγδεζηθικλμνξοπρστυφχψωΓΔΘΛΞΠΣΦΨΩ"
+        + "[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~×−°±µ·αβγδεζηθικλμνξοπρστυφχψωΓΔΘΛΞΠΣΦΨΩʰᵐˢ"
     )
 
 
@@ -272,7 +272,12 @@ def glyphs() -> str:
         + "QA,ZMbCQA~bDSGbCU2~XsU2UwYI~R4bURzg8RznVVInVVIg8~VIciXKZ+~Y4XybCXkbCnVeMnVeMXk~gWXyiEZ+~"
         + "kGcikGg8kGnVnbnVnbg8~nWbUkeYI~hiU2eMU2~eLTueMQA,YdnPSynPQAd3QAd3Sy~goUTiLW5~juZfjucp~jug"
         + "Zhqiq~fmk7cOk7~Y2k7~UtgYUtcp~UtZfWQW5~X0UTamSyamQAROQAROSyWNSy~TvU9SmXS~ReZnRecf~RehdUek"
-        + "i~XdnncOnn~g9nnj+ki~m+hem+cp~m+Znl3XT~kwU/iPSy"
+        + "i~XdnncOnn~g9nnj+ki~m+hem+cp~m+Znl3XT~kwU/iPSy,M8bEgXbEacZQacZQgT~ZQhs~YCjFW0jF~VWjF~Tqh"
+        + "aTqf+TqacR1acR1oDTqoDTqiu~UTjm~WEkeXOke~ZHke~bEiY,T8ayf+ayacY+acY+gT~Y+hu~X2jFWrjF~VSjF~"
+        + "TqhaTqf+TqacR1acR1kPTqkPTqiu~URjn~WAkeXNke~YZke~aFjZafiX~bKjc~dDkeeVke~gEke~h7iVh7gXh7ac"
+        + "gHacgHgT~gHht~e/jFd1jF~cbjF~ayha,L8ZqkNZqis~Y5jCYEjN~XQjYWXjY~VAjYUVjB~TqipTqh6~TqhWUJhC"
+        + "~UogtWFgbWtgT~Yqf7ZcfR~aQemaQdZ~aQcCZCbP~X1acVtac~U0acT2am~S5awR1bDR1cu~S1cQT0cB~UybyVvb"
+        + "y~XBby~YZckYZdR~YZd7X5eS~XdemVue9VGfF~TafaSqgD~R6gtR6h2~R6jOTBj+~UHkvWJkv~XJkvYCkm~Y7ke"
     )
 
 
@@ -286,7 +291,7 @@ def unicodes() -> str:
         + "00620063006400650066006700680069006A006B006C006D006E006F00700071007200730074007500760077"
         + "00780079007A007B007C007D007E00D7221200B000B100B500B703B103B203B303B403B503B603B703B803B9"
         + "03BA03BB03BC03BD03BE03BF03C003C103C303C403C503C603C703C803C9039303940398039B039E03A003A3"
-        + "03A603A803A9"
+        + "03A603A803A902B01D5002E2"
     )
 
 

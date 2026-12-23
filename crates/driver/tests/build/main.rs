@@ -41,6 +41,7 @@ mod astrobaryon_modeling_edges;
 mod astrobaryon_nddata;
 mod astrobaryon_refused_values;
 mod astrobaryon_settings;
+mod astrobaryon_sky_axes;
 mod astrobaryon_statistics;
 mod astrobaryon_stats;
 mod astrobaryon_tied;
