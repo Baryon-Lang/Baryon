@@ -1,0 +1,36 @@
+"""What makes a struct an aperture (roadmap 4.7.24): the traits `PixelAperture` and
+`SkyAperture`, named after Photutils' base classes, and `Placed`, a sky aperture carried to an
+image. `aperture_photometry`, `AperturePhotometry` and `ApertureStats` take any aperture through
+them, so each has one form for the pixel shapes and one for the sky ones.
+
+Internal to the standard library: `photutils.aperture` re-exports the traits.
+"""
+
+from astrobaryon_wcs_wcs import WCS
+from coordinates_sky import SkyCoord
+from photutils_photometry import Shape
+
+
+class PixelAperture(Protocol):
+    """An aperture placed in pixels: one shape about one or more positions. Bound a type
+    parameter by it to take any of the seven, `def flux[A: PixelAperture](aperture: A)`. Its
+    methods are the library's own, so a struct of a program's own is not an aperture."""
+
+    def _positions(self) -> Array[f64, 2]: ...
+
+    def _shape(self) -> Shape: ...
+
+
+class SkyAperture(Protocol):
+    """An aperture placed on the sky, which a world coordinate system carries to pixels. Bound a
+    type parameter by it to take any of the seven."""
+
+    def _placed(self, wcs: WCS) -> Raises[Placed, ValueError]: ...
+
+
+class Placed(Struct):
+    """An aperture in an image: what the drivers measure, and where on the sky it came from."""
+
+    positions: Array[f64, 2]  # the pixel positions, one row `(x, y)` each
+    shape: Shape  # the pixel shape about the origin
+    sky: list[SkyCoord] | None  # the sky positions, `None` where no system gives them
