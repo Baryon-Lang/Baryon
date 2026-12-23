@@ -116,20 +116,47 @@ error: an index must be an integer, found `Color`
     }
 }
 
-/// `pop` with an index says it is not built yet, instead of stopping in a later stage
-/// (roadmap 1.9.427).
+/// The list methods of roadmap 1.7.54 refuse a wrong position, value or sequence at the check, and
+/// say what to write.
 #[test]
-fn pop_with_an_index_is_not_built_yet() {
-    assert_eq!(
-        check_one(&program("print(xs.pop(0))")),
-        "\
-error: `pop` with an index is not built yet
-  --> main.byn:18:11
-   |
-18 |     print(xs.pop(0))
-   |           ^^^^^^^^^ not built yet
-   = note: `xs.pop()` takes the last element (roadmap 1.9.427)"
-    );
+fn list_edits_name_what_they_refuse() {
+    for (statement, header) in [
+        (
+            "xs.insert(1.5, 2)",
+            "error: an index must be an integer, found `f64`",
+        ),
+        (
+            "xs.pop([0])",
+            "error: an index must be an integer, found `list[i64]`",
+        ),
+        ("xs.insert(0, \"a\")", "error: expected `i64`, found `str`"),
+        (
+            "xs.insert(1)",
+            "error: `list.insert` takes an index and a value",
+        ),
+        (
+            "xs.insert(index=0, value=1)",
+            "error: `list.insert` takes no keyword arguments",
+        ),
+        ("xs.clear(1)", "error: `list.clear` takes no arguments"),
+        ("xs.extend()", "error: `list.extend` takes one list"),
+        (
+            "xs.extend((1, 2))",
+            "error: `extend` takes a list, found `tuple[i64, i64]`",
+        ),
+        (
+            "rows = [[1]]\n    rows.extend([[2]])",
+            "error: `extend` of a `list[list[i64]]` is not built yet",
+        ),
+        (
+            "for x in xs:\n        xs.insert(0, x)",
+            "error: `xs` cannot be changed while a loop goes over it",
+        ),
+    ] {
+        let report = check_one(&program(statement));
+        assert!(report.starts_with(header), "{statement}: {report}");
+        assert_eq!(report.matches("error:").count(), 1, "{statement}: {report}");
+    }
 }
 
 /// Built-ins and operators given a value of a type they cannot take are errors at the call

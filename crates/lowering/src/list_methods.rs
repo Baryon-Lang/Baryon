@@ -21,7 +21,11 @@ impl Builder<'_> {
     ) {
         match (method, arguments) {
             ("append", &[value]) => self.list_append(place, list, value, node),
+            ("insert", &[index, value]) => self.list_insert(&place, list, (index, value), node),
+            ("extend", &[values]) => self.list_extend(&place, list, values, node),
             ("pop", []) => self.list_pop(place, list, node),
+            ("pop", &[index]) => self.list_pop_at(place, list, index, node),
+            ("clear", []) => self.list_clear(&place, list, node),
             ("copy", []) => self.list_copy(&place, list, node),
             ("sort", [] | [_]) => self.list_sort(place, list, arguments.first().copied(), node),
             ("reverse", []) => self.list_reverse(&place, list, node),

@@ -318,6 +318,54 @@ def reverse_list():
     [NEW1, NEW2].reverse()
 
 
+# site: insert_in_list
+# Values put into a list at both ends, in the middle and past its ends, moved from a variable, a
+# call and a parameter.
+def insert_front(xs: InOut[list[ITEM]], x: Owned[ITEM]) -> None:
+    xs.insert(0, x)
+
+
+def insert_in_list():
+    xs: list[ITEM] = []
+    xs.insert(3, NEW1)
+    a = NEW2
+    xs.insert(0, a)
+    xs.insert(1, make(3))
+    insert_front(xs, NEW1)
+    xs.insert(-1, NEW2)
+    xs.insert(-9, NEW3)
+    for k in range(len(xs)):
+        show(xs[k])
+
+
+# site: pop_at_index
+# Elements moved out of a list from anywhere: into a variable, dropped at once, and lent.
+def pop_at_index():
+    xs = [NEW1, NEW2, NEW3, NEW1]
+    a = xs.pop(1)
+    show(a)
+    xs.pop(0)
+    show(xs.pop(-2))
+    show(xs[0])
+    make_list(3).pop(0)
+    held = [Holder(NEW1), Holder(NEW2)]
+    b = held.pop(0)
+    show(b.item)
+
+
+# site: clear_list
+# A list emptied, of a local and of a struct's field, then used again.
+def clear_list():
+    xs = [NEW1, NEW2]
+    xs.clear()
+    xs.append(NEW3)
+    show(xs[0])
+    rows = [make_list(2)]
+    rows[0].clear()
+    print(len(rows[0]))
+    rows.clear()
+
+
 # site: count_in_list
 # The elements of a list compared with a temporary and with one of its own.
 def count_in_list():

@@ -9,8 +9,9 @@ use types::{Integer, Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// Types the call of the list method `name` on `base`, a `list` of `item`s, with
-    /// `arguments`: `append`, `pop`, `copy`, `sort`, `reverse` and `count`. `pop` with an index
-    /// is not built yet (roadmap 1.9.427).
+    /// `arguments`: `append`, `insert`, `extend`, `pop`, `clear`, `copy`, `sort`, `reverse` and
+    /// `count`. Python's `remove` and `index` are not built yet: what they do with a value that
+    /// is not there is an open question (roadmap 1.7.48).
     pub(super) fn list_method(
         &mut self,
         node: NodeId,
@@ -20,8 +21,10 @@ impl<'db> Body<'db> {
         arguments: &Arguments,
     ) -> Type<'db> {
         let nothing = Type::new(self.db, TypeKind::None);
-        if matches!(name, "append" | "pop" | "copy" | "reverse" | "count")
-            && let Some(refused) = self.no_keywords(&format!("list.{name}"), arguments)
+        if matches!(
+            name,
+            "append" | "insert" | "extend" | "pop" | "clear" | "copy" | "reverse" | "count"
+        ) && let Some(refused) = self.no_keywords(&format!("list.{name}"), arguments)
         {
             return refused;
         }
@@ -33,19 +36,24 @@ impl<'db> Body<'db> {
                 nothing
             }
             ("pop", []) => item,
-            ("pop", [_]) => {
-                self.untyped(arguments);
-                self.lowerer.error(
-                    node,
-                    "`pop` with an index is not built yet",
-                    "not built yet",
-                    Some("`xs.pop()` takes the last element (roadmap 1.9.427)"),
-                );
+            ("pop", &[index]) => {
+                self.list_position(index);
                 item
+            }
+            ("insert", &[index, value]) => {
+                self.list_position(index);
+                let found = self.expression(value, Some(item));
+                self.consume(value, found);
+                self.expect(value, item, found, "the list holds");
+                nothing
+            }
+            ("extend", &[values]) => {
+                self.list_extend(base, item, values);
+                nothing
             }
             ("copy", []) => base,
             ("sort", []) => self.list_sort(node, base, item, arguments),
-            ("reverse", []) => nothing,
+            ("clear" | "reverse", []) => nothing,
             ("count", &[value]) => {
                 let context = self.held_context(value, item);
                 let found = self.expression(value, context);
@@ -55,9 +63,15 @@ impl<'db> Body<'db> {
                     TypeKind::Primitive(Primitive::Integer(Integer::I64)),
                 )
             }
-            ("sort" | "reverse" | "count", _) => {
+            ("insert" | "extend" | "clear" | "sort" | "reverse" | "count", _) => {
                 self.untyped(arguments);
                 let (message, hint) = match name {
+                    "insert" => (
+                        "`list.insert` takes an index and a value",
+                        "write `xs.insert(0, value)`",
+                    ),
+                    "extend" => ("`list.extend` takes one list", "write `xs.extend(ys)`"),
+                    "clear" => ("`list.clear` takes no arguments", "write `xs.clear()`"),
                     "sort" => (
                         "`list.sort` takes only `reverse=`",
                         "write `xs.sort()` or `xs.sort(reverse=True)`",
@@ -75,9 +89,41 @@ impl<'db> Body<'db> {
                     node,
                     &message,
                     "not defined",
-                    Some("a list has `append`, `pop`, `copy`, `sort`, `reverse` and `count`, and works with `len`, indexing, slicing, `in` and loops"),
+                    Some("a list has `append`, `insert`, `extend`, `pop`, `clear`, `copy`, `sort`, `reverse` and `count`, and works with `len`, indexing, slicing, `in` and loops"),
                 )
             }
+        }
+    }
+
+    /// Checks `index`, the position `xs.insert(index, value)` or `xs.pop(index)` names: one
+    /// integer, as in `xs[index]`.
+    fn list_position(&mut self, index: NodeId) {
+        self.index(index);
+        self.whole_indices(&[index]);
+    }
+
+    /// Checks `xs.extend(values)` on `base`, a list of `item`s: `values` is a list of the same
+    /// type, whose elements are copied, as assigning to a slice copies them, so it stays the
+    /// caller's.
+    fn list_extend(&mut self, base: Type<'db>, item: Type<'db>, values: NodeId) {
+        let found = self.expression(values, Some(base));
+        if !matches!(found.kind(self.db), TypeKind::List(_))
+            && !relations::is_unknown(self.db, found)
+        {
+            let message = format!("`extend` takes a list, found `{}`", self.show(found));
+            let hint = "make a list of its items: `xs.extend([x for x in values])`";
+            self.lowerer
+                .error(values, &message, "not a list", Some(hint));
+            return;
+        }
+        self.expect(values, base, found, "the list is");
+        let copied = !self.moves(item) || matches!(item.kind(self.db), TypeKind::Str);
+        if !copied && found == base {
+            let message = format!("`extend` of a `{}` is not built yet", self.show(base));
+            let hint = "it copies the elements, which must be numbers, `str`s or other copy \
+                        types; `append` moves one in";
+            self.lowerer
+                .error(values, &message, "not built yet", Some(hint));
         }
     }
 

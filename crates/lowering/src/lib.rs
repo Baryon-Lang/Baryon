@@ -75,11 +75,13 @@
 //! - **Lists.** A display `[a, b]` is an [`Aggregate`](mir::Rvalue::Aggregate) of a list type,
 //!   `xs.append(value)` calls [`Builtin::Append`](mir::Builtin::Append) and `xs.pop()`
 //!   [`Builtin::Pop`](mir::Builtin::Pop), `len(xs)` and `xs[i]` read it as a one-dimensional
-//!   array, `value in xs` and `xs.copy()` loop over its elements, and `Array(xs)` copies it into
-//!   a new array. Elements may be of any type; the backend drops them with the list. A `for`
-//!   loop over a list reads each element at a hidden counter, borrowing one that is not
-//!   copied; one over a `str` borrows each character in turn through
-//!   [`Builtin::CharacterStr`](mir::Builtin::CharacterStr); and a list comprehension is the loops it reads as, appending to a new list.
+//!   array, `value in xs` and `xs.copy()` loop over its elements, and `Array(xs)` copies it into a
+//!   new array. `xs.insert(i, x)` appends and `xs.pop(i)` pops, each after moving the elements in
+//!   between by one (the `list_edits` module). Elements may be of any type; the backend drops them
+//!   with the list. A `for` loop over a list reads each element at a hidden counter, borrowing one
+//!   that is not copied; one over a `str` borrows each character in turn through
+//!   [`Builtin::CharacterStr`](mir::Builtin::CharacterStr); and a list comprehension is the loops
+//!   it reads as, appending to a new list.
 //! - **Text.** `str`'s methods, `text[i]` and `text[i:j:k]` call
 //!   [`Builtin::Text`](mir::Builtin::Text); an index or range is checked against the text's
 //!   length in characters as an array's is (the `text_methods` module).
@@ -353,6 +355,7 @@ mod iterators;
 mod kept_axes;
 mod lanes;
 mod list_contains;
+mod list_edits;
 mod list_methods;
 mod lists;
 mod loops;

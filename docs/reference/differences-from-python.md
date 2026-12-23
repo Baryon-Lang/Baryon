@@ -50,7 +50,9 @@ library modules that keep a Python module's name.
 | `sum` of an empty list is the integer `0`; `min([1.0, nan])` is `1.0` but `min([nan, 1.0])` is `nan`, and `sorted` leaves NaNs anywhere | `sum` gives the element type, so an empty `list[f64]` sums to `0.0`; `min` and `max` are NaN when any element is NaN, and panic on an empty list; `sorted` puts every NaN last | A value's type never depends on its length, and a NaN never hides depending on where it sits. [Lists](collection-types.md#lists) |
 | A list can hold values of different types | `list[T]` holds one type | Values of one type are stored contiguously, with no boxing. [Lists](collection-types.md#lists) |
 | `t == t` is `True` for a tuple or list `t` that holds a NaN, and `nan in t` depends on which object the NaN is | Items are compared with `==` alone, so both are `False` | A NaN equals nothing, wherever it is. [Comparing tuples and lists](collection-types.md#comparing-tuples-and-lists) |
-| `xs.pop(0)` takes the first element out of a list | `pop` with an index is not built yet; `xs.pop()` takes the last element | A current limit (roadmap 1.9.427). [Lists](collection-types.md#lists) |
+| `xs.pop(i)` with `i = -1` takes the last element out | `xs.pop(-1)` does; a negative index computed at run time panics, as in `xs[i]`. `xs.insert(i, x)` takes any `i`, as in Python | [Lists](collection-types.md#lists) |
+| `xs.extend(values)` takes any sequence | It takes a list, and copies its elements | Make a list of another sequence: `xs.extend([x for x in values])`. [Lists](collection-types.md#lists) |
+| `xs.remove(x)` and `xs.index(x)` | Not built yet | A current limit (roadmap 1.7.48). [Lists](collection-types.md#lists) |
 | Any hashable value is a `dict` key, floats included, and `d[k]` for a missing key raises `KeyError` | Keys are integers, `bool`, `str`, enums and tuples of them; a missing key panics | A float key that misses by rounding is a silent bug. [Dictionaries](collection-types.md#dictionaries) |
 
 ### Errors

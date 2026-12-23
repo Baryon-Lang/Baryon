@@ -1,8 +1,10 @@
-//! `xs.sort()`, `xs.reverse()` and `xs.count(value)`, and arrays made from a shape held in a
-//! tuple (roadmap 1.7.48). Every expected text is what Python, or `NumPy`, prints for the same
-//! program, except where a NaN is sorted, which goes last (language reference, "Lists").
+//! The methods of a list but `append` and `copy` (roadmap 1.7.48 and 1.7.54), and arrays made from
+//! a shape held in a tuple (1.7.48). Every expected text is what Python, or `NumPy`, prints for the
+//! same program, except where a NaN is sorted, which goes last (language reference, "Lists").
 
 use super::examples::prints;
+use super::{baryon_build, package, panic_report, stderr};
+use std::process::Command;
 
 /// The three methods on numbers, text, structs, optionals and lists, through a field, a dict, an
 /// element and an `InOut` parameter, and on an empty list.
@@ -91,6 +93,169 @@ x0
     .unwrap();
 }
 
+/// `insert` at every position and past both ends, `pop` with an index, `extend` and `clear`, on
+/// numbers, text, structs, lists and optionals, through a field, a dict and an `InOut` parameter,
+/// with an index and a value that call functions or read the list itself.
+const EDITS: &str = "\
+class Cat(Struct):
+    name: str
+
+
+class Holder(Struct):
+    xs: list[int]
+
+    def push(self: InOut[Self], x: int) -> None:
+        self.xs.insert(0, x)
+
+
+def front(xs: InOut[list[str]], word: str) -> None:
+    xs.insert(0, word.copy())
+
+
+def at(i: int) -> int:
+    print(\"at\", i)
+    return i
+
+
+def main():
+    for i in range(-5, 6):
+        xs = [10, 20, 30]
+        xs.insert(i, 7)
+        print(i, xs)
+    xs = [1, 2, 3]
+    xs.insert(-1, 9)
+    xs.insert(100, 8)
+    xs.insert(-100, 0)
+    print(xs)
+    print(xs.pop(0), xs.pop(-1), xs.pop(1))
+    print(xs)
+    xs.extend([4, 5])
+    xs.extend(xs)
+    print(xs)
+    xs.insert(at(1), at(2))
+    print(xs)
+    xs.clear()
+    print(xs, len(xs))
+    xs.append(3)
+    words = [f\"b{1}\", \"c\"]
+    front(words, f\"a{0}\")
+    words.insert(2, words[0].copy())
+    words.extend(words)
+    more = [f\"z{9}\"]
+    words.extend(more)
+    print(words)
+    print(more, words.pop(1))
+    print(words)
+    h = Holder([5, 4])
+    h.push(6)
+    h.xs.extend(xs)
+    print(h.xs)
+    cats = [Cat(f\"x{k}\") for k in range(3)]
+    cats.insert(1, Cat(\"new\"))
+    gone = cats.pop(2)
+    cats.pop(0)
+    for cat in cats:
+        print(cat.name)
+    print(gone.name)
+    cats.clear()
+    print(len(cats))
+    table = {\"k\": [[2, 1], [3]]}
+    table[\"k\"][0].insert(1, 5)
+    table[\"k\"].insert(0, [7])
+    print(table)
+    print(table[\"k\"].pop(1))
+    table[\"k\"].clear()
+    print(table)
+    maybe = [1.5, None]
+    maybe.insert(0, None)
+    maybe.insert(1, 2)
+    narrow: list[f32] = [0.1]
+    narrow.insert(0, 0.2)
+    narrow.extend([0.3])
+    print(maybe, narrow)
+    u: u8 = 1
+    ys = [1, 2, 3]
+    ys.insert(u, 4)
+    print(ys)
+    print(ys.pop(u))
+    lent = [1, 2, 3]
+    lent.insert(len(lent), lent[0])
+    lent.insert(lent.pop(), lent.pop())
+    print(lent)
+";
+
+/// What Python prints for the same program, but for `2.0`, which a `list[f64 | None]` holds where
+/// Python keeps the `2`.
+#[test]
+fn lists_grow_and_shrink_anywhere() {
+    prints(
+        "list-edits",
+        EDITS,
+        "\
+-5 [7, 10, 20, 30]
+-4 [7, 10, 20, 30]
+-3 [7, 10, 20, 30]
+-2 [10, 7, 20, 30]
+-1 [10, 20, 7, 30]
+0 [7, 10, 20, 30]
+1 [10, 7, 20, 30]
+2 [10, 20, 7, 30]
+3 [10, 20, 30, 7]
+4 [10, 20, 30, 7]
+5 [10, 20, 30, 7]
+[0, 1, 2, 9, 3, 8]
+0 8 2
+[1, 9, 3]
+[1, 9, 3, 4, 5, 1, 9, 3, 4, 5]
+at 1
+at 2
+[1, 2, 9, 3, 4, 5, 1, 9, 3, 4, 5]
+[] 0
+['a0', 'b1', 'a0', 'c', 'a0', 'b1', 'a0', 'c', 'z9']
+['z9'] b1
+['a0', 'a0', 'c', 'a0', 'b1', 'a0', 'c', 'z9']
+[6, 5, 4, 3]
+new
+x2
+x1
+0
+{'k': [[7], [2, 5, 1], [3]]}
+[2, 5, 1]
+{'k': []}
+[None, 2.0, 1.5, None] [0.2, 0.1, 0.3]
+[1, 4, 2, 3]
+4
+[1, 3, 2]
+",
+    )
+    .unwrap();
+}
+
+/// Every way of making room in lists of up to six elements, then taking it away again, against
+/// the same steps written with slices.
+const EVERY_POSITION: &str = "\
+def main():
+    wrong = 0
+    for n in range(7):
+        for i in range(-9, 10):
+            xs = [f\"w{k}\" for k in range(n)]
+            at = min(max(i + n if i < 0 else i, 0), n)
+            expected = xs[:at]
+            expected.append(\"new\")
+            expected.extend(xs[at:])
+            xs.insert(i, \"new\")
+            wrong += 0 if xs == expected else 1
+            taken = xs.pop(at)
+            expected[at : at + 1] = []
+            wrong += 0 if taken == \"new\" and xs == expected else 1
+    print(wrong)
+";
+
+#[test]
+fn every_position_takes_an_element_and_gives_it_back() {
+    prints("list-positions", EVERY_POSITION, "0\n").unwrap();
+}
+
 /// Shapes read off another array, held in a variable and given by a call, which runs once.
 const SHAPES: &str = "\
 def size(n: int) -> tuple[int, int]:
@@ -127,4 +292,28 @@ size 2
 ",
     )
     .unwrap();
+}
+
+/// `pop` checks its index as `xs[i]` does, one computed when the program runs included.
+#[test]
+fn a_pop_out_of_range_panics() {
+    for (number, (index, shown)) in [("3", 3), ("-4", -1), ("len(xs) - 4", -1)]
+        .into_iter()
+        .enumerate()
+    {
+        let text = format!("def main():\n    xs = [1, 2, 3]\n    print(xs.pop({index}))\n");
+        let directory =
+            package(&format!("list-pop-range-{number}"), &[("main.byn", &text)]).unwrap();
+        let (output, program) = baryon_build(&directory).unwrap();
+        assert!(output.status.success(), "{}", stderr(&output));
+        let ran = Command::new(&program).output().unwrap();
+        assert_eq!(ran.status.code(), Some(101), "{ran:?}");
+        assert_eq!(
+            panic_report(&ran),
+            format!(
+                "panic: index {shown} is out of range for dimension 0 of length 3\n  \
+                 --> main.byn:3:18\n"
+            )
+        );
+    }
 }
