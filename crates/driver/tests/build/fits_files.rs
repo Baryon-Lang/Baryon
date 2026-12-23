@@ -1,4 +1,5 @@
-//! `fits.getval`, `setval`, `delval` and `info` (roadmap 4.2.5.8), against the files `AstroPy`
+//! `fits.getval`, `setval`, `delval` and `info` (roadmap 4.2.5.8), `fits.open` (4.2.19.2) and the
+//! HDUs a program makes and writes (4.2.19.4), against the files `AstroPy`
 //! 8.0.3 made with the same calls, recorded in `tests/fixtures/fits_files/` by its `record.py`.
 
 use super::fits_checksum::timeless;
@@ -165,6 +166,46 @@ def main() -> Raises[None, OSError | KeyError | ValueError]:
     Ok(())
 }
 
+/// HDUs made of every type of number, of a table and of a header alone, and those of a file, are
+/// written byte for byte as `AstroPy` writes them, but for the time in the checksum cards. The data
+/// of each is read back without a file, and a file can be written over itself.
+#[test]
+fn made_files_are_astropy_s() -> io::Result<()> {
+    let program = include_str!("../fixtures/fits_files/write.byn");
+    let files = ["fits_files/start.fits"];
+    let (shown, written) =
+        super::time_columns::run("fits-made", program, &files, &["made.fits", "joined.fits"])?;
+    let list = include_str!("../fixtures/fits_files/write.txt");
+    assert_eq!(
+        shown.strip_prefix(list),
+        Some(
+            "5 15 (3, 2) [0 1 2 3 4 5] [[0. 2.]\n [3. 5.]]\n     \
+             name   mag  small  big   seen\n\
+             0    Vega  0.03      1    7   True\n\
+             1  Sirius -1.46   <NA>    9  False\n\
+             66.0 66.0 0.0 132.0\n"
+        )
+    );
+    let made = include_bytes!("../fixtures/fits_files/made.fits");
+    assert!(timeless(&written[0]) == timeless(made), "made.fits differs");
+    let joined = include_bytes!("../fixtures/fits_files/joined.fits");
+    assert!(written[1] == joined, "joined.fits differs");
+    Ok(())
+}
+
+/// What cannot be written or read of a made HDU raises an error that says why: a file that is
+/// there, HDUs in the wrong order, with `AstroPy`'s report, data of another kind, rank or type,
+/// text that is not ASCII, and a file gone since it was opened. The cards that say how the data is
+/// laid out are put back when a program deletes one.
+#[test]
+fn what_a_made_file_refuses_is_told() -> io::Result<()> {
+    let program = include_str!("../fixtures/fits_files/refused.byn");
+    let files = ["fits_files/start.fits"];
+    let (shown, _) = super::time_columns::run("fits-refused", program, &files, &[])?;
+    assert_eq!(shown, include_str!("../fixtures/fits_files/refused.txt"));
+    Ok(())
+}
+
 /// The first program and the first output of the section `title` of the data files page.
 fn example(title: &str) -> (&'static str, &'static str) {
     let page = include_str!("../../../../docs/reference/data-files.md");
@@ -181,6 +222,19 @@ fn example(title: &str) -> (&'static str, &'static str) {
 fn the_page_s_example_of_opening_a_file_runs() -> io::Result<()> {
     let (program, shown) = example("### Opening a file\n");
     assert_eq!(printed("fits-open-page", program, &[])?, shown);
+    Ok(())
+}
+
+/// The page's example of writing several HDUs runs and prints the output the page shows.
+#[test]
+fn the_page_s_example_of_writing_hdus_runs() -> io::Result<()> {
+    let (program, shown) = example("### Writing a file of several HDUs\n");
+    let mut trimmed = String::new();
+    for line in printed("fits-write-page", program, &[])?.lines() {
+        trimmed.push_str(line.trim_end());
+        trimmed.push('\n');
+    }
+    assert_eq!(trimmed, shown);
     Ok(())
 }
 
