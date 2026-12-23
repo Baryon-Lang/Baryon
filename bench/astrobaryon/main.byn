@@ -10,13 +10,11 @@ The inputs are built from the loop index `i` alone, with no random numbers, exac
 import sys
 import time
 from astrobaryon import units as u
-from astrobaryon.coordinates import Angle, Catalog, Catalogs, NameResolveError
+from astrobaryon.coordinates import AltAz, Angle, Catalog, Catalogs, EarthLocation
+from astrobaryon.coordinates import NameResolveError, SkyCoord
 from astrobaryon.coordinates import earth_geocentric_many, earth_geodetic_many
-from astrobaryon.utils.iers import IERS_A, IERSRangeError
-from astrobaryon_frames import J2000_TT1, J2000_TT2, fk5_to_galactic, icrs_to_fk5
-from astrobaryon_frames_dated import instant, observer_astrom, site
-from astrobaryon_frames_many import icrs_to_altaz_many, rotate_degrees_many
-from astrobaryon_time_scales import convert_many
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERSRangeError
 from erfa import ErfaError, dtdb, epv00, era00, nut00a
 from fits import getdata
 
@@ -123,36 +121,34 @@ def positions(n: int) -> tuple[Array[f64, 1], Array[f64, 1]]:
     return (ra, dec)
 
 
-def icrs_galactic(n: int):
-    """Turns `n` ICRS directions into Galactic ones, through FK5 J2000 as AstroPy does; sums
-    `l` and `b`."""
+def icrs_galactic(n: int) -> Raises[None, ValueError]:
+    """Turns a `SkyCoord` of `n` ICRS directions into Galactic ones; sums `l` and `b`."""
     ra, dec = positions(n)
+    icrs = SkyCoord(ra * u.deg, dec * u.deg)
     start = time.perf_counter()
-    path = [icrs_to_fk5(J2000_TT1, J2000_TT2), fk5_to_galactic(J2000_TT1, J2000_TT2)]
-    lon, lat = rotate_degrees_many(path, ra, dec)
+    galactic = icrs.galactic
+    lon, lat = (galactic.l.deg, galactic.b.deg)
     elapsed = time.perf_counter() - start
     print(elapsed)
     print(f"{lon.sum() + lat.sum():.6f}")
 
 
 def icrs_altaz(n: int) -> Raises[None, OSError | ValueError | ErfaError | IERSRangeError]:
-    """Sees `n` ICRS directions from Paranal at 2024-06-01 04:00 UTC, without refraction, with
-    the release's Earth orientation table; sums azimuths and altitudes."""
+    """Sees a `SkyCoord` of `n` ICRS directions from Paranal at 2024-06-01 04:00 UTC, without
+    refraction, with the release's Earth orientation table; sums azimuths and altitudes."""
     ra, dec = positions(n)
-    table = IERS_A.open()
+    icrs = SkyCoord(ra * u.deg, dec * u.deg)
     start = time.perf_counter()
-    utc1 = 2460462.5
-    utc2 = 4.0 / 24.0
-    xp, yp = table.pm_xy(utc1, utc2)
-    when = instant(utc1, utc2, table.ut1_utc(utc1, utc2), xp, yp)
-    place = site(-70.4045, -24.6272, 2635.0)
-    azimuth, altitude = icrs_to_altaz_many(ra, dec, observer_astrom(when, place, 0.0, 0.0))
+    place = EarthLocation.from_geodetic(-70.4045 * u.deg, -24.6272 * u.deg, 2635.0 * u.m)
+    frame = AltAz(obstime=Time("2024-06-01T04:00:00", scale="utc"), location=place)
+    seen = icrs.transform_to(frame)
+    azimuth, altitude = (seen.az.deg, seen.alt.deg)
     elapsed = time.perf_counter() - start
     print(elapsed)
     print(f"{azimuth.sum() + altitude.sum():.6f}")
 
 
-def utc_tdb(n: int) -> Raises[None, ErfaError]:
+def utc_tdb(n: int) -> Raises[None, ErfaError | ValueError]:
     """Converts `n` UTC times across 2000 to 2024 to TDB at the geocentre; sums TDB − UTC in
     seconds."""
     jd1 = Array.zeros(n)
@@ -160,13 +156,11 @@ def utc_tdb(n: int) -> Raises[None, ErfaError]:
     for i in range(n):
         jd1[i] = 2451544.5 + float(i % 9000)
         jd2[i] = (float((i * 7919) % n) + 0.5) / n
-    dut1 = Array.zeros(n)
     start = time.perf_counter()
-    tdb1, tdb2 = convert_many(jd1, jd2, "utc", "tdb", dut1, 0.0, 0.0, 0.0)
+    utc = Time(jd1, jd2, format="jd", scale="utc")
+    tdb = utc.tdb
     elapsed = time.perf_counter() - start
-    total = 0.0
-    for i in range(n):
-        total += ((tdb1[i] - jd1[i]) + (tdb2[i] - jd2[i])) * 86400.0
+    total = (((tdb.jd1 - jd1) + (tdb.jd2 - jd2)) * 86400.0).sum()
     print(elapsed)
     print(f"{total:.6f}")
 

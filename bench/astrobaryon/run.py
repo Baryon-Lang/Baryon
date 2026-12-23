@@ -38,22 +38,6 @@ SIZES = {
     "erfa_dtdb": 100_000,
     "erfa_epv00": 10_000,
 }
-# The sky and time engines are standard-library files no program may import until the public
-# `SkyCoord` and array `Time` wrap them, so the benchmark builds `main.byn` in a package that
-# holds copies of them, as their own tests do.
-LIBRARY = HERE.parents[1] / "crates" / "driver" / "library"
-ENGINE = [
-    "astrobaryon_config.byn",
-    "astrobaryon_ephemeris.byn",
-    "astrobaryon_ephemeris_earth.byn",
-    "astrobaryon_frames.byn",
-    "astrobaryon_frames_bodies.byn",
-    "astrobaryon_frames_dated.byn",
-    "astrobaryon_frames_many.byn",
-    "astrobaryon_time_arithmetic.byn",
-    "astrobaryon_time_deltas.byn",
-    "astrobaryon_time_scales.byn",
-]
 # Baryon's `prange` loops run on every core the process may use; AstroPy's cases run on one, so
 # Baryon is pinned to one core too where `taskset` exists (Linux).
 ONE_CORE = ["taskset", "-c", "0"] if shutil.which("taskset") else []
@@ -150,11 +134,10 @@ def main():
     program.parent.mkdir(parents=True, exist_ok=True)
     failed = False
     with tempfile.TemporaryDirectory() as temporary:
+        # A package of its own: beside `main.byn` here are the pipelines' programs.
         package = pathlib.Path(temporary) / "package"
         package.mkdir()
         shutil.copy(HERE / "main.byn", package)
-        for name in ENGINE:
-            shutil.copy(LIBRARY / name, package)
         subprocess.run([arguments.baryon, "build", "--release", package, program], check=True)
         paths = files(pathlib.Path(temporary), sizes)
         print(f"{'case':<16}{'n':>10}{'Baryon':>11}{'AstroPy':>11}{'ratio':>8}  checksum")
