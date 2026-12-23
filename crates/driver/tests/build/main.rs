@@ -208,6 +208,7 @@ mod newton;
 mod none_checks;
 mod none_narrowing;
 mod npy;
+mod number_built_ins;
 mod numpy_methods;
 mod one_pass;
 mod openngc;

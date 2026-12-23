@@ -20,6 +20,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - f-strings take their format from variables, `f"{x:{width}.{digits}f}"`, and `f"{x=}"` writes the
   expression and its value; `!r` writes a value as `repr` does
   ([Text](docs/reference/types.md#indexing-slicing-and-methods), roadmap 1.7.75 and 1.7.76).
+- `divmod(a, b)`, `pow(a, b)` and `pow(a, b, m)`, exact for every `int` modulus, and
+  `math.isclose` ([Everyday built-in functions](docs/reference/built-in-functions.md#divmod),
+  [Nearly equal numbers](docs/reference/array-functions.md#nearly-equal-numbers), roadmap 1.7.72
+  and 1.7.73).
 - `count`, `title`, `isdigit`, `splitlines`, `ljust`, `rjust` and `center` on a `str`, and `chr`
   and `ord`, each as in Python, over every script Unicode knows
   ([Text methods](docs/reference/types.md#indexing-slicing-and-methods), roadmap 1.7.71 and
