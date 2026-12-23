@@ -36,6 +36,7 @@ from images_light import image_of, light_of
 from images_modes import depth_in
 from images_ranks import median_bytes, median_words
 from images_smooth import Neighborhood, median_blurred
+from images_tables import from_byte, from_float, from_word, to_byte, to_float, to_word
 from images_tones import brightness_contrast as _brightened
 from images_tones import levels as _leveled
 
@@ -130,19 +131,14 @@ def hue_saturation(
     _check_finite(hue)
     _check_share("saturation", saturation)
     _check_share("lightness", lightness)
-    pixels = _floats(image)
-    for row in prange(image.height):
-        for column in range(image.width):
-            old = (
-                f64(pixels[row, column, 0]),
-                f64(pixels[row, column, 1]),
-                f64(pixels[row, column, 2]),
-            )
-            red, green, blue = hue_saturated(old, hue / 180.0, saturation, lightness, 1.0)
-            pixels[row, column, 0] = f32(red)
-            pixels[row, column, 1] = f32(green)
-            pixels[row, column, 2] = f32(blue)
-    return _like(image, pixels)
+    change = (hue / 180.0, saturation, lightness)
+    depth = depth_in(image.mode)
+    if depth == 8:
+        return Image.fromarray(_recolored(image.to_array(u8), 255.0, change, from_byte, to_byte))
+    if depth == 16:
+        words = _recolored(image.to_array(u16), 65535.0, change, from_word, to_word)
+        return Image.fromarray(words)
+    return Image.fromarray(_recolored(image.to_array(f32), 1.0, change, from_float, to_float))
 
 
 def gaussian_blur(
@@ -232,6 +228,31 @@ def unsharp_mask(
     if threshold < 0.0:
         raise ValueError("threshold must be >= 0")
     return image_of(sharpened(light_of(image), radius, amount, threshold), image.mode)
+
+
+def _recolored[T: Number](
+    samples: Array[T, 3], white: f64, change: tuple[f64, f64, f64],
+    number: Callable[[T], f64], sample: Callable[[f64], T],
+) -> Array[T, 3]:
+    """`samples` of any number type, whose full scale is `white`, with their hue, saturation and
+    lightness changed as `hue_saturated` does. A grey picture stays grey, and alpha as it was."""
+    rows, columns, channels = samples.shape
+    result = samples.copy()
+    # How far green and blue lie from red.
+    step = 1 if channels >= 3 else 0
+    for row in prange(rows):
+        for column in range(columns):
+            old = (
+                number(samples[row, column, 0]) / white,
+                number(samples[row, column, step]) / white,
+                number(samples[row, column, 2 * step]) / white,
+            )
+            red, green, blue = hue_saturated(old, change[0], change[1], change[2], 1.0)
+            result[row, column, 0] = sample(red * white)
+            if step == 1:
+                result[row, column, 1] = sample(green * white)
+                result[row, column, 2] = sample(blue * white)
+    return result
 
 
 def _floats(image: Image) -> Raises[Array[f32, 3], ValueError]:

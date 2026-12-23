@@ -172,7 +172,7 @@ It prints:
 
 On 4 cores, a photograph of 24 million 8-bit pixels takes 0.4 seconds for `levels` and
 `brightness_contrast`, 1.0 for `gaussian_blur` at any radius with 0.6 GB of memory, 1.9 for
-`unsharp_mask` with 1.2 GB, 2.1 for `hue_saturation`, and 0.7 for `with_layer` with 0.6 GB. A 16-bit
+`unsharp_mask` with 1.2 GB, 0.6 for `hue_saturation`, and 0.7 for `with_layer` with 0.6 GB. A 16-bit
 picture takes somewhat longer. A float one takes several times as long for the first two, since it
 has too many samples for a table.
 
