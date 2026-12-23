@@ -16,7 +16,7 @@
 use super::{Body, numbers, relations};
 use crate::constant::fits;
 use crate::traits::Trait;
-use syntax::{NodeId, Operator};
+use syntax::{NodeId, Operator, Role, SyntaxKind};
 use types::{Primitive, Type, TypeKind, Value};
 
 /// The kind of a value for comparison: two values of different kinds are never equal.
@@ -324,7 +324,9 @@ impl<'db> Body<'db> {
         right: NodeId,
     ) -> (Type<'db>, Type<'db>) {
         if !self.is_number_literal(left) {
-            return self.operands(left, right);
+            let sought = self.expression(left, None);
+            let context = self.listed_literals(sought, right);
+            return (sought, self.expression(right, context));
         }
         let container = self.expression(right, None);
         let context = match container.kind(self.db) {
@@ -341,6 +343,31 @@ impl<'db> Body<'db> {
             )
         });
         (self.expression(left, context), container)
+    }
+
+    /// The type a list of number literals written after `in` takes when a value of type `sought`
+    /// is looked for in it: the literals of `x in [0.1, 0.2]` are `f32`s beside an `x` of `f32`,
+    /// as the one in `x == 0.1` is. As `f64`s, which are other numbers, none of them was ever
+    /// found (roadmap 1.9.2144, issue #2261). Whole numbers are compared by value whatever
+    /// their type, and keep the default one; any other `container` takes the context
+    /// [`Body::operands`] gives.
+    fn listed_literals(&self, sought: Type<'db>, container: NodeId) -> Option<Type<'db>> {
+        if self.tree.kind(container) != SyntaxKind::List {
+            return self.number_context(sought);
+        }
+        let number = match sought.kind(self.db) {
+            TypeKind::Optional(value) => *value,
+            _ => sought,
+        };
+        let fraction = matches!(
+            number.kind(self.db),
+            TypeKind::Primitive(Primitive::Float(_) | Primitive::Complex(_))
+        );
+        let literals = self
+            .tree
+            .children_with(container, Role::Item)
+            .all(|item| self.is_number_literal(item));
+        (fraction && literals).then(|| Type::new(self.db, TypeKind::List(number)))
     }
 
     /// Reports `sought in container` on a list or an array when one side is a type parameter's

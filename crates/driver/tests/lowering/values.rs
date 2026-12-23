@@ -345,3 +345,26 @@ error: lowering does not handle `==` on values of type `tuple[i64, i64] | None` 
   = note: the compiler lowers more of the language as roadmap item 1.9.3 continues"
     );
 }
+
+/// `None in` a list whose elements are a union with `None` is not built yet, and is an error, as
+/// it is for a `list[T | None]`; the answer was always `False` (issue #2260).
+#[test]
+fn none_in_a_list_of_unions_is_an_error() {
+    let program = "\
+        class Cat(Struct):\n\
+        \x20   n: int\n\n\n\
+        class Dog(Struct):\n\
+        \x20   n: int\n\n\n\
+        def missing(pets: list[Cat | Dog | None]):\n\
+        \x20   print(None in pets)\n";
+    assert_eq!(
+        lower(program, "missing"),
+        "\
+error: lowering does not handle `in` on a list of `Cat | Dog | None` yet
+  --> main.byn:10:15
+   |
+10 |     print(None in pets)
+   |               ^^^^^^^^ not lowered yet
+   = note: the compiler lowers more of the language as roadmap item 1.9.3 continues"
+    );
+}

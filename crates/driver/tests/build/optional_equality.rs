@@ -125,3 +125,107 @@ False True
     )
     .unwrap();
 }
+
+/// `None in` a tuple whose items may be `None`, which always answered `False`, and in containers
+/// that hold none, whose calls ran for a tuple and for nothing else (issue #2260).
+const NONE_IN_A_TUPLE: &str = "\
+def maybe_float(n: i64) -> f64 | None:
+    return None if n > 1 else f64(n)
+
+
+def maybe_text(n: i64) -> str | None:
+    return None if n > 1 else f\"t{n}\"
+
+
+class Cat(Struct):
+    lives: i64
+
+
+class Dog(Struct):
+    name: str
+
+
+def maybe_pet(n: i64) -> Cat | Dog | None:
+    if n == 0:
+        return None
+    return Cat(9) if n == 1 else Dog(f\"d{n}\")
+
+
+def loud(n: i64) -> i64:
+    print(\"loud\", n)
+    return n
+
+
+def make() -> list[i64]:
+    print(\"make\")
+    return [1]
+
+
+def main():
+    for a, b in [(1, 1), (1, 2), (2, 1), (2, 2)]:
+        t = (maybe_float(a), 1.0, maybe_text(b))
+        print(None in t, None not in t, None in (a, b), None not in (a, b))
+        if None in (maybe_float(a), maybe_text(b)):
+            print(\"missing\")
+    for n in range(3):
+        print(None in (maybe_pet(n), 1), None not in (maybe_pet(n), 1))
+    print(None in (loud(1), loud(2)), None not in make())
+";
+
+#[test]
+fn none_is_found_in_a_tuple_that_holds_one() {
+    prints(
+        "none-in-a-tuple",
+        NONE_IN_A_TUPLE,
+        "\
+False True False True
+True False False True
+missing
+True False False True
+missing
+True False False True
+missing
+True False
+False True
+False True
+loud 1
+loud 2
+make
+False True
+",
+    )
+    .unwrap();
+}
+
+/// `in` a list of literals written in place: they take the type of the value looked for, as the
+/// one in `x == 0.1` does, where an `f32` was never equal to the `f64`s they became (issue #2261).
+/// Whole numbers beside a float are taken as that float, and a list in a variable keeps its own.
+const LITERALS_BESIDE_A_NARROW_FLOAT: &str = "\
+def maybe_narrow(n: i64) -> f32 | None:
+    return None if n > 1 else f32(0.1)
+
+
+def main():
+    x = f32(0.1)
+    print(x == 0.1, x in [0.1, 0.2], x not in [0.5, 0.1], x in [0.2], -x in [0.1, -0.1])
+    print(maybe_narrow(1) in [0.1], maybe_narrow(2) in [0.1], maybe_narrow(2) not in [0.1])
+    c = complex64(0.1)
+    print(c in [0.1, 2.0], c in [0.5], f32(2.0) in [1, 2], 2.5 in [1.0, 2.5], 3 in [1.0, 3.0])
+    allowed = [0.1, 0.2]
+    print(x in allowed, u8(200) in [200, 300], u8(44) in [300])
+";
+
+#[test]
+fn a_narrow_float_is_found_in_a_list_of_literals() {
+    prints(
+        "literals-beside-a-narrow-float",
+        LITERALS_BESIDE_A_NARROW_FLOAT,
+        "\
+True True False False True
+True False True
+True False True True True
+False True False
+",
+    )
+    .unwrap();
+}
