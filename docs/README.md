@@ -97,6 +97,7 @@ but `baryon build`, `baryon run` and `baryon test` compile only part of the lang
 | [`bench/astrobaryon/README.md`](../bench/astrobaryon/README.md) | The AstroBaryon prototype against AstroPy 8: what is timed, how, and the recorded numbers, slower cases included |
 | [`bench/photutils/README.md`](../bench/photutils/README.md) | Photutils-Baryon against Photutils 3.1.1 on a large crowded field: backgrounds, star finding, segmentation, apertures and star fitting, on one core and four |
 | [`bench/photutils/survey/README.md`](../bench/photutils/survey/README.md) | A realistic survey field measured end to end in Photutils-Baryon and Photutils 3.1.1: the results compared value by value, and the time of each step |
+| [`bench/photutils/galaxies/README.md`](../bench/photutils/galaxies/README.md) | Nine galaxies measured in Photutils-Baryon and Photutils, value by value: isophotes, profiles, curves of growth and Sérsic fits, with times |
 | [`bench/dataframe/README.md`](../bench/dataframe/README.md) | The `DataFrame` benchmark against pandas and Polars at 10 million rows: the operations, how they are timed, and the recorded numbers |
 | [`decisions/`](decisions/README.md) | Every hard-to-reverse choice, why it was made, and what it costs |
 | [`brand/`](brand/README.md) | Baryon's logo: what it shows, and the files the README and the VS Code extension use |
