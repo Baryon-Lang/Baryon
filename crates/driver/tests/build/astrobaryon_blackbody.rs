@@ -82,6 +82,37 @@ fn black_body_defaults_and_errors_are_astropys() -> io::Result<()> {
     )
 }
 
+/// Black bodies at temperatures a table may hold, NaN, infinity and zero, called on one
+/// wavelength and on several.
+const NOT_FINITE: &str = r"from astrobaryon import units as u
+from astrobaryon.modeling.models import BlackBody
+from math import inf, nan
+
+
+def main() -> Raises[None, ValueError]:
+    slam = u.erg / (u.cm ** 2 * u.AA * u.s * u.sr)
+    waves = Array([nan, 5500.0])
+    for temperature in [nan, inf, 0.0]:
+        body = BlackBody(temperature * u.K)
+        star = BlackBody(temperature * u.K, 1.0 * slam)
+        print(body(5500.0 * u.AA).value, star(5500.0 * u.AA).value)
+        print(body(waves * u.AA).value, star(waves * u.AA).value)
+        print(body.bolometric_flux.value, star.lambda_max.value, body.nu_max.value)
+";
+
+/// [`NOT_FINITE`] prints `AstroPy`'s numbers. A NaN temperature stopped the program with the
+/// error for one below zero (roadmap 1.9.1426).
+#[test]
+fn a_nan_temperature_gives_nan_as_astropy_does() -> io::Result<()> {
+    prints(
+        "astrobaryon-blackbody-nan",
+        NOT_FINITE,
+        "nan nan\n[nan nan] [nan nan]\nnan nan nan\n\
+         inf inf\n[nan inf] [nan inf]\ninf 0.0 inf\n\
+         0.0 0.0\n[nan  0.] [nan  0.]\n0.0 inf 0.0\n",
+    )
+}
+
 /// Fits by `LevMarLSQFitter` of a black body per unit frequency and one per unit wavelength,
 /// the steps of the script in [`black_bodies_fit_as_astropy`].
 const FITS: &str = r"from astrobaryon import units as u
