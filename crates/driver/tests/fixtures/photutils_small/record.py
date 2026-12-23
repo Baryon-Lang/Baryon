@@ -16,7 +16,8 @@ def main():
             print(box, "apart")
             continue
         print(box, *(end for part in (*large, *small) for end in (part.start, part.stop)))
-    large, small = CircularAperture((28.9, 2.2), r=3.4).to_mask().get_overlap_slices((ROWS, COLUMNS))
+    mask = CircularAperture((28.9, 2.2), r=3.4).to_mask()
+    large, small = mask.get_overlap_slices((ROWS, COLUMNS))
     print("mask", *(end for part in (*large, *small) for end in (part.start, part.stop)))
 
     whole = np.zeros((ROWS, COLUMNS), dtype=int)
