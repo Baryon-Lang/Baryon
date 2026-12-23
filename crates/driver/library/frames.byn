@@ -39,6 +39,7 @@ a screen 80 characters wide:
 Only the rows shown are formatted, so printing costs the same for ten rows or ten million.
 """
 
+from frame_sums import exact_sum
 from math import fsum, isinf, isnan, nan, sqrt
 
 
@@ -178,7 +179,7 @@ def _reduced(values: list[f64], how: int) -> f64:
     if how == 5:
         return f64(count)
     if how == 0:
-        return fsum(values)
+        return exact_sum(values)
     if count == 0:
         return nan
     if how == 1:
@@ -192,7 +193,7 @@ def _reduced(values: list[f64], how: int) -> f64:
     if how == 9:
         middle = sorted(values)
         return (middle[(count - 1) // 2] + middle[count // 2]) / 2.0
-    mean = fsum(values) / f64(count)
+    mean = exact_sum(values) / f64(count)
     if how == 6:
         return mean
     if count == 1:
