@@ -120,6 +120,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - Lists have `remove` and `index`, with `index`'s start and stop. A value that is not there stops
   the program and is named, `'flux' is not in the list`
   ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.58).
+- **VOTable files**: `Table.read("gaia.vot")`, `Table.write` and `Table.info` take the format of the
+  Gaia archive and VizieR, `.vot.gz` included, with its units. 300,000 rows of five columns read in
+  0.52 s against AstroPy's 2.22, and write in 0.85 s against 5.2
+  ([reference](docs/reference/votable-files.md), roadmap 4.2.6.6).
 
 ### Changed
 
