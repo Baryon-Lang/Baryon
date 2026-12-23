@@ -162,7 +162,9 @@ once; the
 that names a group again, `\1`, is the exception, as in Python.
 
 Since each call reads the text again, walking through a long text with `p.match(text, pos)` in a
-loop takes a time that grows with the square of its length. Use `finditer`, which reads it once.
+loop takes a time that grows with the square of its length. Use `finditer`, which reads it once. Its
+list holds every match in memory, each with a copy of its groups' texts, so for a very long text
+with very many matches go through it in parts, such as a line at a time.
 
 Times with `--release`, on one core of a shared machine, the text being the line
 `2026-12-23T19:21:16.250 INFO  exposure 0042 took 30.125 s` or 20,000 of them:
@@ -186,7 +188,7 @@ Times with `--release`, on one core of a shared machine, the text being the line
 | `split` puts `None` in the list for a group that took no part | It stops the program: write `(?:...)`, or use `finditer` | The list is a `list[str]` |
 | `if m:` | `if m is not None:` | A condition is a `bool` |
 | `m.groups()` is a tuple | A list | The number of groups is not known when compiling |
-| `finditer` finds the next match when the loop asks | It gives a list of all matches | Baryon has no generators |
+| `finditer` finds the next match when the loop asks | It gives a list, which holds every match in memory at once | Baryon has no generators |
 | `m.string`, `m.re`, `m.regs`, `m.expand(...)` | Left out: `m` holds the texts of its groups alone | A list of matches would hold as many copies of the text |
 | `m.group(1, 2)` | `m.group(1)` and `m.group(2)` | |
 | `re.sub(p, r, s, 1)`, which Python 3.13 warns about | `count=1`, `maxsplit=1` and `flags=...` are written with their names | A flag in the place of `count` is a silent bug |
