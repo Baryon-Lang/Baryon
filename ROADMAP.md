@@ -1848,7 +1848,7 @@ roadmap](docs/design/astrobaryon-roadmap.md); its rows stay here.
 | 4.6.4 | JPEG: baseline and progressive decoding, with chroma upsampling and color conversion, and baseline encoding with a quality setting; checked against libjpeg's output | 4 | 4.6.3 | Planned | — | — |
 | 4.6.5 | Image operations: resize with nearest, bilinear, bicubic and Lanczos filters as Pillow has them, crop, paste, roll, drawing lines, rectangles and ellipses, and writing animated GIFs. Built in the sub-rows below | 3 | 4.6.3 | In progress | Claude | — |
 | 4.6.5.1 | `resize` with Pillow's six filters, `crop`, and `paste` with a mask, on 8-bit, 16-bit and float pictures; checked against Pillow | 0.4 | 4.6.3.3 | Done | Claude | [#2206](https://github.com/Baryon-Lang/Baryon/pull/2206) |
-| 4.6.5.2 | `rotate` by any angle, `transpose` and `thumbnail`, with Pillow's names and pixels | 0.3 | 4.6.5.1 | In progress | Claude | — |
+| 4.6.5.2 | `rotate` by any angle, `transpose` and `thumbnail`, with Pillow's names and pixels | 0.3 | 4.6.5.1 | Done | Claude | [#2208](https://github.com/Baryon-Lang/Baryon/pull/2208) |
 | 4.6.5.3 | Animated GIFs, written from a list of pictures | 1.2 | 4.6.5.1 | Planned | — | — |
 | 4.6.5.4 | Drawing lines, rectangles and ellipses, and `roll` | 0.5 | 4.6.5.1 | Planned | — | — |
 | 4.6.6 | Windows and input: open and close windows, an event loop, keyboard, mouse, scroll and resize events, and showing a pixel buffer; X11 and Wayland on Linux, AppKit on macOS, reached from the runtime as D.30 decides | 6 | 4.6.1, D.30 | Planned | — | — |
