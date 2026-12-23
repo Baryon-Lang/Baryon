@@ -43,7 +43,8 @@ from coordinates_frames import HCRS_FRAME, ITRS_FRAME
 from coordinates_frames import PRECESSED_FRAME, frame_has_equinox, is_fk4, is_geocentric
 from coordinates_frames import is_heliocentric
 from coordinates_lengths import LENGTH_AU, LENGTH_PC, length_factor
-from erfa import Astrom, PV, Vec3, atoiq, c2ixys, c2s, ir, p2s, pn, rxp, s06, s2c, s2p, sxp
+from coordinates_offset import Offset
+from erfa import Astrom, PV, Vec3, atioq, atoiq, c2ixys, c2s, ir, p2s, pn, rxp, s06, s2c, s2p, sxp
 from erfa import trxp
 from erfa_observed import horizontal
 from math import isnan, nan, sqrt
@@ -93,6 +94,7 @@ class Attributes(Struct, Copy):
     given: int  # the kinds set rather than left at a default, `OBSTIME` to `EQUINOX` as bits
     observer: PV  # `get_body`'s GCRS `obsgeoloc` and `obsgeovel`, metres and m/s; zeros if none
     whole_velocity: bool  # whether a transform by differences gave it all of a velocity
+    offset: Offset | None  # the turn of the offset frame it is in, if any
 
 
 def attributes_made(obstime_given: bool, equinox_given: bool) -> Attributes:
@@ -103,7 +105,7 @@ def attributes_made(obstime_given: bool, equinox_given: bool) -> Attributes:
         given += OBSTIME
     if equinox_given:
         given += EQUINOX
-    return Attributes(None, None, given, PV.zeros(), False)
+    return Attributes(None, None, given, PV.zeros(), False, None)
 
 
 def frame_attributes(code: int) -> int:
