@@ -146,6 +146,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `__init__` for scalar, `(below, above)` tuple, and `"extrapolate"` `fill_value` forms,
   matching SciPy bit-for-bit on Linux x86_64 for all non-spline kinds, `"zero"`, and `"slinear"`
   (and matching `make_interp_spline`'s OpenBLAS `dgbsv` rounding for `k >= 2`).
+- **Images.** The [`images`](docs/reference/images.md) module opens, converts and saves PNG files
+  with Pillow's names, 16-bit colour included, and gives their pixels as arrays:
+  `Image.open("moon.png").to_array(f32)`. `resize`, `rotate`, `crop`, `paste`, `line`,
+  `rectangle` and `ellipse` give Pillow's pixels, and `Image.save_all` writes animated GIFs. A
+  program's own `images.byn` must be renamed. The module is a preview, whose names and forms may
+  still change (roadmap 4.6.3, 4.6.5).
 
 ### Changed
 
