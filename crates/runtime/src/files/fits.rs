@@ -25,6 +25,10 @@ pub(crate) const BLOCK: usize = 2880;
 /// The size of a header card.
 pub(crate) const CARD: usize = 80;
 
+/// The bytes of pixels read or written at once: enough that the system calls cost little, few
+/// enough that a chunk stays in the processor's cache while its numbers are turned.
+pub(crate) const CHUNK: usize = 256 * 1024;
+
 /// What one HDU's header says about its data, and its cards.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Hdu {
@@ -384,12 +388,14 @@ fn padded(size: u64) -> u64 {
 
 mod checksum;
 mod image;
+mod numbers;
 mod tiled;
 mod writing;
 
 pub(crate) use checksum::verify;
 use image::{converted, fitting};
 pub(crate) use image::{image_in_file, read_image};
+pub(crate) use numbers::store;
 pub(crate) use tiled::read_decoded;
 pub(crate) use writing::write;
 #[cfg(test)]
