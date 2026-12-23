@@ -7,6 +7,7 @@
 mod arrays;
 mod bytes;
 mod copies;
+mod cycles;
 mod debug;
 mod device;
 mod dicts;
