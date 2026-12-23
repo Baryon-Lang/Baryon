@@ -311,20 +311,22 @@ def gaussian(x: Array[f64, 1], center: f64, width: f64) -> Array[f64, 1]:
 
 Nothing needs to be asked for, `simd` included, and no result shows it: the eight results have the
 bits of eight calls, and a sum still adds in the order of the loop. On one core of a 2.3 GHz Xeon
-an `exp` takes 1.5 nanoseconds in such a loop and 4.3 outside one, a `sin` or a `cos` 2.5 and 7.4.
-On an x86-64 processor without AVX2 and fused multiply-add, those from before 2013, the loop takes
-as long as the calls.
+an `exp` takes 1.5 nanoseconds in such a loop and 4.3 outside one, a `sin` or a `cos` 1.8 and 5.0,
+and both of one angle 3.2 and 7.8. On an x86-64 processor without AVX2 and fused multiply-add, those
+from before 2013, the loop takes as long as the calls.
 
 A loop that makes such a call only behind a test, `if r < cutoff: total += math.exp(-r)`, makes it
 only for the elements that pass: eight at a time where the loop calls nothing but mathematical
-functions, and one at a time in any other loop, for a sine and a cosine behind one test, and with a
-`clang` older than 17.
+functions, and one at a time in any other loop and with a `clang` older than 17.
+
+A sine and a cosine of the same angle, as a rotation or an orbit takes, are computed together, for
+less than the two apart, in a loop or outside one. Write `math.sin(angle)` and `math.cos(angle)`
+where you need them.
 
 The mathematics may also sit in a function of your own that the loop calls each time round, such as
 `bell(x[i], center, width)`, or in one that function calls. It has to be a small one, without a
 loop, a check that can stop the program or a `raise`, that makes the call whichever way it runs and
-does not call itself. It may be one passed in as an argument. One that takes both a sine and a
-cosine is run one at a time.
+does not call itself. It may be one passed in as an argument.
 
 LLVM, the compiler behind Baryon, runs a loop that way when each iteration does not need the one
 before it. One that ends early, with `break` or a `raise`, is run one iteration at a time. When only

@@ -6,19 +6,20 @@
 //!
 //! - **The call** of the function of one number names a function of a vector of eight that may
 //!   stand in for eight calls, in LLVM's own `vector-function-abi-variant` attribute. That one is
-//!   [written here](Lanes::wrapper), since the runtime's takes its vectors in pairs.
+//!   written by the `functions_of_eight` module, since the runtime's takes its vectors in pairs.
 //! - **The loop** that holds the call asks for eight iterations to a step in its metadata
 //!   ([`Lanes::wanted`]). LLVM would choose two, the floats in a register of the oldest processor a
 //!   program runs on, but a call that computes eight picks the registers of the processor it
 //!   finds.
 //!
 //! A call behind a test, as in `if r < cutoff: total += exp(-r)`, runs only where the test holds
-//! (roadmap 1.13.30). It names [another function](Lanes::tested_wrapper) of eight, which also
-//! takes which of the eight need the call, returns at once when none does, and calls the function
-//! of one number when only one does. `clang` before version 17 calls it without that answer, for
-//! every element, so [`without_masks`] takes its name out of a module for them, and the calls stay
-//! one at a time. So do they in a loop with both a sine and a cosine behind a test: one call gives
-//! both there, for less than two calls of eight when half the elements need them.
+//! (roadmap 1.13.30). It names another function of eight, which also takes which of the eight need
+//! the call, returns at once when none does, and calls the function of one number when only one
+//! does. `clang` before version 17 calls it without that answer, for every element, so
+//! [`without_masks`](crate::without_masks) takes its name out of a module for them, and the calls
+//! stay one at a time.
+//!
+//! A sine and a cosine of one angle share a function of eight that gives both (roadmap 1.13.31).
 //!
 //! A call behind a test whose argument the loop does not change, `cos(angle)`, is left to LLVM,
 //! which makes it once before the loop.
@@ -31,14 +32,12 @@
 //! passes the `-hints-allow-reordering=false` that takes that back: a sum adds in index order.
 
 use crate::flow::{leaves_early, loop_blocks, passed_by, predecessors};
-use crate::function::Function;
 use crate::helpers::Helper;
 use crate::math::is_intrinsic;
 use crate::ty::Types;
 use crate::unchanging::Unchanging;
 use mir::{BlockId, Body, Builtin, Callee, MathFunction, TerminatorKind};
 use std::collections::BTreeSet;
-use std::fmt::Write as _;
 
 /// The loops of a function's body that could compute eight iterations at a time.
 #[derive(Default)]
@@ -69,8 +68,8 @@ pub(crate) struct Loop {
     /// eight numbers; empty when every iteration makes every such call.
     pub(crate) skipped: BTreeSet<usize>,
     /// Whether the calls an iteration may pass by include one that stops eight iterations from
-    /// sharing the rest: a function with no form for eight numbers, one of the program's own that
-    /// takes such mathematics, or both a sine and a cosine.
+    /// sharing the rest: a function with no form for eight numbers, or one of the program's own
+    /// that takes such mathematics.
     mixed: bool,
     /// The blocks that may be passed by and call a function of arguments no iteration changes.
     unchanging: BTreeSet<usize>,
@@ -157,23 +156,18 @@ impl Lanes {
                     index,
                     header.index(),
                 );
-                let tested: BTreeSet<&str> = skipped
-                    .difference(&unchanging)
-                    .filter_map(|&held| mathematics(&body.blocks[held].terminator.kind))
-                    .filter(|&function| !is_intrinsic(function))
-                    .map(MathFunction::name)
-                    .collect();
+                let alone = |held: &usize| {
+                    let terminator = &body.blocks[*held].terminator.kind;
+                    mathematics(terminator).is_some_and(|function| !is_intrinsic(function))
+                        && !has_eight(terminator)
+                };
                 loops.push(Loop {
                     header,
                     last: index,
                     vectorizable,
                     whole: !leaves_early(body, &blocks, header.index()),
                     mixed: skipped.iter().any(|&held| helpers[held] == Some(true))
-                        || tested.contains(MathFunction::Sin.name())
-                            && tested.contains(MathFunction::Cos.name())
-                        || !tested
-                            .iter()
-                            .all(|name| EIGHT.iter().any(|one| one.name() == *name)),
+                        || skipped.difference(&unchanging).any(alone),
                     skipped,
                     unchanging,
                     blocks,
@@ -218,18 +212,28 @@ impl Lanes {
             .min_by_key(|held| held.blocks.len())
     }
 
-    /// Whether a sine and a cosine of one angle in `block` are better computed apart: LLVM can
-    /// likely compute eight of each at once, for half the time of both together one at a time.
-    /// It cannot vectorize a call that returns the two.
-    pub(crate) fn apart(&self, block: BlockId) -> bool {
-        self.innermost(block)
-            .is_some_and(|held| held.vectorizable && held.shares())
+    /// Whether LLVM can likely compute eight iterations' sines and cosines of one angle in `block`
+    /// at once: those of a loop it can vectorize, or of a function its callers compute eight
+    /// calls of.
+    pub(crate) fn shares_pairs(&self, block: BlockId) -> bool {
+        match self.innermost(block) {
+            Some(held) => {
+                held.vectorizable && held.shares() && !held.unchanging.contains(&block.index())
+            }
+            None => self.helper,
+        }
     }
 
-    /// Whether the innermost loop around `first` is the one around `second`, or neither is in one.
+    /// Whether the innermost loop around `first` is the one around `second`, or neither is in one,
+    /// and neither block or both may be passed by where iterations share calls.
     pub(crate) fn together(&self, first: BlockId, second: BlockId) -> bool {
-        let header = |block| self.innermost(block).map(|held| held.header);
-        header(first) == header(second)
+        let place = |block: BlockId| {
+            self.innermost(block).map(|held| {
+                let tested = held.shares_tested() && held.skipped.contains(&block.index());
+                (held.header, tested)
+            })
+        };
+        place(first) == place(second)
     }
 
     /// Whether the call in `block` is behind a test and gives every iteration of its loop the same
@@ -263,108 +267,6 @@ impl Lanes {
         self.wanted.insert(header);
         sharing
     }
-
-    /// The symbol of the function of a vector of eight for `name`.
-    fn symbol(name: &str) -> String {
-        format!("baryon_{name}_f64x8")
-    }
-
-    /// The definition of the function of a vector of eight for `name`, which calls the
-    /// runtime's.
-    ///
-    /// Its vectors arrive and leave in registers of two floats on every processor, as LLVM splits
-    /// them. `weak_odr` keeps it until the loop vectorizer looks for it, though nothing calls it
-    /// before, and lets every module that needs it hold one.
-    fn wrapper(name: &str) -> String {
-        let symbol = Self::symbol(name);
-        let mut text = format!(
-            "define weak_odr hidden <8 x double> @{symbol}(<8 x double> %x) nounwind willreturn \
-             readnone {{\n  %results = alloca <8 x double>\n"
-        );
-        let mut pairs = Vec::new();
-        for pair in 0..4 {
-            let first = 2 * pair;
-            let _ = writeln!(
-                text,
-                "  %pair{pair} = shufflevector <8 x double> %x, <8 x double> poison, <2 x i32> \
-                 <i32 {first}, i32 {}>",
-                first + 1
-            );
-            pairs.push(format!("<2 x double> %pair{pair}"));
-        }
-        let _ = write!(
-            text,
-            "  call void @baryon_rt_{name}_f64x8(ptr %results, {})\n  \
-             %loaded = load <8 x double>, ptr %results\n  ret <8 x double> %loaded\n}}",
-            pairs.join(", ")
-        );
-        text
-    }
-
-    /// The definition of the function of one number for a call of `name` behind a test: the
-    /// runtime's, under a name LLVM may not move above the test. `noinline` keeps LLVM from seeing
-    /// through it.
-    fn one_tested(name: &str) -> String {
-        format!(
-            "define weak_odr hidden double @baryon_{name}_f64_tested(double %x) noinline nounwind \
-             willreturn readnone {{\n  %y = tail call double @baryon_rt_{name}_f64(double %x)\n  \
-             ret double %y\n}}"
-        )
-    }
-
-    /// The definition of the function of a vector of eight for calls of `name` behind a test,
-    /// with which of the eight need the call. The others get no value.
-    ///
-    /// With one, it calls the function of one number, which takes a third of the time of eight.
-    /// With more, it calls that of eight, and gives it 1.0 for the numbers not needed, which it
-    /// computes at full speed whatever they were.
-    fn tested_wrapper(name: &str) -> String {
-        let symbol = Self::symbol(name);
-        let ones = ["double 1.0"; 8].join(", ");
-        format!(
-            "define weak_odr hidden <8 x double> @{symbol}_tested(<8 x double> %x, <8 x i1> \
-             %needed) nounwind willreturn readnone {{
-  %bits = bitcast <8 x i1> %needed to i8
-  %none = icmp eq i8 %bits, 0
-  br i1 %none, label %skip, label %some
-some:
-  %less = sub i8 %bits, 1
-  %rest = and i8 %bits, %less
-  %single = icmp eq i8 %rest, 0
-  br i1 %single, label %one, label %eight
-one:
-  %at = call i8 @llvm.cttz.i8(i8 %bits, i1 true)
-  %argument = extractelement <8 x double> %x, i8 %at
-  %y = call double @baryon_rt_{name}_f64(double %argument)
-  %placed = insertelement <8 x double> poison, double %y, i8 %at
-  ret <8 x double> %placed
-eight:
-  %filled = select <8 x i1> %needed, <8 x double> %x, <8 x double> <{ones}>
-  %all = call <8 x double> @{symbol}(<8 x double> %filled)
-  ret <8 x double> %all
-skip:
-  ret <8 x double> poison
-}}"
-        )
-    }
-}
-
-/// The start of the text that names a function of eight which takes which of them need it, in
-/// LLVM's words for a vector function with a mask.
-const MASKED: &str = "\"vector-function-abi-variant\"=\"_ZGV_LLVM_M8v_";
-
-/// `module`, the text of an LLVM module, for a `clang` older than version 17: the calls that some
-/// iterations of a loop pass by no longer name a function of eight. Such a `clang` calls that
-/// function for every element, needed or not, which takes several times as long where few are.
-///
-/// ```
-/// let call = "%y = call double @f(double %x) \
-///             \"vector-function-abi-variant\"=\"_ZGV_LLVM_M8v_f(f_of_eight)\"";
-/// assert!(!llvm_backend::without_masks(call).contains("_ZGV_LLVM_M8v"));
-/// ```
-#[must_use]
-pub fn without_masks(module: &str) -> String {
-    module.replace(MASKED, "\"baryon-needs-clang-17\"=\"")
 }
 
 /// The mathematical function `terminator` calls, if it calls one.
@@ -416,41 +318,4 @@ fn skipped(
     }
     let skipped = blocks.iter().copied().filter(|&block| passed_by(block));
     (skipped.collect(), unchanging)
-}
-
-impl Function<'_, '_, '_> {
-    /// How the call, in the block being written, of the runtime's rounded function `name` at the
-    /// float type `suffix` is written so that eight iterations of its loop can share it: the
-    /// symbol to call in place of the runtime's, if another, and the attribute of the call, with a
-    /// space before it. Nothing where there is no function of eight numbers, or no loop to use it
-    /// in.
-    pub(crate) fn in_lanes(&mut self, name: &str, suffix: &str) -> (Option<String>, String) {
-        if suffix != "f64" || !matches!(name, "exp" | "sin" | "cos") {
-            return (None, String::new());
-        }
-        let sharing = self.lanes.want(self.block);
-        if matches!(sharing, Sharing::No | Sharing::Once) {
-            return (None, String::new());
-        }
-        let runtime = format!("baryon_rt_{name}_f64x8");
-        self.declare(
-            &runtime,
-            &format!(
-                "declare void @{runtime}(ptr, <2 x double>, <2 x double>, <2 x double>, \
-                 <2 x double>) nounwind willreturn"
-            ),
-        );
-        let symbol = Lanes::symbol(name);
-        self.declare(&symbol, &Lanes::wrapper(name));
-        if sharing == Sharing::Always {
-            let one = format!("_ZGV_LLVM_N8v_baryon_rt_{name}_f64({symbol})");
-            return (None, format!(" \"vector-function-abi-variant\"=\"{one}\""));
-        }
-        let one = format!("baryon_{name}_f64_tested");
-        self.declare(&one, &Lanes::one_tested(name));
-        self.declare("llvm.cttz.i8", "declare i8 @llvm.cttz.i8(i8, i1 immarg)");
-        self.declare(&format!("{symbol}_tested"), &Lanes::tested_wrapper(name));
-        let attribute = format!(" {MASKED}{one}({symbol}_tested)\"");
-        (Some(one), attribute)
-    }
 }

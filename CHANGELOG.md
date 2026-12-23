@@ -433,6 +433,12 @@ Changes merged since 0.4.2. They become the notes of the next release.
   as `bell(x[i], center, width)`, computes eight elements at a time as if it held the formula
   itself, with the same bits: 1.7 nanoseconds an element where it took 5.3
   ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.29).
+- Faster: a sine and a cosine, with the same bits. One at a time, a sine or a cosine takes 5.0
+  nanoseconds where it took 7.5, and the two of one angle 7.8 where they took 10.9. In a loop that
+  computes eight at a time, the two take 3.2 where they took 5.2, and 3.4 behind a test, where they
+  took 5.3 when half the elements pass and 10.8 when all do. The larger ERFA routines take 0.75 to
+  0.85 times as long as before ([In loops](docs/reference/array-functions.md#in-loops), roadmap
+  1.13.31).
 - Faster: a loop that stores a function's result in an array, `out[i] = sin(x[i])`, makes its index
   checks once before it starts, as other loops do (roadmap 1.13.26).
 - Slower where those functions are called one at a time, for the same bits on every platform: moving
