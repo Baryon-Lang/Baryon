@@ -95,6 +95,35 @@ struct's field, and its memory is freed when its owner ends ([values and
 references](values-and-references.md)). Each one is an allocation of its own, and many drivers
 allow only about 4,000 at a time, so prefer one array of two dimensions to a list of thousands.
 
+**A slice is a view of the card's memory**, as a [slice of an
+`Array`](arrays.md#slicing) is of the host's: `d[1:n]`, `d[:, 0]`, `d[i, ::2]`, `d[None, :]`. It
+goes wherever a call only reads a device array, and it is what `gpu.copy_into` writes to, so only
+the part a program needs crosses the bus:
+
+```python
+import gpu
+from gpu import DeviceArray, DeviceError
+
+
+def total(d: DeviceArray[f64, 1]) -> Raises[f64, DeviceError]:
+    s = 0.0
+    for i in prange(len(d)):
+        s += d[i]
+    return s
+
+
+def main() -> Raises[None, DeviceError]:
+    grid = gpu.zeros((1000, 1000))
+    gpu.copy_into(grid[0, :], Array.zeros(1000) + 1.0)
+    edge = grid[:, 0].to_host()
+    print(total(grid[0, 1:]), edge.sum())
+```
+
+A run of whole rows is one copy, as a whole array is. The elements of a column lie apart, so the
+card is told where each one goes, which takes 24 bytes for each: copy many columns as one slice
+rather than one at a time. A slice cannot be passed as `InOut`, be assigned to, since a copy can
+fail and an assignment does not say so, or be taken inside a `prange` loop.
+
 **Elements** are the number types but for complex numbers, `bool`, `Fixed` arrays, enums, and
 `Copy` structs of those.
 
@@ -180,9 +209,9 @@ things:
   reductions](parallel-loops.md#reproducible-reductions)). Sums of whole numbers, `min` and `max`
   are the host's.
 - **Numbers too small to be normal**, below about 1e-308 in `f64` and 1e-38 in `f32`, may become
-  zero in `+`, `-` and `*`, where the card does so.
+  zero in `+`, `-`, `*`, `//` and `%`, where the card does so.
 
-Division and `math.sqrt` are rounded correctly on every card. Vulkan lets a card be off in the
-last bits of both, so Baryon computes them itself, which costs more than the card's own: where a
-loop divides many times by one number, multiply by `1.0 / x` instead if the last bit does not
-matter.
+Division, `//`, `%`, `math.fmod` and `math.sqrt` give the host's result on every card. Vulkan
+lets a card be off in the last bits of these, so Baryon computes them itself, which costs more than
+the card's own: where a loop divides many times by one number, multiply by `1.0 / x` instead if the
+last bit does not matter.
