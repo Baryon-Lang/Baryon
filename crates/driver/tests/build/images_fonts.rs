@@ -154,6 +154,49 @@ damaged
 6580 still read, 844 refused
 ";
 
+/// Text along a path stands on it, by the rules of SVG, and what cannot be drawn is an error.
+#[test]
+fn text_follows_a_path() -> io::Result<()> {
+    let found = printed_beside(
+        "images-font-along",
+        include_str!("../fixtures/images/font_along.byn"),
+        &[],
+        &["baryon-test.ttf"],
+    )?;
+    assert_eq!(found, ALONG);
+    Ok(())
+}
+
+/// What `font_along.byn` prints.
+const ALONG: &str = "\
+6 6 6 True True
+5 5 5 True True
+5 5 5 True True
+wave 623.543, ring 1256.813, Viol 160
+wave 0.0 6: -14.76 160.00 177.66 277.85
+wave 300.0 6: 314.07 241.61 435.11 332.99
+wave 500.0 5: 430.39 166.84 561.80 272.42
+wave -90.0 3: 1.38 201.17 78.99 297.10
+wave 700.0 nothing
+wave -500.0 nothing
+corner 6: 122.00 -31.15 270.00 112.00
+ring 0.0 6: 445.02 312.60 571.16 484.88
+ring 942.0 6: 311.77 28.80 484.28 154.56
+ring 1200.0 6: 477.86 236.22 571.86 422.37
+ring 2456.8 6: 477.86 236.22 571.86 422.37
+ring -100.0 6: 486.90 181.11 570.08 367.85
+too long 47: 29.98 29.97 571.16 570.69 23: -14.76 160.00 549.70 329.34
+nothing nothing
+the path for text has no length
+text goes along a path of one curve, not 2
+text goes along a path of one curve, not 0
+text along a path must be one line
+start must be finite
+start must be finite
+cannot draw the script of the character U+05E9 yet
+the path for text must be finite
+";
+
 /// The programs of PostScript outlines draw what they say, in a whole font and a divided one, and a
 /// damaged byte is an error at worst.
 #[test]

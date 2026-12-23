@@ -21,6 +21,7 @@ right, by rules that are not here yet.
 
 from math import isfinite
 from images.paths import Path
+from images_fonts_along import stand, track_of
 from images_fonts_file import FontFile, bad_font, read_font
 from images_fonts_lines import laid_out, lines_of
 from images_fonts_postscript import PostScript, postscript_curves, read_postscript
@@ -121,10 +122,61 @@ class Font(Struct):
         for line in lines_of(text):
             placed, _ = laid_out(self._file, line)
             for letter in placed:
-                right, base = start[0] + letter.x * scale, down - letter.y * scale
+                pen = (start[0] + letter.x * scale, down - letter.y * scale)
                 for curve in _outline(self, letter.glyph):
-                    found.append(_set_down(curve, scale, right, base))
+                    found.append(_set_down(curve, scale, pen, (1.0, 0.0)))
             down += (self._file.ascent + self._file.descent + self._file.gap) * scale
+        return Path(found)
+
+    def path_along(
+        self, text: str, path: Path, start: f64 = 0.0
+    ) -> Raises[Path, OSError | ValueError]:
+        """The outlines of `text` with its letters standing on `path`, each turned as the path turns
+        below it. The first begins `start` pixels along the path. The text follows the direction in
+        which the path was drawn, and stands on its left: on the outside of an ellipse of
+        `Path.ellipse`.
+
+        Letters whose middle is past an end of the path are left out. On a closed path the text goes
+        on past the place where the path meets itself, once around at most. `path.length()` and
+        `getlength` say whether it fits.
+
+        ```python
+        def main() -> Raises[None, OSError | ValueError]:
+            font = Font.truetype("DejaVuSans.ttf", 20.0)
+            rim = Path.ellipse((50.0, 50.0, 250.0, 250.0))
+            print(font.path_along("Tycho", rim, 471.2).bounds())
+        ```
+
+        # Errors
+
+        As for `path`, and `ValueError` for text of several lines, or a `path` that is not one curve
+        with a length.
+        """
+        _check_size(self.size)
+        if not isfinite(start):
+            raise ValueError("start must be finite")
+        if len(path.curves) != 1:
+            raise ValueError(f"text goes along a path of one curve, not {len(path.curves)}")
+        lines = lines_of(text)
+        if len(lines) > 1:
+            raise ValueError("text along a path must be one line")
+        track = track_of(path.curves[0])
+        scale = self.size / self._file.units
+        found: list[Curve] = []
+        placed, _ = laid_out(self._file, lines[0])
+        for letter in placed:
+            middle = start + letter.middle * scale
+            reached = letter.middle * scale if track.closed else middle
+            if reached < 0.0 or reached > track.length():
+                continue
+            place, turn = stand(track, middle, letter.width * scale)
+            right, up = (letter.x - letter.middle) * scale, letter.y * scale
+            pen = (
+                place[0] + right * turn[0] + up * turn[1],
+                place[1] + right * turn[1] - up * turn[0],
+            )
+            for curve in _outline(self, letter.glyph):
+                found.append(_set_down(curve, scale, pen, turn))
         return Path(found)
 
 
@@ -141,13 +193,24 @@ def _check_size(size: f64) -> Raises[None, ValueError]:
         raise ValueError(f"size must be above 0, not {size}")
 
 
-def _set_down(curve: Curve, scale: f64, right: f64, base: f64) -> Curve:
-    """`curve`, in a font's units with y upwards, on a picture with the pen at `(right, base)`."""
+def _set_down(
+    curve: Curve, scale: f64, pen: tuple[f64, f64], turn: tuple[f64, f64]
+) -> Curve:
+    """`curve`, in a font's units with y upwards, on a picture with the pen at `pen` and the baseline
+    in the direction `turn`, of length 1."""
     nodes: list[Node] = []
     for node in curve.nodes:
         nodes.append(Node(
-            (right + scale * node.point[0], base - scale * node.point[1]),
-            (right + scale * node.before[0], base - scale * node.before[1]),
-            (right + scale * node.after[0], base - scale * node.after[1]),
+            _put(node.point, scale, pen, turn),
+            _put(node.before, scale, pen, turn),
+            _put(node.after, scale, pen, turn),
         ))
     return Curve(nodes, curve.closed)
+
+
+def _put(
+    place: tuple[f64, f64], scale: f64, pen: tuple[f64, f64], turn: tuple[f64, f64]
+) -> tuple[f64, f64]:
+    """One place of a letter, as `_set_down` moves all of them."""
+    right, up = scale * place[0], scale * place[1]
+    return (pen[0] + right * turn[0] + up * turn[1], pen[1] + right * turn[1] - up * turn[0])

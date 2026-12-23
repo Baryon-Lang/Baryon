@@ -234,6 +234,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_colors",
     "images_depth",
     "images_edges",
+    "images_fonts_along",
     "images_fonts_context",
     "images_fonts_file",
     "images_fonts_lines",

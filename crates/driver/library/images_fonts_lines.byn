@@ -17,6 +17,8 @@ class Placed(Struct, Copy):
     glyph: int
     x: f64
     y: f64
+    middle: f64  # the middle of the room it takes along the line, or that its letter takes
+    width: f64  # and how much room that is
 
 
 def lines_of(text: str) -> Raises[list[list[int]], ValueError]:
@@ -80,9 +82,14 @@ def _add_run(placed: InOut[list[Placed]], start: f64, letters: list[Letter]) -> 
     for letter in letters:
         if letter.base >= 0:
             base = placed[first + letter.base]
-            placed.append(Placed(letter.glyph, base.x + letter.right, base.y + letter.up))
+            placed.append(Placed(
+                letter.glyph, base.x + letter.right, base.y + letter.up, base.middle, base.width
+            ))
         else:
-            placed.append(Placed(letter.glyph, pen + letter.right, letter.up))
+            middle = pen + 0.5 * letter.advance
+            placed.append(Placed(
+                letter.glyph, pen + letter.right, letter.up, middle, letter.advance
+            ))
         pen += letter.advance
     return pen
 

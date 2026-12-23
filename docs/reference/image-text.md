@@ -8,6 +8,7 @@ first draft; [roadmap](../../ROADMAP.md) 4.8.15 lists what follows.
 | --- | --- |
 | [`Font.truetype(path, size, index=0)`](#drawing-text) | Reads a font, a `.ttf`, `.otf` or `.ttc` file, `size` pixels large |
 | [`font.path(text, start=(0.0, 0.0))`](#drawing-text) | The outlines of `text`, whose baseline begins at `start` |
+| [`font.path_along(text, path, start=0.0)`](#text-along-a-path) | The outlines of `text` with its letters standing on `path` |
 | [`font.getlength(text)`](#placing-text) | How far the text goes along its line, in pixels |
 | [`font.getmetrics()`](#placing-text) | How far a line reaches above its baseline and below it |
 | [`font.size`](#placing-text) | The size, which can be changed |
@@ -94,6 +95,50 @@ at size 187.5 it is 300 wide
 inch it is the size in points; for a picture printed at 300, a size in points is `points * 300 /
 72`.
 
+## Text along a path
+
+`path_along` sets the letters of one line on a [path](image-paths.md): a name along a river on a
+map, or around the rim of a dial. Each letter stands on the path at its own middle and is turned as
+the path turns below it. `start` is how far along the path the text begins, in pixels, and
+`path.length()` how long the path is. This program centres a word on an arch, and writes another at
+the top of a circle:
+
+```python
+from images.fonts import Font
+from images.paths import Path
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    font = Font.truetype("baryon-test.ttf", 40.0)
+    arch = Path.from_svg("M 20 150 C 80 50 220 50 280 150")
+    start = (arch.length() - font.getlength("Viol")) / 2.0
+    print(f"the arch is {arch.length():.1f} long, and the word starts at {start:.1f}")
+    left, top, right, bottom = font.path_along("Viol", arch, start).bounds()
+    print(f"the letters lie from ({left:.1f}, {top:.1f}) to ({right:.1f}, {bottom:.1f})")
+
+    # An ellipse starts at its right side and runs clockwise, so its top is three quarters along.
+    rim = Path.ellipse((50.0, 50.0, 250.0, 250.0))
+    start = 0.75 * rim.length() - font.getlength("Viol") / 2.0
+    left, top, right, bottom = font.path_along("Viol", rim, start).bounds()
+    print(f"on the rim from ({left:.1f}, {top:.1f}) to ({right:.1f}, {bottom:.1f})")
+```
+
+```text
+the arch is 314.1 long, and the word starts at 125.1
+the letters lie from (115.2, 46.2) to (183.6, 77.7)
+on the rim from (113.6, 21.2) to (185.9, 54.1)
+```
+
+- The text runs in the direction in which the path was drawn, and stands on its left. On a circle of
+  `Path.ellipse` that is the outside.
+- A letter whose middle is past an end of the path is left out, so a text too long for its path is
+  cut short. Compare `getlength` with `path.length()` first.
+- On a closed path the text goes on where the path meets itself, and stops after one round.
+- Where a path bends sharply, letters meet on the inner side of the bend and part on the outer. A
+  smoother path or a smaller `size` helps.
+
+These are the rules of `textPath` in SVG 2, which browsers follow too.
+
 ## What is drawn
 
 Letters are drawn exactly as the font's maker drew them, with soft edges. The hints in a font, small
@@ -109,8 +154,8 @@ looks softer than in a window, and looks right in print.
 - Variable fonts are drawn in their default form, and coloured ones without their colours.
 
 Not built yet: a font's optional features, such as small capitals, and a way to turn the standard ones
-off; text along a path (roadmap 4.8.15.5); finding installed fonts by name (4.8.15.6); broken and
-justified lines (4.8.15.7); and scripts that need shaping.
+off; finding installed fonts by name (roadmap 4.8.15.6); broken and justified lines (4.8.15.7); and
+scripts that need shaping.
 
 ## Errors
 
@@ -121,6 +166,7 @@ justified lines (4.8.15.7); and scripts that need shaping.
 | A font with no table of Unicode characters, or with no outlines, only pictures | `OSError` |
 | A script that cannot be drawn yet | `ValueError`, with the character's number |
 | A `size` that is not above 0, or a `start` that is not finite | `ValueError` |
+| `path_along` with several lines of text, or a path that is not one curve with a length | `ValueError` |
 
 A font from a stranger is safe to open. Every number in it is checked before it is used, and a
 letter can have no more points than the format allows.
