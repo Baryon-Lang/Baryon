@@ -1,12 +1,13 @@
 # TIFF files and what they hold
 
-The files [`../../build/tiff.rs`](../../build/tiff.rs) reads (roadmap 4.6.13.1).
+The files [`../../build/tiff.rs`](../../build/tiff.rs) reads (roadmap 4.6.13.1 and 4.6.13.2).
 
 | File | What it is |
 | --- | --- |
 | `images.txt` | 191 pictures in TIFF files. Each line is a name, the file in hexadecimal, which of its pages holds the picture, the picture's height, width, channels and bits a sample, and the CRC-32 of its samples |
 | `damaged.txt` | 63 files that are broken or use something that is not supported, one for each rule the reader checks, and two with nothing wrong that matters |
 | `decode.byn` | The program that reads both lists, and that cuts and changes one small file at every byte |
+| `encode.byn` | The program that writes every picture of the first list again, and some of its own making, and reads them back |
 | `record.py` | The script that writes both lists |
 
 ## Where the expected samples come from

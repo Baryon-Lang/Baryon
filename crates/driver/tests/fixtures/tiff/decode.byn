@@ -1,7 +1,7 @@
-"""Reads every TIFF file of `images.txt` and compares its picture with the one it was made from, then
-prints what each broken file of `damaged.txt` gives, and what is left of one small file cut at every
-byte and with every byte changed. Each line is a name and a file's bytes in hexadecimal; `record.py`
-writes both lists.
+"""Reads every TIFF file of `images.txt` and compares its picture with the one it was made from,
+then prints what each broken file of `damaged.txt` gives, and what is left of one small file cut at
+every byte and with every byte changed. Each line is a name and a file's bytes in hexadecimal;
+`record.py` writes both lists.
 """
 
 from zlib import crc32

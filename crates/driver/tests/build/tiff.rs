@@ -1,5 +1,5 @@
-//! The image library's TIFF reader (roadmap 4.6.13.1), built and run. A program cannot import its
-//! files, so the test puts copies of them beside the program.
+//! The image library's TIFF reader and writer (roadmap 4.6.13.1 and 4.6.13.2), built and run. A
+//! program cannot import their files, so each test puts copies of them beside the program.
 //!
 //! The TIFF files and what they were made from are in `tests/fixtures/tiff`; its `README.md` says how
 //! they were made.
@@ -79,10 +79,15 @@ of 200 cuts 0 still give a picture, and 450 changes
 fine-trailing-bytes: 4 5 3 8 2968289262
 ";
 
-/// The program and the library's files that read a TIFF file, by name, with the internal files of
-/// `zlib` they use.
-const FILES: [(&str, &str); 7] = [
-    ("main.byn", include_str!("../fixtures/tiff/decode.byn")),
+/// What the program that writes files prints.
+const WRITTEN: &str = "\
+1528 files hold what they were made from, and 0 do not
+240 more
+60 pages of 60 in one file
+";
+
+/// The library's files that read a TIFF file, by name, with the internal files of `zlib` they use.
+const READER: [(&str, &str); 6] = [
     ("tiff_read.byn", include_str!("../../library/tiff_read.byn")),
     (
         "tiff_codes.byn",
@@ -106,17 +111,34 @@ const FILES: [(&str, &str); 7] = [
     ),
 ];
 
-/// Every picture is what its file was made from, to the bit, over every layout, compression and
-/// number type that is supported; each other file gives an error that says what is wrong with it or
-/// what it uses; and a small file, cut at every byte and with each byte changed, gives a picture or
-/// an error. A debug build also checks that no sum passes an integer's range.
+/// The files that write one, beyond the reader's.
+const WRITER: [(&str, &str); 4] = [
+    (
+        "tiff_write.byn",
+        include_str!("../../library/tiff_write.byn"),
+    ),
+    (
+        "tiff_encode.byn",
+        include_str!("../../library/tiff_encode.byn"),
+    ),
+    (
+        "zlib_codes.byn",
+        include_str!("../../library/zlib_codes.byn"),
+    ),
+    (
+        "zlib_deflate.byn",
+        include_str!("../../library/zlib_deflate.byn"),
+    ),
+];
+
+/// Builds the package `name` of the `files`, runs it with both lists beside it, and expects it to
+/// print `expected`.
 ///
 /// # Errors
 ///
 /// Fails when the package cannot be written or the program cannot be run.
-#[test]
-fn pictures_come_back_to_the_bit_and_damage_is_named() -> io::Result<()> {
-    let directory = package("tiff-decode", &FILES)?;
+fn check(name: &str, files: &[(&str, &str)], expected: &str) -> io::Result<()> {
+    let directory = package(name, files)?;
     for (file, text) in [
         ("images.txt", include_str!("../fixtures/tiff/images.txt")),
         ("damaged.txt", include_str!("../fixtures/tiff/damaged.txt")),
@@ -127,6 +149,36 @@ fn pictures_come_back_to_the_bit_and_damage_is_named() -> io::Result<()> {
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = program_command(&program).current_dir(&directory).output()?;
     assert_eq!(stderr(&ran), "");
-    assert_eq!(String::from_utf8_lossy(&ran.stdout), EXPECTED);
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), expected);
     Ok(())
+}
+
+/// Every picture is what its file was made from, to the bit, over every layout, compression and
+/// number type that is supported; each other file gives an error that says what is wrong with it or
+/// what it uses; and a small file, cut at every byte and with each byte changed, gives a picture or
+/// an error. A debug build also checks that no sum passes an integer's range.
+///
+/// # Errors
+///
+/// Fails when the package cannot be written or the program cannot be run.
+#[test]
+fn pictures_come_back_to_the_bit_and_damage_is_named() -> io::Result<()> {
+    let mut files = vec![("main.byn", include_str!("../fixtures/tiff/decode.byn"))];
+    files.extend(READER);
+    check("tiff-decode", &files, EXPECTED)
+}
+
+/// Every one of those pictures written again holds the same samples, in each compression, with and
+/// without a predictor, as TIFF and as `BigTIFF`. So do pictures of one pixel, one row and many
+/// strips, one to a file and all in one.
+///
+/// # Errors
+///
+/// Fails when the package cannot be written or the program cannot be run.
+#[test]
+fn written_pictures_read_back_the_same() -> io::Result<()> {
+    let mut files = vec![("main.byn", include_str!("../fixtures/tiff/encode.byn"))];
+    files.extend(READER);
+    files.extend(WRITER);
+    check("tiff-encode", &files, WRITTEN)
 }
