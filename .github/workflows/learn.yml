@@ -10,6 +10,7 @@ on:
     branches: [main]
     paths: ["docs/**", "xtask/**", ".github/workflows/learn.yml"]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths: ["docs/**", "xtask/**", ".github/workflows/learn.yml"]
   workflow_dispatch:
 
@@ -32,6 +33,8 @@ env:
 jobs:
   build:
     name: Build the Learn site
+    # A draft runs nothing until it is marked ready for review (roadmap 0.9.4).
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
