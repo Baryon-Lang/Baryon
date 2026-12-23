@@ -17,12 +17,18 @@ What has merged since 0.5.0.
   `binary_fill_holes`, `grey_erosion`, `grey_opening`, `grey_closing`, `distance_transform_edt`,
   `center_of_mass`, `shift` and `rotate`
   ([Image filters and measurements](docs/reference/ndimage.md), roadmap 3.22.4).
+- The TESS period search, a whole program to read and run: it searches a thousand real light
+  curves for repeating waves and transits, beside the same program in AstroPy
+  ([bench/applications/tess](bench/applications/tess/README.md)).
 
 ### Changed
 
 - `ndimage`'s `correlate1d`, `convolve1d`, `gaussian_filter` and `gaussian_filter1d` of an image and
   an `affine_transform` with a full matrix run on every core, with the same bits
   ([ndimage's cost](docs/reference/ndimage.md#cost), roadmap 3.22.4).
+- `BoxLeastSquares`' `"fast"` method is faster than AstroPy's compiled C, with the same answers to
+  the bit: one TESS sector's light curve takes 3.24 s on one core against 3.65 s, where Baryon was
+  the slower one before ([cost](docs/reference/astrobaryon-bls.md#cost)).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
