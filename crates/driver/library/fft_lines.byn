@@ -13,7 +13,8 @@ program sees them (decision 0062).
 
 from math import cos, pi, sin
 
-from fft_engine import largest_prime_factor, power_of_two_value, smallest_prime_factor
+from fft_engine import largest_prime_factor, power_of_two_value
+from fft_passes import circle, mixed_radix, power_of_two
 
 LINES: Final = 32  # lines taken together; 16 and 64 measured slower
 
@@ -107,9 +108,9 @@ def _planned(n: int, sign: f64) -> Plan:
     assert n > 0, "an FFT needs at least one point"
     none = Array.zeros(0, complex128)
     if n & (n - 1) == 0:
-        return Plan(n, sign, POWER_OF_TWO, 0, _circle(n, n // 2, sign), none, none.copy())
+        return Plan(n, sign, POWER_OF_TWO, 0, circle(n, n // 2, sign), none, none.copy())
     if largest_prime_factor(n) <= 23:
-        return Plan(n, sign, MIXED_RADIX, 0, _circle(n, n, sign), none, none.copy())
+        return Plan(n, sign, MIXED_RADIX, 0, circle(n, n, sign), none, none.copy())
     m = 1
     while m < 2 * n - 1:
         m *= 2
@@ -124,22 +125,12 @@ def _planned(n: int, sign: f64) -> Plan:
         if j > 0:
             real[m - j, 0] = chirp[j].real
             imag[m - j, 0] = -chirp[j].imag
-    forward = _circle(m, m // 2, -1.0)
-    _power_of_two(real, imag, forward, False)
+    forward = circle(m, m // 2, -1.0)
+    power_of_two(real, imag, forward, False)
     response = Array.zeros(m, complex128)
     for k in range(m):
         response[k] = complex(real[k, 0], imag[k, 0])
     return Plan(n, sign, BLUESTEIN, m, forward, chirp, response)
-
-
-def _circle(n: int, count: int, sign: f64) -> Array[complex128, 1]:
-    """The first `count` of the `n` points `exp(sign * 2πi k / n)`, each from `cos` and `sin`
-    and never by repeated multiplication, so errors do not grow."""
-    points = Array.zeros(count, complex128)
-    for k in range(count):
-        angle = 2.0 * pi * k / n
-        points[k] = complex(cos(angle), sign * sin(angle))
-    return points
 
 
 def _transformed(
@@ -147,212 +138,11 @@ def _transformed(
 ) -> tuple[Array[f64, 2], Array[f64, 2]]:
     """The unscaled transform of each line of `real` and `imag`."""
     if plan.method == POWER_OF_TWO:
-        _power_of_two(real, imag, plan.twiddles, False)
+        power_of_two(real, imag, plan.twiddles, False)
         return real, imag
     if plan.method == MIXED_RADIX:
-        return _mixed_radix(plan, real, imag)
+        return mixed_radix(real, imag, plan.twiddles, plan.sign)
     return _bluestein(plan, real, imag)
-
-
-def _mixed_radix(
-    plan: Plan, real: Owned[Array[f64, 2]], imag: Owned[Array[f64, 2]]
-) -> tuple[Array[f64, 2], Array[f64, 2]]:
-    """Transforms lines whose length n has only small prime factors, by Stockham's passes, as
-    `fft_engine._mixed_radix` does: one pass per factor of n, each reading one pair of buffers
-    and writing the other. In a pass, point `t` of block `block` lies in rows
-    `stride * (block + t * span)` on, and output `u` goes to rows `stride * (radix * block + u)`
-    on, `stride` rows each.
-    """
-    n = plan.n
-    sr = real
-    si = imag
-    tr = Array.zeros((n, sr.shape[1]))
-    ti = Array.zeros((n, sr.shape[1]))
-    length = n
-    stride = 1
-    while length > 1:
-        radix = 4 if length % 4 == 0 else smallest_prime_factor(length)
-        span = length // radix
-        if radix == 4:
-            _radix_four(sr, si, tr, ti, plan, span, stride)
-        elif radix == 2:
-            _radix_two(sr, si, tr, ti, plan, span, stride)
-        else:
-            _radix_odd(sr, si, tr, ti, plan, span, stride, radix)
-        swap_r = sr
-        sr = tr
-        tr = swap_r
-        swap_i = si
-        si = ti
-        ti = swap_i
-        length = span
-        stride *= radix
-    return sr, si
-
-
-def _radix_two(
-    sr: Array[f64, 2], si: Array[f64, 2], tr: InOut[Array[f64, 2]], ti: InOut[Array[f64, 2]],
-    plan: Plan, span: int, stride: int,
-):
-    """A radix-2 pass: sum and difference of two points, the difference turned by
-    its twiddle factor."""
-    for block in range(span):
-        fr = plan.twiddles[block * stride].real
-        fi = plan.twiddles[block * stride].imag
-        for offset in range(stride):
-            a = offset + stride * block
-            b = a + stride * span
-            first = offset + stride * 2 * block
-            second = first + stride
-            for m in range(sr.shape[1]):
-                r = sr[a, m] - sr[b, m]
-                i = si[a, m] - si[b, m]
-                tr[first, m] = sr[a, m] + sr[b, m]
-                ti[first, m] = si[a, m] + si[b, m]
-                tr[second, m] = r * fr - i * fi
-                ti[second, m] = r * fi + i * fr
-
-
-def _radix_four(
-    sr: Array[f64, 2], si: Array[f64, 2], tr: InOut[Array[f64, 2]], ti: InOut[Array[f64, 2]],
-    plan: Plan, span: int, stride: int,
-):
-    """A radix-4 pass: a four-point transform, whose roots are 1, ±i and -1 so it
-    needs no multiplication, then each output but the first turned by its twiddle factor."""
-    sign = plan.sign
-    for block in range(span):
-        r1 = plan.twiddles[block * stride].real
-        i1 = plan.twiddles[block * stride].imag
-        r2 = plan.twiddles[2 * block * stride].real
-        i2 = plan.twiddles[2 * block * stride].imag
-        r3 = plan.twiddles[3 * block * stride].real
-        i3 = plan.twiddles[3 * block * stride].imag
-        for offset in range(stride):
-            a = offset + stride * block
-            b = a + stride * span
-            c = b + stride * span
-            d = c + stride * span
-            first = offset + stride * 4 * block
-            second = first + stride
-            third = second + stride
-            fourth = third + stride
-            for m in range(sr.shape[1]):
-                sum_ac_r = sr[a, m] + sr[c, m]
-                sum_ac_i = si[a, m] + si[c, m]
-                less_ac_r = sr[a, m] - sr[c, m]
-                less_ac_i = si[a, m] - si[c, m]
-                sum_bd_r = sr[b, m] + sr[d, m]
-                sum_bd_i = si[b, m] + si[d, m]
-                turned_r = -sign * (si[b, m] - si[d, m])
-                turned_i = sign * (sr[b, m] - sr[d, m])
-                tr[first, m] = sum_ac_r + sum_bd_r
-                ti[first, m] = sum_ac_i + sum_bd_i
-                r = less_ac_r + turned_r
-                i = less_ac_i + turned_i
-                tr[second, m] = r * r1 - i * i1
-                ti[second, m] = r * i1 + i * r1
-                r = sum_ac_r - sum_bd_r
-                i = sum_ac_i - sum_bd_i
-                tr[third, m] = r * r2 - i * i2
-                ti[third, m] = r * i2 + i * r2
-                r = less_ac_r - turned_r
-                i = less_ac_i - turned_i
-                tr[fourth, m] = r * r3 - i * i3
-                ti[fourth, m] = r * i3 + i * r3
-
-
-def _radix_odd(
-    sr: Array[f64, 2], si: Array[f64, 2], tr: InOut[Array[f64, 2]], ti: InOut[Array[f64, 2]],
-    plan: Plan, span: int, stride: int, radix: int,
-):
-    """A pass of an odd prime `radix`: each output is the sum of the points times
-    their roots, from the first point on, then turned by its twiddle factor. The sums grow in
-    `tr` and `ti` by two points at a time, one after the other."""
-    leap = stride * span
-    apart = plan.n // radix  # `twiddles[k * apart]` is the k-th of `radix` points on the circle
-    root_r = Array.zeros((radix, radix))
-    root_i = Array.zeros((radix, radix))
-    for u in range(radix):
-        for t in range(radix):
-            root_r[u, t] = plan.twiddles[(t * u) % radix * apart].real
-            root_i[u, t] = plan.twiddles[(t * u) % radix * apart].imag
-    for block in range(span):
-        for offset in range(stride):
-            first = offset + stride * block
-            for u in range(radix):
-                out = offset + stride * (radix * block + u)
-                for t in range(1, radix, 2):
-                    a = first + t * leap
-                    b = a + leap
-                    ar = root_r[u, t]
-                    ai = root_i[u, t]
-                    br = root_r[u, t + 1]
-                    bi = root_i[u, t + 1]
-                    if t == 1:
-                        for m in range(sr.shape[1]):
-                            r = sr[first, m] + (sr[a, m] * ar - si[a, m] * ai)
-                            i = si[first, m] + (sr[a, m] * ai + si[a, m] * ar)
-                            tr[out, m] = r + (sr[b, m] * br - si[b, m] * bi)
-                            ti[out, m] = i + (sr[b, m] * bi + si[b, m] * br)
-                    else:
-                        for m in range(sr.shape[1]):
-                            r = tr[out, m] + (sr[a, m] * ar - si[a, m] * ai)
-                            i = ti[out, m] + (sr[a, m] * ai + si[a, m] * ar)
-                            tr[out, m] = r + (sr[b, m] * br - si[b, m] * bi)
-                            ti[out, m] = i + (sr[b, m] * bi + si[b, m] * br)
-                fr = plan.twiddles[block * u * stride].real
-                fi = plan.twiddles[block * u * stride].imag
-                for m in range(sr.shape[1]):
-                    r = tr[out, m]
-                    i = ti[out, m]
-                    tr[out, m] = r * fr - i * fi
-                    ti[out, m] = r * fi + i * fr
-
-
-def _power_of_two(
-    real: InOut[Array[f64, 2]], imag: InOut[Array[f64, 2]], twiddles: Array[complex128, 1],
-    conjugated: bool,
-):
-    """Transforms lines whose length n is a power of two, in place, as
-    `fft_engine._power_of_two` does: bit-reversal order, then log2(n) passes of butterflies, each
-    twiddle factor read from the n / 2 in `twiddles`, or its conjugate when `conjugated`, which
-    transforms the other way.
-    """
-    n = real.shape[0]
-    j = 0
-    for i in range(1, n):
-        bit = n >> 1
-        while j & bit != 0:
-            j ^= bit
-            bit >>= 1
-        j |= bit
-        if i < j:
-            for m in range(real.shape[1]):
-                swap = real[i, m]
-                real[i, m] = real[j, m]
-                real[j, m] = swap
-                swap = imag[i, m]
-                imag[i, m] = imag[j, m]
-                imag[j, m] = swap
-    size = 2
-    while size <= n:
-        half = size // 2
-        for start in range(0, n, size):
-            for k in range(half):
-                fr = twiddles[k * (n // size)].real
-                fi = twiddles[k * (n // size)].imag
-                if conjugated:
-                    fi = -fi
-                top = start + k
-                bottom = top + half
-                for m in range(real.shape[1]):
-                    r = real[bottom, m] * fr - imag[bottom, m] * fi
-                    c = real[bottom, m] * fi + imag[bottom, m] * fr
-                    real[bottom, m] = real[top, m] - r
-                    imag[bottom, m] = imag[top, m] - c
-                    real[top, m] += r
-                    imag[top, m] += c
-        size *= 2
 
 
 def _bluestein(
@@ -383,7 +173,7 @@ def _bluestein(
             value = value * plan.chirp[j]
             ar[j, m] = value.real
             ai[j, m] = value.imag
-    _power_of_two(ar, ai, plan.twiddles, False)
+    power_of_two(ar, ai, plan.twiddles, False)
     for k in range(plan.m):
         rr = plan.response[k].real
         ri = plan.response[k].imag
@@ -392,7 +182,7 @@ def _bluestein(
             i = ai[k, m]
             ar[k, m] = r * rr - i * ri
             ai[k, m] = r * ri + i * rr
-    _power_of_two(ar, ai, plan.twiddles, True)
+    power_of_two(ar, ai, plan.twiddles, True)
     out_r = Array.zeros((n, lines))
     out_i = Array.zeros((n, lines))
     scale = 1.0 / plan.m
