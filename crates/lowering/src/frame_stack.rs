@@ -106,7 +106,7 @@ impl<'db> Builder<'db> {
         let mut whole = first;
         let mut newest = None;
         for part in rest {
-            let next = self.object_call("joined", vec![whole, part], stored, node)?;
+            let next = self.object_call(("joined", stored), vec![whole, part], stored, node)?;
             if let Some(step) = newest.replace(next) {
                 self.drop_later(step);
             }

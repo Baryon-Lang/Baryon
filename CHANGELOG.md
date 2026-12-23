@@ -66,6 +66,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`TimeSeries.read(path, format="tess.fits")`**, and `"kepler.fits"`, reads a light curve into a
   `DataFrame` whose `time` column holds times, with the rows that have none dropped, as AstroPy does
   ([reference](docs/reference/astrobaryon-timeseries.md#timeseriesread), roadmap 4.2.6.10).
+- **A `DataFrame` column of sky positions**, `place: SkyCoord`: one frame of reference, with distances,
+  motions and times of observation kept row by row through every operation. Two frames of reference in
+  one column stop the program. Files do not take positions yet
+  ([reference](docs/reference/astrobaryon-table.md#columns-of-positions), roadmap 4.2.6.5).
 
 ### Changed
 

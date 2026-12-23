@@ -12,7 +12,7 @@
 
 use super::Body;
 use super::calls::Arguments;
-use crate::frames::TIMES_AS_NUMBERS;
+use crate::frames::ColumnClass;
 use syntax::NodeId;
 use types::{Column, Primitive, Type, TypeKind};
 
@@ -153,15 +153,15 @@ impl<'db> Body<'db> {
                 column.name,
                 self.show(column.element)
             );
-            let label = if self.quantity_parts(column.element).is_some() {
-                "a column with a unit cannot hold `None` yet"
-            } else {
-                "a column of times cannot hold `None` yet"
-            };
+            let held = ColumnClass::of(self.db, column.element)
+                .map_or("a column with a unit".to_owned(), |class| {
+                    format!("a column of {}", class.values())
+                });
+            let label = format!("{held} cannot hold `None` yet");
             return self.lowerer.error(
                 node,
                 &message,
-                label,
+                &label,
                 Some(
                     "`how=\"inner\"`, the default, keeps only the rows both frames have, so it \
                      leaves none",
@@ -279,8 +279,8 @@ impl<'db> Body<'db> {
         }
         let label = match key.element.kind(self.db) {
             TypeKind::Primitive(Primitive::Complex(_)) => Some(("complex numbers", None)),
-            TypeKind::Struct(_) => Some(("times", Some(TIMES_AS_NUMBERS))),
-            _ => None,
+            _ => ColumnClass::of(self.db, key.element)
+                .map(|class| (class.values(), Some(class.as_numbers()))),
         };
         if let Some((label, hint)) = label {
             let message = format!(
