@@ -54,6 +54,7 @@ mod dicts;
 mod early_moves;
 mod elementwise;
 mod errors;
+mod everyday_builtins;
 mod exact_sums;
 mod exclusive;
 mod exhaustive;

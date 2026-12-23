@@ -314,6 +314,7 @@ mod dicts;
 mod errors;
 mod escapes;
 mod evaluation_order;
+mod everyday_builtins;
 mod expressions;
 mod facts;
 mod field_defaults;

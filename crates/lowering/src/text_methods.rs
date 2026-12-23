@@ -16,7 +16,8 @@
 
 use crate::builder::Builder;
 use mir::{
-    Argument, Builtin, Callee, Constant, Operand, Place, SliceIndex, TerminatorKind, TextMethod,
+    Argument, Builtin, Callee, Constant, ConstantValue, Operand, Place, SliceIndex, TerminatorKind,
+    TextMethod,
 };
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Primitive, Type, TypeKind};
@@ -78,7 +79,9 @@ impl<'db> Builder<'db> {
 
     /// `text.method(arguments…)` into `place`, `arguments` starting with the text: `split`,
     /// `strip`, `lstrip`, `rstrip`, `join`, `startswith`, `endswith`, `find`, `replace`,
-    /// `lower`, `upper` or `encode`, each argument borrowed, or `copy`, which builds a new `str`.
+    /// `lower`, `upper`, `title`, `isdigit` or `encode`, each argument borrowed, `copy`, which
+    /// builds a new `str`, or one of the methods of
+    /// [`text_with_defaults`](Self::text_with_defaults).
     /// `split` and the strips without an argument work on whitespace.
     pub(crate) fn text_method(
         &mut self,
@@ -101,7 +104,12 @@ impl<'db> Builder<'db> {
             ("replace", _) => TextMethod::Replace,
             ("lower", _) => TextMethod::Lower,
             ("upper", _) => TextMethod::Upper,
+            ("title", _) => TextMethod::Title,
+            ("isdigit", _) => TextMethod::IsDigit,
             ("encode", _) => TextMethod::Encode,
+            ("count" | "splitlines" | "ljust" | "rjust" | "center", _) => {
+                return self.text_with_defaults(place, method, arguments, node);
+            }
             _ => return self.unsupported(node, &format!("the `str` method `{method}`")),
         };
         let arguments = arguments
@@ -109,6 +117,64 @@ impl<'db> Builder<'db> {
             .map(|&argument| Argument::Borrow(self.borrow(argument)))
             .collect();
         self.text_call(place, Builtin::Text(text_method), arguments, node);
+    }
+
+    /// `text.method(arguments…)` into `place`, for a method that takes a number or a `bool`
+    /// beside its text (roadmap 1.7.74): `count(sub, start, end)`, `splitlines(keepends)`, and
+    /// `ljust`, `rjust` and `center` of `(width, fillchar)`. An argument left out has Python's
+    /// default: the whole text, no line ends, and a space.
+    fn text_with_defaults(
+        &mut self,
+        place: Place,
+        method: &str,
+        arguments: &[NodeId],
+        node: NodeId,
+    ) {
+        let int = self.int_type();
+        let Some((&text, rest)) = arguments.split_first() else {
+            return;
+        };
+        let mut passed = vec![Argument::Borrow(self.borrow(text))];
+        let number = |builder: &mut Self, at: usize, default: i64| {
+            Argument::Owned(match rest.get(at) {
+                Some(&given) => builder.operand_as(given, int),
+                None => Operand::Constant(Constant::integer(int, i128::from(default))),
+            })
+        };
+        let text_method = match method {
+            "count" => {
+                passed.extend(rest.first().map(|&sub| Argument::Borrow(self.borrow(sub))));
+                passed.push(number(self, 1, 0));
+                passed.push(number(self, 2, i64::MAX));
+                TextMethod::Count
+            }
+            "splitlines" => {
+                passed.push(Argument::Owned(match rest.first() {
+                    Some(&keep) => self.operand(keep),
+                    None => Operand::Constant(Constant {
+                        ty: self.boolean_type(),
+                        value: ConstantValue::Bool(false),
+                    }),
+                }));
+                TextMethod::SplitLines
+            }
+            _ => {
+                passed.push(number(self, 0, 0));
+                passed.push(match rest.get(1) {
+                    Some(&fill) => Argument::Borrow(self.borrow(fill)),
+                    None => Argument::Owned(Operand::Constant(Constant {
+                        ty: self.ty(text),
+                        value: ConstantValue::Str(" ".to_owned()),
+                    })),
+                });
+                match method {
+                    "ljust" => TextMethod::PadEnd,
+                    "rjust" => TextMethod::PadStart,
+                    _ => TextMethod::Center,
+                }
+            }
+        };
+        self.text_call(place, Builtin::Text(text_method), passed, node);
     }
 
     /// `data.decode()` into `place` (decision 0064): a new `str` of the borrowed bytes, or the

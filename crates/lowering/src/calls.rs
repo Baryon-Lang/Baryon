@@ -101,6 +101,8 @@ impl<'db> Builder<'db> {
             | types::Callee::Method(_)
             | types::Callee::Constructor(_) => {}
             types::Callee::Conversion(to) => self.conversion(place, *to, &arguments, node),
+            types::Callee::Builtin(name)
+                if self.everyday_builtin(&place, name, &arguments, node) => {}
             types::Callee::Builtin(name) => self.named_builtin(place, name, &arguments, node),
             types::Callee::Value => self.value_call(place, &arguments, node),
         }

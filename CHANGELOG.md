@@ -5,6 +5,17 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+Changes merged since 0.5.0. They become the notes of the next release.
+
+### Added
+
+- `count`, `title`, `isdigit`, `splitlines`, `ljust`, `rjust` and `center` on a `str`, and `chr`
+  and `ord`, each as in Python, over every script Unicode knows
+  ([Text methods](docs/reference/types.md#indexing-slicing-and-methods), roadmap 1.7.71 and
+  1.7.74).
+
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
 Everything merged since 0.4.2. AstroBaryon and Photutils-Baryon, previews until now, become

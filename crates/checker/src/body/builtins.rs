@@ -20,6 +20,9 @@ impl<'db> Body<'db> {
         if let Some(ty) = self.keyword_builtin(node, name, arguments) {
             return ty;
         }
+        if let Some(ty) = self.everyday_builtin(node, name, arguments) {
+            return ty;
+        }
         let all: Vec<NodeId> = arguments
             .positional
             .iter()

@@ -350,7 +350,7 @@ def f(x: f64, s: str) -> str:
     print(x.real)
     s.copy()
     s.upper()
-    return s.title()
+    return s.swapcase()
 ";
     assert_eq!(
         check_one(program),
@@ -361,12 +361,12 @@ def f(x: f64, s: str) -> str:
   |           ^^^^^^ not defined on this type
   = note: version 0 defines no methods or attributes on numbers, `bool`, enums or tuples
 
-error: `str` has no method `title`
+error: `str` has no method `swapcase`
  --> main.byn:5:12
   |
-5 |     return s.title()
-  |            ^^^^^^^ not defined on `str`
-  = note: a `str` has the methods `split`, `strip`, `lstrip`, `rstrip`, `join`, `startswith`, `endswith`, `find`, `replace`, `lower`, `upper`, `encode` and `copy`"
+5 |     return s.swapcase()
+  |            ^^^^^^^^^^ not defined on `str`
+  = note: a `str` has the methods `split`, `strip`, `lstrip`, `rstrip`, `join`, `startswith`, `endswith`, `find`, `count`, `replace`, `lower`, `upper`, `title`, `isdigit`, `splitlines`, `ljust`, `rjust`, `center`, `encode` and `copy`"
     );
 }
 

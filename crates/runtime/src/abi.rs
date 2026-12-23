@@ -35,6 +35,7 @@ mod sort;
 mod streams;
 mod string_lists;
 mod string_methods;
+mod string_words;
 mod strings;
 mod subprocess;
 mod sum;
@@ -131,12 +132,17 @@ pub use streams::{
     RaisedEndOfInput, baryon_rt_file_print, baryon_rt_file_standard, baryon_rt_input,
 };
 pub use string_lists::{
-    OwnedList, TextValue, baryon_rt_str_join, baryon_rt_str_split, baryon_rt_str_split_whitespace,
+    OwnedList, TextValue, baryon_rt_str_join, baryon_rt_str_split, baryon_rt_str_split_lines,
+    baryon_rt_str_split_whitespace,
 };
 pub use string_methods::{
     baryon_rt_str_ends_with, baryon_rt_str_find, baryon_rt_str_lower, baryon_rt_str_replace,
     baryon_rt_str_starts_with, baryon_rt_str_strip, baryon_rt_str_strip_characters,
     baryon_rt_str_take, baryon_rt_str_upper,
+};
+pub use string_words::{
+    baryon_rt_str_code_of, baryon_rt_str_count, baryon_rt_str_from_code, baryon_rt_str_is_digit,
+    baryon_rt_str_pad, baryon_rt_str_title,
 };
 pub use strings::{baryon_rt_str_compare, baryon_rt_str_contains, baryon_rt_str_length};
 pub use subprocess::{CompletedProcess, baryon_rt_subprocess_run};

@@ -245,8 +245,14 @@ These methods work as Python's do. Each reads the text and returns a new value; 
 | `sep.join(pieces)` | The `str`s of the `list[str]` `pieces` with `sep` between each two |
 | `text.startswith(prefix)`, `text.endswith(suffix)` | A `bool` |
 | `text.find(sub)` | The position of the first `sub`, in characters, or -1 |
+| `text.count(sub)`, `text.count(sub, start, end)` | How many times `sub` occurs without overlapping, in the whole text or between two positions, which follow the rules of a Python slice: a negative one counts from the end, and one outside the text stops at its end |
 | `text.replace(old, new)` | The text with every `old` replaced by `new` |
 | `text.lower()`, `text.upper()` | The text in lower or upper case, by Unicode's full case mapping, so `"ß".upper()` is `"SS"` |
+| `text.title()` | The text with a capital at the start of each word and small letters after it. A word starts after anything that is not a letter, so `"they're"` becomes `"They'Re"`, as in Python |
+| `text.isdigit()` | A `bool`: whether the text has a character and every one is a digit of any script, so `"42"` and `"²"` are and `"-1"`, `"1.5"` and `""` are not |
+| `text.splitlines()`, `text.splitlines(keepends)` | A `list[str]` of the lines, with their line ends when `keepends` is `True`. `"\r\n"` is one line end, and text that ends with one has no empty last line |
+| `text.ljust(width)`, `rjust(width)`, `center(width)` | The text padded with spaces to `width` characters, after it, before it or on both sides; longer text is unchanged |
+| `text.ljust(width, fill)`, `rjust(width, fill)`, `center(width, fill)` | The same, padded with the character `fill`; one that is not a single character panics |
 | `text.copy()` | A new `str` with the same text |
 
 Whitespace is what Python's `str.isspace` accepts: spaces, tabs, line ends and the other Unicode
@@ -258,6 +264,22 @@ def symbols(line: str) -> list[str]:
     """`" ar, he ,NE"` gives `['AR', 'HE', 'NE']`."""
     return [entry.strip().upper() for entry in line.split(",")]
 ```
+
+```python
+def table(names: list[str], masses: list[f64]) -> str:
+    """`(["ar", "neon"], [39.95, 20.18])` gives two lines, `Ar......  39.95` and
+    `Neon....  20.18`."""
+    lines = [
+        name.title().ljust(8, ".") + f"{mass}".rjust(7) for name, mass in zip(names, masses)
+    ]
+    return "\n".join(lines)
+```
+
+`ord(c)` is the code point of the one-character text `c`, the number Unicode gives it, and
+`chr(i)` is the character of the code point `i`: `ord("A")` is 65 and `chr(8364)` is `"€"`. Text
+of any other length panics in `ord`, where Python raises `TypeError`, and so does a number
+outside 0 to 0x10ffff in `chr`, where Python raises `ValueError`. Python's `chr` also gives the
+surrogates, 0xd800 to 0xdfff, halves of a character that UTF-8 text cannot hold; here they panic.
 
 `int(text)` and `float(text)` read a number from text as Python's do: whitespace around it (but
 not the separators `"\x1c"` to `"\x1f"`, which count as whitespace only in `strip` and `split`), a
