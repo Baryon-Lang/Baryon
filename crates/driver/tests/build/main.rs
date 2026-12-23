@@ -167,6 +167,7 @@ mod initializers;
 mod integer_edges;
 mod integrate;
 mod integrate_validation;
+mod interp1d;
 mod interpolation;
 mod ir_agreement;
 mod isophote;
