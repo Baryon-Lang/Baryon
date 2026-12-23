@@ -128,8 +128,8 @@ do; `wcs_pix2world` and `wcs_world2pix` leave it out.
 `pixel_to_world` gives a [`SkyCoord`](sky-coordinates.md) in the frame the keywords name, as
 AstroPy's `wcs_to_celestial_frame` finds it: Galactic for `GLON` and `GLAT`, whatever `RADESYS`
 says; for equatorial and ecliptic axes `RADESYS`, `"ICRS"` or `"FK5"` with `EQUINOX`, or without
-one paper I's default, ICRS without an `EQUINOX`, FK5 with one from 1984 on (and FK4, not built,
-before). Ecliptic
+one paper I's default, ICRS without an `EQUINOX`, FK5 with one from 1984 on and FK4 before.
+`"FK4-NO-E"` is FK4 without its E-terms. Ecliptic
 `ELON` and `ELAT` axes so give an ICRS or FK5 `SkyCoord`, as in AstroPy. `world_to_pixel`
 transforms a `SkyCoord` from any frame to the system's first. Both go through the distortion,
 and `world_to_pixel` gives the best pixel where the iteration does not converge.
@@ -140,7 +140,7 @@ the distortion out with `mode="wcs"`; `skycoord_to_pixel` raises `NoConvergence`
 `all_world2pix` does. Like AstroPy's, they put the longitude axis first, so for a system whose
 latitude axis comes first they take and give the pixel as `(y, x)`.
 
-A system without celestial axes, FK4 and axes AstroPy finds no frame for raise `ValueError`.
+A system without celestial axes, and axes AstroPy finds no frame for, raise `ValueError`.
 `world_to_pixel` and `skycoord_to_pixel` take one position, a list of them, or one `SkyCoord` that
 [holds many](sky-coordinate-arrays.md), which is the fastest: its positions are transformed
 together, on every core, and 100,000 take 0.013 s on 4 cores against 0.073 s as a list. Each pixel
@@ -149,6 +149,75 @@ has the same bits either way. Arrays of pixels still give a list of `SkyCoord`s.
 `astrobaryon.wcs.utils` holds `proj_plane_pixel_scales(w)`, the length of each pixel axis on the
 projection plane in degrees, and `proj_plane_pixel_area(w)`, a pixel's area in square degrees, 0
 for a matrix without an inverse.
+
+`is_proj_plane_distorted(w, maxerr=1e-5)` is whether square pixels are not square on the
+projection plane, because the matrix skews them or there is a distortion.
+`local_partial_pixel_derivatives(w, x, y)` is how much each world coordinate changes over one pixel
+along each axis, a 2 by 2 array, and `non_celestial_pixel_scales(w)` the scale of each axis of a
+system that is not celestial.
+
+## One image over another
+
+`pixel_to_pixel(first, second, x, y)` gives the pixels of the image `second` describes that show the
+sky at pixels `(x, y)` of `first`, whatever their frames, scales and distortions: what aligning or
+subtracting two images starts from. It takes numbers or arrays, counted from 0.
+
+`celestial_frame_to_wcs(frame, projection="TAN")` starts a system for an image in a frame, `ICRS()`,
+`FK5(...)`, `FK4(...)`, `FK4NoETerms(...)` or `Galactic()`: it sets `CTYPE`, `RADESYS` and `EQUINOX`,
+and leaves the scale and the reference point to fill in.
+
+## Fitting a system to stars
+
+An image without a WCS gets one from stars whose positions are known: find their pixels, match them
+to a catalog, and give both to `fit_wcs_from_points`.
+
+```python
+from astrobaryon import units as u
+from astrobaryon.coordinates import Galactic, SkyCoord
+from astrobaryon.wcs.utils import celestial_frame_to_wcs, fit_wcs_from_points, pixel_to_pixel
+
+
+def main() -> Raises[None, ValueError]:
+    # Five stars of the Pleiades: where a camera saw them, and where they are.
+    x = Array([1021.4, 640.2, 305.9, 1410.8, 233.1])
+    y = Array([512.6, 498.1, 420.7, 815.3, 803.5])
+    ra = Array([56.8711, 57.2906, 57.6586, 56.4419, 57.7383]) * u.deg
+    dec = Array([24.1051, 24.0534, 23.9322, 24.4672, 24.3541]) * u.deg
+    w = fit_wcs_from_points((x.copy(), y.copy()), SkyCoord(ra=ra, dec=dec))
+    centre = w.pixel_to_world(800.0, 600.0)
+    print(f"{centre.ra.degree:.4f} {centre.dec.degree:.4f}")
+
+    galactic = celestial_frame_to_wcs(Galactic())
+    galactic.wcs.crval = Array([166.6, -23.5])
+    galactic.wcs.crpix = Array([500.5, 500.5])
+    galactic.wcs.cdelt = Array([-0.001, 0.001])
+    i, j = pixel_to_pixel(w, galactic, 800.0, 600.0)
+    print(f"{i:.2f} {j:.2f}")
+```
+
+It prints what AstroPy 8.0.3 prints:
+
+```text
+57.1150 24.1790
+322.36 748.87
+```
+
+`fit_wcs_from_points(xy, world_coords, proj_point="center", projection="TAN", sip_degree=None)`
+fits the matrix and the reference pixel by least squares, in the frame of the positions: ICRS, FK5,
+FK4, FK4 without its E-terms, or Galactic. Count the pixels from 0, as the fitted system's own
+methods do.
+
+- `proj_point` is where the projection touches the sky: the middle of the positions, or a `SkyCoord`.
+- `projection` is a three-letter code, or a `WCS` to start from, whose projection and matrix are the
+  first guess. A code starts from a degree a pixel, which `TAN` and `STG` can map; the projections
+  that end at an edge, such as `SIN`, `ARC` and `ZEA`, raise `ValueError`, "Residuals are not finite
+  in the initial point.", as in AstroPy, unless they get a `WCS` with about the right scale. Give a
+  `WCS` by name, `projection=w`, or after a `proj_point` that is a `SkyCoord`.
+- `sip_degree` fits SIP polynomials of that degree too, which take at least as many stars as they
+  have terms: 6 for degree 2 and 10 for degree 3.
+
+The arrays go into the pair `(x, y)` and are gone after the call; pass copies, as above, to keep
+them.
 
 ## Distortion
 
@@ -249,12 +318,18 @@ def main() -> Raises[None, KeyError | ValueError]:
 | `InvalidTransformError`, `SingularMatrixError` and the other wcslib errors | `ValueError` | The same messages, but for an ill-conditioned pole, which says only that |
 | `w.wcs.set()` | Not needed | The system is made ready at each call, so `lonpole` and `latpole` keep what was set |
 | `proj_plane_pixel_scales`, `proj_plane_pixel_area` | The same | Bit for bit |
+| `is_proj_plane_distorted`, `non_celestial_pixel_scales` | The same | |
+| `local_partial_pixel_derivatives(w, x, y, normalize_by_world=True)` | The same | |
+| `pixel_to_pixel(first, second, x, y)` | The same | Celestial systems only; AstroPy's also takes linear ones |
+| `celestial_frame_to_wcs(frame, projection)` | The same | Not from ITRS and planetary frames, which take keywords not built |
+| `wcs_to_celestial_frame(w)` | `w.pixel_to_world(x, y)` | A function gives one class, and this one's would depend on the header; the positions are in the frame |
+| `fit_wcs_from_points((x, y), stars, ...)` | The same | Within 4e-11 degrees. AstroPy's documentation counts the pixels from 1, but its fit counts them from 0, and so does this one |
 | `w.sip`, `Sip(a, b, ap, bp, crpix)`, `pix2foc`, `sip_pix2foc`, `sip_foc2pix` | The same | Bit for bit; `InvalidTransformError` is `ValueError` |
 | `all_world2pix(world, origin)` on an N by 2 array | `all_world2pix(first, second, origin)` | Two arrays, as everywhere here |
 | `NoConvergence`'s `best_solution`, `accuracy` (N by 2) | `best_solution_x` and `_y`, `accuracy_x` and `_y` | Two arrays each; `slow_conv` and `divergent` empty lists where AstroPy gives None |
 | The paper IV lookup tables, `cpdis1`, `det2im1` | Not built | `has_distortion` means SIP alone |
 | `w.pixel_to_world(x_array, y_array)` | The same | A list of `SkyCoord`s, not one `SkyCoord` of many |
-| `w.world_to_pixel(c)`, `pixel_to_skycoord`, `skycoord_to_pixel` | The same | One `SkyCoord`, one of many or a list; frames FK4, ITRS and planetary not built |
+| `w.world_to_pixel(c)`, `pixel_to_skycoord`, `skycoord_to_pixel` | The same | One `SkyCoord`, one of many or a list; frames ITRS and planetary not built |
 | `w.pixel_to_world(...)` without celestial axes | `ValueError` | AstroPy gives plain numbers; `pixel_to_world_values` does that here |
 | A CAR, CEA, MER or AIT map centred within 0.01 degrees of the south pole | The right longitudes | wcslib loses digits there: 7e-8 degrees at 1e-4 from the pole, 90 degrees at 1e-7 |
 | `w.to_header(relax)` | The same | Values written whole, not to 14 digits; Baryon's own comments; no `key` |
@@ -297,6 +372,11 @@ recorded the cards AstroPy's `to_header` writes for each, with `relax=True` too 
 `to_header` writes the same keywords in the same order, with the same values to 12 significant
 digits.
 
+`tests/fixtures/wcs_fit/generate.py` made eight images of 12 to 40 stars, with systems on ICRS,
+FK5, FK4 and Galactic axes, turned any way, two with distortions, and recorded AstroPy's fit to
+each. The fitted systems put three pixels within 4e-11 degrees of where AstroPy's do. The pixels of
+images in five frames, seen in each of the others, agree within 2e-10 pixels.
+
 ## Not built yet
 
 Row 3.32 of the [roadmap](../../ROADMAP.md) holds the rest of the standard, and of AstroPy's
@@ -304,5 +384,5 @@ Row 3.32 of the [roadmap](../../ROADMAP.md) holds the rest of the standard, and 
 than two axes, spectral axes such as `WAVE-LOG`, `FREQ-W2F` and the grism's `WAVE-GRA` and
 `WAVE-GRI`, the other projections (TPV, ZPN, the conic and polyconic ones), SCAMP's distortion of
 `TAN` (`PVi_5` to `PVi_39`, idea I.93), a projection's reference point moved by `PVi_1` and
-`PVi_2` of the longitude, units other than degrees, SIN's slant parameters, the distortion
-paper's lookup tables, and FK4.
+`PVi_2` of the longitude, units other than degrees, SIN's slant parameters, and the
+distortion paper's lookup tables.
