@@ -339,6 +339,9 @@ impl<'db> Body<'db> {
         }
         let is_none = |index: NodeId| self.tree.kind(index) == SyntaxKind::None;
         let new_axes = indices.iter().any(|&index| is_none(index));
+        if self.unknown_item(base, &indices) {
+            return self.lowerer.unknown();
+        }
         for &index in indices.iter().filter(|&&index| !is_none(index)) {
             self.index(index);
         }
@@ -439,11 +442,7 @@ impl<'db> Body<'db> {
                 node,
                 &message,
                 "one index per dimension",
-                Some(if new_axes > 0 {
-                    "`None` adds a dimension and takes none: write `:` for each of the array's, such as `x[None, :]`"
-                } else {
-                    "take a row or column with a slice, such as `a[i, :]`"
-                }),
+                Some(&self.missing_slices(node, rank, indices, new_axes)),
             );
         }
         let slices = indices

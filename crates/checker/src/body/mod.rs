@@ -27,6 +27,7 @@
 //! only as reductions, and never ends early (the `parallel`, `shared` and `accumulate` modules).
 
 mod accumulate;
+mod advice;
 mod array_bytes;
 mod array_files;
 mod arrays;
@@ -138,6 +139,7 @@ mod operators;
 mod optional_arithmetic;
 mod optional_arrays;
 mod overload_headers;
+mod overload_notes;
 mod overloaded_methods;
 mod overloads;
 mod parallel;
@@ -177,6 +179,7 @@ mod text;
 mod text_arrays;
 mod text_tables;
 mod unbuilt_builtins;
+mod unhandled;
 mod union_methods;
 mod units;
 mod unrelated;
@@ -227,6 +230,7 @@ pub(crate) fn check<'db>(
     body.lent_conditionals();
     body.stored_functions();
     body.captures_outside_cases();
+    body.advise_unhandled();
     if entry.class.is_none() {
         body.overlapping_overloads(entry.name);
     }
@@ -348,6 +352,9 @@ struct Body<'db> {
     /// While a `while` loop's condition is checked, the errors it can fail with: the
     /// condition runs again after each pass (the `flow` module).
     raising: Option<Vec<Type<'db>>>,
+    /// The errors reported as neither handled nor declared, whose notes are written at the end
+    /// of the body (the `unhandled` module).
+    unhandled: Vec<unhandled::Unhandled<'db>>,
     /// The enclosing `prange` and `simd` loops, innermost last: at most one of each, the
     /// `simd` loop inside the `prange` one (the `parallel` module).
     parallel: Vec<parallel::Parallel>,
