@@ -115,7 +115,7 @@ fn members(cursor: &Cursor<'_>, base: NodeId) -> Vec<Completion> {
     let own = class.file(db) == cursor.file;
     let value = cursor.expression(base);
     match &db.declaration(class).declaration {
-        Declaration::Enum { variants } if value.is_none() => variants
+        Declaration::Enum { variants, .. } if value.is_none() => variants
             .iter()
             .filter(|variant| own || is_public(variant))
             .map(|variant| Completion {
