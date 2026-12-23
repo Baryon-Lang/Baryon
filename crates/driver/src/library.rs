@@ -94,6 +94,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "coordinates_matching",
     "coordinates_sites",
     "coordinates_sky",
+    "coordinates_sky_apart",
     "coordinates_sky_chosen",
     "coordinates_sky_interpolated",
     "coordinates_sky_many",

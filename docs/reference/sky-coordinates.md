@@ -253,7 +253,8 @@ to make, read and transform many positions is on its own page,
 - **`a.position_angle(b)`** is the direction from `a` to `b`, east of north, from 0 to 360°, an
   `Angle` in radians, as AstroPy's.
 
-Both bring `b` into `a`'s frame first, at `a`'s equinox.
+Both bring `b` into `a`'s frame first, at `a`'s equinox. Either side may hold many positions:
+[Comparing many positions](sky-coordinate-arrays.md#comparing-many-positions).
 
 ## Moving a position
 
@@ -292,7 +293,7 @@ at `new_obstime`, as `pmsafe` gives them, so a second move starts from them, as 
 | `get_body_barycentric(body, time, ephemeris)`, `get_body_barycentric_posvel(...)` | The same | Always au and au a day, where AstroPy gives km and km a day from a JPL file; an array of three, `p[0]` for `p.x`; one time |
 | `with erfa_astrom.set(ErfaAstromInterpolator(300 * u.s)):` | `c.transform_to(frame, erfa_astrom=ErfaAstromInterpolator(300 * u.s))` | Named by the call, not set for a block ([Faster transforms at many times](sky-interpolation.md)) |
 | `SkyCoord.from_name(name)`, `frame=` | `SkyCoord.from_name(name, catalogs)`, `frame=` | Offline, from the program's catalogs or the settings file's ([Star catalogs](catalogs.md#a-skycoord-from-a-name)); AstroPy's to the bit for the same position |
-| `SkyCoord(ra=ras * u.deg, dec=decs * u.deg)`, `c.transform_to(frame)`, `c.ra` | The same | A frame of many times pairs time `i` with position `i`, without broadcasting; arrays of length 1 are not broadcast; `list(c)` is `c.each()`; `separation`, `x`, `y` and `z` of many are not built |
+| `SkyCoord(ra=ras * u.deg, dec=decs * u.deg)`, `c.transform_to(frame)`, `c.ra` | The same | A frame of many times pairs time `i` with position `i`, without broadcasting; arrays of length 1 are not broadcast; `list(c)` is `c.each()`; `x`, `y` and `z` of many are not built |
 | `SkyCoord([...], [...])` | `SkyCoord(Angle(ras, "hourangle"), Angle(decs, "deg"))`, `ras` and `decs` arrays of numbers | Lists of texts are not read |
 
 ## Side by side with AstroPy
@@ -465,8 +466,7 @@ to about 0.1 s for a stated loss of accuracy: see
 ## Not built yet
 
 - A frame of many times broadcast against positions of another count; `obstime` taken from
-  the positions when a frame is given none; `separation`, `position_angle`,
-  `SkyCoord.from_name` and `get_body` for many positions; velocities of many positions carried
+  the positions when a frame is given none; `SkyCoord.from_name` and `get_body` for many positions; velocities of many positions carried
   through a transform.
 - A position made directly in a dated frame.
 - `get_body`, `get_body_barycentric` and `get_body_barycentric_posvel` for an array of times.
