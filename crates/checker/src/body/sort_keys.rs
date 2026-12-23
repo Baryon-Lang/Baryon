@@ -7,12 +7,30 @@
 //! a function of `<std>/sort_keys.byn` that does the same: the checker gives the key's node that
 //! function's type, and lowering calls it as it calls a function of the program.
 
+use super::calls::Arguments;
 use super::{Body, relations};
 use database::Definition;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Complex, Integer, Item, Key, Mode, Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
+    /// The value given as `key=` in a call of the built-in `callee`, if it is `sorted`.
+    pub(super) fn key_keyword(&self, callee: &str, arguments: &Arguments) -> Option<NodeId> {
+        let keywords = arguments.keywords.iter();
+        let mut keys = keywords.filter(|&&(name, _)| self.tree.text(name, self.text) == "key");
+        (callee == "sorted").then(|| keys.next().map(|&(_, value)| value))?
+    }
+
+    /// The type of `value`, given as `key=`, before [`sorted_by`](Self::sorted_by) checks it.
+    /// A built-in, `len` or `str.lower`, has no value of its own, which is an error anywhere
+    /// else, so its type here is the unknown one.
+    pub(super) fn sort_key(&mut self, value: NodeId) -> Type<'db> {
+        if self.names_built_in(value) {
+            return self.lowerer.unknown();
+        }
+        self.expression(value, None)
+    }
+
     /// Checks `value`, given as `key=` to `callee`, which sorts a list of `element`s, and whose
     /// type is `found`. Returns `result`, the type of the sort, or `Raises[result, E]` when the
     /// key function can fail with `E`; the unknown type after a report.
