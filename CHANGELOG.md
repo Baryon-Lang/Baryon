@@ -24,8 +24,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - Faster: a sine and a cosine, with the same bits. One at a time, a sine or a cosine takes 5.0
   nanoseconds where it took 7.5, and the two of one angle 7.8 where they took 10.9. In a loop that
   computes eight at a time, the two take 3.2 where they took 5.2, and 3.4 behind a test, where they
-  took 5.3 when half the elements pass and 10.8 when all do. The larger ERFA routines take 0.75 to
-  0.85 times as long as before ([In loops](docs/reference/array-functions.md#in-loops), roadmap
+  took 5.3 when half the elements pass and 10.8 when all do. Where only one element in fifty passes
+  they take 1.3 nanoseconds an element, up from 0.8. The larger ERFA routines take 0.75 to 0.85
+  times as long as before ([In loops](docs/reference/array-functions.md#in-loops), roadmap
   1.13.31).
 - Faster: a loop that reads another row of the table it writes, `a[i, j] = 0.3 * a[i, j] + 0.7 *
   a[i - 1, j]`, computes several elements at once, with the same bits: 0.24 nanoseconds an element
