@@ -283,6 +283,11 @@ impl<'db> Body<'db> {
                     self.borrowed_parts(part, item, borrowed);
                 }
             }
+            (SyntaxKind::Tuple, &TypeKind::List(element)) => {
+                for part in self.tree.children_with(target, Role::Item) {
+                    self.borrowed_parts(part, element, borrowed);
+                }
+            }
             _ => {}
         }
     }
