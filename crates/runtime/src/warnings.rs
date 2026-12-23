@@ -21,132 +21,11 @@
 
 use crate::Location;
 use crate::panic::{Failure, panic};
+pub(crate) use filter::{Action, Filter};
 pub(crate) use message::Message;
 use std::cell::RefCell;
 use std::collections::HashSet;
-
-/// What happens to a warning a filter matches: Python's actions, by the names Python gives them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Action {
-    /// `"default"`: shown the first time for each place, category and message.
-    Default,
-    /// `"error"`: the program panics with the warning.
-    Error,
-    /// `"ignore"`: never shown.
-    Ignore,
-    /// `"always"` or `"all"`: shown every time.
-    Always,
-    /// `"module"`: shown the first time for each module, category and message.
-    Module,
-    /// `"once"`: shown the first time for each category and message, wherever it happens.
-    Once,
-}
-
-impl Action {
-    /// The action Python spells `name`, or `None` for a name Python does not know. Python also
-    /// accepts any start of a name in `PYTHONWARNINGS`, such as `"e"` for `"error"`; so does
-    /// [`Filter::parse`], but compiled calls pass the whole name.
-    pub(crate) fn named(name: &str) -> Option<Self> {
-        match name {
-            "default" => Some(Self::Default),
-            "error" => Some(Self::Error),
-            "ignore" => Some(Self::Ignore),
-            "always" | "all" => Some(Self::Always),
-            "module" => Some(Self::Module),
-            "once" => Some(Self::Once),
-            _ => None,
-        }
-    }
-}
-
-/// One warnings filter: which warnings it matches, and what happens to them.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Filter {
-    /// What happens to a warning this filter matches.
-    pub(crate) action: Action,
-    /// The start of the messages it matches, in lower case; empty matches every message. Python
-    /// matches a regular expression at the message's start, ignoring case; Baryon matches the
-    /// text as written, a departure listed in the reference.
-    pub(crate) message: String,
-    /// The category it matches, by its qualified name such as `erfa.ErfaWarning` or its bare
-    /// name such as `UserWarning`, or several joined by commas for a tuple of categories, any
-    /// of which matches; empty matches every category, as Python's `Warning` does.
-    pub(crate) category: String,
-    /// The module it matches and the modules inside it, by name, such as `astropy`; empty
-    /// matches every module.
-    pub(crate) module: String,
-    /// The line it matches, or 0 for every line.
-    pub(crate) line: u32,
-}
-
-impl Filter {
-    /// A filter of `action` that matches every warning, as `simplefilter(action)` adds.
-    pub(crate) fn every(action: Action) -> Self {
-        Self {
-            action,
-            message: String::new(),
-            category: String::new(),
-            module: String::new(),
-            line: 0,
-        }
-    }
-
-    /// Whether this filter matches `warning`.
-    fn matches(&self, warning: &Warning<'_>) -> bool {
-        // A tuple of categories arrives as their names joined by commas.
-        let category = self.category.is_empty()
-            || self.category.split(',').any(|category| {
-                category.is_empty()
-                    || category == warning.category
-                    || category == bare(warning.category)
-            });
-        // Python names a program's main script `__main__`, and ported filters spell it so.
-        let wanted = match self.module.as_str() {
-            "__main__" => "main",
-            module => module,
-        };
-        let module = wanted.is_empty()
-            || warning.module == wanted
-            || warning
-                .module
-                .strip_prefix(wanted)
-                .is_some_and(|rest| rest.starts_with('.'));
-        category
-            && module
-            && (self.line == 0 || self.line == warning.line)
-            && warning.message.to_lowercase().starts_with(&self.message)
-    }
-
-    /// The filter one entry of `BARYON_WARNINGS` names, `action:message:category:module:line`,
-    /// as `PYTHONWARNINGS` writes one; fields left off match everything. `None` for an entry
-    /// whose action is not a start of one of Python's, or whose line is not a number, which
-    /// Python reports and skips.
-    pub(crate) fn parse(entry: &str) -> Option<Self> {
-        let mut fields = entry.split(':').map(str::trim);
-        let action = fields.next().unwrap_or_default();
-        let action = [
-            "default", "error", "ignore", "always", "all", "module", "once",
-        ]
-        .into_iter()
-        .find(|name| !action.is_empty() && name.starts_with(action))
-        .and_then(Action::named)?;
-        let message = fields.next().unwrap_or_default().to_lowercase();
-        let category = fields.next().unwrap_or_default();
-        let category = if category == "Warning" { "" } else { category };
-        let module = fields.next().unwrap_or_default().to_owned();
-        let line = match fields.next().unwrap_or_default() {
-            "" => 0,
-            line => line.parse().ok()?,
-        };
-        Some(Self {
-            action,
-            message,
-            category: category.to_owned(),
-            module,
-            line,
-        })
-    }
-}
+use std::sync::Once;
 
 /// The part of a qualified category name after its last dot: `ErfaWarning` for
 /// `erfa.ErfaWarning`, the name Python shows.
@@ -252,6 +131,7 @@ pub(crate) fn defaults(environment: Option<&str>) -> Vec<Filter> {
         Filter {
             category: "DeprecationWarning".to_owned(),
             module: "main".to_owned(),
+            whole_module: true,
             ..Filter::every(Action::Default)
         },
         ignored("DeprecationWarning"),
@@ -259,19 +139,47 @@ pub(crate) fn defaults(environment: Option<&str>) -> Vec<Filter> {
         ignored("ImportWarning"),
         ignored("ResourceWarning"),
     ];
-    for entry in environment.unwrap_or_default().split(',') {
-        if let Some(filter) = Filter::parse(entry) {
-            filters.insert(0, filter);
-        }
+    for filter in entries(environment).filter_map(Result::ok) {
+        filters.insert(0, filter);
     }
     filters
 }
 
+/// The filters `environment`, the value of `BARYON_WARNINGS`, names in order, or what is wrong
+/// with each entry that names none. Empty entries are passed over, as Python passes them over.
+fn entries(environment: Option<&str>) -> impl Iterator<Item = Result<Filter, String>> {
+    environment
+        .unwrap_or_default()
+        .split(',')
+        .filter(|entry| !entry.is_empty())
+        .map(Filter::parse)
+}
+
+/// Python's line for each entry of `environment` that cannot be read.
+fn complaints(environment: Option<&str>) -> String {
+    entries(environment)
+        .filter_map(Result::err)
+        .fold(String::new(), |lines, problem| {
+            lines + "Invalid -W option ignored: " + &problem + "\n"
+        })
+}
+
 impl State {
-    /// The thread's filters, filled with [`defaults`] and `BARYON_WARNINGS` the first time.
+    /// The thread's filters, filled with [`defaults`] and `BARYON_WARNINGS` the first time. The
+    /// first thread to read the variable names on standard error the entries it cannot read.
     fn filters(&mut self) -> &mut Vec<Filter> {
-        self.filters
-            .get_or_insert_with(|| defaults(std::env::var("BARYON_WARNINGS").ok().as_deref()))
+        /// Runs the report of the entries once for all the program's threads.
+        static REPORTED: Once = Once::new();
+        self.filters.get_or_insert_with(|| {
+            let environment = std::env::var("BARYON_WARNINGS").ok();
+            REPORTED.call_once(|| {
+                let text = complaints(environment.as_deref());
+                if !text.is_empty() {
+                    crate::print::write(crate::print::STDERR, &text);
+                }
+            });
+            defaults(environment.as_deref())
+        })
     }
 
     /// Forgets what the show-once actions have shown, as Python does whenever the filters
@@ -283,14 +191,15 @@ impl State {
     }
 
     /// Adds `filter`, first unless `append` puts it last, as `simplefilter` and `filterwarnings`
-    /// do. A filter equal to one already there replaces it.
+    /// do. A filter put first takes the place of one equal to it; one put last changes nothing
+    /// when it is there already (roadmap 1.9.2126).
     pub(crate) fn add(&mut self, filter: Filter, append: bool) {
         let filters = self.filters();
-        filters.retain(|old| *old != filter);
-        if append {
-            filters.push(filter);
-        } else {
+        if !append {
+            filters.retain(|old| *old != filter);
             filters.insert(0, filter);
+        } else if !filters.contains(&filter) {
+            filters.push(filter);
         }
         self.forget_shown();
     }
@@ -303,10 +212,13 @@ impl State {
     }
 
     /// Saves the filters as a `catch_warnings` block begins, and gives the number of blocks
-    /// that were open before it, which [`restore`](Self::restore) takes back.
+    /// that were open before it, which [`restore`](Self::restore) takes back. What was shown is
+    /// forgotten, as Python forgets it, so the block shows, or records, a warning that was shown
+    /// before it (roadmap 1.9.2125).
     pub(crate) fn save(&mut self) -> usize {
         let filters = self.filters().clone();
         self.saved.push((filters, self.recording));
+        self.forget_shown();
         self.saved.len() - 1
     }
 
@@ -474,6 +386,7 @@ fn finish(warning: &Warning<'_>, decided: Result<Option<String>, Action>, locati
     }
 }
 
+mod filter;
 mod loops;
 mod message;
 
