@@ -27,7 +27,8 @@ from images.selections import Selection
 from images_paths_areas import inside
 from images_paths_curves import Curve as Curve
 from images_paths_curves import Node as Node
-from images_paths_curves import bounds_of, flattened, join_ends, length_of, pieces_of, split_at
+from images_paths_curves import FARTHEST, bounds_of, check_place, flattened, join_ends, length_of
+from images_paths_curves import pieces_of, split_at
 from images_paths_fit import fitted
 from images_paths_strokes import Cap as Cap
 from images_paths_strokes import Join as Join
@@ -56,7 +57,7 @@ class Path(Struct):
     ```
 
     Places are measured in pixels from the top left corner of the picture, x first, so the middle of
-    the first pixel is at `(0.5, 0.5)`.
+    the first pixel is at `(0.5, 0.5)`. No place may lie more than 1e9 pixels to a side.
 
     Every node can be read and changed: `path.curves[0].nodes[2]` is the third of the first curve. A
     `Node` holds a `point` and the handles `before` and `after` it, places too. A handle on the
@@ -75,7 +76,7 @@ class Path(Struct):
 
         # Errors
 
-        `ValueError` when the box is upside down or not finite.
+        `ValueError` when the box is upside down, not finite or past 1e9 pixels.
         """
         _check_box(box)
         left, top, right, bottom = box
@@ -93,10 +94,12 @@ class Path(Struct):
 
         # Errors
 
-        `ValueError` when the box is upside down or not finite.
+        `ValueError` when the box is upside down, not finite or past 1e9 pixels.
         """
         _check_box(box)
         left, top, right, bottom = box
+        check_place((left, top))
+        check_place((right, bottom))
         x, y = 0.5 * (left + right), 0.5 * (top + bottom)
         # Handles this long put the middle of each quarter on the ellipse.
         share = 4.0 / 3.0 * (sqrt(2.0) - 1.0)
@@ -118,11 +121,11 @@ class Path(Struct):
 
         # Errors
 
-        `ValueError` when a point is not finite.
+        `ValueError` when a point is not finite, or past 1e9 pixels.
         """
         nodes: list[Node] = []
         for point in points:
-            _check(point)
+            check_place(point)
             nodes.append(Node(point, point, point))
         return Path([Curve(nodes, closed)])
 
@@ -162,9 +165,12 @@ class Path(Struct):
 
         # Errors
 
-        `ValueError`, which says at which character, when `text` is not a path.
+        `ValueError`, which says at which character, when `text` is not a path. Also when a place
+        lies past 1e9 pixels.
         """
-        return Path(curves_of(text))
+        path = Path(curves_of(text))
+        path._check_all()
+        return path
 
     def to_svg(self) -> str:
         """The path as the `d` of a `<path>` in an SVG file. Its numbers read back as the same.
@@ -181,9 +187,9 @@ class Path(Struct):
 
         # Errors
 
-        `ValueError` when `point` is not finite.
+        `ValueError` when `point` is not finite, or past 1e9 pixels.
         """
-        _check(point)
+        check_place(point)
         self.curves.append(Curve([Node(point, point, point)], False))
 
     def line_to(self: InOut[Self], point: tuple[f64, f64]) -> Raises[None, ValueError]:
@@ -191,11 +197,11 @@ class Path(Struct):
 
         # Errors
 
-        `ValueError` when `point` is not finite, or no curve has been started with `move_to` since
-        the last one was closed.
+        `ValueError` when `point` is not finite or past 1e9 pixels, or no curve has been started
+        with `move_to` since the last one was closed.
         """
         self._check_open()
-        _check(point)
+        check_place(point)
         last = len(self.curves) - 1
         self.curves[last].nodes.append(Node(point, point, point))
 
@@ -213,9 +219,9 @@ class Path(Struct):
         `ValueError` as for `line_to`.
         """
         self._check_open()
-        _check(after)
-        _check(before)
-        _check(point)
+        check_place(after)
+        check_place(before)
+        check_place(point)
         curve = len(self.curves) - 1
         last = len(self.curves[curve].nodes) - 1
         node = self.curves[curve].nodes[last]
@@ -297,7 +303,7 @@ class Path(Struct):
 
         # Errors
 
-        `ValueError` when a place is not finite afterwards.
+        `ValueError` when a place is not finite afterwards, or past 1e9 pixels.
         """
         curves: list[Curve] = []
         for curve in self.curves:
@@ -332,8 +338,9 @@ class Path(Struct):
 
         # Errors
 
-        `ValueError` when there is no node.
+        `ValueError` when there is no node, or one is not finite or past 1e9 pixels.
         """
+        self._check_all()
         left, top, right, bottom = inf, inf, -inf, -inf
         for curve in self.curves:
             box = bounds_of(curve)
@@ -360,7 +367,8 @@ class Path(Struct):
 
         # Errors
 
-        `ValueError` when a side of the picture is below 1, or a node is not finite.
+        `ValueError` when a side of the picture is below 1, or a node is not finite or past 1e9
+        pixels.
         """
         _check_size(size)
         self._check_all()
@@ -404,14 +412,14 @@ class Path(Struct):
 
         # Errors
 
-        `ValueError` when a side of the picture is below 1, a node is not finite, `width` or a
-        length is below 0, `miter_limit` is below 1, no length is above 0, or a curve would have
-        more than a million dashes.
+        `ValueError` when a side of the picture is below 1, a node is not finite or past 1e9 pixels,
+        `width` is not from 0 to 1e9, a length is below 0, `miter_limit` is below 1, no length is
+        above 0, or a curve would have more than a million dashes.
         """
         _check_size(size)
         self._check_all()
-        if not (width >= 0.0 and width < inf):
-            raise ValueError(f"width must be finite and >= 0, not {width}")
+        if not (width >= 0.0 and width <= FARTHEST):
+            raise ValueError(f"width is 0 to 1e9, not {width}")
         if not (miter_limit >= 1.0):
             raise ValueError(f"miter_limit must be >= 1, not {miter_limit}")
         period = 0.0
@@ -442,12 +450,12 @@ class Path(Struct):
             raise ValueError("start a curve with move_to first")
 
     def _check_all(self) -> Raises[None, ValueError]:
-        """Raises a `ValueError` when a node is not finite."""
+        """Raises a `ValueError` when a node is not finite or too far away."""
         for curve in self.curves:
             for node in curve.nodes:
-                _check(node.point)
-                _check(node.before)
-                _check(node.after)
+                check_place(node.point)
+                check_place(node.before)
+                check_place(node.after)
 
 
 def _moved(
@@ -458,12 +466,6 @@ def _moved(
     return (
         matrix[0] * x + matrix[1] * y + matrix[2], matrix[3] * x + matrix[4] * y + matrix[5]
     )
-
-
-def _check(place: tuple[f64, f64]) -> Raises[None, ValueError]:
-    """Raises a `ValueError` when `place` is not finite."""
-    if not (isfinite(place[0]) and isfinite(place[1])):
-        raise ValueError("a path must be finite")
 
 
 def _check_box(box: tuple[f64, f64, f64, f64]) -> Raises[None, ValueError]:

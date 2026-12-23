@@ -23,6 +23,17 @@ def main() -> Raises[None, ValueError]:
     clear = Gradient(stops, (0.0, 0.5), (4.0, 0.5))
     print(clear.render((4, 1)).convert("RGBA").to_array(u8)[0, :, :])
     print(Gradient([(0.5, "teal")], (0.0, 0.0), (1.0, 0.0)).render((2, 1)).to_array(f32)[0, :, :])
+    print("far away")
+    places = [
+        ((-1e160, 0.0), (0.0, 0.0)), ((1e300, 0.0), (0.0, 0.0)), ((-3.0, 0.0), (-3.0, 1e-300)),
+        ((0.5, 1e160), (0.5, 1e160 + 1e145)),
+    ]
+    for start, end in places:
+        for shape in [Shape.LINEAR, Shape.SPIRAL]:
+            for spread in [Spread.REFLECT, Spread.REPEAT]:
+                far = Gradient([(0.0, "black"), (1.0, "white")], start, end, shape, spread)
+                print(far.render((2, 1)).convert("L").to_array(u8)[0, :, 0], end=" ")
+        print()
 
     print("patterns")
     small: Array[u16, 2] = Array.zeros((2, 3), u16)
@@ -30,6 +41,8 @@ def main() -> Raises[None, ValueError]:
         small[0, column], small[1, column] = u16(1 + column), u16(4 + column)
     tile = Image.fromarray(small)
     print(tiled(tile, (7, 3)).to_array(u16)[:, :, 0])
+    least = -9223372036854775807 - 1
+    print(tiled(tile, (3, 1), (least, least)).to_array(u16)[:, :, 0])
     print(tiled(tile, (7, 3), (-1, 5)).to_array(u16)[:, :, 0], tiled(tile, (7, 3)).mode)
     blank: Array[u8, 2] = Array.zeros((3, 7), u8)
     paper = Image.fromarray(blank)
