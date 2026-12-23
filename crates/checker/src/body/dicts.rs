@@ -328,6 +328,7 @@ impl<'db> Body<'db> {
                     found,
                     "`update` takes a dict of the same type,",
                 );
+                self.refuse_no_copy(*other, base);
                 // `d.update(d)` would read the dict it changes, so it is an overlap.
                 let mode = |node, mode| Passed {
                     node,

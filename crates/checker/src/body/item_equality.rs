@@ -77,6 +77,9 @@ impl<'db> Body<'db> {
                     }
                     TypeKind::Dict { .. }
                     | TypeKind::Array { .. }
+                    | TypeKind::TextArray
+                    | TypeKind::OptionalArray(_)
+                    | TypeKind::DataFrame { .. }
                     | TypeKind::Fixed { .. }
                     | TypeKind::Union(_) => true,
                     _ => false,

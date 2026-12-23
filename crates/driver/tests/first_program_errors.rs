@@ -130,9 +130,9 @@ error: `Array[f64, 2]` takes 2 indices, found 1
 }
 
 /// A call that no overload of a long list takes says what is wrong with it, and lists no
-/// signatures: the note was 8,000 characters.
+/// signatures: the note was 8,000 characters. Two plain numbers fit the form that takes `unit=`.
 #[test]
-fn a_call_of_many_overloads_names_the_wrong_argument() {
+fn a_call_of_many_overloads_names_what_it_lacks() {
     let program = r"
 from astrobaryon.coordinates import SkyCoord
 
@@ -146,7 +146,7 @@ error: no overload of `SkyCoord` takes these arguments
   |
 5 |     print(SkyCoord(ra=10.68, dec=41.27))
   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
-  = note: `ra` takes `Quantity[f64, deg] | None` or `Longitude[f64] | None` or `Quantity[Array[f64, 1], deg] | None` or 1 more, found `f64`; give the number its unit: `10.68 * u.deg`";
+  = note: with these arguments it also needs `unit`";
     assert_eq!(check_one(program), expected.trim_start());
 }
 
