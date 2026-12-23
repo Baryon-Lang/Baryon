@@ -1107,6 +1107,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Changed
 
+- **Faster image tools.** On a photo of 24 megapixels, text and `equalize` take an eighth of the
+  time, a brush stroke, `dilate` and `erode` a fifth, `sobel` less than half, and a layer half on
+  one core. `sobel` can differ by one level where a result lay in the middle between two, and
+  `dilate` and `erode` where two neighbours are equally light.
 - **A failed `assert` prints the value of its message**, as Python does, where it printed the
   source of the condition and the message: `assert v < 0.0, f"variance {v}"` ends the program
   with `assertion failed: variance 1.25`. The message is computed only when the condition is
