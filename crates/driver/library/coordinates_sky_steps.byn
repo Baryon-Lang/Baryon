@@ -272,8 +272,9 @@ def sky_at(c: SkyCoord[Array[f64, 1]], index: int) -> SkyCoord[f64]:
     here = c.attributes.dated
     if here is None or c.rows is None:
         return SkyCoord(c, i, here)
-    each = many_frames(c, here)
-    return SkyCoord(c, i, each.frames[each.group[i]])
+    # Only this position's frame is made, so a loop over `c` makes one for each and no more.
+    alone = SkyCoord(c, Array([i]))
+    return SkyCoord(alone, 0, many_frames(alone, here).frames[0])
 
 
 def sky_each(c: SkyCoord[Array[f64, 1]]) -> list[SkyCoord[f64]]:

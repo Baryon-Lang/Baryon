@@ -49,6 +49,7 @@ from coordinates_sky_parts import ecliptic_frames, equatorial_frames, new_place,
 from coordinates_sky_parts import frame_target, many_place_frame, place_frame, sides, unit_name
 from coordinates_sky_parts import keyword_parts, latitude_given, longitude_given, one_time
 from coordinates_sky_parts import ordered_motion, vincenty
+from coordinates_sky_chosen import held_chosen, rows_chosen, times_chosen
 from coordinates_sky_match import catalog_checked, direction, directions, limits_checked
 from coordinates_sky_match import matched, one_held, pairs_within
 from coordinates_dated_many import HeldMany
@@ -1159,9 +1160,49 @@ class SkyCoord[V](Struct, Copy):
         self.attributes = other.attributes
         self.moved = other.moved
 
+    def __init__(
+        self: SkyCoord[Array[f64, 1]], other: SkyCoord[Array[f64, 1]], places: Array[i64, 1],
+    ):
+        """The positions of `other` at `places`. Internal: a program writes `other[places]`."""
+        self.frame_code = other.frame_code
+        self.equinox1 = other.equinox1
+        self.equinox2 = other.equinox2
+        self.position = held_chosen(other.position, places)
+        self.pm_lon_coslat = other.pm_lon_coslat[places]
+        self.pm_lat = other.pm_lat[places]
+        self.radial_velocity_km_s = other.radial_velocity_km_s[places]
+        self.obstime = times_chosen(other.obstime, places)
+        self.rows = rows_chosen(other.rows, places)
+        self.attributes = other.attributes
+        self.moved = other.moved
+
+    def __len__(self: SkyCoord[Array[f64, 1]]) -> int:
+        """How many positions there are."""
+        return len(self.position.lon)
+
+    def __getitem__(self: SkyCoord[Array[f64, 1]], index: int) -> SkyCoord[f64]:
+        """The position at `index`, as `at`: `stars[-1]` is the last."""
+        return sky_at(self, index)
+
+    def __getitem__(self: SkyCoord[Array[f64, 1]], rows: slice) -> SkyCoord[Array[f64, 1]]:
+        """The positions in a range, `stars[1:3]`, holding arrays of their own."""
+        return SkyCoord(self, Array.arange(len(self))[rows].copy())
+
+    def __getitem__(
+        self: SkyCoord[Array[f64, 1]], mask: Array[bool, 1],
+    ) -> SkyCoord[Array[f64, 1]]:
+        """The positions where `mask`, one `bool` for each, is true: `stars[parallax > 0.1]`."""
+        return SkyCoord(self, Array.arange(len(self))[mask])
+
+    def __getitem__(
+        self: SkyCoord[Array[f64, 1]], places: Array[i64, 1],
+    ) -> SkyCoord[Array[f64, 1]]:
+        """The positions at `places`, in their order, such as a match's indices."""
+        return SkyCoord(self, places)
+
     def at(self: SkyCoord[Array[f64, 1]], index: int) -> SkyCoord[f64]:
         """The position at `index`, one `SkyCoord`, as AstroPy's `c[index]`; a negative index
-        counts from the end. For many of them, `each` is faster."""
+        counts from the end. For all of them, `each` is faster."""
         return sky_at(self, index)
 
     def each(self: SkyCoord[Array[f64, 1]]) -> list[SkyCoord[f64]]:
