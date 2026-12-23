@@ -83,7 +83,8 @@ unsafe fn written<'a>(title: *const WindowTitle) -> &'a str {
 
 /// Opens a window named `title` with `width` by `height` pixels inside, each brought into 1 to
 /// 32767. Gives the window, or a number below 0 that says what failed: -1 no library for
-/// windows, -2 no screen, -3 a screen without 8-bit colours.
+/// windows, -2 no screen, -3 a screen without 8-bit colours, -4 a system
+/// Baryon has no windows for.
 ///
 /// Cost: a few milliseconds.
 ///
