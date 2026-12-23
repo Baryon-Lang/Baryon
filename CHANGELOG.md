@@ -678,6 +678,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `LombScargle`'s `"fast"` method is 2.7 times faster than it was, with the same answers to
   the bit: 30 ms for the same star, against 55 ms in AstroPy
   ([Lomb-Scargle cost](docs/reference/astrobaryon-lombscargle.md#cost), roadmap 4.2.14.10).
+- `baryon run main.byn` says to name the folder that holds the file, `baryon hello` says to write
+  `baryon run hello`, a command called wrongly shows how to call that command, and
+  `baryon --help` gives each command and option a line
+  ([The `baryon` command](docs/reference/commands.md#exit-status), roadmap 1.7.88).
 
 ### Fixed
 
