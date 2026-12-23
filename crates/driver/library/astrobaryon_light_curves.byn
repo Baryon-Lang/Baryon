@@ -92,7 +92,7 @@ def light_curve_open(
         raise ValueError(f"{message}, not '{format}'; `Table.read` reads other tables")
     _reference(path)
     header, written, times = _header(path)
-    positions, factors = fits_columns_checked(
+    positions, factors, _ = fits_columns_checked(
         path, header, names, datatypes, quantities, units, scales, bases
     )
     wanted = [written[at].copy() for at in positions]
@@ -105,9 +105,10 @@ def light_curve_column(
 ) -> Raises[Time[Array[f64, 1]], OSError | ValueError]:
     """The times of the light curve in the FITS file `path`, one for each row of its table, in TDB
     and the format `isot`, as AstroPy's reader makes them. `read` is what `fits_table_read` gave for
-    the frame's columns; this one is taken off it, as every column takes its own. A row without a time, which
-    `light_curve_open` marks and the frame then drops, holds the reference date here, since a `Time`
-    holds no NaN. Raises `ValueError` for an infinite time, of which AstroPy makes a NaN."""
+    the frame's columns; this one is taken off it, as every column takes its own. A row without a
+    time, which `light_curve_open` marks and the frame then drops, holds the reference date here,
+    since a `Time` holds no NaN. Raises `ValueError` for an infinite time, of which AstroPy makes a
+    NaN."""
     whole, fraction = _reference(path)
     header, written, times = _header(path)
     days = Array.zeros(0, f64)

@@ -1,0 +1,147 @@
+"""Prints what Photutils-Baryon computes with functions of a program's own, as `record.py` prints
+what Photutils does (roadmap 4.7.34)."""
+
+import warnings
+
+from math import exp, hypot, nan
+
+from astrobaryon.stats import SigmaClip
+from photutils.background import Background2D, LocalBackground
+from photutils.psf_matching import create_matching_kernel, make_kernel, make_wiener_kernel
+from stats import percentile
+
+
+def show(name: str, values: Array[f64, 1]):
+    """Prints a name and each number of `values` to ten digits, none as minus zero."""
+    line = name.copy()
+    for value in values:
+        line += f" {value + 0.0:.9e}"
+    print(line)
+
+
+def flat(image: Array[f64, 2]) -> Array[f64, 1]:
+    """The image row after row."""
+    return image.copy().reshape(image.shape[0] * image.shape[1]).copy()
+
+
+def lower_quartile(values: Array[f64, 1]) -> f64:
+    """A background: the value a quarter of the pixels lie below."""
+    return percentile(values, 25.0)
+
+
+def half_range(values: Array[f64, 1]) -> f64:
+    """A noise: half the distance from the smallest pixel to the largest."""
+    return (values.max() - values.min()) / 2.0
+
+
+def cone(shape: tuple[int, int]) -> Array[f64, 2]:
+    """A window that falls in a straight line from the centre to the edges."""
+    y = f64(shape[0] - 1) / 2.0
+    x = f64(shape[1] - 1) / 2.0
+    found: Array[f64, 2] = Array.zeros((shape[0], shape[1]))
+    for i in range(shape[0]):
+        for j in range(shape[1]):
+            found[i, j] = max(0.0, 1.0 - hypot((f64(i) - y) / y, (f64(j) - x) / x))
+    return found
+
+
+def small_cone(shape: tuple[int, int]) -> Array[f64, 2]:
+    """A window of the wrong shape."""
+    return cone((5, 7))
+
+
+def tall_cone(shape: tuple[int, int]) -> Array[f64, 2]:
+    """A window that rises to 2."""
+    return 2.0 * cone(shape)
+
+
+def gaussian(sigma_x: f64, sigma_y: f64) -> Array[f64, 2]:
+    """A Gaussian PSF of 15 rows and 17 columns."""
+    found: Array[f64, 2] = Array.zeros((15, 17))
+    for i in range(15):
+        for j in range(17):
+            x = (f64(j) - 8.0) / sigma_x
+            y = (f64(i) - 7.0) / sigma_y
+            found[i, j] = exp(-0.5 * (x * x + y * y))
+    return found
+
+
+def show_backgrounds(
+    data: Array[f64, 2], mask: Array[bool, 2], name: str, clip: SigmaClip | None
+) -> Raises[None, ValueError]:
+    """Prints the backgrounds after `clip`, in two sizes of box."""
+    for box in [(10, 10), (9, 14)]:
+        both = Background2D(
+            data, box, clip, mask=mask, exclude_percentile=99.9,
+            bkg_estimator=lower_quartile, bkg_rms_estimator=half_range,
+        )
+        case = f"{name} {box[1]}"
+        show(f"{case} meshes", Array([both.background_median, both.background_rms_median]))
+        show(f"{case} mesh", flat(both.background_mesh))
+        show(f"{case} noise", flat(both.background_rms_mesh))
+        show(f"{case} counts", flat(both.n_pixels_mesh.astype(f64)))
+        show(f"{case} map", flat(both.background[::9, ::11].copy()))
+
+
+def show_refusals(source: Array[f64, 2], target: Array[f64, 2]):
+    """Prints the errors for windows and operators that Photutils refuses."""
+    try:
+        make_kernel(source, target, window=small_cone)
+    except ValueError as error:
+        print("shape", error.message)
+    try:
+        make_kernel(source, target, window=tall_cone)
+    except ValueError as error:
+        print("range", error.message)
+    names = ["even", "nan", "zeros", "large"]
+    operators: list[Array[f64, 2]] = [
+        Array.fill((2, 3), 1.0), Array.fill((3, 3), nan), Array.fill((3, 3), 0.0),
+        Array.fill((17, 3), 1.0),
+    ]
+    for k in range(4):
+        try:
+            make_wiener_kernel(source, target, penalty=operators[k])
+        except ValueError as error:
+            print(names[k], error.message)
+
+
+def main() -> Raises[None, ValueError]:
+    warnings.simplefilter("ignore")
+    data: Array[f64, 2] = Array.zeros((47, 58))
+    mask: Array[bool, 2] = Array.zeros((47, 58), dtype=bool)
+    for i in range(47):
+        for j in range(58):
+            value = 20.0 + 0.3 * f64(i) + 0.1 * f64(j) + f64((37 * i + 61 * j) % 23) / 4.0
+            data[i, j] = value + 300.0 if (5 * i + 7 * j) % 97 == 0 else value
+            mask[i, j] = i < 14 and j >= 20 and j < 33 and (i + 2 * j) % 5 > 0
+    data[12, 9] = nan
+    show_backgrounds(data, mask, "none", None)
+    show_backgrounds(data, mask, "three", SigmaClip(sigma=3.0, maxiters=10))
+    two = SigmaClip(sigma=2.0, maxiters=3, cenfunc="mean")
+    show_backgrounds(data, mask, "two", two)
+    show_backgrounds(data, mask, "grown", SigmaClip(sigma=3.0, maxiters=5, grow=1.0))
+    level = Background2D(
+        data, 12, filter_size=1, exclude_percentile=99.9, bkg_estimator=lower_quartile
+    )
+    show("default mesh", flat(level.background_mesh))
+    show("default noise", flat(level.background_rms_mesh))
+    ring = LocalBackground(4.0, 9.0)
+    x = Array([10.0, 25.5, 57.0, -40.0])
+    y = Array([12.0, 6.2, 46.0, 3.0])
+    show("rings", ring(data, x, y, mask, bkg_estimator=lower_quartile))
+    show("ring", Array([ring(data, 30.0, 30.0, bkg_estimator=lower_quartile)]))
+
+    source = gaussian(1.5, 1.3)
+    target = gaussian(2.4, 2.1)
+    across: Array[f64, 2] = Array.fill((1, 3), -1.0)
+    across[0, 1] = 2.0
+    show("kernel", flat(make_kernel(source, target, window=cone)[4:11, 4:13].copy()))
+    show("old name", create_matching_kernel(source, target, window=cone)[7, 4:13].copy())
+    show("wiener", flat(make_wiener_kernel(source, target, window=cone)[4:11, 4:13].copy()))
+    named = make_wiener_kernel(source, target, penalty="laplacian", window=cone)
+    show("named", named[7, 4:13].copy())
+    operator = make_wiener_kernel(source, target, 0.01, penalty=across)
+    show("operator", flat(operator[4:11, 4:13].copy()))
+    both = make_wiener_kernel(source, target, penalty=across, window=cone)
+    show("both", flat(both[4:11, 4:13].copy()))
+    show_refusals(source, target)

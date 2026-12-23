@@ -257,3 +257,69 @@ def main():
         "panic: the value does not fit in `u8`\n  --> main.byn:6:20\n"
     );
 }
+
+/// The operators and built-ins a float takes, on a value and a list of a `Float` type parameter
+/// (roadmap 1.7.32): most stopped the build. The same text with `f64`, then `f32`, written for
+/// `T` must print the same, NaN, infinities and the signs of zeros included. Only the literal in
+/// `max(a, 0.5)` is converted by hand there, since `f32` code must do so.
+#[test]
+fn a_float_parameter_does_what_the_float_does() {
+    let functions = "\
+def show[T: Float](a: T, b: T):
+    print(abs(a), a // b, a % b, round(a, 1), min(a, b), max(a, 0.5), -a // 2, a % 1.5)
+    c = a
+    c //= b
+    d = a
+    d %= b
+    print(c, d)
+
+
+def lists[T: Float](xs: list[T], x: T):
+    print(min(xs), max(xs), sorted(xs), sorted(xs, reverse=True))
+    print(x in xs, x not in xs, 0.1 in xs, 2 in xs, x in [x, x])
+    print(sum(xs), sum(xs, x), sum(xs, start=x), sum([abs(v) for v in xs]))
+
+
+def arrays[T: Float](xs: Array[T, 1]):
+    print(sum(xs), xs.sum(), min(xs), max(xs))
+";
+    let written = |float: &str| {
+        functions
+            .replace("[T: Float]", "")
+            .replace("[T]", &format!("[{float}]"))
+            .replace("[T, 1]", &format!("[{float}, 1]"))
+            .replace(": T", &format!(": {float}"))
+            .replace("max(a, 0.5)", &format!("max(a, {float}(0.5))"))
+    };
+    let main = |float: &str| {
+        format!(
+            "
+
+def main():
+    for (a, b) in [(-7.35, 2.1), (7.25, -2.0), (0.0, -3.0), (-0.0, 3.0), (nan, 1.0), (inf, 1.0)]:
+        show({float}(a), {float}(b))
+    xs: list[{float}] = [0.1, 2.0, -3.5]
+    lists(xs, 2.0)
+    ys: list[{float}] = [{float}(nan), 2.0, 1.0]
+    lists(ys, {float}(nan))
+    zs: Array[{float}, 1] = Array([0.1, 0.2, 0.3])
+    arrays(zs)
+"
+        )
+    };
+    for float in ["f64", "f32"] {
+        let printed = |name: &str, functions: &str| {
+            let text = format!("from math import inf, nan\n\n\n{functions}{}", main(float));
+            let directory = package(&format!("{name}-{float}"), &[("main.byn", &text)]).unwrap();
+            let (output, program) = baryon_build(&directory).unwrap();
+            assert!(output.status.success(), "{}", stderr(&output));
+            let ran = Command::new(&program).output().unwrap();
+            assert!(ran.status.success(), "{}", stderr(&ran));
+            String::from_utf8_lossy(&ran.stdout).into_owned()
+        };
+        let generic = printed("float-parameter", functions);
+        assert_eq!(generic, printed("float-written", &written(float)));
+        assert_eq!(generic.lines().count(), 19, "{generic}");
+        assert!(generic.starts_with("7.35 -4.0 1.0"), "{generic}");
+    }
+}

@@ -332,18 +332,7 @@ impl<'db> Builder<'db> {
                 self.comparison_tree(node)
             }
             SyntaxKind::Call if self.is_element_call(node) => self.element_call_tree(node),
-            _ if self.is_array(ty) => {
-                if (matches!(
-                    self.tree.kind(node),
-                    SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript
-                ) || self.is_array_view(node))
-                    && !self.is_selection(node)
-                    && let Some(place) = self.place(node)
-                {
-                    return Some(Elementwise::Leaf(Operand::Copy(place)));
-                }
-                Some(Elementwise::Leaf(self.operand(node)))
-            }
+            _ if self.is_array(ty) => Some(Elementwise::Leaf(self.array_leaf(node))),
             _ => Some(Elementwise::Leaf(self.operand_as(node, element))),
         }
     }

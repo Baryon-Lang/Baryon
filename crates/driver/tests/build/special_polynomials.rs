@@ -3,6 +3,8 @@
 //! mpmath records, as [`super::special`] checks the other families, with its tolerances.
 
 use super::special::check;
+use super::special_sweep::matches;
+use std::io;
 
 /// The orthogonal polynomials' program: reads `cases.txt`, one case a line, the function's name,
 /// its arguments, the size its error is measured against and the reference value, and prints
@@ -58,6 +60,46 @@ fn orthogonal_polynomials_match_the_recorded_values() {
         "orthogonal_polynomials.txt",
     )
     .unwrap();
+}
+
+/// `sph_harm_y` at a polar angle outside 0 to π takes the sine without its sign, as `SciPy` does
+/// (issue #2377): at an odd order the value had the other sign. The true values are mpmath's.
+#[test]
+fn sph_harm_y_counts_any_polar_angle_through_its_cosine() -> io::Result<()> {
+    let program = "\
+from special import sph_harm_y
+
+
+def show(n: int, m: int, theta: f64, phi: f64):
+    y = sph_harm_y(n, m, theta, phi)
+    print(y.real)
+    print(y.imag)
+
+
+def main():
+    show(10, 1, -0.25, 0.5)
+    show(10, 1, 4.0, 0.5)
+    show(3, -3, -1.0, 0.7)
+    show(7, 5, 10.0, -0.2)
+    show(10, 2, 4.0, 0.5)
+";
+    let values = [
+        -0.529_870_598_912_084_8,
+        -0.289_469_627_480_692_4,
+        0.296_053_107_353_474_3,
+        0.161_734_549_673_194,
+        -0.125_500_525_623_476_55,
+        -0.214_586_639_870_000_04,
+        -0.077_017_582_747_196_1,
+        0.119_947_778_304_731_35,
+        0.101_202_842_860_126_8,
+        0.157_614_089_227_397_7,
+    ];
+    matches(
+        "special-sph-harm-y-angles",
+        program,
+        &values.map(|value| (value, 2e-14)),
+    )
 }
 
 /// The Gauss quadrature program: reads `cases.txt`, one case a line, `roots_<family>_x` or

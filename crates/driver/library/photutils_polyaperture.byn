@@ -1,0 +1,273 @@
+"""Photutils-Baryon's polygon aperture (roadmap 4.7.4, 4.7.29): `PolygonAperture`, polygons of
+one shape in pixels, made from corners about a position, from corners in the image or as a
+regular polygon, as Photutils 3.1.1's class of the same name.
+
+Internal to the standard library: `photutils.aperture` re-exports the class. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
+is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon.units import deg as _deg, rad as _rad
+from astrobaryon_wcs_wcs import WCS
+from byplot import Axes
+from photutils_masks import ApertureMask, BoundingBox, aperture_masks, bounding_boxes
+from photutils_masks import overlap_areas
+from photutils_photometry import Shape, polygon_shape
+from photutils_placing import PixelAperture
+from photutils_plot import plot_shapes
+from photutils_polygon import Polygon, centroid, corner_column, corner_rows, side_lengths
+from photutils_polygon import signed_area, simple_polygon
+from photutils_regular import is_regular, regular, regular_corners
+from photutils_sizes import checked_positions, listed_positions, one_position
+from photutils_skypolygon import SkyPolygonAperture, polygon_to_sky
+
+
+class PolygonAperture(Struct, PixelAperture):
+    """Polygons of one shape about one or more positions, as Photutils' `PolygonAperture`. The
+    polygon may be convex or not, but its sides must not cross.
+
+    ```
+    from photutils.aperture import PolygonAperture
+
+    galaxy = PolygonAperture.from_vertices([(12.0, 8.0), (40.0, 15.0), (31.0, 44.0)])
+    hexagon = PolygonAperture.from_regular_polygon((30.0, 40.0), 6, 5.0)
+    ```
+    """
+
+    positions: Array[f64, 2]  # one row `(x, y)` per polygon
+    vertex_offsets: Array[f64, 2]  # one row `(dx, dy)` per corner, counterclockwise
+
+    def __init__(
+        self, positions: Array[f64, 2], vertex_offsets: Array[f64, 2],
+    ) -> Raises[None, ValueError]:
+        """Polygons with corners `vertex_offsets`, one row `(dx, dy)` each, from each row
+        `(x, y)` of `positions`. Corners given clockwise are stored counterclockwise. Raises
+        `ValueError` for corners that are not `n` by 2, fewer than 3 corners, a corner that is
+        not finite, no area, a corner repeated next to itself, sides that cross, or positions
+        as `CircularAperture` does, with Photutils' messages."""
+        self.positions = checked_positions(positions)
+        self.vertex_offsets = corner_rows(simple_polygon(vertex_offsets, "vertex_offsets"))
+
+    def __init__(
+        self, positions: tuple[f64, f64], vertex_offsets: Array[f64, 2],
+    ) -> Raises[None, ValueError]:
+        """One polygon about the position `(x, y)`."""
+        self.positions = checked_positions(one_position(positions))
+        self.vertex_offsets = corner_rows(simple_polygon(vertex_offsets, "vertex_offsets"))
+
+    def __init__(
+        self, positions: list[tuple[f64, f64]], vertex_offsets: Array[f64, 2],
+    ) -> Raises[None, ValueError]:
+        """Polygons about each `(x, y)` of `positions`, a list."""
+        self.positions = checked_positions(listed_positions(positions))
+        self.vertex_offsets = corner_rows(simple_polygon(vertex_offsets, "vertex_offsets"))
+
+    def __init__(
+        self, positions: Array[f64, 2], vertex_offsets: list[tuple[f64, f64]],
+    ) -> Raises[None, ValueError]:
+        """The same with the corners a list of `(dx, dy)`."""
+        self.positions = checked_positions(positions)
+        self.vertex_offsets = _listed(vertex_offsets)
+
+    def __init__(
+        self, positions: tuple[f64, f64], vertex_offsets: list[tuple[f64, f64]],
+    ) -> Raises[None, ValueError]:
+        """One polygon about the position `(x, y)`, its corners a list of `(dx, dy)`."""
+        self.positions = checked_positions(one_position(positions))
+        self.vertex_offsets = _listed(vertex_offsets)
+
+    def __init__(
+        self, positions: list[tuple[f64, f64]], vertex_offsets: list[tuple[f64, f64]],
+    ) -> Raises[None, ValueError]:
+        """Polygons about each `(x, y)` of `positions`, their corners a list of `(dx, dy)`."""
+        self.positions = checked_positions(listed_positions(positions))
+        self.vertex_offsets = _listed(vertex_offsets)
+
+    def __init__(self, positions: Array[f64, 2], polygon: Polygon) -> Raises[None, ValueError]:
+        """Polygons with the checked corners `polygon`, for the library's own conversions."""
+        self.positions = checked_positions(positions)
+        self.vertex_offsets = corner_rows(polygon)
+
+    def from_vertices(vertices: Array[f64, 2]) -> Raises[PolygonAperture, ValueError]:
+        """The polygon with its corners at the pixels `vertices`, one row `(x, y)` each: its
+        position is the centroid of its area. Raises `ValueError` for corners as
+        `PolygonAperture` does."""
+        polygon = simple_polygon(vertices, "vertices")
+        x, y = centroid(polygon)
+        offsets = corner_rows(polygon)
+        for k in range(offsets.shape[0]):
+            offsets[k, 0] -= x
+            offsets[k, 1] -= y
+        moved = simple_polygon(offsets, "vertex_offsets", crossings=False)
+        return PolygonAperture(one_position((x, y)), moved)
+
+    def from_vertices(vertices: list[tuple[f64, f64]]) -> Raises[PolygonAperture, ValueError]:
+        """The same from a list of `(x, y)`."""
+        return PolygonAperture.from_vertices(listed_positions(vertices))
+
+    def from_regular_polygon(
+        positions: Array[f64, 2], n_vertices: int, radius: f64, *, theta: f64 = 0.0,
+    ) -> Raises[PolygonAperture, ValueError]:
+        """Regular polygons of `n_vertices` corners `radius` pixels from each row `(x, y)` of
+        `positions`, the first corner straight up, turned `theta` radians anticlockwise. Raises
+        `ValueError` for fewer than 3 corners, a radius not above zero, or positions as
+        `CircularAperture` does."""
+        corners = regular_corners(n_vertices, radius, theta, "")
+        return PolygonAperture(positions, corners)
+
+    def from_regular_polygon(
+        positions: tuple[f64, f64], n_vertices: int, radius: f64, *, theta: f64 = 0.0,
+    ) -> Raises[PolygonAperture, ValueError]:
+        """One regular polygon about the position `(x, y)`."""
+        corners = regular_corners(n_vertices, radius, theta, "")
+        return PolygonAperture(positions, corners)
+
+    def from_regular_polygon(
+        positions: list[tuple[f64, f64]], n_vertices: int, radius: f64, *, theta: f64 = 0.0,
+    ) -> Raises[PolygonAperture, ValueError]:
+        """Regular polygons about each `(x, y)` of `positions`, a list."""
+        corners = regular_corners(n_vertices, radius, theta, "")
+        return PolygonAperture(positions, corners)
+
+    def from_regular_polygon(
+        positions: Array[f64, 2], n_vertices: int, radius: f64, *, theta: Quantity[_rad],
+    ) -> Raises[PolygonAperture, ValueError]:
+        """The same with `theta` as an angle with a unit, such as `30.0 * u.deg`."""
+        corners = regular_corners(n_vertices, radius, theta.value, "")
+        return PolygonAperture(positions, corners)
+
+    def from_regular_polygon(
+        positions: tuple[f64, f64], n_vertices: int, radius: f64, *, theta: Quantity[_rad],
+    ) -> Raises[PolygonAperture, ValueError]:
+        """The same about one position."""
+        corners = regular_corners(n_vertices, radius, theta.value, "")
+        return PolygonAperture(positions, corners)
+
+    def from_regular_polygon(
+        positions: list[tuple[f64, f64]], n_vertices: int, radius: f64, *, theta: Quantity[_rad],
+    ) -> Raises[PolygonAperture, ValueError]:
+        """The same about each position of a list."""
+        corners = regular_corners(n_vertices, radius, theta.value, "")
+        return PolygonAperture(positions, corners)
+
+    @property
+    def vertices(self) -> Array[f64, 3]:
+        """The corners in the image: `vertices[i, k]` is corner `k`'s `(x, y)` about position
+        `i`, in `vertex_offsets`' order."""
+        rows = self.positions.shape[0]
+        count = self.vertex_offsets.shape[0]
+        corners: Array[f64, 3] = Array.zeros((rows, count, 2))
+        for i in range(rows):
+            for k in range(count):
+                corners[i, k, 0] = self.positions[i, 0] + self.vertex_offsets[k, 0]
+                corners[i, k, 1] = self.positions[i, 1] + self.vertex_offsets[k, 1]
+        return corners
+
+    @property
+    def area(self) -> f64:
+        """The polygon's exact area by the shoelace formula, in square pixels."""
+        return abs(signed_area(
+            corner_column(self.vertex_offsets, 0), corner_column(self.vertex_offsets, 1),
+        ))
+
+    @property
+    def perimeter(self) -> f64:
+        """The length of the polygon's sides, in pixels, summed as Photutils sums them."""
+        return side_lengths(self.vertex_offsets)
+
+    @property
+    def n_vertices(self) -> int:
+        """The number of corners."""
+        return self.vertex_offsets.shape[0]
+
+    @property
+    def is_regular(self) -> bool:
+        """Whether the polygon is regular about its position: corners equally far from it and
+        evenly spaced round it."""
+        return is_regular(self.vertex_offsets)
+
+    @property
+    def outer_radius(self) -> Raises[f64, ValueError]:
+        """The distance from the position to a corner, in pixels; `ValueError` for a polygon
+        that is not regular."""
+        return regular(self.vertex_offsets, "outer_radius").outer_radius
+
+    @property
+    def inner_radius(self) -> Raises[f64, ValueError]:
+        """The distance from the position to the middle of a side, in pixels; `ValueError`
+        for a polygon that is not regular."""
+        return regular(self.vertex_offsets, "inner_radius").inner_radius
+
+    @property
+    def side_length(self) -> Raises[f64, ValueError]:
+        """The length of a side, in pixels; `ValueError` for a polygon that is not regular."""
+        return regular(self.vertex_offsets, "side_length").side_length
+
+    @property
+    def interior_angle(self) -> Raises[Quantity[_deg], ValueError]:
+        """The angle inside each corner; `ValueError` for a polygon that is not regular."""
+        return regular(self.vertex_offsets, "interior_angle").interior_angle * _deg
+
+    @property
+    def exterior_angle(self) -> Raises[Quantity[_deg], ValueError]:
+        """The turn from one side to the next; `ValueError` for a polygon that is not
+        regular."""
+        return regular(self.vertex_offsets, "exterior_angle").exterior_angle * _deg
+
+    @property
+    def theta(self) -> Raises[Quantity[_deg], ValueError]:
+        """The angle from straight up to the first stored corner, anticlockwise, from 0 up to
+        360 degrees; `ValueError` for a polygon that is not regular. Corners given clockwise are
+        stored reversed, so their first is the last given."""
+        return regular(self.vertex_offsets, "theta").theta * _deg
+
+    @property
+    def bbox(self) -> list[BoundingBox]:
+        """The bounding box of each aperture, in the order of the positions: the corners'
+        extent, which need not be centred on the position."""
+        return bounding_boxes(self.positions, self._shape())
+
+    def to_mask(
+        self, method: str = "exact", subpixels: int = 5,
+    ) -> Raises[list[ApertureMask], ValueError]:
+        """Each aperture's `ApertureMask`, its weight for each pixel of its bounding box, found
+        by `method` as `aperture_photometry` finds them. Raises `ValueError` for an unknown
+        method or `subpixels` below 1 with `"subpixel"`."""
+        return aperture_masks(self.positions, self._shape(), method, subpixels)
+
+    def plot(
+        self, ax: InOut[Axes], origin: tuple[f64, f64] = (0.0, 0.0), color: str = "",
+        lw: f64 = 1.0, fill: bool = False,
+    ) -> None:
+        """Draws each aperture's outline on `ax`, shifted by `-origin`, as Photutils' `plot`:
+        unfilled, black and 1 point wide unless `color`, `lw` and `fill` say otherwise."""
+        plot_shapes(ax, self.positions, self._shape(), origin, color, lw, fill)
+
+    def to_sky(self, wcs: WCS) -> Raises[SkyPolygonAperture, ValueError]:
+        """The polygons on the sky through `wcs`, a `SkyPolygonAperture`: the corners about
+        the first position go through the system one by one, as Photutils' `to_sky`."""
+        return polygon_to_sky(self.positions, self.vertex_offsets, wcs)
+
+    def area_overlap(
+        self, data: Array[f64, 2], *, mask: Array[bool, 2] | None = None, method: str = "exact",
+        subpixels: int = 5,
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """The area each aperture shares with `data`, in pixels: the sum of its weights over the
+        image's pixels that `mask` does not mark, NaN where it misses the image. Raises
+        `ValueError` for a mask of another shape, and as `to_mask`."""
+        return overlap_areas(self.to_mask(method, subpixels), data, mask)
+
+    def _positions(self) -> Array[f64, 2]:
+        """The positions, for the photometry driver."""
+        return self.positions.copy()
+
+    def _shape(self) -> Shape:
+        """The shape the photometry driver measures."""
+        return polygon_shape(Polygon(
+            xs=corner_column(self.vertex_offsets, 0), ys=corner_column(self.vertex_offsets, 1),
+        ))
+
+
+def _listed(vertex_offsets: list[tuple[f64, f64]]) -> Raises[Array[f64, 2], ValueError]:
+    """The checked corners of a list of `(dx, dy)`, counterclockwise."""
+    return corner_rows(simple_polygon(listed_positions(vertex_offsets), "vertex_offsets"))

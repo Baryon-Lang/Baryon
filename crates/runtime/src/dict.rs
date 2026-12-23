@@ -294,6 +294,27 @@ impl Table {
         self.live -= 1;
     }
 
+    /// A new table with the same entries at the same positions, their bytes copied as they are.
+    /// What a key or a value owns is still the original's, for compiled code to replace.
+    ///
+    /// Cost: one allocation and one copy of bytes for the entries and as much for the index;
+    /// nothing is hashed again.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the memory cannot be allocated.
+    pub(crate) fn duplicate(&self) -> Result<Self, Failure<'static>> {
+        let mut storage = same_words(&self.storage)?;
+        Ok(Self {
+            entries: storage.as_mut_ptr(),
+            live: self.live,
+            used: self.used,
+            capacity: self.capacity,
+            index: same_words(&self.index)?,
+            storage,
+        })
+    }
+
     /// The first position at or after `position` that holds a key, or -1 when none does.
     pub(crate) fn next(&self, layout: &DictLayout, position: i64) -> i64 {
         let Ok(start) = usize::try_from(position) else {
@@ -381,6 +402,21 @@ impl Table {
             parts,
         }
     }
+}
+
+/// A new vector of the same `words`, each 8 bytes.
+///
+/// # Errors
+///
+/// Fails when the memory cannot be allocated.
+fn same_words<Word: Copy>(words: &[Word]) -> Result<Vec<Word>, Failure<'static>> {
+    let mut same = Vec::new();
+    same.try_reserve_exact(words.len())
+        .map_err(|_| Failure::OutOfMemory {
+            bytes: words.len().saturating_mul(8),
+        })?;
+    same.extend_from_slice(words);
+    Ok(same)
 }
 
 /// Mixes `word` into the hash `state`: the step of the Fx hash, which multiplies by an odd

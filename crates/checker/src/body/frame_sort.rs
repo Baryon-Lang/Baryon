@@ -103,9 +103,9 @@ impl<'db> Body<'db> {
         })
     }
 
-    /// Whether every column of `keys`, columns of the frame of type `base`, has an order: a
-    /// complex column has none, nor has one of positions, and is reported at `by`. A column that may hold `None` is
-    /// sorted by its values, with each `None` last.
+    /// Whether every column of `keys`, columns of the frame of type `base`, has an order: a complex
+    /// column has none, nor has one of positions, and is reported at `by`. A column that may hold
+    /// `None` is sorted by its values, with each `None` last.
     fn sortable(&mut self, by: NodeId, base: Type<'db>, keys: &[String]) -> bool {
         let TypeKind::DataFrame { columns, .. } = base.kind(self.db) else {
             return false;

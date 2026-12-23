@@ -5,7 +5,7 @@ not; then what `make_model_params`, `make_random_models_table`, `params_table_to
 
 from math import isfinite
 
-from astrobaryon.modeling.models import Gaussian2D, Moffat2D
+from astrobaryon.modeling.models import Box2D, Gaussian2D, Moffat2D
 from photutils.datasets import (
     make_model_image, make_model_params, make_random_models_table, params_table_to_models,
 )
@@ -61,6 +61,27 @@ def drawn(case: Case) -> Raises[Array[f64, 2], ValueError]:
             (ROWS, COLUMNS), galaxy, case.params, model_shape=(17, 17), x_name="x_mean",
             y_name="y_mean", params_map={"amplitude": "peak"}, discretize_method="oversample",
             discretize_oversample=2,
+        )
+    if case.name == "around":
+        gaussian = Gaussian2D(amplitude=5.0)
+        return make_model_image(
+            (ROWS, COLUMNS), gaussian, case.params, x_name="x_mean", y_name="y_mean"
+        )
+    if case.name == "factor":
+        return make_model_image(
+            (ROWS, COLUMNS), Gaussian2D(amplitude=5.0), case.params, bbox_factor=1.7,
+            x_name="x_mean", y_name="y_mean",
+        )
+    if case.name == "flat":
+        return make_model_image((ROWS, COLUMNS), Box2D(amplitude=3.0), case.params)
+    if case.name == "psf":
+        psf = GaussianPSF(y_fwhm=1.2, bbox_factor=2.5)
+        return make_model_image((ROWS, COLUMNS), psf, case.params)
+    if case.name == "shapes" or case.name == "integrate":
+        method = "center" if case.name == "shapes" else "integrate"
+        return make_model_image(
+            (ROWS, COLUMNS), Moffat2D(alpha=2.5), case.params,
+            model_shapes=[(3 + k, 15 - k) for k in range(9)], discretize_method=method,
         )
     return make_model_image(
         (ROWS, COLUMNS), Moffat2D(alpha=2.5), case.params, model_shape=(11, 13),

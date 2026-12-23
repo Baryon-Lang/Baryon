@@ -170,7 +170,8 @@ pub const BUILTINS: [&str; 69] = [
 /// `xml.etree.ElementTree` roadmap 3.28.1's XML reader and writer. `astrobaryon.table` is roadmap
 /// 4.2.6's `Table`, which reads and writes frames whose columns have units (decision 0100).
 /// `window` is roadmap 4.6.6's windows, mouse and keyboard, and `gui` 4.6.10's controls.
-pub const STANDARD_MODULES: [&str; 68] = [
+/// `re` is roadmap 3.26's regular expressions, named as Python's `re` is.
+pub const STANDARD_MODULES: [&str; 69] = [
     "math",
     "random",
     "sys",
@@ -200,6 +201,7 @@ pub const STANDARD_MODULES: [&str; 68] = [
     "base64",
     "hashlib",
     "xml.etree.ElementTree",
+    "re",
     "erfa",
     "astrobaryon.utils.exceptions",
     "astrobaryon.utils.iers",

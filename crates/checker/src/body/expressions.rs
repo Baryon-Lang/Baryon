@@ -213,14 +213,23 @@ impl<'db> Body<'db> {
                 let (module, member) = (*module, member.clone());
                 self.standard_value(node, module, &member)
             }
-            _ => self.lowerer.unknown(),
+            Some(definition) => {
+                let definition = definition.clone();
+                if let Definition::Builtin(name) = &definition
+                    && let Some(ty) = self.number_class_value(name, expected)
+                {
+                    return ty;
+                }
+                self.name_without_value(node, &definition)
+            }
+            None => self.lowerer.unknown(),
         }
     }
 
     /// The type of a module-level definition read as a value: a constant's type, or a
-    /// function's own type, which matches a `Callable` with its signature (decision 0026). An
-    /// alias read as a value, which only a later slice gives a type, is unknown. A class or a
-    /// generic function read as a value is an error at `node`, the name as written.
+    /// function's own type, which matches a `Callable` with its signature (decision 0026). A
+    /// class, an alias or a generic function read as a value is an error at `node`, the name as
+    /// written.
     fn item_value(&mut self, node: NodeId, file: database::File, name: NodeId) -> Type<'db> {
         let kind = outline(self.db, file)
             .get(name)
@@ -267,6 +276,7 @@ impl<'db> Body<'db> {
                 )
             }
             (Some(Kind::Class(class)), _) => self.class_not_called(node, class.base),
+            (Some(Kind::Alias), _) => self.alias_not_called(node),
             _ => self.lowerer.unknown(),
         }
     }
