@@ -4,27 +4,24 @@
 //! - `a + b` calls `a.__add__(b)` when `a`'s class defines an `__add__` that takes `b`, or
 //!   else `b.__radd__(a)`, the reflected form, so `2.0 * v` reaches `v.__rmul__(2.0)`. The
 //!   left operand's method comes first, as in Python.
-//! - `-a` calls `a.__neg__()`.
+//! - `-a` calls `a.__neg__()`, and `abs(a)` calls `a.__abs__()`.
 //! - `a < b` calls `a.__lt__(b)`, or else `b.__gt__(a)`. `a != b` with no `__ne__` on either
-//!   side is `not (a == b)`.
+//!   side is `not (a == b)`. In a chain, `a < b < c`, each link must give a `bool`.
 //! - `a += b` calls `a.__iadd__(b)`, which changes `a` where it is, or with no `__iadd__`
 //!   that takes `b` it is `a = a + b`.
 //!
 //! Each is recorded as a method call on the operator's own node, which lowering builds as it
 //! builds any call (the `operator_methods` module finds the method and records the call).
 //!
-//! Not built yet, each reported where it is used: a comparison method that returns anything
-//! but a `bool`, a chain of comparisons with a struct in it, `a += b` without `__iadd__` on a
-//! target whose index is computed, and operators on a type parameter bounded by a trait that
-//! lists them.
+//! A value of a type parameter bounded by one of the program's own traits, `[T: Ring]`,
+//! answers the operators whose methods the trait lists, the same way: each instance calls the
+//! method of the type it is given (point 7).
 
 use super::operator_methods::{Operand, binary_dunders, comparison_dunders, unary_dunder};
 use super::{Body, relations};
+use database::Definition;
 use syntax::{NodeId, Operator, Role, SyntaxKind};
-use types::{Key, Mode, Primitive, Type, TypeKind};
-
-/// How a binary or comparison method takes its two operands: both read.
-const READS: [Mode; 2] = [Mode::Borrow, Mode::Borrow];
+use types::{Mode, Parameter, Primitive, Signature, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// The type of `left op right` at `node` when either operand is a struct, after recording
@@ -37,7 +34,7 @@ impl<'db> Body<'db> {
         left: Operand<'db>,
         right: Operand<'db>,
     ) -> Option<Type<'db>> {
-        if !self.defines_operators(left.1) && !self.defines_operators(right.1) {
+        if !self.has_operators(left.1) && !self.has_operators(right.1) {
             return None;
         }
         let symbol = operator.symbol();
@@ -53,10 +50,10 @@ impl<'db> Body<'db> {
             );
         };
         if let Some(method) = self.operator_method(left.1, forward, right) {
-            return Some(self.operator_call(node, forward, method, &[left, right], &READS));
+            return Some(self.operator_call(node, forward, method, &[left, right]));
         }
         if let Some(method) = self.operator_method(right.1, reflected, left) {
-            return Some(self.operator_call(node, reflected, method, &[right, left], &READS));
+            return Some(self.operator_call(node, reflected, method, &[right, left]));
         }
         Some(self.no_operator_method(
             node,
@@ -75,24 +72,52 @@ impl<'db> Body<'db> {
         operator: Operator,
         ty: Type<'db>,
     ) -> Option<Type<'db>> {
-        if !self.defines_operators(ty) {
+        if !self.has_operators(ty) {
             return None;
         }
         let name = unary_dunder(operator)?;
         let value = self.tree.child(node, Role::Value)?;
-        let Some(method) = self.operator_methods(ty, name).into_iter().next() else {
+        let Some(method) = self.methods_of(ty, name).into_iter().next() else {
             let message = format!(
                 "`{}` does not apply to `{}`",
                 operator.symbol(),
                 self.show(ty)
             );
-            let hint = format!("`{}` defines no `{name}`", self.show(ty));
+            let hint = self.lacks_method(ty, name, None);
             return Some(
                 self.lowerer
                     .error(node, &message, "no such operation", Some(&hint)),
             );
         };
-        Some(self.operator_call(node, name, method, &[(value, ty)], &[Mode::Borrow]))
+        Some(self.operator_call(node, name, method, &[(value, ty)]))
+    }
+
+    /// The type of the call `node` of the built-in `called` when it is `abs(value)` and `value`
+    /// is a struct or a type parameter bounded by a trait, after recording the call of its
+    /// `__abs__`; `None` for any other call. `arguments` are the call's arguments and their
+    /// types.
+    pub(super) fn struct_absolute(
+        &mut self,
+        node: NodeId,
+        called: &str,
+        arguments: (&[NodeId], &[Type<'db>]),
+    ) -> Option<Type<'db>> {
+        let ("abs", &[value], &[ty]) = (called, arguments.0, arguments.1) else {
+            return None;
+        };
+        if !self.has_operators(ty) {
+            return None;
+        }
+        let name = "__abs__";
+        if let Some(method) = self.methods_of(ty, name).into_iter().next() {
+            return Some(self.operator_call(node, name, method, &[(value, ty)]));
+        }
+        let message = format!("a value of type `{}` has no absolute value", self.show(ty));
+        let hint = self.lacks_method(ty, name, None);
+        Some(
+            self.lowerer
+                .error(value, &message, "no `__abs__`", Some(&hint)),
+        )
     }
 
     /// Checks the comparison `left op right`, the link `link` of the chain `chain`, when
@@ -111,13 +136,13 @@ impl<'db> Body<'db> {
         left: Operand<'db>,
         right: Operand<'db>,
     ) -> Option<Type<'db>> {
-        if !self.defines_operators(left.1) && !self.defines_operators(right.1) {
+        if !self.has_operators(left.1) && !self.has_operators(right.1) {
             return None;
         }
         let boolean = Type::new(self.db, TypeKind::Primitive(Primitive::Bool));
         let Some(dunders) = comparison_dunders(operator) else {
             return self
-                .class_contains((chain, link), operator, left, right)
+                .class_contains(link, operator, left, right)
                 .then_some(boolean);
         };
         let symbol = operator.symbol();
@@ -138,44 +163,44 @@ impl<'db> Body<'db> {
             let hint = "with no `__ne__`, `a != b` is `not (a == b)`, and `not` takes a `bool`";
             self.lowerer
                 .error(link, &message, "no `__ne__`", Some(hint));
-        } else if self.tree.children_with(chain, Role::Item).count() > 1 {
-            // One message for the chain, at its first link with a struct in it.
-            if !self.struct_before(chain, link) {
-                let message = "a chain of comparisons with a struct in it is not built yet";
-                let hint = "compare one pair at a time and join them with `and`";
-                self.lowerer
-                    .error(chain, message, "not built yet", Some(hint));
-            }
-        } else {
-            return Some(self.operator_call(link, name, method, &operands, &READS));
+            return Some(boolean);
         }
-        Some(boolean)
+        if self.tree.children_with(chain, Role::Item).count() > 1
+            && !self.links_chain(link, name, &method.1)
+        {
+            return Some(boolean);
+        }
+        Some(self.operator_call(link, name, method, &operands))
     }
 
-    /// Whether a link of the comparison chain `chain` before `link` is a struct's comparison,
-    /// where the message for the chain was given: a link other than `is`, `is not`, `in` and
-    /// `not in` with a struct operand. A struct beside an `is` before `link` gave none, and
-    /// `a is not None == b` called no `__eq__` (roadmap 1.9.877).
-    fn struct_before(&self, chain: NodeId, link: NodeId) -> bool {
-        let links: Vec<NodeId> = self.tree.children_with(chain, Role::Item).collect();
-        let Some(position) = links.iter().position(|&other| other == link) else {
+    /// Whether the comparison method `name` with `signature` can compute the link `link` of a
+    /// chain, reporting it when it cannot. `a < b < c` is `a < b and b < c`, so each link gives
+    /// a `bool`; and a method reads its operands, since the next link reads one of them again,
+    /// and a link that does not run must leave its own unchanged.
+    fn links_chain(&mut self, link: NodeId, name: &str, signature: &Signature<'db>) -> bool {
+        let given = self.operator_value(signature);
+        if !matches!(given.kind(self.db), TypeKind::Primitive(Primitive::Bool)) {
+            let message = format!(
+                "a chain of comparisons needs a `bool` from each, but `{name}` gives `{}`",
+                self.show(given)
+            );
+            let hint = "`a < b < c` is `a < b and b < c`, and `and` takes `bool`s; compare one \
+                        pair at a time and combine the results";
+            self.lowerer
+                .error(link, &message, "not a `bool`", Some(hint));
             return false;
-        };
-        let operands: Vec<Option<NodeId>> = std::iter::once(self.tree.child(chain, Role::Left))
-            .chain(links.iter().map(|&each| self.tree.child(each, Role::Right)))
-            .collect();
-        let is_struct = |operand: Option<NodeId>| {
-            operand
-                .and_then(|operand| self.typed.expressions.get(&Key(operand)))
-                .is_some_and(|&ty| self.defines_operators(ty))
-        };
-        links[..position]
-            .iter()
-            .enumerate()
-            .any(|(index, &earlier)| {
-                comparison_dunders(self.tree.node(earlier).operator()).is_some()
-                    && (is_struct(operands[index]) || is_struct(operands[index + 1]))
-            })
+        }
+        let reads = |parameter: &Parameter<'db>| parameter.mode == Mode::Borrow;
+        if !signature.parameters.iter().all(reads) {
+            let message =
+                format!("a chain of comparisons reads its operands, but `{name}` takes one over");
+            let hint = "`a < b < c` reads `b` twice; compare one pair at a time and join them \
+                        with `and`";
+            self.lowerer
+                .error(link, &message, "`Owned` or `InOut`", Some(hint));
+            return false;
+        }
+        true
     }
 
     /// The comparison method for `left` and `right`: `forward` on the left operand's class
@@ -213,16 +238,20 @@ impl<'db> Body<'db> {
         target: Operand<'db>,
         value: Operand<'db>,
     ) -> bool {
-        if !self.defines_operators(target.1) && !self.defines_operators(value.1) {
+        if !self.has_operators(target.1) && !self.has_operators(value.1) {
             return false;
         }
         let in_place = binary_dunders(operator).map(|(forward, _)| format!("__i{}", &forward[2..]));
         if let Some(name) = in_place
             && let Some(method) = self.operator_method(target.1, &name, value)
         {
-            if matches!(self.operator_value(&method.1).kind(self.db), TypeKind::None) {
-                let modes = [Mode::InOut, Mode::Borrow];
-                self.operator_call(statement, &name, method, &[target, value], &modes);
+            if method.1.parameters[0].mode != Mode::InOut {
+                let message = format!("`{name}` cannot change its target, which it only reads");
+                let hint = "an in-place operator method takes `self: InOut[Self]` and changes it";
+                self.lowerer
+                    .error(statement, &message, "changes nothing", Some(hint));
+            } else if matches!(self.operator_value(&method.1).kind(self.db), TypeKind::None) {
+                self.operator_call(statement, &name, method, &[target, value]);
             } else {
                 let message = format!("an in-place operator method returns nothing: `{name}`");
                 let hint = "it changes `self` where it is, through `self: InOut[Self]`, so \
@@ -233,17 +262,6 @@ impl<'db> Body<'db> {
             return true;
         }
         let symbol = operator.symbol();
-        if !self.is_fixed_place(target.0) {
-            let message = format!(
-                "`{symbol}=` on a struct at a computed index is not built yet without an in-place \
-                 method"
-            );
-            let hint = "the index would be computed twice; name it first, `i = ...`, or define \
-                        the in-place method, such as `__iadd__` for `+=`";
-            self.lowerer
-                .error(statement, &message, "not built yet", Some(hint));
-            return true;
-        }
         let Some(result) = self.struct_binary(statement, operator, target, value) else {
             return true;
         };
@@ -261,32 +279,17 @@ impl<'db> Body<'db> {
                 Some(hint),
             );
         }
+        self.assigned_again(target.0);
         true
     }
 
-    /// Whether reading the place `node` twice reads the same place and runs nothing twice: a
-    /// variable, a field of such a place, or an element of one at an index that is a variable
-    /// or a whole-number literal, or several of them, `grid[i, 0]`. `grid[next()]` is not one.
-    fn is_fixed_place(&self, node: NodeId) -> bool {
-        let child = |role| self.tree.child(node, role);
-        match self.tree.kind(node) {
-            SyntaxKind::Name => true,
-            SyntaxKind::Attribute => {
-                child(Role::Value).is_some_and(|value| self.is_fixed_place(value))
-            }
-            SyntaxKind::Subscript => {
-                child(Role::Value).is_some_and(|value| self.is_fixed_place(value))
-                    && child(Role::Index).is_some_and(|index| {
-                        let fixed = |node| {
-                            matches!(self.tree.kind(node), SyntaxKind::Name | SyntaxKind::Integer)
-                        };
-                        match self.tree.kind(index) {
-                            SyntaxKind::Tuple => self.tree.children(index).all(fixed),
-                            _ => fixed(index),
-                        }
-                    })
-            }
-            _ => false,
+    /// Marks the variable `target` as holding a value again, once `target = target op value` is
+    /// checked: a method that takes its `self` as `Owned` moved the old one out.
+    fn assigned_again(&mut self, target: NodeId) {
+        if self.tree.kind(target) == SyntaxKind::Name
+            && let Some(&Definition::Local(binding)) = self.lowerer.definition(target)
+        {
+            self.state.moved.remove(&binding);
         }
     }
 }

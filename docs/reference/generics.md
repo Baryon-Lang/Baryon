@@ -331,6 +331,9 @@ The function is compiled once for each type it is called with, so `body.energy()
 call of `Particle.energy`, which the compiler can inline: no slower than writing the function for
 `Particle` by hand.
 
+A trait may list operator methods, such as `__add__`, and a `T` then answers those
+[operators](operators.md#operators-on-a-type-parameter).
+
 To ask for two traits, declare a trait that requires both and bound by it. `[T: (Body, Charged)]`
 is an error, because in Python it means `T` is exactly `Body` or exactly `Charged`.
 

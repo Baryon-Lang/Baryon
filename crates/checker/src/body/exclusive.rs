@@ -67,6 +67,12 @@ impl<'db> Body<'db> {
     /// argument as changed and each `Owned` one as moved. Moves come last, as they happen
     /// when the call starts, after every argument is read.
     pub(super) fn pass(&mut self, passed: &[Passed<'db>]) {
+        self.pass_marked(passed, false);
+    }
+
+    /// [`pass`](Self::pass) for a call whose first argument the statement has already marked
+    /// changed when `marked`, as the target of `a += b` is, so it is not marked again.
+    pub(super) fn pass_marked(&mut self, passed: &[Passed<'db>], marked: bool) {
         let nodes: Vec<NodeId> = passed
             .iter()
             .flat_map(|argument| self.branches(argument.node))
@@ -77,6 +83,7 @@ impl<'db> Body<'db> {
         let early = self.early_moves(passed);
         for (index, argument) in passed.iter().enumerate() {
             match argument.mode {
+                Mode::InOut if marked && index == 0 => {}
                 Mode::InOut => {
                     // A narrowed variable stays narrowed: the exact-type rule
                     // (`changed_exactly`) lets it through only where the parameter has the

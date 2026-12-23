@@ -265,44 +265,6 @@ impl<'db> Builder<'db> {
         self.assign(place, rvalue, node);
     }
 
-    /// A comparison chain, `a < b <= c`, into `place`: each link is computed only when the ones
-    /// before it held, and each operand is computed once.
-    pub(crate) fn compare(&mut self, target: &Place, node: NodeId) {
-        let Some(mut left) = self.tree.child(node, Role::Left) else {
-            return;
-        };
-        let comparators: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
-        let place = &self.working_place(target, comparators.len(), node);
-        let mut join = None;
-        let mut previous: Option<Operand<'db>> = None;
-        for (index, comparator) in comparators.into_iter().enumerate() {
-            let Some(right) = self.tree.child(comparator, Role::Right) else {
-                return;
-            };
-            if index > 0 {
-                let next = self.new_block();
-                let end = *join.get_or_insert_with(|| self.new_block());
-                self.terminate(
-                    TerminatorKind::Branch {
-                        condition: Operand::Copy(place.clone()),
-                        then: next,
-                        otherwise: end,
-                    },
-                    comparator,
-                );
-                self.start(next);
-            }
-            let operator = self.tree.node(comparator).operator();
-            previous = self.comparison(place.clone(), operator, left, right, previous, comparator);
-            left = right;
-        }
-        if let Some(end) = join {
-            self.terminate(TerminatorKind::Goto(end), node);
-            self.start(end);
-        }
-        self.finish_working(target, place, node);
-    }
-
     /// One link of a comparison chain, `left op right`, into `place`. `previous` is the left
     /// operand when the link before computed it. Returns the right operand, for the next link.
     pub(crate) fn comparison(
@@ -315,8 +277,8 @@ impl<'db> Builder<'db> {
         node: NodeId,
     ) -> Option<Operand<'db>> {
         if self.is_operator_call(node) {
-            // A struct's comparison method. The checker allows no longer chain, so no later
-            // link reads the right operand.
+            // A struct's comparison method. A later link of the chain reads the right operand
+            // where it is: `compare` computed it already.
             self.struct_comparison(place, operator, node);
             return None;
         }

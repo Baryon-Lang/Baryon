@@ -28,7 +28,7 @@
 
 use crate::builder::Builder;
 use mir::{Local, Place};
-use syntax::{NodeId, SyntaxKind};
+use syntax::{NodeId, Role, SyntaxKind};
 use types::{Callee, Type};
 
 /// A part of an expression computed before the lowering that reads it.
@@ -89,6 +89,31 @@ impl<'db> Builder<'db> {
             self.evaluate_early(part);
         }
         parts
+    }
+
+    /// Computes the indices in the place `target`, `next()` in `items[next()].x`, from the
+    /// outermost value inwards, so the place can be read and then written without computing
+    /// them twice, and gives the nodes computed, for [`forget_evaluated`](Self::forget_evaluated).
+    /// A variable or a constant is read where it is.
+    pub(crate) fn compute_indices(&mut self, target: NodeId) -> Vec<NodeId> {
+        let mut indices = Vec::new();
+        let mut place = target;
+        while let Some(value) = self.tree.child(place, Role::Value) {
+            if let Some(index) = self.tree.child(place, Role::Index) {
+                let parts: Vec<NodeId> = match self.tree.kind(index) {
+                    SyntaxKind::Tuple => self.tree.children(index).collect(),
+                    _ => vec![index],
+                };
+                indices.extend(parts.into_iter().rev());
+            }
+            place = value;
+        }
+        indices.reverse();
+        indices.retain(|&index| self.runs_code(index) && !self.evaluated.contains_key(&index));
+        for &index in &indices {
+            self.evaluate_early(index);
+        }
+        indices
     }
 
     /// Forgets the parts [`evaluate_in_order`](Self::evaluate_in_order) computed, once the

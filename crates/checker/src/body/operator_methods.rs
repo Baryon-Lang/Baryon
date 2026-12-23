@@ -12,8 +12,11 @@
 
 use super::{Body, exclusive::Passed, relations};
 use crate::embed::{self, Own};
-use syntax::{NodeId, Operator};
-use types::{Call, Callee, Declaration, Item, Key, Mode, Primitive, Signature, Type, TypeKind};
+use crate::traits::{self, Trait};
+use syntax::{NodeId, Operator, SyntaxKind};
+use types::{
+    Call, Callee, Declaration, Item, Key, Mode, Parameter, Primitive, Signature, Type, TypeKind,
+};
 
 /// One operand of an operator: its expression and its type, already checked.
 pub(super) type Operand<'db> = (NodeId, Type<'db>);
@@ -76,6 +79,32 @@ impl<'db> Body<'db> {
         matches!(ty.kind(self.db), TypeKind::Struct(_)) && !self.is_path(ty)
     }
 
+    /// Whether an operator on a value of type `ty` is a call of a method: a struct's own, or
+    /// one listed by the trait that bounds a type parameter (decision 0081, point 7).
+    pub(super) fn has_operators(&self, ty: Type<'db>) -> bool {
+        self.defines_operators(ty) || matches!(self.trait_of(ty), Some(Trait::User(_)))
+    }
+
+    /// The methods an operator on a value of type `ty` may call by `name`: every one the class
+    /// of `ty` defines, or the one the trait that bounds the type parameter `ty`, or a trait it
+    /// requires, lists, with `Self` in its signature replaced by `ty`.
+    pub(super) fn methods_of(&self, ty: Type<'db>, name: &str) -> Vec<Method<'db>> {
+        let Some(Trait::User(bound)) = self.trait_of(ty) else {
+            return self.operator_methods(ty, name);
+        };
+        let package = self.lowerer.package;
+        let available = traits::closure(self.db, package, [bound]);
+        let Some((owner, item)) = traits::find_method(self.db, package, &available, name) else {
+            return Vec::new();
+        };
+        let Declaration::Function(signature) = &self.db.declaration(item).declaration else {
+            return Vec::new();
+        };
+        let signature =
+            relations::substitute_signature(self.db, signature, owner.file, &[owner.name], &[ty]);
+        vec![(item, signature)]
+    }
+
     /// Every method named `name` the class of `ty` defines, in source order, each with the
     /// class's type arguments in its signature: one for each type of other operand (decision
     /// 0081). Empty for a type that is not a struct.
@@ -127,7 +156,7 @@ impl<'db> Body<'db> {
         name: &str,
         operand: Operand<'db>,
     ) -> Option<Method<'db>> {
-        let methods = self.operator_methods(ty, name);
+        let methods = self.methods_of(ty, name);
         let given = self.given_as(operand.0, operand.1);
         let mut fitting: Vec<(u8, usize)> = methods
             .iter()
@@ -248,21 +277,21 @@ impl<'db> Body<'db> {
     }
 
     /// Records the operator at `node` as a call of `method`, named `name`, with `operands` as
-    /// its arguments, the receiver first, and returns the value it gives. `modes` is how the
-    /// method must take them: read-only borrows, except that an in-place method changes its
-    /// receiver. A method that takes them another way, has type parameters of its own, or has
-    /// the wrong number of parameters is reported and gives an unknown type. The errors of a
-    /// method that returns `Raises[T, E]` must be handled as a call's are.
+    /// its arguments, the receiver first, and returns the value it gives. Each operand is
+    /// passed in the mode the method declares, as an argument is (decision 0081, point 5): read
+    /// by default, moved for `Owned`, changed for `InOut`. A method with the wrong number of
+    /// parameters is reported and gives an unknown type. The errors of a method that returns
+    /// `Raises[T, E]` must be handled as a call's are.
     ///
-    /// The operands were checked without their parameters' types, so only the call is
-    /// recorded here; the caller has checked that each parameter takes its operand.
+    /// The operands were checked without their parameters' types, and are not checked again,
+    /// so a move inside one counts once; the caller has checked that each parameter takes its
+    /// operand. The type arguments of a method with type parameters of its own come from them.
     pub(super) fn operator_call(
         &mut self,
         node: NodeId,
         name: &str,
         (item, signature): Method<'db>,
         operands: &[Operand<'db>],
-        modes: &[Mode],
     ) -> Type<'db> {
         if signature.parameters.len() != operands.len() {
             let message = match operands.len() {
@@ -271,42 +300,103 @@ impl<'db> Body<'db> {
             };
             return self.lowerer.error(node, &message, "wrong parameters", None);
         }
-        let taken: Vec<Mode> = signature
-            .parameters
-            .iter()
-            .map(|parameter| parameter.mode)
-            .collect();
-        if !signature.type_parameters.is_empty() || taken != modes {
-            let message = format!("this form of `{name}` is not built yet");
-            let hint = if modes.first() == Some(&Mode::InOut) {
-                "an in-place operator method takes `self: InOut[Self]` and reads its other \
-                 operand; it has no type parameters of its own"
-            } else {
-                "an operator method reads `self` and its other operand, the default for a \
-                 parameter; it has no type parameters of its own"
-            };
-            return self
-                .lowerer
-                .error(node, &message, "not built yet", Some(hint));
-        }
+        let (returns, type_arguments) = self.operand_types(node, name, &signature, operands);
         self.typed.calls.insert(
             Key(node),
             Call {
                 callee: Callee::Method(item),
-                type_arguments: Vec::new(),
+                type_arguments,
                 arguments: operands.iter().map(|&(node, _)| Some(Key(node))).collect(),
             },
         );
         let passed: Vec<Passed<'db>> = operands
             .iter()
-            .zip(modes)
-            .map(|(&(node, ty), &mode)| Passed { node, mode, ty })
+            .zip(&signature.parameters)
+            .map(|(&(node, ty), parameter)| Passed {
+                node,
+                mode: parameter.mode,
+                ty,
+            })
             .collect();
-        // No operand moves, and the statement has already marked an in-place target changed,
-        // so only the overlap check of a call is left: `a += a` reads what it changes.
-        self.overlapping(&passed);
-        self.fallible_at(node, signature.returns, &format!("`{name}` can fail with"));
-        self.operator_value(&signature)
+        // Where only an in-place target changes, the statement has already marked it changed,
+        // and where every operand is read nothing is: only the overlap check of a call is left,
+        // since `a += a` reads what it changes.
+        let in_place =
+            self.tree.kind(node) == SyntaxKind::AugmentedAssign && name.starts_with("__i");
+        let mut taken = passed.iter().skip(usize::from(in_place));
+        if taken.all(|operand| operand.mode == Mode::Borrow) {
+            self.overlapping(&passed);
+        } else {
+            self.pass_marked(&passed, in_place);
+        }
+        self.fallible_at(node, returns, &format!("`{name}` can fail with"));
+        match returns.kind(self.db) {
+            TypeKind::Fallible { value, .. } => *value,
+            _ => returns,
+        }
+    }
+
+    /// The return type of the operator method `name` with `signature`, called at `node` with
+    /// `operands`, and the type arguments of the call: those of the method's own type
+    /// parameters, found from its other operand, and first, for a trait's method, the type that
+    /// has the trait. An `InOut` operand is checked as an `InOut` argument is.
+    fn operand_types(
+        &mut self,
+        node: NodeId,
+        name: &str,
+        signature: &Signature<'db>,
+        operands: &[Operand<'db>],
+    ) -> (Type<'db>, Vec<Type<'db>>) {
+        let mut type_arguments = Vec::new();
+        if let Some(&(_, receiver)) = operands.first()
+            && matches!(receiver.kind(self.db), TypeKind::Parameter { .. })
+        {
+            type_arguments.push(receiver);
+        }
+        let others = operands.get(1..).unwrap_or_default();
+        let parameters = signature.parameters.get(1..).unwrap_or_default();
+        if signature.type_parameters.is_empty() {
+            for (&(operand, ty), parameter) in others.iter().zip(parameters) {
+                if parameter.mode == Mode::InOut {
+                    let changed = self.narrowed_local(operand).map_or(ty, |(_, ty)| ty);
+                    self.in_out_argument(operand, parameter, changed);
+                }
+            }
+            return (signature.returns, type_arguments);
+        }
+        let nodes: Vec<NodeId> = others.iter().map(|&(operand, _)| operand).collect();
+        let pairs: Vec<(NodeId, usize)> = nodes.iter().copied().zip(0..).collect();
+        self.checked_early.extend(others.iter().copied());
+        let (returns, _, found) = self.generic_call(node, name, signature, parameters, &pairs);
+        self.forget_early(&nodes);
+        type_arguments.extend(found);
+        (returns, type_arguments)
+    }
+
+    /// Records the item access at `node`, such as `x[i]`, as [`operator_call`](Self::operator_call)
+    /// does, for a `method` that only reads its operands: a place such as `x[i]` may be read
+    /// more than once in one statement, so no operand may be taken over. Any other form of the
+    /// method is reported and gives an unknown type.
+    pub(super) fn reading_call(
+        &mut self,
+        node: NodeId,
+        name: &str,
+        method: Method<'db>,
+        operands: &[Operand<'db>],
+    ) -> Type<'db> {
+        let signature = &method.1;
+        let reads = |parameter: &Parameter<'db>| parameter.mode == Mode::Borrow;
+        if signature.parameters.len() == operands.len()
+            && !(signature.type_parameters.is_empty() && signature.parameters.iter().all(reads))
+        {
+            let message = format!("this form of `{name}` is not built yet");
+            let hint = "it reads `self` and its other operand, the default for a parameter; it \
+                        has no type parameters of its own";
+            return self
+                .lowerer
+                .error(node, &message, "not built yet", Some(hint));
+        }
+        self.operator_call(node, name, method, operands)
     }
 
     /// Reports `left symbol right` with no method to compute it, naming the method looked for
@@ -319,23 +409,43 @@ impl<'db> Body<'db> {
         (left, right): (Type<'db>, Type<'db>),
         (forward, reflected): (&str, &str),
     ) -> Type<'db> {
-        let structs = (self.defines_operators(left), self.defines_operators(right));
-        let (left, right) = (self.show(left), self.show(right));
-        let message = format!("`{symbol}` cannot {verb} `{left}` and `{right}`");
+        let message = format!(
+            "`{symbol}` cannot {verb} `{}` and `{}`",
+            self.show(left),
+            self.show(right)
+        );
         let mut looked = Vec::new();
-        if structs.0 {
-            looked.push(format!(
-                "`{left}` defines no `{forward}` that takes `{right}`"
-            ));
+        if self.has_operators(left) {
+            looked.push(self.lacks_method(left, forward, Some(right)));
         }
-        if structs.1 {
-            looked.push(format!(
-                "`{right}` defines no `{reflected}` that takes `{left}`"
-            ));
+        if self.has_operators(right) {
+            looked.push(self.lacks_method(right, reflected, Some(left)));
         }
         looked.dedup();
         let hint = looked.join(", and ");
         self.lowerer
             .error(node, &message, "no such operation", Some(&hint))
+    }
+
+    /// The sentence saying `ty` has no method `name`, or none that takes `operand`: "`V`
+    /// defines no `__add__` that takes `str`", or for a type parameter "`Ring`, the bound of
+    /// `T`, lists no `__add__` that takes `str`".
+    pub(super) fn lacks_method(
+        &self,
+        ty: Type<'db>,
+        name: &str,
+        operand: Option<Type<'db>>,
+    ) -> String {
+        let takes = operand.map_or_else(String::new, |operand| {
+            format!(" that takes `{}`", self.show(operand))
+        });
+        match self.trait_of(ty) {
+            Some(Trait::User(bound)) => format!(
+                "`{}`, the bound of `{}`, lists no `{name}`{takes}",
+                bound.name(self.db),
+                self.show(ty)
+            ),
+            _ => format!("`{}` defines no `{name}`{takes}", self.show(ty)),
+        }
     }
 }
