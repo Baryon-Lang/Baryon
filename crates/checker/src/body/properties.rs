@@ -80,24 +80,12 @@ impl<'db> Body<'db> {
         if self.tree.kind(node) != SyntaxKind::Attribute {
             return false;
         }
-        let (Some(value), Some(attribute)) = (
-            self.tree.child(node, Role::Value),
-            self.tree.child(node, Role::Attribute),
-        ) else {
-            return false;
-        };
-        let recorded = self.typed.expressions.get(&Key(value)).copied();
-        let local = || match self.lowerer.definition(value) {
-            Some(&Definition::Local(binding)) => self.locals.get(&binding).copied(),
-            _ => None,
-        };
-        let Some(ty) = recorded.or_else(local) else {
+        let Some((ty, wanted)) = self.attribute_read(node) else {
             return false;
         };
         let TypeKind::Struct(nominal) = ty.kind(self.db) else {
             return false;
         };
-        let wanted = self.tree.text(attribute, self.text);
         // A `Card`'s value is read by a call the context picks (decision 0044), as a property.
         if wanted == "value" && self.is_card(ty) || wanted == "data" && self.is_hdu(ty) {
             return true;
@@ -106,6 +94,20 @@ impl<'db> Body<'db> {
             embed::lookup(self.db, self.lowerer.package, nominal, wanted),
             Lookup::Found { member: Own::Method { item, .. }, .. } if is_property(self.db, item)
         )
+    }
+
+    /// The type and the name an attribute `node` reads, `Time` and `jd` of `t.jd`, when the type
+    /// is known.
+    fn attribute_read(&self, node: NodeId) -> Option<(Type<'db>, &str)> {
+        let value = self.tree.child(node, Role::Value)?;
+        let attribute = self.tree.child(node, Role::Attribute)?;
+        let recorded = self.typed.expressions.get(&Key(value)).copied();
+        let local = || match self.lowerer.definition(value) {
+            Some(&Definition::Local(binding)) => self.locals.get(&binding).copied(),
+            _ => None,
+        };
+        let ty = recorded.or_else(local)?;
+        Some((ty, self.tree.text(attribute, self.text)))
     }
 
     /// Reports the place `node`, changed by an assignment to part of it, by a method or by a call
@@ -138,11 +140,18 @@ impl<'db> Body<'db> {
     pub(super) fn property_changed(&mut self, node: NodeId) -> bool {
         let property = self.is_property_read(node);
         if property {
+            let read = self.attribute_read(node);
+            let hint = if read.is_some_and(|(ty, name)| name == "data" && self.is_hdu(ty)) {
+                "an HDU's `data` is read from the file; change a named array and write it with \
+                 `fits.writeto`"
+            } else {
+                "assign the fields it is computed from; a property has no setter"
+            };
             self.lowerer.error(
                 node,
                 "a property cannot be assigned",
                 "computed on every read",
-                Some("assign the fields it is computed from; a property has no setter"),
+                Some(hint),
             );
         }
         property

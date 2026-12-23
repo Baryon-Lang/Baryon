@@ -140,7 +140,7 @@ impl<'db> Body<'db> {
 
     /// The value a header read, a call of type `ty` at `node`, gives once its error is passed
     /// on.
-    pub(super) fn read_value(&mut self, node: NodeId, ty: Type<'db>) -> Type<'db> {
+    fn read_value(&mut self, node: NodeId, ty: Type<'db>) -> Type<'db> {
         self.fallible_at(node, ty, "reading a header value can fail with");
         match ty.kind(self.db) {
             TypeKind::Fallible { value, .. } => *value,

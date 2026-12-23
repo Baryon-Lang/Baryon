@@ -49,6 +49,7 @@ impl<'db> Body<'db> {
             mistyped_captures: BTreeSet::new(),
             loops: Vec::new(),
             loop_ends: BTreeSet::new(),
+            hdu_reads: Vec::new(),
             held: Vec::new(),
             block_ends: Vec::new(),
             unsafe_blocks: 0,

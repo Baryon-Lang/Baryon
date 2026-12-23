@@ -73,11 +73,8 @@ impl<'db> Body<'db> {
             return self.lowerer.unknown();
         }
         let name = self.tree.text(attribute, self.text);
-        if name == "value" && self.is_card(base) {
-            return self.card_value(node, value, base, expected);
-        }
-        if name == "data" && self.is_hdu(base) {
-            return self.hdu_data(node, value, expected);
+        if let Some(ty) = self.fits_attribute(node, (value, base), name, expected) {
+            return ty;
         }
         if let Some(ty) = self.quantity_attribute(node, (value, base), name) {
             return ty;

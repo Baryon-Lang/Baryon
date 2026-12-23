@@ -54,8 +54,8 @@ impl<'db> Body<'db> {
                     &message,
                     "not built yet",
                     Some(
-                        "decision 0044 builds `getdata`, `getheader`, `writeto` and `Header`; \
-                         `fits.open` is roadmap 4.2.5's",
+                        "`fits.open`, `getdata`, `getheader`, `getval`, `setval` and `writeto` read and \
+                         write files; the rest is roadmap 4.2.5's",
                     ),
                 )
             }
@@ -80,7 +80,7 @@ impl<'db> Body<'db> {
 
     /// The image or the table that the HDU `given`, a path, an HDU number and `checksum` already
     /// typed, holds, read at `node` as the type `expected` the context needs.
-    fn fits_data(
+    pub(super) fn fits_data(
         &mut self,
         node: NodeId,
         given: &[Option<NodeId>],
@@ -115,24 +115,6 @@ impl<'db> Body<'db> {
         };
         self.record_fits(node, "fits.getdata", given.to_vec());
         self.raises_library_error(node, array, "OSError")
-    }
-
-    /// Whether `ty` is the library's `fits.HDU`.
-    pub(super) fn is_hdu(&self, ty: Type<'db>) -> bool {
-        self.library_class_in("fits_open", "HDU") == Some(ty)
-    }
-
-    /// `hdu.data`, the attribute `node` of the `HDU` `value`: `fits.getdata` of its file and
-    /// place, typed by the context `expected` as that call is.
-    pub(super) fn hdu_data(
-        &mut self,
-        node: NodeId,
-        value: NodeId,
-        expected: Option<Type<'db>>,
-    ) -> Type<'db> {
-        let given = [Some(value), Some(value), None];
-        let ty = self.fits_data(node, &given, expected);
-        self.read_value(node, ty)
     }
 
     /// `fits.getheader(filename, ext=0)`.

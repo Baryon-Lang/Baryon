@@ -4,11 +4,13 @@
 Writes `start.fits`, a file of each type of HDU, and `changes.txt`: a line a call, tab-separated,
 then after each group of calls a line with the SHA-256 of the whole file, or before it a line
 with the message of the `KeyError` a call raised. Writes also `sealed.fits` and
-`sealed_after.fits`, for the checksum cards. Run it with
+`sealed_after.fits`, for the checksum cards, and `open.txt`, what `open.byn` prints. Run it with
 `python record.py` where AstroPy 8.0.3 is installed; it writes next to itself.
 """
 
+import contextlib
 import hashlib
+import os
 import random
 import shutil
 import warnings
@@ -89,6 +91,37 @@ def sealed():
         fits.setval(after, f"KEY{number}", value=number, ext=3)
 
 
+def opened():
+    """What `open.byn` prints, by AstroPy."""
+    os.chdir(HERE)
+    with fits.open("start.fits") as hdul:
+        hdul.info()
+        print(len(hdul), "start.fits")
+        for hdu in hdul:
+            print(f"[{hdu.name}]", hdu.ver, hdu.is_image)
+        for key in ["PRIMARY", "sci", " Cat ", "COMPRESSED_IMAGE", "", "nope", "it's"]:
+            try:
+                print(hdul.index_of(key), key in hdul, hdul[key].ver)
+            except KeyError as error:
+                print(error.args[0], key in hdul)
+        for ver in range(1, 3):
+            try:
+                print(hdul.index_of(("SCI", ver)), ("SCI", ver) in hdul, hdul["SCI", ver].ver)
+            except KeyError as error:
+                print(error.args[0], ("SCI", ver) in hdul)
+        for number in [0, 1, 5, 6, 8, 9]:
+            image = hdul[number].data.astype("f8")
+            print(number, image.sum(), image.shape, image.sum())
+        print(hdul[-1].data.astype("f8"), hdul[-5].data.max(), hdul["SCI"].data[2, 3],
+              hdul["CAT"].data["a"].sum(), hdul["CAT"].data["name"][1])
+        exposure = hdul["SCI"].header["EXPTIME"]
+        hdul[1].header["EXTNAME"] = "NEW"
+        hdul[1].header["EXTVER"] = 7
+        hdul[1].header["OBSERVER"] = "me"
+        print(exposure, hdul["new", 7].header["OBSERVER"], "SCI" in hdul, hdul[1].name,
+              hdul[1].ver)
+
+
 def main():
     """Writes the start file, the calls and what comes of them."""
     warnings.simplefilter("ignore")
@@ -134,7 +167,8 @@ def main():
         lines.append("sum\t" + hashlib.sha256(work.read_bytes()).hexdigest())
     work.unlink()
     (HERE / "changes.txt").write_text("\n".join(lines) + "\n")
-    fits.info(HERE / "start.fits")
+    with open(HERE / "open.txt", "w") as file, contextlib.redirect_stdout(file):
+        opened()
 
 
 if __name__ == "__main__":

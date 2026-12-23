@@ -155,8 +155,8 @@ impl<'db> Builder<'db> {
     }
 
     /// The path and the HDU number, held in a temporary, that a read of `node` names: the
-    /// arguments `path` and `ext`, or for `hdu.data`, whose two arguments are both the `HDU`, its
-    /// first two fields.
+    /// arguments `path` and `ext`, or for `hdu.data`, whose two arguments are both the `HDU`, the
+    /// two fields of its first, `_place` (`<std>/fits_open.byn`).
     pub(crate) fn fits_place(
         &mut self,
         path: NodeId,
@@ -164,9 +164,9 @@ impl<'db> Builder<'db> {
         node: NodeId,
     ) -> (Place, Option<Place>) {
         if ext == Some(path) {
-            let hdu = self.borrow(path);
-            let number = hdu.clone().project(Projection::Field(1));
-            return (hdu.project(Projection::Field(0)), Some(number));
+            let held = self.borrow(path).project(Projection::Field(0));
+            let number = held.clone().project(Projection::Field(1));
+            return (held.project(Projection::Field(0)), Some(number));
         }
         let given = self.fits_given_hdu(ext, node);
         (self.borrow(path), given)
@@ -222,7 +222,9 @@ impl<'db> Builder<'db> {
                         "fits.getdata"
                             | "fits.table"
                             | "netCDF4.read"
-                            | "netCDF4.write" | "h5by.read" | "h5by.set_array"
+                            | "netCDF4.write"
+                            | "h5by.read"
+                            | "h5by.set_array"
                     )
                 }
                 _ => false,

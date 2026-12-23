@@ -1,0 +1,50 @@
+"""Reads `start.fits` with `fits.open` and prints what `record.py` prints with AstroPy into `open.txt`
+(roadmap 4.2.19.2)."""
+
+import fits
+
+
+class Row(Struct):
+    """A row of the table `CAT`."""
+
+    a: i32
+    name: str
+
+
+def total(image: Array[f64, 2]) -> float:
+    """The sum of an image, passed as an argument."""
+    return image.sum()
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError]:
+    """Lists the HDUs, finds them by every kind of key and reads their data."""
+    with fits.open("start.fits") as hdul:
+        hdul.info()
+        print(len(hdul), hdul.filename())
+        for hdu in hdul:
+            print(f"[{hdu.name}]", hdu.ver, hdu.is_image)
+        for key in ["PRIMARY", "sci", " Cat ", "COMPRESSED_IMAGE", "", "nope", "it's"]:
+            try:
+                print(hdul.index_of(key), key in hdul, hdul[key].ver)
+            except KeyError as error:
+                print(error.message, key in hdul)
+        for ver in range(1, 3):
+            try:
+                print(hdul.index_of(("SCI", ver)), ("SCI", ver) in hdul, hdul["SCI", ver].ver)
+            except KeyError as error:
+                print(error.message, ("SCI", ver) in hdul)
+        images = [0, 1, 5, 6, 8, 9]
+        for number in images:
+            print(number, hdul[number].data.sum(), hdul[number].data.shape, total(hdul[number].data))
+        line: Array[f64, 1] = hdul[-1].data
+        packed: Array[u16, 2] = hdul[-5].data
+        counts: Array[u16, 2] = hdul["SCI"].data
+        stars: DataFrame[Row] = hdul["CAT"].data
+        print(line, packed.max(), counts[2, 3], stars.a.sum(), stars.name[1])
+        exposure: float = hdul["SCI"].header["EXPTIME"]
+        hdul[1].header["EXTNAME"] = "NEW"
+        hdul[1].header["EXTVER"] = 7
+        hdul[1].header["OBSERVER"] = "me"
+        observer: str = hdul["new", 7].header["OBSERVER"]
+        print(exposure, observer, "SCI" in hdul, hdul[1].name, hdul[1].ver)
+        hdul.close()
