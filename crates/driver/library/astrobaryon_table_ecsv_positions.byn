@@ -15,6 +15,7 @@ from astrobaryon_table_stored import PositionKind, frame_is_stored, frame_parts,
 from coordinates_dated_many import HeldMany
 from coordinates_dated_paths import EQUINOX, OBSTIME, frame_attributes
 from coordinates_frames import is_fk4
+from coordinates_offset import ORIGIN
 from coordinates_sky_many import degrees_many, many_parsecs
 from coordinates_sky_parts import all_one_time
 from frame_csv import csv_floats
@@ -113,7 +114,8 @@ def ecsv_position_kind(
     if not frame_is_stored(frame) or positions.rows is not None:
         message = f"positions in the frame '{frame}' cannot be written to a file yet"
         raise ValueError(message + "; transform them first, with `place.icrs`")
-    if positions.attributes.given & ~(OBSTIME | EQUINOX) != 0:
+    # Positions that have been in an offset frame keep that they were, and nothing else of it.
+    if positions.attributes.given & ~(OBSTIME | EQUINOX | ORIGIN) != 0:
         message = "these positions carry the place or the air of a frame they came through, which"
         raise ValueError(
             message + " a file would lose; make them again, `SkyCoord(c.ra, c.dec)`"

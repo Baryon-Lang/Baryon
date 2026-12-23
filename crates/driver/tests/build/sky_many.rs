@@ -53,6 +53,7 @@ const LIBRARY: [(&str, &str); 33] = library!(
     "coordinates_frames_more.byn",
     "coordinates_galactocentric.byn",
     "coordinates_lengths.byn",
+    "coordinates_offset.byn",
     "coordinates_sites.byn",
     "coordinates_sky_many.byn",
     "coordinates_sky_parts.byn",

@@ -369,6 +369,17 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `stars: DataFrame[Star] = hdul["CAT"].data` its table, from the file on each use; `baryon
   check` warns of one repeated in a loop
   ([reference](docs/reference/data-files.md#opening-a-file), roadmap 4.2.19.2).
+- `astrobaryon.coordinates` gains AstroPy's functions of angles and points: `angular_separation`,
+  `position_angle`, `offset_by`, `cartesian_to_spherical`, `spherical_to_cartesian`,
+  `rotation_matrix`, `is_rotation_or_reflection`, `golden_spiral_grid`,
+  `uniform_spherical_random_surface` and `get_icrs_coordinates`; the constellation a position is
+  in, `get_constellation`; and matching by the distance in space, `match_coordinates_3d` and
+  `search_around_3d`, with their `SkyCoord` methods. All but the random points are AstroPy 8.0.3's
+  to the last bit ([reference](docs/reference/sky-functions.md), roadmap 4.2.18.1).
+- `SkyOffsetFrame`, the frame of offsets from a target, and `SkyCoord`'s `skyoffset_frame`,
+  `spherical_offsets_to`, `spherical_offsets_by` and `directional_offset_by`, for one position or
+  many, AstroPy 8.0.3's to the last bit. An origin keeps its equinox, time and place, which AstroPy
+  forgets ([reference](docs/reference/sky-offsets.md), roadmap 4.2.18.3).
 
 ### Changed
 
@@ -614,6 +625,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   Before, the build stopped with "clang could not compile the program".
 - `break` or `continue` outside every loop is an error. Before, it compiled, and the rest of the
   function was left out.
+- A library function with several definitions converts a quantity given in another unit of the kind
+  its parameter names, as other functions do: `search_around_sky(a, b, 10.0 * u.arcsec)` was refused
+  ([#2461](https://github.com/Baryon-Lang/Baryon/issues/2461), roadmap 4.2.18.2).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
