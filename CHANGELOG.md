@@ -629,6 +629,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   stores the expression: `abs(a).max()` of four million `f64`s takes 4 ms, where it took 25, and
   `abs(a - b).max()` of 100 a quarter of the time, with the same results ([Array
   methods](docs/reference/array-methods.md), roadmap 3.9.2).
+- Faster: `ndimage`'s `median_filter`, `rank_filter` and `percentile_filter` of a line under a wide
+  window, with the same results: a median over 721 of 16,500 values takes 1.6 ms instead of 3.4,
+  where SciPy takes 1.2, and one over 4,001 2.9 ms instead of 13
+  ([ndimage's cost](docs/reference/ndimage.md#cost), roadmap 3.22.6).
 - Faster: `ndimage.label` takes a third to a half of the time, with the same labels: on 4 cores a
   2048 by 2048 mask of 91,000 groups takes 16 ms, where it took 34 ms, and one of 15,000 large
   groups 42 ms, where it took 128 ms (roadmap 3.22.5).

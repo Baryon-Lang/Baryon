@@ -1,0 +1,51 @@
+"""Compares `ndimage.rank_filter` of a line under wide windows with each window sorted alone
+(roadmap 3.22.6): lines with ties, NaN and no two values alike, windows on both sides of the
+width that picks the method, and lines shorter than the window, as long as it and longer."""
+
+from math import floor, isnan, nan
+
+from ndimage import rank_filter
+from random import Philox
+
+
+def line_of(draws: InOut[Philox], count: int, kind: int) -> Array[f64, 1]:
+    """`count` random values: all different, one of nine whole numbers, or with some NaN."""
+    line = Array.zeros(count)
+    for i in range(count):
+        line[i] = draws.uniform()
+        if kind == 1:
+            line[i] = f64(floor(line[i] * 9.0))
+        elif kind == 2 and draws.uniform() < 0.3:
+            line[i] = nan
+    return line
+
+
+def sorted_alone(line: Array[f64, 1], size: int, rank: int) -> Array[f64, 1]:
+    """The definition: each window, with -1 past the ends of the line, sorted by itself."""
+    result = Array.zeros(len(line))
+    window = Array.zeros(size)
+    for i in range(len(line)):
+        for k in range(size):
+            j = i + k - size // 2
+            window[k] = line[j] if j >= 0 and j < len(line) else -1.0
+        result[i] = window[window.argsort()[rank]]
+    return result
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    draws = Philox(3226)
+    compared = 0
+    different = 0
+    for size in [62, 63, 64, 65, 97, 128, 201]:
+        for count in [1, 40, size, size + 1, 3 * size - 1, 3 * size]:
+            for kind in range(3):
+                line = line_of(draws, count, kind)
+                for rank in [1, size // 3, size // 2, size - 2]:
+                    expected = sorted_alone(line, size, rank)
+                    found = rank_filter(line, rank, size, mode="constant", cval=-1.0)
+                    for i in range(count):
+                        compared += 1
+                        both_nan = isnan(expected[i]) and isnan(found[i])
+                        if found[i] != expected[i] and not both_nan:
+                            different += 1
+    print(f"{compared} values compared, {different} differ")

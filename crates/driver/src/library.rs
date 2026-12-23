@@ -456,6 +456,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "ndimage_order",
     "ndimage_rank",
     "ndimage_rotation",
+    "ndimage_running",
     "ndimage_splines",
     "ndimage_transform",
     "netCDF4",
