@@ -1,0 +1,96 @@
+//! `fits.getval`, `setval`, `delval` and `info` (roadmap 4.2.5.8), against the files `AstroPy`
+//! 8.0.3 made with the same calls, recorded in `tests/fixtures/fits_files/` by its `record.py`.
+
+use super::{baryon_build, package, stderr};
+use std::fs;
+use std::io;
+use std::path::Path;
+use std::process::Command;
+
+/// Builds and runs `program` as the package `name` with the fixture's files `files` beside it,
+/// and gives what it printed.
+///
+/// # Errors
+///
+/// Fails when the package cannot be written or the program cannot be run.
+fn printed(name: &str, program: &str, files: &[&str]) -> io::Result<String> {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fits_files");
+    let directory = package(name, &[("main.byn", program)])?;
+    for file in files {
+        fs::copy(fixtures.join(file), directory.join(file))?;
+    }
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    Ok(String::from_utf8_lossy(&ran.stdout).into_owned())
+}
+
+/// Random calls of `setval` and `delval`, on seven types of HDU and with every argument, leave the
+/// file `AstroPy` leaves, byte for byte, and raise its `KeyError`s.
+#[test]
+fn changed_files_are_astropy_s() -> io::Result<()> {
+    let program = include_str!("../fixtures/fits_files/changes.byn");
+    let shown = printed("fits-changes", program, &["start.fits", "changes.txt"])?;
+    assert_eq!(shown, "60 of 60 files are AstroPy's\n");
+    Ok(())
+}
+
+/// `info` prints `AstroPy`'s lines for every type of HDU, `getval` reads each type of value, and
+/// what cannot be done raises an error that leaves the file alone.
+#[test]
+fn files_are_listed_and_errors_told() -> io::Result<()> {
+    let program = include_str!("../fixtures/fits_files/files.byn");
+    let shown = printed("fits-files", program, &["start.fits"])?;
+    assert_eq!(
+        shown,
+        "Filename: start.fits\n\
+         No.    Name      Ver    Type      Cards   Dimensions   Format\n\
+         \x20 0  PRIMARY       1 PrimaryHDU      32   (4, 3)   float32   \n\
+         \x20 1  SCI           2 ImageHDU        37   (4, 3)   int16 (rescales to uint16)   \n\
+         \x20 2  EMPTY         1 ImageHDU         6   ()      \n\
+         \x20 3  CAT           1 BinTableHDU     39   3R x 2C   [J, 5A]   \n\
+         \x20 4                1 TableHDU        11   2R x 1C   [F8.2]   \n\
+         \x20 5  COMP          1 CompImageHDU     34   (30, 20)   int16   \n\
+         \x20 6  COMPRESSED_IMAGE    1 CompImageHDU      9   (30, 20)   int16 (rescales to uint16)   \n\
+         \x20 7  HOLES         1 CompImageHDU      8   (30, 20)   float32   \n\
+         \x20 8  LOWER         1 ImageHDU         9   (4, 3)   int16 (rescales to float32)   \n\
+         \x20 9  BYTES         1 ImageHDU        10   (4, 3)   uint8 (rescales to int8)   \n\
+         \x2010                1 ImageHDU         6   (7,)   float64   \n\
+         30.0 SCI 2 True 7\n\
+         Keyword 'NOPE' not found.\n\
+         OSError(kind=ErrorKind.INVALID_DATA, errno=0, strerror='work.fits: there is no HDU 40, or the file is not a FITS file', filename='work.fits')\n\
+         Keyword 'NOPE' not found.\n\
+         the cards a header starts with, which say how its data is laid out, cannot be changed, moved or parted\n\
+         the cards a header starts with, which say how its data is laid out, cannot be changed, moved or parted\n\
+         the cards a header starts with, which say how its data is laid out, cannot be changed, moved or parted\n\
+         set\n\
+         the cards a header starts with, which say how its data is laid out, cannot be changed, moved or parted\n\
+         Keyword 'NOPE' not found.\n\
+         6 11.0\n\
+         OSError(kind=ErrorKind.INVALID_DATA, errno=0, strerror='noise.fits: the file is not a FITS file: it does not start with SIMPLE', filename='noise.fits')\n"
+    );
+    Ok(())
+}
+
+/// The reference page's example runs and prints the output the page shows, which has no spaces at
+/// the ends of its lines.
+#[test]
+fn the_data_files_page_s_example_runs() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/data-files.md");
+    let section = page
+        .split("### Changing and listing a file")
+        .nth(1)
+        .unwrap_or_default();
+    let block = section.split("```python\n").nth(1).unwrap_or_default();
+    let program = &block[..block.find("```").unwrap_or_default()];
+    let shown = section.split("```text\n").nth(1).unwrap_or_default();
+    let shown = &shown[..shown.find("```").unwrap_or_default()];
+    let mut trimmed = String::new();
+    for line in printed("fits-files-page", program, &[])?.lines() {
+        trimmed.push_str(line.trim_end());
+        trimmed.push('\n');
+    }
+    assert_eq!(trimmed, shown);
+    Ok(())
+}

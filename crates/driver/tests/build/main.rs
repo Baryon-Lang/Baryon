@@ -105,6 +105,7 @@ mod fits;
 mod fits_checksum;
 mod fits_compressed;
 mod fits_edges;
+mod fits_files;
 mod fits_header_numbers;
 mod fits_headers;
 mod fits_tables;

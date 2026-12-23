@@ -1,15 +1,17 @@
 """The functions the checker sends a FITS header's and card's typed reads and writes to
 (decision 0044 and its amendment of 2026-12-20, roadmap 4.2.5.5).
 
-A card holds a string, an integer, a float or a logical value, and a Baryon value has one type,
-so `header[key]`, `header[index]` and `card.value` take their type from where they are used:
-the checker sends `exposure: float = header["EXPTIME"]` to `_get_float`, `header[2]` to
-`_get_float_at`, and `card.value` to `_card_float`. `header[key] = value` goes to `_set_float`
-and its kin by the value's type, `header.comments[key]` to `_comment`, and `key in header` to
-`_contains`. Each calls a function of `<std>/fits_header_values.byn` with the header's records.
-The names start with `_`, so no program can import them.
+A card holds a string, an integer, a float or a logical value, and a Baryon value has one type, so
+`header[key]`, `header[index]` and `card.value` take their type from where they are used: the
+checker sends `exposure: float = header["EXPTIME"]` to `_get_float`, `header[2]` to
+`_get_float_at`, and `card.value` to `_card_float`. `header[key] = value` goes to `_set_float` and
+its kin by the value's type, `header.comments[key]` to `_comment`, and `key in header` to
+`_contains`, and `fits.getval(path, key)` to `_getval_float` and its kin. Each calls a function of
+`<std>/fits_header_values.byn` with the header's records. The names start with `_`, so no program
+can import them.
 """
 
+import fits
 from fits import Header
 from fits_card_class import Card
 from fits_header_ops import entry_bool, entry_float, entry_int, entry_str
@@ -239,3 +241,23 @@ def _card_bool(card: Card) -> Raises[bool, KeyError]:
     """`card.value` where the context needs a `bool`: the logical value `T` or `F`."""
     parts = _card_parts(card)
     return read_bool(parts, parts.keyword)
+
+
+def _getval_str(filename: str, keyword: str, ext: int = 0) -> Raises[str, OSError | KeyError]:
+    """`fits.getval(filename, keyword, ext)` where the context needs a `str`."""
+    return value_str(fits.getheader(filename, ext)._cards, keyword)
+
+
+def _getval_float(filename: str, keyword: str, ext: int = 0) -> Raises[float, OSError | KeyError]:
+    """`fits.getval(filename, keyword, ext)` where the context needs a `float`."""
+    return value_float(fits.getheader(filename, ext)._cards, keyword)
+
+
+def _getval_int(filename: str, keyword: str, ext: int = 0) -> Raises[int, OSError | KeyError]:
+    """`fits.getval(filename, keyword, ext)` where the context needs an `int`."""
+    return value_int(fits.getheader(filename, ext)._cards, keyword)
+
+
+def _getval_bool(filename: str, keyword: str, ext: int = 0) -> Raises[bool, OSError | KeyError]:
+    """`fits.getval(filename, keyword, ext)` where the context needs a `bool`."""
+    return value_bool(fits.getheader(filename, ext)._cards, keyword)
