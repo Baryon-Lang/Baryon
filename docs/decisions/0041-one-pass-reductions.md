@@ -1,6 +1,6 @@
 # 0041. A sum of a whole-array expression is computed one pairwise leaf at a time
 
-Status: Accepted, amended 2026-11-19
+Status: Accepted, amended 2026-11-19 and 2026-12-23
 Date: 2026-11-11
 Roadmap: 3.9
 
@@ -112,4 +112,36 @@ so each row has the bits it has today; the buffer is one row, not the whole expr
 ### Consequences
 
 - The bits and the panics are unchanged, because each order is the one lowering uses today.
+- `mir` changes in its own pull request, before the lowering and array expansion work.
+
+## Amendment, 2026-12-23: the smallest and largest element
+
+The chief designer accepted this amendment on 2026-12-23 (card 259, roadmap 3.9.2).
+
+`abs(a - b).max()` is the convergence test of most solvers, and it still stores the expression.
+Measured with the release driver on 4 million `f64` elements, `abs(a).max()` takes 18 to 25 ms, where
+NumPy takes 6 to 7 and `(a * a).sum()`, which this record fuses, 2.6 to 6.5.
+
+### In `mir`: two new built-ins
+
+`Builtin::Min` and `Builtin::Max` take the array, `Borrow`ed, and give its smallest or largest
+element. Lowering writes them only in the shape above: `t = e`, the call on `t`, and a drop of
+`t`. Array expansion rewrites every such call, so neither reaches a backend, and the LLVM
+backend reports one it is given. The extreme of a stored array keeps lowering's loops.
+
+### In array expansion
+
+The expression is expanded with the same broadcasting and length checks. An empty result then
+panics through the same `NotEmpty` check at the call. Each row is written a run of at most 128
+elements at a time into a buffer, and four running bests share its elements, so a comparison need
+not wait for the one before. Only where the order matters, after a NaN or when the best is a zero,
+is the buffer scanned in order. So the result has today's bits: the first of `0.0` and `-0.0` when
+they tie, and NaN when there is one. Integers narrower than 64 bits need no buffer: they are
+compared one at a time, a loop the backend already turns into vector instructions.
+
+### Consequences
+
+- The bits and the panics are unchanged.
+- An expression of `bool`s still stores the array, and so does an extreme along an axis,
+  `e.max(axis=k)`.
 - `mir` changes in its own pull request, before the lowering and array expansion work.
