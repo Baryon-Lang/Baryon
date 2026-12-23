@@ -132,6 +132,7 @@
 //! ```
 
 mod loops;
+mod pixels;
 mod unit;
 mod values;
 mod version;
