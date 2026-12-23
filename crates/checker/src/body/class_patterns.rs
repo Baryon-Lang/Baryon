@@ -36,15 +36,19 @@ impl<'db> Body<'db> {
                     return Pattern::Wild;
                 };
                 let written = self.written_arguments(node);
-                let position = members.iter().position(|&member| {
+                let mut named = members.iter().enumerate().filter(|(_, member)| {
                     matches!(member.kind(self.db), TypeKind::Struct(nominal)
                         if (nominal.file, nominal.name) == class
                             && written.as_ref().is_none_or(|written| written == nominal))
                 });
-                let Some(position) = position else {
+                let Some((position, &first)) = named.next() else {
                     self.not_a_member(node, union);
                     return Pattern::Wild;
                 };
+                if let Some((_, &second)) = named.next() {
+                    self.names_two_members(node, first, second);
+                    return Pattern::Wild;
+                }
                 (position, self.class_pattern(node, members[position]))
             }
             SyntaxKind::PatternSingleton if self.tree.text(node, self.text) == "None" => {
@@ -257,6 +261,26 @@ impl<'db> Body<'db> {
             "not a member of the union",
             Some("a case on a union matches one of its members, or `_` for the rest"),
         );
+        self.assume_captured(node);
+    }
+
+    /// Reports a class pattern that names a generic struct without its type arguments on a union
+    /// of two of its instantiations, `case Pair(a=x):` on a `Pair[i64] | Pair[str]`: `x` would
+    /// have a type for each (roadmap 1.7.30).
+    fn names_two_members(&mut self, node: NodeId, first: Type<'db>, second: Type<'db>) {
+        let written = self.class_written(node);
+        let message = format!(
+            "`{written}` names both `{}` and `{}` in this union",
+            self.show(first),
+            self.show(second)
+        );
+        let hint = format!(
+            "name one with an alias at the top of the file, `Name = {}`, and match \
+             `case Name(...):`",
+            self.show(first)
+        );
+        self.lowerer
+            .error(node, &message, "which one is not said", Some(&hint));
         self.assume_captured(node);
     }
 

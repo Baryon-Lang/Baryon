@@ -41,6 +41,9 @@ Each fit's image also goes to `EllipseGeometry.find_center` from five starts abo
 first centre (see `CENTRE_STARTS`), some near or past the edge, which Photutils refuses; five
 lines per case in `centre.txt`, the centre found or `error` and the message.
 
+Last, `names.txt` holds what `names.byn` prints: a sample by each integrator's name and
+`IsophoteList.get_names`.
+
 Every float is written with `repr`, so it reads back to the same bits.
 
 Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
@@ -54,9 +57,14 @@ from pathlib import Path
 import numpy as np
 import photutils
 from photutils.isophote import (
+    BILINEAR,
+    MEAN,
+    MEDIAN,
+    NEAREST_NEIGHBOR,
     Ellipse,
     EllipseGeometry,
     EllipseSample,
+    IsophoteList,
     build_ellipse_model,
     fit_first_and_second_harmonics,
     fit_upper_harmonic,
@@ -270,8 +278,21 @@ def fit_case(rng, mode, case, models, centres):
             " ".join(str(v) for v in settings), *result]
 
 
+def name_lines():
+    """What `names.byn` prints: a sample by each integrator's name, then the names of an
+    `IsophoteList`'s properties."""
+    i, j = np.mgrid[:40, :40]
+    image = ((7 * i + 3 * j) % 11).astype(float)
+    lines = []
+    for mode in [NEAREST_NEIGHBOR, BILINEAR, MEAN, MEDIAN]:
+        sample = EllipseSample(image, 14.0, astep=0.3, eps=0.25, integrmode=mode)
+        sample.update(np.array([False] * 4))
+        lines.append(f"{mode} {sample.total_points} {float(sample.mean)!r}")
+    return [*lines, " ".join(IsophoteList([]).get_names())]
+
+
 def main():
-    """Writes `sample.txt`, `fit.txt`, `model.txt` and `centre.txt`."""
+    """Writes `sample.txt`, `fit.txt`, `model.txt`, `centre.txt` and `names.txt`."""
     assert os.environ.get("NPY_DISABLE_CPU_FEATURES"), "turn off AVX-512 (see the docstring)"
     assert photutils.__version__ == "3.1.1", photutils.__version__
     warnings.simplefilter("ignore")
@@ -290,6 +311,7 @@ def main():
     (HERE / "fit.txt").write_text("\n".join(lines) + "\n")
     (HERE / "model.txt").write_text("\n".join(models) + "\n")
     (HERE / "centre.txt").write_text("\n".join(centres) + "\n")
+    (HERE / "names.txt").write_text("\n".join(name_lines()) + "\n")
 
 
 if __name__ == "__main__":

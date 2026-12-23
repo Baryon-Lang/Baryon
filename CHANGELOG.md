@@ -30,8 +30,28 @@ Changes merged since 0.4.2. They become the notes of the next release.
 - `T | None` in a generic where `T` is a union is the union with `None`: `opt(pet)` gives a
   `Cat | Dog | None`, and one can be passed for a `T | None`. They were two types that did not
   convert (roadmap 1.7.29, #1046; found by Claude).
+- **[`hashlib`](docs/reference/hashlib.md)**: `sha1`, `sha256` and `sha512`, with Python's names and
+  digests, on byte arrays (roadmap 1.13.22).
+- **[`RBFInterpolator`](docs/reference/scattered-interpolation.md)** in `interpolate`: SciPy's
+  interpolation of scattered points in any number of dimensions, with its eight kernels,
+  `smoothing=`, `epsilon=` and `degree=` (roadmap 3.21.8).
+- **[`xml.etree.ElementTree`](docs/reference/xml.md)**: `fromstring`, `parse`, `tostring` and
+  `iterparse` read and write XML with namespaces, with Python's names and messages. No document
+  type declarations, so a crafted file cannot expand entities (roadmap 3.28.1).
+- **AstroBaryon and Photutils-Baryon warn as AstroPy and Photutils do**, with the same text and
+  values, for data with NaN, fits that may have failed, searches that find nothing, FITS cards
+  that bend the standard and the rest
+  ([Warnings of the libraries](docs/reference/warnings.md#warnings-of-the-libraries)). A table
+  with `iers_degraded_accuracy = "warn"` now gives its end values where it raised.
+  `PSFPhotometry` takes `group_warning_threshold`. Renaming a header's card to a long lower-case
+  keyword writes it upper case, as AstroPy does (roadmap 1.7.26, #2157; found by Claude).
 - A field is read straight off a call's result, `fitted().slope`, or off a conditional expression's,
   where the build stopped before ([Structs](docs/reference/structs.md#structs), roadmap 1.7.43).
+- `with Gate() as g:` binds a `g` declared before with a wider type, `g: Gate | None = None` or a
+  union, for context managers and files (roadmap 1.7.31).
+- Class patterns on generic structs: `case Pair(a=x):` on a `Pair[i64]`, and on a union a pattern
+  through an alias of one instantiation, `PS = Pair[str]` then `case PS(a=x):`. On a union of two
+  of them the plain name is a compile error that says to write the alias (roadmap 1.7.30).
 - A struct's `@property` may raise: declare `-> Raises[f64, ValueError]`, and the function that
   reads `star.distance` catches the error or declares it, as for a call
   ([Properties that raise](docs/reference/properties.md#properties-that-raise),
@@ -55,6 +75,31 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Changed
 
+- A guide page, [Calibrated frames, crowded stars and spectra](docs/guide/astronomy-calibration.md):
+  CCD arithmetic with errors, PSF photometry, compound models with tied parameters and a finding
+  chart with sky axes, each program beside its AstroPy and Photutils version (roadmap 4.2.12.3).
+- `photutils.isophote`'s integrator names `BILINEAR`, `MEAN`, `MEDIAN` and `NEAREST_NEIGHBOR`, and
+  `IsophoteList.get_names` ([Isophotes](docs/reference/photutils-isophote.md), roadmap 4.7.17).
+- `transform_to(frame, erfa_astrom=ErfaAstromInterpolator(300 * u.s))`: into and out of `GCRS`,
+  `CIRS`, `ITRS` and `AltAz` about 45 times faster when every position has its own time, as
+  AstroPy's interpolator is, for a largest change of 0.06 microarcseconds in a star. Leave it out
+  for satellites, which can move by arcseconds
+  ([Faster transforms at many times](docs/reference/sky-interpolation.md), roadmap 4.2.4.6).
+- `get_body_barycentric` and `get_body_barycentric_posvel`: where the Sun, the Moon and the
+  planets are from the solar system's barycentre, and how fast they move, always in au and au a
+  day, where AstroPy gives km from a JPL file
+  ([Where a body is](docs/reference/sky-bodies.md#where-a-body-is-from-the-barycentre),
+  roadmap 4.2.4.10).
+- `astrobaryon.visualization.wcsaxes`: `WCSAxes` draws an image with right ascension and
+  declination, or any two celestial coordinates, along its edges and their grid over it, with
+  AstroPy's ticks and labels, and marks `SkyCoord` positions on it
+  ([Plots with sky axes](docs/reference/astrobaryon-sky-axes.md), roadmap 4.2.10.3).
+- Effective PSFs in `photutils.psf`: `extract_stars` cuts stars out of an image, or the same stars
+  out of several through their world coordinates, and `EPSFBuilder` makes from them a model of a
+  star's image finer than the pixels, for `PSFPhotometry` to measure with. `make_epsf_from_psf`
+  makes one from a finely drawn PSF. Given the same filling of gaps, models match Photutils
+  3.1.1 to 1e-8 of their peak ([Photutils' effective PSFs](docs/reference/photutils-epsf.md),
+  roadmap 4.7.12).
 - A compound model holds models a program writes itself: `CompoundModel1D(MyModel(...))` puts one
   in, `CompoundModel2D` one of two inputs, and the operators join it to AstroBaryon's models on
   either side, with AstroPy's parameter names, values, derivatives and fits. A `BlackBody` joins a
@@ -136,8 +181,8 @@ Changes merged since 0.4.2. They become the notes of the next release.
   `convolve`, `maximum_filter`, `minimum_filter` and `zoom`
   ([ndimage's cost](docs/reference/ndimage.md#cost), roadmap 4.7.15).
 - Plots in `photutils.psf`: `GriddedPSFModel.plot_grid` and `STDPSFGrid`, which reads every image of
-  an STScI `STDPSF` file, draw a grid of star images, and `SourceGroups.plot` the groups of
-  overlapping stars
+  an STScI `STDPSF` file, draw a grid of star images, `SourceGroups.plot` the groups of overlapping
+  stars and `EPSFBuildResults.plot_iterations` how an effective PSF settled
   ([Photutils' PSF models](docs/reference/photutils-psf.md#looking-at-a-grid-of-models), roadmap
   4.7.15).
 - `byplot`: `set_xticks` and `set_yticks` put an axis's ticks where you say and name them,
@@ -266,6 +311,35 @@ Changes merged since 0.4.2. They become the notes of the next release.
   value when the value holds a call, a property or an operator too, as Python does and as a call
   written there did; it ran before the value, which showed when the two print or panic
   ([#2096](https://github.com/Baryon-Lang/Baryon/issues/2096), roadmap 1.9.2102).
+- `special.hyp2f1` with a b or c next to a negative whole number was up to 1% off, or 0 or an
+  infinity for an ordinary value, at some arguments with another parameter tiny. Where
+  every form cancels it now gives NaN, also at a few points near c = -170 where 0.4.2 happened to
+  be right ([#2105](https://github.com/Baryon-Lang/Baryon/issues/2105),
+  [#2123](https://github.com/Baryon-Lang/Baryon/issues/2123)).
+- `special.ivp` and `special.jvp` with `n` of 2 or more at an order such as 1e-10 and a small `x`
+  give their value, where they were infinite, NaN or the value at order 0
+  ([#2104](https://github.com/Baryon-Lang/Baryon/issues/2104)).
+- `linalg.eig` and `eigvals` keep an entry near 1e-298 beside one near 1e298. The eigenvalues of
+  `[[2, 1e-298], [1e298, 1]]` are 2.618 and 0.382, where they were 2 and 1, as NumPy still gives
+  ([#2107](https://github.com/Baryon-Lang/Baryon/issues/2107)).
+- Inputs that stopped the program or never ended now raise a `ValueError`, or Photutils'
+  `IndexError`: an isophote with a negative `sma` or an ellipticity such as -1e100, `LombScargle`'s
+  fast methods with times near 1e308, `BoxLeastSquares` with an infinite period or times 9e18
+  periods apart, `aggregate_downsample` with a `time_bin_size` just below zero, and
+  `astrobaryon.stats.histogram` with the largest `i64` as its number of bins
+  ([#1964](https://github.com/Baryon-Lang/Baryon/issues/1964),
+  [#1965](https://github.com/Baryon-Lang/Baryon/issues/1965),
+  [#1985](https://github.com/Baryon-Lang/Baryon/issues/1985),
+  [#2027](https://github.com/Baryon-Lang/Baryon/issues/2027),
+  [#2028](https://github.com/Baryon-Lang/Baryon/issues/2028),
+  [#2039](https://github.com/Baryon-Lang/Baryon/issues/2039)).
+- `baryon check` takes one pass over calls nested in an argument beside `[]` or `None`, where each
+  level doubled the time ([#1960](https://github.com/Baryon-Lang/Baryon/issues/1960)).
+- A `SkyCoord` whose `pm_ra_cosdec` is NaN and whose `pm_dec` is a number has a proper motion, as
+  in AstroPy. It counted as having none, so `.galactic.pm_b` gave the old `pm_dec` and
+  `apply_space_motion` raised, where it now gives NaN; `pm_b` stops the program, as it does for
+  every motion after a change of frame
+  ([#2114](https://github.com/Baryon-Lang/Baryon/issues/2114)).
 
 ### Compiler and runtime
 
@@ -1954,7 +2028,7 @@ New since 0.4.0. Each is tested and documented, and each may still change before
   centre or from an `EarthLocation`, with light travel time, deflection and aberration, the
   distance held in au and the observer carried into later GCRS frames, each matching AstroPy
   8.0.2 to the last bit through every frame
-  ([The Sun, the Moon and the planets](docs/reference/sky-coordinates.md#the-sun-the-moon-and-the-planets),
+  ([The Sun, the Moon and the planets](docs/reference/sky-bodies.md),
   roadmap 4.2.4.2).
 - Added: the `ITRS` frame in `astrobaryon.coordinates`, axes fixed to the turning Earth:
   `ITRS(obstime=t)` takes any `SkyCoord` in, read as `x`, `y` and `z` in parsecs or as a

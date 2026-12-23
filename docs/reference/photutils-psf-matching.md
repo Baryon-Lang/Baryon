@@ -109,7 +109,7 @@ bits. Cost: the spline filter of the PSF and `(order + 1) ** 2` multiply-adds an
 | `penalty=` a 2-D array | `"laplacian"` or `"biharmonic"` | A custom penalty operator is not built |
 | `make_kernel` of SciPy's pocketfft | Baryon's `fft2` | Kernels to about 1e-12 of their largest value, not to the bit |
 | `resize_psf` of a result a billion pixels or more a side | `ValueError` | Photutils runs out of memory |
-| A window with `alpha + beta` above 1 | No warning | Baryon has no run-time warnings ([decision 0065](../decisions/0065-integrate-api.md)) |
+| A window with `alpha + beta` above 1 | The same `AstropyUserWarning` | None |
 | `print(window)` | The fields | Not Photutils' short form |
 | `create_matching_kernel` | The same | No deprecation warning |
 

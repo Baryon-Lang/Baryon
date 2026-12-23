@@ -203,6 +203,8 @@ It prints what AstroPy 8.0.3 prints, to the last digit:
   bound of 0, as does `scale`. `BlackBody` raises `ValueError` with AstroPy's message for a
   temperature below zero; `BlackBodyNu(...)` and `BlackBodyLambda(...)` build without the
   check and stop the program with the same message when called.
+- A frequency or wavelength that is negative or not finite gives an `AstropyUserWarning`, as in
+  AstroPy, and a frequency of 0 does too.
 - A black body is called on a frequency, a wavelength or a photon energy, one quantity or an
   array of them, and on a plain number or array: Hz for `BlackBodyNu`, Å for `BlackBodyLambda`,
   as AstroPy takes a number without a unit. It converts as AstroPy does, through `c / λ` and
@@ -447,5 +449,5 @@ and one column per point: a fit of a 25 by 25 cutout with `Gaussian2D` holds 6 b
 | `model[i]` of an input `fix_inputs` holds | `submodel(i)` stops the program | It is not a model |
 | `LinearLSQFitter()(Shift(), x, y)` | Does not compile | `Shift` has a term its parameter does not multiply, which `LinearLSQFitter` does not take yet; `Scale` and `Multiply` are fitted |
 | `MyModel() + Gaussian1D()` | `CompoundModel1D(MyModel(...)) + Gaussian1D()` | A model of your own, or a `BlackBody`, is put into a compound first. A compound holds one type of them; `fix_inputs` takes none, and `\|` feeds an image model into one-input models of the library alone. A `BlackBody` gives its plain number, without its unit, inside a compound ([models of your own](#models-of-your-own-in-a-compound)) |
-| `a & b`, `Mapping`, `Identity` | Not yet | Models of several outputs are roadmap 4.2.7.7 |
+| `a & b`, `Mapping`, `Identity` | Not provided yet | Models of several outputs wait for JWST and Roman image coordinates, which need them (roadmap 4.2.7.7; the chief designer, 2026-12-23). Call the two models one after the other: `x2 = a(x)`, `y2 = b(y)` |
 | The other models of `astropy.modeling` | Not yet | Such as the rotations, projections and spline models, roadmap 4.2.7 |

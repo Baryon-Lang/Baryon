@@ -6,6 +6,9 @@ Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clau
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+import warnings
+
+from astrobaryon.utils.exceptions import AstropyUserWarning
 from byplot import Axes
 
 
@@ -27,9 +30,11 @@ def draw_errors(
     ax: InOut[Axes], sizes: Array[f64, 1], profile: Array[f64, 1], errors: Array[f64, 1],
     color: str, alpha: f64, label: str,
 ) -> None:
-    """Fills the band one error either side of `profile`, or draws nothing when `errors` is
-    empty."""
-    if errors.shape[0] > 0:
-        ax.fill_between(
-            sizes, profile - errors, profile + errors, color=color, alpha=alpha, label=label,
-        )
+    """Fills the band one error either side of `profile`, or draws nothing and gives
+    Photutils' warning when `errors` is empty."""
+    if errors.shape[0] == 0:
+        warnings.warn("Errors were not input", AstropyUserWarning)
+        return
+    ax.fill_between(
+        sizes, profile - errors, profile + errors, color=color, alpha=alpha, label=label,
+    )

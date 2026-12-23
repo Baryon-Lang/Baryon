@@ -314,3 +314,51 @@ fn a_missing_pixel_s_number_is_written_with_whole_numbers_only() -> io::Result<(
     );
     Ok(())
 }
+
+/// A product or quotient with an exact image has `AstroPy` 8.0.3's uncertainty where a pixel is
+/// NaN or infinite: the exact image's term, 0 times that pixel, made it NaN (roadmap 1.9.2117,
+/// issue #2147). With both uncertainties, NaN is `AstroPy`'s too.
+#[test]
+fn an_exact_image_leaves_its_term_out() -> io::Result<()> {
+    let program = r#"from math import inf, nan
+from astrobaryon.nddata import CCDData, InverseVariance, StdDevUncertainty, Uncertainty
+
+
+def errors_of(held: Uncertainty | None) -> None:
+    if held is not None:
+        print(held.array[0, 0], held.array[0, 1], held.array[0, 2])
+
+
+def shown(result: CCDData) -> None:
+    errors_of(result.uncertainty)
+
+
+def main() -> Raises[None, ValueError]:
+    pixels = Array([[nan, inf, 2.0]])
+    others = Array([[3.0, 4.0, -inf]])
+    errors = Array([[0.5, 0.25, 2.0]])
+    exact = CCDData(others, unit="adu")
+    std = CCDData(pixels, StdDevUncertainty(errors), unit="adu")
+    shown(std.multiply(exact))
+    shown(exact.multiply(std))
+    shown(std.divide(exact))
+    shown(exact.divide(std))
+    shown(std.multiply(CCDData(others, StdDevUncertainty(errors), unit="adu")))
+    inverse = CCDData(pixels, InverseVariance(errors), unit="adu")
+    shown(inverse.multiply(exact, uncertainty_correlation=0.5))
+    shown(inverse.divide(exact))
+"#;
+    prints(
+        "nddata-exact-image",
+        program,
+        "\
+1.5 1.0 inf
+1.5 1.0 inf
+0.16666666666666666 0.0625 nan
+nan 0.0 inf
+nan inf inf
+0.05555555555555555 0.015625 0.0
+4.5 4.0 nan
+",
+    )
+}
