@@ -323,12 +323,13 @@ It prints:
 ## Saving
 
 `image.save(fp, compress_level=6)` writes a PNG file, 8-bit or 16-bit as the picture is, replacing a
-file already at `fp`. The picture read back is the same to the last bit at every `compress_level`,
-from 0, stored without compression, to 9, the smallest and slowest.
+file already at `fp`, or [a GIF file](#animations) when the name ends in `.gif`. A PNG picture read
+back is the same to the last bit at every `compress_level`, from 0, stored without compression, to
+9, the smallest and slowest.
 
 | What went wrong | Error |
 | --- | --- |
-| A name that does not end in `.png`, in small letters or capitals | `ValueError`: `unknown file extension: .abc` |
+| A name that does not end in `.png` or `.gif`, in small letters or capitals | `ValueError`: `unknown file extension: .abc` |
 | A float picture, which PNG cannot hold | `OSError`: `cannot write mode RGB;F as PNG` |
 | A picture with no pixels | `ValueError`: `cannot write empty image` |
 | A `compress_level` outside 0 to 9 | `ValueError` |
@@ -336,6 +337,42 @@ from 0, stored without compression, to 9, the smallest and slowest.
 
 Convert a float picture first and say how many bits to keep:
 `image.convert("RGB;16").save("out.png")`.
+
+## Animations
+
+`Image.save_all(fp, frames, duration=100, loop=None)` writes a list of pictures as an animated GIF
+file. Each shows for `duration` thousandths of a second, cut down to whole hundredths, the unit of
+the format; browsers slow down anything under 20. `loop` is how many times it runs again, 0 for
+without end. Without it, the animation runs once.
+
+A GIF picture has at most 256 colours. A frame with no more, such as a plot or a map drawn with a
+colormap, keeps them exactly. For a photograph the 256 colours that leave the least error are
+chosen, for each frame by itself, and smooth areas may show bands. A pixel less than half opaque
+becomes transparent. The frames must all have one size, at most 65535 pixels a side.
+
+```python
+from images import Image
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    frames: list[Image] = []
+    for step in range(20):
+        dark: Array[u8, 2] = Array.zeros((120, 120), u8)
+        frame = Image.fromarray(dark).convert("RGB")
+        left = 5 * step
+        frame.ellipse((left, 50, left + 20, 70), fill="orange")
+        frames.append(frame)
+    Image.save_all("moving.gif", frames, duration=50, loop=0)
+    print(len(frames), frames[19].to_array(u8)[60, 105, :])
+```
+
+It prints:
+
+```text
+20 [255 165   0]
+```
+
+`image.save("still.gif")` writes one picture.
 
 ## Cost
 
@@ -351,6 +388,9 @@ and enlarging the result back 0.28 and 0.37. Rotating it takes 0.6 seconds with 
 
 ## Differences from Pillow
 
+- **An animation is saved by `Image.save_all(fp, frames, ...)`**, where Pillow has
+  `frames[0].save(fp, save_all=True, append_images=frames[1:], ...)`. Each frame keeps its own table
+  of colours and covers the whole picture.
 - **16-bit colour is kept.** Pillow opens such a file as 8-bit without saying so, and has no mode
   for it.
 - **16 bits become 8 by scaling.** Pillow cuts 16-bit grey off at 255, so 1000 of 65535 becomes
@@ -384,4 +424,5 @@ are changed to the other types and back. Pictures of noise are resized with ever
 cropped and pasted in 473 cases: Pillow's 8-bit results are met exactly, and its 16-bit and float
 ones to one step and to the rounding of `f32`. 617 lines, rectangles and ellipses,
 which reach past every side, cover exactly Pillow's pixels, and every colour name gives Pillow's
-samples. Every program on this page is run.
+samples. Animations are read back by a second
+decoder, exactly when a frame has at most 256 colours. Every program on this page is run.

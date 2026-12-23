@@ -21,13 +21,15 @@ how samples stand for light: those of an sRGB file stay sRGB.
 `images_depth` changes a sample's number type and `images_modes` the channels, `images_resample`
 makes a picture larger or smaller, `images_turn` turns one, `images_paste` cuts and joins pictures,
 `images_shapes` says which pixels a shape covers, and `images_named` reads a colour. `png_read` and
-`png_write`, with the files they import, know the file format.
+`png_write`, with the files they import, know that file format; `gif_write` knows the other, and
+`images_palette` picks its colours.
 """
 
-from math import ceil, floor, isfinite
+from math import isfinite
 from os import ErrorKind
 from pathlib import Path
 
+from gif_write import GifFrame, save_gif
 from images_depth import (
     from_byte,
     from_float,
@@ -41,9 +43,10 @@ from images_depth import (
 )
 from images_modes import channels_in, check_channels, depth_in, mode_name, one_channel, regrouped
 from images_named import color_of
+from images_palette import paletted
 from images_paste import cut, put, put_through
 from images_resample import Resampling as Resampling
-from images_resample import resized
+from images_resample import fitted, resized
 from images_shapes import Span, check_box, check_ellipse, check_place
 from images_shapes import ellipse_spans, line_spans, paint, rectangle_spans
 from images_turn import Transpose as Transpose
@@ -253,22 +256,7 @@ class Image(Struct):
             raise ValueError("height and width must be > 0")
         if width >= self.width and height >= self.height:
             return
-        aspect = f64(self.width) / f64(self.height)
-        if f64(width) / f64(height) >= aspect:
-            wide = f64(height) * aspect
-            low = int(floor(wide))
-            high = int(ceil(wide))
-            nearer = abs(aspect - f64(low) / f64(height)) <= abs(aspect - f64(high) / f64(height))
-            width = max(low if nearer else high, 1)
-        else:
-            tall = f64(width) / aspect
-            low = int(floor(tall))
-            high = int(ceil(tall))
-            nearer = low == 0 or abs(aspect - f64(width) / f64(low)) <= abs(
-                aspect - f64(width) / f64(high)
-            )
-            height = max(low if nearer else high, 1)
-        made = self.resize((width, height), resample)
+        made = self.resize(fitted((self.width, self.height), size), resample)
         self._bytes = made._bytes.copy()
         self._words = made._words.copy()
         self._floats = made._floats.copy()
@@ -435,9 +423,10 @@ class Image(Struct):
         self._draw_box(xy, fill, outline, width, ellipse_spans)
 
     def save(self, fp: str, compress_level: int = 6) -> Raises[None, OSError | ValueError]:
-        """Writes the image to a PNG file at `fp`, replacing one already there. The name must
-        end in `.png`, in capitals or not. `compress_level` is `zlib`'s, from 0, which only
-        stores, to 9, the smallest file; the picture is the same at each.
+        """Writes the image to a file at `fp`, replacing one already there: a PNG file when the
+        name ends in `.png`, in capitals or not, and a GIF file of one picture when it ends in
+        `.gif`, as `save_all` writes them. `compress_level` is `zlib`'s for a PNG file, from 0,
+        which only stores, to 9, the smallest; the picture is the same at each.
 
         # Errors
 
@@ -445,6 +434,9 @@ class Image(Struct):
         `OSError` for a float image, which PNG cannot hold, or when the file cannot be written.
         """
         extension = Path(fp).suffix.lower()
+        if extension == ".gif":
+            save_gif(fp, [self._gif_frame(0)], self.size, None)
+            return
         if extension != ".png":
             raise ValueError("unknown file extension: " + extension)
         if compress_level < 0 or compress_level > 9:
@@ -460,6 +452,43 @@ class Image(Struct):
         none: Array[u8, 1] = Array.zeros(0, u8)
         held = PngImage(rows, none.copy(), none, [], width, height, self._depth, layout)
         write_png(held, compress_level).tofile(fp)
+
+    def save_all(
+        fp: str, frames: list[Image], duration: int = 100, loop: int | None = None
+    ) -> Raises[None, OSError | ValueError]:
+        """Writes `frames` to a GIF file at `fp` as an animation, each shown for `duration`
+        thousandths of a second, which GIF cuts down to whole hundredths. `loop` is how many times
+        it runs again after the first, 0 for without end; without it, it runs once.
+
+        A GIF picture has at most 256 colours. A frame with no more keeps its own; for another,
+        the 256 that leave the least error are chosen. A pixel less than half opaque becomes
+        transparent.
+
+        # Errors
+
+        `ValueError` when `frames` is empty or its sizes differ, for a side of 0 or more than
+        65535 pixels, for a `duration` outside 0 to 655359 or a `loop` outside 0 to 65535, and for
+        a name that does not end in `.gif`. `OSError` when the file cannot be written.
+        """
+        if Path(fp).suffix.lower() != ".gif":
+            raise ValueError("an animation is written to a .gif file")
+        if len(frames) == 0:
+            raise ValueError("an animation has at least one frame")
+        if duration < 0 or duration > 655359:
+            raise ValueError(f"duration is 0 to 655359, not {duration}")
+        size = frames[0].size
+        held: list[GifFrame] = []
+        for frame in frames:
+            if frame.width != size[0] or frame.height != size[1]:
+                raise ValueError("images do not match")
+            held.append(frame._gif_frame(duration // 10))
+        save_gif(fp, held, size, loop)
+
+    def _gif_frame(self, delay: int) -> Raises[GifFrame, ValueError]:
+        """The picture in at most 256 colours, shown for `delay` hundredths of a second."""
+        alpha = self._shape()[2] % 2 == 0
+        made = paletted(self.convert("RGBA" if alpha else "RGB")._bytes, 256)
+        return GifFrame(made.indexes.copy(), made.palette.copy(), made.clear, delay)
 
     def _draw_box(
         self: InOut[Self], box: tuple[int, int, int, int], fill: str | None, outline: str | None,

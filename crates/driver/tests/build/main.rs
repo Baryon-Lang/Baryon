@@ -157,6 +157,7 @@ mod hoisting;
 mod holding_itself;
 mod iers;
 mod images;
+mod images_gif;
 mod inflate;
 mod initializers;
 mod integer_edges;

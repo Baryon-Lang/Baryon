@@ -14,6 +14,7 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `shapes.txt` | 617 lines, rectangles and ellipses, and the CRC-32 of a small picture on which Pillow drew each |
 | `colors.txt` | 158 colours written as text, and the samples Pillow gives each in 4 modes |
 | `shapes.byn` | The program that draws the shapes and colours and compares, and tries `offset` and the errors |
+| `animations.byn` | The program that writes animations and their samples, which [`../../build/images_gif.rs`](../../build/images_gif.rs) reads back |
 | `record.py` | The script that writes `modes.txt` |
 | `record_sizes.py` | The script that writes `sizes.txt` |
 | `record_shapes.py` | The script that writes `shapes.txt` and `colors.txt` |

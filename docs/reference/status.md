@@ -266,7 +266,7 @@ today, before it can be built.
 
 | Builds today | Not built yet |
 | --- | --- |
-| [`images`](images.md), roadmap 4.6.3: `Image.open` of every PNG file, `Image.fromarray`, `to_array(u8)`, `to_array(u16)` and `to_array(f32)`, `size`, `width`, `height`, `mode`, `convert` among 12 modes, `resize` with Pillow's six filters, `thumbnail`, `rotate`, `transpose`, `crop`, `paste` with a mask, `line`, `rectangle` and `ellipse` in a colour written as text, `offset`, and `save` to PNG with `compress_level` | A palette's indexes and the modes `"P"` and `"1"`; colour profiles and text in a file; other formats; drawing polygons, arcs and text |
+| [`images`](images.md), roadmap 4.6.3: `Image.open` of every PNG file, `Image.fromarray`, `to_array(u8)`, `to_array(u16)` and `to_array(f32)`, `size`, `width`, `height`, `mode`, `convert` among 12 modes, `resize` with Pillow's six filters, `thumbnail`, `rotate`, `transpose`, `crop`, `paste` with a mask, `line`, `rectangle` and `ellipse` in a colour written as text, `offset`, `save` to PNG with `compress_level` or to GIF, and `Image.save_all` of an animated GIF | A palette's indexes and the modes `"P"` and `"1"`; colour profiles and text in a file; reading GIF; other formats; drawing polygons, arcs and text |
 
 ## Astronomy
 

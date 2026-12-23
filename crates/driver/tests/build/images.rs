@@ -175,6 +175,6 @@ fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
         let name = format!("images-page-{programs}");
         assert_eq!(printed(&name, program, &[])?, expected);
     }
-    assert_eq!(programs, 5);
+    assert_eq!(programs, 6);
     Ok(())
 }
