@@ -44,7 +44,6 @@ class Table(Struct):
     """The name `Table.read`, `Table.write` and `Table.info` are called on. A table itself is a
     `DataFrame`."""
 
-    @staticmethod
     def info(path: str, format: str = "") -> Raises[TableInfo, OSError | ValueError]:
         """What is in the file `path`: its columns with their types, units and descriptions, how many
         rows and empty cells it has, and its notes. `format` is as for `Table.read`. Raises `OSError`
