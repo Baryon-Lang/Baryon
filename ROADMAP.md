@@ -1847,7 +1847,7 @@ roadmap](docs/design/astrobaryon-roadmap.md); its rows stay here.
 | 4.6.3.4 | PNG speed: reading and writing a 24-megapixel photograph, measured against libpng through Pillow, in `bench/` | 0.3 | 4.6.3.3 | Done | Claude | [#2202](https://github.com/Baryon-Lang/Baryon/pull/2202) |
 | 4.6.4 | JPEG: baseline and progressive decoding, with chroma upsampling and color conversion, and baseline encoding with a quality setting; checked against libjpeg's output | 4 | 4.6.3 | Planned | — | — |
 | 4.6.5 | Image operations: resize with nearest, bilinear, bicubic and Lanczos filters as Pillow has them, crop, paste, roll, drawing lines, rectangles and ellipses, and writing animated GIFs. Built in the sub-rows below | 3 | 4.6.3 | In progress | Claude | — |
-| 4.6.5.1 | `resize` with Pillow's six filters, `crop`, and `paste` with a mask, on 8-bit, 16-bit and float pictures; checked against Pillow | 0.4 | 4.6.3.3 | In progress | Claude | — |
+| 4.6.5.1 | `resize` with Pillow's six filters, `crop`, and `paste` with a mask, on 8-bit, 16-bit and float pictures; checked against Pillow | 0.4 | 4.6.3.3 | Done | Claude | [#2206](https://github.com/Baryon-Lang/Baryon/pull/2206) |
 | 4.6.5.2 | `rotate`, `transpose` and `thumbnail`, and drawing lines, rectangles and ellipses | 0.8 | 4.6.5.1 | Planned | — | — |
 | 4.6.5.3 | Animated GIFs, written from a list of pictures | 1.2 | 4.6.5.1 | Planned | — | — |
 | 4.6.6 | Windows and input: open and close windows, an event loop, keyboard, mouse, scroll and resize events, and showing a pixel buffer; X11 and Wayland on Linux, AppKit on macOS, reached from the runtime as D.30 decides | 6 | 4.6.1, D.30 | Planned | — | — |
