@@ -154,6 +154,7 @@ mod generic_methods;
 mod gpu;
 mod grid;
 mod growing_types;
+mod gui;
 mod guide;
 mod gzip_open;
 mod h5by;

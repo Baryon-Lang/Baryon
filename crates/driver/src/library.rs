@@ -213,6 +213,8 @@ const GENERAL: &[(&str, &str)] = library! {
     "frame_parquet_write",
     "frames",
     "gpu",
+    "gui",
+    "gui_canvas",
     "gzip",
     "gzip_header",
     "h5by",

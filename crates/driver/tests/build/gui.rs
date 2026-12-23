@@ -1,0 +1,165 @@
+//! Buttons, sliders, check boxes and text fields (roadmap 4.6.10), used by mouse and keyboard on a
+//! screen of the test's own, as `window.rs` makes one.
+
+use super::stderr;
+use super::window::{Screen, build};
+use std::io;
+use std::process::{Command, Stdio};
+
+/// Shows every control and prints the program's own variables whenever they changed and no mouse
+/// button is down, until Escape.
+const CONTROLS: &str = r#"
+import gui
+
+
+def main() -> Raises[None, gui.WindowError | ValueError]:
+    ui = gui.open("Controls", 420, 300)
+    mass = 1.0
+    grid = False
+    name = "Sun"
+    count = 0
+    layers = ["a", "b", "c"]
+    swatch: Array[u8, 3] = Array.ones((10, 20, 3), dtype=u8)
+    held = False
+    before = ""
+    while ui.frame():
+        for event in ui.events:
+            if event.kind == gui.EventKind.PRESS:
+                held = True
+            elif event.kind == gui.EventKind.RELEASE:
+                held = False
+            elif event.kind == gui.EventKind.KEY_PRESS and event.key == "escape":
+                return
+        ui.text(f"{name}, {mass:.3f}")
+        mass = ui.slider("Mass", mass, 0.0, 10.0)
+        grid = ui.check_box("Grid", grid)
+        name = ui.text_field("Name", name)
+        if ui.button("Reset"):
+            mass = 1.0
+        ui.beside()
+        if ui.button("Add"):
+            count += 1
+        ui.beside()
+        if ui.button("Add"):
+            count += 10
+        gone = ""
+        for layer in layers:
+            if ui.button("Delete", key=layer):
+                gone = layer.copy()
+            ui.beside()
+        if gone != "":
+            layers = [layer.copy() for layer in layers if layer != gone]
+        ui.picture("a swatch", swatch)
+        now = f"{mass:.2f} {grid} '{name}' {count} {len(layers)}"
+        if now != before and not held:
+            print(now)
+            before = now
+    print("closed")
+"#;
+
+/// What that program prints for what the test does.
+const USED: &str = "\
+1.00 False 'Sun' 0 3
+5.90 False 'Sun' 0 3
+5.90 True 'Sun' 0 3
+5.90 True 'Sun!' 0 3
+5.90 True 'Sun' 0 3
+5.90 True 'Suxn' 0 3
+5.90 True 'ySuxn' 0 3
+1.00 True 'ySuxn' 0 3
+1.00 True 'ySuxn' 1 3
+1.00 True 'ySuxn' 11 3
+1.00 True 'ySuxn' 11 2
+1.10 True 'ySuxn' 11 2
+10.00 True 'ySuxn' 11 2
+10.00 False 'ySuxn' 11 2
+";
+
+/// Each control answers to the mouse and to the keyboard; two buttons with one label are two; a
+/// button deleted from a list does not hand the keyboard to the next; and a press that ends
+/// outside a button does nothing.
+#[test]
+fn controls_answer_to_the_mouse_and_the_keyboard() -> io::Result<()> {
+    let (directory, program) = build("gui-controls", CONTROLS)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let running = Command::new(program)
+        .env("DISPLAY", &screen.name)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Controls windowfocus --sync")?;
+    // Drag the slider and let go below it, turn the grid on, and type in the text field.
+    screen.act("mousemove 100 58 mousedown 1 mousemove 130 58 mousemove 160 280 mouseup 1")?;
+    screen.act("mousemove 20 94 click 1 mousemove 200 130 click 1")?;
+    screen.act("key exclam key BackSpace key Left key x key Home key y")?;
+    // Reset, both buttons named Add, then the second layer's Delete, twice.
+    screen.act("key Tab key space key Tab key space key Tab key Return")?;
+    screen.act("key Tab key Tab key space key space")?;
+    // Press a button and leave it before letting go.
+    screen.act("mousemove 40 166 mousedown 1 mousemove 400 280 mouseup 1")?;
+    // The keyboard's first control is the slider; Shift and Tab go back round to it.
+    screen.act("mousemove 100 280 click 1 key Tab key Right key End key Tab key space")?;
+    screen.act("mousemove 400 280 key shift+Tab key Escape")?;
+    let output = running.wait_with_output()?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(String::from_utf8_lossy(&output.stdout), USED);
+    Ok(())
+}
+
+/// Shows a check box that is on, and ends once a letter was typed.
+const LOOKS: &str = r#"
+import gui
+
+
+def main() -> Raises[None, gui.WindowError | ValueError]:
+    ui = gui.open("Looks", 200, 100)
+    while ui.frame(wait=20.0):
+        ui.check_box("Grid", True)
+        ui.button("Go")
+        if len(ui.events) > 0 and ui.events[-1].kind == gui.EventKind.TEXT:
+            ui.beside()
+            ui.text("typed")
+            for control in ui.controls:
+                print(control.role, control.label, control.value, control.focused)
+            print(ui.controls[1].box.y, flush=True)
+            return
+"#;
+
+/// The controls are on the screen in their colours, and the list a screen reader will need says
+/// what each is.
+#[test]
+fn controls_are_drawn_and_described() -> io::Result<()> {
+    let (directory, program) = build("gui-looks", LOOKS)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let running = Command::new(program)
+        .env("DISPLAY", &screen.name)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Looks windowfocus --sync")?;
+    // The first turn of the loop is on the screen once its background is.
+    let places = [(190, 90), (12, 16), (12, 50), (190, 5)];
+    let mut colors = screen.colors(places)?;
+    for _ in 0..200 {
+        if colors[0] != [0, 0, 0] {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        colors = screen.colors(places)?;
+    }
+    screen.act("key Tab key Tab key a")?;
+    let output = running.wait_with_output()?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let background = [246, 246, 248];
+    let on = [38, 102, 204];
+    assert_eq!(colors, [background, on, [224, 226, 231], background]);
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "Role.CHECK_BOX Grid on False\nRole.BUTTON Go  True\nRole.TEXT typed  False\n44.0\n"
+    );
+    Ok(())
+}

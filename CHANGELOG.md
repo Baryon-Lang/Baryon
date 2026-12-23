@@ -96,6 +96,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **Windows on Linux**: `window.open` shows an `Array[u8, 3]` and gives what a person does with the
   mouse and the keyboard as a list of events
   ([reference](docs/reference/window.md), roadmap 4.6.6.1).
+- **Buttons, sliders, check boxes and text fields**: the `gui` module puts them in a window, and
+  each call says what the person did, `if ui.button("Reset"):`, by mouse or keyboard
+  ([reference](docs/reference/gui.md), roadmap 4.6.10).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

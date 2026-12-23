@@ -13,11 +13,11 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
 /// A screen of 640 by 480 that no one sees, gone when the value is dropped.
-struct Screen {
+pub(super) struct Screen {
     /// The X server.
     server: Child,
     /// Its name, for `DISPLAY`.
-    name: String,
+    pub(super) name: String,
     /// The file that holds its pixels.
     pixels: PathBuf,
 }
@@ -25,7 +25,7 @@ struct Screen {
 impl Screen {
     /// Starts one that keeps its pixels in `directory`, or gives `None` on a machine without the
     /// two programs.
-    fn start(directory: &Path) -> io::Result<Option<Self>> {
+    pub(super) fn start(directory: &Path) -> io::Result<Option<Self>> {
         if Command::new("xdotool").arg("--version").output().is_err() {
             return Ok(missing("xdotool"));
         }
@@ -51,7 +51,7 @@ impl Screen {
     }
 
     /// Runs `xdotool` with `words`, separated by spaces, on the screen.
-    fn act(&self, words: &str) -> io::Result<()> {
+    pub(super) fn act(&self, words: &str) -> io::Result<()> {
         let output = Command::new("xdotool")
             .args(words.split_whitespace())
             .env("DISPLAY", &self.name)
@@ -61,7 +61,10 @@ impl Screen {
     }
 
     /// The red, green and blue of the pixels at `places`, columns and rows of the screen.
-    fn colors<const N: usize>(&self, places: [(usize, usize); N]) -> io::Result<[[u8; 3]; N]> {
+    pub(super) fn colors<const N: usize>(
+        &self,
+        places: [(usize, usize); N],
+    ) -> io::Result<[[u8; 3]; N]> {
         // The file is an X window dump: big-endian numbers, then a table of 12-byte colours, then
         // the rows, four bytes a pixel, blue first.
         let file = std::fs::read(&self.pixels)?;
@@ -95,7 +98,7 @@ fn missing(program: &str) -> Option<Screen> {
 
 /// Builds `main` as the package `name` and checks that without a screen it raises
 /// `WindowError`. Gives the package and the program.
-fn build(name: &str, main: &str) -> io::Result<(Scratch, PathBuf)> {
+pub(super) fn build(name: &str, main: &str) -> io::Result<(Scratch, PathBuf)> {
     let directory = package(name, &[("main.byn", main)])?;
     let (built, program) = baryon_build(&directory)?;
     assert!(built.status.success(), "{}", stderr(&built));

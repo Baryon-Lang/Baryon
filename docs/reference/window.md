@@ -2,7 +2,7 @@
 
 The standard `window` module opens windows, shows pixels in them and says what a person does with
 the mouse and the keyboard. It draws nothing itself: a picture is an `Array[u8, 3]`, such as one the
-program computed.
+program computed. The [`gui` module](gui.md) puts buttons and sliders in a window.
 
 This chapter is a preview and may change in any release, outside
 [what 1.0.0 promises](README.md#what-100-promises). It works on Linux, where it needs the X11
