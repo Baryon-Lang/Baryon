@@ -487,6 +487,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `isupper`. `split` takes `maxsplit`, `replace` a count, `find` the positions to look between,
   and `startswith` and `endswith` a tuple
   ([Text methods](docs/reference/types.md#indexing-slicing-and-methods), roadmap 1.7.91).
+- **A Python name Baryon does without says what to use**: `import numpy`, `pandas`, `scipy`,
+  `matplotlib`, `astropy` and fourteen more modules, built-ins such as `isinstance` and
+  `FileNotFoundError`, and calls such as `random.random()` and `plt.xlabel()`
+  ([reference](docs/reference/differences-from-python.md#names-that-look-like-pythons-modules),
+  roadmap 1.7.89).
 
 ### Changed
 
