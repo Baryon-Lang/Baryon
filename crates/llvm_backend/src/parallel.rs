@@ -6,10 +6,12 @@
 //!
 //! - `f` itself, which packs a pointer to each shared place into a context, calls
 //!   `baryon_rt_parallel_for`, then combines the partial results of each reduction;
-//! - `f.body0`, the outlined body, written like any other body, which runs one iteration;
+//! - `f.body0`, the outlined body, written like any other body, which runs a chunk of iterations
+//!   when it takes the chunk's end ([`mir::Body::chunk_end`]), as lowering writes them, and one
+//!   otherwise;
 //! - `f.chunk0`, the chunk function the runtime calls, `(context, chunk, start, end)`, which
-//!   unpacks the context, gives each reduction a private copy at the operator's identity, calls
-//!   `f.body0` for each iteration of the chunk in order, then stores each copy as the chunk's
+//!   unpacks the context, gives each reduction a private copy at the operator's identity, runs
+//!   the chunk's iterations in order through `f.body0`, then stores each copy as the chunk's
 //!   partial result. The `parallel_chunk` module writes it.
 //!
 //! The runtime's chunks depend only on the iteration count (decision 0021), and the partials
@@ -182,7 +184,14 @@ impl<'db> Function<'_, '_, 'db> {
             .map(|reduction| (reduction.llvm, reduction.identity))
             .collect();
         let headers: Vec<String> = accumulated.into_iter().map(|array| array.header).collect();
-        let chunk = chunk_function(&chunk_symbol, &body_symbol, &passed, &reductions, &headers);
+        let chunk = chunk_function(
+            &chunk_symbol,
+            &body_symbol,
+            &passed,
+            &reductions,
+            &headers,
+            outlined.chunk_end.is_some(),
+        );
         // A `prange` inside a loop that hoisting copied is reached twice; its two chunk functions
         // are the same text, and a module holds one of them (roadmap 1.9.1398).
         if !self.helpers.contains(&chunk) {

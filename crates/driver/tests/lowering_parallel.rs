@@ -109,60 +109,83 @@ fn(_1: Array[f64, 1], _2: InOut[Array[f64, 1]], _3: f64) -> f64 {
     }
 }
 
-body0: fn(_1: Owned[i64], _2: Array[f64, 1], _3: InOut[Array[f64, 1]], _4: f64, _5: InOut[f64]) -> None {
+body0: fn(_1: Owned[i64], _2: Array[f64, 1], _3: InOut[Array[f64, 1]], _4: f64, _5: InOut[f64], _6: Owned[i64]) -> None {
     let _0: None; // return
     let _1: i64; // parameter iteration
     let _2: Array[f64, 1]; // parameter xs
     let _3: Array[f64, 1]; // parameter ys
     let _4: f64; // parameter factor
     let _5: f64; // parameter total
-    let _6: i64; // i
-    let _7: f64; // y
-    let _8: i64;
+    let _6: i64; // parameter last
+    let _7: i64; // i
+    let _8: f64; // y
     let _9: i64;
     let _10: bool;
-    let _11: bool;
-    let _12: bool;
-    let _13: i64;
-    let _14: i64;
+    let _11: i64;
+    let _12: i64;
+    let _13: bool;
+    let _14: bool;
     let _15: bool;
-    let _16: bool;
-    let _17: bool;
+    let _16: i64;
+    let _17: i64;
+    let _18: bool;
+    let _19: bool;
+    let _20: bool;
 
     bb0: {
-        _6 = copy _1;
-        _8 = len(_2, 0);
-        _9 = copy _6;
-        _10 = GreaterEqual(copy _9, 0_i64);
-        _11 = Less(copy _9, copy _8);
-        _12 = BitAnd(copy _10, copy _11);
-        assert(copy _12, index in bounds in dimension 0: copy _9 < copy _8) -> bb2;
+        _9 = copy _1;
+        goto -> bb1;
     }
 
     bb1: {
+        _10 = Less(copy _9, copy _6);
+        branch copy _10 -> [true: bb2, false: bb4];
+    }
+
+    bb2: {
+        _7 = copy _9;
+        _11 = len(_2, 0);
+        _12 = copy _7;
+        _13 = GreaterEqual(copy _12, 0_i64);
+        _14 = Less(copy _12, copy _11);
+        _15 = BitAnd(copy _13, copy _14);
+        assert(copy _15, index in bounds in dimension 0: copy _12 < copy _11) -> bb6;
+    }
+
+    bb3: {
+        _9 = Add(copy _9, 1_i64);
+        goto -> bb1;
+    }
+
+    bb4: {
         _0 = None;
         return;
     }
 
-    bb2: {
-        _7 = Multiply(copy _2[_9], copy _4);
-        _13 = len(_3, 0);
-        _14 = copy _6;
-        _15 = GreaterEqual(copy _14, 0_i64);
-        _16 = Less(copy _14, copy _13);
-        _17 = BitAnd(copy _15, copy _16);
-        assert(copy _17, index in bounds in dimension 0: copy _14 < copy _13) -> bb3;
+    bb5: {
+        goto -> bb3;
     }
 
-    bb3: {
-        _3[_14] = copy _7;
-        _5 = Add(copy _5, copy _7);
-        goto -> bb1;
+    bb6: {
+        _8 = Multiply(copy _2[_12], copy _4);
+        _16 = len(_3, 0);
+        _17 = copy _7;
+        _18 = GreaterEqual(copy _17, 0_i64);
+        _19 = Less(copy _17, copy _16);
+        _20 = BitAnd(copy _18, copy _19);
+        assert(copy _20, index in bounds in dimension 0: copy _17 < copy _16) -> bb7;
+    }
+
+    bb7: {
+        _3[_17] = copy _8;
+        _5 = Add(copy _5, copy _8);
+        goto -> bb5;
     }
 }
 ";
 
-/// The body of a `prange` loop becomes `body0`, which runs one iteration: it reads `xs` and
+/// The body of a `prange` loop becomes `body0`, which runs the iterations from its first parameter
+/// up to its last, a chunk of them, in a loop of its own: it reads `xs` and
 /// `factor` through borrows, writes `ys[i]` through an `InOut` borrow, and adds into a private
 /// `total` that the loop reduces with `Add`. `y` is private to each iteration. The loop counts
 /// `len(xs) - 0` iterations when `0 < len(xs)` and none otherwise, so the difference never
@@ -250,42 +273,64 @@ fn(_1: i64) -> i64 {
     }
 }
 
-body0: fn(_1: Owned[i64], _2: i64, _3: InOut[i64]) -> None {
+body0: fn(_1: Owned[i64], _2: i64, _3: InOut[i64], _4: Owned[i64]) -> None {
     let _0: None; // return
     let _1: i64; // parameter iteration
     let _2: i64; // parameter start
     let _3: i64; // parameter product
-    let _4: i64; // i
-    let _5: i64;
-    let _6: bool;
-    let _7: tuple[i64, bool];
-    let _8: bool;
+    let _4: i64; // parameter last
+    let _5: i64; // i
+    let _6: i64;
+    let _7: bool;
+    let _8: i64;
+    let _9: bool;
+    let _10: tuple[i64, bool];
+    let _11: bool;
 
     bb0: {
-        _5 = Multiply(copy _1, 2_i64);
-        _4 = Add(copy _2, copy _5);
-        _6 = Equal(copy _4, 5_i64);
-        branch copy _6 -> [true: bb2, false: bb3];
+        _6 = copy _1;
+        goto -> bb1;
     }
 
     bb1: {
+        _7 = Less(copy _6, copy _4);
+        branch copy _7 -> [true: bb2, false: bb4];
+    }
+
+    bb2: {
+        _8 = Multiply(copy _6, 2_i64);
+        _5 = Add(copy _2, copy _8);
+        _9 = Equal(copy _5, 5_i64);
+        branch copy _9 -> [true: bb6, false: bb7];
+    }
+
+    bb3: {
+        _6 = Add(copy _6, 1_i64);
+        goto -> bb1;
+    }
+
+    bb4: {
         _0 = None;
         return;
     }
 
-    bb2: {
-        goto -> bb1;
+    bb5: {
+        goto -> bb3;
     }
 
-    bb3: {
-        _7 = CheckedMultiply(copy _3, copy _4);
-        _8 = Not(copy _7.1);
-        assert(copy _8, no overflow: Multiply) -> bb4;
+    bb6: {
+        goto -> bb5;
     }
 
-    bb4: {
-        _3 = copy _7.0;
-        goto -> bb1;
+    bb7: {
+        _10 = CheckedMultiply(copy _3, copy _5);
+        _11 = Not(copy _10.1);
+        assert(copy _11, no overflow: Multiply) -> bb8;
+    }
+
+    bb8: {
+        _3 = copy _10.0;
+        goto -> bb5;
     }
 }
 ";
@@ -454,7 +499,7 @@ def change(xss: InOut[list[list[int]]], ds: InOut[list[dict[int, int]]]):
         body,
         Some(
             "body0: fn(_1: Owned[i64], _2: InOut[list[list[i64]]], \
-             _3: InOut[list[dict[i64, i64]]]) -> None {"
+             _3: InOut[list[dict[i64, i64]]], _4: Owned[i64]) -> None {"
         ),
         "{lowered}"
     );

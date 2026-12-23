@@ -295,7 +295,8 @@ the [study](../design/correctly-rounded-maths-study.md).
 ### In loops
 
 A loop that takes `exp`, `sin` or `cos` of an `f64`, and calls nothing but mathematical functions,
-runs eight iterations at a time in a release build (`baryon build --release`):
+runs eight iterations at a time in a release build (`baryon build --release`), over `range` or
+`prange`:
 
 ```python
 import math

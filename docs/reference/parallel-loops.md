@@ -24,6 +24,9 @@ with the rules below.
 
 The runtime splits the iterations into chunks and hands them to a thread pool sized to the
 machine's cores, started on the first parallel loop. A program with no `prange` starts no threads.
+Inside a chunk the iterations run in order, as a `range` loop does and as fast: the compiler checks
+the indices once for the whole chunk where it can, and runs several iterations at once where the
+processor allows, [mathematical functions](array-functions.md#in-loops) included.
 
 `prange` drives only a `for` statement, never a comprehension. To build a list or array in
 parallel, make it first and fill it by index:

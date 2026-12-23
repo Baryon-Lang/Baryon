@@ -147,13 +147,21 @@ impl<'db> Builder<'db> {
         bind: &mut dyn FnMut(&mut Self, Local),
         pass: Pass<'_, 'db>,
     ) {
+        let zero = Operand::Constant(Constant::integer(self.int_type(), 0));
+        self.counted_loop_from(statement, (iterator, zero, limit), bind, pass);
+    }
+
+    /// [`counted_loop`](Self::counted_loop) with a counter that runs from `first`, an `i64`.
+    pub(crate) fn counted_loop_from(
+        &mut self,
+        statement: NodeId,
+        (iterator, first, limit): (NodeId, Operand<'db>, Local),
+        bind: &mut dyn FnMut(&mut Self, Local),
+        pass: Pass<'_, 'db>,
+    ) {
         let int = self.int_type();
         let counter = self.temporary(int, iterator);
-        self.assign(
-            Place::from(counter),
-            Rvalue::Use(Operand::Constant(Constant::integer(int, 0))),
-            iterator,
-        );
+        self.assign(Place::from(counter), Rvalue::Use(first), iterator);
 
         let header = self.new_block();
         self.terminate(TerminatorKind::Goto(header), statement);

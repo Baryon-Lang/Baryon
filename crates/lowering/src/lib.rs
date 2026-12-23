@@ -101,10 +101,11 @@
 //!   part into its target, left to right, so `a, b = b, a` swaps two arrays without copying them.
 //!   A target that is itself a tuple, `a, (b, c) = value`, unpacks its part in turn.
 //! - **Parallel loops.** The body of a `prange` loop is outlined into a body of its own that runs
-//!   one iteration, and the loop becomes a [`ParallelFor`](mir::TerminatorKind::ParallelFor)
-//!   that passes it the shared variables, each borrowed or `InOut`, the scalars it reduces
-//!   into with `+=`, `-=`, `*=`, `min` or `max` (the `parallel` module), and the arrays listed
-//!   in `accumulate=`, which it adds into with `Accumulate` statements (the `accumulate` module).
+//!   a chunk of iterations, and the loop becomes a
+//!   [`ParallelFor`](mir::TerminatorKind::ParallelFor) that passes it the shared variables, each
+//!   borrowed or `InOut`, the scalars it reduces into with `+=`, `-=`, `*=`, `min` or `max` (the
+//!   `parallel` module), and the arrays listed in `accumulate=`, which it adds into with
+//!   `Accumulate` statements (the `accumulate` module).
 //!   A `simd(range(...))` loop lowers as the `range` loop inside it, with its header block
 //!   listed in [`vectorized`](mir::Body::vectorized). One that sums or multiplies into a
 //!   shared float adds into 8 fixed lanes instead, combined in a pairwise tree, so it
