@@ -1,0 +1,140 @@
+"""Internal file of the image library (roadmap 4.8.7.4): blurs that differ from place to place, and
+one for pictures laid beside each other as tiles. A program cannot import this file.
+
+Pictures are rows by columns by channels of linear light in 32-bit floats. The last of 2 or 4
+channels is the alpha, and colours are not multiplied by it: a pixel counts by it.
+
+Sources: GIMP 3.2's manual, <https://docs.gimp.org/3.2/en/>, for what Variable, Focus and Tileable
+Blur do; Williams, "Pyramidal parametrics" (SIGGRAPH 1983), for mixing the two nearest of several
+blurs; Perlin and Hoffert, "Hypertexture" (SIGGRAPH 1989), for the bend that puts a midpoint where
+it is wanted. GIMP's source was not read, and its blurs of these names give other results.
+`crates/driver/tests/fixtures/gimp/sources.md` says what is our own.
+"""
+
+from images_gauss import blurred_light
+from math import ceil, cos, log, radians, sin, sqrt
+
+_SMALLEST: Final = 0.5  # the least of the blurs that are mixed, in pixels
+
+
+class Shape(Enum):
+    """The outline of the sharp part in Focus Blur."""
+
+    CIRCLE = 0
+    SQUARE = 1
+    DIAMOND = 2
+    HORIZONTAL = 3  # a band across the picture
+    VERTICAL = 4  # a band from top to bottom
+
+
+class Focus(Struct):
+    """Where Focus Blur keeps a picture sharp. Sizes are in pixels."""
+
+    shape: Shape
+    row: f64  # the middle: 0.0 is the middle of the first row
+    column: f64
+    radius: f64  # how far from the middle the full blur begins, above 0
+    sharpness: f64  # the share of the radius within which nothing is blurred, 0 to 1
+    midpoint: f64  # where between those two the blur is at half its strength, above 0 and below 1
+    aspect: f64  # how many times as wide as high the shape is, above 0
+    rotation: f64  # how far it is turned, in degrees clockwise as seen on the screen
+
+
+def variably_blurred(
+    picture: Array[f32, 3], shares: Array[f32, 2], radius: f64, cut: f64
+) -> Array[f32, 3]:
+    """Variable Blur: each pixel becomes the mean of those around it, weighed by a Gaussian of its
+    own, whose standard deviation is `radius` pixels times the pixel's number in `shares`, 0 to 1.
+    `cut` is that of `images_gauss`: 0 for the fast blur and 5 for the Gaussian itself.
+
+    The picture is blurred again and again, each time wider by the square root of 2, and a pixel
+    mixes the two blurs on either side of its own. The mix has the variance of the Gaussian asked
+    for, but not quite its shape: on a photograph under a hard chequerboard it was 1 of 255 steps
+    away on average at worst, and 3 at most. The time grows with the logarithm of `radius`."""
+    rows, columns, channels = picture.shape
+    result = picture.copy()
+    has_alpha = channels % 2 == 0
+    colors = channels - 1 if has_alpha else channels
+    now = picture.copy()
+    low, high = 0.0, min(radius, _SMALLEST)
+    while high > low:
+        # Two Gaussians one after the other are one whose variance is the sum of theirs.
+        more = sqrt(high * high - low * low)
+        wider = blurred_light(now, more, more, cut)
+        for row in prange(rows):
+            for column in range(columns):
+                size = radius * max(0.0, min(1.0, f64(shares[row, column])))
+                if size <= low or size > high:
+                    continue
+                share = (size * size - low * low) / (high * high - low * low)
+                near, far = 1.0 - share, share
+                if has_alpha:
+                    near *= f64(now[row, column, colors])
+                    far *= f64(wider[row, column, colors])
+                    result[row, column, colors] = f32(near + far)
+                total = near + far
+                for channel in range(colors):
+                    sum = near * f64(now[row, column, channel])
+                    sum += far * f64(wider[row, column, channel])
+                    result[row, column, channel] = f32(sum / total if total > 0.0 else 0.0)
+        now = wider
+        low, high = high, min(radius, high * sqrt(2.0))
+    return result
+
+
+def focus_shares(rows: int, columns: int, focus: Focus) -> Array[f32, 2]:
+    """How much Focus Blur blurs each pixel, 0 to 1: the `shares` for `variably_blurred`. 0 as far
+    as `sharpness`, 1 from `radius` on, and in between a rise that is at one half at `midpoint`.
+
+    A circle is measured straight from the middle, a square by the larger of the two distances
+    across and down, a diamond by their sum, and a band by one of them."""
+    shares = Array.zeros((rows, columns), f32)
+    along, aside = cos(radians(focus.rotation)), sin(radians(focus.rotation))
+    bend = log(0.5) / log(focus.midpoint)
+    for row in prange(rows):
+        for column in range(columns):
+            down, across = f64(row) - focus.row, f64(column) - focus.column
+            right = abs(across * along + down * aside) / focus.aspect
+            below = abs(down * along - across * aside)
+            away = _distance(focus.shape, right, below) / focus.radius
+            way = 1.0
+            if away <= focus.sharpness:
+                way = 0.0
+            elif away < 1.0:
+                way = ((away - focus.sharpness) / (1.0 - focus.sharpness)) ** bend
+            shares[row, column] = f32(way)
+    return shares
+
+
+def seamlessly_blurred(
+    picture: Array[f32, 3], down: f64, across: f64, cut: f64
+) -> Array[f32, 3]:
+    """Tileable Blur: a Gaussian blur for a picture that will be laid beside itself. Past each edge
+    comes the other side of the picture, not the edge again, so that no seam shows. `down` and
+    `across` are the standard deviations in pixels, and with 0 that direction is not blurred. `cut`
+    is that of `images_gauss`. It takes the memory of the picture with six deviations more on every
+    side."""
+    rows, columns, channels = picture.shape
+    if rows == 0 or columns == 0:
+        return picture.copy()
+    above, left = int(ceil(6.0 * down)), int(ceil(6.0 * across))
+    wide = Array.zeros((rows + 2 * above, columns + 2 * left, channels), f32)
+    for row in prange(rows + 2 * above):
+        for column in range(columns + 2 * left):
+            for channel in range(channels):
+                wide[row, column, channel] = picture[
+                    (row - above) % rows, (column - left) % columns, channel
+                ]
+    blurred = blurred_light(wide, across, down, cut)
+    return blurred[above : above + rows, left : left + columns, :].copy()
+
+
+def _distance(shape: Shape, right: f64, below: f64) -> f64:
+    """How far a place `right` and `below` the middle, neither negative, is from it in `shape`."""
+    if shape == Shape.CIRCLE:
+        return sqrt(right * right + below * below)
+    if shape == Shape.SQUARE:
+        return max(right, below)
+    if shape == Shape.DIAMOND:
+        return right + below
+    return below if shape == Shape.HORIZONTAL else right

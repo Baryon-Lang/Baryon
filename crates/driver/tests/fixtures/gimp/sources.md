@@ -53,16 +53,19 @@ many steps cannot be read from the output, is done by one.
 Color Exchange and Alien Map are left out. The manual does not say what they work out, and the author
 remembers some of it.
 
-## By other methods than GIMP's (`images_relight`)
+## By other methods than GIMP's (`images_relight`, `images_focus`)
 
-These are not compared with GIMP. The author remembers steps of its Shadows-Highlights, so another
-method stands in for it. They are tested against SciPy instead.
+These are not compared with GIMP. The author remembers steps of its Shadows-Highlights and of its
+blurs that vary, so other methods stand in for them. They are tested against SciPy instead.
 
 | Function | Source |
 | --- | --- |
 | `guided` | Published: He, Sun and Tang (2013). Past the edges the nearest number repeats, which is our choice |
 | `relit` | Published: the idea of changing a picture without its detail, Durand and Dorsey (2002). Our own: how much each brightness changes, and settings in stops |
 | `colors_given` | Published: Reinhard, Ashikhmin, Gooch and Shirley (2001). It does the work of Sample Colorize. Our own: the least light, 1/65535 |
+| `variably_blurred` | Published: the manual for what the mask does, and Williams (1983) for mixing the two nearest of several blurs. Our own: a mix with the variance asked for, and blurs that grow by the square root of 2, chosen by measuring how far the mix is from a true Gaussian |
+| `focus_shares` | Published: the manual, and Perlin and Hoffert (1989) for the midpoint. Our own: how the distance is measured in each shape |
+| `seamlessly_blurred` | Published: the manual |
 
 ## The whole picture first (`images_spread`)
 

@@ -232,6 +232,42 @@ fn cleaning_filters_follow_their_papers() -> io::Result<()> {
     Ok(())
 }
 
+/// The blurs that differ from place to place give what `focus.py` worked out with `SciPy`, and a
+/// tile has no seam.
+#[test]
+fn blurs_that_vary_mix_the_nearest_two() -> io::Result<()> {
+    let found = printed_beside(
+        "images-focus",
+        include_str!("../fixtures/images/focus.byn"),
+        &[
+            (
+                "images_focus.byn",
+                include_str!("../../library/images_focus.byn"),
+            ),
+            (
+                "images_gauss.byn",
+                include_str!("../../library/images_gauss.byn"),
+            ),
+            (
+                "images_tables.byn",
+                include_str!("../../library/images_tables.byn"),
+            ),
+            (
+                "images_colors.byn",
+                include_str!("../../library/images_colors.byn"),
+            ),
+        ],
+        &[
+            "focus_in.npy",
+            "focus_shares.npy",
+            "focus_varied.npy",
+            "focus_tiled.npy",
+        ],
+    )?;
+    assert_eq!(found, FOCUS);
+    Ok(())
+}
+
 /// Shadows-Highlights and the colours of one picture given to another: they give what `relight.py`
 /// worked out with `SciPy`, and a brighter flat area stays brighter at the largest settings.
 #[test]
@@ -317,6 +353,24 @@ beside a clear row: [9.  9.  9.  0.5]
 noise: 0.0201, then 0.0012
 edge: 0.60, then 0.45
 a NaN in green: 1 nan 1
+";
+
+/// What `focus.byn` prints.
+const FOCUS: &str = "\
+varied: equal
+tiled: equal
+no share: equal
+no radius: equal
+not tiled: equal
+flat: equal
+flat tile: equal
+seam: 0.2041, middle 0.2041
+circle: ['0.00', '0.50', '1.00'], down 0.50, aslant 0.38
+square: ['0.00', '0.50', '1.00'], down 0.50, aslant 0.25
+diamond: ['0.00', '0.50', '1.00'], down 0.50, aslant 0.62
+horizontal: ['0.00', '0.00', '0.00'], down 0.50, aslant 0.12
+vertical: ['0.00', '0.50', '1.00'], down 0.00, aslant 0.25
+turned: down 0.707, right 1.000
 ";
 
 /// What `relight.byn` prints.
