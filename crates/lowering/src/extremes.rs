@@ -12,11 +12,14 @@
 //! the answer where the values keep rising, and only then scanned one by one, so the result has
 //! the bits of the plain scan. A `Fixed` array
 //! and a row shorter than a stretch are only scanned.
+//!
+//! The extreme of a whole-array expression, `abs(a - b).max()`, is left to array expansion, which
+//! finds it without storing the expression (roadmap 3.9.2).
 
 use crate::builder::Builder;
 use mir::{
-    BinaryOperator, BlockId, Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue,
-    TerminatorKind,
+    Argument, BinaryOperator, BlockId, Builtin, Callee, Constant, ConstantValue, Local, Operand,
+    Place, Projection, Rvalue, TerminatorKind,
 };
 use syntax::NodeId;
 use types::{Primitive, TypeKind};
@@ -68,6 +71,13 @@ impl<'db> Builder<'db> {
             );
         }
         let source = self.borrow(array);
+        let number = matches!(
+            element.kind(self.db),
+            TypeKind::Primitive(Primitive::Float(_) | Primitive::Integer(_))
+        );
+        if number && self.just_assigned_expression(&source) {
+            return self.expression_extreme(place, (&source, element, smallest), node);
+        }
         let lengths: Vec<Operand<'db>> = (0..rank)
             .map(|dimension| self.length(&source, ty, dimension, node))
             .collect();
@@ -107,6 +117,35 @@ impl<'db> Builder<'db> {
                 builder.keep_extreme(Place::from(best), at, (test, float), scratch, node);
             }),
         }
+        self.assign(place, Rvalue::Use(Operand::Copy(Place::from(best))), node);
+    }
+
+    /// The `smallest` or largest element of a whole-array expression that has just been computed
+    /// into the temporary `source`, with elements of type `element`, into `place`: a call of
+    /// [`Builtin::Min`] or [`Builtin::Max`] and a drop of `source` right after it, the shape array
+    /// expansion scans without storing the expression (decision 0041, amended). An empty one
+    /// panics at the call.
+    fn expression_extreme(
+        &mut self,
+        place: Place,
+        (source, element, smallest): (&Place, types::Type<'db>, bool),
+        node: NodeId,
+    ) {
+        let best = self.temporary(element, node);
+        let next = self.new_block();
+        let builtin = if smallest { Builtin::Min } else { Builtin::Max };
+        self.terminate(
+            TerminatorKind::Call {
+                callee: Callee::Builtin(builtin),
+                arguments: vec![Argument::Borrow(source.clone())],
+                destination: Place::from(best),
+                target: next,
+                error: None,
+            },
+            node,
+        );
+        self.start(next);
+        self.drop_now(source.local, node);
         self.assign(place, Rvalue::Use(Operand::Copy(Place::from(best))), node);
     }
 

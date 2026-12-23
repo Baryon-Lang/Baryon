@@ -73,6 +73,9 @@ Changes merged since 0.4.2. They become the notes of the next release.
   no copy, so a table of coefficients inside a function costs nothing to make. ERFA's routines use
   it: `erfa.nut00a` takes 42 µs where it took 59, `epv00` 31 where it took 34 and `dtdb` 7.4 where
   it took 9.6, with the same bits (row 2.10).
+- `abs(a - b).max()`, and any `min` or `max` of a whole-array expression of numbers, no longer
+  stores the expression: `abs(a).max()` of four million `f64`s takes 4 ms, where it took 25, with
+  the same results ([Array methods](docs/reference/array-methods.md), roadmap 3.9.2).
 - `a.max()` and `a.min()` of a long array of floats are up to eight times faster, and of `int`s
   twice, with the same results: four million `f64`s take 1.3 ms, where they took 10.5, and as many
   `int`s 1.6, where they took 3.5 ([Array methods](docs/reference/array-methods.md), roadmap
