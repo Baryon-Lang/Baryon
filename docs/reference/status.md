@@ -248,6 +248,12 @@ today, before it can be built.
 | --- | --- |
 | [`byplot`](plotting.md): `plt.axes()`, `Axes.plot` of `Array[f64, 1]`s with `color`, `linewidth`, `linestyle`, `marker`, `markersize` and `label`, `scatter`, `bar`, `hist`, `legend`, `grid`, `imshow` of an `Array[f64, 2]` with matplotlib's common colormaps or a table of colours, `vmin`, `vmax`, `origin`, `aspect`, `extent` and `alpha`, `colorbar` with its own ticks and labels, `set_title`, `set_xlabel`, `set_ylabel`, `set_xlim`, `set_ylim`, [`set_xscale` and `set_yscale`](plotting.md#logarithmic-axes) with `"log"`, [`errorbar`, `fill_between` and `text`](plotting.md#error-bars-filled-areas-and-text), [`plt.subplots`](plotting.md#grids-of-plots) grids written by `Figure.savefig`, [`contour` and `contourf`](plotting.md#contour-plots) of an `Array[f64, 2]`, [patches](plot-patches.md) `Circle`, `Ellipse`, `Rectangle` and `Polygon` with `add_patch`, and `savefig` to an SVG file, a [PNG file](plot-files.md#png-files) or a [PDF file](plot-files.md#pdf-files); [`ticker`](plotting.md#ticker): `MaxNLocator.tick_values` and `ScalarFormatter.format_ticks` and `get_offset`, `LogLocator.tick_values` and `LogFormatterSciNotation.format_ticks`, with matplotlib's results; the [internal files under `byplot`](plotting-internals.md) build only inside the standard library | other colormaps, `interpolation`, and images of integers or RGB; `errorbar` and `fill_between` with scalar arguments, `None` for an absent array, and `where=`; `sharex`, `sharey` and `constrained_layout`; a count of contour levels, `clabel` and 2-D `X` and `Y` grids; `savefig(dpi=...)`; plotting lists and integer arrays |
 
+## Regular expressions
+
+| Builds today | Not built yet |
+| --- | --- |
+| [`re`](regular-expressions.md): `search`, `match`, `fullmatch`, `findall`, `finditer`, `sub`, `subn`, `split`, `escape`, `compile` and `try_compile`, `Pattern` and `Match`, all of Python's pattern syntax for text but `\N{name}`, and the flags `I`, `M`, `S`, `X` and `A` | `m[1]` (roadmap 3.34.3), patterns in `bytes`, and `warnings` and `bytest` filters that take patterns |
+
 ## Compression
 
 | Works today | Coming |

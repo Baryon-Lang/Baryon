@@ -97,7 +97,7 @@ def number(digits: str, base: int = 10) -> int:
     return result
 
 
-def _is_letter(character: str) -> bool:
+def is_letter(character: str) -> bool:
     """Whether `character` is a letter from A to Z, large or small."""
     return "a" <= character <= "z" or "A" <= character <= "Z"
 
@@ -108,7 +108,7 @@ def category(token: str) -> int:
     return [DIGIT, DIGIT + 1, SPACE, SPACE + 1, WORD, WORD + 1][place] if place >= 0 else -1
 
 
-def _control(token: str) -> int:
+def control(token: str) -> int:
     """The character that an escape such as `\\n` stands for, or -1."""
     place = "abfnrtv\\".find(token[1])
     return [7, 8, 12, 10, 13, 9, 11, 92][place] if place >= 0 else -1
@@ -130,7 +130,7 @@ def _coded(source: InOut[Source], token: str) -> Raises[int, PatternError]:
     return code
 
 
-def _octal(source: Source, text: str) -> Raises[int, PatternError]:
+def octal(source: Source, text: str) -> Raises[int, PatternError]:
     """The character of the octal escape `text`, such as `\\101`."""
     code = number(text[1:], 8)
     if code > 0xff:
@@ -142,7 +142,7 @@ def _octal(source: Source, text: str) -> Raises[int, PatternError]:
 def _itself(source: Source, token: str) -> Raises[int, PatternError]:
     """The character after the backslash of `token`, which stands for itself unless it is a
     letter or a digit."""
-    if _is_letter(token[1]) or token[1] in DIGITS:
+    if is_letter(token[1]) or token[1] in DIGITS:
         raise source.error("bad escape " + token, len(token))
     return character_code(token[1])
 
@@ -150,7 +150,7 @@ def _itself(source: Source, token: str) -> Raises[int, PatternError]:
 def set_escape(source: InOut[Source], token: str) -> Raises[int, PatternError]:
     """What the escape `token` means inside `[...]`: the code of a character, or `-1 - c` for the
     entry `c` of `Node.classes`."""
-    code = _control(token)
+    code = control(token)
     if code >= 0:
         return code
     found = category(token)
@@ -161,7 +161,7 @@ def set_escape(source: InOut[Source], token: str) -> Raises[int, PatternError]:
         return code
     if token[1] in OCTAL_DIGITS:
         text = token + source.get_while(2, OCTAL_DIGITS)
-        return _octal(source, text)
+        return octal(source, text)
     return _itself(source, token)
 
 
@@ -175,7 +175,7 @@ def escape(
     place = "AZbB".find(token[1])
     if place >= 0:
         return leaf(POSITION, [TEXT_START, TEXT_END, BOUNDARY, NO_BOUNDARY][place])
-    code = _control(token)
+    code = control(token)
     if code < 0:
         code = _coded(source, token)
     if code < 0 and token[1] == "0":
@@ -196,7 +196,7 @@ def _octal_or_reference(
     if len(text) == 3 and text[1] in OCTAL_DIGITS and text[2] in OCTAL_DIGITS:
         last = source.get_while(1, OCTAL_DIGITS)
         if last != "":
-            return leaf(CHARACTER, _octal(source, text + last))
+            return leaf(CHARACTER, octal(source, text + last))
     group = number(text[1:])
     if group >= len(groups.widths):
         raise source.error(f"invalid group reference {group}", len(text) - 1)
