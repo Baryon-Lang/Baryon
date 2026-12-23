@@ -202,11 +202,7 @@ impl<'db> Builder<'db> {
                 self.frame_method(place, method, (*frame, rest), node);
             }
             (None, _) if name == "open" => self.open(place, arguments, node),
-            (None, [value]) if name == "str" => {
-                if !self.text_of_value(&place, *value, node) {
-                    self.unsupported(node, "the built-in `str`");
-                }
-            }
+            (None, [value]) if name == "str" => self.text_of_value(place, *value, node),
             (Some(("pathlib", "Path")), _) => self.path_new(place, arguments, node),
             (None, [] | [_]) if name == "input" => {
                 self.input(place, arguments.first().copied(), node);

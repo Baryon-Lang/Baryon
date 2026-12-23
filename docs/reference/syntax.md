@@ -324,7 +324,9 @@ in scope, with no import.
 Python's own built-in names that the language keeps, with their Python meaning where it applies:
 `print`, `len`, `range`, `round`, `abs`, `min`, `max`, `sum`, `enumerate`, `zip`, `sorted`,
 `reversed`, `int`, `float`, `complex`, `bool`, `str`, `list`, `tuple`, `True`, `False`, `None`,
-`Exception`, `Warning` and the [warning categories](warnings.md#categories), `Enum` and `open`, which [Files and processes](files-and-processes.md) describes.
+`Exception`, `Warning` and the [warning categories](warnings.md#categories), `Enum` and `open`,
+which [Files and processes](files-and-processes.md) describes.
+[Everyday built-in functions](built-in-functions.md) shows those that have no chapter of their own.
 
 `print(a, b, ...)` writes its arguments to standard output as Python does: separated by one space,
 followed by a line end. A float prints as Python's `repr` writes it, with the fewest digits that

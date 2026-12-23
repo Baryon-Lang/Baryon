@@ -46,6 +46,7 @@ of its page. The promise and its limits are
 | --- | --- |
 | [Syntax](syntax.md) | Source files, which Python constructs the language accepts, and the names it adds |
 | [Types](types.md) | Numbers, number mixing, `bool`, strings, type aliases, type inference, scope, constants |
+| [Everyday built-in functions](built-in-functions.md) | `str(x)`, the text of any value |
 | [Tuples, lists, dictionaries and optional values](collection-types.md) | `tuple`, `list`, `dict` and `T \| None`, a value that may be missing |
 | [Structs, enums and unions](structs.md) | Structs, `__init__`, field layout, enums, unions of structs and `match` |
 | [Field defaults](field-defaults.md) | A struct field left out when the struct is built: how its default is written, checked and computed |
