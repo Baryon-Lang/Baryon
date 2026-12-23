@@ -94,9 +94,11 @@ answer: a later build may lift it without breaking a program.
    each `int | None`. A `slice` value also indexes a list, a text or an array, so a class can
    pass it on. `...` and `None` in a class's index are left for later, each a compile error that
    says so.
-   Built, and awaiting the chief designer's answer (card 258): a computed `start` or `stop` that is
-   negative, `x[n - 5:]` where `n` is 3, panics in the brackets as an array's range does, so only a
-   literal counts from the end. `slice(n - 5, None)`, written as a value, counts from the end.
+   A `start` or `stop` in the brackets that is computed and negative, `x[n - 5:]` where `n` is 3,
+   panics before the method runs, as an array's range does. A written negative bound, `x[-2:]`, a
+   `Final` constant's, and `slice(-2, None)` written as a value count from the end. A single index
+   is unaffected: `x[n - 5]` passes -2. So a class indexed by lag builds its range by hand,
+   `x[slice(-k, k)]`.
 4. **Membership and length.** `v in x` calls `x.__contains__(v)`, which returns `bool`; `not in`
    is its opposite. `len(x)` calls `x.__len__()`, which returns `int`; a negative length panics,
    where Python raises `ValueError`. Python tries a loop when a class has no `__contains__`;

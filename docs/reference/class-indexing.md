@@ -94,7 +94,7 @@ class Track(Struct):
 `x[1:3, 0]` passes a `tuple[slice, int]`, and `slice(1, 3)`, `slice(1, None, 2)` and `slice(3)`,
 which is `:3`, write a value of the type.
 
-In the brackets only a literal such as `-1` counts from the end, as in a
+In the brackets only a literal such as `-1`, or a `Final` constant, counts from the end, as in a
 [range of an array](arrays.md). A computed bound that is negative, `x[n - 5:]` where `n` is 3, panics
 there, before the method runs, so a method that reads a negative `rows.start` knows it was written
 as one. A class whose indices can be negative, such as one read by lag, takes `x[slice(-k, k)]`.
