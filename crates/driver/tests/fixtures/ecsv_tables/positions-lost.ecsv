@@ -1,0 +1,187 @@
+# %ECSV 1.0
+# ---
+# datatype:
+# - {name: horizontal.az, unit: deg, datatype: float64}
+# - {name: horizontal.alt, unit: deg, datatype: float64}
+# - {name: horizontal.distance, unit: pc, datatype: float64}
+# - {name: centred.x, unit: pc, datatype: float64}
+# - {name: centred.y, unit: pc, datatype: float64}
+# - {name: centred.z, unit: pc, datatype: float64}
+# - {name: cartesian.x, unit: pc, datatype: float64}
+# - {name: cartesian.y, unit: pc, datatype: float64}
+# - {name: cartesian.z, unit: pc, datatype: float64}
+# - {name: sited.ra, unit: deg, datatype: float64}
+# - {name: sited.dec, unit: deg, datatype: float64}
+# - {name: utc.ra, unit: deg, datatype: float64}
+# - {name: utc.dec, unit: deg, datatype: float64}
+# - {name: gap.ra, unit: deg, datatype: float64}
+# - {name: gap.dec, unit: deg, datatype: float64}
+# - {name: ra, unit: deg, datatype: float64}
+# meta: !!omap
+# - __serialized_columns__:
+#     cartesian:
+#       __class__: astropy.coordinates.sky_coordinate.SkyCoord
+#       frame: icrs
+#       representation_type: cartesian
+#       x: !astropy.table.SerializedColumn
+#         __class__: astropy.units.quantity.Quantity
+#         unit: &id001 !astropy.units.Unit {unit: pc}
+#         value: !astropy.table.SerializedColumn {name: cartesian.x}
+#       y: !astropy.table.SerializedColumn
+#         __class__: astropy.units.quantity.Quantity
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: cartesian.y}
+#       z: !astropy.table.SerializedColumn
+#         __class__: astropy.units.quantity.Quantity
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: cartesian.z}
+#     centred:
+#       __class__: astropy.coordinates.sky_coordinate.SkyCoord
+#       frame: galactocentric
+#       galcen_coord: !astropy.coordinates.ICRS
+#         dec: !astropy.coordinates.Latitude
+#           unit: &id002 !astropy.units.Unit {unit: deg}
+#           value: -28.936175
+#         ra: !astropy.coordinates.Longitude
+#           unit: *id002
+#           value: 266.4051
+#           wrap_angle: &id004 !astropy.coordinates.Angle
+#             unit: *id002
+#             value: 360.0
+#         representation_type: spherical
+#       galcen_distance: !astropy.units.Quantity
+#         unit: !astropy.units.Unit {unit: kpc}
+#         value: 8.122
+#       galcen_v_sun: !astropy.coordinates.CartesianRepresentation
+#         x: !astropy.units.Quantity
+#           unit: &id003 !astropy.units.Unit {unit: km / s}
+#           value: 12.9
+#         y: !astropy.units.Quantity
+#           unit: *id003
+#           value: 245.6
+#         z: !astropy.units.Quantity
+#           unit: *id003
+#           value: 7.78
+#       representation_type: cartesian
+#       roll: !astropy.units.Quantity
+#         unit: *id002
+#         value: 0.0
+#       x: !astropy.table.SerializedColumn
+#         __class__: astropy.units.quantity.Quantity
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: centred.x}
+#       y: !astropy.table.SerializedColumn
+#         __class__: astropy.units.quantity.Quantity
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: centred.y}
+#       z: !astropy.table.SerializedColumn
+#         __class__: astropy.units.quantity.Quantity
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: centred.z}
+#       z_sun: !astropy.units.Quantity
+#         unit: *id001
+#         value: 20.8
+#     gap:
+#       __class__: astropy.coordinates.sky_coordinate.SkyCoord
+#       dec: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Latitude
+#         unit: *id002
+#         value: !astropy.table.SerializedColumn {name: gap.dec}
+#       frame: icrs
+#       ra: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Longitude
+#         unit: *id002
+#         value: !astropy.table.SerializedColumn {name: gap.ra}
+#         wrap_angle: *id004
+#       representation_type: spherical
+#     horizontal:
+#       __class__: astropy.coordinates.sky_coordinate.SkyCoord
+#       alt: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Latitude
+#         unit: *id002
+#         value: !astropy.table.SerializedColumn {name: horizontal.alt}
+#       az: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Longitude
+#         unit: *id002
+#         value: !astropy.table.SerializedColumn {name: horizontal.az}
+#         wrap_angle: *id004
+#       distance: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.distances.Distance
+#         unit: *id001
+#         value: !astropy.table.SerializedColumn {name: horizontal.distance}
+#       frame: altaz
+#       location: !astropy.coordinates.earth.EarthLocation
+#         ellipsoid: WGS84
+#         x: !astropy.units.Quantity
+#           unit: &id005 !astropy.units.Unit {unit: m}
+#           value: -5464487.8
+#         y: !astropy.units.Quantity
+#           unit: *id005
+#           value: -2492806.6
+#         z: !astropy.units.Quantity
+#           unit: *id005
+#           value: 2151240.2
+#       obstime: !astropy.time.Time {format: iso, in_subfmt: '*', jd1: 2460311.0, jd2: 0.0, out_subfmt: '*', precision: 3, scale: utc}
+#       obswl: !astropy.units.Quantity
+#         unit: !astropy.units.Unit {unit: micron}
+#         value: 1.0
+#       pressure: !astropy.units.Quantity
+#         unit: !astropy.units.Unit {unit: hPa}
+#         value: 0.0
+#       relative_humidity: !astropy.units.Quantity
+#         unit: !astropy.units.Unit {unit: ''}
+#         value: 0.0
+#       representation_type: spherical
+#       temperature: !astropy.units.Quantity
+#         unit: !astropy.units.Unit {unit: deg_C}
+#         value: 0.0
+#     sited:
+#       __class__: astropy.coordinates.sky_coordinate.SkyCoord
+#       dec: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Latitude
+#         unit: *id002
+#         value: !astropy.table.SerializedColumn {name: sited.dec}
+#       frame: icrs
+#       obstime: !astropy.time.Time
+#         format: iso
+#         in_subfmt: '*'
+#         jd1: 2460311.0
+#         jd2: 0.0
+#         location: !astropy.coordinates.earth.EarthLocation
+#           ellipsoid: WGS84
+#           x: !astropy.units.Quantity
+#             unit: *id005
+#             value: -5464487.8
+#           y: !astropy.units.Quantity
+#             unit: *id005
+#             value: -2492806.6
+#           z: !astropy.units.Quantity
+#             unit: *id005
+#             value: 2151240.2
+#         out_subfmt: '*'
+#         precision: 3
+#         scale: utc
+#       ra: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Longitude
+#         unit: *id002
+#         value: !astropy.table.SerializedColumn {name: sited.ra}
+#         wrap_angle: *id004
+#       representation_type: spherical
+#     utc:
+#       __class__: astropy.coordinates.sky_coordinate.SkyCoord
+#       dec: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Latitude
+#         unit: *id002
+#         value: !astropy.table.SerializedColumn {name: utc.dec}
+#       equinox: !astropy.time.Time {format: iso, in_subfmt: '*', jd1: 2451544.0, jd2: 0.5, out_subfmt: '*', precision: 3, scale: utc}
+#       frame: fk5
+#       ra: !astropy.table.SerializedColumn
+#         __class__: astropy.coordinates.angles.core.Longitude
+#         unit: *id002
+#         value: !astropy.table.SerializedColumn {name: utc.ra}
+#         wrap_angle: *id004
+#       representation_type: spherical
+# schema: astropy-2.0
+horizontal.az horizontal.alt horizontal.distance centred.x centred.y centred.z cartesian.x cartesian.y cartesian.z sited.ra sited.dec utc.ra utc.dec gap.ra gap.dec ra
+286.1511589142851 -30.319320005880698 5.000000711056701 -8122.460871822203 2.623498868433813 16.57157335644959 4.9923871931973 0.08714244260406082 0.2616797812147192 1.0 3.0 1.0 3.0 1.0 3.0 1.0
+286.7009001954599 -28.989485186592713 6.000000602675202 -8122.6994676591985 3.1753633038765474 15.761166360505065 5.981738167162106 0.20888689969545748 0.4185388424647518 2.0 4.0 2.0 4.0 nan 4.0 2.0

@@ -37,30 +37,16 @@ TEXTS = ["jyear_str", "byear_str", "yday", "fits"]
 HEADER = '''"""`astrobaryon.time`'s other formats against AstroPy 8.0.3 (roadmap 4.2.2.3).
 
 Written by `record_formats.py`, which draws the inputs from a fixed seed and takes each expected
-value from AstroPy. Every number must be AstroPy's to the last bit where the maths library is
-glibc's, as where the values were recorded; elsewhere TDB and TCB go through `sin` and `cos`
-rounded differently, so a value may sit `SLACK` away. A check that fails prints a line; `main`
-prints `done` at the end.
+value from AstroPy. Every number must be AstroPy's to the last bit. A check that fails prints a
+line; `main` prints `done` at the end.
 """
 
-from math import fabs
 from astrobaryon.time import Time
-
-SAME_LIBM: Final = 1
-"""1 where the system's maths library is glibc's, as where the values were recorded; the test
-sets it to 0 on other systems."""
-
-SLACK: Final = 1e-14
-"""How far a value may sit from AstroPy's under another maths library: this share of the value's
-size, or of 1 when the value is smaller (`docs/reference/erfa.md`, Accuracy)."""
 
 
 def same(got: f64, want: f64, what: str):
-    """Checks that `got` is `want` to the last bit, or within `SLACK` of it under another maths
-    library."""
+    """Checks that `got` is `want` to the last bit."""
     if got == want:
-        return
-    if SAME_LIBM == 0 and fabs(got - want) <= SLACK * max(fabs(want), 1.0):
         return
     print(f"{what}: want {want} got {got}")
 

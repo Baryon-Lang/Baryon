@@ -10,10 +10,7 @@
 //! file does not cover.
 //!
 //! The program and its expected output are written by `tests/fixtures/sky_ephemeris/generate.py`.
-//! Off Linux each number is checked as `sky_coord.rs` checks its own (the chief designer,
-//! 2026-12-13).
 
-use super::sky_coord::close;
 use super::{baryon_build, package, panic_report, stderr};
 use std::fs;
 use std::io;
@@ -52,14 +49,7 @@ fn frames_with_a_jpl_ephemeris_match_astropy() -> io::Result<()> {
     assert!(ran.status.success(), "{}", stderr(&ran));
     let printed = String::from_utf8_lossy(&ran.stdout);
     let expected = include_str!("../fixtures/sky_ephemeris/expected.txt");
-    if cfg!(target_os = "linux") {
-        assert_eq!(printed, expected);
-    } else {
-        assert_eq!(printed.lines().count(), expected.lines().count());
-        for (got, want) in printed.lines().zip(expected.lines()) {
-            close(got, want);
-        }
-    }
+    assert_eq!(printed, expected);
     // A file that is not there is the first frame's `ValueError`, with Python's message.
     let missing = directory.join("de440.bsp");
     let configured = settings(&directory, &missing)?;
@@ -111,8 +101,8 @@ def main() -> Raises[None, ValueError]:
     let report = panic_report(&ran);
     assert!(
         report.starts_with(
-            "panic: assertion failed: made is not None, \"the configured \
-             solar_system_ephemeris has no Sun at this obstime\""
+            "panic: assertion failed: the configured \
+             solar_system_ephemeris has no Sun at this obstime"
         ),
         "{report}"
     );
@@ -134,13 +124,6 @@ fn moon_from_jpl_example_matches_astropy() -> io::Result<()> {
     let expected = "JPL file 274.46570413906835 -2.3962448776006435 362202.8984618599 km\n\
         built-in 274.46570400989157 -2.3962450063390137 362202.8965529722 km\n\
         apart, arcseconds: 0.0006562501375419682\n";
-    if cfg!(target_os = "linux") {
-        assert_eq!(printed, expected);
-    } else {
-        assert_eq!(printed.lines().count(), expected.lines().count());
-        for (got, want) in printed.lines().zip(expected.lines()) {
-            close(got, want);
-        }
-    }
+    assert_eq!(printed, expected);
     Ok(())
 }

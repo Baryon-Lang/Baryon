@@ -2,8 +2,8 @@
 
 How functions meet the type system, continuing [Types](types.md): default parameter values,
 functions passed as arguments, and library functions with more than one signature.
-[What builds today](status.md#types) says which parts of this page the compiler builds into
-programs yet.
+[What works and what is coming](status.md#types) says which parts of this page the compiler builds
+into programs yet.
 
 ## Default parameter values
 
@@ -147,10 +147,12 @@ A left-out parameter that is itself a `Callable` passes the function it defaults
 that holds a function keeps its defaults too: after `f = com`, whether or not `f` is annotated
 with such a `Callable`, the call `f(a)` is `com(a)`.
 
-The parameters left out must not be `InOut`, since the caller could never see the change, and the
-function must not raise; a generic function passed with its type arguments written (decision
-0092) must take exactly the `Callable`'s parameters. Each of these is the usual error that shows
-both signatures.
+A function that can raise fits a `Callable` that raises the same, `Callable[[f64], Raises[f64,
+ValueError]]`, and an error in one of the defaults reaches the caller as the function's own do.
+
+The parameters left out must not be `InOut`, since the caller could never see the change, and a
+generic function passed with its type arguments written (decision 0092) must take exactly the
+`Callable`'s parameters. Each of these is the usual error that shows both signatures.
 
 ### Modes in a `Callable`
 

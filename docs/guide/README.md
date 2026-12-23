@@ -7,7 +7,7 @@ assumes you can read Python; it does not assume you know Rust, C or Fortran.
 Everything here runs today. Every program in this guide is built and run in CI exactly as written,
 and every output shown is what the command printed, so if a step does not work for you, that is a
 bug: please open an issue. The compiler is a prototype and does not build the whole language yet;
-[What builds today](../reference/status.md) lists what it does.
+[What works and what is coming](../reference/status.md) lists what it does.
 
 Before you start, [Install Baryon](install.md) puts `baryon` on your machine in about five
 minutes. This guide is then the first of thirteen pages that together teach how to code in Baryon.
@@ -349,7 +349,7 @@ test tests.test_long_steps_are_refused ... ok
 failures:
 
 ---- tests.test_energy_is_conserved ----
-panic: assertion failed: -1e-4 < drift < 1e-4, "energy drifted"
+panic: assertion failed: energy drifted
   --> tests.byn:11:5
 backtrace, most recent call last:
   ...
@@ -357,7 +357,7 @@ backtrace, most recent call last:
 test result: FAILED. 1 passed; 1 failed
 ```
 
-The failed `assert` names its condition, its message and its line, followed by a backtrace of the
+The failed `assert` prints its message and its line, followed by a backtrace of the
 calls that led there, shown here as `...`. Did the method fail, or the test? The energy of a
 Verlet integrator does not stay exactly constant: it wobbles by up to about `(ω dt)² / 4` of the
 total, where `ω = √k` is 2 rad/s here, so by about `2e-4` J of 2 J. The method is fine; the
@@ -436,5 +436,5 @@ It keeps watching until you stop it with `Ctrl-C`.
   on.
 - The [example programs](../examples/README.md) are larger programs that build and run today:
   molecular dynamics, a heat equation solver, conjugate gradient, Runge-Kutta and Monte Carlo.
-  [What builds today](../reference/status.md) says what else the compiler builds.
+  [What works and what is coming](../reference/status.md) says what else the compiler builds.
 - The [language reference](../reference/README.md) defines everything else.

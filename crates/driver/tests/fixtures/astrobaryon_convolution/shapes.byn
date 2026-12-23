@@ -1,8 +1,8 @@
 """The ring, trapezoid, Ricker wavelet, Airy and Moffat kernels against the 140 kernels AstroPy
 8.0.3 recorded in `shapes.txt` (see `record.py`). Each weight must equal AstroPy's to within the
-relative bound on the first line of `tolerance.txt`, 0 where the C library is glibc, or, for
-`AiryDisk2DKernel`, which goes through Baryon's `j1`, the bound on the second line, of the
-largest weight. Prints `done`, or each weight that differs."""
+relative bound on the first line of `tolerance.txt`, 0, or, for `AiryDisk2DKernel`, which goes
+through Baryon's `j1`, the bound on the second line, of the largest weight. Prints `done`, or each
+weight that differs."""
 
 from astrobaryon.convolution import (
     AiryDisk2DKernel, Kernel1D, Kernel2D, Moffat2DKernel, RickerWavelet1DKernel,

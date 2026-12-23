@@ -2,8 +2,8 @@
 
 Code written once for many types, continuing [Types](types.md): generic functions and
 structs, the traits that bound them, and embedded structs.
-[What builds today](status.md#types) says which parts of this page the compiler builds into
-programs yet.
+[What works and what is coming](status.md#types) says which parts of this page the compiler builds
+into programs yet.
 
 ## Generics
 

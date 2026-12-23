@@ -222,8 +222,8 @@ error: `a` is changed by this call and also passed to it
     );
 }
 
-/// A chain with a struct in it, a comparison that returns something other than `bool`, an `Owned`
-/// operand and a wrong parameter count each get one error.
+/// A chain with a struct in it, `!=` from an `__eq__` that gives something other than a `bool`,
+/// an `Owned` operand and a wrong parameter count each get one error.
 #[test]
 fn forms_not_built_yet_say_so() {
     let program = r"
@@ -233,7 +233,7 @@ class V(Struct):
     def __lt__(self, other: V) -> bool:
         return self.xs[0] < other.xs[0]
 
-    def __le__(self, other: V) -> f64:
+    def __eq__(self, other: V) -> f64:
         return 1.0
 
     def __mul__(self, other: Owned[V]) -> V:
@@ -247,7 +247,7 @@ def main():
     a = V([1.0])
     b = V([2.0])
     print(a < b < a)
-    print(a <= b)
+    print(a != b)
     c = a * V([3.0])
     d = -a
 ";
@@ -260,11 +260,12 @@ def main():
    |           ^^^^^^^^^ not built yet
    = note: compare one pair at a time and join them with `and`
 
-error: a `__le__` that returns anything but a `bool` is not built yet
+error: `!=` needs a `__ne__` here: `__eq__` gives `f64`, which has no opposite
   --> main.byn:21:12
    |
-21 |     print(a <= b)
-   |            ^^^^^ not built yet
+21 |     print(a != b)
+   |            ^^^^^ no `__ne__`
+   = note: with no `__ne__`, `a != b` is `not (a == b)`, and `not` takes a `bool`
 
 error: this form of `__mul__` is not built yet
   --> main.byn:22:9

@@ -120,9 +120,8 @@ bits. Cost: the spline filter of the PSF and `(order + 1) ** 2` multiply-adds an
 shape from 1 by 1 to 11 by 11, 30 kernels and 30 Wiener kernels of noisy off-centre Gaussian PSFs
 of 5 to 17 pixels a side with every window, penalty and a regularization from 1e-6 to 0.1, and 30
 resized PSFs of every order. Windows and resized PSFs have the bits of Photutils on Baryon's
-[correctly rounded functions](array-functions.md#correct-rounding); on macOS the test still allows
-a window 1e-14 of its largest value (roadmap 3.31.3). Kernels agree to 1e-11 of their largest value
-(1.2e-12 seen), the bound the chief designer approved (2026-12-20): Baryon's Fourier transforms are
-not SciPy's, and against an 80-bit computation both sit about a rounding step from the truth,
-Photutils' a little nearer on a typical kernel and the two alike at worst. Photutils' error
-messages are checked too, and the page's example runs and prints what the page shows.
+[correctly rounded functions](array-functions.md#correct-rounding). Kernels agree to 1e-11 of their
+largest value (1.2e-12 seen), the bound the chief designer approved (2026-12-20): Baryon's Fourier
+transforms are not SciPy's, and against an 80-bit computation both sit about a rounding step from
+the truth, Photutils' a little nearer on a typical kernel and the two alike at worst. Photutils'
+error messages are checked too, and the page's example runs and prints what the page shows.
