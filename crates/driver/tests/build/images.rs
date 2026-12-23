@@ -369,6 +369,11 @@ fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
         "image-retouch",
         include_str!("../../../../docs/reference/image-retouch.md"),
         5,
+    )?;
+    page_holds(
+        "image-symmetry",
+        include_str!("../../../../docs/reference/image-symmetry.md"),
+        3,
     )
 }
 

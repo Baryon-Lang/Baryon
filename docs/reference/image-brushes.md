@@ -167,7 +167,7 @@ def main() -> Raises[None, ValueError]:
 ```text
 held for 0.0 s: 0.10
 held for 0.1 s: 0.47
-held for 0.5 s: 0.93
+held for 0.5 s: 0.94
 held for 2.0 s: 1.00
 at 20 the line is 6.1 pixels wide
 at 60 the line is 5.2 pixels wide

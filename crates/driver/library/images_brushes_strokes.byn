@@ -14,6 +14,10 @@ from images_brushes_dabs import Dab, Tip
 # The least distance between two marks, in pixels, which a brush that shrinks to nothing gets.
 _LEAST_STEP: Final = 0.25
 
+# How far past the end of a line, as a share of it, a mark still counts as on it. Without this,
+# rounding decides whether a line of a whole number of steps gets its last mark.
+_ROUNDING: Final = 1e-9
+
 # The most marks of a stroke.
 _MOST_DABS: Final = 1000000
 
@@ -110,8 +114,9 @@ def dabs_along(
             by_way = (due - gone) / length if length > 0.0 else inf
             by_time = waited / lasted if lasted > 0.0 else inf
             share = min(by_way, by_time)
-            if share > 1.0:
+            if share > 1.0 + _ROUNDING:
                 break
+            share = min(share, 1.0)
             if len(dabs) == _MOST_DABS:
                 raise ValueError("the stroke has more than a million marks")
             speed = speeds[k - 1] + share * (speeds[k] - speeds[k - 1])

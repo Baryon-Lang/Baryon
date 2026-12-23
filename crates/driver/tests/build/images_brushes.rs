@@ -82,6 +82,19 @@ fn stamps_leave_their_pictures() -> io::Result<()> {
     Ok(())
 }
 
+/// Copies of a path are where geometry puts them, and patterns painted along them are symmetric.
+#[test]
+fn copies_of_a_path_make_patterns() -> io::Result<()> {
+    let found = printed_beside(
+        "images-symmetry",
+        include_str!("../fixtures/images/symmetry.byn"),
+        &[],
+        &[],
+    )?;
+    assert_eq!(found, COPIED);
+    Ok(())
+}
+
 /// What `brushes.byn` prints.
 const MARKS: &str = "\
 areas over those of the formula
@@ -181,7 +194,7 @@ another seed
   (6.98, -0.45) radius 5.00, aspect 1.00, angle 0.00, hard 1.00, 1.00 by 1.00
   (16.19, -1.42) radius 5.00, aspect 1.00, angle 0.00, hard 1.00, 1.00 by 1.00
   (21.37, 2.40) radius 5.00, aspect 1.00, angle 0.00, hard 1.00, 1.00 by 1.00
-airbrush [50, 50, 50, 50, 50, 88, 125, 150, 162, 200, 200]
+airbrush [50, 50, 50, 50, 50, 88, 125, 150, 162, 200, 200, 200]
 without [50, 150]
 a dot 1 nothing 0
 [0, 0, 50, 100, 75, 50]
@@ -397,4 +410,26 @@ a stamp needs a picture
 size must be finite and >= 0, not -1.0
 opacity is 0 to 1, not 1.5
 the pictures of a stamp are all grey, or none is
+";
+
+/// What `symmetry.byn` prints.
+const COPIED: &str = "\
+mirrored
+12,3 to 18,7; 8,3 to 2,7
+12,3 to 18,7; 12,17 to 18,13
+12,3 to 18,7; 8,3 to 2,7; 12,17 to 18,13; 8,17 to 2,13
+turned
+12,3 to 18,7; 17,12 to 13,18; 8,17 to 2,13; 3,8 to 7,2
+12,3 to 18,7; 8,3 to 2,7; 8,17 to 2,13; 12,17 to 18,13
+tiled
+12,3 to 18,7; 32,3 to 38,7; 27,13 to 33,17; 47,13 to 53,17; 22,23 to 28,27; 42,23 to 48,27
+True True
+True
+what is refused
+a mirror needs its x or its y
+a path must be finite
+there are 1 to 10,000 copies, not 0
+there are 1 to 10,000 copies, not 10001
+more than 100,000 copies
+a shift needs a step to the right
 ";
