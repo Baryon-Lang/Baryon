@@ -131,6 +131,12 @@ it takes tens of milliseconds and building a kernel takes several, so neither ca
 loop. It holds nothing more than that and the memory it copies through, and
 `crates/runtime/src/gpu/open.rs` documents it.
 
+**Proposed 2026-12-23** (D.30, roadmap 4.6.6). Windows add no state of the runtime's own: each
+belongs to the `Window` value that opened it. Opening the first one changes two settings that Xlib
+and C keep for the whole process: a request the X server refuses no longer ends the program, and
+`LC_CTYPE`, the language of typed text, is the person's. `crates/runtime/src/window/x11.rs`
+documents both.
+
 ## Consequences
 
 - The runtime is tested like the rest of the compiler: unit tests for chunks, layouts and

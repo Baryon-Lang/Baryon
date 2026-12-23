@@ -2,7 +2,7 @@
 //! windows, what they show and what happens in them (roadmap 4.6.6).
 //!
 //! A window is an `int` to Baryon: the address of the runtime's window, which only the private
-//! field of a `Window` holds. No type of Xlib or `AppKit` appears here.
+//! field of a `Window` holds. No type of Xlib appears here.
 //!
 //! # Example
 //!
@@ -232,5 +232,12 @@ pub unsafe extern "C" fn baryon_rt_window_next(
 /// The numbers that describe `event`.
 fn described(event: Event) -> [f64; 6] {
     let (detail, modifiers) = (event.detail.into(), event.modifiers.into());
-    [event.x, event.y, event.across, event.down, detail, modifiers]
+    [
+        event.x,
+        event.y,
+        event.across,
+        event.down,
+        detail,
+        modifiers,
+    ]
 }

@@ -157,7 +157,11 @@ pub use warnings::{
     baryon_rt_warnings_record_text, baryon_rt_warnings_recorded, baryon_rt_warnings_reset,
     baryon_rt_warnings_restore, baryon_rt_warnings_save,
 };
-pub use window::{WindowNumbers, WindowPicture, WindowTitle, baryon_rt_window_close, baryon_rt_window_next, baryon_rt_window_open, baryon_rt_window_scale, baryon_rt_window_set_title, baryon_rt_window_show,};
+pub use window::{
+    WindowNumbers, WindowPicture, WindowTitle, baryon_rt_window_close, baryon_rt_window_next,
+    baryon_rt_window_open, baryon_rt_window_scale, baryon_rt_window_set_title,
+    baryon_rt_window_show,
+};
 
 use crate::Location;
 

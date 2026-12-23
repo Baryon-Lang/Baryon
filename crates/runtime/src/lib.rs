@@ -130,10 +130,10 @@ pub use abi::{
     ELEMENT_I16, ELEMENT_I32, ELEMENT_I64, ELEMENT_U8, ELEMENT_U16, ELEMENT_U32, ELEMENT_U64,
     ElementLayout, FailedDeviceCheck, Gemm, OsError, OwnedList, OwnedText, RaisedDeviceError,
     RaisedEndOfInput, RaisedError, RaisedValueError, SineAndCosine, TextBuilder, TextValue,
-    ValueError, baryon_rt_accumulator_chunk_done, baryon_rt_accumulator_finish,
-    baryon_rt_accumulator_new, baryon_rt_accumulator_slot, baryon_rt_accumulator_table,
-    baryon_rt_acos_f32, baryon_rt_acos_f64, baryon_rt_allocate, baryon_rt_allocate_array,
-    baryon_rt_argument, baryon_rt_argument_count, baryon_rt_array_decode,
+    ValueError, WindowNumbers, WindowPicture, WindowTitle, baryon_rt_accumulator_chunk_done,
+    baryon_rt_accumulator_finish, baryon_rt_accumulator_new, baryon_rt_accumulator_slot,
+    baryon_rt_accumulator_table, baryon_rt_acos_f32, baryon_rt_acos_f64, baryon_rt_allocate,
+    baryon_rt_allocate_array, baryon_rt_argument, baryon_rt_argument_count, baryon_rt_array_decode,
     baryon_rt_array_from_file, baryon_rt_array_load, baryon_rt_array_save, baryon_rt_array_to_file,
     baryon_rt_asin_f32, baryon_rt_asin_f64, baryon_rt_atan_f32, baryon_rt_atan_f64,
     baryon_rt_atan2_f32, baryon_rt_atan2_f64, baryon_rt_cbrt_f32, baryon_rt_cbrt_f64,
@@ -180,7 +180,10 @@ pub use abi::{
     baryon_rt_wall_clock, baryon_rt_warn, baryon_rt_warn_counted, baryon_rt_warnings_close,
     baryon_rt_warnings_fail, baryon_rt_warnings_filter, baryon_rt_warnings_record,
     baryon_rt_warnings_record_line, baryon_rt_warnings_record_text, baryon_rt_warnings_recorded,
-    baryon_rt_warnings_reset, baryon_rt_warnings_restore, baryon_rt_warnings_save,WindowNumbers, WindowPicture, WindowTitle, baryon_rt_window_close, baryon_rt_window_next, baryon_rt_window_open, baryon_rt_window_scale, baryon_rt_window_set_title, baryon_rt_window_show,};
+    baryon_rt_warnings_reset, baryon_rt_warnings_restore, baryon_rt_warnings_save,
+    baryon_rt_window_close, baryon_rt_window_next, baryon_rt_window_open, baryon_rt_window_scale,
+    baryon_rt_window_set_title, baryon_rt_window_show,
+};
 pub use accumulate::Accumulator;
 pub use dict::{DictLayout, KeyPart, STR_PART, Table};
 pub use files::OpenFile;

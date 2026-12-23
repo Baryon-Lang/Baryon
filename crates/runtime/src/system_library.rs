@@ -3,7 +3,7 @@
 //!
 //! Nothing here is linked, so a compiled program starts on a machine without the library, and
 //! the feature that needs it says what is missing. The GPU code opens the Vulkan loader this way
-//! and the window code opens Xlib or `AppKit`.
+//! and the window code opens Xlib.
 //!
 //! A library stays open until the program ends: its functions are handed out as plain function
 //! pointers, which closing it would leave pointing at nothing.
@@ -103,7 +103,10 @@ mod tests {
         {
             let c = SystemLibrary::open(c"libc.so.6").map(|library| {
                 let known = library.function(c"strlen").is_null();
-                (known, library.function(c"baryon_no_such_function").is_null())
+                (
+                    known,
+                    library.function(c"baryon_no_such_function").is_null(),
+                )
             });
             assert_eq!(c, Some((false, true)));
         }

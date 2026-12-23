@@ -93,6 +93,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   that raises, or shows a value that has no text yet, is now checked as it is elsewhere
   ([The message of an `assert`](docs/reference/errors.md#the-message-of-an-assert), roadmap
   1.7.44).
+- **Windows on Linux**: `window.open` shows an `Array[u8, 3]` and gives what a person does with the
+  mouse and the keyboard as a list of events
+  ([reference](docs/reference/window.md), roadmap 4.6.6.1).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

@@ -383,6 +383,8 @@ mod watching;
 mod wcs;
 mod wider_borrows;
 mod wider_counters;
+#[cfg(target_os = "linux")]
+mod window;
 mod with_file_exits;
 mod wrong_results;
 mod xml;

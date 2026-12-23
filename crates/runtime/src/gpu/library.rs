@@ -177,8 +177,9 @@ type FindFunction = unsafe extern "C" fn(Handle, *const c_char) -> *const c_void
 /// [`FaultKind::NoDevice`] when there is no loader, no driver, or only old ones.
 pub(super) fn connect() -> Result<(Handle, InstanceCalls), Fault> {
     let none = |why: &str| Fault::new(FaultKind::NoDevice, format!("no GPU: {why}"));
-    let library = SystemLibrary::open(LIBRARY)
-        .ok_or_else(|| none("this machine has no Vulkan driver (`libvulkan.so.1` was not found)"))?;
+    let library = SystemLibrary::open(LIBRARY).ok_or_else(|| {
+        none("this machine has no Vulkan driver (`libvulkan.so.1` was not found)")
+    })?;
     let find = library.function(c"vkGetInstanceProcAddr");
     if find.is_null() {
         return Err(missing(c"vkGetInstanceProcAddr"));

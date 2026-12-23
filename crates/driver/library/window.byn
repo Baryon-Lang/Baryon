@@ -20,7 +20,7 @@ def main() -> Raises[None, window.WindowError | ValueError]:
 ```
 
 The runtime makes the calls to the system, declared at the end of this file: Xlib on Linux, which
-a Wayland desktop accepts too, and AppKit on a Mac.
+a Wayland desktop accepts too.
 """
 
 import math
@@ -95,7 +95,7 @@ class Window(Struct):
         """Draws `picture`, rows of columns of red, green and blue, with its top-left pixel at
         (`left`, `top`). What lies outside the window is left out, and a fourth channel is
         ignored. The window keeps what it shows, so a program draws again only what changed; pass
-        a slice such as `picture[100:200, 50:80]` to draw a part.
+        a slice such as `picture[100:200, 50:80, :]` to draw a part.
 
         Cost: about 2 ms for 1920 by 1080 pixels, and in proportion for a part.
 

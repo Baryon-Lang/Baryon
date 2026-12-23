@@ -1,0 +1,110 @@
+# Windows, the mouse and the keyboard
+
+The standard `window` module opens windows, shows pixels in them and says what a person does with
+the mouse and the keyboard. It draws nothing itself: a picture is an `Array[u8, 3]`, such as one the
+program computed.
+
+This chapter is a preview and may change in any release, outside
+[what 1.0.0 promises](README.md#what-100-promises). It works on Linux, where it needs the X11
+library `libX11.so.6` that desktops install; a Wayland desktop shows the windows through its
+XWayland. On a Mac, opening a window raises `WindowError` for now.
+
+```python
+import window
+
+
+def main() -> Raises[None, window.WindowError | ValueError]:
+    view = window.open("Press a key", 256, 128)
+    picture: Array[u8, 3] = Array.zeros((128, 256, 3), dtype=u8)
+    for column in range(256):
+        picture[:, column, 0] = u8(column)
+    view.show(picture)
+    while True:
+        for event in view.events():
+            if event.kind == window.EventKind.CLOSE:
+                return
+            if event.kind == window.EventKind.TEXT:
+                view.set_title(f"You typed {event.text}")
+```
+
+Two differences from Python's toolkits, such as tkinter: nothing is called behind the program's
+back, so there are no callbacks to register, and the program holds its own data in its own
+variables.
+
+## Opening a window
+
+`window.open(title, width, height)` opens a window with that many pixels inside it, black until the
+program draws. Lengths outside 1 to 32767 are brought into that range. It raises
+`window.WindowError`, whose `message` says what is missing, on a machine with no screen.
+
+The `Window` it returns closes when it is dropped, at the latest at the end of the function that
+opened it. It has:
+
+| Name | What it is |
+| --- | --- |
+| `width`, `height` | The size inside the window, in pixels. A resize changes them in the call of `events` that reports it |
+| `scale` | How many pixels the desktop wants for each unit of a design: 2.0 on many laptops. Multiply the sizes of buttons and text by it |
+| `set_title(title)` | Names the window |
+| `show(picture, left=0, top=0)` | Draws a picture |
+| `events(wait=math.inf)` | What happened since the last call |
+
+## Showing pixels
+
+`view.show(picture)` draws rows of columns of red, green and blue, each 0 to 255. A fourth channel is
+ignored, and fewer than three raise `ValueError`. What does not fit in the window is left out.
+
+The window keeps what it shows, so it repairs itself after another window covered it, and a program
+draws again only what changed. Pass a slice to draw a part, at the place it belongs:
+
+```python
+view.show(picture[top:bottom, left:right, :], left=left, top=top)
+```
+
+A whole window of 1920 by 1080 pixels takes about 2 ms, one of 3840 by 2160 about 12 ms, and a part
+of 256 by 256 about 0.02 ms, measured on a screen in memory.
+
+## Events
+
+`view.events()` gives a `list[Event]` of what happened since the last call, in order. When nothing
+has happened it waits, and the program sleeps, so a window nobody touches uses no processor time.
+`view.events(wait=0.0)` does not wait, for a program that draws all the time, and
+`view.events(wait=0.5)` waits at most half a second and then gives an empty list.
+
+| `event.kind` | What happened | Fields that say more |
+| --- | --- | --- |
+| `CLOSE` | The person asked to close the window. It stays open until the program drops it, so the program can offer to save first | |
+| `RESIZE` | The window has a new size. The part it grew by is black until the program draws | `across`, `down`: the width and height |
+| `MOVE` | The mouse moved | |
+| `LEAVE` | The mouse left the window | |
+| `PRESS`, `RELEASE` | A mouse button went down or came up | `button`: 1 left, 2 middle, 3 right, 8 back, 9 forward, as Matplotlib numbers them |
+| `SCROLL` | The wheel or touch pad scrolled | `across`, `down`: steps, `down` positive towards the end of a page |
+| `KEY_PRESS`, `KEY_RELEASE` | A key went down or came up. A held key repeats `KEY_PRESS` | `key` |
+| `TEXT` | A character was typed | `text` |
+| `FOCUS`, `BLUR` | The window started or stopped receiving the keyboard | |
+
+Events of the mouse and the keyboard also say where the mouse was, in pixels from the window's top
+left corner, as `x` and `y`, and whether `shift`, `control`, `alt` and `command` were down before
+the event. `command` is a Mac's Command key, or the Windows key.
+
+**Use `key` for shortcuts and `text` for writing.** `key` names the key, the same with or without
+Shift: `"a"`, `"7"`, `"é"`, `"space"`, `"enter"`, `"escape"`, `"backspace"`, `"tab"`, `"delete"`,
+`"insert"`, `"left"`, `"right"`, `"up"`, `"down"`, `"home"`, `"end"`, `"pageup"`, `"pagedown"`,
+`"shift"`, `"control"`, `"alt"`, `"command"`, `"capslock"`, `"f1"` to `"f12"`, and `"unknown"` for
+any other. `text` is what the person meant to write, with Shift, dead keys and input methods
+applied. A key pressed with Control, Alt or Command writes nothing.
+
+```python
+if event.kind == window.EventKind.KEY_PRESS and event.control and event.key == "s":
+    save(document)
+```
+
+After `BLUR`, a key that was down is not reported when it comes up. A program that tracks held keys
+forgets them all then.
+
+## Limits
+
+- `events` on one window does not wake for another. A program with several windows calls it on each
+  with a short `wait`.
+- Pressure and tilt of a tablet's pen, the clipboard, files dropped on a window and mouse cursors of
+  the program's own are not there yet.
+- `print` and errors go to the terminal that started the program, as always.

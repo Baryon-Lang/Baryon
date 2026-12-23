@@ -143,9 +143,7 @@ impl Canvas {
 fn clip(at: i64, length: usize, limit: usize) -> Option<(usize, usize, usize)> {
     let skipped = usize::try_from(at.min(0).unsigned_abs()).ok()?;
     let start = usize::try_from(at.max(0)).ok()?;
-    let shown = length
-        .checked_sub(skipped)?
-        .min(limit.checked_sub(start)?);
+    let shown = length.checked_sub(skipped)?.min(limit.checked_sub(start)?);
     (shown > 0).then_some((skipped, start, shown))
 }
 
@@ -154,9 +152,7 @@ mod tests {
     use super::*;
 
     /// Two rows of three pixels, every byte its own position.
-    const BYTES: [u8; 18] = [
-        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
-    ];
+    const BYTES: [u8; 18] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
 
     /// A picture is drawn where it is put, and what falls outside on any side is left out.
     #[test]
@@ -166,9 +162,18 @@ mod tests {
         let mut drawn = |left, top| {
             canvas.pixels.fill(0);
             let area = whole.and_then(|picture| canvas.draw(&picture, left, top));
-            (area.map(|area| (area.left, area.top, area.width, area.height)), canvas.pixels.clone())
+            (
+                area.map(|area| (area.left, area.top, area.width, area.height)),
+                canvas.pixels.clone(),
+            )
         };
-        assert_eq!(drawn(0, 0), (Some((0, 0, 2, 2)), vec![0x0102, 0x03_0405, 0x09_0a0b, 0x0c_0d0e]));
+        assert_eq!(
+            drawn(0, 0),
+            (
+                Some((0, 0, 2, 2)),
+                vec![0x0102, 0x03_0405, 0x09_0a0b, 0x0c_0d0e]
+            )
+        );
         assert_eq!(drawn(-2, 1), (Some((0, 1, 1, 1)), vec![0, 0, 0x06_0708, 0]));
         assert_eq!(drawn(1, -1), (Some((1, 0, 1, 1)), vec![0, 0x09_0a0b, 0, 0]));
         assert_eq!(drawn(2, 0), (None, vec![0; 4]));
@@ -199,7 +204,10 @@ mod tests {
             height: 2,
         };
         canvas.resize(3, 1);
-        assert_eq!((canvas.pixels.as_slice(), canvas.width, canvas.height), (&[1, 2, 0][..], 3, 1));
+        assert_eq!(
+            (canvas.pixels.as_slice(), canvas.width, canvas.height),
+            (&[1, 2, 0][..], 3, 1)
+        );
         canvas.resize(0, 0);
         canvas.resize(1, 1);
         assert_eq!(canvas.pixels, [0]);

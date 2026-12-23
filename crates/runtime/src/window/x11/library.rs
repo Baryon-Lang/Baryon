@@ -306,9 +306,15 @@ mod tests {
         assert_eq!((offset_of!(Image, data), offset_of!(Image, red)), (16, 56));
         assert_eq!(offset_of!(Visual, red), 24);
         assert_eq!(offset_of!(Any, window), 32);
-        assert_eq!((offset_of!(Pointer, x), offset_of!(Pointer, state)), (64, 80));
+        assert_eq!(
+            (offset_of!(Pointer, x), offset_of!(Pointer, state)),
+            (64, 80)
+        );
         assert_eq!(offset_of!(Rectangle, width), 56);
         assert_eq!(offset_of!(Exposed, x), 40);
-        assert_eq!((offset_of!(Message, kind), offset_of!(Message, data)), (40, 56));
+        assert_eq!(
+            (offset_of!(Message, kind), offset_of!(Message, data)),
+            (40, 56)
+        );
     }
 }
