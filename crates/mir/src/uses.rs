@@ -2,8 +2,8 @@
 //! and for passes that need to know where a local is used, such as array fusion (roadmap 3.1).
 
 use crate::{
-    Argument, BasicBlock, BlockId, Callee, Elementwise, Local, Operand, Piece, Place, Projection,
-    Rvalue, SliceIndex, StatementKind, TerminatorKind, Type,
+    Argument, BasicBlock, BlockId, Callee, Elementwise, Local, Operand, Place, Projection, Rvalue,
+    SliceIndex, StatementKind, TerminatorKind, Type,
 };
 
 impl StatementKind<'_> {
@@ -271,7 +271,7 @@ impl<'db> Uses<'db> {
             Rvalue::Format(pieces) => {
                 for piece in pieces {
                     // The text is written from the value where it stands, so it may be a view.
-                    if let Piece::Value(place, _) = piece {
+                    for place in piece.places() {
                         self.place(place);
                     }
                 }
