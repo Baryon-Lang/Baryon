@@ -93,5 +93,25 @@ What they say:
   made, on every core. So on one core Baryon takes 1.8 times as long for three properties and 1.2
   times for thirteen, and on four cores it is 1.3 and 2.1 times faster.
 
+### Why one core is slower
+
+Measured on 2026-12-23 by timing each step inside the two programs:
+
+- **Memory comes in small pieces** (`deblend`, and part of `catalog`). A new array of 128 MB is
+  handed over by Linux 4 KB at a time, and the program stops for each piece. NumPy asks for 2 MB at
+  a time. When Baryon does too, `deblend` takes 208 ms on one core in place of 241, where Photutils
+  took 218 in the same minutes, and `catalog` about a fifth less. Roadmap 4.2.14.10 changes the
+  runtime so.
+- **The catalogue measures what a program may never read** (`catalog`). Of the 0.8 s the
+  catalogue takes with large pieces of memory, 0.35 s go to half-light radii and to the windowed
+  centroids that need them. Photutils works each out when it is first read, and keeps it. Baryon
+  cannot keep a property's first value yet, and working one out at every read would be slower:
+  `x_centroid_win` and `y_centroid_win` would each measure both, and `catalog.x_centroid_win[i]` in
+  a loop would measure every source each time round.
+- **Exact circles need an arcsine and a sine for each edge pixel** (`apertures`, and the
+  catalogue's radii). They are half of the time of a 4-pixel circle. Baryon's are rounded
+  correctly, the same on every machine, and one such pair takes 24 ns where the C library's takes
+  11. Working out several at once would win that back (roadmap 4.7.48).
+
 A new case is a function in `main.byn`, its twin in `photutils_cases.py`, and a line in `run.py`'s
 `CASES`, with its checksum printed the same way on both sides.
