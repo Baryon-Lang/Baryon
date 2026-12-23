@@ -80,6 +80,7 @@ chapter, which features `baryon build` compiles into a working program and which
 | [FITS headers](fits-headers.md) | `fits.Header`: `fits.Header()`, `append`, `insert`, `remove`, `rename_keyword`, `count`, `index`, `keys`, commentary cards, `tostring` and `totextfile`; long strings on `CONTINUE` cards, HIERARCH keywords, cards that bend the standard, the errors and the differences from AstroPy |
 | [FITS compressed images and checksums](fits-compressed.md) | Tile-compressed images read by `fits.getdata` and written by `fits.CompImageHDU` (`RICE_1`, `GZIP_1`, `GZIP_2`, `PLIO_1`, `NOCOMPRESS`, quantized floats), and the `CHECKSUM` and `DATASUM` cards, as AstroPy writes and checks them |
 | [FITS binary tables](fits-tables.md) | `fits.getdata(path, ext)` into a `DataFrame`: which type codes each field reads, `TSCAL` and `TZERO`, missing values, the errors, the cost, and the differences from AstroPy |
+| [Tables with units](astrobaryon-table.md) | `astrobaryon.table`: columns with units in a `DataFrame`, `Table.read` and `Table.write` of ECSV files, how a unit is converted, missing values, the errors, the cost, and what differs from AstroPy |
 | [Parquet files](parquet-files.md) | `DataFrame.read_parquet(path)` and `df.to_parquet(path)`: which of the file's types each field reads, the codecs and encodings, the errors, the cost, and the differences from pandas |
 
 ### Mathematics

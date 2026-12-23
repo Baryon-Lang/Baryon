@@ -140,7 +140,7 @@ impl<'db> Builder<'db> {
     /// Cost at run time: the library formats only the rows it shows, at most 60, so the text
     /// costs the same for a frame of any length.
     fn frame_text(&mut self, node: NodeId, frame: &Place) -> Option<Place> {
-        let columns = self.frame_columns(node)?;
+        let columns = self.checked_columns(node)?;
         let (result, made) = self.table_text(columns, self.ty(node), frame, node)?;
         for local in made {
             self.drop_later(local);
@@ -149,7 +149,8 @@ impl<'db> Builder<'db> {
         Some(Place::from(result))
     }
 
-    /// The text of the frame of `columns` stored at `frame` as the tuple type `storage`: a
+    /// The text of the frame of `columns`, as the checker found them, so that their units are
+    /// shown (decision 0100), stored at `frame` as the tuple type `storage`: a
     /// new `str` the caller owns, with the lists made on the way, which the caller drops
     /// once the text is made. A frame printed alone leaves them to the statement's end; one
     /// inside a list is written in a loop, so each turn drops its own (the `shown_holders`
@@ -166,9 +167,19 @@ impl<'db> Builder<'db> {
         let list = Type::new(self.db, TypeKind::List(text));
         let mut cells = Vec::with_capacity(columns.len());
         let mut names = Vec::with_capacity(columns.len());
+        let mut units = Vec::with_capacity(columns.len());
         let mut flags = Vec::with_capacity(columns.len());
         let boolean = self.boolean_type();
         for (position, column) in (0..).zip(columns) {
+            let unit = match column.element.kind(self.db) {
+                TypeKind::Quantity { unit, .. } => unit.to_string(),
+                _ => String::new(),
+            };
+            units.push(Operand::Constant(Constant {
+                ty: text,
+                value: ConstantValue::Str(unit),
+            }));
+            let column = &column.map(|ty| erase(self.db, ty));
             flags.push(Operand::Constant(Constant {
                 ty: boolean,
                 value: ConstantValue::Bool(self.holds_text(column.element)),
@@ -197,6 +208,13 @@ impl<'db> Builder<'db> {
         }
         let headings = self.temporary(list, node);
         self.assign(Place::from(headings), Rvalue::Aggregate(list, names), node);
+        // Each column's unit, empty for one with none: a second line of headings when any has one.
+        let unit_lines = self.temporary(list, node);
+        self.assign(
+            Place::from(unit_lines),
+            Rvalue::Aggregate(list, units),
+            node,
+        );
         // Which columns hold `str`: the library gives their headings no room for a sign.
         let flag_list = Type::new(self.db, TypeKind::List(boolean));
         let text_columns = self.temporary(flag_list, node);
@@ -206,7 +224,7 @@ impl<'db> Builder<'db> {
         let table = self.temporary(table_type, node);
         let aggregate = Rvalue::Aggregate(table_type, cells);
         self.assign(Place::from(table), aggregate, node);
-        made.extend([headings, text_columns, table]);
+        made.extend([headings, unit_lines, text_columns, table]);
         let count = self.temporary(self.int_type(), node);
         let first = frame.clone().project(Projection::Field(0));
         let stored = match storage.kind(self.db) {
@@ -217,6 +235,7 @@ impl<'db> Builder<'db> {
         self.assign(Place::from(count), Rvalue::Use(rows), node);
         let arguments = vec![
             Place::from(headings),
+            Place::from(unit_lines),
             Place::from(table),
             Place::from(text_columns),
             Place::from(count),
@@ -301,13 +320,12 @@ impl<'db> Builder<'db> {
         Some(result)
     }
 
-    /// Calls the procedure `name` of the same files with the one type argument `element`,
-    /// which changes each of `changed` in place and borrows each of `read`, in that order,
+    /// Calls the procedure `name` of the same files with `type_arguments`, which changes each of `changed` in place and borrows each of `read`, in that order,
     /// and returns nothing. Reports and does nothing when the library is missing.
     pub(crate) fn frame_update(
         &mut self,
         name: &str,
-        element: Type<'db>,
+        type_arguments: Vec<Type<'db>>,
         (changed, read): (Vec<Place>, Vec<Place>),
         node: NodeId,
     ) {
@@ -319,7 +337,7 @@ impl<'db> Builder<'db> {
         self.then(node, |next| TerminatorKind::Call {
             callee: Callee::Function {
                 item,
-                type_arguments: vec![element],
+                type_arguments,
             },
             arguments: changed
                 .chain(read.into_iter().map(Argument::Borrow))
@@ -331,7 +349,8 @@ impl<'db> Builder<'db> {
     }
 
     /// The function `name`, defined at the top level of one of the library files lowering
-    /// calls into: `<std>/frames.byn`, `<std>/frame_csv.byn`, `<std>/frame_csv_types.byn`,
+    /// calls into: `<std>/frames.byn`, `<std>/astrobaryon_table_ecsv.byn`,
+    /// `<std>/astrobaryon_table_ecsv_write.byn`, `<std>/frame_csv.byn`, `<std>/frame_csv_types.byn`,
     /// `<std>/frame_csv_write.byn`, `<std>/frame_joins.byn`, `<std>/frame_missing.byn`,
     /// `<std>/frame_outer.byn`, `<std>/frame_masks.byn`, `<std>/frame_order.byn`,
     /// `<std>/frame_holders.byn`, the files of the Parquet reader and writer,
@@ -345,6 +364,8 @@ impl<'db> Builder<'db> {
     pub(crate) fn frame_function(&self, name: &str) -> Option<Item<'db>> {
         [
             "frames",
+            "astrobaryon_table_ecsv",
+            "astrobaryon_table_ecsv_write",
             "frame_csv",
             "frame_csv_types",
             "frame_csv_write",

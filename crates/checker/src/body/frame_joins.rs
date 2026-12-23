@@ -139,6 +139,28 @@ impl<'db> Body<'db> {
                 Type::new(self.db, TypeKind::Optional(column.element))
             }
         };
+        for (side, from) in [(Join::Right, left), (Join::Left, right)] {
+            let Some(column) = from.iter().find(|column| {
+                matches!(gaps(side, column).kind(self.db), TypeKind::Optional(element)
+                    if self.quantity_parts(*element).is_some())
+            }) else {
+                continue;
+            };
+            let message = format!(
+                "this join would leave gaps in the column `{}`, which holds `{}`",
+                column.name,
+                self.show(column.element)
+            );
+            return self.lowerer.error(
+                node,
+                &message,
+                "a column with a unit cannot hold `None` yet",
+                Some(
+                    "`how=\"inner\"`, the default, keeps only the rows both frames have, so it \
+                     leaves none",
+                ),
+            );
+        }
         let mut columns: Vec<Column<'db>> = Vec::with_capacity(left.len() + right.len());
         for column in left {
             let suffix = if shared(&column.name, right) {

@@ -34,7 +34,7 @@ pub(crate) fn erase<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> Type<'db> {
         ..nominal.clone()
     };
     let kind = match ty.kind(db) {
-        TypeKind::DataFrame { .. } => return ty.frame_storage(db).unwrap_or(ty),
+        TypeKind::DataFrame { .. } => return ty.frame_storage(db).map_or(ty, map),
         TypeKind::TextArray => return ty.text_storage(db).unwrap_or(ty),
         TypeKind::OptionalArray(_) => return ty.optional_storage(db).unwrap_or(ty),
         // Units are checked and gone (decision 0078): a quantity is its number, and a unit
@@ -82,10 +82,36 @@ pub(crate) fn erase<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> Type<'db> {
 }
 
 impl<'db> Builder<'db> {
-    /// The columns of the frame the expression `node` gives, from the type the checker found;
+    /// The columns of the frame the expression `node` gives as the checker found them, units
+    /// included; `None` when it is not a frame.
+    pub(crate) fn checked_columns(&self, node: NodeId) -> Option<&'db [Column<'db>]> {
+        match self.typed.expression(node)?.kind(self.db) {
+            TypeKind::DataFrame { columns, .. } => Some(columns),
+            _ => None,
+        }
+    }
+
+    /// The columns of the frame the expression `node` gives, from the type the checker found,
+    /// each as it is stored: a column with a unit is one of plain floats here (decision 0100).
     /// `None` when it is not a frame.
     pub(crate) fn frame_columns(&self, node: NodeId) -> Option<&'db [Column<'db>]> {
-        match self.typed.expression(node)?.kind(self.db) {
+        let TypeKind::DataFrame { columns, row } = self.typed.expression(node)?.kind(self.db)
+        else {
+            return None;
+        };
+        // Types are interned, so the erased columns live as long as the database, as the
+        // checker's do.
+        let erased = Type::new(
+            self.db,
+            TypeKind::DataFrame {
+                columns: columns
+                    .iter()
+                    .map(|column| column.map(|ty| erase(self.db, ty)))
+                    .collect(),
+                row: *row,
+            },
+        );
+        match erased.kind(self.db) {
             TypeKind::DataFrame { columns, .. } => Some(columns),
             _ => None,
         }

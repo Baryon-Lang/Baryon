@@ -399,6 +399,7 @@ mod statistics;
 mod streams;
 mod struct_operators;
 mod subprocess;
+mod table_files;
 #[cfg(test)]
 mod tests;
 mod text;

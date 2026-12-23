@@ -50,6 +50,12 @@ impl<'db> Builder<'db> {
             return self.fits_call(place, &name, &given, node);
         }
         if let types::Callee::Builtin(name) = &call.callee
+            && let Some(function) = name.strip_prefix("Table.")
+        {
+            let function = function.to_owned();
+            return self.table_call(place, &function, &given, node);
+        }
+        if let types::Callee::Builtin(name) = &call.callee
             && name.starts_with("netCDF4.")
         {
             let name = name.clone();

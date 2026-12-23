@@ -110,7 +110,7 @@ around each place. The box should hold the star's wings; 25 by 25 suits a star 3
 | An array | A `PSFInitParams(x, y)`, with `flux=` where you have it | The stars of one image, every pixel with the weight 1 |
 | An `NDData` or `CCDData` | The same | Each pixel's weight is one over its standard deviation, and 0 where masked |
 | A list of `CCDData` | A list with a `PSFInitParams` for each | The stars of several images, all different |
-| A list of `CCDData`, each with a `wcs` | A `SkyCoord` of many places | The same stars in every image, linked: each has one place on the sky and one flux |
+| A list of `CCDData`, each with a `wcs` | A `list[SkyCoord]`, one for each star | The same stars in every image, linked: each has one place on the sky and one flux |
 
 A star is left out when its box leaves the image, its place or flux is not finite, or no pixel of
 it is good. `not_extracted` lists which, by their places in the catalog.
@@ -228,7 +228,7 @@ four cores, release build, Linux (Photutils 3.1.1 uses one):
 | `builder.build_epsf(stars, epsf=model)` | `builder(stars, epsf=model)` | The same |
 | `iteration_info` | The same | Read it once: each read makes the table |
 | `result.plot_iterations()` | The same | Its colorbars are ticked at even steps of color, its rows are 3.4 inches high instead of 2.6, and the converged fraction is in `iteration_info` alone |
-| Photutils' warnings | The same `AstropyUserWarning`s | The results say the same: `not_extracted`, `excluded_star_indices`, `converged` and `nonuniform_phases` |
+| Photutils' warnings | The same `AstropyUserWarning`s | An empty `PSFInitParams` raises `ValueError` where Photutils warns and gives no stars. The results say the same: `not_extracted`, `excluded_star_indices`, `converged` and `nonuniform_phases` |
 | `progress_bar` | Not taken | |
 
 ## Validation
