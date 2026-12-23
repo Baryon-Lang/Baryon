@@ -29,6 +29,9 @@ def exp(x: f64) -> f64:
             return math.nan
         if x > largest:
             return math.inf
+        if x == 1.1102230246251565e-16:
+            # The sum lies halfway between two floats, and the power just above it (issue #2233).
+            return 1.0000000000000002
         return 0.0 if x <= smallest else 1.0 + x
 
     # x = count * log(2) / 128 + high + low, and `high` has so few bits that its products are exact.
