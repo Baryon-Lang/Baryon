@@ -1123,6 +1123,53 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
+## AstroPy's regions
+
+`regions` (roadmap 4.7.35) follows the `regions` package 0.13 of the AstroPy project in reading and
+writing DS9 region files, warnings and error messages included, and Photutils 3.1.1 in turning the
+shapes into apertures. The recorded apertures were made by both. The notice below is `regions`',
+and Photutils' is [above](#photutils).
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/regions.byn`](crates/driver/library/regions.byn) | `Regions`, from `core/regions.py` |
+| [`crates/driver/library/regions_ds9_lines.byn`](crates/driver/library/regions_ds9_lines.byn) | The statements of a file and their settings, from `io/ds9/read.py` |
+| [`crates/driver/library/regions_ds9_read.byn`](crates/driver/library/regions_ds9_read.byn) | The frames, shapes and warnings of a file, from `io/ds9/read.py` |
+| [`crates/driver/library/regions_ds9_shapes.byn`](crates/driver/library/regions_ds9_shapes.byn) | Each shape's numbers and units, from `io/ds9/read.py`, and its aperture, from Photutils' `aperture/region_converters.py` |
+| [`crates/driver/library/regions_ds9_write.byn`](crates/driver/library/regions_ds9_write.byn) | The text of a file, from `io/ds9/write.py` |
+
+```text
+Copyright (c) 2015-2026, Regions Developers
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
 ## NumPy
 
 Photutils-Baryon repeats some of NumPy 2.5's own arithmetic step for step where Photutils calls
