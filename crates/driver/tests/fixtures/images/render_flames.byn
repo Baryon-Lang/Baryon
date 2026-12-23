@@ -88,5 +88,6 @@ def main() -> Raises[None, ValueError]:
     refused("no colour", [Map(one)], color="reddish")
     refused("width 0", [Map(one)], width=0.0)
     refused("quality 0", [Map(one)], quality=0.0)
+    refused("quality 1e300", [Map(one)], quality=1e300)
     refused("gamma 0", [Map(one)], gamma=0.0)
     refused("center nan", [Map(one)], x=nan)
