@@ -21,6 +21,16 @@ def to_hex(c: str) -> str:
     Panics on any other name, where matplotlib raises `ValueError`: a color is written in the
     program, so a wrong one is the program's mistake (decision 0046).
     """
+    found = find_color(c)
+    assert found != "", (
+        f"{c!r} is not a color: use a name such as 'red', a letter of 'bgrcmykw', 'C0' to 'C9', "
+        + "'tab:blue', '#rrggbb', or a gray such as '0.75'"
+    )
+    return found
+
+
+def find_color(c: str) -> str:
+    """The `#rrggbb` form of the color `c`, as `to_hex` gives it, or `""` when `c` is no color."""
     if c.startswith("#") and _all_in(c[1:], "0123456789abcdefABCDEF"):
         if len(c) == 7:
             return c.lower()
@@ -51,10 +61,8 @@ def to_hex(c: str) -> str:
     if named != "":
         return "#" + named
     gray = _gray(c)
-    assert gray >= 0, (
-        f"{c!r} is not a color: use a name such as 'red', a letter of 'bgrcmykw', 'C0' to 'C9', "
-        + "'tab:blue', '#rrggbb', or a gray such as '0.75'"
-    )
+    if gray < 0:
+        return ""
     pair = "0123456789abcdef"[gray // 16] + "0123456789abcdef"[gray % 16]
     return f"#{pair}{pair}{pair}"
 

@@ -1,0 +1,10 @@
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    ax = plt.axes()
+    ax.plot(Array([1.0, 2.0, 3.0, 4.0]))
+    ax.plot(Array([1.0, 2.0, 3.0, 4.0]), Array([1.0, 4.0, 9.0, 16.0]), "ro")
+    ax.axis((0, 6, 0, 20))
+    ax.set_ylabel("some numbers")
+    ax.savefig("points.svg")
