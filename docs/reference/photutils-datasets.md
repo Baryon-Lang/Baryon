@@ -138,17 +138,57 @@ print(seen.shape)
 
 | Function | Gives |
 | --- | --- |
-| `make_model_image(shape, model, params, model_shape=...)` | The image. Each source is drawn on a box of `model_shape`, `(rows, columns)`, cut at the image's edges, so choose one that holds its light. `x_name` and `y_name` name the model's place, `"x_0"` and `"y_0"` unless given; `params_map={"amplitude": "peak"}` reads a parameter from a column of another name; a column `local_bkg` is a level added over each box |
+| `make_model_image(shape, model, params)` | The image, each source drawn on its own [box](#the-box-of-each-source), cut at the image's edges. `x_name` and `y_name` name the model's place, `"x_0"` and `"y_0"` unless given; `params_map={"amplitude": "peak"}` reads a parameter from a column of another name; a column `local_bkg` is a level added over each box |
 | `make_model_params(shape, n_sources, ranges)` | A table of sources at random places, at least `min_separation` pixels apart, 1 unless given, and `border_size` from the edges, with a column for each name in `ranges`, such as `{"flux": (100.0, 500.0)}`, drawn evenly between its limits |
 | `make_random_models_table(n_sources, param_ranges)` | A table of values drawn evenly between the limits of each name, places included |
 | `params_table_to_models(params, model)` | A list with a copy of the model for each source |
 
 `discretize_method` says what a pixel is: the model at its centre (`"center"`), the mean at its
-four corners (`"interp"`), or the mean over `discretize_oversample` points along each side, 10
-unless given (`"oversample"`). A source only a few pixels wide needs `"oversample"`; a `...PRF`
-model is already the mean over a pixel, so leave it at `"center"`. A source with a value that is
-NaN or infinite is left out. The cost is one evaluation of the model for each point of each box, on
-every core.
+four corners (`"interp"`), the mean over `discretize_oversample` points along each side, 10
+unless given (`"oversample"`), or the model integrated over the pixel (`"integrate"`). A source only
+a few pixels wide needs `"oversample"` or `"integrate"`; a `...PRF` model is already the mean over a
+pixel, so leave it at `"center"`. A source with a value that is NaN or infinite is left out. The
+cost is one evaluation of the model for each point of each box, on every core.
+
+`"integrate"` gives every pixel's true flux, to 1.49e-8, at 441 evaluations a pixel and more where
+the model has an edge: 1,000 Moffat sources in boxes of 25 by 25 pixels take 2.8 s on 4 cores,
+against 0.6 s for `"oversample"`. Photutils integrates one pixel after another through SciPy, about
+25 ms each, hours for the same image.
+
+### The box of each source
+
+| Form | The box |
+| --- | --- |
+| `make_model_image(shape, model, params)` | Each source's own bounding box, from its own widths: `Gaussian2D`, `Box2D`, the models of [`photutils.psf`](photutils-psf.md) and any model of yours with the trait `Bounded2DModel` |
+| `make_model_image(..., bbox_factor=3.0)` | The bounding box out to 3 standard deviations, 5.5 unless given: `Gaussian2D`, and models with the trait `Scaled2DModel` |
+| `make_model_image(..., model_shape=(25, 25))` | One box, `(rows, columns)`, for every source |
+| `make_model_image(..., model_shapes=[(25, 25), (9, 11)])` | A box for each source, in the order of the table |
+
+`Moffat2D`, `Sersic2D` and `AiryDisk2D` have no bounding box, in AstroPy too, as their light has no
+clear end; they need `model_shape` or `model_shapes`, and leaving both out is a compile error.
+
+```python
+from astrobaryon.modeling.models import Gaussian2D
+from photutils.datasets import make_model_image
+
+
+def main() -> Raises[None, ValueError]:
+    # A faint wide galaxy and a bright narrow star, each on a box of its own.
+    sources = {
+        "x_mean": Array([40.0, 100.0]), "y_mean": Array([40.0, 60.0]),
+        "amplitude": Array([5.0, 900.0]), "x_stddev": Array([9.0, 1.2]),
+        "y_stddev": Array([5.0, 1.2]),
+    }
+    image = make_model_image((90, 130), Gaussian2D(), sources, x_name="x_mean", y_name="y_mean")
+    print(f"{image.sum():.3f}")
+    near = make_model_image(
+        (90, 130), Gaussian2D(), sources, x_name="x_mean", y_name="y_mean", bbox_factor=2.0,
+        discretize_method="integrate",
+    )
+    print(f"{near.sum():.3f}")
+```
+
+It prints `9556.720` and `8834.197`, as Photutils does.
 
 For stars, `photutils.psf` has it in one step, which takes the box from the model:
 
@@ -179,7 +219,8 @@ When no more sources fit, the table has fewer than asked, with an `AstropyUserWa
 | `apply_poisson_noise(data, seed=1)` | The same | Other draws; `data` is an `Array[f64, 2]` |
 | `make_wcs(shape, galactic=False)` | The same | None |
 | `QTable({"x_0": x, "flux": flux})` for the functions below | `{"x_0": x, "flux": flux}` | A `dict` of arrays, without units; tables made at random have no `id` column |
-| `make_model_image(shape, model, table)` | `make_model_image(shape, model, params, model_shape=(25, 25))` | `model_shape` is always given, and is one box for all sources; no `bbox_factor` or `"integrate"` |
+| `make_model_image(shape, model, table)` | `make_model_image(shape, model, params)`, with `model_shape=` or `bbox_factor=` as in Photutils | `model_shape` is a pair; `bbox_factor` with a model whose box takes none is a compile error, where Photutils ignores it; no `progress_bar` |
+| A column `model_shape` in the table | `model_shapes=[(25, 25), (9, 11)]` | A `dict` of numbers cannot hold pairs |
 | `make_model_params(shape, n, flux=(100, 500))` | `make_model_params(shape, n, {"flux": (100.0, 500.0)})` | The ranges in a `dict`; other draws of the same distribution |
 | `make_random_models_table(n, ranges)` | The same | Other draws of the same distribution |
 | `params_table_to_models(table, model)` | `params_table_to_models(params, model)` | A `name` column is not read |
@@ -234,14 +275,13 @@ draws, the mean and variance of 200,000 Poisson counts at seven means from 0 to 
 of NumPy's methods, that the same seed repeats and another does not, and Photutils' four error
 messages.
 
-`tests/build/photutils_model_images.rs` checks six images that
-`tests/fixtures/model_images/record.py` recorded with Photutils 3.1.1, of four models, each way of
-making a pixel, sources off the edges and with missing values, and columns under other names:
+`tests/build/photutils_model_images.rs` checks 12 images that
+`tests/fixtures/model_images/record.py` recorded with Photutils 3.1.1, of five models, each way of
+making a pixel and of choosing the boxes, sources off the edges and with missing values, and columns under other names:
 every pixel agrees to 1e-14 of the largest. The random tables are checked for their limits,
 separations and seeds, and the messages of the errors are Photutils'.
 
 ## Not built yet
 
-- `make_model_image` with a box for each source, or integrating the model over each pixel.
 - Noise that is Photutils' own number for number, which needs NumPy's PCG64 generator and its
   normal and Poisson samplers ported.

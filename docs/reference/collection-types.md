@@ -2,8 +2,8 @@
 
 The types that hold other values, continuing [Types](types.md): tuples, lists, dictionaries,
 and `T | None`, a value that may be missing.
-[What builds today](status.md#types) says which parts of this page the compiler builds into
-programs yet.
+[What works and what is coming](status.md#types) says which parts of this page the compiler builds
+into programs yet.
 
 ## Tuples
 
@@ -31,30 +31,103 @@ With no type written, a tuple or dict whose part is only ever `None`, such as
 store the type `None` on its own inside another value. Write the type
 with room for a value, `t: tuple[f64, f64 | None] = (1.5, None)`.
 
+### Comparing tuples and lists
+
+Two tuples, or two lists, compare item by item, as in Python:
+
+```python
+if image.shape == model.shape and pixel != (255, 0, 0):
+    print((1, 2) < (1, 3), (1, 2) < (1, 2, 0), [3, 1] >= [2, 9])  # True True True
+```
+
+- **`==`** is `True` when the lengths are the same and every pair of items is equal. It stops at
+  the first pair that is not, so two long lists that differ early compare fast.
+- **`<`, `<=`, `>` and `>=`** order the two by their first unequal pair, or by their lengths when
+  one is the start of the other. Every item needs an order: a `bool`, an enum member, a complex
+  number or a `T | None` among them is a compile error, as it is on its own.
+- **`x in t`** is `True` when an item of `t` equals `x`. Items of other types are passed over, so
+  `1 in (1, "a")` is `True`, and a value that could equal none of them is a compile error.
+  `None in t` asks whether an item is `None`.
+- **`min(t)` and `max(t)`** of a tuple of numbers are those of its items written as arguments,
+  `max(t[0], t[1])`: a value of the type they mix to.
+
+A pair of items follows the rules of the two on their own. An `i64` beside a `str`, or a variable
+`u8` beside an `i64`, is a compile error, and number literals take the type of the item across from
+them, so `pixel == (255, 0, 0)` works for a tuple of `u8`s. Items may be tuples, lists and
+`T | None` themselves. Structs, dicts and arrays inside a tuple or a list are not compared yet.
+
+A NaN equals nothing, itself included, and so a tuple or a list that holds one is not equal to
+itself. Python first asks whether the two items are the same object, so its answer there depends on
+where each NaN came from.
+
 ## Lists
 
 `list[T]` is a growable sequence of values of one type `T`, stored contiguously on the heap: Rust's
-`Vec`, C++'s `std::vector`. It supports `append`, `pop`, `copy`, `len`, indexing, slicing, `in`,
-iteration and list comprehensions. A list is for building up data of unknown length; convert it
-to an `Array` with `Array(values)` for numeric work.
+`Vec`, C++'s `std::vector`. It supports `append`, `insert`, `extend`, `pop`, `remove`, `clear`,
+`copy`, `sort`, `reverse`, `index`, `count`, `len`, indexing, slicing, `+` and `*`, `in`,
+[comparisons](#comparing-tuples-and-lists), iteration and list comprehensions. A list is for
+building up data of unknown length; convert it to an `Array` with `Array(values)` for numeric work.
 
 - **`copy`** makes a new list holding a copy of each element, which is how to keep a list and
   also pass it on, since a list moves ([values and references](values-and-references.md#moves)).
+- **`+`** joins two lists of one type into a new one, and **`*`** repeats a list, so `[0.0] * n` is
+  a list of `n` zeros. A count of 0 or below gives an empty list. As `+` on text does, both leave
+  their lists as they were and copy the elements: numbers, `bool`s, enums, `str`s and other types
+  that copy.
+- **Structs, arrays, lists and other elements that own memory are copied only where you say so.** A
+  slice, `+` or `*` of a list of them is a compile error, which shows the copies to write:
+  `[stars[i].copy() for i in range(1, len(stars))]` for `stars[1:]`, and `a.copy() + b.copy()` for
+  `a + b`. Python's new list would hold the same objects, which Baryon does not have, and copying
+  a list of images unasked could take gigabytes. To read part of a list, loop over the positions,
+  `for i in range(1, len(stars))`, which copies nothing. A list that no variable holds gives its
+  elements up, so `rows += [[1, 2]]` needs no copy, and a grid is
+  `[[0] * width for _ in range(height)]`, as it should be in Python too.
+- **`values += more`** and **`values.extend(more)`** add the elements of the list `more` to the
+  end of `values`, where it is, and `values *= n` repeats it. Only a list can be added: for a
+  range, write `[i for i in range(n)]`. A list written out takes the type of the one it joins, so
+  `[1.5] + [2]` is `[1.5, 2.0]`.
 - **A slice**, `values[1:n]`, is a new list too, as in Python, unlike an array slice, which is a
   view. Its bounds follow the rules of [array slicing](arrays.md#slicing), so a bound past the
-  end panics.
+  end panics. A slice of structs, arrays or lists needs its copies written, as above.
 - **`x in values`** compares `x` with each element in the type both convert to, as `==` does:
   `2.5 in [1, 2, 3]` is `False`, and `300 in` a `list[u8]` is `False`. A value that can never
   equal an element, such as a `str` in a `list[int]`, is a compile error. A list written out there,
   `code in [1, 2, 5]` or `unit in ["deg", "rad"]`, costs only the comparisons: no list is made,
   unless it holds text that is computed, such as an f-string.
-- **`pop`** takes the last element out and gives it; `pop` with an index, `values.pop(0)`, is
-  not built yet.
+- **`pop`** takes the last element out and gives it, and `values.pop(i)` the one at `i`, moving
+  those after it down. The index follows the rules of `values[i]`: `values.pop(-2)` counts from the
+  end, and one that is out of range, or negative when the line runs, panics.
+- **`insert`**, `values.insert(i, x)`, puts `x` before the element at `i`, moving that one and those
+  after it up. As in Python, any negative `i` counts from the end, and an `i` past either end puts
+  `x` there with no error: `values.insert(100, x)` appends to a short list.
+- **`clear`** takes every element out and frees the list's memory.
+- **`insert` and `pop` at the front** move every element, as in Python: about 17 µs for 100,000
+  numbers. To take from the front of a long list many times, step an index through it instead.
+- **`index`**, `values.index(x)`, gives the position of the first element equal to `x`, and
+  **`remove`**, `values.remove(x)`, takes that element out and moves those after it down. They
+  compare as `x in values` does. `values.index(x, start, stop)` looks only at the elements a slice
+  `values[start:stop]` takes in Python, where a bound past either end becomes that end. A value that
+  is not there panics, where Python raises a `ValueError`: `'flux' is not in the list`. Ask
+  `if x in values:` first when it may be missing.
 - **Assigning to a slice**, `values[i:j] = more`, replaces the elements in the range with copies
   of those of the list `more`, which may be longer or shorter, so the list grows or shrinks as
   in Python. `values[i:i] = more` inserts at `i`, and `more` stays as it was. It rebuilds the
-  list, one pass over both. A slice with a step, `values[::2] = more`, cannot be assigned to
-  yet.
+  list, one pass over both. A slice with a step, `values[::2] = more`, writes over the elements
+  it takes, in place, so `more` must have as many: any other length panics, where Python raises a
+  `ValueError`, `attempt to assign sequence of size 3 to extended slice of size 2`.
+  `values[::-1] = values` turns a list round.
+- **Unpacking**, `y, x = position`, gives each name an element, in assignments and as the target
+  of a loop, `for y, x in positions`. The list's length is checked when it runs, and a list of
+  another length panics with both counts: `too many values to unpack (expected 2, got 3)`. A
+  list of numbers is only read, so it stays usable. One whose elements own memory, such as a
+  `list[str]`, moves into the names, as a tuple does; `a, b = names.copy()` keeps it.
+- **`sort`** puts the list itself in order, in the order [`sorted`](#lists) gives, and
+  `values.sort(reverse=True)` from the largest. It makes no copy and gives `None`, as in Python.
+  It takes numbers, `bool`s, `str`s and tuples of those, and with
+  [`key=`](#sorting-by-a-key) a list of any type, sorted by what a function gives.
+- **`reverse`** turns the list itself round, whatever its elements are, in one pass.
+- **`count`** is how many elements equal a value, compared as `x in values` compares them, so
+  `[1, 2, 1].count(1.0)` is 2 and a value that could equal none is a compile error.
 - **An empty list** needs its type written: `columns: list[i64] = []`.
 
 A list display of numbers or `bool`s written out, such as a table of 100,000 measured values,
@@ -83,20 +156,30 @@ def main():
     print(levels)  # [0, 1, 9, 8, 7, 4, 5]
 ```
 
-`sum(values)`, `min(values)` and `max(values)` reduce a list, or a rank-1 array, of numbers;
-Python's `default=` and `key=` of `min` and `max` are not built.
+`sum(values)`, `min(values)` and `max(values)` reduce a list, or a rank-1 array, of numbers.
+`sum` of `bool`s counts the `True`s, and `sum` also takes a
+[generator](built-in-functions.md#generators-in-sum-any-and-all), `sum(x * x for x in xs)`.
+[`min` and `max`](#the-smallest-and-largest-element) also take a list of `bool`s, `str`s or tuples,
+and Python's `key=` and `default=`.
 `sum(values, start)`, or `sum(values, start=...)`, starts from `start`, and its type is the common
 type of the elements and the start, as `+` mixes them. A list sums as CPython 3.12 sums it, bit
 for bit: integers exactly, each `+` checked for overflow; floats with Neumaier's compensation,
 which keeps the rounding error of each addition and adds it back once at the end, so
-`sum([1e16, 1.0, -1e16])` is `1.0` and ten `0.1`s sum to `1.0`. An array sums as
+`sum([1e16, 1.0, -1e16])` is `1.0` and ten `0.1`s sum to `1.0` (the one exception is a running total
+of exactly the largest `f64`, which may lose the kept errors). An array sums as
 [`a.sum()`](array-methods.md#the-order-sum-adds-in) does, in NumPy's pairwise order, so array code
-matches NumPy. `min` and `max` of an empty list panic, and a NaN anywhere makes them NaN, as for
+matches NumPy, and `sum(a, start)` is `start + a.sum()`, as `numpy.sum(a, initial=start)` is. `min` and `max` of an empty list panic, and a NaN anywhere makes them NaN, as for
 an [array](array-methods.md#methods).
 
-`sorted(values)` is a new list of a list's elements from the smallest, and
-`sorted(values, reverse=True)` from the largest; the list itself does not change. Numbers sort by
-value and `str`s by code point, as Python orders them. The sort is stable: equal elements keep
+`list(values)` is a new list of whatever a `for` loop over `values` goes over: the keys of a
+`dict`, `d.values()` and `d.items()`, `range`, `enumerate`, `zip` and `reversed`, the characters of
+a `str`, a tuple whose items have one type, a rank-1 array, or another list. Its elements are
+copies, as `values.copy()` makes them, so changing one leaves `values` as it was.
+
+`sorted(values)` is a new list of the same elements from the smallest, and
+`sorted(values, reverse=True)` from the largest; `values` itself does not change. Numbers sort by
+value and `str`s by code point, as Python orders them, and tuples by their first item, then by the
+second where the first are equal. The sort is stable: equal elements keep
 their order, from the largest too. Every float NaN goes last, either way, as `numpy.sort` puts it.
 It copies the list, then takes O(n log n) comparisons; 4,096 floats or more in no order are sorted
 by their bits instead, in at most seven passes, twice as fast for four million `f64`s and with the
@@ -108,7 +191,100 @@ def main():
     print(sum(energies), sum([1, 2, 3], 10))   # 0.6 16
     print(min(energies), max([3, 1, 2]))       # 0.1 3
     print(sorted(["neon", "argon"]))             # ['argon', 'neon']
+    masses = {"neon": 20.18, "argon": 39.95}
+    print(sorted(masses), list(masses.values()))  # ['argon', 'neon'] [20.18, 39.95]
+    print(sorted([(2, "b"), (1, "z"), (2, "a")]))  # [(1, 'z'), (2, 'a'), (2, 'b')]
+    print(list(range(4)), list("abc"))           # [0, 1, 2, 3] ['a', 'b', 'c']
 ```
+
+### Sorting by a key
+
+`sorted(values, key=f)` and `values.sort(key=f)` sort by what the function `f` gives for each
+element, as in Python: smallest first, or largest first with `reverse=True`, and elements with
+equal keys keep their order either way. `f` is called once for each element.
+
+```python
+class Star(Struct):
+    name: str
+    magnitude: float
+
+
+def magnitude(star: Star) -> float:
+    return star.magnitude
+
+
+def brightest_first(star: Star) -> tuple[int, str]:
+    return (int(star.magnitude), star.name.copy())
+
+
+def main():
+    words = ["pear", "Fig", "apple", "kiwi"]
+    print(sorted(words, key=len))        # ['Fig', 'pear', 'kiwi', 'apple']
+    print(sorted(words, key=str.lower))  # ['apple', 'Fig', 'kiwi', 'pear']
+    print(sorted([3, -1, -2], key=abs))  # [-1, -2, 3]
+    stars = [Star("Vega", 0.03), Star("Sirius", -1.46), Star("Altair", 0.76)]
+    stars.sort(key=magnitude)
+    print([star.name.copy() for star in stars])  # ['Sirius', 'Vega', 'Altair']
+    stars.sort(key=brightest_first)
+    print([star.name.copy() for star in stars])  # ['Sirius', 'Altair', 'Vega']
+```
+
+- **The key** is a function of one element, which it reads and does not change: one you write with
+  `def`, or `len`, `abs`, `str.lower` or `str.upper`. It gives a number, a `bool`, a `str`, or a
+  tuple of those, which sorts by its first item, then by its second where the first are equal. A
+  NaN goes last, either way. Any other key is a compile error that says why.
+- **A key that can fail** passes its error on through the sort, as a call of it would, and leaves
+  the list as it was.
+- **`values.sort(key=f)`** takes a list of any type and copies nothing. `sorted(values, key=f)`
+  copies the elements into a new list, so they need a [copy](copy-types.md#what-copy-makes).
+- **Cost:** one call of `f` for each element, O(n log n) comparisons, and memory for the keys and
+  a few integers for each element. A million structs sort by an `f64` in about 0.09 s with
+  `--release`, where CPython takes 0.3 s.
+
+### The smallest and largest element
+
+`min(values)` and `max(values)` give an element of a list, compared as `sorted` compares keys:
+numbers, `bool`s, `str`s, or tuples of those. With `key=f` they compare what `f` gives for each
+element, of any type, and give the element itself, the first one where several are equal, as in
+Python.
+
+```python
+class Reading(Struct, Copy):
+    time: float
+    flux: float
+
+
+def flux(reading: Reading) -> float:
+    return reading.flux
+
+
+def main():
+    names = ["Vega", "Sirius", "Altair"]
+    print(min(names), max(names, key=len))   # Altair Sirius
+    print(max([(2, 0.5), (3, 0.1)]))         # (3, 0.1)
+    readings = [Reading(0.0, 4.0), Reading(1.0, 9.0), Reading(2.0, 6.0)]
+    print(max(readings, key=flux).time)      # 1.0
+    late = [r for r in readings if r.time > 5.0]
+    peak = max(late, key=flux, default=None)
+    if peak is None:
+        print("no reading")                  # no reading
+    empty: list[float] = []
+    print(max(empty, default=0.0))           # 0.0
+```
+
+- **An empty list** stops the program, unless `default=` says what to give. `default=` is a value
+  of the elements' type, or `None`, which makes the result a `T | None` to check before use. It
+  takes a rank-1 array of numbers too.
+- **`key=`** takes the functions a [sort](#sorting-by-a-key) takes, and an error from one passes on.
+- **The result is a new value**, so the elements are numbers and other [`Copy` types](copy-types.md)
+  or `str`s, as for `sorted`. For a list of anything else, sort it where it is,
+  `values.sort(key=f)`, and use its first element.
+- **A NaN** among the numbers or keys is the result of both `min` and `max`, and ends the search,
+  so `f` is not called for the elements after it. Inside a tuple a NaN compares as in Python,
+  neither smaller nor larger than any number.
+- **Two or more values**, `max(a, b)`, take no keyword: write `max([a, b], key=f)`.
+- **Cost:** one pass, with one call of `f` for each element and no memory: what a loop written by
+  hand costs. Only the result is copied.
 
 ## Dictionaries
 
@@ -155,13 +331,13 @@ def main():
 | `d[k] = v` | Sets the value, adding the key last when it is missing |
 | `k in d`, `k not in d` | Whether the key is there |
 | `len(d)` | The number of entries |
-| `d.get(k)`, `d.get(k, default)` | A copy of the value, or `None` or the default when the key is missing. Values must copy or be `str`, or tuples of them; a `list` or an array would be a hidden large copy, so ask with `in` and read `d[k]`. The default is computed first, as in Python, and is passed with the key as one call's arguments: on a variable `n` narrowed from `None`, `d.get(n.tag, n.name)` is an error, since moving `n.name` takes all of `n`, the key's too |
+| `d.get(k)`, `d.get(k, default)` | A copy of the value, or `None` or the default when the key is missing. Values must copy, a `T \| None` of a type that copies included, or be `str`, or tuples of them; a `list` or an array would be a hidden large copy, so ask with `in` and read `d[k]`. The default is computed first, as in Python, and is passed with the key as one call's arguments: on a variable `n` narrowed from `None`, `d.get(n.tag, n.name)` is an error, since moving `n.name` takes all of `n`, the key's too |
 | `d.pop(k)`, `d.pop(k, default)` | Takes the entry out and gives its value; a missing key panics, or gives the default. The default is computed first, as in Python, with the key, as for `get` |
 | `d.setdefault(k, default)` | A copy of the value for `k`, after adding `k` with `default` when it is missing. Values must copy or be `str`, as for `get` |
 | `d.update(other)` | Sets each entry of `other`, a dict of the same type, in `other`'s order |
 | `d.clear()` | Removes every entry |
 | `del d[k]` | Removes the entry; a missing key panics |
-| `d.copy()` | A new dict with the same entries |
+| `d.copy()` | A new dict with a copy of each key and value ([What `.copy()` makes](copy-types.md#what-copy-makes)) |
 | `{k: v for x in e if c}` | A dict comprehension: one entry per pass, a repeated key keeping its first place and its last value |
 | `for k in d`, `d.keys()`, `d.values()`, `d.items()` | The keys, values or `(key, value)` pairs, in insertion order |
 

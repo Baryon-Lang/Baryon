@@ -316,7 +316,12 @@ impl<'db> Builder<'db> {
     ) {
         let name = if masked { "put_where" } else { "put_at" };
         let element = self.element(ty);
-        self.frame_update(name, element, (vec![destination], vec![by, values]), node);
+        self.frame_update(
+            name,
+            vec![element],
+            (vec![destination], vec![by, values]),
+            node,
+        );
     }
 
     /// Whether the index `index` is a `list`, which chooses elements as the array of its

@@ -1,13 +1,13 @@
 """The functional models against the cases AstroPy 8.0.3 recorded in `models.txt` (see
 `record.py`). Each model is called on the points as a line, as a one-row grid and at its first
-point alone, and its `evaluate` and `fit_deriv`, through `fit_evaluate` and `fit_derivatives`,
-are called with its parameters, a polynomial's coefficients after its settings; every value
-must equal AstroPy's to within the bound in `tolerance.txt`, relative to the larger of the
-value and the case's largest value. Its first line bounds the models of arithmetic and the C
-library alone: 0, the last bit, where the C library is glibc, as AstroPy's was. Its second
-bounds `AiryDisk2D` and the Sersic profiles, and its third `Voigt1D`, which go through
-Baryon's own `j1`, `gammaincinv` and `wofz` where AstroPy goes through SciPy's. A model AstroPy gives no `fit_deriv` must
-give None. Prints `done`, or each value that differs."""
+point alone, and its `evaluate` and `fit_deriv`, through `fit_evaluate` and `fit_derivatives`, are
+called with its parameters, a polynomial's coefficients after its settings; every value must equal
+AstroPy's to within the bound in `tolerance.txt`, relative to the larger of the value and the
+case's largest value. Its first line bounds the models of arithmetic and correctly rounded
+functions alone: 0, the last bit. Its second bounds `AiryDisk2D` and the Sersic profiles, and its
+third `Voigt1D`, which go through Baryon's own `j1`, `gammaincinv` and `wofz` where AstroPy goes
+through SciPy's. A model AstroPy gives no `fit_deriv` must give None. Prints `done`, or each value
+that differs."""
 
 from astrobaryon.modeling.models import (
     AiryDisk2D, Box1D, Box2D, BrokenPowerLaw1D, Chebyshev1D, Chebyshev2D, Const1D,

@@ -22,6 +22,7 @@ points, colors from the `tab10` cycle, and ticks placed and labelled by `ticker`
 
 from artist import (
     Artist, Colorbar, Image, Kind, Text, Ticks, dashes, drawn_size, error_bars, filled,
+    histogram_bars,
 )
 from axis import make_ticks
 from cm import get_cmap, listed
@@ -189,26 +190,8 @@ class Axes(Struct):
         third value; here they stay in the axes. Panics as `stats.histogram` does, on fewer than
         one bin or a NaN or infinite element."""
         counts, edges = histogram(x, bins)
-        heights = Array.zeros(bins)
-        widths = Array.zeros(bins)
-        for k in range(bins):
-            heights[k] = f64(counts[k])
-            widths[k] = edges[k + 1] - edges[k]
-        self.artists.append(
-            Artist(
-                Kind.BARS,
-                edges[0:bins].copy(),
-                heights.copy(),
-                widths,
-                self._color(color, False),
-                0.0,
-                [],
-                "",
-                0.0,
-                label.copy(),
-                1.0,
-            )
-        )
+        heights = counts.astype(f64)
+        self.artists.append(histogram_bars(heights, edges, self._color(color, False), label))
         return (heights, edges)
 
     def errorbar(

@@ -2,8 +2,11 @@
 //! says how they were recorded and chosen), each of its steps on its own: the fast step with and
 //! without fused multiply-add, whatever the processor has, and the accurate step.
 
-use super::arithmetic::{Fused, Separate};
+use super::arithmetic::{Arithmetic, Fused, Separate};
 use super::pair::Pair;
+use super::reduction::{Reduced, reduce};
+use super::rest::Rest;
+use super::sine_tables::SINES;
 use super::wide::Wide;
 use super::{
     arcsine, arctangent, cube_root, exponential, hyperbolic, hypotenuse, logarithm, power, single,
@@ -304,6 +307,51 @@ fn sine_and_cosine_together_match_each_alone() {
             assert!(same(cosine, expected.1), "cosine of {x:e}");
         }
     }
+}
+
+/// The first step of a sine and a cosine stays within its error bound, with and without fused
+/// multiply-add: at random angles, and where the rest of the angle is as large as it gets and as
+/// small. The error is measured against the accurate step, to 120 bits.
+#[test]
+fn the_first_step_of_a_sine_stays_within_its_error_bound() {
+    /// The largest part of the bound that the errors of the sine and the cosine of `x` take.
+    fn part(arithmetic: impl Arithmetic, x: f64) -> f64 {
+        let Reduced { steps, remainder } = reduce(arithmetic, x);
+        let rest = Rest::new(arithmetic, remainder);
+        let (sine, cosine) = (SINES[steps], SINES[(steps + 64) & 255]);
+        let (wide_sine, wide_cosine) = trigonometry::wide_sine_and_cosine(x);
+        let error = |pair: Pair, exact: Wide| {
+            let sum = Wide::from_float(pair.high).plus(Wide::from_float(pair.low));
+            sum.plus(exact.negated()).to_float().abs() / rest.error
+        };
+        error(rest.sine_past(arithmetic, sine, cosine), wide_sine).max(error(
+            rest.sine_past(arithmetic, cosine, sine.negated()),
+            wide_cosine,
+        ))
+    }
+
+    let mut angles = Vec::new();
+    let mut fraction = 0.5_f64;
+    for step in 0..20_000 {
+        // The golden ratio's multiples spread evenly over every size of angle.
+        fraction = (fraction + 0.618_033_988_749_894_9) % 1.0;
+        angles.push((fraction * 20.0 - 4.0).exp2());
+        let steps = f64::from(step * 133) + 1.0;
+        for halves in [2.0 * steps, 2.0 * steps + 1.0] {
+            let angle = halves * std::f64::consts::PI / 256.0;
+            angles.extend([angle.next_down(), angle, angle.next_up()]);
+        }
+    }
+    let largest = angles
+        .into_iter()
+        .filter(|&x| x < 65_536.0)
+        .map(|x| part(Fused, x).max(part(Separate, x)))
+        .fold(0.0, f64::max);
+    assert!(largest < 1.0, "an error is {largest} of its bound");
+    assert!(
+        largest > 0.1,
+        "the bound is loose: the largest error is {largest} of it"
+    );
 }
 
 /// Ziv's test settles a pair only when both ends of its error round to one float.

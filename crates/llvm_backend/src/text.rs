@@ -11,7 +11,7 @@ use crate::function::Function;
 use crate::print::{CAPTURE, Form};
 use crate::ty::Number;
 use mir::{Piece, Place};
-use types::{FormatSpec, TypeKind};
+use types::{FormatSpec, Type, TypeKind};
 
 /// The LLVM type of a `str` value.
 pub(crate) const TEXT: &str = "{ ptr, i64 }";
@@ -99,6 +99,11 @@ impl Function<'_, '_, '_> {
                     };
                     self.append_value(&builder, place, &spec)?;
                 }
+                Piece::Formatted(place, spec) => {
+                    let spec = self.made_spec(place, spec)?;
+                    self.append_value(&builder, place, &spec)?;
+                }
+                Piece::Repr(place) => self.append_repr(&builder, place)?,
             }
         }
         self.declare(
@@ -108,6 +113,78 @@ impl Function<'_, '_, '_> {
         Ok(self.emit(&format!(
             "call {TEXT} @baryon_rt_text_finish(ptr {builder})"
         )))
+    }
+
+    /// The address of the parts of the specification at `spec`, for the value at `place`. A `str`
+    /// holds the specification's text: the runtime reads and checks it for the value's kind, and
+    /// panics here when it does not fit. A tuple holds the parts themselves, laid out as the
+    /// runtime's `FilledSpec`: the runtime checks the numbers among them that the program computed.
+    fn made_spec(&mut self, place: &Place, spec: &Place) -> Result<String, Unsupported> {
+        let (_, ty) = self.place(place)?;
+        let number = match ty.kind(self.types.db) {
+            TypeKind::Primitive(_) => self.types.number(ty),
+            _ => None,
+        };
+        // The codes of the runtime's `Class`.
+        let class = match number {
+            Some(Number::Integer { .. }) => 0,
+            Some(Number::Float(_)) => 1,
+            Some(Number::Bool) => 2,
+            None if self.complex_part(ty).is_some() => 3,
+            None if matches!(ty.kind(self.types.db), TypeKind::Str) => 4,
+            None => return Err(self.specified(ty)),
+        };
+        let location = self.constants.location(self.span);
+        let (address, text) = self.place(spec)?;
+        if matches!(text.kind(self.types.db), TypeKind::Tuple(_)) {
+            self.declare(
+                "baryon_rt_format_filled",
+                "declare void @baryon_rt_format_filled(ptr, i8, ptr)",
+            );
+            self.line(&format!(
+                "call void @baryon_rt_format_filled(ptr {address}, i8 {class}, ptr {location})"
+            ));
+            return Ok(address);
+        }
+        let text = self.load(&address, text)?.unwrap_or_default();
+        let (bytes, length) = self.text_parts(&text);
+        let parts = self.slot(FORMAT_SPEC);
+        self.declare(
+            "baryon_rt_format_spec",
+            "declare void @baryon_rt_format_spec(ptr, i64, i8, ptr, ptr)",
+        );
+        self.line(&format!(
+            "call void @baryon_rt_format_spec(ptr {bytes}, i64 {length}, i8 {class}, \
+             ptr {parts}, ptr {location})"
+        ));
+        Ok(parts)
+    }
+
+    /// Appends to `builder` the value at `place` as Python's `repr` writes it: as `print` writes
+    /// it inside a list, so a `str` is quoted.
+    fn append_repr(&mut self, builder: &str, place: &Place) -> Result<(), Unsupported> {
+        let (address, ty) = self.place(place)?;
+        if !matches!(ty.kind(self.types.db), TypeKind::Primitive(_))
+            && let Some(value) = self.load(&address, ty)?
+        {
+            self.print_value(CAPTURE, &value, ty, Form::Repr)?;
+            self.append_captured(builder, "null");
+            return Ok(());
+        }
+        // A number, a `bool` and `None` are written as `print` writes them.
+        self.append_value(builder, place, "null")
+    }
+
+    /// The error for a format specification on a value of type `ty`, one `print` writes. Python
+    /// raises a `TypeError` for most such types when the program runs. The checker refuses the
+    /// specification, but a type parameter's instance reaches here until each instance is
+    /// checked (roadmap 1.7.32, issue #1211).
+    fn specified(&self, ty: Type<'_>) -> Unsupported {
+        let shown = ty.display(self.types.db);
+        Unsupported::new(format!(
+            "values of type `{shown}` with a format specification in an f-string, where Python \
+             raises `TypeError` (roadmap item 1.7.32)"
+        ))
     }
 
     /// A new, owned `str` holding the bytes of the `str` value `value`, as `copy()` makes one:
@@ -145,20 +222,9 @@ impl Function<'_, '_, '_> {
         spec: &str,
     ) -> Result<(), Unsupported> {
         let (address, ty) = self.place(place)?;
-        // A specification on a value `print` writes is a choice Python makes at run time, a
-        // `TypeError` for most types. The checker refuses it on such a type, but a type
-        // parameter's instance reaches here until each instance is checked (roadmap 1.7.32,
-        // issue #1211).
-        let shown = ty.display(self.types.db).to_string();
-        let printed = || {
-            Unsupported::new(format!(
-                "values of type `{shown}` with a format specification in an f-string, where \
-                 Python raises `TypeError` (roadmap item 1.7.32)"
-            ))
-        };
         let Some(value) = self.load(&address, ty)? else {
             if spec != "null" {
-                return Err(printed());
+                return Err(self.specified(ty));
             }
             self.print_text(CAPTURE, b"None");
             self.append_captured(builder, spec);
@@ -190,7 +256,7 @@ impl Function<'_, '_, '_> {
                 };
                 (if signed { "i64" } else { "u64" }, format!("i64 {widened}"))
             }
-            None if spec != "null" => return Err(printed()),
+            None if spec != "null" => return Err(self.specified(ty)),
             None => {
                 self.print_value(CAPTURE, &value, ty, Form::Print)?;
                 self.append_captured(builder, spec);

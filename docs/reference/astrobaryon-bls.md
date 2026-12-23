@@ -79,6 +79,21 @@ duration, where a bin is `1 / oversample` of the shortest duration: 5000 periods
 light curve searched for transits of a few hours take seconds. `"slow"` takes n operations
 for each phase of each duration of each period.
 
+`"fast"` is faster than AstroPy's C with the same answers to the bit. AstroPy bins one period at a
+time, and each point waits for the sum of the point before it in its bin. AstroBaryon bins eight
+periods at a time, which fills that wait, and works out the bins of 128 points at once with the
+processor's vector instructions. It takes 128 bytes for each bin of the longest period, where
+AstroPy takes 16. On one TESS sector's light curve (18,863 points every 2 minutes, 36,092 periods
+from 0.5 to 13 days, 7 durations), one core of a 2.1 GHz Xeon, release build, best of four:
+
+| Objective | AstroBaryon | AstroPy 8.0.3 |
+| --- | --- | --- |
+| `"likelihood"` | 3.24 s | 3.65 s |
+| `"snr"` | 3.85 s | 4.27 s |
+
+The lead grows when other programs share the processor, since AstroBaryon waits less: with one
+star on each of four busy cores, it was 1.1 to 1.45 times on the same machine at different hours.
+
 ## For AstroPy users
 
 | AstroPy | AstroBaryon |
@@ -95,17 +110,18 @@ for each phase of each duration of each period.
 | Times more than 2**52 periods apart | Folded into one period and searched; AstroPy's C may leave entries unset |
 | `compute_stats` with a transit number past the largest `int` | `ValueError` with AstroBaryon's message |
 | `compute_stats` of times that span more transits than an array holds, 2**60 | `ValueError`, as in AstroPy, with AstroBaryon's message |
-| `power` with an infinite period, or one of 2**60 bins | `ValueError`; AstroPy raises `MemoryError` |
+| `power` with an infinite period, or one of 2**49 bins | `ValueError`; AstroPy raises `MemoryError` |
 
 ## Validation
 
 [`record.py`](../../crates/driver/tests/fixtures/bls/record.py) in `tests/fixtures/bls/` records
 AstroPy 8.0.3's answers for 80 `power` calls on light curves with transits (both methods and
-objectives, one to three durations, `oversample` 1, 3 and 10, errors none, one or many, times
-offset up to 2459000), 30 `autoperiod` grids with their `autopower` periodograms, and 50 sets of
-`model`, `transit_mask` and `compute_stats`. `bls.byn` checks every result to the bit, but the
-sinusoid in `compute_stats`, which AstroPy solves with BLAS and LAPACK, whose order of addition
-depends on the machine: its amplitude within 1e-14 of the largest value and its log likelihood
-within 1e-12 of its size (5e-16 and 2e-13 seen), bounds the chief designer approved on 2026-12-21.
-`errors.byn` checks the message of each error AstroPy raises. The recorder runs NumPy on Baryon's
-[correctly rounded functions](array-functions.md#correct-rounding).
+objectives, one to three durations, `oversample` 1, 3 and 10, errors none, one or many, times offset
+up to 2459000), 12 more `"fast"` calls whose times are out of order, half of them on a grid of whole
+cadences so that points fall on the edges of bins, 30 `autoperiod` grids with their `autopower`
+periodograms, and 50 sets of `model`, `transit_mask` and `compute_stats`. `bls.byn` checks every
+result to the bit, but the sinusoid in `compute_stats`, which AstroPy solves with BLAS and LAPACK,
+whose order of addition depends on the machine: its amplitude within 1e-14 of the largest value and
+its log likelihood within 1e-12 of its size (5e-16 and 2e-13 seen), bounds the chief designer
+approved on 2026-12-21. `errors.byn` checks the message of each error AstroPy raises. The recorder
+runs NumPy on Baryon's [correctly rounded functions](array-functions.md#correct-rounding).

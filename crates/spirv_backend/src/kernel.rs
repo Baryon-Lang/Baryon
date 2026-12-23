@@ -5,6 +5,7 @@ use crate::code::Code;
 use crate::failure::FailedCheck;
 use crate::function::{Function, Writer};
 use crate::graph::Graph;
+use crate::messages::without_messages;
 use crate::module::{Id, Module};
 use crate::opcode::{Opcode, Storage, operand};
 use crate::reduce::Reduced;
@@ -84,7 +85,7 @@ pub fn kernel<'a, 'db>(
         stopped,
         record,
     };
-    let body = parallel.body;
+    let body = &*without_messages(db, parallel.body);
     let parameters = body.parameter_count as usize;
     let Some(count) = parameters.checked_sub(parallel.reductions.len() + 1) else {
         return Err(Unsupported::new("`accumulate=`"));
@@ -193,7 +194,7 @@ impl Inputs {
 /// belong to the whole of `body`.
 fn entry<'a, 'db>(
     writer: &mut Writer<'a, 'db>,
-    body: &'a Body<'db>,
+    body: &Body<'db>,
     write: impl FnOnce(&mut Function<'_, 'a, 'db>) -> Result<(), Unsupported>,
 ) -> Result<Id, Unsupported> {
     let code = Code::new(&mut writer.module);

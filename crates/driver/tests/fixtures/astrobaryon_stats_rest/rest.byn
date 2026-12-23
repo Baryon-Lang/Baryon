@@ -1,0 +1,246 @@
+"""Checks AstroBaryon's information criteria, count statistics, biweight covariance, exposure
+tools, `SigmaClippedStats` and `RipleysKEstimator` against the results AstroPy 8.0.3 recorded in
+`rest.txt` (see `record.py`). Results match to the bit, but for three kinds of number: the ends of
+binomial intervals, which call `erfinv`, within 1e-14; the biweight covariances, whose products
+NumPy's BLAS library adds in an order of its own, within 1e-14 of the product of the two standard
+deviations; and Kuiper's probabilities, where SciPy's `comb` is off by up to 8e-13, within 1e-12.
+Prints `done`, or each case that differs."""
+
+from math import fabs, inf, isnan, sqrt
+
+from astrobaryon.stats import (
+    RipleysKEstimator,
+    SigmaClippedStats,
+    akaike_info_criterion,
+    akaike_info_criterion_lsq,
+    bayesian_info_criterion,
+    bayesian_info_criterion_lsq,
+    binned_binom_proportion,
+    biweight_midcorrelation,
+    biweight_midcovariance,
+    cdf_from_intervals,
+    fold_intervals,
+    histogram_intervals,
+    interval_overlap_length,
+    kuiper,
+    signal_to_noise_oir_ccd,
+)
+
+
+def floats(text: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats of `text`, split at spaces."""
+    parts = text.strip().split(" ")
+    found = Array.zeros(len(parts))
+    for k in range(len(parts)):
+        found[k] = float(parts[k])
+    return found
+
+
+def grid(values: Array[f64, 1], rows: int) -> Array[f64, 2]:
+    """`values` as `rows` rows."""
+    columns = len(values) // rows
+    table = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            table[i, j] = values[i * columns + j]
+    return table
+
+
+def flat(table: Array[f64, 2]) -> Array[f64, 1]:
+    """The elements of `table`, row after row."""
+    values = Array.zeros(table.shape[0] * table.shape[1])
+    for i in range(table.shape[0]):
+        for j in range(table.shape[1]):
+            values[i * table.shape[1] + j] = table[i, j]
+    return values
+
+
+def marks(values: Array[f64, 1]) -> Array[bool, 1]:
+    """Which of `values` are 1."""
+    return values == 1.0
+
+
+def worst(found: Array[f64, 1], wanted: Array[f64, 1], floor: f64 = 1e-300) -> f64:
+    """The largest difference between `found` and `wanted`, relative to the value wanted or to
+    `floor` when that is larger: 0 where they are equal or both NaN, infinite where only one is
+    NaN or their lengths differ."""
+    if len(found) != len(wanted):
+        return inf
+    largest = 0.0
+    for k in range(len(wanted)):
+        a = found[k]
+        b = wanted[k]
+        if a == b or (isnan(a) and isnan(b)):
+            continue
+        if isnan(a) or isnan(b):
+            return inf
+        largest = max(largest, fabs(a - b) / max(fabs(b), floor))
+    return largest
+
+
+def criteria(parts: list[str]) -> Raises[f64, ValueError]:
+    """The worst difference of the four criteria and the signal-to-noise ratio."""
+    counts = floats(parts[1])
+    n_params = int(counts[0])
+    n_samples = int(counts[1])
+    v = floats(parts[2])
+    ratio = signal_to_noise_oir_ccd(v[2], v[3], v[4], v[5], v[6], v[7], v[8])
+    many = signal_to_noise_oir_ccd(Array([v[2]]), v[3], v[4], v[5], v[6], v[7], v[8])
+    if many[0] != ratio:
+        return inf
+    found = Array([
+        akaike_info_criterion(v[0], n_params, n_samples),
+        akaike_info_criterion_lsq(v[1], n_params, n_samples),
+        bayesian_info_criterion(v[0], n_params, n_samples),
+        bayesian_info_criterion_lsq(v[1], n_params, n_samples),
+        ratio,
+    ])
+    return worst(found, floats(parts[3]))
+
+
+def rates(
+    result: Owned[tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1], Array[f64, 2]]], text: str
+) -> Raises[f64, ValueError]:
+    """The worst difference of one binned success rate."""
+    centres, widths, fractions, errors = result
+    wanted = floats(text)
+    count = len(centres)
+    if len(wanted) != 5 * count:
+        return inf
+    exact = max(worst(centres, wanted[:count]), worst(widths, wanted[count : 2 * count]))
+    exact = max(exact, worst(fractions, wanted[2 * count : 3 * count]))
+    if exact > 0.0:
+        return inf
+    return worst(flat(errors), wanted[3 * count :], 1.0)
+
+
+def binned(parts: list[str]) -> Raises[f64, ValueError]:
+    """The worst difference of the success rates in three kinds of bins."""
+    call = parts[1].split(" ")
+    bins = int(call[0])
+    interval = call[1].copy()
+    x = floats(parts[2])
+    success = marks(floats(parts[3]))
+    edges = floats(parts[4])
+    span = (17.0, 24.0)
+    first = binned_binom_proportion(x, success, bins, None, 0.9, interval)
+    second = binned_binom_proportion(x, success, bins, span, 0.9, interval)
+    third = binned_binom_proportion(x, success, edges, None, 0.9, interval)
+    return max(rates(first, parts[5]), max(rates(second, parts[6]), rates(third, parts[7])))
+
+
+def covariances(found: Array[f64, 2], text: str) -> Raises[f64, ValueError]:
+    """The worst difference of a covariance matrix, each entry's relative to the product of the
+    two standard deviations."""
+    rows = found.shape[0]
+    wanted = grid(floats(text), rows)
+    largest = 0.0
+    for i in range(rows):
+        for j in range(rows):
+            if isnan(found[i, j]) != isnan(wanted[i, j]):
+                return inf
+            if found[i, j] != wanted[i, j] and not isnan(found[i, j]):
+                scale = sqrt(wanted[i, i] * wanted[j, j])
+                largest = max(largest, fabs(found[i, j] - wanted[i, j]) / scale)
+    return largest
+
+
+def biweight(parts: list[str]) -> Raises[f64, ValueError]:
+    """The worst difference of the midcovariances and the midcorrelation."""
+    call = floats(parts[1])
+    modified = call[1] == 1.0
+    c = floats(parts[2])[0]
+    data = grid(floats(parts[3]), int(call[0]))
+    centres = floats(parts[4])
+    about_medians = biweight_midcovariance(data, c, None, modified)
+    given = biweight_midcovariance(data, c, M=centres, modify_sample_size=modified)
+    x = data[0, :].copy()
+    y = data[1, :].copy()
+    correlation = Array([biweight_midcorrelation(x, y, c, None, modified)])
+    found = max(covariances(about_medians, parts[5]), covariances(given, parts[6]))
+    return max(found, worst(correlation, floats(parts[7]), 1.0))
+
+
+def exposure(parts: list[str]) -> Raises[tuple[f64, f64], ValueError]:
+    """The worst differences of the exposure tools, and of Kuiper's test with them."""
+    table = grid(floats(parts[2]), int(parts[1].split(" ")[0]))
+    intervals: list[tuple[f64, f64, f64]] = []
+    for i in range(table.shape[0]):
+        intervals.append((table[i, 0], table[i, 1], table[i, 2]))
+    breaks, totals = fold_intervals(intervals)
+    cdf = cdf_from_intervals(breaks, totals)
+    bins = int(parts[1].split(" ")[1])
+    first = floats(parts[5])
+    second = floats(parts[6])
+    overlap = Array([interval_overlap_length((first[0], first[1]), (second[0], second[1]))])
+    exact = max(worst(breaks, floats(parts[7])), worst(totals, floats(parts[8])))
+    exact = max(exact, worst(cdf(floats(parts[3])), floats(parts[9])))
+    exact = max(exact, worst(histogram_intervals(bins, breaks, totals), floats(parts[10])))
+    exact = max(exact, worst(overlap, floats(parts[12])))
+    d, probability = kuiper(floats(parts[4]), cdf)
+    return (exact, worst(Array([d, probability]), floats(parts[11])))
+
+
+def clipped(parts: list[str]) -> Raises[f64, ValueError]:
+    """The worst difference of the statistics of one clipped image, which its rows, one after
+    another, give too."""
+    rows = int(parts[1].split(" ")[0])
+    sigma = floats(parts[2])[0]
+    line = floats(parts[3])
+    masked = marks(floats(parts[4]))
+    mask = grid(floats(parts[4]), rows) == 1.0
+    stats = SigmaClippedStats(grid(line, rows), mask=mask, mask_value=77.0, sigma=sigma)
+    same = SigmaClippedStats(line, mask=masked, mask_value=77.0, sigma=sigma)
+    if worst(same.data, stats.data) > 0.0:
+        return inf
+    found = Array([
+        stats.min(), stats.max(), stats.sum(), stats.mean(), stats.median(), stats.mode(),
+        stats.mode(2.5, 1.5), stats.std(), stats.std(ddof=1), stats.var(), stats.var(ddof=1),
+        stats.biweight_location(), stats.biweight_scale(), stats.mad_std(),
+    ])
+    return worst(found, floats(parts[5]))
+
+
+def ripley(parts: list[str]) -> Raises[f64, ValueError]:
+    """The worst difference of Ripley's K, L and H with every edge correction."""
+    box = floats(parts[2])
+    points = grid(floats(parts[3]), int(parts[1]))
+    radii = floats(parts[4])
+    wanted = grid(floats(parts[5]), 8)
+    estimator = RipleysKEstimator(box[0], box[1], box[2], box[3], box[4])
+    largest = 0.0
+    for i, mode in enumerate(["none", "translation", "ohser", "var-width", "ripley"]):
+        largest = max(largest, worst(estimator(points, radii, mode), wanted[i, :].copy()))
+    largest = max(largest, worst(estimator.Lfunction(points, radii, "ripley"), wanted[5, :].copy()))
+    largest = max(largest, worst(estimator.Hfunction(points, radii), wanted[6, :].copy()))
+    return max(largest, worst(estimator.poisson(radii), wanted[7, :].copy()))
+
+
+def main() -> Raises[None, ValueError | OSError]:
+    case = 0
+    with open("rest.txt") as file:
+        for line in file:
+            parts = line.rstrip("\n").split(" ; ")
+            kind = parts[0].copy()
+            found = 0.0
+            bound = 0.0
+            if kind == "criteria":
+                found = criteria(parts)
+            elif kind == "binned":
+                found = binned(parts)
+                bound = 1e-14
+            elif kind == "biweight":
+                found = biweight(parts)
+                bound = 1e-14
+            elif kind == "exposure":
+                exact, probability = exposure(parts)
+                found = inf if exact > 0.0 else probability
+                bound = 1e-12
+            elif kind == "clipped":
+                found = clipped(parts)
+            else:
+                found = ripley(parts)
+            if found > bound:
+                print(f"case {case} {kind}: relative difference {found}")
+            case += 1
+    print("done")

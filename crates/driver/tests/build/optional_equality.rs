@@ -217,6 +217,8 @@ def main():
     whole = f32(16777216.0)
     print(whole in [16777217, 1], whole not in [-1, 16777217], whole in [1, 16777216])
     print(complex64(16777216.0) in [16777217], -whole in [-16777217], -whole in [-16777216])
+    pair = (whole, whole)
+    print(pair in [(16777217, 1), (1, 1)], pair in [(16777216, 16777216)], whole in (16777217, 1))
 ";
 
 #[test]
@@ -231,6 +233,7 @@ True False True True True
 False True False
 False True True
 False False True
+False True False
 ",
     )
     .unwrap();

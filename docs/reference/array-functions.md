@@ -2,7 +2,8 @@
 
 What else works on [arrays](arrays.md): their bytes as numbers, how `print` writes them, the
 math functions, exact sums, interpolation and random numbers.
-[What builds today](status.md#arrays) says which parts the compiler builds into programs yet.
+[What works and what is coming](status.md#arrays) says which parts the compiler builds into programs
+yet.
 ## Bytes as numbers
 
 A binary format, such as a record from an instrument or a block of a compressed file, arrives
@@ -141,7 +142,7 @@ for real numbers, with Python's names:
 | Special functions | `erf(x)`, `erfc(x)`, `gamma(x)`, `lgamma(x)` |
 | Sign, remainder and fused multiply-add | `fabs(x)`, `copysign(x, y)`, `fmod(x, y)`, `fma(x, y, z)` |
 | Rounding to an `int` | `floor(x)`, `ceil(x)`, `trunc(x)` |
-| Tests, giving a `bool` | `isnan(x)`, `isinf(x)`, `isfinite(x)` |
+| Tests, giving a `bool` | `isnan(x)`, `isinf(x)`, `isfinite(x)`, [`isclose(a, b)`](#nearly-equal-numbers) |
 
 `expm1(x)` and `log1p(x)` stay accurate when `x` is close to zero, where `exp(x) - 1` and
 `log(1 + x)` lose every digit. `fma(x, y, z)` is `x * y + z` rounded once. `fmod(x, y)` keeps the
@@ -311,12 +312,26 @@ def gaussian(x: Array[f64, 1], center: f64, width: f64) -> Array[f64, 1]:
 
 Nothing needs to be asked for, `simd` included, and no result shows it: the eight results have the
 bits of eight calls, and a sum still adds in the order of the loop. On one core of a 2.3 GHz Xeon
-an `exp` takes 1.5 nanoseconds in such a loop and 4.3 outside one, a `sin` or a `cos` 2.5 and 7.4.
-On an x86-64 processor without AVX2 and fused multiply-add, those from before 2013, the loop takes
-as long as the calls.
+an `exp` takes 1.5 nanoseconds in such a loop and 4.3 outside one, a `sin` or a `cos` 1.8 and 5.0,
+and both of one angle 3.2 and 7.8. On an x86-64 processor without AVX2 and fused multiply-add, those
+from before 2013, the loop takes as long as the calls.
 
 A loop that makes such a call only behind a test, `if r < cutoff: total += math.exp(-r)`, makes it
-only for the elements that pass, one at a time.
+only for the elements that pass. It makes eight at a time where the loop calls nothing but
+mathematical functions and every element read behind the test is read by the test too, as in
+`if x[i] < c: total += math.exp(-x[i])`. It makes one at a time where only the elements that pass read
+`x[i]`, as in `if u[i] < c: total += math.exp(-x[i])`; where the test guards two stores or more; and
+with a `clang` older than 17. Eight at a time is two to three times as fast where half the elements
+pass, and up to 0.3 nanoseconds an element slower where one in fifty does.
+
+A sine and a cosine of the same angle, as a rotation or an orbit takes, are computed together, for
+less than the two apart, in a loop or outside one. Write `math.sin(angle)` and `math.cos(angle)`
+where you need them.
+
+The mathematics may also sit in a function of your own that the loop calls each time round, such as
+`bell(x[i], center, width)`, or in one that function calls. It has to be a small one, without a
+loop, a check that can stop the program or a `raise`, that makes the call whichever way it runs and
+does not call itself. It may be one passed in as an argument.
 
 LLVM, the compiler behind Baryon, runs a loop that way when each iteration does not need the one
 before it. One that ends early, with `break` or a `raise`, is run one iteration at a time. When only
@@ -324,6 +339,31 @@ the mathematics matters, move it to a loop of its own that writes to an array, a
 in the loop that ends early. The same holds for a check that an index is in bounds or a divisor is
 not zero: `for i in range(...)` makes its index checks once, before the loop, and a `while` loop
 makes them each time round, so write such a loop with `for`.
+
+### Nearly equal numbers
+
+`isclose(a, b)` says whether two numbers are nearly equal, as Python's `math.isclose` does. Rounding
+makes `0.1 + 0.2 == 0.3` false, so results of a calculation are compared this way:
+
+```python
+from math import isclose
+
+
+def main():
+    print(0.1 + 0.2 == 0.3, isclose(0.1 + 0.2, 0.3))    # False True
+    print(isclose(9.79, 9.81, rel_tol=0.01))            # True
+    print(isclose(1e-12, 0.0))                          # False
+    print(isclose(1e-12, 0.0, abs_tol=1e-9))            # True
+```
+
+The two are close when they differ by at most `rel_tol` times the larger of their sizes, or by at
+most `abs_tol`. `rel_tol` is `1e-09` unless given, about nine digits, and `abs_tol` is `0.0`.
+Nothing but zero is close to zero by `rel_tol` alone, so give an `abs_tol` for a comparison with
+zero. Both are given by keyword.
+
+`a` and `b` are integers or floats of any width, compared as `f64`s. An infinity is close only to
+itself, and NaN to nothing. A negative tolerance panics, where Python raises `ValueError`. `isclose`
+takes no arrays: compare their elements in a loop.
 
 ### Exact sums
 

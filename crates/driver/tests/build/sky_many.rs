@@ -10,7 +10,6 @@
 //! checked through `astrobaryon.coordinates` like any program.
 
 use super::erfa::INTERNAL;
-use super::sky_coord::close;
 use super::{baryon_build, package, stderr};
 use std::io;
 use std::process::Command;
@@ -134,6 +133,45 @@ fn bad_row_counts_are_refused() -> io::Result<()> {
         "sky_refused",
         include_str!("../fixtures/sky_many/refused.byn"),
     )
+}
+
+/// One microarcsecond, in degrees: how far an angle may stray where Baryon and `AstroPy` take
+/// other steps.
+const ANGLE_BOUND: f64 = 1.0 / 3_600_000_000.0;
+
+/// How far a distance or an airmass may stray there, relative to itself.
+const DISTANCE_BOUND: f64 = 1e-13;
+
+/// Checks a printed line against the recorded one where `AstroPy` takes other steps: the same
+/// words, NaN for NaN, and each other number within [`ANGLE_BOUND`], an angle in degrees, or, when
+/// the word after it is `pc` or `km` or the word before it is `secz`, within [`DISTANCE_BOUND`] of
+/// itself or of 1, whichever is larger.
+///
+/// # Panics
+///
+/// When the lines differ in a word or a number is further off.
+fn close(got: &str, want: &str) {
+    let got: Vec<&str> = got.split(' ').collect();
+    let want: Vec<&str> = want.split(' ').collect();
+    assert_eq!(got.len(), want.len(), "{got:?} {want:?}");
+    for at in 0..want.len() {
+        if got[at] == want[at] {
+            continue;
+        }
+        match (got[at].parse::<f64>(), want[at].parse::<f64>()) {
+            (Ok(value), Ok(recorded)) => {
+                let relative = matches!(want.get(at + 1), Some(&("pc" | "km")))
+                    || (at > 0 && want.get(at - 1) == Some(&"secz"));
+                let bound = if relative {
+                    DISTANCE_BOUND * recorded.abs().max(1.0)
+                } else {
+                    ANGLE_BOUND
+                };
+                assert!((value - recorded).abs() <= bound, "{got:?} {want:?}");
+            }
+            _ => assert_eq!(got[at], want[at]),
+        }
+    }
 }
 
 /// Builds and runs the fixture `name`'s `program`, whose positions must be those of `expected`,

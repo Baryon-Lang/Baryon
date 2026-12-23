@@ -63,6 +63,9 @@ pub enum Invalid {
     /// `**` on two numbers is a call, and array expansion makes one per element, so `Power`
     /// belongs only in an [`Elementwise`](crate::Elementwise) tree (roadmap 1.9.58).
     ScalarPower(BlockId),
+    /// A block moves or drops this local, or a part of it, though [`Body::lent`] lists it: the
+    /// value has another owner, which frees it too.
+    TakenWhileLent(BlockId, Local),
 }
 
 impl fmt::Display for Invalid {
@@ -135,11 +138,8 @@ impl fmt::Display for Invalid {
                 write!(formatter, "in outlined body {body}: {problem}")
             }
             Self::WholeView(block) => {
-                write!(
-                    formatter,
-                    "bb{} uses a view as a whole value",
-                    block.index()
-                )
+                let block = block.index();
+                write!(formatter, "bb{block} uses a view as a whole value")
             }
             Self::ScalarPower(block) => {
                 write!(
@@ -147,6 +147,10 @@ impl fmt::Display for Invalid {
                     "bb{} holds `**` outside a whole-array expression",
                     block.index()
                 )
+            }
+            Self::TakenWhileLent(block, local) => {
+                let (block, local) = (block.index(), local.index());
+                write!(formatter, "bb{block} takes _{local}, which is only lent")
             }
             Self::UnknownUnitStride(block) => {
                 write!(
@@ -187,7 +191,8 @@ impl Body<'_> {
     ///   anything else;
     /// - [`Power`](crate::BinaryOperator::Power) appears only in a whole-array expression;
     /// - each block marked as a `simd` loop header exists, and each block and local that
-    ///   [`Body::unit_strides`] names,
+    ///   [`Body::unit_strides`] names;
+    /// - no local [`Body::lent`] lists is moved or dropped;
     /// - each outlined body keeps these rules too.
     ///
     /// It does not check types: lowering builds bodies from type-checked code, and a type check
@@ -279,6 +284,11 @@ impl Body<'_> {
             }
             if uses.scalar_power {
                 problems.push(Invalid::ScalarPower(id));
+            }
+            for local in uses.taken {
+                if self.lent.contains(&local) {
+                    problems.push(Invalid::TakenWhileLent(id, local));
+                }
             }
             for local in uses.accumulated {
                 if !accumulated.contains(&local) {

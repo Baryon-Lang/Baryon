@@ -1,7 +1,7 @@
 # Earth orientation data: `astrobaryon.utils.iers`
 
-[What builds today](status.md#astronomy) says which parts of this page the compiler builds into
-programs yet.
+[What works and what is coming](status.md#astronomy) says which parts of this page the compiler
+builds into programs yet.
 
 The Earth does not spin at a steady rate, and its axis wanders. Two corrections measure how far
 it has strayed, and any calculation that turns a time into the Earth's angle, or a sky position
@@ -131,6 +131,10 @@ https://maia.usno.navy.mil/ser7/finals2000A.all, with IERS_A.read(path) or as ie
 [utils.iers.iers] of the settings file, or set iers_degraded_accuracy = "ignore" to use the
 table's end values with reduced accuracy.
 ```
+
+`t.ut1` of a [`Time`](astrobaryon-time.md#ut1) and the sky frames raise it too, from the default
+table; `iers_degraded_accuracy = ignore` in the [settings file](astrobaryon-settings.md) has
+all of them accept the table's end values.
 
 A program that accepts reduced accuracy sets the table's `iers_degraded_accuracy` field, as
 AstroPy's setting of the same name:

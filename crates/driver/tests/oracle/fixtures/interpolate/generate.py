@@ -1193,6 +1193,344 @@ def build_rect_bivariate_manifest() -> dict[str, Any]:
     }
 
 
+def build_interp1d_manifest() -> dict[str, Any]:
+    """Generates IEEE-754 reference fixtures for `scipy.interpolate.interp1d` (roadmap 3.21.6)."""
+    scalars: dict[str, Any] = {}
+    arrays: dict[str, Any] = {}
+
+    x = np.array([0.0, 0.5, 1.3, 2.0, 3.1, 4.0, 5.5])
+    y = np.array([1.2, -0.4, 2.7, 0.9, -1.5, 3.1, 0.2])
+    qx = np.array([-1.2, -0.0, 0.0, 0.25, 0.5, 0.9, 1.3, 1.65, 2.0, 2.55, 3.1, 3.55, 4.0, 4.75, 5.5, 6.8, math.nan])
+
+    all_str_kinds = [
+        "linear",
+        "nearest",
+        "nearest-up",
+        "previous",
+        "next",
+        "zero",
+        "slinear",
+        "quadratic",
+        "cubic",
+    ]
+
+    # 1. All string kinds with default bounds_error=False/fill_value=nan, scalar, tuple, extrapolate
+    for kind in all_str_kinds:
+        tag = kind.replace("-", "_")
+        f_nan = SI.interp1d(x, y, kind=kind, bounds_error=False)
+        arrays[f"kind_{tag}_nan"] = array_rec([float(f_nan(q)) for q in qx])
+
+        f_s = SI.interp1d(x, y, kind=kind, bounds_error=False, fill_value=-9.5)
+        arrays[f"kind_{tag}_fill_s"] = array_rec([float(f_s(q)) for q in qx])
+
+        f_t = SI.interp1d(x, y, kind=kind, bounds_error=False, fill_value=(-1.25, 4.75))
+        arrays[f"kind_{tag}_fill_t"] = array_rec([float(f_t(q)) for q in qx])
+
+        f_e = SI.interp1d(x, y, kind=kind, fill_value="extrapolate")
+        arrays[f"kind_{tag}_extrap"] = array_rec([float(f_e(q)) for q in qx])
+
+    # 2. Integer spline orders 0..5 (fill_value=scalar, tuple, extrapolate)
+    for k in range(6):
+        f_s = SI.interp1d(x, y, kind=k, bounds_error=False, fill_value=-3.0)
+        arrays[f"int_k{k}_fill_s"] = array_rec([float(f_s(q)) for q in qx])
+
+        f_t = SI.interp1d(x, y, kind=k, bounds_error=False, fill_value=(-2.0, 5.0))
+        arrays[f"int_k{k}_fill_t"] = array_rec([float(f_t(q)) for q in qx])
+
+        f_e = SI.interp1d(x, y, kind=k, fill_value="extrapolate")
+        arrays[f"int_k{k}_extrap"] = array_rec([float(f_e(q)) for q in qx])
+
+    # Default bounds_error=True accepts in-bounds and NaN queries
+    f_def = SI.interp1d(x, y)
+    arrays["default_inbounds"] = array_rec([float(f_def(q)) for q in [0.0, 0.9, 2.0, 5.5, math.nan]])
+
+    # 3. Halfway ties for nearest vs nearest-up, plus large-float midpoint overflow guard
+    xh = np.array([0.0, 1.0, 2.0, 3.0, 4.0])
+    yh = np.array([10.0, 20.0, 30.0, 40.0, 50.0])
+    qh = np.array([0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0])
+    arrays["nearest_halfway"] = array_rec([float(SI.interp1d(xh, yh, kind="nearest")(q)) for q in qh])
+    arrays["nearest_up_halfway"] = array_rec(
+        [float(SI.interp1d(xh, yh, kind="nearest-up")(q)) for q in qh]
+    )
+    arrays["nearest_large"] = array_rec(
+        [
+            float(SI.interp1d([1e308, 1.7e308], [1.0, 2.0], kind="nearest")(q))
+            for q in [1.0e308, 1.3e308, 1.35e308, 1.4e308, 1.7e308]
+        ]
+    )
+    arrays["nearest_up_large"] = array_rec(
+        [
+            float(SI.interp1d([1e308, 1.7e308], [1.0, 2.0], kind="nearest-up")(q))
+            for q in [1.0e308, 1.3e308, 1.35e308, 1.4e308, 1.7e308]
+        ]
+    )
+
+    # 4. Exact knots, 1-ULP nextafter neighbors, signed zero, duplicates, +/-inf
+    q_edge = np.array(
+        [
+            float(np.nextafter(1.0, -math.inf)),
+            1.0,
+            float(np.nextafter(1.0, math.inf)),
+            float(np.nextafter(2.0, -math.inf)),
+            2.0,
+            float(np.nextafter(2.0, math.inf)),
+        ]
+    )
+    for kind in ["linear", "nearest", "nearest-up", "previous", "next"]:
+        tag = kind.replace("-", "_")
+        fe = SI.interp1d([0.0, 1.0, 2.0, 3.0], [10.0, 20.0, 30.0, 40.0], kind=kind)
+        arrays[f"edge_ulp_{tag}"] = array_rec([float(fe(q)) for q in q_edge])
+
+    x_dup = np.array([0.0, 1.0, 1.0, 2.0, 2.0, 3.0])
+    y_dup = np.array([1.0, 2.0, 5.0, 3.0, 8.0, 4.0])
+    q_dup = np.array([0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0])
+    for kind in ["linear", "nearest", "nearest-up", "previous", "next"]:
+        tag = kind.replace("-", "_")
+        fd = SI.interp1d(x_dup, y_dup, kind=kind)
+        arrays[f"dup_{tag}"] = array_rec([float(fd(q)) for q in q_dup])
+        fde = SI.interp1d(x_dup, y_dup, kind=kind, fill_value="extrapolate")
+        arrays[f"dup_extrap_{tag}"] = array_rec(
+            [float(fde(q)) for q in [-0.5, 1.0, 2.0, 3.5]]
+        )
+
+    # Signed zero and duplicate +/-inf for previous/next
+    arrays["prev_signed_zero"] = array_rec(
+        [
+            float(SI.interp1d([-0.0, 0.0, 1.0], [1.0, 2.0, 3.0], kind="previous")(q))
+            for q in [-0.0, 0.0, float(np.nextafter(0.0, math.inf))]
+        ]
+    )
+    arrays["next_signed_zero"] = array_rec(
+        [
+            float(SI.interp1d([-1.0, 0.0, 0.0], [1.0, 2.0, 3.0], kind="next")(q))
+            for q in [float(np.nextafter(0.0, -math.inf)), -0.0, 0.0]
+        ]
+    )
+    arrays["prev_dup_ninf"] = array_rec(
+        [
+            float(SI.interp1d([-math.inf, -math.inf, 1.0], [10.0, 20.0, 30.0], kind="previous")(q))
+            for q in [-math.inf, 0.0, 1.0]
+        ]
+    )
+    arrays["next_dup_pinf"] = array_rec(
+        [
+            float(SI.interp1d([0.0, math.inf, math.inf], [10.0, 20.0, 30.0], kind="next")(q))
+            for q in [0.0, 1.0, math.inf]
+        ]
+    )
+
+    # 5. Unsorted input, stability with duplicates and NaNs, assume_sorted=True
+    xu = np.array([2.0, math.nan, 1.0, 2.0, math.nan, 0.0, 1.0, -1.0])
+    yu = np.array([20.0, 91.0, 10.0, 21.0, 92.0, 0.0, 11.0, -10.0])
+    f_uns = SI.interp1d(xu, yu, kind="linear", bounds_error=False)
+    arrays["unsorted_nan_x"] = array_rec(f_uns.x)
+    arrays["unsorted_nan_y"] = array_rec(f_uns.y)
+
+    xu2 = np.array([3.0, 0.0, 2.0, 1.0, 4.0])
+    yu2 = np.array([9.0, 0.0, 4.0, 1.0, 16.0])
+    f_uns_c = SI.interp1d(xu2, yu2, kind="cubic", fill_value="extrapolate")
+    arrays["unsorted_cubic"] = array_rec([float(f_uns_c(q)) for q in [-0.5, 0.5, 1.5, 2.5, 3.5, 4.5]])
+    f_as = SI.interp1d(x, y, kind="quadratic", assume_sorted=True, fill_value="extrapolate")
+    arrays["assume_sorted_quad"] = array_rec([float(f_as(q)) for q in qx])
+
+    # 6. Single-point arrays (n == 1)
+    q1 = np.array([0.0, 1.0, 2.0, math.nan])
+    for kind in ["linear", "nearest", "nearest-up", "previous", "next", "zero"]:
+        tag = kind.replace("-", "_")
+        f1 = SI.interp1d([1.0], [5.0], kind=kind, bounds_error=False, fill_value=-7.0)
+        arrays[f"n1_{tag}_fill"] = array_rec([float(f1(q)) for q in q1])
+        f1e = SI.interp1d([1.0], [5.0], kind=kind, fill_value="extrapolate")
+        arrays[f"n1_{tag}_extrap"] = array_rec([float(f1e(q)) for q in q1])
+    arrays["n1_k0_nan_x"] = array_rec(
+        [
+            float(SI.interp1d([math.nan], [5.0], kind=0, bounds_error=False, fill_value=-7.0)(q))
+            for q in [-1.0, 0.0, math.nan]
+        ]
+    )
+    arrays["n1_k0_inf_x"] = array_rec(
+        [
+            float(SI.interp1d([math.inf], [5.0], kind=0, bounds_error=False, fill_value=-7.0)(q))
+            for q in [-1.0, math.inf, math.nan]
+        ]
+    )
+
+    # 7. NaN and Inf inside spline data
+    q_ni = np.array([-1.0, 0.5, 1.5, 2.5, 4.0, math.inf, math.nan])
+    arrays["zero_all_nan_x"] = array_rec(
+        [
+            float(SI.interp1d([math.nan, math.nan], [1.0, 2.0], kind="zero", bounds_error=False)(q))
+            for q in [0.0, math.nan]
+        ]
+    )
+    arrays["zero_one_nan_x"] = array_rec(
+        [
+            float(SI.interp1d([0.0, math.nan, 2.0], [1.0, 2.0, 3.0], kind="zero", bounds_error=False)(q))
+            for q in [-1.0, 0.5, 1.5, 3.0, math.nan]
+        ]
+    )
+    arrays["slinear_one_nan_x"] = array_rec(
+        [
+            float(
+                SI.interp1d([0.0, math.nan, 2.0], [1.0, 2.0, 3.0], kind="slinear", bounds_error=False)(q)
+            )
+            for q in [-1.0, 0.5, 1.5, 3.0, math.nan]
+        ]
+    )
+    arrays["zero_inf_x"] = array_rec(
+        [
+            float(SI.interp1d([0.0, 1.0, math.inf], [1.0, 2.0, 3.0], kind="zero", fill_value="extrapolate")(q))
+            for q in [-1.0, 0.5, 1.5, math.inf]
+        ]
+    )
+    arrays["slinear_inf_x"] = array_rec(
+        [
+            float(
+                SI.interp1d([0.0, 1.0, math.inf], [1.0, 2.0, 3.0], kind="slinear", fill_value="extrapolate")(q)
+            )
+            for q in [-1.0, 0.5, 1.5, math.inf]
+        ]
+    )
+    arrays["zero_nan_y"] = array_rec(
+        [float(SI.interp1d([0.0, 1.0, 2.0, 3.0], [1.0, math.nan, 0.0, 3.0], kind="zero")(q)) for q in [0.5, 1.5, 2.5]]
+    )
+    arrays["slinear_nan_y"] = array_rec(
+        [
+            float(SI.interp1d([0.0, 1.0, 2.0, 3.0], [1.0, math.nan, 0.0, 3.0], kind="slinear")(q))
+            for q in [0.5, 1.5, 2.5]
+        ]
+    )
+    arrays["cubic_one_nan_x"] = array_rec(
+        [
+            float(
+                SI.interp1d(
+                    [0.0, math.nan, 2.0, 3.0],
+                    [1.0, 2.0, 0.0, 3.0],
+                    kind="cubic",
+                    bounds_error=False,
+                    fill_value=-9.0,
+                )(q)
+            )
+            for q in q_ni
+        ]
+    )
+    arrays["cubic_one_nan_y"] = array_rec(
+        [
+            float(
+                SI.interp1d(
+                    [0.0, 1.0, 2.0, 3.0],
+                    [1.0, math.nan, 0.0, 3.0],
+                    kind="cubic",
+                    bounds_error=False,
+                    fill_value=-9.0,
+                )(q)
+            )
+            for q in q_ni
+        ]
+    )
+    arrays["cubic_inf_x"] = array_rec(
+        [
+            float(
+                SI.interp1d(
+                    [0.0, 1.0, 2.0, math.inf],
+                    [1.0, 2.0, 0.0, 3.0],
+                    kind="cubic",
+                    bounds_error=False,
+                    fill_value=-9.0,
+                )(q)
+            )
+            for q in q_ni
+        ]
+    )
+    arrays["cubic_inf_y"] = array_rec(
+        [
+            float(
+                SI.interp1d(
+                    [0.0, 1.0, 2.0, 3.0],
+                    [1.0, math.inf, 0.0, 3.0],
+                    kind="cubic",
+                    bounds_error=False,
+                    fill_value=-9.0,
+                )(q)
+            )
+            for q in q_ni
+        ]
+    )
+    arrays["linear_inf_extrap"] = array_rec(
+        [
+            float(SI.interp1d([0.0, 1.0, 2.0], [1.0, 1.0, 3.0], kind="linear", fill_value="extrapolate")(q))
+            for q in [-math.inf, 0.5, math.inf, math.nan]
+        ]
+    )
+    arrays["linear_one_nan_x_np"] = array_rec(
+        [
+            float(SI.interp1d([0.0, 2.0, math.nan], [1.0, 3.0, 2.0], kind="linear", bounds_error=False)(q))
+            for q in [-1.0, 0.5, 1.5, 3.0, math.nan]
+        ]
+    )
+
+    # 8. Exact error messages
+    x4 = np.array([0.0, 1.0, 2.0, 3.0])
+    y4 = np.array([1.0, 2.0, 0.0, 3.0])
+    panics: dict[str, Any] = {
+        "len_mismatch": capture_err(lambda: SI.interp1d([0.0, 1.0], [1.0, 2.0, 3.0])),
+        "len_mismatch_empty": capture_err(lambda: SI.interp1d([], [1.0])),
+        "empty_linear": capture_err(lambda: SI.interp1d([], [])),
+        "empty_assume_sorted": capture_err(lambda: SI.interp1d([], [], assume_sorted=True)),
+        "bad_kind_str": capture_err(lambda: SI.interp1d(x4, y4, kind="bogus")),
+        "bad_kind_len_mismatch": capture_err(lambda: SI.interp1d([0.0], [1.0, 2.0], kind="bogus")),
+        "neg_k": capture_err(lambda: SI.interp1d(x4, y4, kind=-1)),
+        "neg_k_len_mismatch": capture_err(lambda: SI.interp1d([0.0], [1.0, 2.0], kind=-1)),
+        "extrap_bounds_linear": capture_err(
+            lambda: SI.interp1d(x4, y4, bounds_error=True, fill_value="extrapolate")
+        ),
+        "extrap_bounds_prev": capture_err(
+            lambda: SI.interp1d(x4, y4, kind="previous", bounds_error=True, fill_value="extrapolate")
+        ),
+        "extrap_bounds_next": capture_err(
+            lambda: SI.interp1d(x4, y4, kind="next", bounds_error=True, fill_value="extrapolate")
+        ),
+        "extrap_bounds_cubic": capture_err(
+            lambda: SI.interp1d(x4, y4, kind="cubic", bounds_error=True, fill_value="extrapolate")
+        ),
+        "bad_fill_str": capture_err(
+            lambda: SI.interp1d(x4, y4, bounds_error=False, fill_value="nope")(-1.0)
+        ),
+        "below_msg": capture_err(lambda: SI.interp1d(x4, y4)(-0.5)),
+        "above_msg": capture_err(lambda: SI.interp1d(x4, y4)(3.5)),
+        "n1_slinear": capture_err(lambda: SI.interp1d([1.0], [5.0], kind="slinear")),
+        "n1_k1": capture_err(lambda: SI.interp1d([1.0], [5.0], kind=1)),
+        "n2_quadratic": capture_err(lambda: SI.interp1d([0.0, 1.0], [1.0, 2.0], kind="quadratic")),
+        "n3_cubic": capture_err(lambda: SI.interp1d([0.0, 1.0, 2.0], [1.0, 2.0, 3.0], kind="cubic")),
+        "n2_k2": capture_err(lambda: SI.interp1d([0.0, 1.0], [1.0, 2.0], kind=2)),
+        "n4_k4": capture_err(lambda: SI.interp1d(x4, y4, kind=4)),
+        "all_nan_x_quadratic": capture_err(
+            lambda: SI.interp1d([math.nan, math.nan, math.nan], [1.0, 2.0, 3.0], kind="quadratic")
+        ),
+        "all_nan_x_cubic": capture_err(
+            lambda: SI.interp1d([math.nan, math.nan, math.nan, math.nan], y4, kind="cubic")
+        ),
+        "one_nan_x_cubic_n3": capture_err(
+            lambda: SI.interp1d([0.0, math.nan, 2.0], [1.0, 2.0, 3.0], kind="cubic")
+        ),
+        "dup_x_zero": capture_err(lambda: SI.interp1d([0.0, 1.0, 1.0, 2.0], y4, kind="zero")),
+        "dup_x_slinear": capture_err(lambda: SI.interp1d([0.0, 1.0, 1.0, 2.0], y4, kind="slinear")),
+        "dup_x_cubic": capture_err(lambda: SI.interp1d([0.0, 1.0, 1.0, 2.0], y4, kind="cubic")),
+        "dup_x_cubic_nan_y": capture_err(
+            lambda: SI.interp1d([0.0, 1.0, 1.0, 2.0], [1.0, math.nan, 0.0, 3.0], kind="cubic")
+        ),
+        "one_nan_x_cubic_oob": capture_err(
+            lambda: SI.interp1d([0.0, math.nan, 2.0, 3.0], y4, kind="cubic")(-1.0)
+        ),
+    }
+
+    return {
+        "scipy_version": scipy.__version__,
+        "scalars": scalars,
+        "arrays": arrays,
+        "panics": panics,
+    }
+
+
 def main() -> None:
     """Generates all JSON manifests in `crates/driver/tests/oracle/fixtures/interpolate/`."""
     write_json("array_interp.json", build_array_interp_manifest())
@@ -1200,6 +1538,7 @@ def main() -> None:
     write_json("bsplines.json", build_bsplines_manifest())
     write_json("fitpack.json", build_fitpack_manifest())
     write_json("rect_bivariate.json", build_rect_bivariate_manifest())
+    write_json("interp1d.json", build_interp1d_manifest())
 
 
 if __name__ == "__main__":

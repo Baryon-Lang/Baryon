@@ -74,6 +74,7 @@ is NaN, as in NumPy.
 | Integer `//` or `%` by zero, and a negative exponent in integer `**` | Raises `ZeroDivisionError`; gives a float |
 | A conversion that cannot hold the value, such as `u8(300)` | Has no sized integers |
 | A missing key in `d[k]` | Raises `KeyError` |
+| `remove` or `index` of a value that is not in the list | Raises `ValueError` |
 | `pop()` from an empty list, and `min` or `max` of an empty list | Raises `IndexError` or `ValueError` |
 | Array shapes that do not match in whole-array arithmetic | NumPy raises `ValueError` |
 | A `range` or a slice whose step is zero | Raises `ValueError` |

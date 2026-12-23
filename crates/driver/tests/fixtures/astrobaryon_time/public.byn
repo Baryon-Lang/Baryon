@@ -102,7 +102,7 @@ def range_refused(t: Time, table: IERS_A):
         print(f"range: {error.message}")
 
 
-def main() -> Raises[None, ValueError | IERSRangeError]:
+def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     time(
         Time("1990-10-23 16:27:09.5644391", scale="tai", precision=7), 2448188.0,
         0.18552736619328702, "tai", "iso", "text 0",

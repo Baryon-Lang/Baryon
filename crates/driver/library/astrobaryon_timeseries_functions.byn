@@ -1,10 +1,9 @@
 """AstroPy's time series operations as functions on times and plain arrays (roadmap 4.2.15.2,
 card 221): `fold`, `aggregate_downsample` and the times of a Kepler or TESS light curve.
 
-AstroPy keeps a series' columns in a `TimeSeries` table. Which container holds them in Baryon
-is the chief designer's later choice (card 221), so these functions take the times as a
-`Time` of many times and each column as an array, and give back arrays: a program keeps its
-other columns where it likes, such as a `DataFrame` read with `fits.getdata`.
+AstroPy keeps a series' columns in a `TimeSeries` table. In Baryon that is a `DataFrame` with a
+column of times (decision 0100), so these functions take the times as a `Time` of many times and
+each column as an array, and give back arrays.
 
     phase = fold(times, period=3.7 * u.day, epoch_time=first)
     binned = aggregate_downsample(times, flux, time_bin_size=600.0 * u.s)
@@ -17,6 +16,7 @@ import fits
 from astrobaryon import units as u
 from astrobaryon.time import Time, TimeDelta
 from astrobaryon_time_arithmetic import two_sum
+from astrobaryon_time_rules import ISOT
 from astrobaryon_timeseries_bins import bin_rows, reduced
 from astrobaryon_timeseries_steps import folded_seconds, light_curve_parts, seconds_after
 from astrobaryon_timeseries_steps import seconds_held
@@ -79,11 +79,17 @@ def _moved(
         moved = times.at(i) + seconds[i] * u.s
         jd1[i] = moved.jd1
         jd2[i] = moved.jd2
-    return Time(jd1, jd2, format="jd", scale=times.scale)
+    out = Time(jd1, jd2, format="jd", scale=times.scale)
+    out.format_code = times.format_code
+    out.precision = times.precision
+    return out
 
 
-def _made(jd1: Array[f64, 1], jd2: Array[f64, 1], scale: str) -> Time[Array[f64, 1]]:
-    """The times of Julian-date parts already split as `day_frac` splits them, in `scale`.
+def _made(
+    jd1: Array[f64, 1], jd2: Array[f64, 1], scale: str, format: int, precision: int,
+) -> Time[Array[f64, 1]]:
+    """The times of Julian-date parts already split as `day_frac` splits them, in `scale`, with
+    the format numbered `format` and the precision of the times they come from.
     The parts are a Julian date `Time` reads, so its `ValueError` cannot happen."""
     made: Time[Array[f64, 1]] | None = None
     try:
@@ -91,6 +97,8 @@ def _made(jd1: Array[f64, 1], jd2: Array[f64, 1], scale: str) -> Time[Array[f64,
     except ValueError as error:
         assert False, error.message
     assert made is not None
+    made.format_code = format
+    made.precision = precision
     return made
 
 
@@ -182,7 +190,10 @@ def _rising(
         return (time.copy(), values.copy())
     order = rests.argsort()
     order = order[sums[order].argsort()]
-    return (_made(time.jd1[order], time.jd2[order], time.scale), values[order])
+    times = _made(
+        time.jd1[order], time.jd2[order], time.scale, time.format_code, time.precision
+    )
+    return (times, values[order])
 
 
 def _downsampled(
@@ -284,7 +295,10 @@ def aggregate_downsample(
     for k in range(count - 1):
         total += size
         offsets[k + 1] = total
-    starts = _made(Array.fill(count, start.jd1), Array.fill(count, start.jd2), start.scale)
+    starts = _made(
+        Array.fill(count, start.jd1), Array.fill(count, start.jd2), start.scale,
+        start.format_code, start.precision,
+    )
     return _downsampled(times, column, _moved(starts, offsets), sizes, aggregate_func)
 
 
@@ -328,18 +342,12 @@ def _header_text(header: fits.Header, key: str) -> Raises[str, KeyError]:
     return value
 
 
-def light_curve_times(
+def light_curve_reference(
     filename: str,
-) -> Raises[LightCurveTimes, OSError | KeyError | RuntimeError | ValueError]:
-    """The times of the Kepler or TESS light curve in the FITS file `filename`, as AstroPy's
-    `TimeSeries.read(filename, format="kepler.fits")` and `"tess.fits"` make the `time` column:
-    `BJDREFI + BJDREFF` plus each `TIME`, in days, TDB, for the rows whose `TIME` is not NaN;
-    `timed` says which rows those are, to pick the same rows of the other columns. Raises
-    `RuntimeError` with AstroPy's message where it raises `NotImplementedError`: a telescope
-    other than Kepler or TESS, a file of `EXTVER` above 1, or times not in TDB; `KeyError` for a
-    missing keyword; `ValueError` for a table without a `TIME` column of numbers or with an
-    infinite `TIME`, which AstroPy reads as a time that is NaN; and `OSError` for a file that
-    cannot be read."""
+) -> Raises[tuple[float, float], OSError | KeyError | RuntimeError | ValueError]:
+    """The reference date of the Kepler or TESS light curve in the FITS file `filename`, `BJDREFI`
+    and `BJDREFF`, whose sum is the Julian date in TDB that its times count from, after the checks
+    of AstroPy's reader. Raises what `light_curve_times` raises for a file AstroPy refuses."""
     primary = fits.getheader(filename)
     telescope = _header_text(primary, "TELESCOP")
     if telescope.lower() != "tess" and telescope.lower() != "kepler":
@@ -348,6 +356,8 @@ def light_curve_times(
             + "reader"
         )
     table = fits.getheader(filename, 1)
+    if telescope.lower() == "tess" and _header_text(table, "EXTNAME").upper() != "LIGHTCURVE":
+        raise KeyError("Extension 'LIGHTCURVE' not found.")
     version: int = table["EXTVER"]
     if version > 1:
         raise RuntimeError(
@@ -361,6 +371,22 @@ def light_curve_times(
         )
     whole: float = table["BJDREFI"]
     fraction: float = table["BJDREFF"]
+    return (whole, fraction)
+
+
+def light_curve_times(
+    filename: str,
+) -> Raises[LightCurveTimes, OSError | KeyError | RuntimeError | ValueError]:
+    """The times of the Kepler or TESS light curve in the FITS file `filename`, as AstroPy's
+    `TimeSeries.read(filename, format="kepler.fits")` and `"tess.fits"` make the `time` column:
+    `BJDREFI + BJDREFF` plus each `TIME`, in days, TDB, for the rows whose `TIME` is not NaN;
+    `timed` says which rows those are, to pick the same rows of the other columns. Raises
+    `RuntimeError` with AstroPy's message where it raises `NotImplementedError`: a telescope
+    other than Kepler or TESS, a file of `EXTVER` above 1, or times not in TDB; `KeyError` for a
+    missing keyword; `ValueError` for a table without a `TIME` column of numbers or with an
+    infinite `TIME`, which AstroPy reads as a time that is NaN; and `OSError` for a file that
+    cannot be read."""
+    whole, fraction = light_curve_reference(filename)
     rows: DataFrame[_TimeColumn] = fits.getdata(filename, 1)
     timed = timed_rows(rows.TIME)
     for row in range(len(rows.TIME)):
@@ -382,4 +408,4 @@ class _TimeColumn(Struct):
 def _tdb(jd1: Array[f64, 1], jd2: Array[f64, 1]) -> Time[Array[f64, 1]]:
     """The TDB times whose Julian dates are `jd1 + jd2`, split again as AstroPy's `Time +
     TimeDelta` splits them."""
-    return _made(jd1, jd2, "tdb")
+    return _made(jd1, jd2, "tdb", ISOT, 3)

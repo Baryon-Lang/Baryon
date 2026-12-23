@@ -1,0 +1,144 @@
+"""Sorting a list by a key, `sorted(values, key=f)` and `values.sort(key=f)` (roadmap 1.7.56;
+language reference, "Lists"). The compiler calls these functions; a program does not import this
+file.
+
+The compiler puts what the key function gives for each element in a list, one list for each
+item when it gives a tuple. The `order_` functions put the positions of the elements in the
+order of one such list. Each is stable, so sorting by the last item of a tuple first and the
+first item last sorts by the tuple. `sort_swaps` then turns the order into swaps, which move the
+elements where they are, so nothing is copied.
+
+The last functions are what a built-in means as a key: `key=len`, `key=abs`, `key=str.lower`
+and `key=str.upper`.
+"""
+
+from frame_order import ordered, ordered_flags, ordered_floats, ordered_integers
+
+
+def sort_start(count: int) -> Array[i64, 1]:
+    """The positions `0` to `count - 1` in rising order, which a sort starts from."""
+    return Array([at for at in range(count)])
+
+
+def order_numbers[K: Number](
+    keys: list[K], start: Array[i64, 1], reverse: bool
+) -> Array[i64, 1]:
+    """The positions `start` in the order of the numbers `keys` they name, falling when
+    `reverse`. Equal keys keep the order they have in `start`, and NaN goes last either way."""
+    return ordered(Array(keys), start, not reverse)
+
+
+def order_integers(keys: list[i64], start: Array[i64, 1], reverse: bool) -> Array[i64, 1]:
+    """`order_numbers` for keys of `i64`, by counting when they lie close together."""
+    return ordered_integers(Array(keys), start, not reverse)
+
+
+def order_floats(keys: list[f64], start: Array[i64, 1], reverse: bool) -> Array[i64, 1]:
+    """`order_numbers` for keys of `f64`, which deals a long list into buckets first."""
+    return ordered_floats(Array(keys), start, not reverse)
+
+
+def order_flags(keys: list[bool], start: Array[i64, 1], reverse: bool) -> Array[i64, 1]:
+    """`order_numbers` for keys of `bool`, where `False` comes before `True`."""
+    return ordered_flags(Array(keys), start, not reverse)
+
+
+def _merge_texts(
+    keys: list[str],
+    order: Array[i64, 1],
+    merged: InOut[Array[i64, 1]],
+    width: int,
+    reverse: bool,
+):
+    """One pass of a merge sort: `order`, sorted in runs of `width` by the text each position
+    names in `keys`, is merged two runs at a time into `merged`. Of two equal texts the one from
+    the earlier run goes first, which keeps the sort stable."""
+    count = len(order)
+    low = 0
+    while low < count:
+        middle = min(low + width, count)
+        high = min(low + 2 * width, count)
+        left = low
+        right = middle
+        for at in range(low, high):
+            from_left = right >= high
+            if left < middle and right < high:
+                if reverse:
+                    from_left = not (keys[order[right]] > keys[order[left]])
+                else:
+                    from_left = not (keys[order[right]] < keys[order[left]])
+            if from_left:
+                merged[at] = order[left]
+                left += 1
+            else:
+                merged[at] = order[right]
+                right += 1
+        low = high
+
+
+def order_texts(keys: list[str], start: Array[i64, 1], reverse: bool) -> Array[i64, 1]:
+    """The positions `start` in the order of the texts `keys` they name, by code point, falling
+    when `reverse`. Equal texts keep the order they have in `start`. Cost for `n` texts:
+    `n log n` comparisons and one more array of `n` positions; no text is copied."""
+    order = start.copy()
+    spare = start.copy()
+    width = 1
+    while width < len(order):
+        _merge_texts(keys, order, spare, width, reverse)
+        _merge_texts(keys, spare, order, 2 * width, reverse)
+        width *= 4
+    return order
+
+
+def sort_swaps(order: Array[i64, 1]) -> Array[i64, 1]:
+    """The swaps that put a list in `order`: once the elements at `at` and at `swaps[at]` have
+    been swapped for each `at` in turn, from the first, the element that was at `order[at]` is at
+    `at`. No swap is with an earlier position. Cost: one pass and two arrays of positions."""
+    swaps = order.copy()
+    # Where each element is now, and which element each position holds.
+    place = sort_start(len(order))
+    holds = place.copy()
+    for at in range(len(order)):
+        wanted = order[at]
+        source = place[wanted]
+        moved = holds[at]
+        swaps[at] = source
+        holds[source] = moved
+        place[moved] = source
+    return swaps
+
+
+def text_length(text: str) -> int:
+    """`len(text)`, for `key=len` of a list of `str`s."""
+    return len(text)
+
+
+def list_length[T](values: list[T]) -> int:
+    """`len(values)`, for `key=len` of a list of lists."""
+    return len(values)
+
+
+def number_size[T: Number](value: T) -> T:
+    """`abs(value)`, for `key=abs` of a list of integers or floats. A NaN stays one. As `abs`
+    does, it panics on the smallest integer of its type, whose size the type cannot hold."""
+    return -value if value < T(0) else value
+
+
+def complex_size(value: complex128) -> f64:
+    """`abs(value)`, for `key=abs` of a list of `complex128`s: the modulus."""
+    return abs(value)
+
+
+def complex64_size(value: complex64) -> f32:
+    """`abs(value)`, for `key=abs` of a list of `complex64`s: the modulus."""
+    return abs(value)
+
+
+def text_lower(text: str) -> str:
+    """`text.lower()`, for `key=str.lower`."""
+    return text.lower()
+
+
+def text_upper(text: str) -> str:
+    """`text.upper()`, for `key=str.upper`."""
+    return text.upper()

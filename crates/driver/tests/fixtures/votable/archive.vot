@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- an archive's answer -->
+<vot:VOTABLE version="1.3" xmlns:vot="http://www.ivoa.net/xml/VOTable/v1.3">
+<vot:RESOURCE type="results">
+<vot:INFO name="QUERY_STATUS" value="OK"/>
+<vot:COOSYS ID="GAIADR3" epoch="J2016.0" system="ICRS"/>
+<vot:TIMESYS ID="T" refposition="BARYCENTER" timeorigin="2455197.5" timescale="TCB"/>
+<vot:TABLE ID="stars" name="near">
+<vot:DESCRIPTION>
+ Stars &amp; more
+</vot:DESCRIPTION>
+<vot:PARAM name="radius" datatype="double" value="0.5" unit="deg"/>
+<vot:FIELD ID="col1" name="source_id" datatype="long" ucd="meta.id"/>
+<vot:FIELD ID="col2" name="ra" datatype="double" unit="deg" ref="GAIADR3">
+<vot:DESCRIPTION>Right ascension</vot:DESCRIPTION>
+<vot:VALUES><vot:MIN value="0"/></vot:VALUES>
+</vot:FIELD>
+<vot:FIELD ID="col3" name="B-V" datatype="float" unit="mag"/>
+<vot:FIELD ID="col4" name="visits" datatype="int"><vot:VALUES null="-99"/></vot:FIELD>
+<vot:FIELD ID="col5" name="pm" datatype="double" unit="mas.yr-1"><vot:VALUES null="0"/></vot:FIELD>
+<vot:FIELD ID="col6" name="rate" datatype="double" unit="'electron'.s**-1"/>
+<vot:FIELD ID="col7" name="variable" datatype="boolean"/>
+<vot:FIELD ID="col8" name="note" datatype="unicodeChar" arraysize="*"/>
+<vot:FIELD ID="col9" name="when" datatype="char" arraysize="12*" unit="&quot;h:m:s&quot;"/>
+<vot:FIELD ID="col10" name="logg" datatype="float" unit="log(cm.s**-2)"/>
+<vot:FIELD ID="col11" name="pair" datatype="double" arraysize="2"/>
+<vot:FIELD ID="col12" name="flags" datatype="short"/>
+<vot:DATA><vot:TABLEDATA>
+<vot:TR><vot:TD>5853498713190525696</vot:TD><vot:TD> 217.39 </vot:TD><vot:TD>1.82</vot:TD><vot:TD>-99</vot:TD><vot:TD>1.5e3</vot:TD><vot:TD>2</vot:TD><vot:TD>T</vot:TD><vot:TD><![CDATA[a<b]]> &amp; &#233;<!-- no --> </vot:TD><vot:TD>14:29:42</vot:TD><vot:TD>5</vot:TD><vot:TD>1 2</vot:TD><vot:TD>0x1F</vot:TD></vot:TR>
+<!-- between rows -->
+<vot:TR>
+ <vot:TD>-1</vot:TD><vot:TD/><vot:TD>NaN</vot:TD><vot:TD>7</vot:TD><vot:TD>0.0</vot:TD>
+ <vot:TD>+InF</vot:TD><vot:TD>?</vot:TD><vot:TD></vot:TD><vot:TD></vot:TD><vot:TD></vot:TD>
+ <vot:TD></vot:TD><vot:TD>-3</vot:TD>
+</vot:TR>
+<vot:TR><vot:TD>3</vot:TD><vot:TD>1e-3</vot:TD><vot:TD>null</vot:TD><vot:TD>8</vot:TD><vot:TD>-2</vot:TD><vot:TD>-InF</vot:TD><vot:TD>false</vot:TD><vot:TD>one two</vot:TD><vot:TD>1:2:3</vot:TD><vot:TD>4.5</vot:TD><vot:TD>3 4</vot:TD><vot:TD>0</vot:TD></vot:TR>
+</vot:TABLEDATA></vot:DATA>
+</vot:TABLE>
+</vot:RESOURCE>
+</vot:VOTABLE>

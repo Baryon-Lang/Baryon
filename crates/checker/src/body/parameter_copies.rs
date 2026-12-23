@@ -2,13 +2,11 @@
 //! generic function may call `.copy()` on a value of type `T`, and a call that fixes `T` to a
 //! type the compiler cannot copy there is an error at that call.
 //!
-//! `T` may be fixed to a type with a copy that a generic function builds: a copy type, which is
-//! copied as it is, a `str`, a list of copy types or `str`s, an array of copy types, or a struct
-//! that defines its own `copy` method. A type with a copy that is not built through a type
-//! parameter yet, such as a `dict`, a frame, a text array, an array with missing values, a
-//! `Path` or a list of lists, is an error that says so; building those is idea I.76. Any other
-//! type has no copy, such as a tuple, `T | None` or a struct with no `copy` of its own, and the
-//! error says that.
+//! `T` may be fixed to a copy type, which is copied as it is, or to any type with a `.copy()`
+//! that gives one: a `str`, a list, an array, a `dict`, a frame or a struct (roadmap 1.9.428 and
+//! idea I.76). A tuple and a `T | None` have no `copy` method, so they are errors here too, and
+//! so is a value with no copy, such as one that holds a file (the [`copies`](crate::copies)
+//! module).
 //!
 //! The test of the callee is syntactic, as the test of a value shown through a type parameter
 //! is (roadmap 1.9.67), so reading its body never needs its checked body, which a recursive
@@ -26,7 +24,7 @@ use super::Body;
 use super::calls::Arguments;
 use super::exclusive::Passed;
 use super::methods::copy_signature;
-use crate::embed;
+use crate::copies::{NoCopy, no_copy};
 use crate::forms::is_copy;
 use crate::outline::outline;
 use database::Definition;
@@ -34,16 +32,13 @@ use syntax::{Flags, NodeId, Role, SyntaxKind};
 use types::{Callee, Item, Signature, Type, TypeDb, TypeKind};
 
 /// Whether a type has a copy that a type parameter can be fixed to.
-enum Copyable {
-    /// It has one, built through a type parameter.
+enum Copyable<'db> {
+    /// It has one.
     Built,
-    /// It has one, not built through a type parameter yet.
-    NotYet,
-    /// It has none.
+    /// It has no `copy` method.
     Missing,
-    /// It is a struct whose own `copy` has another shape than `def copy(self) -> Self`, which
-    /// a copy through a type parameter cannot call (roadmap 1.9.864).
-    Misshapen,
+    /// It has a `copy` method, and no copy for this reason.
+    Refused(NoCopy<'db>),
 }
 
 impl<'db> Body<'db> {
@@ -66,6 +61,16 @@ impl<'db> Body<'db> {
             builtin,
             arguments,
         )
+    }
+
+    /// Reports `node`, a call of `.copy()` on a value of type `ty`, when the value has no copy.
+    pub(super) fn refuse_no_copy(&mut self, node: NodeId, ty: Type<'db>) {
+        if let Some(why) = no_copy(self.db, self.lowerer.package, ty) {
+            let message = format!("`{}` has no copy", self.show(ty));
+            let reason = why.note(self.db);
+            self.lowerer
+                .error(node, &message, "copied here", Some(&reason));
+        }
     }
 
     /// Reports the call at `node` of `target`, named `callee`, when one of `type_arguments`,
@@ -99,85 +104,60 @@ impl<'db> Body<'db> {
             return;
         };
         for (&parameter, &argument) in signature.type_parameters.iter().zip(type_arguments) {
-            let copyable = if self.is_path(argument) {
-                Copyable::NotYet
-            } else {
-                copyable(self.db, self.lowerer.package, argument)
-            };
+            let copyable = copyable(self.db, self.lowerer.package, argument);
             if matches!(copyable, Copyable::Built) || !copies(self.db, item, signature, parameter) {
                 continue;
             }
-            let (parameter, argument) = (self.show(parameter), self.show(argument));
-            if matches!(copyable, Copyable::Misshapen) {
-                let message = format!(
-                    "`{callee}` calls `.copy()` on `{parameter}`, and `{argument}.copy` has \
-                     another shape"
-                );
-                let hint = format!(
-                    "a copy through a type parameter borrows `self` and returns the struct, \
-                     with no error: `def copy(self) -> {argument}`"
-                );
-                self.lowerer
-                    .error(node, &message, "a copy of another shape", Some(&hint));
-            } else if matches!(copyable, Copyable::NotYet) {
-                let message = format!(
-                    "`{callee}` copies its `{parameter}`, `{argument}` here, which cannot be \
-                     copied through a type parameter yet"
-                );
-                self.lowerer.error(
-                    node,
-                    &message,
-                    "copied through a type parameter",
-                    Some("copying this type through a type parameter is idea I.76"),
-                );
-            } else {
-                let message = format!(
-                    "`{callee}` calls `.copy()` on `{parameter}`, and `{argument}` has no copy"
-                );
-                self.lowerer.error(
-                    node,
-                    &message,
-                    "a type with no copy",
-                    Some(
-                        "a type parameter can be copied when it is a copy type, a `str`, a list \
-                         or array of those, or a struct with its own `copy` method",
+            let (parameter, shown) = (self.show(parameter), self.show(argument));
+            let (message, label, hint) = match copyable {
+                Copyable::Refused(NoCopy::Misshapen(of)) if of == argument => (
+                    format!(
+                        "`{callee}` calls `.copy()` on `{parameter}`, and `{shown}.copy` has \
+                         another shape"
                     ),
-                );
-            }
+                    "a copy of another shape",
+                    format!(
+                        "a copy through a type parameter borrows `self` and returns the struct, \
+                         with no error: `def copy(self) -> {shown}`"
+                    ),
+                ),
+                Copyable::Built | Copyable::Missing | Copyable::Refused(_) => (
+                    format!(
+                        "`{callee}` calls `.copy()` on `{parameter}`, and `{shown}` has no copy"
+                    ),
+                    "a type with no copy",
+                    match copyable {
+                        Copyable::Refused(why) => why.note(self.db),
+                        Copyable::Built | Copyable::Missing => {
+                            "a type parameter can be copied when it is a copy type or has a \
+                             `copy` method, as a `str`, a list, an array, a `dict` and a struct \
+                             have"
+                                .to_owned()
+                        }
+                    },
+                ),
+            };
+            self.lowerer.error(node, &message, label, Some(&hint));
         }
     }
 }
 
-/// Whether `ty`, a type a call fixes a type parameter to in `package`, has a copy, and whether
-/// it is built through a type parameter. The caller has already sent a `Path` to
-/// [`Copyable::NotYet`]. A type parameter of the caller, or an unknown type,
-/// counts as built: its own instances, or an error already reported, settle it.
-fn copyable<'db>(db: &'db dyn TypeDb, package: database::Package, ty: Type<'db>) -> Copyable {
-    let element_copies = |element: Type<'db>| {
-        !matches!(element.kind(db), TypeKind::Parameter { .. }) && is_copy(db, element)
-    };
+/// Whether `ty`, a type a call fixes a type parameter to in `package`, has a copy. A type
+/// parameter of the caller, or an unknown type, counts as having one: its own instances, or an
+/// error already reported, settle it.
+fn copyable<'db>(db: &'db dyn TypeDb, package: database::Package, ty: Type<'db>) -> Copyable<'db> {
     match ty.kind(db) {
-        TypeKind::Str => Copyable::Built,
-        TypeKind::List(element)
-            if element_copies(*element) || matches!(element.kind(db), TypeKind::Str) =>
-        {
-            Copyable::Built
-        }
-        TypeKind::Array { element, .. } if element_copies(*element) => Copyable::Built,
         _ if is_copy(db, ty) => Copyable::Built,
-        TypeKind::Struct(nominal) => match embed::own(db, package, nominal, "copy") {
-            Some(embed::Own::Method {
-                item, parameters, ..
-            }) if crate::copy_shaped(db, item, (nominal, &parameters)) => Copyable::Built,
-            Some(embed::Own::Method { .. }) => Copyable::Misshapen,
-            _ => Copyable::Missing,
-        },
-        TypeKind::List(_)
+        TypeKind::Str
+        | TypeKind::List(_)
         | TypeKind::Array { .. }
         | TypeKind::Dict { .. }
         | TypeKind::DataFrame { .. }
         | TypeKind::TextArray
-        | TypeKind::OptionalArray(_) => Copyable::NotYet,
+        | TypeKind::OptionalArray(_)
+        | TypeKind::Struct(_) => {
+            no_copy(db, package, ty).map_or(Copyable::Built, Copyable::Refused)
+        }
         _ => Copyable::Missing,
     }
 }

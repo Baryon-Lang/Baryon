@@ -255,7 +255,7 @@ impl<'db> Function<'_, '_, 'db> {
             TypeKind::Tuple(_) | TypeKind::Struct(_) => {
                 let container = self.types.value(ty)?;
                 let mut position = 0;
-                while let Ok(field) = self.field(ty, position) {
+                while let Ok(field) = self.types.field(ty, position) {
                     if self.owns_memory(field) {
                         let at = self.emit(&format!(
                             "getelementptr inbounds {container}, ptr {address}, i32 0, \
@@ -347,6 +347,14 @@ impl<'db> Function<'_, '_, 'db> {
             Check::ReshapeSize { .. } => Failure::Reshape {
                 size: value(0),
                 elements: value(1),
+            },
+            Check::UnpackLength { expected, .. } => Failure::Unpack {
+                expected,
+                found: value(0),
+            },
+            Check::SteppedSliceLength { .. } => Failure::SteppedSlice {
+                expected: value(0),
+                found: value(1),
             },
             Check::NonNegativeExponent { .. } => Failure::Exponent { exponent: value(0) },
             _ => {

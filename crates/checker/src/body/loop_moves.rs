@@ -12,17 +12,22 @@
 use super::Body;
 use super::flow::State;
 use database::Definition;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::Type;
 
-/// What was moved where a loop's body jumps: at each `continue`, and at each `break`.
+/// What was moved where a loop's body jumps, at each `continue` and at each `break`, and what is
+/// known at each `break`.
 #[derive(Default)]
 pub(super) struct Jumps<'db> {
     /// The variables moved on some path that reaches a `continue`, with where each moved.
     pub(super) continues: BTreeMap<NodeId, NodeId>,
     /// The variables moved on some path that reaches a `break`, with where each moved.
     pub(super) breaks: BTreeMap<NodeId, NodeId>,
+    /// Each `break`, with what is known on every path that reaches it.
+    pub(super) exits: Vec<(NodeId, State<'db>)>,
+    /// The variables assigned at the end of a `while` loop's body.
+    pub(super) assigned: BTreeSet<NodeId>,
     /// How many `with` blocks were open when the loop began: a jump leaves those past that
     /// many.
     pub(super) held: usize,
@@ -74,9 +79,16 @@ fn either(paths: &[Use]) -> Use {
 impl<'db> Body<'db> {
     /// Records what is moved at a `continue` or a `break` of the innermost loop. The jump
     /// leaves each `with` block inside the loop, so a name such a block's end consumes gets
-    /// that end's mark (roadmap 1.9.368).
+    /// that end's mark (roadmap 1.9.368). Outside every loop, the jump is an error.
     pub(super) fn jump(&mut self, statement: NodeId) {
         let Some(ends) = self.jumps.last().map(|jumps| jumps.ends) else {
+            let word = self.tree.text(statement, self.text);
+            self.lowerer.error(
+                statement,
+                &format!("`{word}` is outside a loop"),
+                "no loop around it",
+                Some("a loop's `else` runs after the loop, so it is not inside it"),
+            );
             return;
         };
         self.block_end_raises(ends);
@@ -93,6 +105,7 @@ impl<'db> Body<'db> {
             self.with_ends.insert(target);
         }
         let into = if self.tree.kind(statement) == SyntaxKind::Break {
+            jumps.exits.push((statement, self.state.clone()));
             &mut jumps.breaks
         } else {
             &mut jumps.continues

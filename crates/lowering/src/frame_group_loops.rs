@@ -37,6 +37,11 @@ pub(crate) struct GroupWalk<'db> {
     pub(crate) length: Local,
     /// The type of the pair a pass sees: the key, then the frame as it is stored.
     pub(crate) element: Type<'db>,
+    /// The local holding the pair of the pass. It owns the frame's arrays, and text when a key is
+    /// one: the next pair replaces it, and the last is dropped when the loop's statement ends.
+    /// It is marked for that before the loop, so a call of a pass that raises, another
+    /// sequence's inside `zip`, drops the pair of the pass before.
+    kept: Local,
 }
 
 impl<'db> Builder<'db> {
@@ -91,6 +96,8 @@ impl<'db> Builder<'db> {
             }
         };
         let element = Type::new(self.db, TypeKind::Tuple(vec![key, self.ty(value)]));
+        let kept = self.temporary(element, node);
+        self.drop_later(kept);
         Some(GroupWalk {
             frame,
             columns,
@@ -102,6 +109,7 @@ impl<'db> Builder<'db> {
             turn,
             length,
             element,
+            kept,
         })
     }
 
@@ -115,11 +123,8 @@ impl<'db> Builder<'db> {
         node: NodeId,
     ) -> Place {
         let int = self.int_type();
-        let value = self.temporary(walk.element, node);
-        // The pair owns the frame's arrays, and text when a key is one: it is dropped when
-        // the next pair replaces it, and the last pair when the loop's statement ends.
+        let value = walk.kept;
         self.push(StatementKind::Drop(Place::from(value)), node);
-        self.drop_later(value);
         let TypeKind::Tuple(parts) = walk.element.kind(self.db) else {
             return Place::from(value);
         };

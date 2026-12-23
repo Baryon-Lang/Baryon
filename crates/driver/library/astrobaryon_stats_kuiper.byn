@@ -13,6 +13,8 @@ from math import ceil, exp, floor, inf, isnan, pow, sqrt
 from special_gamma import factorial
 from special_helpers import comb
 
+from astrobaryon_stats_exposure import IntervalsCDF
+
 
 def _sorted(data: Array[f64, 1]) -> Array[f64, 1]:
     """The elements of `data` rising, NaNs last, as `numpy.sort` orders them."""
@@ -142,6 +144,14 @@ def kuiper(
     """Kuiper's test of the sample `data` against the distribution whose cumulative
     distribution function is `cdf`, called once on the sorted sample, as AstroPy's `kuiper`.
     AstroPy's extra `args` to `cdf` are not taken: close over them in the function passed."""
+    cdfv = cdf(_sorted(data))
+    d = _statistic(cdfv)
+    return (d, kuiper_false_positive_probability(d, f64(len(data))))
+
+
+def kuiper(data: Array[f64, 1], cdf: IntervalsCDF) -> Raises[tuple[f64, f64], ValueError]:
+    """Kuiper's test of the phases `data` against an uneven exposure, the distribution
+    `cdf_from_intervals` gives."""
     cdfv = cdf(_sorted(data))
     d = _statistic(cdfv)
     return (d, kuiper_false_positive_probability(d, f64(len(data))))

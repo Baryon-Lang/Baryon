@@ -193,5 +193,5 @@ A quantity given for a type parameter prints with its unit: `print(x)` and `f"{x
 in a generic function write `2.0 km` when the call gives a `Quantity[u.km]`. Each unit makes an
 instance of its own, as each number type does.
 
-Units for values read from files, whose unit is known only when the program runs, are
-roadmap 4.2.3.
+A table's column whose unit is known only when the program runs is converted to the unit its field
+names, by [`Table.read`](astrobaryon-table.md). Other values read from files are roadmap 4.2.3.

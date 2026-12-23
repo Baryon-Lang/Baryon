@@ -218,6 +218,6 @@ def main() -> Raises[None, OSError]:
     assert_eq!(ran.status.code(), Some(101));
     assert_eq!(
         panic_report(&ran).lines().next(),
-        Some("panic: assertion failed: bufsize >= 0, \"bufsize must be non-negative\"")
+        Some("panic: assertion failed: bufsize must be non-negative")
     );
 }

@@ -1,21 +1,19 @@
 //! A FITS `Header`'s values (decision 0044 and its amendment of 2026-12-20): `header[key]` and
-//! `header[index]`, `header.get(key, default)`, `key in header`, `header[key] = value`,
-//! `header.comments[key]` read and set, and a `Card`'s `card.value`, as `AstroPy`'s `Header`
-//! and `Card` read and set them.
+//! `header[index]`, `header.get(key, default)`, `header[key] = value`, `header.comments[key]`
+//! read and set, and a `Card`'s `card.value`, as `AstroPy`'s `Header` and `Card` read and set
+//! them. `key in header` is the class's own `__contains__` (decision 0101).
 //!
 //! A card holds a string, an integer, a float or a logical value, and a Baryon value has one
 //! type, so a read takes its type from the context, as `exposure: float = header["EXPTIME"]`
 //! does, and a write from the value. Each is a call of a function of the library's
 //! `<std>/fits_header_access.byn`, which reads and writes the cards' text: the checker records
-//! the call on the subscript, the comparison, the attribute or the target, and lowering lowers
-//! it as any call is lowered. An `int` key is an index and calls the function whose name ends
-//! `_at`. A read raises `KeyError` for a missing card or one of another type, and an index
-//! `IndexError` past either end.
+//! the call on the subscript, the attribute or the target, and lowering lowers it as any call is
+//! lowered. An `int` key is an index and calls the function whose name ends `_at`. A read raises
+//! `KeyError` for a missing card or one of another type, and an index `IndexError` past either end.
 //!
 //! The header of a write and of `header.comments` is a place whose type is known before the
 //! statement is checked: a variable, a field, as in `ccd.meta["EXPTIME"] = 30.0`, an element of a
 //! list or a tuple, or a value of a dict (roadmap 1.9.2034 and 1.9.2055, issues #1935 and #1972).
-//! The header of `in` can be any value, a call's result included.
 
 use super::Body;
 use super::calls::Arguments;
@@ -45,7 +43,7 @@ impl<'db> Body<'db> {
     /// The type of the place `node`, found from the types of its variable, fields and
     /// elements without checking it, so that nothing is reported or recorded; `None` for
     /// anything else, whose type only a check finds.
-    fn place_type(&mut self, node: NodeId) -> Option<Type<'db>> {
+    pub(super) fn place_type(&mut self, node: NodeId) -> Option<Type<'db>> {
         match self.tree.kind(node) {
             SyntaxKind::Name => {
                 if let Some((_, narrowed)) = self.narrowed_local(node) {
@@ -80,6 +78,7 @@ impl<'db> Body<'db> {
                 match base.kind(self.db) {
                     TypeKind::List(element) => Some(*element),
                     TypeKind::Dict { value, .. } => Some(*value),
+                    TypeKind::Struct(_) => self.handed_out(base),
                     TypeKind::Tuple(items) => {
                         let Some(Value::Integer(position)) = self.lowerer.evaluate_quietly(index)
                         else {
@@ -114,15 +113,7 @@ impl<'db> Body<'db> {
         };
         let Some(kind) = expected.and_then(|ty| self.card_kind(ty)) else {
             self.expression(key, None);
-            return self.lowerer.error(
-                node,
-                "the type of a header value comes from where it goes",
-                "type not known",
-                Some(
-                    "give it a type, such as `exposure: float = header[\"EXPTIME\"]`; a card \
-                     holds a `str`, an `int`, a `float` or a `bool` (decision 0044)",
-                ),
-            );
+            return self.untyped_header_value(node);
         };
         let function = format!("_get_{kind}{}", self.key_suffix(key));
         let arguments = Arguments {
@@ -132,6 +123,19 @@ impl<'db> Body<'db> {
         let ty = self.header_call(node, &function, (value, base), &arguments);
         self.forget_early(&[key]);
         self.read_value(node, ty)
+    }
+
+    /// The error for `node`, a read of a header's value where the context gives no type.
+    pub(super) fn untyped_header_value(&mut self, node: NodeId) -> Type<'db> {
+        self.lowerer.error(
+            node,
+            "the type of a header value comes from where it goes",
+            "type not known",
+            Some(
+                "give it a type, such as `exposure: float = header[\"EXPTIME\"]`; a card \
+                 holds a `str`, an `int`, a `float` or a `bool` (decision 0044)",
+            ),
+        )
     }
 
     /// The value a header read, a call of type `ty` at `node`, gives once its error is passed
@@ -273,35 +277,6 @@ impl<'db> Body<'db> {
         ty
     }
 
-    /// `key in header` or `key not in header`, the comparison `node` by `operator` whose sides
-    /// are checked already, when `right` is a `Header`: a `bool`. `None` for any other
-    /// comparison, and for a chain of more than `count` 1.
-    pub(super) fn header_contains(
-        &mut self,
-        (node, count): (NodeId, usize),
-        operator: syntax::Operator,
-        left: (NodeId, Type<'db>),
-        right: (NodeId, Type<'db>),
-    ) -> Option<Type<'db>> {
-        let function = match operator {
-            syntax::Operator::In => "_contains",
-            syntax::Operator::NotIn => "_lacks",
-            _ => return None,
-        };
-        if count != 1 || !self.is_header(right.1) {
-            return None;
-        }
-        let arguments = Arguments {
-            positional: vec![left.0],
-            keywords: Vec::new(),
-        };
-        // The call reads the key's type found here in place of checking it again.
-        self.checked_early.insert(left.0, left.1);
-        let ty = self.header_call(node, function, right, &arguments);
-        self.forget_early(&[left.0]);
-        Some(ty)
-    }
-
     /// `header[key] = value` or `header[key] = (value, comment)`, the assignment of `value` to
     /// the subscript `target`, when it is one of a place that holds a `Header`; returns
     /// whether it did.
@@ -386,7 +361,7 @@ impl<'db> Body<'db> {
 
     /// The name the library's functions give a card of type `ty`: `str`, `int`, `float` or
     /// `bool`, or `None` for a type no card holds.
-    fn card_kind(&self, ty: Type<'db>) -> Option<&'static str> {
+    pub(super) fn card_kind(&self, ty: Type<'db>) -> Option<&'static str> {
         match ty.kind(self.db) {
             TypeKind::Str => Some("str"),
             TypeKind::Primitive(Primitive::Integer(Integer::I64)) => Some("int"),
@@ -398,7 +373,7 @@ impl<'db> Body<'db> {
 
     /// The call `node` of the library function `function` of `<std>/fits.byn`, with the
     /// `Header` `header` of type `base` as its receiver, then `arguments`.
-    fn header_call(
+    pub(super) fn header_call(
         &mut self,
         node: NodeId,
         function: &str,

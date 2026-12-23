@@ -230,47 +230,34 @@ error: `t` is changed by this call and also passed to it
     );
 }
 
-/// A comparison chain lowers an `in` or `is` link on its own, so an operand shared with the next
-/// link that is not a plain variable, a field or a constant would be computed twice, and an
-/// `Owned` argument in it moved twice (roadmap 1.9.873, Neon's issue #1326). Plain operands are
-/// fine.
+/// A chain with an `in` or `is` link computes the operand it shares with the next link once, so
+/// an `Owned` argument in it moves once (roadmap 1.9.873, Neon's issue #1326, and 3.34.1): the
+/// chain is clean, and only a second move of the variable is reported.
 #[test]
-fn a_chain_with_in_or_is_computes_a_shared_operand_once() {
+fn a_chain_with_in_or_is_moves_a_shared_operand_once() {
     let program = r#"def consume_to_int(s: Owned[str]) -> i64:
     print(s)
     return 1
 
 
-def take_opt(s: Owned[str]) -> str | None:
-    return s + "_ok"
-
-
 def main() -> None:
     s: str = "hello_" + "world"
     print(0 < consume_to_int(s) in [1, 2])
-    t: str = "hello_" + "world"
-    other: str | None = "hello_" + "world_ok"
-    print(None is not take_opt(t) == other)
-    xs = [1, 2]
-    n = 1
-    print(0 < n in xs, 0 < len(xs) < 3)
+    print(0 < consume_to_int(s) in [1, 2])
 "#;
     assert_eq!(
         check_one(program),
         "\
-error: a chain with `in` or `is` would compute this operand twice
-  --> main.byn:12:15
-   |
-12 |     print(0 < consume_to_int(s) in [1, 2])
-   |               ^^^^^^^^^^^^^^^^^ shared by two comparisons
-   = note: compute it once into a variable first: `value = consume_to_int(s)`
-
-error: a chain with `in` or `is` would compute this operand twice
-  --> main.byn:15:23
-   |
-15 |     print(None is not take_opt(t) == other)
-   |                       ^^^^^^^^^^^ shared by two comparisons
-   = note: compute it once into a variable first: `value = take_opt(t)`"
+error: `s` was moved
+ --> main.byn:9:30
+  |
+9 |     print(0 < consume_to_int(s) in [1, 2])
+  |                              ^ read after the move
+ ::: main.byn:8:30
+  |
+8 |     print(0 < consume_to_int(s) in [1, 2])
+  |                              - `s` moved here
+  = note: to keep both, move a copy: `s.copy()`"
     );
 }
 

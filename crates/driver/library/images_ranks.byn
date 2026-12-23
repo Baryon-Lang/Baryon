@@ -1,0 +1,133 @@
+"""Internal file of the image library (roadmap 4.8.7.8): the median blur of pictures of 8 and
+16 bits. A program cannot import this file.
+
+Such a sample has few values, so the pixels of the circle need not be sorted. They are counted, one
+counter for each value, and from one pixel to the next only those that leave the circle and those
+that enter it are counted again. The middle one is found by adding up counters. Next to them are
+sums of some counters each, which let it skip most of them.
+
+The order of sRGB numbers is the order of the light they stand for, so no sample is changed into
+light, and the result is that of `median_blurred` in `images_smooth`, to the last step.
+
+Source: Huang, Yang and Tang, "A fast two-dimensional median filtering algorithm" (IEEE Transactions
+on Acoustics, Speech, and Signal Processing 27, 1979).
+"""
+
+from math import floor, sqrt
+
+_STEPS: Final = 1024.0  # the steps in which an alpha counts, as in `images_smooth`
+
+
+def median_bytes(samples: Array[u8, 3], radius: int) -> Array[u8, 3]:
+    """8-bit `samples`, rows by columns by channels, each replaced by the middle one, in order, of
+    its channel in the circle of `radius` pixels, at least 0, around it. The circle reaches half a
+    pixel further, which makes it rounder. The edge pixels repeat outwards.
+
+    The last of 2 or 4 channels is the alpha. A pixel counts for colour by it, so a clear one does
+    not, and where all are clear the result is black. The time grows with the radius."""
+    return _medians(samples, radius, 4, _from_byte, _to_byte)
+
+
+def median_words(samples: Array[u16, 3], radius: int) -> Array[u16, 3]:
+    """The same for 16-bit `samples`."""
+    return _medians(samples, radius, 8, _from_word, _to_word)
+
+
+def _medians[T: Number](
+    samples: Array[T, 3], radius: int, half: int, number: Callable[[T], int],
+    sample: Callable[[int], T],
+) -> Array[T, 3]:
+    """The medians of samples of twice `half` bits, which `number` and `sample` change to and from
+    whole numbers."""
+    rows, columns, channels = samples.shape
+    out = Array.zeros((rows, columns, channels), T)
+    colors = channels - 1 if channels % 2 == 0 else channels
+    group = 2**half
+    reaches = Array.zeros(2 * radius + 1, int)
+    for i in range(len(reaches)):
+        reaches[i] = _reach(radius, i - radius)
+    weights = Array.ones(group * group, i32)
+    if colors < channels:
+        for i in range(len(weights)):
+            weights[i] = i32(floor(i / (group * group - 1) * _STEPS + 0.5))
+    for row in prange(rows):
+        # What the circle can meet on its way along the row. The number at `[column + radius, i]` is
+        # that of the row `i - radius` below and the column before `column`, where it starts.
+        near = Array.zeros((columns + 2 * radius + 1, len(reaches)), i32)
+        shares = Array.ones((columns + 2 * radius + 1, len(reaches)), i32)
+        for channel in range(channels):
+            is_weighed = channel < colors and colors < channels
+            for i in range(len(reaches)):
+                y = max(0, min(row + i - radius, rows - 1))
+                for x in range(near.shape[0]):
+                    column = max(0, min(x - radius - 1, columns - 1))
+                    near[x, i] = i32(number(samples[y, column, channel]))
+                    if is_weighed:
+                        shares[x, i] = weights[number(samples[y, column, colors])]
+            if colors < channels and not is_weighed:
+                shares.fill(i32(1))
+            counts, sums = Array.zeros(group * group, i32), Array.zeros(group, i32)
+            total = 0
+            for i in range(len(reaches)):
+                for x in range(radius - reaches[i], radius + reaches[i] + 1):
+                    counts[int(near[x, i])] += shares[x, i]
+                    sums[int(near[x, i]) >> half] += shares[x, i]
+                    total += int(shares[x, i])
+            # The group with the middle one, and what is counted in those before it.
+            place, before = 0, 0
+            for column in range(columns):
+                for i in range(len(reaches)):
+                    left, right = column + radius - reaches[i], column + radius + 1 + reaches[i]
+                    old, new = int(near[left, i]), int(near[right, i])
+                    less, more = shares[left, i], shares[right, i]
+                    counts[old] -= less
+                    counts[new] += more
+                    sums[old >> half] -= less
+                    sums[new >> half] += more
+                    before -= int(less) if old >> half < place else 0
+                    before += int(more) if new >> half < place else 0
+                    total += int(more) - int(less)
+                if total == 0:
+                    continue
+                wanted = (total + 1) // 2
+                while before >= wanted:
+                    place -= 1
+                    before -= int(sums[place])
+                while before + int(sums[place]) < wanted:
+                    before += int(sums[place])
+                    place += 1
+                value = place * group
+                so_far = before + int(counts[value])
+                while so_far < wanted:
+                    value += 1
+                    so_far += int(counts[value])
+                out[row, column, channel] = sample(value)
+    return out
+
+
+def _reach(radius: int, away: int) -> int:
+    """How many columns to each side the circle of `radius` reaches, `away` rows from its middle."""
+    most = radius * radius + radius - away * away
+    reach = int(sqrt(f64(most)))
+    # The square root of a large number can be rounded up to the next whole one.
+    return reach - 1 if reach * reach > most else reach
+
+
+def _from_byte(sample: u8) -> int:
+    """`sample` as an `int`."""
+    return int(sample)
+
+
+def _to_byte(value: int) -> u8:
+    """`value`, 0 to 255, as a sample."""
+    return u8(value)
+
+
+def _from_word(sample: u16) -> int:
+    """`sample` as an `int`."""
+    return int(sample)
+
+
+def _to_word(value: int) -> u16:
+    """`value`, 0 to 65535, as a sample."""
+    return u16(value)

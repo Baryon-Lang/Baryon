@@ -6,6 +6,7 @@
 //! Each can fail with `OSError`. `getdata` gives an `Array[T, rank]` whose element type and
 //! rank come from the context, as `Array.load`'s do, else `Array[f64, 2]`; the runtime checks
 //! the image against them. A FITS image holds integers or floats, so `T` is one of those.
+//! `getval` gives one value of a header, typed by the context (roadmap 4.2.5.8).
 //! `getheader` gives the library's `Header`, whose values the `fits_header` module reads.
 //! Where the context needs a `DataFrame`, `getdata` reads a binary table instead, and `writeto`
 //! of a frame writes one, which the `fits_table` module checks (decision 0079, roadmap 4.2.5.2).
@@ -43,6 +44,7 @@ impl<'db> Body<'db> {
         match member {
             "getdata" => self.fits_getdata(node, arguments, expected),
             "getheader" => self.fits_getheader(node, arguments),
+            "getval" => self.fits_getval(node, arguments, expected),
             "writeto" => self.fits_writeto(node, arguments),
             _ => {
                 self.untyped(arguments);
@@ -121,6 +123,36 @@ impl<'db> Body<'db> {
         };
         self.record_fits(node, "fits.getheader", given);
         self.raises_library_error(node, header, "OSError")
+    }
+
+    /// `fits.getval(filename, keyword, ext=0)`: a value of a header, typed by the context
+    /// `expected` as `header[keyword]` is, through the library's `_getval_float` and its kin.
+    fn fits_getval(
+        &mut self,
+        node: NodeId,
+        arguments: &Arguments,
+        expected: Option<Type<'db>>,
+    ) -> Type<'db> {
+        let names = ["filename", "keyword", "ext"];
+        let Some(given) = self.fits_arguments(node, arguments, &names, 2, "fits.getval") else {
+            return self.lowerer.unknown();
+        };
+        let Some(path) = given[0] else {
+            return self.lowerer.unknown();
+        };
+        let Some(kind) = expected.and_then(|ty| self.card_kind(ty)) else {
+            self.untyped(arguments);
+            return self.untyped_header_value(node);
+        };
+        let str = Type::new(self.db, TypeKind::Str);
+        let found = self.expression(path, Some(str));
+        self.expect(path, str, found, "a path is");
+        let rest = Arguments {
+            positional: given[1..].iter().copied().flatten().collect(),
+            keywords: Vec::new(),
+        };
+        let function = format!("_getval_{kind}");
+        self.header_call(node, &function, (path, str), &rest)
     }
 
     /// `fits.writeto(filename, data, header=None, overwrite=False, *, checksum=False)`. The
