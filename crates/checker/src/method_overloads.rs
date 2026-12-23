@@ -38,7 +38,9 @@ impl Classes<'_> {
         for (name, defined) in by_name {
             let mut seen: Vec<Item<'_>> = Vec::new();
             for &method in &defined {
-                let Some(&earlier) = seen.iter().find(|&&earlier| self.clash(earlier, method))
+                let Some(&earlier) = seen
+                    .iter()
+                    .find(|&&earlier| self.clash(class, earlier, method))
                 else {
                     seen.push(method);
                     continue;
@@ -76,10 +78,10 @@ impl Classes<'_> {
         }
     }
 
-    /// Whether the methods `earlier` and `later`, of one name in one struct, could never be
+    /// Whether the methods `earlier` and `later`, of one name in the struct `class`, could never be
     /// told apart: both exist for some receiver type (decision 0087), and one is a property or
     /// both take the same parameter types after the receiver.
-    fn clash(&self, earlier: Item<'_>, later: Item<'_>) -> bool {
+    fn clash(&self, class: Item<'_>, earlier: Item<'_>, later: Item<'_>) -> bool {
         let (first, second) = (
             receivers::receiver_arguments(self.db, earlier),
             receivers::receiver_arguments(self.db, later),
@@ -89,7 +91,7 @@ impl Classes<'_> {
         }
         is_property(self.db, earlier)
             || is_property(self.db, later)
-            || receivers::parameter_types(self.db, earlier)
-                == receivers::parameter_types(self.db, later)
+            || receivers::parameter_types(self.db, class, earlier)
+                == receivers::parameter_types(self.db, class, later)
     }
 }

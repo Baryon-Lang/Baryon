@@ -207,6 +207,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   of its bytes, as in AstroPy. A table's header stopped the program with an index out of range, and
   `fits.getheader` kept the character and then could not read the card's value (issue #2464,
   roadmap 1.9.2190).
+- Two functions of a class without `self` may share a name when only their first parameter differs,
+  `make(pixels: Array[u8, 3])` and `make(pixels: Array[u16, 3])`; they were refused as defined twice
+  ([Methods defined more than once](docs/reference/overloads.md#methods-and-__init__-defined-more-than-once),
+  [#2186](https://github.com/Baryon-Lang/Baryon/issues/2186), found by Claude, roadmap 1.9.2121).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
