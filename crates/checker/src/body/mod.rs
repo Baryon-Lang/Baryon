@@ -45,6 +45,7 @@ mod class_values;
 mod clock;
 mod collections;
 mod comparable;
+mod compared_items;
 mod complex;
 mod conditionals;
 mod default_calls;

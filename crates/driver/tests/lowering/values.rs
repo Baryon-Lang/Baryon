@@ -310,28 +310,22 @@ fn(_1: i64) -> None {
     );
 }
 
-/// `==` on a dict, or on a tuple or a list that holds a struct or a dict, is not built yet, and
-/// the error names the comparison and the item's type at the comparison (roadmap 1.9.224).
+/// `==` on two dicts is not built yet, and the error names the comparison and the type at the
+/// comparison (roadmap 1.9.224). A tuple or a list that holds one is an error of the check
+/// (roadmap 1.9.1442).
 #[test]
-fn comparisons_of_items_not_built_are_errors_that_name_the_type() {
+fn a_comparison_of_dicts_is_an_error_that_names_the_type() {
     let program = "\
-        def compare(a: tuple[int, dict[int, int]], b: list[dict[int, int]]):\n\
-        \x20   print(a == a, b != b)\n";
+        def compare(a: dict[int, int], b: dict[int, int]):\n\
+        \x20   print(a == b)\n";
     assert_eq!(
         lower(program, "compare"),
         "\
 error: lowering does not handle `==` on values of type `dict[i64, i64]` yet
  --> main.byn:2:12
   |
-2 |     print(a == a, b != b)
+2 |     print(a == b)
   |            ^^^^^ not lowered yet
-  = note: the compiler lowers more of the language as roadmap item 1.9.3 continues
-
-error: lowering does not handle `!=` on values of type `dict[i64, i64]` yet
- --> main.byn:2:20
-  |
-2 |     print(a == a, b != b)
-  |                    ^^^^^ not lowered yet
   = note: the compiler lowers more of the language as roadmap item 1.9.3 continues"
     );
 }
@@ -376,28 +370,5 @@ fn(_1: tuple[i64, i64], _2: tuple[i64, i64]) -> bool {
     }
 }
 "
-    );
-}
-
-/// `None in` a list whose elements are a union with `None` is not built yet, and is an error, as
-/// it is for a `list[T | None]`; the answer was always `False` (issue #2260).
-#[test]
-fn none_in_a_list_of_unions_is_an_error() {
-    let program = "\
-        class Cat(Struct):\n\
-        \x20   n: int\n\n\n\
-        class Dog(Struct):\n\
-        \x20   n: int\n\n\n\
-        def missing(pets: list[Cat | Dog | None]):\n\
-        \x20   print(None in pets)\n";
-    assert_eq!(
-        lower(program, "missing"),
-        "\
-error: lowering does not handle `in` on a list of `Cat | Dog | None` yet
-  --> main.byn:10:15
-   |
-10 |     print(None in pets)
-   |               ^^^^^^^^ not lowered yet
-   = note: the compiler lowers more of the language as roadmap item 1.9.3 continues"
     );
 }

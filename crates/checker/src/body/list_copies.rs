@@ -44,6 +44,22 @@ impl<'db> Body<'db> {
         self.unasked_copies(node, "a slice", (list, element), &hint);
     }
 
+    /// Reports the assignment into the slice `target` of a list of type `list`, `ps[1:3] = more`,
+    /// when it would copy elements that own memory: those it takes from `more`, and those it
+    /// keeps, since the list is rebuilt.
+    pub(super) fn list_slice_stored(&mut self, target: NodeId, list: Type<'db>) {
+        let Some(element) = self.owning_element(list) else {
+            return;
+        };
+        let values = self.tree.child(target, Role::Value);
+        let values = values.map_or("values", |values| self.tree.text(values, self.text));
+        let hint = format!(
+            "assign one element at a time, `{values}[i] = value`, or `append` what the new list \
+             holds to an empty one"
+        );
+        self.unasked_copies(target, "assigning to a slice", (list, element), &hint);
+    }
+
     /// Reports `left operator right` at `node`, where one is a list of type `list`, when it would
     /// copy elements that own memory: those of a joined list that a variable holds, since a new
     /// list gives its elements up, and those of any repeated list.

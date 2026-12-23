@@ -1,6 +1,7 @@
 //! Comparisons of tuples and of lists, item by item as Python compares them (language reference,
 //! "Tuples and lists"; roadmap 1.7.47): `a.shape == b.shape`, `(year, month) < (2026, 6)`,
-//! `xs != ys`, and `x in t` on a tuple or on a list of tuples or lists.
+//! `xs != ys`, and `x in t` on a tuple or on a list of tuples, lists, paths or
+//! values that may be `None`.
 //!
 //! Two sequences are equal when they have the same length and every pair of items is equal, and
 //! the walk stops at the first pair that is not. The order of two is the order of their first
@@ -92,8 +93,9 @@ impl<'db> Builder<'db> {
     }
 
     /// `value in container` or `value not in container` into `place`, for a tuple, or for a list
-    /// whose elements are tuples or lists: whether any item equals `value`, stopping at the first
-    /// that does. An item of another kind than `value`, as in `1 in (1, "a")`, equals nothing.
+    /// of anything but numbers, `bool`s, enums and `str`s: whether any item equals `value`,
+    /// stopping at the first that does. An item of another kind than `value`, as in
+    /// `1 in (1, "a")`, equals nothing.
     ///
     /// Cost: up to one comparison an item.
     pub(crate) fn sequence_contains(

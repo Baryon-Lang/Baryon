@@ -54,7 +54,9 @@ if image.shape == model.shape and pixel != (255, 0, 0):
 A pair of items follows the rules of the two on their own. An `i64` beside a `str`, or a variable
 `u8` beside an `i64`, is a compile error, and number literals take the type of the item across from
 them, so `pixel == (255, 0, 0)` works for a tuple of `u8`s. Items may be tuples, lists and
-`T | None` themselves. Structs, dicts and arrays inside a tuple or a list are not compared yet.
+`T | None` themselves. Structs, dicts and arrays inside a tuple or a list are not compared yet:
+`==`, `in` and `count` on such a list are compile errors, also where the struct has `__eq__`.
+Compare the items in a loop, `if star == wanted:`.
 
 A NaN equals nothing, itself included, and so a tuple or a list that holds one is not equal to
 itself. Python first asks whether the two items are the same object, so its answer there depends on
@@ -91,7 +93,8 @@ iteration and list comprehensions. A list is for building up data of unknown len
   end panics. A slice of structs, arrays or lists needs its copies written, as above.
 - **`x in values`** compares `x` with each element in the type both convert to, as `==` does:
   `2.5 in [1, 2, 3]` is `False`, and `300 in` a `list[u8]` is `False`. A value that can never
-  equal an element, such as a `str` in a `list[int]`, is a compile error. A list written out there,
+  equal an element, such as a `str` in a `list[int]`, is a compile error. `None in readings` asks
+  whether an element is `None`. A list written out there,
   `code in [1, 2, 5]` or `unit in ["deg", "rad"]`, costs only the comparisons: no list is made,
   unless it holds text that is computed, such as an f-string.
 - **`pop`** takes the last element out and gives it; `pop` with an index, `values.pop(0)`, is
@@ -102,7 +105,8 @@ iteration and list comprehensions. A list is for building up data of unknown len
   list, one pass over both. A slice with a step, `values[::2] = more`, writes over the elements
   it takes, in place, so `more` must have as many: any other length panics, where Python raises a
   `ValueError`, `attempt to assign sequence of size 3 to extended slice of size 2`.
-  `values[::-1] = values` turns a list round.
+  `values[::-1] = values` turns a list round. Assigning to a slice of structs, arrays or lists is
+  a compile error: assign one element at a time, `stars[i] = star`.
 - **Unpacking**, `y, x = position`, gives each name an element, in assignments and as the target
   of a loop, `for y, x in positions`. The list's length is checked when it runs, and a list of
   another length panics with both counts: `too many values to unpack (expected 2, got 3)`. A

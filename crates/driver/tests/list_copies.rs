@@ -196,7 +196,7 @@ def rest[T](values: list[T]) -> list[T]:
 def main():
     stars = [Star(1.0)] + [Star(2.0)]
     stars += [Star(3.0)]
-    stars[:1] = [Star(4.0)]
+    stars[0] = Star(4.0)
     print(len(stars), rest([1, 2]), [\"a\"] * 2, [\"a\", \"b\"][1:])
 ";
     assert_eq!(check_one(fine), "");
@@ -242,5 +242,47 @@ fn elements_without_a_copy_say_so() {
     assert!(
         report.contains("= note: a `File` cannot be copied, so neither can a value that holds one"),
         "{report}"
+    );
+}
+
+/// Assigning into a slice rebuilds the list, so it would copy too (roadmap 1.9.1442, issue #2525).
+#[test]
+fn assigning_to_a_slice_is_an_error() {
+    let program = "\
+class Star(Struct):
+    flux: f64
+
+
+def main():
+    stars = [Star(1.0), Star(2.0)]
+    more = [Star(3.0)]
+    stars[0:1] = more
+    stars[::2] = [Star(3.0)]
+    rows = [[1], [2]]
+    rows[1:] = [[3]]
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: assigning to a slice of a `list[Star]` would copy elements that own memory
+ --> main.byn:8:5
+  |
+8 |     stars[0:1] = more
+  |     ^^^^^^^^^^ not copied unasked
+  = note: assign one element at a time, `stars[i] = value`, or `append` what the new list holds to an empty one
+
+error: assigning to a slice of a `list[Star]` would copy elements that own memory
+ --> main.byn:9:5
+  |
+9 |     stars[::2] = [Star(3.0)]
+  |     ^^^^^^^^^^ not copied unasked
+  = note: assign one element at a time, `stars[i] = value`, or `append` what the new list holds to an empty one
+
+error: assigning to a slice of a `list[list[i64]]` would copy elements that own memory
+  --> main.byn:11:5
+   |
+11 |     rows[1:] = [[3]]
+   |     ^^^^^^^^ not copied unasked
+   = note: assign one element at a time, `rows[i] = value`, or `append` what the new list holds to an empty one"
     );
 }

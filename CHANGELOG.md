@@ -28,7 +28,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - A slice, `+` or `*` of a list of structs, arrays or lists is a compile error that shows the
   copies to write, such as `[stars[i].copy() for i in range(1, len(stars))]`, where the build
   stopped with "not lowered yet" ([Lists](docs/reference/collection-types.md#lists), roadmap
-  1.7.83).
+  1.7.83). So is assigning into a slice of one, and `==`, `in` or `count` on a list or tuple that
+  holds structs, dicts or arrays (roadmap 1.9.1442).
+- `None in readings` and `2.5 in readings` on a list that may hold `None`, and `path in paths`
+  ([Lists](docs/reference/collection-types.md#lists), roadmap 1.9.1442).
 - `min` and `max` of a list of `bool`s, `str`s or tuples, `max(words, key=len)`, and
   `min(times, default=0.0)` or `default=None` for a list that may be empty
   ([The smallest and largest element](docs/reference/collection-types.md#the-smallest-and-largest-element),

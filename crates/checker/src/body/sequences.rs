@@ -58,6 +58,9 @@ impl<'db> Body<'db> {
                 self.lowerer.error(node, &message, "different types", None);
             } else {
                 self.comparable(node, operator, a, b);
+                if self.lowerer.diagnostics.len() == reported {
+                    self.uncompared_item(node, symbol, (a, b));
+                }
             }
             if self.lowerer.diagnostics.len() > reported {
                 break;
@@ -67,7 +70,7 @@ impl<'db> Body<'db> {
     }
 
     /// The type of a present value of `ty`: the `T` of a `T | None`, or `ty` itself.
-    fn value_type(&self, ty: Type<'db>) -> Type<'db> {
+    pub(super) fn value_type(&self, ty: Type<'db>) -> Type<'db> {
         match ty.kind(self.db) {
             TypeKind::Optional(value) => *value,
             _ => ty,
@@ -114,6 +117,11 @@ impl<'db> Body<'db> {
         let never =
             |&item: &Type<'db>| self.never_equal(sought, item) || (array && self.outer_kind(item));
         if items.is_empty() || !items.iter().all(never) {
+            for &item in items {
+                if self.uncompared_item(node, asked, (sought, item)) {
+                    return;
+                }
+            }
             return;
         }
         let message = format!(

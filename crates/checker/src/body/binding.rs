@@ -106,7 +106,9 @@ impl<'db> Body<'db> {
             let read_into = self.is_view(target)
                 && (matches!(held.kind(self.db), TypeKind::List(_))
                     || self.unit_view(held).1.is_some());
-            if !read_into && filled.is_none() {
+            if read_into {
+                self.list_slice_stored(target, held);
+            } else if filled.is_none() {
                 self.consume(value, ty);
             }
             match filled {

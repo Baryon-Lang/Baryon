@@ -465,26 +465,26 @@ checked 1 file(s): 3 error(s)
 ```
 
 A few things pass `baryon check` and stop when the program is built instead, because the
-language allows them and the code generator does not handle them yet. Assigning into a slice of
-a list of lists is one; the message names the form and the type, and
+language allows them and the code generator does not handle them yet. Comparing two dicts with
+`==` is one; the message names the form and the type, and
 [What builds today](../reference/status.md) lists every such gap.
 
-File `rows/main.byn`:
+File `tables/main.byn`:
 
 ```python
 def main():
-    rows = [[1, 2], [3, 4]]
-    rows[:1] = [[5, 6]]
-    print(rows)
+    first = {"x": 1}
+    second = {"x": 1}
+    print(first == second)
 ```
 
 ```text
-$ baryon run rows
-error: lowering does not handle assigning into a slice of a list of `list[i64]` yet
- --> main.byn:3:5
+$ baryon run tables
+error: lowering does not handle `==` on values of type `dict[str, i64]` yet
+ --> main.byn:4:16
   |
-3 |     rows[:1] = [[5, 6]]
-  |     ^^^^^^^^ not lowered yet
+4 |     print(first == second)
+  |                ^^^^^^^^^^ not lowered yet
   = note: the compiler lowers more of the language as roadmap item 1.9.3 continues
 
 ```
