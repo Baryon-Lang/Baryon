@@ -529,3 +529,14 @@ def sort_list():
     show(xs[0])
     xs.sort(reverse=True)
     show(xs[0])
+
+
+# site: remove_from_list
+# A value found and taken out, given as a temporary and as one of the list's own elements.
+def remove_from_list():
+    xs = [NEW1, NEW2, NEW1, NEW3]
+    xs.remove(make(1))
+    xs.remove(xs[1])
+    print(len(xs), xs.index(make(3)), xs.index(xs[0]))
+    show(xs[0])
+    show(xs[1])

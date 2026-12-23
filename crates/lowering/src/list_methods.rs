@@ -29,6 +29,10 @@ impl Builder<'_> {
             ("copy", []) => self.built_copy(place, list, node),
             ("sort", [] | [_]) => self.list_sort(place, list, arguments.first().copied(), node),
             ("reverse", []) => self.list_reverse(&place, list, node),
+            ("index", &[value, ref bounds @ ..]) => {
+                self.list_index(place, list, (value, bounds), node);
+            }
+            ("remove", &[value]) => self.list_remove(&place, list, value, node),
             ("count", &[value]) => self.list_count(&place, list, value, node),
             _ => self.unsupported(node, "this method of a list"),
         }

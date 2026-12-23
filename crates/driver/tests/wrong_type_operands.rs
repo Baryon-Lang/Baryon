@@ -139,6 +139,23 @@ fn list_edits_name_what_they_refuse() {
             "error: `list.insert` takes no keyword arguments",
         ),
         ("xs.clear(1)", "error: `list.clear` takes no arguments"),
+        ("xs.remove()", "error: `list.remove` takes one value"),
+        (
+            "xs.remove(\"a\")",
+            "error: `remove` cannot find a `str` in a `list[i64]`",
+        ),
+        (
+            "xs.index()",
+            "error: `list.index` takes a value, and where to start and stop",
+        ),
+        (
+            "xs.index(1, 0.5)",
+            "error: an index must be an integer, found `f64`",
+        ),
+        (
+            "for x in xs:\n        xs.remove(x)",
+            "error: `xs` cannot be changed while a loop goes over it",
+        ),
         (
             "for x in xs:\n        xs.insert(0, x)",
             "error: `xs` cannot be changed while a loop goes over it",

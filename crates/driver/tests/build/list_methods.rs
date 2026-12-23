@@ -317,3 +317,113 @@ fn a_pop_out_of_range_panics() {
         );
     }
 }
+
+/// `remove` and `index` of numbers, text, tuples, enums, lists and values that may be `None`, the
+/// value written, built, or an element of the list itself.
+const FOUND: &str = "\
+class Phase(Enum):
+    GAS = 1
+    ICE = 2
+
+
+def at(i: int) -> int:
+    print(\"at\", i)
+    return i
+
+
+def drop_first(names: InOut[list[str]], name: str):
+    names.remove(name)
+
+
+def main():
+    xs = [3, 1, 2, 1]
+    xs.remove(1)
+    print(xs, xs.index(1), xs.index(3))
+    xs.remove(xs[0])
+    print(xs)
+    names = [f\"n{k % 3}\" for k in range(7)]
+    names.remove(\"n1\")
+    drop_first(names, f\"n{2}\")
+    names.remove(names[2])
+    print(names, names.index(\"n2\"), names.index(\"n0\", 1), names.index(\"n0\", -3, 100))
+    print([1.5, 2.0].index(2), [1, 2, 3].index(3.0), [True, False].index(False))
+    t = [(1, \"a\"), (2, \"b\")]
+    print(t.index((2, \"b\")))
+    t.remove((1, \"a\"))
+    print(t)
+    maybe = [1.0, None, 3.0]
+    maybe.remove(None)
+    print(maybe, maybe.index(3.0))
+    phases = [Phase.GAS, Phase.ICE]
+    print(phases.index(Phase.ICE))
+    phases.remove(Phase.GAS)
+    print(len(phases))
+    rows = [[1], [2, 3]]
+    rows.remove([1])
+    print(rows, rows.index([2, 3]))
+    print(names.index(\"n0\", at(0), at(2)))
+    d = {\"k\": [\"a\", \"b\"]}
+    d[\"k\"].remove(\"a\")
+    print(d)
+    u: list[u8] = [250, 5]
+    print(u.index(5))
+";
+
+/// What Python prints for the same program.
+#[test]
+fn a_value_is_found_and_taken_out() {
+    prints(
+        "list-found",
+        FOUND,
+        "\
+[3, 2, 1] 2 0
+[2, 1]
+['n0', 'n0', 'n2', 'n0'] 2 1 1
+1 2 1
+1
+[(2, 'b')]
+[1.0, 3.0] 1
+1
+1
+[[2, 3]] 0
+at 0
+at 2
+0
+{'k': ['b']}
+1
+",
+    )
+    .unwrap();
+}
+
+/// A value that is not in the list stops the program, which names it as Python's `repr` does.
+#[test]
+fn a_value_that_is_not_there_panics() {
+    for (number, (list, call, shown)) in [
+        ("[1, 2]", "xs.remove(7)", "7"),
+        ("[1, 2]", "xs.index(1, 1)", "1"),
+        ("[\"mass\"]", "xs.remove(f\"flu{\"x\"}\")", "'flux'"),
+        ("[(1, \"a\")]", "xs.index((2, \"b\"))", "(2, 'b')"),
+        ("[[1.5], []]", "xs.remove([2.5])", "[2.5]"),
+        ("[\"a\", None]", "xs.remove(wanted)", "'zz'"),
+        ("[\"a\"]", "xs.index(unset)", "None"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let text = format!(
+            "def main():\n    wanted, unset = maybe(\"zz\"), maybe(\"\")\n    xs = {list}\n    {call}\n    \
+             print(wanted, unset)\n\n\ndef maybe(text: str) -> str | None:\n    \
+             return text.copy() if len(text) > 0 else None\n"
+        );
+        let directory = package(&format!("list-missing-{number}"), &[("main.byn", &text)]).unwrap();
+        let (output, program) = baryon_build(&directory).unwrap();
+        assert!(output.status.success(), "{}", stderr(&output));
+        let ran = Command::new(&program).output().unwrap();
+        assert_eq!(ran.status.code(), Some(101), "{ran:?}");
+        assert_eq!(
+            panic_report(&ran),
+            format!("panic: {shown} is not in the list\n  --> main.byn:4:5\n")
+        );
+    }
+}

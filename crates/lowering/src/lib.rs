@@ -359,6 +359,7 @@ mod lanes;
 mod list_contains;
 mod list_edits;
 mod list_methods;
+mod list_search;
 mod list_slices;
 mod lists;
 mod loops;

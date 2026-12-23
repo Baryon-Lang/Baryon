@@ -72,11 +72,7 @@ impl<'db> Builder<'db> {
             return;
         };
         let position = self.index(&list, ty, 0, index, false);
-        let length = self.length(&list, ty, 0, node);
-        let one = Operand::Constant(Constant::integer(self.int_type(), 1));
-        let end = self.computed(BinaryOperator::Subtract, length, one, node);
-        self.carry(&list, element, (position, end), BinaryOperator::Add, node);
-        self.builtin_call(Builtin::Pop, vec![Argument::InOut(list)], place, node);
+        self.take_out(place, list, (ty, element), position, node);
     }
 
     /// `xs.clear()`, its `None` result written into `place`: every element dropped and the
@@ -98,7 +94,7 @@ impl<'db> Builder<'db> {
     ///
     /// The elements move by their bits, so nothing is copied or dropped: once it is done, each is
     /// in the list once, as before. Nothing in between can panic, which would drop one twice.
-    fn carry(
+    pub(crate) fn carry(
         &mut self,
         list: &Place,
         element: Type<'db>,
@@ -131,7 +127,7 @@ impl<'db> Builder<'db> {
 
     /// Turns the `i64` at `index` into a position of a list of `length` elements: a negative one
     /// counts from the end, and one past either end becomes that end.
-    fn keep_within(&mut self, index: Local, length: &Operand<'db>, node: NodeId) {
+    pub(crate) fn keep_within(&mut self, index: Local, length: &Operand<'db>, node: NodeId) {
         let zero = Operand::Constant(Constant::integer(self.int_type(), 0));
         let asked = Operand::Copy(Place::from(index));
         // Adding the length to a negative index cannot overflow, since no length is negative.
@@ -158,7 +154,7 @@ impl<'db> Builder<'db> {
     }
 
     /// A new temporary holding `left operator right`, on two `i64`s.
-    fn computed(
+    pub(crate) fn computed(
         &mut self,
         operator: BinaryOperator,
         left: Operand<'db>,
@@ -172,7 +168,7 @@ impl<'db> Builder<'db> {
     }
 
     /// Writes `None` into `place`, the result of a method that only changes its list.
-    fn gives_none(&mut self, place: &Place, node: NodeId) {
+    pub(crate) fn gives_none(&mut self, place: &Place, node: NodeId) {
         let nothing = Constant {
             ty: Type::new(self.db, TypeKind::None),
             value: ConstantValue::None,

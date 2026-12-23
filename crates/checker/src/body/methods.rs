@@ -15,13 +15,13 @@ use types::{Callee, Declaration, Key, Mode, Parameter, Primitive, Signature, Typ
 
 impl<'db> Body<'db> {
     /// Whether the container method `callee` on a value of type `base` changes that value:
-    /// `append`, `insert`, `extend`, `pop`, `clear`, `sort` and `reverse` on a list, `fill` on
-    /// an array.
+    /// `append`, `insert`, `extend`, `pop`, `remove`, `clear`, `sort` and `reverse` on a list,
+    /// `fill` on an array.
     fn container_method_changes(&self, base: Type<'db>, callee: &str) -> bool {
         match base.kind(self.db) {
             TypeKind::List(_) => matches!(
                 callee,
-                "append" | "insert" | "extend" | "pop" | "clear" | "sort" | "reverse"
+                "append" | "insert" | "extend" | "pop" | "remove" | "clear" | "sort" | "reverse"
             ),
             TypeKind::Array { .. } | TypeKind::Fixed { .. } => callee == "fill",
             _ => false,

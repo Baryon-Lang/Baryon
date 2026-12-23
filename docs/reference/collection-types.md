@@ -63,8 +63,8 @@ where each NaN came from.
 ## Lists
 
 `list[T]` is a growable sequence of values of one type `T`, stored contiguously on the heap: Rust's
-`Vec`, C++'s `std::vector`. It supports `append`, `insert`, `extend`, `pop`, `clear`, `copy`,
-`sort`, `reverse`, `count`, `len`, indexing, slicing, `+` and `*`, `in`,
+`Vec`, C++'s `std::vector`. It supports `append`, `insert`, `extend`, `pop`, `remove`, `clear`,
+`copy`, `sort`, `reverse`, `index`, `count`, `len`, indexing, slicing, `+` and `*`, `in`,
 [comparisons](#comparing-tuples-and-lists), iteration and list comprehensions. A list is for
 building up data of unknown length; convert it to an `Array` with `Array(values)` for numeric work.
 
@@ -96,8 +96,12 @@ building up data of unknown length; convert it to an `Array` with `Array(values)
 - **`clear`** takes every element out and frees the list's memory.
 - **`insert` and `pop` at the front** move every element, as in Python: about 17 µs for 100,000
   numbers. To take from the front of a long list many times, step an index through it instead.
-- **`remove` and `index`** are not built yet; find a position with a loop over
-  `enumerate(values)`.
+- **`index`**, `values.index(x)`, gives the position of the first element equal to `x`, and
+  **`remove`**, `values.remove(x)`, takes that element out and moves those after it down. They
+  compare as `x in values` does. `values.index(x, start, stop)` looks only at the elements a slice
+  `values[start:stop]` takes in Python, where a bound past either end becomes that end. A value that
+  is not there panics, where Python raises a `ValueError`: `'flux' is not in the list`. Ask
+  `if x in values:` first when it may be missing.
 - **Assigning to a slice**, `values[i:j] = more`, replaces the elements in the range with copies
   of those of the list `more`, which may be longer or shorter, so the list grows or shrinks as
   in Python. `values[i:i] = more` inserts at `i`, and `more` stays as it was. It rebuilds the
