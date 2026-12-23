@@ -218,9 +218,9 @@ def _ecsv_info(
 
 def table_info(path: str, format: str) -> Raises[TableInfo, OSError | ValueError]:
     """What is in the file `path`, ECSV, FITS or VOTable. `format` is as for `Table.read`. Raises
-    `OSError` when the file cannot be read, and `ValueError`, naming it, when it is not a table or a
-    row of an ECSV file has another number of fields than the table has columns."""
-    if table_is_fits(path, format, [], []):
+    `OSError` when the file cannot be read, and `ValueError`, naming it, when it is not a table or
+    a row of an ECSV file has another number of fields than the table has columns."""
+    if table_is_fits(path, format):
         columns, rows, missing = fits_table_info(path)
         return _listed(path, columns, rows, missing)
     if table_is_votable(path, format):
