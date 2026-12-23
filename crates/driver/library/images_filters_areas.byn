@@ -6,11 +6,13 @@ with what GIMP gives.
 """
 
 from images import Image
-from images_blur import Block, Border, balance, box_blurred, convolved, pixelized
+from images_areas import boxed, selected
+from images_blur import Block, Border, balance, convolved, pixelized
 from images_checks import check_count, check_finite, check_radius, check_share
 from images_colors import linear
+from images_light import image_of, light_of
 from images_named import color_of
-from images_smooth import curvature_blurred, selectively_blurred
+from images_smooth import curvature_blurred
 from images_whole import closed, opened
 
 
@@ -29,11 +31,7 @@ def box_blur(image: Image, radius: int = 2) -> Raises[Image, ValueError]:
     `ValueError` when `radius` is not from 0 to 1000000.
     """
     check_count("radius", radius, 0, 1000000)
-    try:
-        return closed(image, box_blurred(opened(image, True, 4), radius), True)
-    except RuntimeError as error:
-        # The box filter of `ndimage` names this for settings that are never given here.
-        raise ValueError(error.message)
+    return image_of(boxed(light_of(image), radius), image.mode)
 
 
 def selective_blur(
@@ -54,7 +52,8 @@ def selective_blur(
     """
     check_radius(radius)
     check_share("threshold", threshold)
-    return closed(image, selectively_blurred(opened(image, True, 4), radius, threshold), True)
+    numbers = selected(image.to_array(f32), radius, threshold)
+    return Image.fromarray(numbers).convert(image.mode)
 
 
 def mean_curvature_blur(image: Image, steps: int = 20) -> Raises[Image, ValueError]:
