@@ -1,0 +1,83 @@
+"""Makes the changes of `changes.txt` to copies of `start.fits` with `fits.setval` and
+`fits.delval`, and compares each file with the SHA-256 of AstroPy's (roadmap 4.2.5.8)."""
+
+import hashlib
+
+import fits
+
+
+def given(field: str) -> str | None:
+    """The text of a field, None for `-`."""
+    if field == "-":
+        return None
+    return field[1:].copy()
+
+
+def change(line: str) -> Raises[None, OSError | KeyError | ValueError]:
+    """Makes the change `line` says to `work.fits`."""
+    words = line.split("\t")
+    keyword = words[1].copy()
+    ext = int(words[2])
+    if words[0] == "delval":
+        fits.delval("work.fits", keyword, ext)
+        return
+    kind = words[3].copy()
+    text = words[4][1:].copy()
+    comment = given(words[5])
+    before = given(words[6])
+    after = given(words[7])
+    save = words[8] == "1"
+    if kind == "none":
+        if comment is not None:
+            fits.setval("work.fits", keyword, ext, comment=comment, before=before, after=after)
+    elif kind == "int":
+        fits.setval(
+            "work.fits", keyword, ext, value=int(text), comment=comment, before=before,
+            after=after, savecomment=save
+        )
+    elif kind == "float":
+        fits.setval(
+            "work.fits", keyword, ext, value=float(text), comment=comment, before=before,
+            after=after, savecomment=save
+        )
+    elif kind == "bool":
+        fits.setval(
+            "work.fits", keyword, ext, value=text == "T", comment=comment, before=before,
+            after=after, savecomment=save
+        )
+    else:
+        fits.setval(
+            "work.fits", keyword, ext, value=text, comment=comment, before=before, after=after,
+            savecomment=save
+        )
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError]:
+    """Runs every group of changes and prints how many files are AstroPy's."""
+    lines = open("changes.txt").read().split("\n")
+    start = Array.fromfile("start.fits", u8)
+    start.tofile("work.fits")
+    same = 0
+    groups = 0
+    for number in range(len(lines)):
+        line = lines[number].copy()
+        if line.startswith("sum\t"):
+            groups += 1
+            made = hashlib.sha256(Array.fromfile("work.fits", u8)).hexdigest()
+            if made == line[4:]:
+                same += 1
+            else:
+                print(f"line {number + 1} differs")
+            start.tofile("work.fits")
+        elif line != "" and not line.startswith("error\t"):
+            wanted = ""
+            if lines[number + 1].startswith("error\t"):
+                wanted = lines[number + 1][6:].copy()
+            seen = ""
+            try:
+                change(line)
+            except KeyError as error:
+                seen = error.message.copy()
+            if seen != wanted:
+                print(f"line {number + 1}: {seen} not {wanted}")
+    print(f"{same} of {groups} files are AstroPy's")

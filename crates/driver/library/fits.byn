@@ -9,6 +9,7 @@ read to the function for that type in `<std>/fits_header_access.byn`: `_get_floa
 context needs an `f64`. `fits.Card` is `<std>/fits_card_class.byn`'s. The functions whose names
 start with `_` are the compiler's; no program can import them.
 
+`fits.setval`, `fits.delval` and `fits.info` change and list a file (`<std>/fits_files.byn`).
 `fits.CompImageHDU` writes a tile-compressed image (`<std>/fits_compimage.byn`).
 """
 
@@ -17,6 +18,9 @@ from fits_card_class import VerifyError as VerifyError
 from fits_card_class import card_from_image, card_records
 from fits_card_warnings import VerifyWarning as VerifyWarning
 from fits_compimage import CompImageHDU as CompImageHDU
+from fits_files import delval as delval
+from fits_files import info as info
+from fits_files import setval as setval
 from fits_header_edit import edit_append, edit_find, edit_image, edit_keywords, edit_starts
 from fits_header_ops import (
     entry_bool,

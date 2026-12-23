@@ -1,6 +1,6 @@
 //! `Table` and the tables of the CDS and the AAS journals: `Table.read`, `Table.write` and
-//! `Table.info` with `format="ascii.cds"` and `"ascii.mrt"` (roadmap 4.2.6.16, decision 0100,
-//! rule 4).
+//! `Table.info` with `format="ascii.cds"` and `"ascii.mrt"`, the description in the file or in a
+//! `ReadMe` (roadmap 4.2.6.16 and 4.2.6.17, decision 0100, rule 4).
 //!
 //! The files are those of `tests/fixtures/machine_readable`, which `generate.py` there wrote.
 
@@ -213,6 +213,103 @@ fn a_cds_table_reads_as_astropy_reads_it() -> io::Result<()> {
     Ok(())
 }
 
+/// A catalog's tables, each with its part of the `ReadMe`, and what no `ReadMe` can describe.
+const CATALOG: &str = r#"
+from pathlib import Path
+
+from astrobaryon import units as u
+from astrobaryon.table import Table
+
+
+class Bright(Struct):
+    name: str | None
+    magnitude: Quantity[u.mag]
+    Plx: Quantity[u.arcsec]
+
+
+class Field(Struct):
+    Name: str
+    GLON: Quantity[u.deg]
+
+
+def refused(path: str, format: str, readme: str) -> None:
+    try:
+        stars: DataFrame[Field] = Table.read(path, format=format, readme=readme)
+        print(stars)
+    except ValueError as error:
+        print(error.message)
+    except OSError as error:
+        print(error)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    print(Table.info("bright.dat", format="ascii.cds", readme="ReadMe"))
+    stars: DataFrame[Bright] = Table.read(
+        "bright.dat", format="ascii.cds", readme="ReadMe",
+        columns={"name": "Name", "magnitude": "Vmag"},
+    )
+    print(stars)
+    field: DataFrame[Field] = Table.read("field_1.dat.gz", format="cds", readme="ReadMe")
+    print(field)
+    refused("bright.dat", "ascii.cds", "ReadMe")
+    refused("ReadMe", "ascii.cds", "ReadMe")
+    refused("bright.dat", "ascii.cds", "bright.dat")
+    refused("bright.dat", "ascii.cds", "NoSuchFile")
+    refused("NoSuchFile", "ascii.cds", "ReadMe")
+    refused("bright.dat", "", "ReadMe")
+    refused("bright.fits", "", "ReadMe")
+    refused("bright.dat", "ascii.mrt", "ReadMe")
+    refused("bright.dat", "ascii.cds", "")
+    # The part that names the file stops before its last line of dashes.
+    start = "Byte-by-byte Description of file: "
+    dashes = "--------\n"
+    Path("Cut").write_text(start + "[a-c]right.dat\n" + dashes + "Bytes\n" + dashes)
+    refused("bright.dat", "ascii.cds", "Cut")
+    Path("Other").write_text(start + "[!a-c]*.dat *.txt Bright.dat\n" + dashes)
+    refused("bright.dat", "ascii.cds", "Other")
+"#;
+
+/// What [`CATALOG`] prints: `AstroPy`'s values, then a message for each mistake.
+const CATALOG_PRINTED: &str = r"bright.dat: 3 rows, 3 columns
+name  type     unit  missing  description
+Name  string                  Name of the star
+Vmag  float64  mag   1        Magnitude in V
+Plx   float64  mas            Parallax (1)
+     name  magnitude      Plx
+                 mag   arcsec
+0    HD 1      -1.46  0.37921
+1   HD 22        NaN  0.00420
+2  ------       5.00  0.00011
+   Name     GLON
+             deg
+0  HD 7  359.500
+1  HD 8    0.125
+bright.dat: the table has no column 'GLON'; it has Name, Vmag, Plx
+ReadMe: no line `Byte-by-byte Description of file` names 'ReadMe'
+bright.dat: no line `Byte-by-byte Description of file` names 'bright.dat'
+OSError(kind=ErrorKind.FILE_NOT_FOUND, errno=2, strerror='No such file or directory', filename='NoSuchFile')
+OSError(kind=ErrorKind.FILE_NOT_FOUND, errno=2, strerror='No such file or directory', filename='NoSuchFile')
+bright.dat: `readme=` goes with the format 'ascii.cds', and no format is given
+bright.fits: `readme=` goes with the format 'ascii.cds', and no format is given
+bright.dat: `readme=` goes with the format 'ascii.cds', and the format given is 'ascii.mrt'
+bright.dat: the file has no line `Byte-by-byte Description of file`; if a ReadMe describes the table, name it as `readme=`
+Cut: the byte-by-byte description does not end in a line of dashes
+Other: no line `Byte-by-byte Description of file` names 'bright.dat'
+";
+
+/// A table is read by the part of the `ReadMe` that names its file.
+#[test]
+fn a_cds_readme_describes_the_tables_of_its_catalog() -> io::Result<()> {
+    let files = [
+        "machine_readable/ReadMe",
+        "machine_readable/bright.dat",
+        "machine_readable/field_1.dat.gz",
+    ];
+    let (printed, _) = run("mrt-catalog", CATALOG, &files, &[])?;
+    assert_eq!(printed, CATALOG_PRINTED);
+    Ok(())
+}
+
 /// Files that are not what the format says, and frames that a file would not give back.
 const REFUSED: &str = r#"
 from pathlib import Path
@@ -331,8 +428,8 @@ x.txt: the column 'x' has the bytes 0-3, which are no place in a line
 x.txt: the table has two columns 'x'
 x.txt: the file describes several tables; make a file of one description and its rows
 read [2.5]
-x.txt: the file has no line `Byte-by-byte Description of file`; put the part of the ReadMe that describes the table above its rows
-x.txt: the file has no line `Byte-by-byte Description of file`; put the part of the ReadMe that describes the table above its rows
+x.txt: the file has no line `Byte-by-byte Description of file`; if a ReadMe describes the table, name it as `readme=`
+x.txt: the file has no line `Byte-by-byte Description of file`; if a ReadMe describes the table, name it as `readme=`
 z.txt: the byte-by-byte description does not end in a line of dashes
 y.txt: `Table` writes tables of this kind with `format="ascii.mrt"`
 y.txt: a machine-readable table cannot have a column named 'x y', with a space or empty; give it another with `columns=`
