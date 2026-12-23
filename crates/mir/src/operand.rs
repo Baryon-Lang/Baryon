@@ -183,10 +183,12 @@ pub enum Piece {
     /// default specification writes it as `print` does. With that one the place may hold any value
     /// `print` writes, and be a view of an array, `f"{a[1, :]}"`.
     Value(Place, FormatSpec),
-    /// The value at the first place, written with the specification the `str` at the second
-    /// holds, which the program made as it ran: `f"{x:{width}}"`. A specification that is
-    /// malformed, or that the value's type does not take, panics, where Python raises
-    /// `ValueError`; the empty one writes the value as `print` does.
+    /// The value at the first place, written with the specification at the second, which the
+    /// program made as it ran. A `str` there holds the specification's text, `f"{x:{spec}}"`; the
+    /// empty one writes the value as `print` does. A tuple holds its parts, for one whose width
+    /// or precision alone was computed, `f"{x:{width}.2f}"`: the fields of the runtime's
+    /// `FilledSpec`. A specification that is malformed, or that the value's type does not take,
+    /// panics, where Python raises `ValueError`.
     Formatted(Place, Place),
     /// The value at the place, written as Python's `repr` writes it, for `f"{x=}"` and
     /// `f"{x!r}"`: as `print` writes it inside a list, so a `str` is quoted.
