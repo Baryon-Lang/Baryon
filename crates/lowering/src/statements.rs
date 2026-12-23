@@ -331,6 +331,9 @@ impl<'db> Builder<'db> {
         if matches!(ty.kind(self.db), TypeKind::Str) && syntax == Operator::Add {
             return self.append_text(target, value, statement);
         }
+        if self.is_joining(syntax, ty) {
+            return self.joining_in_place(syntax, (target, value), ty, statement);
+        }
         if !array && !number_parameter && !matches!(ty.kind(self.db), TypeKind::Primitive(_)) {
             return self.unsupported(statement, "in-place operators on values other than numbers");
         }

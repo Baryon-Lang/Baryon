@@ -58,6 +58,8 @@ Changes merged since 0.4.2. They become the notes of the next release.
   have defaults
   ([A function with defaulted extra parameters](docs/reference/function-types.md#a-function-with-defaulted-extra-parameters),
   roadmap 1.7.49).
+- Lists join and repeat, `xs + ys`, `[0.0] * n`, `xs += ys`, `xs *= n` and `xs.extend(ys)`, and
+  text repeats, `"-" * 40` ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.51).
 - A field is read straight off a call's result, `fitted().slope`, or off a conditional expression's,
   where the build stopped before ([Structs](docs/reference/structs.md#structs), roadmap 1.7.43).
 - `with Gate() as g:` binds a `g` declared before with a wider type, `g: Gate | None = None` or a

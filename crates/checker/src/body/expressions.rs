@@ -32,7 +32,7 @@ impl<'db> Body<'db> {
                 let ty = self.call(node, expected);
                 self.fallible(node, ty)
             }
-            SyntaxKind::BinaryOperation => self.binary(node),
+            SyntaxKind::BinaryOperation => self.binary(node, expected),
             SyntaxKind::UnaryOperation => self.unary(node),
             SyntaxKind::BooleanOperation => self.boolean(node),
             SyntaxKind::Compare => self.compare(node),

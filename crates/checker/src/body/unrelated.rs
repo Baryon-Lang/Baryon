@@ -121,12 +121,6 @@ impl<'db> Body<'db> {
     ) -> bool {
         let sequence =
             |kind: Option<Kind<'db>>| matches!(kind, Some(Kind::List | Kind::Tuple | Kind::Text));
-        let integer = |ty: Type<'db>| {
-            matches!(
-                ty.kind(self.db),
-                TypeKind::Primitive(Primitive::Integer(_) | Primitive::Bool)
-            )
-        };
         let (left_kind, right_kind) = (self.kind_of(left), self.kind_of(right));
         if operator == Operator::Modulo && left_kind == Some(Kind::Text) {
             let hint = "write an f-string instead: `f\"{x:5d}\"` (roadmap 1.9.428)";
@@ -142,8 +136,8 @@ impl<'db> Body<'db> {
             !(operator == Operator::BitOr && left_kind == Some(Kind::Dict) && left == right)
         } else if sequence(left_kind) || sequence(right_kind) {
             let repeats = operator == Operator::Multiply
-                && ((sequence(left_kind) && integer(right))
-                    || (sequence(right_kind) && integer(left)));
+                && ((sequence(left_kind) && self.is_count(right))
+                    || (sequence(right_kind) && self.is_count(left)));
             let joins = operator == Operator::Add && left_kind == right_kind;
             let other = |kind: Option<Kind<'db>>| kind.is_none();
             !(repeats || joins || other(left_kind) || other(right_kind))

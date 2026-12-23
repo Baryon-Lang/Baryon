@@ -368,3 +368,60 @@ fn list_methods_and_held_shapes_name_what_they_refuse() {
         assert_eq!(report.matches("error:").count(), 1, "{statement}: {report}");
     }
 }
+
+/// Joining and repeating a list or a text (roadmap 1.7.51) refuse other operands at the check.
+#[test]
+fn joining_and_repeating_name_what_they_refuse() {
+    for (statement, header) in [
+        (
+            "print(xs * 1.5)",
+            "error: `*` cannot combine `list[i64]` and `f64`",
+        ),
+        (
+            "print(xs * True)",
+            "error: `*` cannot combine `list[i64]` and `bool`",
+        ),
+        (
+            "print(u64(2) * xs)",
+            "error: `*` cannot combine `u64` and `list[i64]`",
+        ),
+        (
+            "print(xs * xs)",
+            "error: `*` cannot combine `list[i64]` and `list[i64]`",
+        ),
+        (
+            "print(\"-\" * 2.0)",
+            "error: `*` cannot combine `str` and `f64`",
+        ),
+        (
+            "print(xs + [1.5])",
+            "error: list items must share one type, found `i64` and `f64`",
+        ),
+        (
+            "print(xs + (1, 2))",
+            "error: `+` cannot combine `list[i64]` and `tuple[i64, i64]`",
+        ),
+        (
+            "xs += (1, 2)",
+            "error: expected `list[i64]`, found `tuple[i64, i64]`",
+        ),
+        ("xs.extend(3)", "error: expected `list[i64]`, found `i64`"),
+        ("xs.extend()", "error: `list.extend` takes one list"),
+        (
+            "xs -= [1]",
+            "error: `-` cannot combine `list[i64]` and `list[i64]`",
+        ),
+        (
+            "for x in xs:\n        xs += [x]",
+            "error: `xs` cannot be changed while a loop goes over it",
+        ),
+        (
+            "for i in prange(3):\n        xs.extend([i])",
+            "error: iterations of this parallel loop all write `xs`",
+        ),
+    ] {
+        let report = check_one(&program(statement));
+        assert!(report.starts_with(header), "{statement}: {report}");
+        assert_eq!(report.matches("error:").count(), 1, "{statement}: {report}");
+    }
+}
