@@ -461,11 +461,9 @@ def main():
         samples[j] = cos(2.0 * pi * 5.0 * j / n)  # 5 cycles over the window
     spectrum = rfft(samples)
     frequencies = rfftfreq(n, 1.0 / n)
-    peak = 0
-    for k in range(len(spectrum)):
-        if abs(spectrum[k]) > abs(spectrum[peak]):
-            peak = k
-    print(frequencies[peak], round(abs(spectrum[peak]), 6))
+    strengths = abs(spectrum)
+    peak = strengths.argmax()
+    print(frequencies[peak], round(strengths[peak], 6))
 ```
 
 prints
