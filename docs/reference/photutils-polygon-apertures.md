@@ -115,7 +115,7 @@ about a position on the sky. `to_sky` and `to_pixel` turn one into the other.
 | --- | --- | --- |
 | `PolygonAperture((30, 40), [(0, 0), (4, 0), (4, 3)])` | `PolygonAperture((30.0, 40.0), [(0.0, 0.0), (4.0, 0.0), (4.0, 3.0)])` | Numbers in pairs are written with their point |
 | `PolygonAperture.from_vertices(vertices)` | The same | None |
-| `from_regular_polygon(positions, 6, 5, theta=30 * u.deg)` | `from_regular_polygon(positions, 6, 5.0, theta=radians(30.0))` | `theta` in radians, as for the other pixel apertures; the property `theta` has its unit, as in Photutils |
+| `from_regular_polygon(positions, 6, 5, theta=30 * u.deg)` | `from_regular_polygon(positions, 6, 5.0, theta=30.0 * u.deg)` | None; a plain number is in radians |
 | `polygon.vertices` | The same, always three-dimensional | `vertices[0, :, :]` for one position |
 | `aperture.to_polygon(n_vertices=50)` | The same | None |
 

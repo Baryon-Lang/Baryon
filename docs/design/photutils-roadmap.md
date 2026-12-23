@@ -97,8 +97,8 @@ has a Baryon form that rules already settle, so the port needs no new language r
   estimators went the other way when 4.7.3 was built: `Background2D(...,
   bkg_estimator=MedianBackground())` takes a union of Photutils' six background estimators,
   and `bkg_rms_estimator` a union of its three RMS estimators, because Photutils' fast path
-  only ever runs those. An estimator trait, for a user's own estimator, can be added later
-  without changing a call.
+  only ever runs those. An estimator of a user's own is a function, passed in the same
+  parameter (roadmap 4.7.34), as a PSF-matching window is; neither needs a trait.
 - **"Any aperture" is a trait, and a closed union in a list.** A function takes any aperture
   through `PixelAperture` or `SkyAperture`, compiled once per shape. `AperturePhotometry` also
   takes a list of apertures of mixed shapes; Photutils' shapes are a fixed set, so the unions
