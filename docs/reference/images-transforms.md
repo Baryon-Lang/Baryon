@@ -74,7 +74,7 @@ upper left corner of a picture is therefore (-0.5, -0.5), and its middle is
   resampling blurs a little.
 - `from_matrix` takes a 3 by 3 matrix, or its first two rows. It takes x, y and 1 to three numbers;
   the first two are divided by the third. When the last row is not 0, 0, 1 the transform is a
-  perspective.
+  perspective, and places where the third number is not above 0 are behind the eye and do not show.
 
 A transform that leaves only a line or a point, such as `scaling(0.0)`, raises `ValueError`, and so
 does a number that is not finite.
@@ -207,7 +207,8 @@ def main() -> Raises[None, OSError | ValueError]:
     double = Transform.resizing((160, 120), (320, 240))
     larger = resample(card, slant.then(double), (320, 240), Kernel.LANCZOS, Clamp.BOTH)
     larger.save("slanted.png")
-    print(larger.size, larger.mode, larger.to_array(u8)[120, 160, 0], larger.to_array(u8)[239, 0, 3])
+    found = larger.to_array(u8)
+    print(larger.size, larger.mode, found[120, 160, 0], found[239, 0, 3])
 ```
 
 It prints:
