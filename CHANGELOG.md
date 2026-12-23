@@ -72,6 +72,9 @@ Changes merged since 0.4.2. They become the notes of the next release.
 - Changed: `fft2`, `ifft2`, `rfft2`, `irfft2` and `convolve_fft` run on every core and compute their
   tables once, with the same digits: on 4 cores `convolve_fft` of a 2048 by 2048 image takes 1.0 s,
   where it took 2.9 s, and `fft2` of 1024 by 1024 values a quarter of the time (roadmap 4.2.9.5).
+- Faster: `ndimage.label` takes a third to a half of the time, with the same labels: on 4 cores a
+  2048 by 2048 mask of 91,000 groups takes 16 ms, where it took 34 ms, and one of 15,000 large
+  groups 42 ms, where it took 128 ms (roadmap 3.22.5).
 - Changed: `sorted` of many floats in no order takes about half the time, and `median`,
   `quantile` and `percentile` of long arrays less than half, with the same results: for a 2048 by
   2048 image `HistEqStretch` takes 0.25 s, where it took 0.39 s, and the percentile limits

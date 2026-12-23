@@ -7,6 +7,8 @@ Internal to the standard library: `ndimage` re-exports the public names. SciPy i
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+from ndimage_label import connected_groups
+
 
 class ObjectSlice(Struct, Copy):
     """Where one labelled object lies: the rows `row_start` up to `row_stop` and the columns
@@ -46,44 +48,6 @@ def _checked_structure(structure: Array[bool, 2]) -> Raises[None, RuntimeError]:
                 raise RuntimeError("structure must be symmetric")
 
 
-def _labelled(
-    features: Array[bool, 2], structure: Array[bool, 2],
-) -> tuple[Array[int, 2], int]:
-    """Each connected group of `features` numbered from 1 in the order its first pixel comes in
-    a row-by-row scan, which is SciPy's numbering, and how many groups there are. Each pixel is
-    pushed on a stack once: one pass over the image and its neighbourhoods."""
-    rows = features.shape[0]
-    columns = features.shape[1]
-    labels: Array[int, 2] = Array.zeros((rows, columns), dtype=int)
-    stack: Array[int, 1] = Array.zeros(rows * columns, dtype=int)
-    count = 0
-    for i in range(rows):
-        for j in range(columns):
-            if not features[i, j] or labels[i, j] != 0:
-                continue
-            count += 1
-            labels[i, j] = count
-            top = 0
-            stack[top] = i * columns + j
-            top += 1
-            while top > 0:
-                top -= 1
-                row = stack[top] // columns
-                column = stack[top] % columns
-                for di in range(-1, 2):
-                    for dj in range(-1, 2):
-                        r = row + di
-                        c = column + dj
-                        if not structure[di + 1, dj + 1] or r < 0 or r >= rows:
-                            continue
-                        if c < 0 or c >= columns or not features[r, c] or labels[r, c] != 0:
-                            continue
-                        labels[r, c] = count
-                        stack[top] = r * columns + c
-                        top += 1
-    return labels, count
-
-
 def label(
     input: Array[f64, 2], structure: Array[bool, 2] | None = None,
 ) -> Raises[tuple[Array[int, 2], int], RuntimeError]:
@@ -109,7 +73,7 @@ def label(
     if structure is not None:
         _checked_structure(structure)
         neighbours = structure.copy()
-    return _labelled(input, neighbours)
+    return connected_groups(input, neighbours)
 
 
 def find_objects(labels: Array[int, 2], max_label: int = 0) -> list[ObjectSlice | None]:
