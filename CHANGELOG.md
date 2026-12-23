@@ -57,6 +57,16 @@ Changes merged since 0.4.2. They become the notes of the next release.
   ([Properties that raise](docs/reference/properties.md#properties-that-raise),
   [decision 0098](docs/decisions/0098-properties-that-raise.md), roadmap 1.7.42).
 
+### Tables with units
+
+- A `DataFrame` column may have a unit, `parallax: Quantity[u.mas]`. Filtering, sorting, grouping,
+  stacking and the inner join keep it, assigning converts to it, and `print` shows it in a second
+  heading line ([decision 0100](docs/decisions/0100-frames-with-units-times-and-positions.md),
+  roadmap 4.2.6.3).
+- **[`astrobaryon.table`](docs/reference/astrobaryon-table.md)**: `Table.read` and `Table.write` read
+  and write AstroPy's ECSV files, units included, and convert the file's unit to the field's.
+  `columns={"color": "B-V"}` ties a field to a column of any name (roadmap 4.2.6.2 and 4.2.6.3).
+
 ### Arrays and loops on a GPU
 
 - **The `gpu` module** (roadmap 4.5.2), a preview for Linux with a Vulkan driver.

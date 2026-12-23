@@ -1,0 +1,39 @@
+"""Astronomy tables in files, after AstroPy's `astropy.table` (roadmap 4.2.6, decision 0100).
+
+A table in Baryon is a `DataFrame`: its struct names the columns and gives their units, so a wrong
+unit or a misspelled column is found when compiling. `Table` reads a file into one and writes one:
+
+```python
+from astrobaryon import units as u
+from astrobaryon.table import Table
+
+
+class Star(Struct):
+    name: str
+    parallax: Quantity[u.mas]
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    stars: DataFrame[Star] = Table.read("stars.ecsv")
+    near = stars[stars.parallax > 10.0 * u.mas]
+    Table.write(near, "near.ecsv", overwrite=True)
+```
+
+- `Table.read(path, format=, columns=)` gives the frame its context names. The file's unit is
+  converted to the field's.
+- `Table.write(frame, path, format=, overwrite=, columns=)` writes a frame, units included.
+
+`format=` is `"ascii.ecsv"`, or left out for a path that ends in `.ecsv`. `columns=` ties a field to
+a column whose name is not a Baryon name, `columns={"b_v": "B-V"}`; the column's name may be any
+text, one the program's user typed included.
+
+The compiler knows both functions, since what they give depends on the struct, so this class holds
+no code for them. See the reference, `docs/reference/astrobaryon-table.md`.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+
+class Table(Struct):
+    """The name `Table.read` and `Table.write` are called on. A table itself is a `DataFrame`."""

@@ -1,0 +1,98 @@
+"""Write the ECSV files of this directory with AstroPy 8.0.3 and record what it reads from them.
+
+Run as `python3 generate.py` in an environment with `astropy==8.0.3`. `README.md` says what each
+file holds and which test reads it.
+"""
+
+import random
+from pathlib import Path
+
+import numpy as np
+from astropy import units as u
+from astropy.table import MaskedColumn, Table
+
+HERE = Path(__file__).parent
+ROWS = 24
+LETTERS = ["a", "B", " ", '"', "'", "\n", "é", "#", ",", "0", ".", "ß", "-", ":", "{", "東"]
+
+# Each field of the test's struct: its unit, and the unit its column has in the file.
+CONVERSIONS = {
+    "speed": (u.km / u.s, "pc / Myr"),
+    "angle": (u.mas, "deg"),
+    "hour": (u.deg, "hourangle"),
+    "distance": (u.pc, "AU"),
+    "wave": (u.um, "Angstrom"),
+    "flux": (u.Jy, "erg / (Hz s cm2)"),
+    "power": (u.erg / u.s, "solLum"),
+    "mass": (u.solMass, "kg"),
+    "time": (u.day, "yr"),
+    "magnitude": (u.mag, "dex"),
+    "ratio": (u.dimensionless_unscaled, "%"),
+    "same": (u.K, "K"),
+}
+
+
+def number(rng: random.Random) -> float:
+    """One float, often one of the values that are hard to write."""
+    special = [0.0, -0.0, float("nan"), float("inf"), -float("inf"), 5e-324, 1e22, 0.1]
+    if rng.random() < 0.4:
+        return rng.choice(special)
+    return rng.uniform(-1.0, 1.0) * 10.0 ** rng.randint(-30, 30)
+
+
+def text(rng: random.Random) -> str:
+    """One text of up to 6 characters that does not start with a `#`, which AstroPy loses."""
+    letters = "".join(rng.choice(LETTERS) for _ in range(rng.randint(0, 6)))
+    return f"h{letters}" if letters.strip().startswith("#") else letters
+
+
+def every_type(rng: random.Random) -> Table:
+    """A table with a column of every type a frame reads, some of them with missing values."""
+    gaps = lambda: [rng.random() < 0.3 for _ in range(ROWS)]
+    floats = lambda: np.array([number(rng) for _ in range(ROWS)])
+    whole = lambda low, high, kind: np.array([rng.randint(low, high) for _ in range(ROWS)], kind)
+    flags = lambda: np.array([rng.random() < 0.5 for _ in range(ROWS)])
+    texts = lambda: np.array([text(rng) for _ in range(ROWS)], "U7")
+    table = Table()
+    table["name"] = texts()
+    table["note"] = MaskedColumn(texts(), mask=gaps())
+    table["double"] = floats()
+    with np.errstate(over="ignore", under="ignore"):
+        table["single"] = floats().astype("f4")
+        faint = floats().astype("f4")
+    table["whole"] = whole(-(2**63), 2**63 - 1, "i8")
+    table["byte"] = whole(0, 255, "u1")
+    table["count"] = MaskedColumn(whole(-9, 9, "i4"), mask=gaps())
+    table["flag"] = flags()
+    table["known"] = MaskedColumn(flags(), mask=gaps())
+    table["gap"] = MaskedColumn(floats(), mask=gaps())
+    table["B-V"] = floats() * u.mag
+    table["speed"] = floats() * u.km / u.s
+    table["faint"] = faint * u.mJy
+    return table
+
+
+def main() -> None:
+    """Write every file."""
+    rng = random.Random(4262)
+    table = every_type(rng)
+    table.write(HERE / "types.ecsv", overwrite=True, delimiter=",")
+    table.write(HERE / "types-written.ecsv", overwrite=True)
+    table[:0].write(HERE / "empty.ecsv", overwrite=True)
+
+    values = {name: [rng.uniform(-50.0, 50.0) for _ in range(5)] for name in CONVERSIONS}
+    table = Table(values)
+    lines = []
+    for name, (field, stored) in CONVERSIONS.items():
+        table[name].unit = u.Unit(stored)
+        converted = (np.array(values[name]) * u.Unit(stored)).to_value(field)
+        lines.append(f"{name} " + " ".join(repr(float(value)) for value in converted))
+    table.write(HERE / "units.ecsv", overwrite=True)
+    (HERE / "units-expected.txt").write_text("\n".join(lines) + "\n")
+
+    parallax = MaskedColumn([1.5, 2.5, 3.5], mask=[False, True, False], unit=u.mas)
+    Table({"parallax": parallax}).write(HERE / "gap.ecsv", overwrite=True)
+
+
+if __name__ == "__main__":
+    main()

@@ -132,3 +132,4 @@ What becomes easier, what becomes harder, and what we give up.
 | [0097. A struct field may have a default, as a dataclass field does](0097-struct-field-defaults.md) | Accepted |
 | [0098. A property may raise, and reading it follows a call's rules](0098-properties-that-raise.md) | Accepted |
 | [0099. A `prange` loop over device arrays runs on the GPU, under six rules](0099-parallel-loops-on-a-gpu.md) | Accepted |
+| [0100. A frame's columns may have units, be times and be sky positions, and `Table` reads and writes them](0100-frames-with-units-times-and-positions.md) | Accepted |
