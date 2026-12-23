@@ -61,9 +61,6 @@ def main() -> Raises[None, OSError | ValueError]:
     assert_eq!(ran.status.code(), Some(101));
     assert_eq!(
         panic_report(&ran).lines().next(),
-        Some(
-            "panic: assertion failed: 0.0 <= alpha and alpha <= 1.0, \
-             f\"alpha ({alpha}) is outside 0-1 range\""
-        )
+        Some("panic: assertion failed: alpha (nan) is outside 0-1 range")
     );
 }

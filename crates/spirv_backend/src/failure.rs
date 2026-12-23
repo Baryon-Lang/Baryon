@@ -41,7 +41,12 @@ impl<'db> Function<'_, '_, 'db> {
     /// Stops the thread with `check` unless `condition` holds.
     pub(crate) fn check(&mut self, condition: Id, check: &Check<'db>) -> Result<(), Unsupported> {
         let mut values = Vec::new();
-        for value in check.operands() {
+        // An assertion's only operand is its message, a constant here, which the host prints.
+        let operands = match check {
+            Check::Assertion { .. } => Vec::new(),
+            _ => check.operands(),
+        };
+        for value in operands {
             let (value, ty) = self.operand(value)?;
             values.push(match self.kernel.number(ty)? {
                 Number::Integer { bits: 64, .. } => value,

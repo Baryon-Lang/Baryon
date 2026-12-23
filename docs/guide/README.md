@@ -349,7 +349,7 @@ test tests.test_long_steps_are_refused ... ok
 failures:
 
 ---- tests.test_energy_is_conserved ----
-panic: assertion failed: -1e-4 < drift < 1e-4, "energy drifted"
+panic: assertion failed: energy drifted
   --> tests.byn:11:5
 backtrace, most recent call last:
   ...
@@ -357,7 +357,7 @@ backtrace, most recent call last:
 test result: FAILED. 1 passed; 1 failed
 ```
 
-The failed `assert` names its condition, its message and its line, followed by a backtrace of the
+The failed `assert` prints its message and its line, followed by a backtrace of the
 calls that led there, shown here as `...`. Did the method fail, or the test? The energy of a
 Verlet integrator does not stay exactly constant: it wobbles by up to about `(ω dt)² / 4` of the
 total, where `ω = √k` is 2 rad/s here, so by about `2e-4` J of 2 J. The method is fine; the

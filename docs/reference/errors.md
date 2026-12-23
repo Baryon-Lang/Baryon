@@ -176,7 +176,7 @@ These panic:
 | Slice out of range | Its start and stop, the dimension and its length |
 | A slice step of zero | Nothing more: `slice step cannot be zero`, as Python says |
 | Array shapes that do not match in whole-array arithmetic | Both shapes |
-| `assert` with a false condition | The condition's source and the message's source, if given: not the message's value, so give a reason as plain text |
+| `assert` with a false condition | The value of its [message](#the-message-of-an-assert), or the condition's source when it has none |
 | Integer division or `%` by zero | The operation |
 | A conversion that cannot hold the value, such as `u8(300)` | The value and the target type |
 | Integer overflow, in debug builds ([Types](types.md#integer-overflow)) | The operation and its operands |
@@ -187,6 +187,41 @@ A panic prints its message and the source location, with a backtrace in debug bu
 program with exit status 101, so a script can tell a panic from an error that reached the end of
 `main` (status 1). A panic in any iteration of a parallel loop ends the whole
 program.
+
+### The message of an `assert`
+
+`assert condition, message` prints the message's value when the condition is false, as Python
+does. The message is any value `print` can show: text, an f-string, a number, a list, a struct.
+
+```python
+def mean_age(ages: list[f64]) -> f64:
+    total = 0.0
+    for i, age in enumerate(ages):
+        assert age >= 0.0, f"the age at {i} is {age}, which is below zero"
+        total += age
+    assert len(ages) > 0
+    return total / f64(len(ages))
+```
+
+`mean_age([31.0, -4.0])` ends the program with
+
+```text
+panic: assertion failed: the age at 1 is -4.0, which is below zero
+  --> main.byn:4:9
+```
+
+and `mean_age([])`, whose `assert` has no message, with `panic: assertion failed: len(ages) > 0`.
+
+- **The message costs nothing while the condition holds.** It is computed only when the condition
+  is false, so it may call a function, and an `assert` inside a loop costs its condition alone.
+- **What the condition rules out holds in the message.** In `assert x is None, f"x is {x:.2f}"`,
+  `x` is a number in the message.
+- **A message that fails gives its own failure**, as in Python: one that raises raises its error in
+  place of the panic, and the function declares that error or catches it as for any call.
+- **In a [loop on a GPU](gpu.md#loops-on-the-gpu)** a message that is plain text is printed. Any
+  other is not computed there, and the panic shows the source of the condition and the message.
+
+### The backtrace
 
 The backtrace lists the calls that led to the panic, most recent last as Python's traceback does,
 each as the function and its file, line and column. Calls the optimizer inlined keep their own
