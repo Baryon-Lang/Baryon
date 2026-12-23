@@ -267,6 +267,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `BinnedTimeSeries` files are read, and written so that AstroPy reads them back
   ([reference](docs/reference/astrobaryon-timeseries.md#making-and-saving-a-series),
   roadmap 4.2.15.7).
+- **`linalg.norm`**, with NumPy's orders: the length of a vector, the Frobenius, 1, 2, infinity and
+  nuclear norms of a matrix, and `norm(points, axis=1)`, the length of each row. It is right for
+  lengths near 1e200 and 1e-200, where NumPy gives `inf` and 0
+  ([reference](docs/reference/linear-algebra.md#linalgnorm), roadmap 3.10.13).
 
 ### Changed
 

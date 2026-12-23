@@ -11,8 +11,8 @@
 //! - a built-in constructor with its type arguments written, `Array[f64, 1]([1.0])` or
 //!   `DataFrame[Trade]({...})`, which only a user struct takes (decision 0066; the
 //!   `written_constructors` module);
-//! - a member a standard module does not have, `math.nothing(1.0)`, or `norm(r)` after
-//!   `from linalg import norm` (roadmap 1.9.52), and such a member read as a value with no
+//! - a member a standard module does not have, `math.nothing(1.0)`, or `cond(a)` after
+//!   `from linalg import cond` (roadmap 1.9.52), and such a member read as a value with no
 //!   call, `zlib.nothing` or `math.sqrt` (roadmap 1.9.56).
 //!
 //! ```text
@@ -155,7 +155,7 @@ impl<'db> Body<'db> {
 
     /// The error for the call `node` of `module.member`, a member the standard module `module`
     /// does not have: neither its library source (decision 0038) nor the compiler defines it,
-    /// as for `norm` after `from linalg import norm`.
+    /// as for `cond` after `from linalg import cond`.
     pub(super) fn missing_member(
         &mut self,
         node: NodeId,

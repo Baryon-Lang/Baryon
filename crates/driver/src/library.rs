@@ -340,6 +340,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "linalg_complex",
     "linalg_eig",
     "linalg_factor",
+    "linalg_norm",
     "linalg_schur",
     "linalg_svd",
     "linalg_symmetric",
