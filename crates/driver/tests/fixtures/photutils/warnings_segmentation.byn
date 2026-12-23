@@ -1,0 +1,203 @@
+"""Calls that make Photutils warn, with the warnings ours give (roadmap 1.7.26): segmentation.
+Written by `record_warnings.py`, whose Photutils 3.1.1 gives `warnings_segmentation.txt`."""
+
+import warnings
+from astrobaryon.modeling.fitting import NonFiniteValueError
+from math import exp, inf, nan, sin
+from photutils.background import MeanBackground, Background2D
+from photutils.segmentation import SegmentationImage, SourceFinder
+from photutils.segmentation import deblend_sources, detect_sources, detect_threshold
+
+
+def stars(places: list[tuple[f64, f64]], shape: tuple[int, int]) -> Array[f64, 2]:
+    """An image of `shape` with a round star of height 100 at each of `places`, `(x, y)`."""
+    image: Array[f64, 2] = Array.zeros((shape[0], shape[1]))
+    for i in range(shape[0]):
+        for j in range(shape[1]):
+            for x, y in places:
+                far = (f64(j) - x) ** 2 + (f64(i) - y) ** 2
+                image[i, j] += 100.0 * exp(-far / 4.5)
+    return image
+
+
+def numbered(shape: tuple[int, int]) -> Array[f64, 2]:
+    """An image of `shape` whose pixels are all different, and small."""
+    image: Array[f64, 2] = Array.zeros((shape[0], shape[1]))
+    for i in range(shape[0]):
+        for j in range(shape[1]):
+            image[i, j] = sin(f64(7 * i + 13 * j)) + 2.0
+    return image
+
+
+def show(name: str, log: list[warnings.WarningMessage]) -> None:
+    """Prints the name of a case, and the category and text of each of its warnings."""
+    print(name)
+    for warning in log:
+        print(f"    {warning.category}: {warning.message}")
+
+
+def case_nothing_found() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `nothing_found`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        detect_sources(stars([(10.0, 10.0)], (21, 21)), 500.0, 5)
+    show("nothing_found", log.records())
+
+
+def case_too_few_pixels() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `too_few_pixels`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        detect_sources(stars([(10.0, 10.0)], (21, 21)), 99.0, 5)
+    show("too_few_pixels", log.records())
+
+
+def case_found() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `found`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        detect_sources(stars([(10.0, 10.0)], (21, 21)), 10.0, 5)
+    show("found", log.records())
+
+
+def case_below_zero() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `below_zero`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        detect_sources(stars([(10.0, 10.0)], (21, 21)) - 5.0, -1.0, 5)
+    show("below_zero", log.records())
+
+
+def case_zero() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `zero`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        detect_sources(stars([(10.0, 10.0)], (21, 21)), 0.0, 5)
+    show("zero", log.records())
+
+
+def case_array_below_zero() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `array_below_zero`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        image = stars([(10.0, 10.0)], (21, 21)) - 5.0
+        detect_sources(image, Array.ones((21, 21)) * -1.0, 5)
+    show("array_below_zero", log.records())
+
+
+def case_not_finite() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `not_finite`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        image = numbered((21, 21))
+        image[3, 4] = nan
+        detect_threshold(image, 2.0)
+    show("not_finite", log.records())
+
+
+def case_finite() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `finite`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        detect_threshold(numbered((21, 21)), 2.0)
+    show("finite", log.records())
+
+
+def case_finder_found_none() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `finder_found_none`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        finder = SourceFinder(n_pixels=5)
+        finder(stars([(10.0, 10.0)], (21, 21)), 500.0)
+    show("finder_found_none", log.records())
+
+
+def case_finder() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `finder`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        finder = SourceFinder(n_pixels=5)
+        finder(stars([(10.0, 10.0), (15.0, 10.0)], (21, 31)), 10.0)
+    show("finder", log.records())
+
+
+def case_finder_below_zero() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `finder_below_zero`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        finder = SourceFinder(n_pixels=5)
+        finder(stars([(10.0, 10.0), (15.0, 10.0)], (21, 31)) - 5.0, -1.0)
+    show("finder_below_zero", log.records())
+
+
+def case_deblend_below_zero() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `deblend_below_zero`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        image = stars([(10.0, 10.0), (15.0, 10.0)], (21, 31)) - 5.0
+        segments = detect_sources(image, -4.0, 5)
+        if segments is not None:
+            deblend_sources(image, segments, 5)
+    show("deblend_below_zero", log.records())
+
+
+def case_deblend_linear() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `deblend_linear`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        image = stars([(10.0, 10.0), (15.0, 10.0)], (21, 31)) - 5.0
+        segments = detect_sources(image, -4.0, 5)
+        if segments is not None:
+            deblend_sources(image, segments, 5, mode="linear")
+    show("deblend_linear", log.records())
+
+
+def case_no_labels() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `no_labels`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        segments = SegmentationImage(Array.zeros((5, 5), int))
+        segments.relabel_consecutive()
+    show("no_labels", log.records())
+
+
+def case_background_not_finite() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `background_not_finite`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        image = numbered((40, 40))
+        image[3, 4] = inf
+        Background2D(image, (10, 10))
+    show("background_not_finite", log.records())
+
+
+def case_background_masked() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `background_masked`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        image = numbered((40, 40))
+        mask = Array.zeros((40, 40), bool)
+        image[3, 4] = inf
+        mask[3, 4] = True
+        Background2D(image, (10, 10), mask=mask)
+    show("background_masked", log.records())
+
+
+def main() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """Every case."""
+    case_nothing_found()
+    case_too_few_pixels()
+    case_found()
+    case_below_zero()
+    case_zero()
+    case_array_below_zero()
+    case_not_finite()
+    case_finite()
+    case_finder_found_none()
+    case_finder()
+    case_finder_below_zero()
+    case_deblend_below_zero()
+    case_deblend_linear()
+    case_no_labels()
+    case_background_not_finite()
+    case_background_masked()

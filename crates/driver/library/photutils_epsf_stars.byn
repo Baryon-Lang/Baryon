@@ -6,8 +6,11 @@ copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; t
 is in `THIRD-PARTY-NOTICES.md`.
 """
 
+import warnings
+
 from math import isfinite
 
+from astrobaryon.utils.exceptions import AstropyUserWarning
 from astrobaryon_nddata_cutout import moved_wcs
 from astrobaryon_wcs_wcs import WCS
 from photutils_missing import interpolate_missing
@@ -42,6 +45,7 @@ class EPSFStar(Struct):
     weights: Array[f64, 2]  # each pixel's weight in a fit, 0 for one left out
     mask: Array[bool, 2]  # True where a pixel is left out
     cutout_center: tuple[f64, f64]  # the star's centre, `(x, y)` in the cutout's pixels
+    _center_original: tuple[f64, f64]  # the centre it was made with, in the larger image
     origin: tuple[int, int]  # the cutout's first pixel, `(x, y)` in the larger image
     flux: f64  # the star's flux
     id_label: int | None  # the star's number, or None without one
@@ -58,7 +62,8 @@ class EPSFStar(Struct):
         of its pixels unless given. A pixel that is not finite, or whose weight is 0, less or not
         finite, is left out, and filled from its neighbours for the sum. Raises `ValueError` with
         Photutils' messages for an empty image, weights of another shape, a centre or flux that
-        is not finite, or no pixel to sum."""
+        is not finite, or no pixel to sum. Gives an `AstropyUserWarning` for a weight or a pixel
+        that is not finite, a centre off the cutout, and pixels to sum that are all 0."""
         rows, columns = data.shape
         if rows == 0 or columns == 0:
             raise ValueError("Input data cannot be empty")
@@ -70,27 +75,45 @@ class EPSFStar(Struct):
         kept: Array[f64, 2] = Array.ones((rows, columns))
         masked: Array[bool, 2] = Array.zeros((rows, columns), bool)
         good = 0
+        bad_weights = False
+        bad_pixels = False
         for i in range(rows):
             for j in range(columns):
                 if weights is not None:
+                    bad_weights = bad_weights or not isfinite(weights[i, j])
                     kept[i, j] = weights[i, j] if isfinite(weights[i, j]) else 0.0
                 if not isfinite(data[i, j]):
+                    bad_pixels = True
                     kept[i, j] = 0.0
                 masked[i, j] = kept[i, j] <= 0.0
                 good += 0 if masked[i, j] else 1
+        if bad_weights:
+            warnings.warn(
+                "Nonfinite weight values detected. These will be set to zero.", AstropyUserWarning,
+            )
+        if bad_pixels:
+            warnings.warn(
+                "Input data array contains invalid data that will be masked.", AstropyUserWarning,
+            )
         middle = (f64(columns - 1) / 2.0, f64(rows - 1) / 2.0)
         centre = middle if cutout_center is None else cutout_center
         if not (isfinite(centre[0]) and isfinite(centre[1])):
             raise ValueError("All cutout_center coordinates must be finite")
+        _warn_outside(centre, (rows, columns))
         if flux is None and good == 0:
             raise ValueError("Star cutout is completely masked. No valid data available")
         if flux is not None and not isfinite(flux):
             raise ValueError("flux must be a finite value")
+        if flux is None and all_zero(data, masked):
+            warnings.warn(
+                "All unmasked data values in star cutout are zero", AstropyUserWarning,
+            )
         self.flux = _summed(data, masked) if flux is None else flux
         self.data = data.copy()
         self.weights = kept
         self.mask = masked
         self.cutout_center = centre
+        self._center_original = (centre[0] + f64(origin[0]), centre[1] + f64(origin[1]))
         self.origin = origin
         self.id_label = id_label
         self.image = image
@@ -103,6 +126,7 @@ class EPSFStar(Struct):
         self.weights = other.weights.copy()
         self.mask = other.mask.copy()
         self.cutout_center = other.cutout_center
+        self._center_original = other._center_original
         self.origin = other.origin
         self.flux = other.flux
         self.id_label = other.id_label
@@ -234,6 +258,29 @@ class EPSFStars(Struct):
     def copied(self) -> Raises[EPSFStars, ValueError]:
         """A copy, which costs the memory of the cutouts."""
         return EPSFStars(self)
+
+
+def all_zero(data: Array[f64, 2], mask: Array[bool, 2]) -> bool:
+    """Whether every pixel of `data` not in `mask` is 0."""
+    for i in range(data.shape[0]):
+        for j in range(data.shape[1]):
+            if not mask[i, j] and data[i, j] != 0.0:
+                return False
+    return True
+
+
+def _warn_outside(centre: tuple[f64, f64], shape: tuple[int, int]) -> None:
+    """Photutils' warning of each coordinate of `centre`, `(x, y)`, off a cutout of `shape`."""
+    if not (0.0 <= centre[0] and centre[0] < f64(shape[1])):
+        warnings.warn(
+            f"cutout_center x-coordinate {centre[0]} is outside the cutout bounds "
+            + f"[0, {shape[1]})", AstropyUserWarning,
+        )
+    if not (0.0 <= centre[1] and centre[1] < f64(shape[0])):
+        warnings.warn(
+            f"cutout_center y-coordinate {centre[1]} is outside the cutout bounds "
+            + f"[0, {shape[0]})", AstropyUserWarning,
+        )
 
 
 def _summed(data: Array[f64, 2], mask: Array[bool, 2]) -> f64:

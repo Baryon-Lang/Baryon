@@ -1,0 +1,30 @@
+com_not_finite
+    AstropyUserWarning: Input data contains nonfinite values (e.g., NaN or inf) that were automatically masked.
+com_masked
+com_zero
+quadratic
+quadratic_not_finite
+    AstropyUserWarning: Input data contains nonfinite values (e.g., NaN or inf) that were automatically masked.
+quadratic_edge
+    AstropyUserWarning: maximum value is at the edge of the data and its position was returned. No quadratic fit was performed
+quadratic_flat
+    AstropyUserWarning: maximum value is at the edge of the data and its position was returned. No quadratic fit was performed
+quadratic_zero
+    AstropyUserWarning: maximum value is at the edge of the data and its position was returned. No quadratic fit was performed
+quadratic_few_pixels
+    AstropyUserWarning: at least 6 unmasked data points are required to perform a 2D quadratic fit
+quadratic_large_box
+    AstropyUserWarning: 'fit_boxsize' was clamped to the upper bound (11, 11)
+quadratic_no_maximum
+    AstropyUserWarning: quadratic fit does not have a maximum
+symmetry_not_finite
+    AstropyUserWarning: Input data contains nonfinite values (e.g., NaN or inf) that were automatically masked.
+1dg_not_finite
+    AstropyUserWarning: Input data contains nonfinite values (e.g., NaN or inf) that were automatically masked.
+2dg_not_finite
+    AstropyUserWarning: Input data contains nonfinite values (e.g., NaN or inf) that were automatically masked.
+2dg
+sources
+sources_not_finite
+    AstropyUserWarning: Input data contains nonfinite values (e.g., NaN or inf) that were automatically masked.
+sources_masked

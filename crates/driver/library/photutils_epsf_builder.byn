@@ -15,7 +15,7 @@ from ndimage import convolve
 from photutils_epsf_center import Centering, center_asymmetry, centered
 from photutils_epsf_checks import (
     check_stars, checked_box, checked_counts, checked_limits, checked_name, checked_oversampling,
-    checked_shape, model_shape,
+    checked_shape, model_shape, warn_small_box,
 )
 from photutils_epsf_filters import (
     REFINE_MIN_OVERSAMPLING, alias_band, measured_fwhm, normalized, odd_size, polynomial_kernel,
@@ -27,6 +27,7 @@ from photutils_epsf_results import (
     EPSFBuildResults, EPSFIteration, copied_iteration, nonuniform_phases,
 )
 from photutils_epsf_stars import EPSFStars, FITTED
+from photutils_epsf_warnings import warn_excluded, warn_nonuniform_phases, warn_unmeasured
 from photutils_estimators import default_clip
 from photutils_missing import interpolate_missing
 from photutils_psf_image import ImagePSF
@@ -50,6 +51,7 @@ class _State(Struct):
     data: Array[f64, 2]  # the model's image
     stars: EPSFStars  # the stars, with their places as last fitted
     auto: _Auto  # the kernel and box last used
+    unmeasured: bool  # whether a warning said that the model has no measurable width
 
 
 class _Run(Struct):
@@ -111,16 +113,19 @@ class EPSFBuilder(Struct):
         `fit_box`; the second wins where it is given. `recentering_func` is the name of one of
         the centroids of `photutils.centroids`: `"centroid_symmetry"`, `"centroid_com"` or
         `"centroid_quadratic"`. An even side of `shape` becomes the odd one above. Raises
-        `ValueError` with Photutils' messages for a setting out of its range."""
+        `ValueError` with Photutils' messages for a setting out of its range, and gives an
+        `AstropyUserWarning` for an even `shape`, a `center_accuracy` above 1, `maxiters` above
+        100, and a box too small for the centre of symmetry."""
         self.oversampling = checked_oversampling(oversampling, oversampling_yx)
         self.shape = checked_shape(shape)
         checked_counts(recentering_maxiters, fitter_maxiters, maxiters, refinement_iters)
-        checked_limits(passband, center_accuracy, converged_fraction)
         centroids = ["centroid_symmetry", "centroid_com", "centroid_quadratic"]
         if recentering_func not in centroids:
             raise ValueError(f"unknown recentering_func '{recentering_func}'")
         box = checked_box("recentering_boxsize", recentering_boxsize)
         self.centering = Centering(recentering_func.copy(), box, recentering_maxiters)
+        warn_small_box(self.centering, self.oversampling)
+        checked_limits(passband, center_accuracy, converged_fraction, maxiters)
         self.smoothing_kernel = checked_name(
             smoothing_kernel, ["auto", "quartic", "quadratic"],
             "smoothing_kernel must be 'auto', 'quartic', 'quadratic', a 2D array, or None",
@@ -154,8 +159,9 @@ class EPSFBuilder(Struct):
         `build_epsf`. `stars` is left as it is; the result holds the stars with their new
         places. Raises `ValueError` with Photutils' messages for no stars, one under 3 pixels a
         side, a `shape` too small for them, no fit that succeeds, or a model that cannot be
-        scaled. Costs, for each pass, one fit per star, and 8 bytes per star and pixel of the
-        model."""
+        scaled. Gives an `AstropyUserWarning` for a star it gives up, a model of no measurable
+        width, and centres that favour some parts of a pixel. Costs, for each pass, one fit per
+        star, and 8 bytes per star and pixel of the model."""
         start = self._start(stars, epsf)
         initial = start.data.copy()
         first = epsf is None
@@ -196,8 +202,8 @@ class EPSFBuilder(Struct):
         shape = model_shape(stars, self.oversampling, self.shape)
         auto = _Auto(None, None)
         if given is None:
-            return _State(Array.zeros((shape[0], shape[1])), stars.copied(), auto)
-        return _State(given, stars.copied(), auto)
+            return _State(Array.zeros((shape[0], shape[1])), stars.copied(), auto, False)
+        return _State(given, stars.copied(), auto, False)
 
     def _pass(
         self, run: InOut[_Run], limit: int, number: int, refine: bool
@@ -221,6 +227,8 @@ class EPSFBuilder(Struct):
         if number > 3:
             for k in range(len(run.state.stars.all_stars)):
                 if run.state.stars.all_stars[k].fit_status != FITTED:
+                    if not run.state.stars.all_stars[k].excluded:
+                        warn_excluded(run.state.stars.all_stars[k], k)
                     run.state.stars.all_stars[k].excluded = True
         accuracy = self.center_accuracy * self.center_accuracy
         share, farthest, common = _shifts(run.state.stars, before, accuracy)
@@ -246,7 +254,12 @@ class EPSFBuilder(Struct):
             for j in range(found.shape[1]):
                 missing[i, j] = not isfinite(found[i, j])
         image = state.data + interpolate_missing(found, missing)
-        state.auto = self._chosen(image, limit)
+        state.auto, measured = self._chosen(image, limit)
+        if not (measured or state.unmeasured):
+            by_kernel = self.kernel is None and _is_auto(self.smoothing_kernel)
+            by_box = self.fit_box is None and self.fit_shape is not None
+            warn_unmeasured(by_kernel, by_box, min(5, limit))
+            state.unmeasured = True
         image = _smoothed(image, state.auto.kernel)
         if self._filters():
             bands = [
@@ -257,11 +270,11 @@ class EPSFBuilder(Struct):
         moved, _ = centered(image, self.oversampling, self.centering)
         return normalized(moved, self.oversampling)
 
-    def _chosen(self, image: Array[f64, 2], limit: int) -> Raises[_Auto, ValueError]:
+    def _chosen(self, image: Array[f64, 2], limit: int) -> Raises[tuple[_Auto, bool], ValueError]:
         """The kernel and the fitting box for the model `image`: those set, or for `"auto"` a
         quartic over 0.7 widths of the star and a box of 2, at most `limit`. A star too narrow
         for a kernel of 5 pixels is not smoothed; one of no measurable width gets the kernel of
-        5 pixels and a box of 5."""
+        5 pixels and a box of 5. Also gives whether the model's width was measured."""
         fwhm = measured_fwhm(image)
         kernel_side = 5
         box_side = 5
@@ -282,7 +295,7 @@ class EPSFBuilder(Struct):
         box = self.fit_box
         if box is None and self.fit_shape is not None:
             box = (min(box_side, limit), min(box_side, limit))
-        return _Auto(kernel, box)
+        return (_Auto(kernel, box), fwhm is not None)
 
     def _results(
         self, run: InOut[_Run], initial: Array[f64, 2], from_nothing: bool, built: int
@@ -307,6 +320,8 @@ class EPSFBuilder(Struct):
             if run.state.stars.all_stars[k].excluded:
                 gone.append(k)
         uneven = nonuniform_phases(run.state.stars)
+        if uneven:
+            warn_nonuniform_phases()
         asymmetry = center_asymmetry(data, self.oversampling)
         return EPSFBuildResults(
             epsf=ImagePSF(data, oversampling=self.oversampling),
@@ -321,6 +336,11 @@ class EPSFBuilder(Struct):
             iterations_made=[copied_iteration(row) for row in run.made],
             center_asymmetry=asymmetry, nonuniform_phases=uneven,
         )
+
+
+def _is_auto(name: str | None) -> bool:
+    """Whether a setting is the word `"auto"`."""
+    return name is not None and name == "auto"
 
 
 def _smoothed(

@@ -38,6 +38,13 @@ Changes merged since 0.4.2. They become the notes of the next release.
 - **[`xml.etree.ElementTree`](docs/reference/xml.md)**: `fromstring`, `parse`, `tostring` and
   `iterparse` read and write XML with namespaces, with Python's names and messages. No document
   type declarations, so a crafted file cannot expand entities (roadmap 3.28.1).
+- **AstroBaryon and Photutils-Baryon warn as AstroPy and Photutils do**, with the same text and
+  values, for data with NaN, fits that may have failed, searches that find nothing, FITS cards
+  that bend the standard and the rest
+  ([Warnings of the libraries](docs/reference/warnings.md#warnings-of-the-libraries)). A table
+  with `iers_degraded_accuracy = "warn"` now gives its end values where it raised.
+  `PSFPhotometry` takes `group_warning_threshold`. Renaming a header's card to a long lower-case
+  keyword writes it upper case, as AstroPy does (roadmap 1.7.26, #2157; found by Claude).
 - A field is read straight off a call's result, `fitted().slope`, or off a conditional expression's,
   where the build stopped before ([Structs](docs/reference/structs.md#structs), roadmap 1.7.43).
 - `with Gate() as g:` binds a `g` declared before with a wider type, `g: Gate | None = None` or a
@@ -302,6 +309,9 @@ Changes merged since 0.4.2. They become the notes of the next release.
   1.9.2114).
 - Fixed: `linalg.eig` gives accurate eigenvectors again for a matrix with subnormal entries beside
   entries near 1; one could be 33% off (roadmap 1.9.2116; #2124; found by Claude).
+- Fixed: two functions of a class, which take no `self`, may share a name when only their first
+  parameter's type differs, as `Image.make` for an `Array[u8, 3]` and for an `Array[u16, 3]`
+  ([#2186](https://github.com/Baryon-Lang/Baryon/issues/2186), roadmap 1.9.2121).
 - Fixed: two parts of one value, each indexed by an array or sliced from a list, go into one call
   after a check for `None`: `S(x.a[p], x.b[p])` was refused as moving `x`, though each makes a new
   value (issue #2109, found by Claude, roadmap 1.9.2110).

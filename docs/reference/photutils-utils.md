@@ -252,8 +252,8 @@ at the corner of a 5 degree field.
 | `ImageDepth(..., seed=1)` | The same | Other random apertures, from Baryon's `Philox` generator: the depth differs by the scatter of a random sample |
 | `ImageDepth(..., sigma_clip=None)` | `ImageDepth(radius, None, ...)` | The clipper is the second argument |
 | `ImageDepth(..., progress_bar=True)` | No progress bar | Baryon prints nothing it was not asked to |
-| Photutils' warnings (too few apertures fit, a flux limit of 0) | None | Baryon has no run-time warnings ([decision 0065](../decisions/0065-integrate-api.md)); read `n_apertures_used` |
-| `compute_pixel_area_map(wcs, shape, step=s)` with `s` too large | The same, cut to `min(shape) // 8` | No warning ([decision 0065](../decisions/0065-integrate-api.md)) |
+| Photutils' warnings (too few apertures fit, a flux limit of 0) | The same | `n_apertures_used` says how many fit |
+| `compute_pixel_area_map(wcs, shape, step=s)` with `s` too large | The same, cut to `min(shape) // 8`, with the same warning | None |
 | `compute_pixel_area_map(wcs, shape, interpolate=1)` | A `bool` only | Photutils raises `TypeError`; Baryon's types catch it when the program is built |
 | `compute_pixel_areas(wcs, x, y)` | One number or a 1-D or 2-D array | No other shapes; within 1e-8 of Photutils' areas |
 | `make_random_cmap(n, seed)` | The colour table | An array of `n` RGBA rows, which `byplot`'s `imshow` takes as `cmap`; other colours for a seed, as `ImageDepth` |

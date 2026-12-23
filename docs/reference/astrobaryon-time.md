@@ -79,7 +79,7 @@ precision outside 0 to 9.
 | `t.unix`, `t.unix_tai`, `t.gps`, `t.cxcsec` | Seconds from each format's epoch, the time changed to the epoch's scale first |
 | `t.decimalyear`, `t.jyear`, `t.byear` | The decimal, Julian and Besselian year |
 | `t.jyear_str`, `t.byear_str` | The Julian and Besselian year as text, `"J2025.040"`, with `precision` digits |
-| `t.datetime`, `t.to_datetime(leap_second_strict="raise")` | The text Python's `str` writes for AstroPy's `datetime`, `"2025-01-15 08:00:00.500000"`, the microseconds left off when zero; in a leap second the property panics and the method raises `ValueError`, or moves to the next second for `"warn"` and `"silent"` |
+| `t.datetime`, `t.to_datetime(leap_second_strict="raise")` | The text Python's `str` writes for AstroPy's `datetime`, `"2025-01-15 08:00:00.500000"`, the microseconds left off when zero; in a leap second the property panics and the method raises `ValueError`, or moves to the next second for `"warn"`, with an `AstropyDatetimeLeapSecondWarning`, and for `"silent"` |
 | `t.scale`, `t.format` | Their names, `"utc"` and `"iso"` |
 | `t.utc`, `t.ut1`, `t.tai`, `t.tt`, `t.tdb`, `t.tcg`, `t.tcb` | The same instant in another scale |
 | `t.to_scale("ut1", table)` | The same, in the scale named, with UT1 − UTC from an Earth orientation table the program read; raises `IERSRangeError` past the table's end |
@@ -282,7 +282,7 @@ These also differ from AstroPy, each on purpose:
 - **`datetime` is text.** Baryon has no `datetime` type, so `t.datetime` gives the text
   `str(t.datetime)` gives in Python, and `Time(text, format="datetime")` reads that text, or
   `datetime.isoformat()`'s, with a time of day left out or cut after the hour or minute; time
-  zones are not read. `"warn"` moves a leap second on without printing a warning.
+  zones are not read.
 - **A number format reads a number only.** AstroPy also reads `Time("1736928000",
   format="unix")` from text, through `Decimal`; here that raises `ValueError`.
 - **A number needs its format named.** `Time(2460690.5)` raises `ValueError`, "A number needs

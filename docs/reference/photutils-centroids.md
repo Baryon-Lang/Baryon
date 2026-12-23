@@ -66,15 +66,15 @@ each star's first position and returns each star's centroid in the image's pixel
 | `centroid_sources(data, xpos, ypos, *, box_size=11, footprint=None, mask=None, error=None, centroid_func=centroid_com)` | The centroids of many sources: `centroid_func` of the cutout of a `box_size` square, or of `footprint`, about each position in `xpos` and `ypos`, with the pixels outside the footprint and those `mask` marks masked, returned as the arrays `x` and `y` in the image's pixels. `error` goes to a `centroid_func` that takes it, `centroid_1dg` or `centroid_2dg` |
 
 Every result is `(x, y)` in pixels, from the centre of the first pixel, `x` along a row. Where
-Photutils warns and gives a value, Baryon gives the same value without the warning, since it has
-no warnings yet: `centroid_quadratic` gives the peak's own pixel when the peak is on the image's
-edge, and NaN for both when fewer than 6 values are left to fit, the polynomial has no maximum,
-or the maximum lies outside the image; `centroid_sources` gives NaN for a source whose centroid
-raises `ValueError`.
+Photutils warns and gives a value, Baryon gives the same value and the same `AstropyUserWarning`
+([Warnings](warnings.md#warnings-of-the-libraries)): `centroid_quadratic` gives the peak's
+own pixel when the peak is on the image's edge, and NaN for both when fewer than 6 values are
+left to fit, the polynomial has no maximum, or the maximum lies outside the image; `centroid_sources`
+gives NaN for a source whose centroid raises `ValueError`.
 
 `centroid_1dg` and `centroid_2dg` start from the data's moments and fit with
 [`TRFLSQFitter`](astrobaryon-fitting.md) and its defaults, as Photutils does. A fit that stops
-before it converges gives the centroid it had reached; Photutils gives the same and warns. An error
+before it converges gives the centroid it had reached. An error
 that is 0 or negative counts as 1e-30, which gives its pixel nearly all the weight, so give
 positive ones.
 
@@ -175,7 +175,7 @@ a radius of 15 takes about a hundred thousand spline evaluations.
 | `centroid_sources(data, x, y, box_size=21, error=error, centroid_func=centroid_2dg)` | The same | `error=` only with a `centroid_func` that takes it, else a compile error; Photutils refuses it for the others too, when the program runs |
 | `centroid_sources(..., centroid_func=centroid_quadratic, fit_boxsize=7)`, or `centroid_func=CentroidQuadratic(fit_boxsize=7)` | A function of the image and the mask that calls `centroid_quadratic(data, mask, fit_boxsize=7)`, as `_quadratic7` above | Baryon has no `**kwargs`, and passes a function only where its parameters are the image and the mask, or the image, its errors and the mask |
 | `Quantity` data | Not taken | Plain numbers |
-| `AstropyUserWarning` | None | Baryon has no warnings yet; the same value is returned |
+| `AstropyUserWarning` for nonfinite pixels, a peak on the edge, or a quadratic with no maximum | The same | None |
 
 [Photutils-Baryon coverage](photutils-coverage.md) lists every public name of Photutils and
 what Baryon has for it.

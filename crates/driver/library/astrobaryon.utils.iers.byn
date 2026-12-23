@@ -15,13 +15,16 @@ time its days cover, by straight-line interpolation between days, exactly as Ast
 A time past the table's last day, or before its first, raises `IERSRangeError`, whose message
 gives the table's last date and how to read a newer file (the chief designer, 2026-12-08). A
 program that accepts reduced accuracy instead sets `table.iers_degraded_accuracy = "ignore"`,
-AstroPy's setting of the same name; the table then gives its first or last day's values.
+AstroPy's setting of the same name; the table then gives its first or last day's values. `"warn"`
+gives them too, with an `IERSDegradedAccuracyWarning` for each time.
 
 The module is AstroBaryon's
 ([decision 0061](../../../docs/decisions/0061-astrobaryon-ships-with-baryon.md)). Its name is a
 placeholder until the package skeleton (roadmap 4.2.13) names AstroBaryon's modules after
 AstroPy's and re-exports it as `astropy.utils.iers`'s counterpart.
 """
+
+import warnings
 
 from astrobaryon_config import config_section, config_text, iers_section, read_config
 from math import floor
@@ -36,6 +39,11 @@ class IERSRangeError(Exception):
     `iers_degraded_accuracy` set to `"error"`, AstroPy's `IERSRangeError`."""
 
     message: str
+
+
+class IERSDegradedAccuracyWarning(Warning):
+    """The category of the warning of a time outside the table, whose answer is less accurate,
+    with `iers_degraded_accuracy` set to `"warn"`."""
 
 
 class IERS_A(Struct):
@@ -56,7 +64,7 @@ class IERS_A(Struct):
     ut1_flags: str  # one letter a day, where UT1-UTC came from: `B`, `I`, `P`, or a space for none
     pm_flags: str  # one letter a day, where polar motion came from: `B`, `I` or `P`
     data_path: str  # the file the table was read from, or `"bundled"` for the release's
-    iers_degraded_accuracy: str  # `"error"` (default) raises past the table; `"ignore"` does not
+    iers_degraded_accuracy: str  # past the table: `"error"` (default) raises, `"warn"`, `"ignore"`
 
     def open() -> IERS_A:
         """The table the release carries. Costs a few milliseconds to read its 20,000 days."""
@@ -91,14 +99,16 @@ class IERS_A(Struct):
     def ut1_utc(self, jd1: f64, jd2: f64) -> Raises[f64, IERSRangeError]:
         """UT1-UTC in seconds at the UTC time `jd1 + jd2`, a two-part Julian date, interpolated
         between days. A leap second between two days is taken out first, so the value never
-        jumps by a second in between. Raises `IERSRangeError` outside the table, unless
-        `iers_degraded_accuracy` is `"ignore"`."""
+        jumps by a second in between. Outside the table, raises `IERSRangeError`, or gives the
+        value of the first or last day when `iers_degraded_accuracy` is `"ignore"`, or `"warn"`,
+        with an `IERSDegradedAccuracyWarning`."""
+        _warn_outside(self, jd1, jd2)
         return _interpolate(self, jd1, jd2, self.ut1_utc_values, True)
 
     def pm_xy(self, jd1: f64, jd2: f64) -> Raises[tuple[f64, f64], IERSRangeError]:
         """The pole's x and y in arcseconds at the UTC time `jd1 + jd2`, interpolated between
-        days. Raises `IERSRangeError` outside the table, unless `iers_degraded_accuracy` is
-        `"ignore"`."""
+        days. Outside the table, as `ut1_utc`."""
+        _warn_outside(self, jd1, jd2)
         x = _interpolate(self, jd1, jd2, self.pm_x, False)
         y = _interpolate(self, jd1, jd2, self.pm_y, False)
         return (x, y)
@@ -269,18 +279,32 @@ def _after(days: list[f64], mjd: f64) -> int:
     return low
 
 
+def _warn_outside(table: IERS_A, jd1: f64, jd2: f64) -> None:
+    """AstroPy's warning of a time outside `table`, when `iers_degraded_accuracy` is `"warn"`."""
+    if table.iers_degraded_accuracy != "warn":
+        return
+    mjd, _ = _mjd_utc(jd1, jd2)
+    i = _after(table.mjd, mjd)
+    if i == 0 or i == len(table.mjd):
+        warnings.warn(
+            "(some) times are outside of range covered by IERS table, accuracy is degraded.",
+            IERSDegradedAccuracyWarning,
+        )
+
+
 def _interpolate(
     table: IERS_A, jd1: f64, jd2: f64, values: list[f64], leap: bool
 ) -> Raises[f64, IERSRangeError]:
     """`values` at the UTC time `jd1 + jd2`, on the straight line between the days around it,
     as AstroPy's `IERS._interpolate`; `leap` takes a whole second out of the step between the
     two days first, as for UT1-UTC across a leap second. Outside the table, the first or last
-    day's value when `iers_degraded_accuracy` is `"ignore"`, else `IERSRangeError`."""
+    day's value when `iers_degraded_accuracy` is `"ignore"` or `"warn"`, else
+    `IERSRangeError`."""
     count = len(table.mjd)
     mjd, utc = _mjd_utc(jd1, jd2)
     i = _after(table.mjd, mjd)
     if i == 0 or i == count:
-        if table.iers_degraded_accuracy != "ignore":
+        if table.iers_degraded_accuracy != "ignore" and table.iers_degraded_accuracy != "warn":
             raise IERSRangeError(_range_message(table, mjd + utc))
         if i == 0:
             return values[0]
