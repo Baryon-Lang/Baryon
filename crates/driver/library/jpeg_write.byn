@@ -22,9 +22,10 @@ class _Output(Struct):
     """The bytes written so far, and the bits that do not fill a byte yet."""
 
     data: Array[u8, 1]  # the first `size` bytes are the file; the rest is room for more
+    sizes: Array[u8, 1]  # how many bits each number from 0 to 2,047 has
     size: int
     buffer: int  # the bits that wait, in its lowest `count` bits
-    count: int  # how many of them there are, at most 7 between two calls
+    count: int  # how many of them there are, at most 31 between two calls
 
 
 def write_jpeg(
@@ -45,7 +46,10 @@ def write_jpeg(
         raise ValueError(f"quality is 1 to 100, not {quality}")
     if rows == 0 or columns == 0 or rows > _LONGEST or columns > _LONGEST:
         raise ValueError(f"a JPEG file cannot hold a picture of {columns} by {rows} pixels")
-    output = _Output(Array.zeros(4096 + rows * columns // 4, u8), 0, 0, 0)
+    sizes: Array[u8, 1] = Array.zeros(2048, u8)
+    for number in range(1, 2048):
+        sizes[number] = sizes[number // 2] + u8(1)
+    output = _Output(Array.zeros(4096 + rows * columns // 4, u8), sizes, 0, 0, 0)
     _put_header(output, rows, columns, channels, quality, halved and channels == 3)
     half = 2 if halved and channels == 3 else 1
     down = (rows + 8 * half - 1) // (8 * half)  # how many rows of groups of blocks there are
@@ -55,7 +59,8 @@ def write_jpeg(
     if channels == 1:
         before = 0
         for block in range(down * across):
-            before = _put_block(output, light, block, before, firsts, others)
+            row, column = block // across, block % across
+            before = _put_block(output, light, row, column, before, firsts, others)
         return _ended(output)
     steps = steps_of(quality, False)
     blue = _numbers(picture, 1, half, down, across, steps)
@@ -63,71 +68,96 @@ def write_jpeg(
     color_firsts, color_others = _codes(first_symbols(False)), _codes(color_symbols())
     last_light, last_blue, last_red = 0, 0, 0
     for group in range(down * across):
-        row, column = group // across * half, group % across * half
+        row, column = group // across, group % across
         for place in range(half * half):
-            block = (row + place // half) * across * half + column + place % half
-            last_light = _put_block(output, light, block, last_light, firsts, others)
-        last_blue = _put_block(output, blue, group, last_blue, color_firsts, color_others)
-        last_red = _put_block(output, red, group, last_red, color_firsts, color_others)
+            i, j = row * half + place // half, column * half + place % half
+            last_light = _put_block(output, light, i, j, last_light, firsts, others)
+        last_blue = _put_block(output, blue, row, column, last_blue, color_firsts, color_others)
+        last_red = _put_block(output, red, row, column, last_red, color_firsts, color_others)
     return _ended(output)
 
 
 def _numbers(
     picture: Array[u8, 3], channel: int, half: int, down: int, across: int, steps: Array[int, 1]
-) -> Array[i16, 2]:
+) -> Array[i16, 3]:
     """The quantized coefficients of a channel, 0 for lightness, 1 for blue and 2 for red less
-    lightness, in `down` rows of `across` blocks. Each row of the result is a block, in the file's
-    order. A sample is the mean of `half` by `half` pixels. Past the edges the last ones repeat."""
-    rows, columns = picture.shape[0], picture.shape[1]
-    weights = [0.299, 0.587, 0.114]
-    if channel == 1:
-        weights = [-0.299 / 1.772, -0.587 / 1.772, 0.5]
-    elif channel == 2:
-        weights = [0.5, -0.587 / 1.402, -0.114 / 1.402]
-    level = -128.0 if channel == 0 else 0.0
+    lightness: `down` rows of `across` blocks of 64, in the file's order. A sample is the mean of
+    `half` by `half` pixels. Past the edges the last pixels repeat."""
     order = zigzag()
-    result: Array[i16, 2] = Array.zeros((down * across, 64), i16)
-    for block in prange(down * across):
-        top, left = block // across * 8 * half, block % across * 8 * half
-        samples = Array.zeros(64, f64)
-        for place in range(64 * half * half):
-            i, j = place // (8 * half), place % (8 * half)
-            row, column = min(top + i, rows - 1), min(left + j, columns - 1)
-            value = float(picture[row, column, 0])
-            if picture.shape[2] == 3:
-                value = weights[0] * value + weights[1] * float(picture[row, column, 1])
-                value += weights[2] * float(picture[row, column, 2])
-            samples[8 * (i // half) + j // half] += value
-        share = 1.0 / float(half * half)
-        for i in range(8):
-            _turn(samples, 8 * i, 1)
-        for j in range(8):
-            _turn(samples, j, 8)
-        samples[0] += 8.0 * level * float(half * half)
-        for place in range(64):
-            at = order[place]
-            number = samples[at] * share / float(steps[at])
-            result[block, place] = i16(int(number + 0.5) if number >= 0.0 else -int(0.5 - number))
+    shares = Array.zeros(64, f32)  # what turns a sum of `half` by `half` waves into a coefficient
+    for place in range(64):
+        shares[place] = f32(1.0 / float(steps[place] * half * half))
+    result: Array[i16, 3] = Array.zeros((down, across, 64), i16)
+    for row in prange(down):
+        strip = _strip(picture, channel, half, 8 * row, 8 * across)
+        samples, waves = Array.zeros(64, f32), Array.zeros(64, f32)
+        for column in range(across):
+            for i in range(8):
+                for j in range(8):
+                    samples[8 * i + j] = strip[i, 8 * column + j]
+            _turn(samples, waves)
+            for i in range(8):
+                for j in range(8):
+                    samples[8 * i + j] = waves[8 * j + i]
+            _turn(samples, waves)
+            for place in range(64):
+                at = order[place]
+                value = waves[8 * (at % 8) + at // 8] * shares[at]
+                near = value + f32(0.5) if value >= f32(0) else value - f32(0.5)
+                result[row, column, place] = i16(i32(near))
     return result
 
 
-def _turn(samples: InOut[Array[f64, 1]], first: int, apart: int):
-    """The cosine transform (T.81, A.3.3) of the eight samples from `first` on, each `apart` from
-    the next, in their place."""
-    a, b = samples[first], samples[first + apart]
-    c, d = samples[first + 2 * apart], samples[first + 3 * apart]
-    e, f = samples[first + 4 * apart], samples[first + 5 * apart]
-    g, h = samples[first + 6 * apart], samples[first + 7 * apart]
-    outer, inner, second, third = a + h, d + e, b + g, c + f
-    samples[first] = _C4 * (outer + inner + second + third)
-    samples[first + 4 * apart] = _C4 * (outer + inner - second - third)
-    samples[first + 2 * apart] = _C2 * (outer - inner) + _C6 * (second - third)
-    samples[first + 6 * apart] = _C6 * (outer - inner) - _C2 * (second - third)
-    outer, inner, second, third = a - h, d - e, b - g, c - f
-    samples[first + apart] = _C1 * outer + _C3 * second + _C5 * third + _C7 * inner
-    samples[first + 3 * apart] = _C3 * outer - _C7 * second - _C1 * third - _C5 * inner
-    samples[first + 5 * apart] = _C5 * outer - _C1 * second + _C7 * third + _C3 * inner
-    samples[first + 7 * apart] = _C7 * outer - _C5 * second + _C3 * third - _C1 * inner
+def _strip(
+    picture: Array[u8, 3], channel: int, half: int, first: int, size: int
+) -> Array[f32, 2]:
+    """Eight rows of `size` samples of a channel, from row `first` of its samples on, for
+    `_numbers`. Each is the sum of the `half` by `half` pixels it stands for."""
+    red, green, blue = f32(0.299), f32(0.587), f32(0.114)
+    if channel == 1:
+        red, green, blue = f32(-0.299 / 1.772), f32(-0.587 / 1.772), f32(0.5)
+    elif channel == 2:
+        red, green, blue = f32(0.5), f32(-0.587 / 1.402), f32(-0.114 / 1.402)
+    level = f32(128) if channel == 0 else f32(0)
+    rows, columns = picture.shape[0], picture.shape[1]
+    result = Array.zeros((8, size), f32)
+    line = Array.zeros(size * half, f32)
+    for i in range(8 * half):
+        row = min(first * half + i, rows - 1)
+        if picture.shape[2] == 1:
+            for column in range(columns):
+                line[column] = f32(picture[row, column, 0]) - level
+        else:
+            for column in range(columns):
+                value = red * f32(picture[row, column, 0]) + green * f32(picture[row, column, 1])
+                line[column] = value + blue * f32(picture[row, column, 2]) - level
+        for column in range(columns, size * half):
+            line[column] = line[columns - 1]
+        if half == 1:
+            for column in range(size):
+                result[i, column] = line[column]
+        else:
+            for column in range(size):
+                result[i // 2, column] += line[2 * column] + line[2 * column + 1]
+    return result
+
+
+def _turn(samples: Array[f32, 1], waves: InOut[Array[f32, 1]]):
+    """The cosine transform (T.81, A.3.3) along each of the eight columns of `samples`, 8 rows one
+    after another."""
+    for i in range(8):
+        a, b, c, d = samples[i], samples[8 + i], samples[16 + i], samples[24 + i]
+        e, f, g, h = samples[32 + i], samples[40 + i], samples[48 + i], samples[56 + i]
+        outer, inner, second, third = a + h, d + e, b + g, c + f
+        waves[i] = f32(_C4) * (outer + inner + second + third)
+        waves[32 + i] = f32(_C4) * (outer + inner - second - third)
+        waves[16 + i] = f32(_C2) * (outer - inner) + f32(_C6) * (second - third)
+        waves[48 + i] = f32(_C6) * (outer - inner) - f32(_C2) * (second - third)
+        w, x, y, z = a - h, b - g, c - f, d - e
+        waves[8 + i] = f32(_C1) * w + f32(_C3) * x + f32(_C5) * y + f32(_C7) * z
+        waves[24 + i] = f32(_C3) * w - f32(_C7) * x - f32(_C1) * y - f32(_C5) * z
+        waves[40 + i] = f32(_C5) * w - f32(_C1) * x + f32(_C7) * y + f32(_C3) * z
+        waves[56 + i] = f32(_C7) * w - f32(_C5) * x + f32(_C3) * y - f32(_C1) * z
 
 
 def _codes(table: list[int]) -> Array[int, 1]:
@@ -192,20 +222,21 @@ def _reserve(output: InOut[_Output], more: int):
 
 def _put_block(
     output: InOut[_Output],
-    numbers: Array[i16, 2],
-    block: int,
+    numbers: Array[i16, 3],
+    row: int,
+    column: int,
     before: int,
     firsts: Array[int, 1],
     others: Array[int, 1],
 ) -> int:
-    """Writes the coefficients of `block` (T.81, F.1.2) and gives its first one. `before` is that of
+    """Writes the coefficients of a block (T.81, F.1.2) and gives its first one. `before` is that of
     the channel's block before it."""
     _reserve(output, 512)  # 64 numbers of at most 26 bits, and a zero after each byte of 255
-    first = int(numbers[block, 0])
+    first = int(numbers[row, column, 0])
     _put_number(output, firsts, 0, first - before)
     zeros = 0
     for place in range(1, 64):
-        number = int(numbers[block, place])
+        number = int(numbers[row, column, place])
         if number == 0:
             zeros += 1
             continue
@@ -222,34 +253,39 @@ def _put_block(
 def _put_number(output: InOut[_Output], codes: Array[int, 1], symbol: int, number: int):
     """Writes the code of `symbol` plus the number of bits in `number`, then those bits. A negative
     number is written as one less, so that its first bit is 0."""
-    size, left = 0, abs(number)
-    while left > 0:
-        size += 1
-        left = left >> 1
+    size = int(output.sizes[abs(number)])
     code = codes[symbol + size]
     bits = number if number >= 0 else number + (1 << size) - 1
     _put_bits(output, ((code >> 5) << size) | bits, (code & 31) + size)
 
 
 def _put_bits(output: InOut[_Output], bits: int, count: int):
-    """Writes the lowest `count` bits of `bits`, the highest first, and a zero after each byte of
-    255, so that none is taken for a marker."""
-    buffer, waiting = (output.buffer << count) | bits, output.count + count
-    while waiting >= 8:
-        waiting -= 8
-        byte = (buffer >> waiting) & 255
+    """Writes the lowest `count` bits of `bits`, at most 27, the highest first."""
+    output.buffer = (output.buffer << count) | bits
+    output.count += count
+    if output.count >= 32:
+        _empty(output, 32)
+
+
+def _empty(output: InOut[_Output], count: int):
+    """Moves the first `count` bits that wait, whole bytes, to the file, with a zero after each byte
+    of 255, so that none is taken for a marker."""
+    for _ in range(count // 8):
+        output.count -= 8
+        byte = (output.buffer >> output.count) & 255
         output.data[output.size] = u8(byte)
         output.size += 1
         if byte == 255:
             output.data[output.size] = u8(0)
             output.size += 1
-    output.buffer, output.count = buffer & ((1 << waiting) - 1), waiting
+    output.buffer = output.buffer & ((1 << output.count) - 1)
 
 
 def _ended(output: InOut[_Output]) -> Array[u8, 1]:
     """The file, with ones up to its last whole byte and the end marker."""
-    if output.count > 0:
-        missing = 8 - output.count
-        _put_bits(output, (1 << missing) - 1, missing)
+    missing = (8 - output.count % 8) % 8
+    _put_bits(output, (1 << missing) - 1, missing)
+    left = output.count
+    _empty(output, left)
     _put_bytes(output, [0xFF, 0xD9])
     return output.data[: output.size].copy()

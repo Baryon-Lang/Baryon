@@ -15,6 +15,7 @@ _C4: Final = 0.3535533905932738  # half the cosine of 4/16 of a half turn
 _C5: Final = 0.27778511650980114  # half the cosine of 5/16 of a half turn
 _C6: Final = 0.19134171618254492  # half the cosine of 6/16 of a half turn
 _C7: Final = 0.09754516100806417  # half the cosine of 7/16 of a half turn
+_POINT: Final = 22  # bits after the point in the colour sums: the largest stay below 2 ** 31
 
 
 class Component(Struct):
@@ -44,6 +45,15 @@ def plane(numbers: Array[i16, 2], part: Component) -> Array[u8, 3]:
         half = Array.zeros(64, f64)  # a block transformed along its columns only
         for across in range(stride):
             block = first + down * stride + across
+            others = i32(0)
+            for place in range(1, 64):
+                others = others | i32(numbers[block, place])
+            if others == i32(0):  # a flat block, as in a clear sky
+                level = _nearest(factors[0] * float(numbers[block, 0]) / 8.0 + 128.0)
+                for i in range(8):
+                    for j in range(8 * across, 8 * across + 8):
+                        result[down, i, j] = level
+                continue
             for i in range(8):
                 a = _waves(
                     factors[i] * float(numbers[block, i]),
@@ -64,14 +74,14 @@ def plane(numbers: Array[i16, 2], part: Component) -> Array[u8, 3]:
                     half[k + 4], half[k + 5], half[k + 6], half[k + 7],
                 )
                 column = 8 * across
-                result[down, i, column] = _level(b[0] + 128.0)
-                result[down, i, column + 1] = _level(b[1] + 128.0)
-                result[down, i, column + 2] = _level(b[2] + 128.0)
-                result[down, i, column + 3] = _level(b[3] + 128.0)
-                result[down, i, column + 4] = _level(b[4] + 128.0)
-                result[down, i, column + 5] = _level(b[5] + 128.0)
-                result[down, i, column + 6] = _level(b[6] + 128.0)
-                result[down, i, column + 7] = _level(b[7] + 128.0)
+                result[down, i, column] = _nearest(b[0] + 128.0)
+                result[down, i, column + 1] = _nearest(b[1] + 128.0)
+                result[down, i, column + 2] = _nearest(b[2] + 128.0)
+                result[down, i, column + 3] = _nearest(b[3] + 128.0)
+                result[down, i, column + 4] = _nearest(b[4] + 128.0)
+                result[down, i, column + 5] = _nearest(b[5] + 128.0)
+                result[down, i, column + 6] = _nearest(b[6] + 128.0)
+                result[down, i, column + 7] = _nearest(b[7] + 128.0)
     return result
 
 
@@ -94,14 +104,9 @@ def _waves(
     )
 
 
-def _level(value: f64) -> u8:
+def _nearest(value: f64) -> u8:
     """`value` as the nearest number of 8 bits."""
     return u8(int(max(0.0, min(255.0, value)) + 0.5))
-
-
-def _nearest(value: f32) -> u8:
-    """`value` as the nearest number of 8 bits."""
-    return u8(i32(max(f32(0), min(f32(255), value)) + f32(0.5)))
 
 
 def colored(
@@ -109,7 +114,10 @@ def colored(
 ) -> Array[u8, 3]:
     """The picture from the samples of its one or three channels. With `is_ycc` three channels are
     lightness, blue less lightness and red less lightness, as JFIF defines them from BT.601, and
-    else red, green and blue."""
+    else red, green and blue.
+
+    The work is in whole numbers, which vector instructions turn into bytes several times as fast
+    as floats. It is exact but for the factors of BT.601, which are rounded at the sixth digit."""
     if len(planes) == 1:
         grey: Array[u8, 3] = Array.zeros((height, width, 1), u8)
         for row in prange(height):
@@ -117,58 +125,87 @@ def colored(
                 grey[row, column, 0] = planes[0][row // 8, row % 8, column]
         return grey
     result: Array[u8, 3] = Array.zeros((height, width, 3), u8)
-    most_across = max(parts[0].across, parts[1].across, parts[2].across)
-    most_down = max(parts[0].down, parts[1].down, parts[2].down)
+    across = max(parts[0].across, parts[1].across, parts[2].across)
+    down = max(parts[0].down, parts[1].down, parts[2].down)
+    unit = float(1 << _POINT) / float(4 * across * down)  # `_row` gives this many parts of a level
+    one, half = i32(round(unit)), i32(1 << (_POINT - 1))
+    red_red, green_blue = i32(round(1.402 * unit)), i32(round(0.344136286201022 * unit))
+    green_red, blue_blue = i32(round(0.714136286201022 * unit)), i32(round(1.772 * unit))
+    middle = i32(128 * 4 * across * down)
     for row in prange(height):
-        light = _row(planes[0], parts[0], width, row, most_across, most_down)
-        blue = _row(planes[1], parts[1], width, row, most_across, most_down)
-        red = _row(planes[2], parts[2], width, row, most_across, most_down)
+        first = _row(planes[0], parts[0], width, row, across, down)
+        second = _row(planes[1], parts[1], width, row, across, down)
+        third = _row(planes[2], parts[2], width, row, across, down)
+        red: Array[u8, 1] = Array.zeros(width, u8)
+        green: Array[u8, 1] = Array.zeros(width, u8)
+        blue: Array[u8, 1] = Array.zeros(width, u8)
+        if is_ycc:  # a loop for each colour, because the compiler makes vector code of those
+            for column in range(width):
+                light, more = one * first[column] + half, third[column] - middle
+                red[column] = _level(light + red_red * more)
+            for column in range(width):
+                light, more = one * first[column] + half, second[column] - middle
+                green[column] = _level(
+                    light - green_blue * more - green_red * (third[column] - middle)
+                )
+            for column in range(width):
+                light, more = one * first[column] + half, second[column] - middle
+                blue[column] = _level(light + blue_blue * more)
+        else:
+            for column in range(width):
+                red[column] = _level(one * first[column] + half)
+                green[column] = _level(one * second[column] + half)
+                blue[column] = _level(one * third[column] + half)
         for column in range(width):
-            y, cb, cr = light[column], blue[column], red[column]
-            if is_ycc:
-                cb, cr = cb - f32(128), cr - f32(128)
-                result[row, column, 0] = _nearest(y + f32(1.402) * cr)
-                green = y - f32(0.344136286201022) * cb - f32(0.714136286201022) * cr
-                result[row, column, 1] = _nearest(green)
-                result[row, column, 2] = _nearest(y + f32(1.772) * cb)
-            else:
-                result[row, column, 0] = _nearest(y)
-                result[row, column, 1] = _nearest(cb)
-                result[row, column, 2] = _nearest(cr)
+            result[row, column, 0] = red[column]
+            result[row, column, 1] = green[column]
+            result[row, column, 2] = blue[column]
     return result
+
+
+def _level(value: i32) -> u8:
+    """`value` without its `_POINT` lowest bits, as a number of 8 bits."""
+    return u8(max(i32(0), min(i32(255), value >> i32(_POINT))))
 
 
 def _row(
     samples: Array[u8, 3], part: Component, width: int, row: int, most_across: int, most_down: int
-) -> Array[f32, 1]:
-    """The samples of a channel for the `width` pixels of `row`. The channel has `part.across` of
-    them for every `most_across` pixels across, and `part.down` for every `most_down` down."""
+) -> Array[i32, 1]:
+    """The samples of a channel for the `width` pixels of `row`, times 4 and times both
+    `most_across` and `most_down`, which makes them whole. The channel has `part.across` of them for
+    every `most_across` pixels across, and `part.down` for every `most_down` down."""
     above, below, share = _between(row, part.down, most_down, part.rows)
     count = part.columns
-    known = Array.zeros(count, f32)
+    known = Array.zeros(count, i32)
+    low, high = i32(share), i32(2 * most_down - share)
+    upper, lower = above // 8, below // 8
+    upper_row, lower_row = above % 8, below % 8
     for column in range(count):
-        high = f32(samples[above // 8, above % 8, column])
-        low = f32(samples[below // 8, below % 8, column])
-        known[column] = high + share * (low - high)
+        near = high * i32(samples[upper, upper_row, column])
+        known[column] = near + low * i32(samples[lower, lower_row, column])
+    result = Array.zeros(width, i32)
     if part.across == most_across:
-        return known
-    result = Array.zeros(width, f32)
+        whole = i32(2 * most_across)
+        for column in range(width):
+            result[column] = whole * known[column]
+        return result
     if most_across == 2:  # nearly every photograph: a quarter of the way to one side or the other
         for place in range(1, count - 1):
-            result[2 * place] = f32(0.25) * known[place - 1] + f32(0.75) * known[place]
-            result[2 * place + 1] = f32(0.75) * known[place] + f32(0.25) * known[place + 1]
+            result[2 * place] = known[place - 1] + i32(3) * known[place]
+            result[2 * place + 1] = i32(3) * known[place] + known[place + 1]
     done = max(0, 2 * count - 4) if most_across == 2 else 0
     for place in range(width - done):
         column = place if place < 2 else place + done
         left, right, part_right = _between(column, part.across, most_across, count)
-        result[column] = known[left] + part_right * (known[right] - known[left])
+        near = i32(2 * most_across - part_right) * known[left]
+        result[column] = near + i32(part_right) * known[right]
     return result
 
 
-def _between(pixel: int, count: int, most: int, size: int) -> tuple[int, int, f32]:
+def _between(pixel: int, count: int, most: int, size: int) -> tuple[int, int, int]:
     """The two of `size` samples that the middle of `pixel` lies between, when there are `count` of
-    them for every `most` pixels, and how far it is from the first to the second."""
-    twice = (2 * pixel + 1) * count - most  # the place among the samples, times 2 * most
-    first = max(0, twice) // (2 * most)
-    share = f32(max(0, twice) % (2 * most)) / f32(2 * most)
-    return (min(first, size - 1), min(first + 1, size - 1), share)
+    them for every `most` pixels, and how far it is from the first to the second, in parts of which
+    `2 * most` are the whole way."""
+    twice = max(0, (2 * pixel + 1) * count - most)
+    first = twice // (2 * most)
+    return (min(first, size - 1), min(first + 1, size - 1), twice % (2 * most))
