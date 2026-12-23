@@ -297,7 +297,7 @@ takes 0.6 and 9 ([the benchmark](../../bench/images/README.md)). Saving uses eve
 takes about 21 seconds. `compress_level=1` is faster and gives a larger file.
 
 Shrinking it to 1500 by 1000 takes 0.12 seconds with `BICUBIC` and 0.17 with `LANCZOS` on 4 cores,
-and enlarging the result back 0.28 and 0.37. Rotating it takes 0.6 seconds with `BICUBIC`.
+and enlarging the result back 0.25 and 0.28. Rotating it takes 0.6 seconds with `BICUBIC`.
 
 ## Differences from Pillow
 
