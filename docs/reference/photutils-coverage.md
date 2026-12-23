@@ -96,11 +96,11 @@ Baryon and in what order the rows are built.
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
 | `CentroidQuadratic` | Mapped | [`CentroidQuadratic`](photutils-centroids.md#the-centroids); `centroid_sources` takes a function in its place |
-| `centroid_1dg` | Not yet built | 4.7.7, after the fitters of 4.2.7.1 |
-| `centroid_2dg` | Not yet built | 4.7.7, after the fitters of 4.2.7.1 |
+| `centroid_1dg` | Mapped | [`centroid_1dg`](photutils-centroids.md#the-centroids); within 1e-12 pixels |
+| `centroid_2dg` | Mapped | [`centroid_2dg`](photutils-centroids.md#the-centroids); within 1e-12 pixels |
 | `centroid_com` | Mapped | [`centroid_com`](photutils-centroids.md#the-centroids); images only |
 | `centroid_quadratic` | Mapped | [`centroid_quadratic`](photutils-centroids.md#the-centroids); one side for both axes, within 1e-13 pixels |
-| `centroid_sources` | Mapped | [`centroid_sources`](photutils-centroids.md#the-centroids); `centroid_func` must be given, a function of the image and the mask |
+| `centroid_sources` | Mapped | [`centroid_sources`](photutils-centroids.md#the-centroids); `centroid_func` is a function of the image and the mask, or of the image, its errors and the mask |
 | `centroid_symmetry` | Mapped | [`centroid_symmetry`](photutils-centroids.md#the-centroids) |
 
 ## `photutils.converters`
@@ -141,12 +141,12 @@ Baryon and in what order the rows are built.
 | `make_100gaussians_image` | Mapped | [`make_100gaussians_image`](photutils-datasets.md) |
 | `make_4gaussians_image` | Mapped | [`make_4gaussians_image`](photutils-datasets.md) |
 | `make_gwcs` | Not provided | GWCS is a different standard from FITS WCS |
-| `make_model_image` | Not yet built | 4.7.2, once the 2-D models of 4.2.7.1 exist |
-| `make_model_params` | Not yet built | 4.7.2, once the 2-D models of 4.2.7.1 exist |
+| `make_model_image` | Mapped | [`make_model_image`](photutils-datasets.md#simulated-images); `model_shape` always given |
+| `make_model_params` | Mapped | [`make_model_params`](photutils-datasets.md#simulated-images); ranges in a `dict` |
 | `make_noise_image` | Mapped | [`make_noise_image`](photutils-datasets.md) |
-| `make_random_models_table` | Not yet built | 4.7.2, once the 2-D models of 4.2.7.1 exist |
+| `make_random_models_table` | Mapped | [`make_random_models_table`](photutils-datasets.md#simulated-images) |
 | `make_wcs` | Mapped | [`make_wcs`](photutils-datasets.md#a-world-coordinate-system) |
-| `params_table_to_models` | Not yet built | 4.7.2, once the 2-D models of 4.2.7.1 exist |
+| `params_table_to_models` | Mapped | [`params_table_to_models`](photutils-datasets.md#simulated-images) |
 
 ## `photutils.detection`
 
@@ -157,7 +157,7 @@ Baryon and in what order the rows are built.
 | `StarFinder` | Mapped | [`StarFinder`](photutils-detection.md#starfinder) |
 | `StarFinderBase` | Not provided | Each finder is its own struct with `find_stars` and `__call__`; a finder of your own is not taken |
 | `StarFinderCatalogBase` | Not provided | Each finder returns its table; the catalog object is not exposed |
-| `find_peaks` | Mapped | [`find_peaks`](photutils-detection.md#find_peaks); `centroid_func` waits for 4.7.7, and `wcs` for a table column that holds a `SkyCoord` (4.2.6) |
+| `find_peaks` | Mapped | [`find_peaks`](photutils-detection.md#find_peaks); `centroid_func` is not built, so give `centroid_sources` the peaks, and `wcs` waits for a table column that holds a `SkyCoord` (4.2.6) |
 
 ## `photutils.isophote`
 
@@ -194,52 +194,52 @@ Baryon and in what order the rows are built.
 | `EllipticalCurveOfGrowth` | Mapped | [`EllipticalCurveOfGrowth`](photutils-profiles.md#the-curves-of-growth); `theta` in radians; as `CurveOfGrowth` |
 | `EnsquaredCurveOfGrowth` | Mapped | [`EnsquaredCurveOfGrowth`](photutils-profiles.md#the-curves-of-growth); as `CurveOfGrowth` |
 | `ProfileBase` | Not provided | Each profile class holds its own fields and methods; Baryon has no abstract base classes |
-| `RadialProfile` | Mapped | [`RadialProfile`](photutils-profiles.md#radialprofile); no `apertures`; the Gaussian and Moffat fits are not yet built: 4.7.14, waiting for the fitters of 4.2.7.1 |
+| `RadialProfile` | Mapped | [`RadialProfile`](photutils-profiles.md#radialprofile) |
 
 ## `photutils.psf`
 
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
-| `AiryDiskPRF` | Not yet built | 4.7.11 |
-| `AiryDiskPSF` | Not yet built | 4.7.11 |
-| `CircularGaussianPRF` | Not yet built | 4.7.11 |
-| `CircularGaussianPSF` | Not yet built | 4.7.11 |
-| `CircularGaussianSigmaPRF` | Not yet built | 4.7.11 |
+| `AiryDiskPRF` | Mapped | [`AiryDiskPRF`](photutils-psf.md#the-functional-models); numbers without units |
+| `AiryDiskPSF` | Mapped | [`AiryDiskPSF`](photutils-psf.md#the-functional-models); numbers without units |
+| `CircularGaussianPRF` | Mapped | [`CircularGaussianPRF`](photutils-psf.md#the-functional-models); numbers without units |
+| `CircularGaussianPSF` | Mapped | [`CircularGaussianPSF`](photutils-psf.md#the-functional-models); numbers without units |
+| `CircularGaussianSigmaPRF` | Mapped | [`CircularGaussianSigmaPRF`](photutils-psf.md#the-functional-models); numbers without units |
 | `EPSFBuildResults` | Not yet built | 4.7.12 |
 | `EPSFBuilder` | Not yet built | 4.7.12 |
 | `EPSFFitter` | Not yet built | 4.7.12 |
 | `EPSFStar` | Not yet built | 4.7.12 |
 | `EPSFStars` | Not yet built | 4.7.12 |
-| `GaussianPRF` | Not yet built | 4.7.11 |
-| `GaussianPSF` | Not yet built | 4.7.11 |
-| `GriddedPSFModel` | Not yet built | 4.7.11 |
-| `GriddedPSFModelRead` | Not yet built | 4.7.11 |
-| `ImagePSF` | Not yet built | 4.7.11 |
-| `IterativePSFPhotometry` | Not yet built | 4.7.11 |
+| `GaussianPRF` | Mapped | [`GaussianPRF`](photutils-psf.md#the-functional-models); numbers without units |
+| `GaussianPSF` | Mapped | [`GaussianPSF`](photutils-psf.md#the-functional-models); numbers without units |
+| `GriddedPSFModel` | Mapped | [`GriddedPSFModel`](photutils-psf.md#models-from-images); images and places as arguments, not an `NDData`; no `read` |
+| `GriddedPSFModelRead` | Not provided | The class behind `GriddedPSFModel.read`; call `stdpsf_reader` or `webbpsf_reader` |
+| `ImagePSF` | Mapped | [`ImagePSF`](photutils-psf.md#models-from-images); no `interpolator` |
+| `IterativePSFPhotometry` | Mapped | [`IterativePSFPhotometry`](photutils-psf-photometry.md#stars-that-overlap); no `fit_results`, units or `fitter` |
 | `LinkedEPSFStar` | Not yet built | 4.7.12 |
-| `MoffatPRF` | Not yet built | 4.7.11 |
-| `MoffatPSF` | Not yet built | 4.7.11 |
-| `ONE_PLANE` | Not yet built | 4.7.11 |
-| `PSFDataProcessor` | Not yet built | 4.7.11 |
-| `PSFFitter` | Not yet built | 4.7.11 |
-| `PSFPhotometry` | Not yet built | 4.7.11 |
-| `PSFResultsAssembler` | Not yet built | 4.7.11 |
-| `PSF_FLAGS` | Not yet built | 4.7.11 |
-| `STDPSFGrid` | Not yet built | 4.7.11 |
-| `SourceGrouper` | Not yet built | 4.7.11 |
-| `SourceGroups` | Not yet built | 4.7.11 |
-| `UNIT_WEIGHT` | Not yet built | 4.7.11 |
-| `ZERO_WEIGHT` | Not yet built | 4.7.11 |
-| `decode_psf_flags` | Not yet built | 4.7.11 |
+| `MoffatPRF` | Mapped | [`MoffatPRF`](photutils-psf.md#the-functional-models); numbers without units |
+| `MoffatPSF` | Mapped | [`MoffatPSF`](photutils-psf.md#the-functional-models); numbers without units |
+| `ONE_PLANE` | Not provided | A constant inside `GriddedPSFModel` |
+| `PSFDataProcessor` | Not provided | A part of `PSFPhotometry` that Photutils lets show; Baryon has its own |
+| `PSFFitter` | Not provided | A part of `PSFPhotometry` that Photutils lets show; Baryon has its own |
+| `PSFPhotometry` | Mapped | [`PSFPhotometry`](photutils-psf-photometry.md#fitting-the-stars-of-an-image); starts from a `PSFInitParams`, no `fitter`, units or `NDData` |
+| `PSFResultsAssembler` | Not provided | A part of `PSFPhotometry` that Photutils lets show; Baryon has its own |
+| `PSF_FLAGS` | Mapped | [The bits](photutils-psf-photometry.md#the-table) and `decode_psf_flags`; no object of constants |
+| `STDPSFGrid` | Mapped | [`STDPSFGrid`](photutils-psf.md#looking-at-a-grid-of-models) |
+| `SourceGrouper` | Mapped | [`SourceGrouper`](photutils-psf-photometry.md#stars-that-overlap) |
+| `SourceGroups` | Mapped | [`SourceGroups`](photutils-psf-photometry.md#stars-that-overlap) |
+| `UNIT_WEIGHT` | Not provided | A constant inside `GriddedPSFModel` |
+| `ZERO_WEIGHT` | Not provided | A constant inside `GriddedPSFModel` |
+| `decode_psf_flags` | Mapped | [`decode_psf_flags`](photutils-psf-photometry.md#the-table); no `return_bit_values` |
 | `extract_stars` | Not yet built | 4.7.12 |
-| `fit_2dgaussian` | Not yet built | 4.7.11 |
-| `fit_fwhm` | Not yet built | 4.7.11 |
+| `fit_2dgaussian` | Mapped | [`fit_2dgaussian`](photutils-psf-photometry.md#one-star-or-its-width) |
+| `fit_fwhm` | Mapped | [`fit_fwhm`](photutils-psf-photometry.md#one-star-or-its-width) |
 | `grid_from_epsfs` | Not yet built | 4.7.12 |
 | `make_epsf_from_psf` | Not yet built | 4.7.12 |
-| `make_psf_model` | Not yet built | 4.7.11 |
-| `make_psf_model_image` | Not yet built | 4.7.11 |
-| `stdpsf_reader` | Not yet built | 4.7.11 |
-| `webbpsf_reader` | Not yet built | 4.7.11 |
+| `make_psf_model` | Not provided | Deprecated in Photutils 3.1 and removed in 4.0 |
+| `make_psf_model_image` | Mapped | [`make_psf_model_image`](photutils-datasets.md#simulated-images); ranges in a `dict` |
+| `stdpsf_reader` | Mapped | [`stdpsf_reader`](photutils-psf.md#reading-hubble-and-webb-models) |
+| `webbpsf_reader` | Mapped | [`webbpsf_reader`](photutils-psf.md#reading-hubble-and-webb-models); `meta` holds three cards |
 
 ## `photutils.psf_matching`
 
@@ -261,8 +261,8 @@ Baryon and in what order the rows are built.
 | --- | --- | --- |
 | `SEGMENTATION_FLAGS` | Not yet built | 4.7.9 |
 | `Segment` | Mapped | [`Segment`](photutils-segmentation.md#segments-and-outlines); `mask` in place of the masked arrays; its `polygon` is an `Outline` |
-| `SegmentationImage` | Mapped | [`SegmentationImage`](photutils-segmentation.md#segmentationimage); labels are given as lists; `polygons` are `Outline`s with GDAL's rings; patches and `plot_patches` drawn as Photutils draws them; `cmap` is a table of RGBA colours; no `imshow` (4.7.19), regions or indexing yet |
-| `SourceCatalog` | Mapped | [`SourceCatalog`](photutils-catalog.md); arrays always, no units; cutouts as lists, `cutout_mask` for the masked forms; sky properties with `wcs=`; in 4.7.20, `select_label`, `select_labels` and `catalog[i]` wait for class indexing (`__getitem__`), the per-source apertures for a design choice and `to_table(columns=...)` for a table whose columns are named when the program runs ([idea I.89](../../ROADMAP.md#ideas)); `detection_catalog` as Photutils |
+| `SegmentationImage` | Mapped | [`SegmentationImage`](photutils-segmentation.md#segmentationimage); labels are given as lists; `polygons` are `Outline`s with GDAL's rings; patches and `plot_patches` drawn as Photutils draws them; `imshow` and `imshow_map` draw on an axes with matplotlib's pixels; `cmap` is a table of RGBA colours; no regions or indexing yet |
+| `SourceCatalog` | Mapped | [`SourceCatalog`](photutils-catalog.md); arrays always, no units; cutouts as lists, `cutout_mask` for the masked forms; sky properties with `wcs=`; `select_label` and `select_labels`; in 4.7.20, `catalog[i]` waits for class indexing (`__getitem__`), the per-source apertures for a design choice and `to_table(columns=...)` for a table whose columns are named when the program runs ([idea I.89](../../ROADMAP.md#ideas)); `detection_catalog` as Photutils |
 | `SourceFinder` | Mapped | [`SourceFinder`](photutils-segmentation.md#detecting-and-deblending-in-one-call); one thread |
 | `deblend_sources` | Mapped | [`deblend_sources`](photutils-segmentation.md#deblending); one thread; the result carries Photutils' [deblending record](photutils-segmentation.md#the-deblending-record) |
 | `decode_segmentation_flags` | Mapped | [`SourceCatalog`](photutils-catalog.md#making-a-catalog); names only, no `return_bit_values` |
@@ -275,10 +275,10 @@ Baryon and in what order the rows are built.
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
 | `CutoutImage` | Mapped | [`CutoutImage`](photutils-utils.md#cutoutimage); always a copy; `ValueError` for AstroPy's overlap errors |
-| `DeblendWarning` | Not provided | Baryon has no run-time warnings: the case becomes a value or an error ([decision 0065](../decisions/0065-integrate-api.md)) |
+| `DeblendWarning` | Not provided | Baryon has no run-time warnings: the case becomes a value or an error ([decision 0065](../decisions/0065-integrate-api.md) |
 | `ImageDepth` | Mapped | [`ImageDepth`](photutils-utils.md#imagedepth); other random apertures for a seed (Baryon's `Philox` generator); the clipper as the second argument; no progress bar |
-| `NoDetectionsWarning` | Not provided | Baryon has no run-time warnings: the case becomes a value or an error ([decision 0065](../decisions/0065-integrate-api.md)) |
-| `PhotutilsDeprecationWarning` | Not provided | Baryon has no run-time warnings: the case becomes a value or an error ([decision 0065](../decisions/0065-integrate-api.md)) |
+| `NoDetectionsWarning` | Not provided | Baryon has no run-time warnings: the case becomes a value or an error ([decision 0065](../decisions/0065-integrate-api.md) |
+| `PhotutilsDeprecationWarning` | Not provided | Baryon has no run-time warnings: the case becomes a value or an error ([decision 0065](../decisions/0065-integrate-api.md) |
 | `ShepardIDWInterpolator` | Mapped | [`ShepardIDWInterpolator`](photutils-utils.md#shepardidwinterpolator); positions one per row; equal distances ordered by index |
 | `calc_total_error` | Mapped | [`calc_total_error`](photutils-utils.md#calc_total_error); no units |
 | `circular_footprint` | Mapped | [`circular_footprint`](photutils-utils.md#circular_footprint); a whole-number radius and image |

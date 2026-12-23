@@ -47,7 +47,7 @@ def angle_unit(unit: str) -> Raises[str, ValueError]:
         return "deg"
     if unit == "radian":
         return "rad"
-    if unit not in angle_units():
+    if unit not in ["deg", "hourangle", "rad"]:
         known = ", ".join(angle_units())
         raise ValueError(f"'{unit}' is not an angle unit; the units are {known}")
     return unit.copy()

@@ -1,0 +1,126 @@
+"""The one-input models a compound joins (roadmap 4.2.7.5): the union `Model1D` of the
+library's, which a compound holds as its leaves, the union `Operand1D` of those and
+`CompoundModel1D`, which every operator of a one-input model takes, and the functions that tell
+the members apart.
+
+A one-input model added to the library joins both unions and both functions here, and
+`Submodel` and `submodel_of` in `astrobaryon_models_compound_leaves_2d`. Internal to the standard
+library: `astrobaryon.modeling.models` re-exports the unions.
+"""
+
+from astrobaryon_models_boxes import Box1D, Trapezoid1D
+from astrobaryon_models_compound import CompoundModel1D
+from astrobaryon_models_curved_powerlaws import ExponentialCutoffPowerLaw1D, LogParabola1D
+from astrobaryon_models_gaussian import Gaussian1D
+from astrobaryon_models_lines import Const1D, Linear1D
+from astrobaryon_models_polynomials import Chebyshev1D, Legendre1D, Polynomial1D
+from astrobaryon_models_powerlaws import BrokenPowerLaw1D, PowerLaw1D
+from astrobaryon_models_profiles import Lorentz1D, Moffat1D
+from astrobaryon_models_radial import Sersic1D
+from astrobaryon_models_shifts import Multiply, Scale, Shift
+from astrobaryon_models_joins import leaf_of_one
+from astrobaryon_models_tree import Tree
+from astrobaryon_models_voigt import Voigt1D
+
+# The library's one-input models, which a compound holds as its leaves.
+Model1D = (
+    Gaussian1D | Lorentz1D | Moffat1D | Voigt1D | Const1D | Linear1D | PowerLaw1D
+    | BrokenPowerLaw1D | ExponentialCutoffPowerLaw1D | LogParabola1D | Box1D | Trapezoid1D
+    | Sersic1D | Polynomial1D | Chebyshev1D | Legendre1D | Shift | Scale | Multiply
+)
+# A one-input model or a compound of them: what every operator of either takes.
+Operand1D = (
+    Gaussian1D | Lorentz1D | Moffat1D | Voigt1D | Const1D | Linear1D | PowerLaw1D
+    | BrokenPowerLaw1D | ExponentialCutoffPowerLaw1D | LogParabola1D | Box1D | Trapezoid1D
+    | Sersic1D | Polynomial1D | Chebyshev1D | Legendre1D | Shift | Scale | Multiply
+    | CompoundModel1D
+)
+
+
+def copied_leaf(leaf: Model1D, values: Array[f64, 1]) -> Model1D:
+    """A copy of `leaf` holding `values`, in the order of its parameters, with its
+    constraints and settings."""
+    match leaf:
+        case Gaussian1D() as gaussian1d:
+            return gaussian1d.with_parameters(values)
+        case Lorentz1D() as lorentz1d:
+            return lorentz1d.with_parameters(values)
+        case Moffat1D() as moffat1d:
+            return moffat1d.with_parameters(values)
+        case Voigt1D() as voigt1d:
+            return voigt1d.with_parameters(values)
+        case Const1D() as const1d:
+            return const1d.with_parameters(values)
+        case Linear1D() as linear1d:
+            return linear1d.with_parameters(values)
+        case PowerLaw1D() as power_law1d:
+            return power_law1d.with_parameters(values)
+        case BrokenPowerLaw1D() as broken_power_law1d:
+            return broken_power_law1d.with_parameters(values)
+        case ExponentialCutoffPowerLaw1D() as exponential_cutoff_power_law1d:
+            return exponential_cutoff_power_law1d.with_parameters(values)
+        case LogParabola1D() as log_parabola1d:
+            return log_parabola1d.with_parameters(values)
+        case Box1D() as box1d:
+            return box1d.with_parameters(values)
+        case Trapezoid1D() as trapezoid1d:
+            return trapezoid1d.with_parameters(values)
+        case Sersic1D() as sersic1d:
+            return sersic1d.with_parameters(values)
+        case Polynomial1D() as polynomial1d:
+            return polynomial1d.with_parameters(values)
+        case Chebyshev1D() as chebyshev1d:
+            return chebyshev1d.with_parameters(values)
+        case Legendre1D() as legendre1d:
+            return legendre1d.with_parameters(values)
+        case Shift() as shift:
+            return shift.with_parameters(values)
+        case Scale() as scale:
+            return scale.with_parameters(values)
+        case Multiply() as multiply:
+            return multiply.with_parameters(values)
+
+
+def leaf_tree(operand: Operand1D) -> Tree:
+    """`operand` as a tree: a copy of a compound's, or a tree of one model."""
+    match operand:
+        case CompoundModel1D() as compound:
+            return compound.tree.holding(compound.tree.values())
+        case Gaussian1D() as gaussian1d:
+            return leaf_of_one(gaussian1d)
+        case Lorentz1D() as lorentz1d:
+            return leaf_of_one(lorentz1d)
+        case Moffat1D() as moffat1d:
+            return leaf_of_one(moffat1d)
+        case Voigt1D() as voigt1d:
+            return leaf_of_one(voigt1d)
+        case Const1D() as const1d:
+            return leaf_of_one(const1d)
+        case Linear1D() as linear1d:
+            return leaf_of_one(linear1d)
+        case PowerLaw1D() as power_law1d:
+            return leaf_of_one(power_law1d)
+        case BrokenPowerLaw1D() as broken_power_law1d:
+            return leaf_of_one(broken_power_law1d)
+        case ExponentialCutoffPowerLaw1D() as exponential_cutoff_power_law1d:
+            return leaf_of_one(exponential_cutoff_power_law1d)
+        case LogParabola1D() as log_parabola1d:
+            return leaf_of_one(log_parabola1d)
+        case Box1D() as box1d:
+            return leaf_of_one(box1d)
+        case Trapezoid1D() as trapezoid1d:
+            return leaf_of_one(trapezoid1d)
+        case Sersic1D() as sersic1d:
+            return leaf_of_one(sersic1d)
+        case Polynomial1D() as polynomial1d:
+            return leaf_of_one(polynomial1d)
+        case Chebyshev1D() as chebyshev1d:
+            return leaf_of_one(chebyshev1d)
+        case Legendre1D() as legendre1d:
+            return leaf_of_one(legendre1d)
+        case Shift() as shift:
+            return leaf_of_one(shift)
+        case Scale() as scale:
+            return leaf_of_one(scale)
+        case Multiply() as multiply:
+            return leaf_of_one(multiply)

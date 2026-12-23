@@ -181,9 +181,39 @@ impl Session {
     /// none, the constructs the language does not support, the names that refer to nothing and
     /// the type errors in its declarations. Cached: after an edit, only the edited file is
     /// parsed again.
+    ///
+    /// The standard library's files are not checked here, so a build reads only those the
+    /// package reaches: [`check_library`](Self::check_library) checks them, in this crate's
+    /// tests (decision 0038, roadmap 2.12).
     #[must_use]
     pub fn check(&self) -> Vec<Diagnostic> {
-        check(&self.database, self.package).clone()
+        let modules = database::modules(&self.database, self.package);
+        let mut found = modules.diagnostics().to_vec();
+        found.extend(self.problems_in(&self.files));
+        found
+    }
+
+    /// Every problem in the standard library's own files, the ones [`new`](Self::new) puts in
+    /// each session. A release has none: a test of this crate calls this, so no build has to
+    /// (decision 0038).
+    ///
+    /// ```no_run
+    /// assert!(driver::Session::new().check_library().is_empty());
+    /// ```
+    ///
+    /// Cost: a check of the whole library, about 160,000 lines: half a second in a release
+    /// build of the compiler and 8 seconds in a debug one.
+    #[must_use]
+    pub fn check_library(&self) -> Vec<Diagnostic> {
+        self.problems_in(&self.library)
+    }
+
+    /// The problems in each of `files`, in their order.
+    fn problems_in(&self, files: &[File]) -> Vec<Diagnostic> {
+        files
+            .iter()
+            .flat_map(|&file| problems(&self.database, self.package, file).iter().cloned())
+            .collect()
     }
 
     /// The documentation of every module in the package, in the order the files were added,
@@ -335,22 +365,20 @@ fn type_errors(db: &dyn TypeDb, package: Package, file: File) -> Vec<Diagnostic>
     checker::check_file(db, package, file)
 }
 
-/// The check query behind [`Session::check`]. Its result compares equal after an edit that
-/// changes no diagnostic, so anything that reads it later stays cached.
+/// The problems query behind [`Session::check`], for one file: its syntax errors, or when it has
+/// none, its unsupported constructs, its unresolved names and its type errors. A file with
+/// syntax errors has `Missing` nodes and half-built statements, so later stages would report
+/// noise. Its result compares equal after an edit that changes no diagnostic, so anything that
+/// reads it later stays cached.
 #[salsa::tracked(returns(ref))]
-fn check(db: &dyn TypeDb, package: Package) -> Vec<Diagnostic> {
-    let mut problems = database::modules(db, package).diagnostics().to_vec();
-    for &file in package.files(db) {
-        let syntax = db.parse(file).diagnostics();
-        problems.extend_from_slice(syntax);
-        // A file with syntax errors has `Missing` nodes and half-built statements, so later
-        // stages would report noise; its syntax errors come first.
-        if syntax.is_empty() {
-            problems.extend_from_slice(unsupported(db, file));
-            problems.extend_from_slice(db.resolve(package, file).diagnostics());
-            problems.extend_from_slice(type_errors(db, package, file));
-        }
+fn problems(db: &dyn TypeDb, package: Package, file: File) -> Vec<Diagnostic> {
+    let syntax = db.parse(file).diagnostics();
+    if !syntax.is_empty() {
+        return syntax.to_vec();
     }
+    let mut problems = unsupported(db, file).clone();
+    problems.extend_from_slice(db.resolve(package, file).diagnostics());
+    problems.extend_from_slice(type_errors(db, package, file));
     problems
 }
 

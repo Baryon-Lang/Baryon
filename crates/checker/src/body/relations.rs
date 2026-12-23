@@ -222,9 +222,9 @@ pub(crate) fn contains<'db>(
             contains(db, *item, test)
         }
         TypeKind::Dict { key, value } => contains(db, *key, test) || contains(db, *value, test),
-        TypeKind::Array { element, .. } | TypeKind::Fixed { element, .. } => {
-            contains(db, *element, test)
-        }
+        TypeKind::Array { element, .. }
+        | TypeKind::DeviceArray { element, .. }
+        | TypeKind::Fixed { element, .. } => contains(db, *element, test),
         TypeKind::DataFrame { columns, row } => {
             columns
                 .iter()
@@ -296,6 +296,10 @@ pub(crate) fn substitute<'db>(
         // Rebuilt through `types::union`, since two members may become one type.
         TypeKind::Union(members) => return types::union(db, all(members)),
         TypeKind::Array { element, rank } => TypeKind::Array {
+            element: map(*element),
+            rank: *rank,
+        },
+        TypeKind::DeviceArray { element, rank } => TypeKind::DeviceArray {
             element: map(*element),
             rank: *rank,
         },

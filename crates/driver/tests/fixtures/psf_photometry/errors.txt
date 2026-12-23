@@ -1,0 +1,25 @@
+fit_shape must be >= 1
+fit_shape must have an odd value for both axes
+xy_bounds must be strictly positive
+xy_bounds must be finite
+aperture_radius must be a strictly-positive scalar
+fitter_maxiters must be a strictly-positive integer
+maxiters must be a strictly-positive scalar
+mode must be 'new' or 'all'
+grouper must be input for the 'all' mode
+sub_shape must have an odd value for both axes
+finder must be defined if init_params is not input
+aperture_radius must be defined if a flux column is not in init_params
+psf_model has no free parameters to fit. At least one model parameter must not be fixed.
+The PSF model's parameter 'fwhm' is tied, and PSF photometry does not take tied parameters yet.
+data and mask must have the same shape
+data and error must have the same shape
+Error array contains nonpositive or nonfinite values within the fit region centered near x=10.0, y=9.0. Cannot compute fit weights.
+min_separation must be a positive finite value
+x and y must have the same shape, got x.shape=(2,) and y.shape=(1,)
+x coordinates must be finite (no NaN or inf values)
+No results available. Please run the PSFPhotometry instance first.
+fit_shape is required when fitting multiple sources. If fit_shape is not provided, then the fit may not converge or may give poor results. For multiple sources, you should provide a fit_shape value that is appropriate for the size of the sources in your image.
+Flag value must be a nonnegative integer
+[1 2 1 1 2] 2 {1: 3, 2: 2}
+[] ['position_outside_image', 'no_convergence', 'position_outside_fit_region']

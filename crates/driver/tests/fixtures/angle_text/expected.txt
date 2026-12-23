@@ -198,3 +198,42 @@ An invalid value for 'hours' was found ('60.0'); must be in the range [0,24).
 syntax error parsing angle '1.5.5h.5m1s'
 2.0166666666666666 rad
 syntax error parsing angle '1.5:59.°9:.5'
+12.3456789012345 deg
+12.345678901234567 deg
+0.1234567890123456 rad
+9007199254740992.0 deg
+1.23456e-24 deg
+1.7976931348623157 deg
+12.5 deg
+1.25e-22 deg
+1.25e+23 rad
+435.0 deg
+1.05 deg
+12.582256515774722 hourangle
+41.26916666666666 deg
+12.582416666666667 hourangle
+12.582416666666667 deg
+5.0 hourangle
+5.0 hourangle
+5.0 hourangle
+5.0 deg
+5.0 deg
+5.0 rad
+Invalid character at col 4 parsing angle '5radian'
+0.025 deg
+0.008333333333333333 deg
+0.08333333333333333 deg
+0.001388888888888889 deg
+12.582222222222223 hourangle
+12.0 hourangle
+12.566666666666666 deg
+12.566666666666666 hourangle
+-12.582222222222223 deg
+Invalid character at col 9 parsing angle '12h34m56s日'
+Invalid character at col 0 parsing angle '日'
+syntax error parsing angle '1..2'
+syntax error parsing angle '1 -2 3'
+2.0 deg
+2.0 deg
+An invalid value for 'minute' was found ('61'); should be in the range [0,60).
+Invalid character at col 2 parsing angle '5 parsec'

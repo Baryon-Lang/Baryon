@@ -40,6 +40,19 @@ while len(TEXTS) < 200:
         at = random.randrange(len(text) + 1)
         text = text[:at] + random.choice(TOKENS) + text[at:]
     TEXTS.append((text, random.choice(["deg", "hourangle", "rad"])))
+# Numbers past the 15 digits that one division reads exactly, and every way to write a unit.
+TEXTS += [
+    ("12.3456789012345", "deg"), ("12.34567890123456789", "deg"), ("0.1234567890123456", "rad"),
+    ("9007199254740993", "deg"), ("0.00000000000000000000000123456", "deg"),
+    ("1.7976931348623157", "deg"), ("000000000000000000012.5", "deg"), ("1.25e-22", "deg"),
+    ("1.25e+23", "rad"), ("4.35E2", "deg"), ("1 2 59.99999999999999999", "deg"),
+    ("12h34m56.123456789s", ""), ("+41d16m09.00000000000001s", ""), ("12ʰ34ᵐ56.7ˢ", ""),
+    ("12°34′56.7″", ""), ("5hr", ""), ("5hour", ""), ("5h", ""), ("5deg", ""), ("5degree", ""),
+    ("5rad", ""), ("5radian", ""), ("1.5min", "deg"), ("30 sec", "deg"), ("5'", "deg"),
+    ('5"', "deg"), ("12h 34m 56s", ""), ("12 h", ""), ("12d34", ""), ("12:34", "hourangle"),
+    ("−12:34:56", "deg"), ("12h34m56s日", ""), ("日", "deg"), ("1..2", "deg"), ("1 -2 3", "deg"),
+    ("1:60:00", "deg"), ("1:59:60", "deg"), ("1:61:00", "deg"), ("5 parsec", "deg"),
+]
 
 expected = []
 for text, unit in TEXTS:

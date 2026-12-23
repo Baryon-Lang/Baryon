@@ -25,6 +25,30 @@ class LabelStats(Struct):
     bounds: Array[int, 2]  # per label: first row, row stop, first column, column stop
 
 
+def copied_stats(stats: LabelStats) -> LabelStats:
+    """An independent copy of `stats`."""
+    return LabelStats(stats.labels.copy(), stats.areas.copy(), stats.bounds.copy())
+
+
+def missing_numbers(labels: Array[int, 1]) -> Array[int, 1]:
+    """The numbers from 1 to the largest of the sorted `labels` that are not among them, in
+    increasing order; none for no labels."""
+    n = len(labels)
+    if n == 0:
+        return Array.zeros(0, dtype=int)
+    largest = labels[n - 1]
+    missing: Array[int, 1] = Array.zeros(largest - n, dtype=int)
+    place = 0
+    k = 0
+    for value in range(1, largest + 1):
+        if k < n and labels[k] == value:
+            k += 1
+        else:
+            missing[place] = value
+            place += 1
+    return missing
+
+
 def index_of(labels: Array[int, 1], label: int) -> int:
     """Where `label` sits in the sorted `labels`, or would be inserted before the first larger
     one: NumPy's `searchsorted(labels, label)`."""
@@ -41,20 +65,18 @@ def index_of(labels: Array[int, 1], label: int) -> int:
 
 def _extent(data: Array[int, 2]) -> tuple[int, int, int]:
     """The smallest and largest nonzero value of `data` and how many pixels are nonzero; 0 and
-    0 for an image that is all background."""
+    0 for an image that is all background. The rows are shared among every core."""
     smallest = 0
     largest = 0
-    count = 0
-    for i in range(data.shape[0]):
+    background = 0
+    for i in prange(data.shape[0]):
         for j in range(data.shape[1]):
-            value = data[i, j]
-            if value == 0:
-                continue
-            if count == 0 or value < smallest:
-                smallest = value
-            if count == 0 or value > largest:
-                largest = value
-            count += 1
+            smallest = min(smallest, data[i, j])
+            largest = max(largest, data[i, j])
+            background += 1 if data[i, j] == 0 else 0
+    count = data.shape[0] * data.shape[1] - background
+    if count > 0 and smallest == 0:
+        smallest = 1
     return smallest, largest, count
 
 
@@ -80,56 +102,18 @@ def _sorted_labels(data: Array[int, 2], count: int) -> Array[int, 1]:
     return labels
 
 
-def _dense_labels(data: Array[int, 2], largest: int) -> Array[int, 1]:
-    """The distinct nonzero values of `data` in increasing order, marked in a table of
-    `largest + 1` entries: for nonnegative labels no larger than the image."""
-    seen: Array[bool, 1] = Array.zeros(largest + 1) != 0.0
-    distinct = 0
+def _measured(data: Array[int, 2], n: int, labels: Array[int, 1] | None) -> LabelStats:
+    """The areas and bounds of labels 1 to `n`, or of the `n` sorted `labels`, each of whose
+    pixels finds its place by binary search."""
+    areas: Array[int, 1] = Array.zeros(n, dtype=int)
+    bounds: Array[int, 2] = Array.zeros((n, 4), dtype=int)
     for i in range(data.shape[0]):
         for j in range(data.shape[1]):
             value = data[i, j]
-            if value != 0 and not seen[value]:
-                seen[value] = True
-                distinct += 1
-    labels: Array[int, 1] = Array.zeros(distinct, dtype=int)
-    place = 0
-    for value in range(1, largest + 1):
-        if seen[value]:
-            labels[place] = value
-            place += 1
-    return labels
-
-
-def label_stats(data: Array[int, 2]) -> LabelStats:
-    """The sorted labels of `data`, their areas and their bounds. A negative label is measured
-    like any other; the caller refuses it. Cost: two passes over the image, plus a sort of the
-    labelled pixels when a label is negative or larger than the number of pixels."""
-    rows = data.shape[0]
-    columns = data.shape[1]
-    smallest, largest, count = _extent(data)
-    dense = smallest >= 0 and largest <= rows * columns
-    labels: Array[int, 1] = Array.zeros(0, dtype=int)
-    if count > 0 and dense:
-        labels = _dense_labels(data, largest)
-    elif count > 0:
-        labels = _sorted_labels(data, count)
-    n = len(labels)
-    places: Array[int, 1] = Array.zeros(0, dtype=int)
-    if dense:
-        places = Array.zeros(largest + 1, dtype=int)
-        for k in range(n):
-            places[labels[k]] = k
-    areas: Array[int, 1] = Array.zeros(n, dtype=int)
-    bounds: Array[int, 2] = Array.zeros((n, 4), dtype=int)
-    for i in range(rows):
-        for j in range(columns):
-            value = data[i, j]
             if value == 0:
                 continue
-            k = 0
-            if dense:
-                k = places[value]
-            else:
+            k = value - 1
+            if labels is not None:
                 k = index_of(labels, value)
             if areas[k] == 0:
                 bounds[k, 0] = i
@@ -139,23 +123,55 @@ def label_stats(data: Array[int, 2]) -> LabelStats:
             bounds[k, 1] = i + 1
             bounds[k, 2] = min(bounds[k, 2], j)
             bounds[k, 3] = max(bounds[k, 3], j + 1)
-    return LabelStats(labels=labels, areas=areas, bounds=bounds)
+    numbers = Array([k + 1 for k in range(n)])
+    if labels is not None:
+        numbers = labels.copy()
+    return LabelStats(labels=numbers, areas=areas, bounds=bounds)
 
 
-def relabelled(
-    data: Array[int, 2], labels: Array[int, 1], new_labels: Array[int, 1],
-) -> Array[int, 2]:
-    """`data` with each pixel of label `labels[k]` given `new_labels[k]` and the background
-    left at 0: Photutils' `relabel_map[data]`. `labels` holds every label of `data`."""
-    rows = data.shape[0]
+def label_stats(data: Array[int, 2]) -> LabelStats:
+    """The sorted labels of `data`, their areas and their bounds. A negative label is measured
+    like any other; the caller refuses it. Cost: two passes over the image, the first on every
+    core, plus a sort of the labelled pixels when a label is negative or larger than the number
+    of pixels."""
+    smallest, largest, count = _extent(data)
+    if smallest < 0 or largest > data.shape[0] * data.shape[1]:
+        labels = _sorted_labels(data, count)
+        return _measured(data, len(labels), labels)
+    every = _measured(data, largest, None)
+    present = [k for k in range(largest) if every.areas[k] > 0]
+    if len(present) == largest:
+        return every
+    n = len(present)
+    bounds: Array[int, 2] = Array.zeros((n, 4), dtype=int)
+    for k in range(n):
+        bounds[k, :] = every.bounds[present[k], :]
+    labels = Array([k + 1 for k in present])
+    return LabelStats(labels, Array([every.areas[k] for k in present]), bounds)
+
+
+def apply_numbers(
+    data: InOut[Array[int, 2]], labels: Array[int, 1], new_labels: Array[int, 1],
+) -> None:
+    """Gives each pixel of label `labels[k]` the label `new_labels[k]` and leaves the background
+    at 0: Photutils' `relabel_map[data]`. The sorted `labels` hold every label of `data`. Cost:
+    one pass on every core, a table lookup for each labelled pixel, or a binary search when a
+    label is negative or larger than the number of pixels."""
+    n = len(labels)
+    if n == 0:
+        return
+    table: Array[int, 1] = Array.zeros(0, dtype=int)
+    if labels[0] >= 0 and labels[n - 1] <= data.shape[0] * data.shape[1]:
+        table = Array.zeros(labels[n - 1] + 1, dtype=int)
+        for k in range(n):
+            table[labels[k]] = new_labels[k]
+    dense = len(table) > 0
     columns = data.shape[1]
-    result: Array[int, 2] = Array.zeros((rows, columns), dtype=int)
-    for i in range(rows):
+    for i in prange(data.shape[0]):
         for j in range(columns):
             value = data[i, j]
             if value != 0:
-                result[i, j] = new_labels[index_of(labels, value)]
-    return result
+                data[i, j] = table[value] if dense else new_labels[index_of(labels, value)]
 
 
 def labels_where(data: Array[int, 2], mask: Array[bool, 2], inside: bool) -> list[int]:

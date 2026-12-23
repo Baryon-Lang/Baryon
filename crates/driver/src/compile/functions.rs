@@ -58,12 +58,12 @@ pub(crate) fn is_test(tree: &SyntaxTree, text: &str, statement: NodeId) -> bool 
 }
 
 impl Session {
-    /// Every function and method of the package, with its symbol, in file and source order:
-    /// the standard library's files first, then the package's in the order they were added.
+    /// Every function and method of the files added to the session, with its symbol, in file and
+    /// source order. The standard library's are left out: a call finds the one it names, and
+    /// listing them would parse all 300 of its files for every build (roadmap 2.12).
     pub(super) fn functions(&self) -> Vec<Function<'_>> {
         let database: &dyn TypeDb = &self.database;
-        self.package
-            .files(database)
+        self.files
             .iter()
             .flat_map(|&file| file_functions(database, self.package, file).iter().cloned())
             .collect()

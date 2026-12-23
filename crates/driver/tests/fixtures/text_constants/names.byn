@@ -1,0 +1,6 @@
+"""Text and truth-value constants for `main.byn`."""
+MEAN: Final = "mean"
+MEDIAN: Final[str] = "médian\n"
+LOUD: Final = True
+EMPTY: Final = ""
+"""Nothing."""

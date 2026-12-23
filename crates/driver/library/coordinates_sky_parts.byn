@@ -63,6 +63,31 @@ def no_attribute(name: str) -> str:
     return f"'SkyCoord' object has no attribute '{name}'"
 
 
+def _any_outside(given: list[bool], family: int) -> bool:
+    """Whether `given` is true anywhere but at `family` and the place after it."""
+    for k in range(len(given)):
+        if given[k] and k // 2 != family // 2:
+            return True
+    return False
+
+
+def _unrecognized(angles: list[bool], motions: list[bool], family: int) -> str:
+    """AstroPy's message for the keywords given that the frame of `family` does not use."""
+    names = ["ra", "dec", "l", "b", "lon", "lat", "sgl", "sgb"]
+    motion_names = [
+        "pm_ra_cosdec", "pm_dec", "pm_l_cosb", "pm_b", "pm_lon_coslat", "pm_lat",
+        "pm_sgl_cossgb", "pm_sgb",
+    ]
+    wrong: list[str] = []
+    for k in range(len(angles)):
+        if angles[k] and k // 2 != family // 2:
+            wrong.append(f"'{names[k]}'")
+    for k in range(len(motions)):
+        if motions[k] and k // 2 != family // 2:
+            wrong.append(f"'{motion_names[k]}'")
+    return f"Unrecognized keyword argument(s) {', '.join(wrong)}"
+
+
 def keyword_family(
     frame: str, angles: list[bool], motions: list[bool],
 ) -> Raises[int, ValueError]:
@@ -75,11 +100,6 @@ def keyword_family(
     Raises `ValueError` as AstroPy does for a name `frame` does not use, such as `ra` in
     `"galactic"`, which takes `l` and `b` (roadmap 1.9.465), and for a missing longitude or
     latitude and a proper motion in one coordinate only."""
-    names = ["ra", "dec", "l", "b", "lon", "lat", "sgl", "sgb"]
-    motion_names = [
-        "pm_ra_cosdec", "pm_dec", "pm_l_cosb", "pm_b", "pm_lon_coslat", "pm_lat",
-        "pm_sgl_cossgb", "pm_sgb",
-    ]
     code = frame_code(frame)
     family = 0
     if code == GALACTIC_FRAME:
@@ -88,15 +108,8 @@ def keyword_family(
         family = 4
     elif code == SUPERGALACTIC_FRAME:
         family = 6
-    wrong: list[str] = []
-    for k in range(len(angles)):
-        if angles[k] and k // 2 != family // 2:
-            wrong.append(f"'{names[k]}'")
-    for k in range(8):
-        if motions[k] and k // 2 != family // 2:
-            wrong.append(f"'{motion_names[k]}'")
-    if len(wrong) > 0:
-        raise ValueError(f"Unrecognized keyword argument(s) {', '.join(wrong)}")
+    if _any_outside(angles, family) or _any_outside(motions, family):
+        raise ValueError(_unrecognized(angles, motions, family))
     if len(angles) > 0 and not (angles[family] and angles[family + 1]):
         raise ValueError("SkyCoord needs both a longitude and a latitude")
     if motions[family] != motions[family + 1]:

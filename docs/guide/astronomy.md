@@ -326,7 +326,9 @@ print("same peak 1 mag fainter: z =", z_at_value(cosmo.distmod, cosmo.distmod(z)
 ## Where to go next
 
 - [Measuring with AstroBaryon](astronomy-measurements.md) carries on with the stars in an image,
-  many times at once and unit equivalencies.
+  many times at once and unit equivalencies, and
+  [Photometry with Photutils-Baryon](astronomy-photometry.md) with uneven skies, crowded stars
+  and galaxies.
 
 - [Positions on the sky](../reference/sky-coordinates.md) lists every frame, `get_body`, arrays of
   positions and the cost of each transform.

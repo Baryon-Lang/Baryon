@@ -67,6 +67,97 @@ class Flow(More):
         scope.moved.add(optional)
         return True
 
+    def move_by_property(self, scope, put, out, indent):
+        """A subscript assignment whose key or index reads a `@property` (or field) of the
+        value moved by the same statement, including narrowed optionals (`d[o.key] = o`,
+        `xs[o.slot] = o`). Keeps every target free of calls so the borrow checker accepts
+        narrowed optionals while guarding against moving the value before reading its key or
+        index (issue #2096, roadmap 1.100)."""
+        r = self.random
+        inner = "    " * (indent + 1)
+        deep = "    " * (indent + 2)
+        choices = []
+
+        opt_tk = scope.pick("OT", "move")
+        table = scope.pick("DT", "mut")
+        items = self.place(scope, "LT", "mut")
+        opt_items = scope.pick("LOT", "mut")
+        opt_wrap = scope.pick("OW", "move")
+        wraps = scope.pick("LW", "mut")
+        tk = scope.pick("T", "move")
+        wrap = scope.pick("W", "move")
+
+        if opt_tk and table:
+            choices.extend([("opt_dict", opt_tk, table)] * 2)
+        elif opt_tk:
+            choices.extend([("opt_fresh_dict", opt_tk, None)] * 2)
+        if opt_tk and items:
+            choices.extend([("opt_list", opt_tk, items)] * 2)
+        if opt_tk and opt_items:
+            choices.extend([("opt_list", opt_tk, opt_items)] * 2)
+        if opt_wrap and wraps:
+            choices.extend([("opt_wrap_list", opt_wrap, wraps)] * 2)
+        if tk and table:
+            choices.extend([("tk_dict", tk, table)] * 2)
+        elif tk:
+            choices.append(("tk_fresh_dict", tk, None))
+        if tk and items:
+            choices.append(("tk_list", tk, items))
+        if tk and opt_items:
+            choices.append(("tk_list", tk, opt_items))
+        if wrap and wraps:
+            choices.append(("wrap_list", wrap, wraps))
+
+        if not choices:
+            return False
+
+        kind, value, target = r.choice(choices)
+        if kind in ("opt_fresh_dict", "tk_fresh_dict"):
+            target = scope.fresh("d")
+            put(f"{target}: dict[str, Tk] = {{}}")
+            scope.define(target, "DT")
+            kind = "opt_dict" if kind == "opt_fresh_dict" else "tk_dict"
+        if kind == "opt_dict":
+            put(f"if {value} is not None:")
+            if r.random() < 0.5:
+                out.append(inner + f"{target}[{value}.key] = mk({self.next_id()})")
+            out.append(inner + f"{target}[{value}.key] = {value}")
+        elif kind in ("opt_list", "opt_wrap_list"):
+            put(f"if {value} is not None:")
+            if r.random() < 0.5:
+                out.append(inner + f"if len({target}) > 1:")
+                out.append(deep + f"{target}[{value}.slot] = {value}")
+            else:
+                size = scope.fresh("n")
+                out.append(inner + f"if len({target}) > 0:")
+                out.append(deep + f"{size} = len({target})")
+                out.append(deep + f"{target}[{value}.slot % {size}] = {value}")
+        elif kind == "tk_dict":
+            if r.random() < 0.5:
+                put(f"{target}[{value}.key] = mk({self.next_id()})")
+            put(f"{target}[{value}.key] = {value}")
+        elif kind == "tk_list":
+            if r.random() < 0.5:
+                put(f"if len({target}) > 1:")
+                out.append(inner + f"{target}[{value}.slot] = {value}")
+            else:
+                size = scope.fresh("n")
+                index = f"{value}.slot" if r.random() < 0.5 else f"{value}.id"
+                put(f"if len({target}) > 0:")
+                out.append(inner + f"{size} = len({target})")
+                out.append(inner + f"{target}[{index} % {size}] = {value}")
+        else:
+            if r.random() < 0.5:
+                put(f"if len({target}) > 1:")
+                out.append(inner + f"{target}[{value}.slot] = {value}")
+            else:
+                size = scope.fresh("n")
+                put(f"if len({target}) > 0:")
+                out.append(inner + f"{size} = len({target})")
+                out.append(inner + f"{target}[{value}.slot % {size}] = {value}")
+        scope.moved.add(value)
+        return True
+
     def branch(self, scope, put, out, indent):
         """An `if`, maybe with an `else`."""
         if scope.depth > 2:

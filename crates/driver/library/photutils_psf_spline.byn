@@ -1,0 +1,147 @@
+"""The bicubic splines behind Photutils-Baryon's image-based models of a star (roadmap 4.7.11):
+one spline or several through images of the same shape, summed with weights, with their
+derivatives, as Photutils' `bispline_sum` and `bispline_sum_deriv` give them. The splines are
+FITPACK's, the ones SciPy's `RectBivariateSpline(x, y, z, kx=3, ky=3, s=0)` fits.
+
+Internal to the standard library: `photutils.psf` re-exports the public names. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
+is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from interpolate_regrid import regrid_interp
+
+
+class CubicBasis(Struct, Copy):
+    """The four cubic B-splines that are not 0 at one point, and their derivatives."""
+
+    first: int  # the index of the first of them
+    b0: f64  # the first one's value
+    b1: f64  # the second's
+    b2: f64  # the third's
+    b3: f64  # the fourth's
+    d0: f64  # the first one's derivative
+    d1: f64  # the second's
+    d2: f64  # the third's
+    d3: f64  # the fourth's
+
+
+class Surface(Struct, Copy):
+    """A surface at one point."""
+
+    value: f64  # its height
+    by_x: f64  # its derivative along `x`
+    by_y: f64  # its derivative along `y`
+
+
+class SplineStack(Struct):
+    """The bicubic splines through a stack of images of one shape, at whole pixel positions."""
+
+    coefficients: Array[f64, 2]  # one row per image: `rows` coefficients for each column
+    rows: int  # the images' rows
+    columns: int  # the images' columns
+
+    def copied(self) -> SplineStack:
+        """A copy, which costs the memory of the images."""
+        return SplineStack(self.coefficients.copy(), self.rows, self.columns)
+
+    def contains(self, x: f64, y: f64) -> bool:
+        """Whether `(x, y)` is within the images, pixel centre to pixel centre; a NaN is, as
+        in Photutils, so that it shows in the result."""
+        return not (
+            x < 0.0 or x > f64(self.columns - 1) or y < 0.0 or y > f64(self.rows - 1)
+        )
+
+    def surface(self, image: int, x: CubicBasis, y: CubicBasis) -> Surface:
+        """The spline of one image at the point whose bases are `x` and `y`: 16 coefficients,
+        four from each of four columns."""
+        a0, s0 = self._along(image, x.first, y)
+        a1, s1 = self._along(image, x.first + 1, y)
+        a2, s2 = self._along(image, x.first + 2, y)
+        a3, s3 = self._along(image, x.first + 3, y)
+        return Surface(
+            a0 * x.b0 + a1 * x.b1 + a2 * x.b2 + a3 * x.b3,
+            a0 * x.d0 + a1 * x.d1 + a2 * x.d2 + a3 * x.d3,
+            s0 * x.b0 + s1 * x.b1 + s2 * x.b2 + s3 * x.b3,
+        )
+
+    def image(self, k: int) -> Array[f64, 2]:
+        """Image `k` read back from its spline, which passes through every pixel to about 1e-16
+        of the largest."""
+        out: Array[f64, 2] = Array.zeros((self.rows, self.columns))
+        for i in range(self.rows):
+            y = cubic_basis(f64(i), self.rows)
+            for j in range(self.columns):
+                out[i, j] = self.surface(k, cubic_basis(f64(j), self.columns), y).value
+        return out
+
+    def _along(self, image: int, column: int, y: CubicBasis) -> tuple[f64, f64]:
+        """One column's coefficients summed with the basis `y`, and with its derivatives."""
+        at = column * self.rows + y.first
+        c0 = self.coefficients[image, at]
+        c1 = self.coefficients[image, at + 1]
+        c2 = self.coefficients[image, at + 2]
+        c3 = self.coefficients[image, at + 3]
+        return (
+            c0 * y.b0 + c1 * y.b1 + c2 * y.b2 + c3 * y.b3,
+            c0 * y.d0 + c1 * y.d1 + c2 * y.d2 + c3 * y.d3,
+        )
+
+
+def spline_stack(images: Array[f64, 3]) -> SplineStack:
+    """The splines through `images`, one image along the first axis, each at least 4 pixels a
+    side. Costs about 50 operations per pixel."""
+    count, rows, columns = images.shape
+    x = Array([f64(i) for i in range(columns)])
+    y = Array([f64(i) for i in range(rows)])
+    coefficients: Array[f64, 2] = Array.zeros((count, rows * columns))
+    turned: Array[f64, 2] = Array.zeros((columns, rows))
+    for image in range(count):
+        for i in range(rows):
+            for j in range(columns):
+                turned[j, i] = images[image, i, j]
+        _, _, found = regrid_interp(
+            x, y, turned, 0.0, f64(columns - 1), 0.0, f64(rows - 1), 3, 3,
+        )
+        coefficients[image, :] = found
+    return SplineStack(coefficients, rows, columns)
+
+
+def cubic_basis(x: f64, size: int) -> CubicBasis:
+    """The B-splines at `x` of the spline through the whole numbers from 0 to `size - 1`; a
+    point outside them is moved to the nearest end, as FITPACK does, where moving it further
+    changes nothing, so the derivatives are 0. The knots are 0 and `size - 1`, each four times,
+    and between them 2, 3, ... `size - 3`."""
+    last = f64(size - 1)
+    at = 0.0 if x < 0.0 else (last if x > last else x)
+    k = min(int(at) + 2, size - 1) if at >= 2.0 else 3
+    low1 = at - _knot(k, size)
+    low2 = at - _knot(k - 1, size)
+    low3 = at - _knot(k - 2, size)
+    high1 = _knot(k + 1, size) - at
+    high2 = _knot(k + 2, size) - at
+    high3 = _knot(k + 3, size) - at
+    # Cox and de Boor's recurrence, from degree 1 to the quadratics `q` and the cubics.
+    p0 = high1 / (high1 + low1)
+    p1 = low1 / (high1 + low1)
+    left = p0 / (high1 + low2)
+    right = p1 / (high2 + low1)
+    q0 = high1 * left
+    q1 = low2 * left + high2 * right
+    q2 = low1 * right
+    r0 = q0 / (high1 + low3)
+    r1 = q1 / (high2 + low2)
+    r2 = q2 / (high3 + low1)
+    rate = 0.0 if x < 0.0 or x > last else 3.0
+    return CubicBasis(
+        k - 3, high1 * r0, low3 * r0 + high2 * r1, low2 * r1 + high3 * r2, low1 * r2,
+        -rate * r0, rate * (r0 - r1), rate * (r1 - r2), rate * r2,
+    )
+
+
+def _knot(index: int, size: int) -> f64:
+    """Knot `index` of the spline through the whole numbers from 0 to `size - 1`."""
+    if index < 4:
+        return 0.0
+    if index >= size:
+        return f64(size - 1)
+    return f64(index - 2)

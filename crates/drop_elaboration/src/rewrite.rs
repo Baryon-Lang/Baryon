@@ -3,6 +3,7 @@
 
 use crate::dataflow::State;
 use crate::paths::{Effect, Paths, is_field_path, statement_effects, terminator_effects};
+use crate::values::Values;
 use mir::{
     BasicBlock, BlockId, Body, Constant, ConstantValue, Local, LocalKind, Operand, Place,
     Projection, Rvalue, Statement, StatementKind, Terminator, TerminatorKind,
@@ -21,16 +22,10 @@ struct Action {
 
 /// What deciding a drop needs: the body's types and what each struct declares.
 struct Decider<'a, 'db> {
-    /// The database types are read from.
-    db: &'db dyn salsa::Database,
-    /// The body's locals, for the type of each place.
-    locals: &'a [mir::LocalDeclaration<'db>],
+    /// What the values of the body are.
+    values: Values<'a, 'db>,
     /// The body's move paths.
     paths: &'a Paths,
-    /// What each struct declares.
-    declared: &'a dyn Fn(&Nominal<'db>) -> Declared<'db>,
-    /// Whether a struct's class has `__del__`.
-    destructor: &'a dyn Fn(&Nominal<'db>) -> bool,
 }
 
 /// The drops that replace each built drop of a move path, keyed by block and statement position,
@@ -48,11 +43,13 @@ pub(crate) fn rewrite<'db>(
     destructor: &dyn Fn(&Nominal<'db>) -> bool,
 ) {
     let decider = Decider {
-        db,
-        locals: &body.locals,
+        values: Values {
+            db,
+            locals: &body.locals,
+            declared,
+            destructor,
+        },
         paths,
-        declared,
-        destructor,
     };
     let mut decisions = decider.decide_all(&body.blocks, entries);
     let flags = Flags::allocate(db, body, paths, &decisions);
@@ -314,7 +311,7 @@ impl<'db> Decider<'_, 'db> {
         // A struct whose class has `__del__` is never split into field drops: its drop runs
         // `__del__`, and the checker lets no field move out of one, so a field that looks
         // moved is only uninitialised where the whole value is (roadmap 1.9.172).
-        let fields = if partly_moved && !self.destroys(place) {
+        let fields = if partly_moved && !self.values.destroys(place) {
             self.fields(place)
         } else {
             None
@@ -322,7 +319,7 @@ impl<'db> Decider<'_, 'db> {
         match fields {
             Some(fields) => {
                 for (position, ty) in (0u32..).zip(fields) {
-                    if self.owns_memory(ty, &mut Vec::new()) {
+                    if self.values.owns_memory(ty) {
                         let field = place.clone().project(Projection::Field(position));
                         self.decide(&field, Some(governing), state, actions);
                     }
@@ -337,94 +334,6 @@ impl<'db> Decider<'_, 'db> {
 
     /// The field types of the struct or tuple at `place`, or `None` if it holds neither.
     fn fields(&self, place: &Place) -> Option<Vec<Type<'db>>> {
-        self.parts(self.place_type(place)?)
-    }
-
-    /// Whether the value at `place` is a struct whose class has `__del__`.
-    fn destroys(&self, place: &Place) -> bool {
-        self.place_type(place)
-            .is_some_and(|ty| match ty.kind(self.db) {
-                TypeKind::Struct(nominal) => (self.destructor)(nominal),
-                _ => false,
-            })
-    }
-
-    /// The type of the value at `place`, a local and field steps, or `None` past any other step.
-    fn place_type(&self, place: &Place) -> Option<Type<'db>> {
-        let mut ty = self.locals.get(place.local.index())?.ty;
-        for projection in &place.projections {
-            let Projection::Field(position) = projection else {
-                return None;
-            };
-            ty = *self.parts(ty)?.get(*position as usize)?;
-        }
-        Some(ty)
-    }
-
-    /// The field types of a struct, or the item types of a tuple.
-    fn parts(&self, ty: Type<'db>) -> Option<Vec<Type<'db>>> {
-        match ty.kind(self.db) {
-            TypeKind::Tuple(items) => Some(items.clone()),
-            TypeKind::Struct(nominal) => match (self.declared)(nominal) {
-                Declared::Struct(fields) => Some(fields),
-                Declared::Enum { .. } => None,
-            },
-            _ => None,
-        }
-    }
-
-    /// Whether a value of type `ty` owns memory a drop must free, or a file a drop must close,
-    /// or is a struct whose class has `__del__`, which its drop runs.
-    /// `open` holds the structs being looked into, so a struct that contains itself, an error
-    /// reported earlier, ends the search.
-    fn owns_memory(&self, ty: Type<'db>, open: &mut Vec<Type<'db>>) -> bool {
-        match ty.kind(self.db) {
-            TypeKind::Primitive(_)
-            | TypeKind::None
-            | TypeKind::Enum(_)
-            | TypeKind::Fixed { .. }
-            | TypeKind::Callable { .. }
-            | TypeKind::Unit(_)
-            | TypeKind::Function { .. } => false,
-            // A `File` holds an open file a drop closes; a `Philox` is only numbers.
-            TypeKind::Standard(standard) => standard.owns_resources(),
-            TypeKind::Str
-            | TypeKind::TextArray
-            | TypeKind::OptionalArray(_)
-            | TypeKind::List(_)
-            | TypeKind::Dict { .. }
-            | TypeKind::Array { .. }
-            | TypeKind::DataFrame { .. }
-            | TypeKind::Parameter { .. }
-            | TypeKind::Unpacked(_)
-            | TypeKind::Unknown => true,
-            // A `T | None` whose `T` holds itself is a box on the heap (decision 0076).
-            TypeKind::Optional(value) if types::holds_itself(self.db, *value, self.declared) => {
-                true
-            }
-            // Lowering erases a quantity to its number; one that is left owns what that owns.
-            TypeKind::Optional(value) | TypeKind::Quantity { value, .. } => {
-                self.owns_memory(*value, open)
-            }
-            TypeKind::Tuple(items) | TypeKind::Union(items) => {
-                items.iter().any(|&item| self.owns_memory(item, open))
-            }
-            TypeKind::Fallible { value, errors } => {
-                self.owns_memory(*value, open)
-                    || errors.iter().any(|&error| self.owns_memory(error, open))
-            }
-            TypeKind::Struct(nominal) if (self.destructor)(nominal) => true,
-            TypeKind::Struct(_) => {
-                if open.contains(&ty) {
-                    return false;
-                }
-                open.push(ty);
-                let owns = self.parts(ty).is_some_and(|fields| {
-                    fields.iter().any(|&field| self.owns_memory(field, open))
-                });
-                open.pop();
-                owns
-            }
-        }
+        self.values.parts(self.values.place_type(place)?)
     }
 }

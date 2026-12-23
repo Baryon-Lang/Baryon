@@ -224,6 +224,7 @@ pub(crate) fn ready<'db>(
     drop_elaboration::elaborate(db, &mut body, declared, destructor);
     array_expansion::expand(db, &mut body, declared);
     bounds_hoisting::hoist(db, &mut body, declared);
+    drop_elaboration::share_exits(db, &mut body, declared, destructor);
     body.phase = Phase::Ready;
     Ok(body)
 }
