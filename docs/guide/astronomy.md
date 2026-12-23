@@ -111,8 +111,8 @@ picture, `m33.png`, shows the shaded night with the Moon rising behind M33.
   the [settings file](../reference/astrobaryon-settings.md) can name them once for every
   program.
 - **`EarthLocation.from_geodetic(lon, lat, height)`** takes longitude first, as AstroPy's
-  `from_geodetic` does; AstroPy's `EarthLocation(lat=..., lon=..., height=...)` form is the
-  same place.
+  `from_geodetic` does. `EarthLocation(lat=30.0 * u.deg, lon=-100.0 * u.deg, height=1000.0 *
+  u.m)`, with the names, is the same kind of place in whichever order reads best.
 - **`table = IERS_A.open()`** reads the Earth orientation table once, and each `AltAz` and
   `get_body` takes it. AstroPy reads its table behind the scenes; passing it makes the cost
   visible, and lets a date past the table's end raise `IERSRangeError` that the program can

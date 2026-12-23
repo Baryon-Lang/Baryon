@@ -39,6 +39,7 @@ other fields are the module's own.
 | --- | --- |
 | `Time("2025-01-15 08:00:00.5")` | Text with no format named: the first of ISO, ISOT (`"2025-01-15T08:00:00.5"`), day-of-year, FITS, Besselian and Julian year text that reads it, as AstroPy guesses |
 | `Time(text, format="iso")` | Text in the format named, from the text formats below |
+| `Time.now()` | The moment the call runs, in UTC by the system's clock, with the format `datetime`: `Time.now().iso` |
 | `Time(2460690.5, format="jd")` | A number in the format named, from the number formats below |
 | `Time(2460690.0, 0.25, format="jd")` | Two numbers whose sum is the value, AstroPy's `val` and `val2`, which keep a precision one `f64` cannot |
 
@@ -262,6 +263,7 @@ and 76 s for its code with one time per row.
 | --- | --- |
 | `from astropy.time import Time, TimeDelta` | `from astrobaryon.time import Time, TimeDelta` |
 | `Time("2025-01-15 08:00:00")` | The same |
+| `Time.now()` | The same |
 | `Time(2460690.5, format="jd", scale="tt")` | The same |
 | `t.tt`, `t.jd`, `t.iso`, `t.mjd`, `t.unix`, `t.yday`, `t.jyear` and the other formats | The same |
 | `Time(1736928000, format="unix")` | The same, with `1736928000.0`: the value is an `f64` |

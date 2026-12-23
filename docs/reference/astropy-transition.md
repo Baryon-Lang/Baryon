@@ -42,7 +42,8 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
    frame="fk5", equinox="J1975")` where AstroPy writes `frame=FK5(equinox="J1975")`
    ([Positions on the sky](sky-coordinates.md#for-astropy-users)).
 5. **Numbers need their unit or their format.** `SkyCoord(ra=10.68 * u.deg, dec=41.27 *
-   u.deg)`, not `unit="deg"`; `Time(2460690.5, format="jd")`, as a bare number raises
+   u.deg)` or `SkyCoord(ra=10.68, dec=41.27, unit="deg")`, the unit as text rather than
+   `unit=u.deg`; `Time(2460690.5, format="jd")`, as a bare number raises
    ([Positions on the sky](sky-coordinates.md#for-astropy-users),
    [Time](astrobaryon-time.md#for-astropy-users)).
 6. **Many values are taken out with `at`, not with brackets.** `Time([...])`,

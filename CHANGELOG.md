@@ -95,6 +95,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `SkyCoord(az=..., alt=..., frame=AltAz(...))` or `SkyCoord(ha=..., dec=..., frame=HADec(...))`, one
   position or a night's log of them, AstroPy 8.0.3's to the bit
   ([reference](docs/reference/sky-pointing.md), roadmap 4.2.18.7).
+- The lines most AstroPy programs begin with, as AstroPy writes them:
+  `SkyCoord(ra=10.684, dec=41.269, unit="deg")` from plain numbers or arrays,
+  `SkyCoord("00 42 44.3 +41 16 09", unit="hourangle,deg")` from one text,
+  `EarthLocation(lat=30.0 * u.deg, lon=-100.0 * u.deg, height=1000.0 * u.m)`, `Time.now()`, and
+  an angle's `hms`, `dms` and `signed_dms`
+  ([positions](docs/reference/sky-coordinates.md#making-a-position),
+  [angles](docs/reference/angles-and-locations.md#angles), roadmap 4.2.18.10).
 - `SkyOffsetFrame`, the frame of offsets from a target, and `SkyCoord`'s `skyoffset_frame`,
   `spherical_offsets_to`, `spherical_offsets_by` and `directional_offset_by`, for one position or
   many, AstroPy 8.0.3's to the last bit. An origin keeps its equinox, time and place, which AstroPy

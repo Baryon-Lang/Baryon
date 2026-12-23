@@ -23,6 +23,7 @@ def main() -> Raises[None, ValueError]:
     print(dec.to_string(alwayssign=True, precision=2))   # +41d16m08.60s
     print(Longitude(-10.0, "deg").degree)                # 350.0
     print(Latitude("-30:10:10.78", "deg").radian)        # -0.5265599205997797
+    print(ra.hms.h, ra.hms.m, dec.dms.d, dec.dms.m)      # 0.0 42.0 41.0 16.0
     Latitude(91.0, "deg")                                # raises ValueError
 ```
 
@@ -49,6 +50,12 @@ def main() -> Raises[None, ValueError]:
   `deg` and `rad` for the first and last: the angle in each unit,
   computed as AstroPy converts. An hour is 14.999999999999998 degrees in AstroPy's unit system,
   so `Angle(12.0, "hourangle").degree` is 179.99999999999997, as there.
+- **`hms`, `dms` and `signed_dms`** are properties too: the angle's hours, minutes and seconds
+  (`.h`, `.m`, `.s`), its degrees, minutes and seconds of arc (`.d`, `.m`, `.s`), and those with
+  the sign apart (`.sign`, `.d`, `.m`, `.s`). In `hms` and `dms` every part carries the sign of a
+  negative angle, so −0.27° has −0.0 degrees and −16 minutes. The parts also read by place,
+  `ra.hms[0]`, but do not unpack: `h, m, s = ra.hms` does not build yet. The seconds are not
+  rounded, 44.35000000000055 for the angle above, so write an angle with `to_string`.
 - **`to_string(unit="", decimal=False, sep="fromunit", precision=None, alwayssign=False,
   pad=False, fields=3)`** writes the angle as AstroPy's `to_string` does, keyword for keyword:
   sexagesimal with `d`, `m` and `s` (or `h`, `m` and `s`) by default; `sep` gives other
@@ -77,7 +84,8 @@ def main() -> Raises[None, ValueError]:
 `Angle[Array[f64, 1]]` ([decision 0084](../decisions/0084-one-time-or-many.md)):
 `Angle(values, "deg")` from an array and a unit, or `Angle(values * u.deg)` from a quantity in
 degrees, hour angle or radians, the array copied. `degree`, `hour`, `hourangle`, `radian`,
-`deg` and `rad` give an array. `Longitude` wraps each element as AstroPy wraps an array: when
+`deg` and `rad` give an array, and `hms`, `dms` and `signed_dms` an array of each part, read by
+name. `Longitude` wraps each element as AstroPy wraps an array: when
 any element is out of range, every element goes through the arithmetic, so a −0.0 that would
 have stayed alone becomes 0.0. `Latitude` checks every element and raises AstroPy's message,
 which lists the values for fewer than five and gives their range otherwise:
@@ -111,6 +119,9 @@ def main() -> Raises[None, ValueError | KeyError]:
 - **`EarthLocation(x, y, z)`** with lengths is the place at those geocentric coordinates;
   **`EarthLocation(lon, lat, height)`** with plain numbers is a geodetic place on WGS84, as
   AstroPy reads numbers given with no unit.
+- **`EarthLocation(lat=30.0 * u.deg, lon=-100.0 * u.deg, height=1000.0 * u.m)`** with two angles
+  is the place `from_geodetic` gives, in any order by name or longitude first without names. The
+  height is 0 m and the `ellipsoid` WGS84 unless given.
 - **`x`, `y` and `z`** are quantities in metres. **`lon`, `lat` and `height`** are properties:
   the place's geodetic coordinates on its own ellipsoid.
 - **`to_geodetic(ellipsoid="")`** gives a `GeodeticLocation`: `lon`, a `Longitude` wrapped at
@@ -174,11 +185,13 @@ ellipsoid height at these sites; AstroPy's list takes such heights the same way.
 | `from astropy.coordinates import Angle, Latitude, Longitude, EarthLocation` | `from astrobaryon.coordinates import Angle, Latitude, Longitude, EarthLocation` | None |
 | `Angle("10d41m05.25s")`, `Angle("10:41:05", unit=u.deg)` | `Angle("10d41m05.25s")`, `Angle("10:41:05", "deg")` | The unit is a name or a quantity's unit |
 | `Angle(10.5, u.deg)`, `Angle(10.5 * u.deg)` | `Angle(10.5, "deg")`, `Angle(10.5 * u.deg)` | Degrees, hour angle and radians; convert other units first |
+| `a.hms`, `a.dms`, `a.signed_dms`, `a.hms.h`, `a.dms[0]` | The same | The parts do not unpack, `h, m, s = a.hms`; those of many angles read by name only |
 | `a.degree`, `a.hour`, `a.radian`, `a.to_string(...)`, `a.wrap_at(...)` | The same | None, to the last digit |
 | `Longitude(-10 * u.deg)`, `Latitude(91 * u.deg)` | The same | `Latitude` takes degrees as a quantity |
 | `Longitude("10N", "deg")`, `Latitude("10E", "deg")` | `ValueError`, with AstroPy's message | AstroPy raises `TypeError` |
 | `Angle(1.0, unit="m")` | `ValueError` | AstroPy raises `UnitTypeError` or `UnitsError` |
 | `EarthLocation.from_geodetic(lon, lat, height)` | The same, one place | Arrays go through `earth_geocentric_many` |
+| `EarthLocation(lat=30 * u.deg, lon=-100 * u.deg, height=1000 * u.m)` | The same | `ellipsoid` may be given too |
 | `EarthLocation(x, y, z)`, `loc.x`, `loc.lon`, `loc.lat`, `loc.height` | The same | `x`, `y`, `z` are kept in metres, where AstroPy keeps the unit given; `loc.lat` is an `Angle` |
 | `loc.to_geodetic("GRS80")` | The same | None |
 | `EarthLocation.of_site("subaru")`, `get_site_names()` | The same, ten sites | Each site from its own observatory's page; AstroPy downloads a longer list |
