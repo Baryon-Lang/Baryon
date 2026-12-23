@@ -121,8 +121,10 @@ noise: 4.03 in one frame, 1.88 in the stack
    counts for each pixel how many frames reach it, and divides by that. The edge has fewer frames
    than the middle, and more noise.
 
-**Frames that do not match raise `ValueError`.** That happens when they show different fields, or have
-fewer than about 4 stars in common. The program leaves such a frame out and says so.
+**Frames that do not match raise `ValueError`**, and the program leaves such a frame out and says so.
+That happens when they show different fields. It can also happen to good frames with only 3 stars in
+common: three stars of two unrelated fields often lie alike by accident, and a match that chance could
+explain is refused. Lower the finder's threshold to have more stars.
 [Stars without a first guess](../reference/images-transforms.md#stars-without-a-first-guess) tells
 what to change when frames that do overlap are refused.
 
