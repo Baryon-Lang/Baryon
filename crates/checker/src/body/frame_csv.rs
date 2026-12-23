@@ -27,7 +27,7 @@
 
 use super::calls::Arguments;
 use super::{Body, relations};
-use crate::frames::is_time;
+use crate::frames::ColumnClass;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Call, Callee, Integer, Key, Primitive, Type, TypeKind};
 
@@ -251,7 +251,7 @@ impl<'db> Body<'db> {
 
     /// The hint of an error about a column of `element`s that a plain file, CSV, Parquet or a
     /// FITS binary table, does not take: `plain`, which says what it does take, or for a column
-    /// with a unit or of times the functions that keep them (decision 0100, rule 4).
+    /// with a unit, of times or of positions what keeps them (decision 0100, rule 4).
     pub(super) fn plain_columns_hint(
         &self,
         element: Type<'db>,
@@ -260,11 +260,18 @@ impl<'db> Body<'db> {
         if self.quantity_parts(element).is_some() {
             "a column here has no unit: `Table.read` and `Table.write` of `astrobaryon.table` \
              keep units, in an ECSV file"
-        } else if is_time(self.db, element) {
-            "a column here holds no times, whose scale would be lost: `Table.read` and \
-             `Table.write` of `astrobaryon.table` keep it, in an ECSV file"
         } else {
-            plain
+            match ColumnClass::of(self.db, element) {
+                Some(ColumnClass::Time) => {
+                    "a column here holds no times, whose scale would be lost: `Table.read` and \
+                     `Table.write` of `astrobaryon.table` keep it, in an ECSV file"
+                }
+                Some(ColumnClass::SkyCoord) => {
+                    "a column here holds no positions, whose frame would be lost: write their \
+                     angles as columns of numbers, `df.assign(ra=df.place.ra.degree)`"
+                }
+                None => plain,
+            }
         }
     }
 

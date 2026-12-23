@@ -293,7 +293,7 @@ impl<'db> Builder<'db> {
         node: NodeId,
     ) -> Operand<'db> {
         if self.is_object(stored) {
-            let copy = self.object_result("copied", vec![column.clone()], stored, node);
+            let copy = self.object_result(("copied", stored), vec![column.clone()], stored, node);
             return copy.unwrap_or(Operand::Copy(column));
         }
         let TypeKind::Tuple(buffers) = stored.kind(self.db) else {
@@ -397,7 +397,8 @@ impl<'db> Builder<'db> {
         }
         if self.is_object(column.element) {
             let arguments = vec![values.clone(), Place::from(row)];
-            let read = self.object_result("element", arguments, column.element, node);
+            let read =
+                self.object_result(("element", column.element), arguments, column.element, node);
             return read.unwrap_or(Operand::Copy(values));
         }
         if !matches!(column.element.kind(self.db), TypeKind::Str) {

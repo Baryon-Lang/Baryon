@@ -12,7 +12,7 @@
 
 use super::Body;
 use super::calls::Arguments;
-use crate::frames::is_time;
+use crate::frames::ColumnClass;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Call, Callee, Key, Primitive, Type, TypeKind};
 
@@ -267,7 +267,7 @@ impl<'db> Body<'db> {
         for column in columns {
             if self.is_csv_element(column.element)
                 || self.quantity_parts(column.element).is_some()
-                || is_time(self.db, column.element)
+                || ColumnClass::of(self.db, column.element) == Some(ColumnClass::Time)
             {
                 continue;
             }
@@ -282,7 +282,8 @@ impl<'db> Body<'db> {
                 "not built yet",
                 Some(
                     "a column holds floats, with a unit or without, whole numbers, `bool` or \
-                     `str`, and one without a unit may hold `None`",
+                     `str`, any of which may hold `None` when it has no unit, or `Time`s; write \
+                     positions as columns of numbers, `df.assign(ra=df.place.ra.degree)`",
                 ),
             );
             return false;

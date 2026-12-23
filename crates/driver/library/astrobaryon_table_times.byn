@@ -105,6 +105,11 @@ def joined(first: Time[Array[f64, 1]], second: Time[Array[f64, 1]]) -> Time[Arra
     return many
 
 
+def unit(times: Time[Array[f64, 1]]) -> str:
+    """The unit in the second line of headings: none, as in AstroPy."""
+    return ""
+
+
 def cells(times: Time[Array[f64, 1]]) -> list[str]:
     """Each time of the rows that `print` shows, in the format the times were given in, as AstroPy
     prints a column of a table."""

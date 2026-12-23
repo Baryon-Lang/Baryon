@@ -49,7 +49,8 @@ from coordinates_sky_parts import ecliptic_frames, equatorial_frames, new_place,
 from coordinates_sky_parts import frame_target, many_place_frame, place_frame, sides, unit_name
 from coordinates_sky_parts import keyword_parts, latitude_given, longitude_given, one_time
 from coordinates_sky_parts import ordered_motion, vincenty
-from coordinates_sky_chosen import held_chosen, rows_chosen, times_chosen
+from coordinates_sky_chosen import held_chosen, held_repeated, rows_chosen, times_chosen
+from coordinates_sky_chosen import times_repeated
 from coordinates_sky_match import catalog_checked, direction, directions, limits_checked
 from coordinates_sky_match import matched, one_held, pairs_within
 from coordinates_dated_many import HeldMany
@@ -1175,6 +1176,20 @@ class SkyCoord[V](Struct, Copy):
         self.rows = rows_chosen(other.rows, places)
         self.attributes = other.attributes
         self.moved = other.moved
+
+    def __init__(self: SkyCoord[Array[f64, 1]], one: SkyCoord[f64], n: int):
+        """The position `one`, `n` times. Internal: a frame makes a column of positions with it."""
+        self.frame_code = one.frame_code
+        self.equinox1 = one.equinox1
+        self.equinox2 = one.equinox2
+        self.position = held_repeated(one.position, n)
+        self.pm_lon_coslat = Array.fill(n, one.pm_lon_coslat)
+        self.pm_lat = Array.fill(n, one.pm_lat)
+        self.radial_velocity_km_s = Array.fill(n, one.radial_velocity_km_s)
+        self.obstime = times_repeated(one.obstime, n)
+        self.rows = None
+        self.attributes = one.attributes
+        self.moved = one.moved
 
     def __len__(self: SkyCoord[Array[f64, 1]]) -> int:
         """How many positions there are."""

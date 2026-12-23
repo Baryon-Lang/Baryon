@@ -175,16 +175,23 @@ impl<'db> Builder<'db> {
                 TypeKind::Quantity { unit, .. } => unit.to_string(),
                 _ => String::new(),
             };
-            units.push(Operand::Constant(Constant {
+            let unit = Operand::Constant(Constant {
                 ty: text,
                 value: ConstantValue::Str(unit),
-            }));
+            });
             let column = &column.map(|ty| erase(self.db, ty));
             flags.push(Operand::Constant(Constant {
                 ty: boolean,
                 value: ConstantValue::Bool(self.holds_text(column.element)),
             }));
             let stored = frame.clone().project(Projection::Field(position));
+            // What a column of positions is written in depends on what it holds.
+            units.push(if self.is_object(column.element) {
+                let asked = ("unit", column.element);
+                self.object_result(asked, vec![stored.clone()], text, node)?
+            } else {
+                unit
+            });
             let formatted = match column.element.kind(self.db) {
                 TypeKind::Optional(element) => {
                     self.optional_cells(&stored, *element, &mut made, node)?
@@ -198,7 +205,9 @@ impl<'db> Builder<'db> {
                 TypeKind::Str => {
                     self.frame_call("text_cells", Vec::new(), vec![stored], list, node)?
                 }
-                TypeKind::Struct(_) => self.object_call("cells", vec![stored], list, node)?,
+                TypeKind::Struct(_) => {
+                    self.object_call(("cells", column.element), vec![stored], list, node)?
+                }
                 _ => self.frame_call("cells", vec![column.element], vec![stored], list, node)?,
             };
             cells.push(Operand::Move(Place::from(formatted)));
@@ -271,7 +280,7 @@ impl<'db> Builder<'db> {
         let array = erase(self.db, column.array(self.db));
         let (function, types) = match column.element.kind(self.db) {
             TypeKind::Struct(_) => {
-                return self.object_call("taken", vec![from, rows], array, node);
+                return self.object_call(("taken", array), vec![from, rows], array, node);
             }
             TypeKind::Str => ("text_taken", Vec::new()),
             _ => ("taken", vec![column.element]),

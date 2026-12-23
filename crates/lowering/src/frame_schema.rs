@@ -113,7 +113,7 @@ impl Builder<'_> {
                 self.drop_later(*new);
                 let arguments = vec![Place::from(rows), Place::from(*new)];
                 let filled = if self.is_object(scalar) {
-                    self.object_call("repeated", arguments, stored, *value)
+                    self.object_call(("repeated", stored), arguments, stored, *value)
                 } else if matches!(scalar.kind(self.db), TypeKind::Str) {
                     self.frame_call("text_repeated", Vec::new(), arguments, stored, *value)
                 } else {

@@ -1,11 +1,13 @@
 //! Columns of a frame that are one value of a class, not an array: a column of times is a `Time`
-//! of many times (decision 0100, roadmap 4.2.6.4).
+//! of many times, and one of positions a `SkyCoord` of many (decision 0100, roadmap 4.2.6.4 and
+//! 4.2.6.5).
 //!
 //! An array's rows are chosen by the kernels of `<std>/frames.byn`. Here the class knows how, so
-//! each operation on such a column is one call of a function of the library's file for it,
-//! `<std>/astrobaryon_table_times.byn`: `length`, `copied`, `masked`, `taken`, `element`,
-//! `gathered`, `repeated`, `joined` and `cells`. Each borrows what it is given and returns a new
-//! value. A column built from a list of its elements, of times or of values that may be `None`,
+//! each operation on such a column is one call of a function of the library's file for the class,
+//! `<std>/astrobaryon_table_times.byn` or `<std>/astrobaryon_table_positions.byn`: `length`,
+//! `copied`, `masked`, `taken`, `element`, `gathered`, `repeated`, `joined`, `cells` and `unit`.
+//! Both files have the same names, so only [`Builder::object_call`] knows which class it is. Each
+//! function borrows what it is given and returns a new value. A column built from a list of its elements, of times, positions or values that may be `None`,
 //! is made here too.
 
 use crate::builder::Builder;
@@ -16,6 +18,8 @@ use types::{Column, Type, TypeKind};
 
 /// The library's file of functions for a column of times.
 const TIMES: &str = "astrobaryon_table_times";
+/// The library's file of functions for a column of positions.
+const POSITIONS: &str = "astrobaryon_table_positions";
 
 impl<'db> Builder<'db> {
     /// Whether a column whose elements, or whose stored value, are of type `ty` is one value of a
@@ -24,18 +28,34 @@ impl<'db> Builder<'db> {
         matches!(ty.kind(self.db), TypeKind::Struct(_))
     }
 
-    /// Calls the function `name` of the library's file for columns of times, borrowing each of
-    /// `arguments`, and gives the temporary of type `returns` that holds its result, which the
-    /// caller owns. `None` after reporting at `node` that the library is missing.
+    /// The library's file of functions for a column whose elements, or whose stored value, are of
+    /// type `ty`, which is a class a column may hold.
+    fn object_file(&self, ty: Type<'db>) -> &'static str {
+        if let TypeKind::Struct(class) = ty.kind(self.db)
+            && self
+                .db
+                .parse(class.file)
+                .tree()
+                .text(class.name, class.file.source(self.db).text())
+                == "SkyCoord"
+        {
+            return POSITIONS;
+        }
+        TIMES
+    }
+
+    /// Calls the function `name` of the library's file for a column of the class of `ty`, borrowing
+    /// each of `arguments`, and gives the temporary of type `returns` that holds its result, which
+    /// the caller owns. `None` after reporting at `node` that the library is missing.
     pub(crate) fn object_call(
         &mut self,
-        name: &str,
+        (name, ty): (&str, Type<'db>),
         arguments: Vec<Place>,
         returns: Type<'db>,
         node: NodeId,
     ) -> Option<Local> {
-        let Some(item) = self.library_function(TIMES, name) else {
-            self.unsupported(node, "a column of times without the standard library");
+        let Some(item) = self.library_function(self.object_file(ty), name) else {
+            self.unsupported(node, "a column of a class without the standard library");
             return None;
         };
         let result = self.temporary(returns, node);
@@ -55,17 +75,17 @@ impl<'db> Builder<'db> {
     /// The result of [`Builder::object_call`] as an operand that moves it out of its temporary.
     pub(crate) fn object_result(
         &mut self,
-        name: &str,
+        (name, ty): (&str, Type<'db>),
         arguments: Vec<Place>,
         returns: Type<'db>,
         node: NodeId,
     ) -> Option<Operand<'db>> {
-        let result = self.object_call(name, arguments, returns, node)?;
+        let result = self.object_call((name, ty), arguments, returns, node)?;
         Some(Operand::Move(Place::from(result)))
     }
 
-    /// The stored form of `column` built from `items`, a list of its elements: the times of a
-    /// column of them, or the values and the validity bitmap of a column that may hold `None`.
+    /// The stored form of `column` built from `items`, a list of its elements: the times or
+    /// positions of a column of them, or the values and the validity bitmap of a column that may hold `None`.
     /// The cost is one pass over the list. `None` after an error is reported.
     pub(crate) fn column_of_items(
         &mut self,
@@ -76,7 +96,7 @@ impl<'db> Builder<'db> {
         let stored = erase(self.db, column.array(self.db));
         let items = Place::from(items);
         if self.is_object(column.element) {
-            return self.object_result("gathered", vec![items], stored, node);
+            return self.object_result(("gathered", stored), vec![items], stored, node);
         }
         let TypeKind::Optional(element) = *column.element.kind(self.db) else {
             self.unsupported(node, "a column of this type");

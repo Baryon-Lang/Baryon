@@ -11,6 +11,7 @@
 
 use super::Body;
 use super::calls::Arguments;
+use crate::frames::ColumnClass;
 use syntax::{NodeId, SyntaxKind};
 use types::{Column, Float, Integer, Primitive, Type, TypeKind};
 
@@ -151,8 +152,7 @@ impl<'db> Body<'db> {
         {
             let label = match column.element.kind(self.db) {
                 TypeKind::Primitive(Primitive::Complex(_)) => Some("complex numbers"),
-                TypeKind::Struct(_) => Some("times"),
-                _ => None,
+                _ => ColumnClass::of(self.db, column.element).map(ColumnClass::values),
             };
             if let Some(label) = label {
                 let message = format!(
