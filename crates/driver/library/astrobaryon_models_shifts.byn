@@ -1,0 +1,360 @@
+"""AstroBaryon's `Shift`, `Scale` and `Multiply` (roadmap 4.2.7.5): `AstroPy` 8.0's one-step
+models that move or scale a coordinate or another model's values, for a compound's `|`:
+`Shift(-5.0) | profile` moves a profile and `profile | Scale(2.0)` doubles it.
+
+Internal to the standard library: `astrobaryon.modeling.models` re-exports the public names.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon_models_compound import CompoundModel1D, joined, piped
+from astrobaryon_models_compound_leaves import Operand1D
+from astrobaryon_models_fittable import Fittable1DModel, Linear1DModel, copied, holding
+from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
+
+
+class Shift(Struct, Fittable1DModel):
+    """`x + offset`, as `AstroPy`'s `Shift`: a coordinate moved.
+
+    ```
+    from astrobaryon.modeling.models import Shift
+
+    def main():
+        print(Shift(2.5)(4.0))
+    ```
+    """
+
+    offset: Parameter  # what is added
+
+    def __init__(self, offset: f64 = 0.0):
+        """A model with `AstroPy`'s default, 0.0."""
+        self.offset = Parameter("offset", offset)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameter's name."""
+        return ["offset"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameter's value."""
+        return Array([self.offset.value])
+
+    @property
+    def inverse(self) -> Shift:
+        """The shift back, by `-offset`, as `AstroPy`'s `inverse`."""
+        return Shift(-self.offset.value)
+
+    def __call__(self, x: f64) -> f64:
+        """The model at `x`."""
+        return x + self.offset.value
+
+    def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """The model at each point of `x`."""
+        return self.evaluate(x, self.offset.value)
+
+    def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
+        """The model at each point of a grid `x`."""
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = x[i, j] + self.offset.value
+        return out
+
+    def evaluate(self, x: Array[f64, 1], offset: f64) -> Array[f64, 1]:
+        """The model of the `offset` given, not the model's, at each point of `x`, as
+        `AstroPy`'s `evaluate`."""
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            out[k] = x[k] + offset
+        return out
+
+    def fit_deriv(self, x: Array[f64, 1], offset: f64) -> Array[f64, 2]:
+        """The derivative with respect to `offset`, 1 everywhere, in one row, one column
+        per point of `x`, as `AstroPy`'s `fit_deriv`."""
+        out: Array[f64, 2] = Array.zeros((1, x.shape[0]))
+        for k in range(x.shape[0]):
+            out[0, k] = 1.0
+        return out
+
+    def __add__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined(self, other, ADD)
+
+    def __sub__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped(self, other)
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameter, with its value and constraints, for a fitter."""
+        return [copied(self.offset)]
+
+    def with_parameters(self, values: Array[f64, 1]) -> Shift:
+        """A copy holding `values[0]`, with the same constraints, as a fitter gives it."""
+        model = Shift()
+        model.offset = holding(self.offset, values[0])
+        return model
+
+    def fit_evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
+        """`evaluate` with the parameter's value in an array, for a fitter."""
+        return self.evaluate(x, values[0])
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """`fit_deriv` with the parameter's value in an array, for a fitter."""
+        return self.fit_deriv(x, values[0])
+
+
+class Scale(Struct, Linear1DModel):
+    """`factor * x`, as `AstroPy`'s `Scale`: a coordinate or a model scaled.
+
+    ```
+    from astrobaryon.modeling.models import Scale
+
+    def main():
+        print(Scale(2.5)(4.0))
+    ```
+    """
+
+    factor: Parameter  # what multiplies
+
+    def __init__(self, factor: f64 = 1.0):
+        """A model with `AstroPy`'s default, 1.0."""
+        self.factor = Parameter("factor", factor)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameter's name."""
+        return ["factor"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameter's value."""
+        return Array([self.factor.value])
+
+    @property
+    def inverse(self) -> Scale:
+        """The scaling back, by `1 / factor`, as `AstroPy`'s `inverse`."""
+        return Scale(1.0 / self.factor.value)
+
+    def __call__(self, x: f64) -> f64:
+        """The model at `x`."""
+        return self.factor.value * x
+
+    def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """The model at each point of `x`."""
+        return self.evaluate(x, self.factor.value)
+
+    def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
+        """The model at each point of a grid `x`."""
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = self.factor.value * x[i, j]
+        return out
+
+    def evaluate(self, x: Array[f64, 1], factor: f64) -> Array[f64, 1]:
+        """The model of the `factor` given, not the model's, at each point of `x`, as
+        `AstroPy`'s `evaluate`."""
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            out[k] = factor * x[k]
+        return out
+
+    def fit_deriv(self, x: Array[f64, 1], factor: f64) -> Array[f64, 2]:
+        """The derivative with respect to `factor`, `x` itself, in one row, one column
+        per point of `x`, as `AstroPy`'s `fit_deriv`."""
+        out: Array[f64, 2] = Array.zeros((1, x.shape[0]))
+        for k in range(x.shape[0]):
+            out[0, k] = x[k]
+        return out
+
+    def __add__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined(self, other, ADD)
+
+    def __sub__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped(self, other)
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameter, with its value and constraints, for a fitter."""
+        return [copied(self.factor)]
+
+    def with_parameters(self, values: Array[f64, 1]) -> Scale:
+        """A copy holding `values[0]`, with the same constraints, as a fitter gives it."""
+        model = Scale()
+        model.factor = holding(self.factor, values[0])
+        return model
+
+    def fit_evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
+        """`evaluate` with the parameter's value in an array, for a fitter."""
+        return self.evaluate(x, values[0])
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """`fit_deriv` with the parameter's value in an array, for a fitter."""
+        return self.fit_deriv(x, values[0])
+
+    def fit_domain(self, x: Array[f64, 1]) -> Raises[Scale, ValueError]:
+        """A copy, as `LinearLSQFitter` takes it: the model has no domain."""
+        return self.with_parameters(self.parameters)
+
+    def fit_mapped(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`x` itself: the model has no domain to map from."""
+        return x.copy()
+
+
+class Multiply(Struct, Linear1DModel):
+    """`factor * x`, as `AstroPy`'s `Multiply`, which differs from `Scale` only for units.
+
+    ```
+    from astrobaryon.modeling.models import Multiply
+
+    def main():
+        print(Multiply(2.5)(4.0))
+    ```
+    """
+
+    factor: Parameter  # what multiplies
+
+    def __init__(self, factor: f64 = 1.0):
+        """A model with `AstroPy`'s default, 1.0."""
+        self.factor = Parameter("factor", factor)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameter's name."""
+        return ["factor"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameter's value."""
+        return Array([self.factor.value])
+
+    @property
+    def inverse(self) -> Multiply:
+        """The scaling back, by `1 / factor`, as `AstroPy`'s `inverse`."""
+        return Multiply(1.0 / self.factor.value)
+
+    def __call__(self, x: f64) -> f64:
+        """The model at `x`."""
+        return self.factor.value * x
+
+    def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """The model at each point of `x`."""
+        return self.evaluate(x, self.factor.value)
+
+    def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
+        """The model at each point of a grid `x`."""
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = self.factor.value * x[i, j]
+        return out
+
+    def evaluate(self, x: Array[f64, 1], factor: f64) -> Array[f64, 1]:
+        """The model of the `factor` given, not the model's, at each point of `x`, as
+        `AstroPy`'s `evaluate`."""
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            out[k] = factor * x[k]
+        return out
+
+    def fit_deriv(self, x: Array[f64, 1], factor: f64) -> Array[f64, 2]:
+        """The derivative with respect to `factor`, `x` itself, in one row, one column
+        per point of `x`, as `AstroPy`'s `fit_deriv`."""
+        out: Array[f64, 2] = Array.zeros((1, x.shape[0]))
+        for k in range(x.shape[0]):
+            out[0, k] = x[k]
+        return out
+
+    def __add__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined(self, other, ADD)
+
+    def __sub__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped(self, other)
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameter, with its value and constraints, for a fitter."""
+        return [copied(self.factor)]
+
+    def with_parameters(self, values: Array[f64, 1]) -> Multiply:
+        """A copy holding `values[0]`, with the same constraints, as a fitter gives it."""
+        model = Multiply()
+        model.factor = holding(self.factor, values[0])
+        return model
+
+    def fit_evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
+        """`evaluate` with the parameter's value in an array, for a fitter."""
+        return self.evaluate(x, values[0])
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """`fit_deriv` with the parameter's value in an array, for a fitter."""
+        return self.fit_deriv(x, values[0])
+
+    def fit_domain(self, x: Array[f64, 1]) -> Raises[Multiply, ValueError]:
+        """A copy, as `LinearLSQFitter` takes it: the model has no domain."""
+        return self.with_parameters(self.parameters)
+
+    def fit_mapped(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`x` itself: the model has no domain to map from."""
+        return x.copy()

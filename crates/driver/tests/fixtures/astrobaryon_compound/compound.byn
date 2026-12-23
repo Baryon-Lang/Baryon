@@ -1,0 +1,165 @@
+"""Compound models against the cases AstroPy 8.0.3 recorded in `compound.txt` (see
+`record.py`). Each case builds its compound with the operators, in the postfix order the file
+gives, calls it on the points as a line and at the first point alone, and calls its
+`fit_evaluate` and `fit_derivatives` with its parameters; every value must equal AstroPy's to
+within the bound in `tolerance.txt`, relative to the larger of the value and the case's largest
+value: 0, the last bit, where the C library is glibc, as AstroPy's was. A compound AstroPy
+gives no `fit_deriv` must give None. Prints `done`, or each value that differs."""
+
+from astrobaryon.modeling.models import (
+    Box1D, BrokenPowerLaw1D, Chebyshev1D, CompoundModel1D, Const1D, ExponentialCutoffPowerLaw1D,
+    Gaussian1D, Legendre1D, Linear1D, LogParabola1D, Lorentz1D, Moffat1D, Operand1D,
+    Polynomial1D, PowerLaw1D, Trapezoid1D,
+)
+
+
+def _floats(text: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats a line of the file holds, separated by `separator`."""
+    return _split(text, " ")
+
+
+def _split(text: str, separator: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats `text` holds, separated by `separator`."""
+    fields = text.split(separator)
+    out: Array[f64, 1] = Array.zeros(len(fields))
+    for k in range(len(fields)):
+        out[k] = float(fields[k])
+    return out
+
+
+def _coefficients(p: Array[f64, 1]) -> list[f64]:
+    """The coefficients after a polynomial's degree."""
+    out: list[f64] = []
+    for k in range(1, p.shape[0]):
+        out.append(p[k])
+    return out
+
+
+def _leaf(token: str) -> Raises[Operand1D, ValueError]:
+    """The model a token names, with its parameters."""
+    parts = token.split(":")
+    kind = parts[0].copy()
+    p = _split(parts[1], ",")
+    if kind == "Gaussian1D":
+        return Gaussian1D(p[0], p[1], p[2])
+    if kind == "Lorentz1D":
+        return Lorentz1D(p[0], p[1], p[2])
+    if kind == "Moffat1D":
+        return Moffat1D(p[0], p[1], p[2], p[3])
+    if kind == "Const1D":
+        return Const1D(p[0])
+    if kind == "Linear1D":
+        return Linear1D(p[0], p[1])
+    if kind == "PowerLaw1D":
+        return PowerLaw1D(p[0], p[1], p[2])
+    if kind == "BrokenPowerLaw1D":
+        return BrokenPowerLaw1D(p[0], p[1], p[2], p[3])
+    if kind == "ExponentialCutoffPowerLaw1D":
+        return ExponentialCutoffPowerLaw1D(p[0], p[1], p[2], p[3])
+    if kind == "LogParabola1D":
+        return LogParabola1D(p[0], p[1], p[2], p[3])
+    if kind == "Box1D":
+        return Box1D(p[0], p[1], p[2])
+    if kind == "Trapezoid1D":
+        return Trapezoid1D(p[0], p[1], p[2], p[3])
+    if kind == "Polynomial1D":
+        return Polynomial1D(int(p[0]), coefficients=_coefficients(p))
+    if kind == "Chebyshev1D":
+        return Chebyshev1D(int(p[0]), coefficients=_coefficients(p))
+    return Legendre1D(int(p[0]), coefficients=_coefficients(p))
+
+
+def _joined(left: Operand1D, right: Operand1D, operator: str) -> CompoundModel1D:
+    """`left operator right`, through the operator's method, since the operator itself does not
+    take a union on its left yet."""
+    if operator == "+":
+        return left.__add__(right)
+    if operator == "-":
+        return left.__sub__(right)
+    if operator == "*":
+        return left.__mul__(right)
+    if operator == "/":
+        return left.__truediv__(right)
+    return left.__pow__(right)
+
+
+def _built(tokens: list[str]) -> Raises[CompoundModel1D, ValueError]:
+    """The compound the postfix `tokens` describe."""
+    stack: list[Operand1D] = []
+    for token in tokens:
+        if ":" in token:
+            stack.append(_leaf(token))
+        else:
+            right = stack.pop()
+            left = stack.pop()
+            stack.append(_joined(left, right, token))
+    return _compound(stack.pop())
+
+
+def _compound(top: Operand1D) -> Raises[CompoundModel1D, ValueError]:
+    """`top`, a compound, as one."""
+    match top:
+        case CompoundModel1D() as compound:
+            return compound.with_parameters(compound.parameters)
+        case _:
+            raise ValueError("a case of one model")
+
+
+def _compare(number: int, what: str, got: Array[f64, 1], want: Array[f64, 1], bound: f64) -> int:
+    """How many of `got` miss `want`, printing each."""
+    if got.shape[0] != want.shape[0]:
+        print(f"case {number} {what}: {got.shape[0]} values, want {want.shape[0]}")
+        return 1
+    scale = 1e-300
+    for k in range(want.shape[0]):
+        if want[k] == want[k]:
+            scale = max(scale, abs(want[k]))
+    wrong = 0
+    for k in range(got.shape[0]):
+        same = got[k] == want[k] or (got[k] != got[k] and want[k] != want[k])
+        near = abs(got[k] - want[k]) <= bound * max(abs(want[k]), scale)
+        if not same and not near:
+            print(f"case {number} {what} {k}: {got[k]}, want {want[k]}")
+            wrong += 1
+    return wrong
+
+
+def _flat(rows: Array[f64, 2]) -> Array[f64, 1]:
+    """`rows`, one row after another."""
+    out: Array[f64, 1] = Array.zeros(rows.shape[0] * rows.shape[1])
+    for i in range(rows.shape[0]):
+        for k in range(rows.shape[1]):
+            out[i * rows.shape[1] + k] = rows[i, k]
+    return out
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    lines = open("compound.txt").read().split("\n")
+    bound = float(open("tolerance.txt").read().split("\n")[0])
+    wrong = 0
+    number = 0
+    while 4 * number + 3 < len(lines):
+        model = _built(lines[4 * number].split(" "))
+        x = _floats(lines[4 * number + 1])
+        values = _floats(lines[4 * number + 2])
+        wrong += _compare(number, "line", model(x), values, bound)
+        first = Array([model(x[0])])
+        wrong += _compare(number, "first point", first, Array([values[0]]), bound)
+        fitted = model.fit_evaluate(x, model.parameters)
+        wrong += _compare(number, "fit_evaluate", fitted, values, bound)
+        rows = model.fit_derivatives(x, model.parameters)
+        want = lines[4 * number + 3].copy()
+        if rows is None:
+            if want != "None":
+                print(f"case {number}: no derivatives, want some")
+                wrong += 1
+        elif want == "None":
+            print(f"case {number}: derivatives, want None")
+            wrong += 1
+        else:
+            wrong += _compare(number, "fit_deriv", _flat(rows), _floats(want), bound)
+        number += 1
+    if number != 200:
+        print(f"{number} cases, want 200")
+    elif wrong == 0:
+        print("done")
