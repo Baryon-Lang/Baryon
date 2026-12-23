@@ -184,7 +184,7 @@ pub const BUILTINS: [&str; 74] = [
 /// frames.
 /// `images.stacking` is roadmap 4.9.10's stacking of frames with rejection of outliers.
 /// `images.paths` and `images.vectors` are roadmap 4.8.14's paths and vector layers.
-pub const STANDARD_MODULES: [&str; 77] = [
+pub const STANDARD_MODULES: [&str; 82] = [
     "math",
     "random",
     "sys",
@@ -199,13 +199,18 @@ pub const STANDARD_MODULES: [&str; 77] = [
     "interpolate",
     "ndimage",
     "images",
+    "images.brushes",
+    "images.fills",
     "images.filters",
     "images.layers",
     "images.paths",
+    "images.resources",
+    "images.retouch",
     "images.selections",
-    "images.vectors",
     "images.stacking",
+    "images.symmetry",
     "images.transforms",
+    "images.vectors",
     "spatial",
     "optimize",
     "fits",
