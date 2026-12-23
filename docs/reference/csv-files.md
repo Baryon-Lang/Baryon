@@ -241,7 +241,7 @@ cell, and narrowed.
 
 A file of 128 KiB or more is read on every core, as a [`prange`](parallel-loops.md) loop runs,
 and gives the same frame or the same error, naming the same row, as one read in order. Ten
-million rows of an `i64` and two `f64`, 424 MB, take 0.65 s on a machine with 4 cores and 2.1 s
+million rows of an `i64` and two `f64`, 424 MB, take 0.59 s on a machine with 4 cores and 1.8 s
 on one of them, where pandas 3.1.2 takes 0.20 s and 0.72 s. Three things keep part of the work
 on one core:
 
