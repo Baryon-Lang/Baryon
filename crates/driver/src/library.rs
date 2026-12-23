@@ -218,6 +218,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "hashlib",
     "hashlib_rounds",
     "image",
+    "images_colors",
     "iers_finals",
     "integrate",
     "integrate_chebyshev",

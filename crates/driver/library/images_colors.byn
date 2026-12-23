@@ -1,0 +1,282 @@
+"""Internal file of the image library (roadmap 4.8.2.1): converts one colour at a time between sRGB,
+linear light, CIE XYZ, Lab and LCh, HSV, HSL and naive CMYK, and measures the difference of two
+colours by CIEDE2000. A program cannot import this file.
+
+Red, green, blue and every other fraction run from 0 to 1, hues from 0 to 360 degrees, L* from 0
+to 100, and XYZ is scaled so that white has Y = 1. Each function takes any numbers: a colour
+outside the sRGB range, as XYZ and Lab often name, gives fractions below 0 or above 1, and is
+never clipped here. NaN gives NaN.
+
+Sources: IEC 61966-2-1:1999 for sRGB; CIE 015:2018 for XYZ, Lab, LCh and CIEDE2000; Lam's Bradford
+transform (1985), as ICC.1:2022 annex E gives it, to move colours between whites; Smith, "Color
+gamut transform pairs" (SIGGRAPH 1978) for HSV, and Joblove and Greenberg (SIGGRAPH 1978) for HSL.
+The matrices are worked out exactly from the standards' chromaticities, not copied from the
+4-digit tables in IEC 61966-2-1, so that converting there and back gives the same colour to
+about 15 digits.
+"""
+
+from math import atan2, cbrt, cos, degrees, exp, hypot, radians, sin, sqrt
+
+# Lab's cube root gives way to a straight line below (6/29)³, where its slope would grow
+# without end.
+_KNEE: Final = 216.0 / 24389.0
+_SLOPE: Final = 24389.0 / 27.0
+
+
+def d65() -> tuple[f64, f64, f64]:
+    """X, Y and Z of the white of sRGB, daylight of the chromaticity x = 0.3127, y = 0.3290."""
+    return (0.9504559270516717, 1.0, 1.0890577507598784)
+
+
+def d50() -> tuple[f64, f64, f64]:
+    """X, Y and Z of the warmer white of print and of colour profiles, x = 0.3457, y = 0.3585."""
+    return (0.9642956764295676, 1.0, 0.8251046025104602)
+
+
+def linear(value: f64) -> f64:
+    """The light, 0 to 1, that the sRGB number `value` stands for. Below 0 it is the mirror
+    image, so that colours outside the sRGB range keep their place."""
+    size = abs(value)
+    if size <= 0.04045:
+        return value / 12.92
+    light = ((size + 0.055) / 1.055) ** 2.4
+    return light if value > 0.0 else -light
+
+
+def encoded(light: f64) -> f64:
+    """The sRGB number for `light`, the inverse of `linear` to about 3e-8 where its two pieces meet,
+    because the standard rounds the place, and to about 15 digits elsewhere."""
+    size = abs(light)
+    if size <= 0.0031308:
+        return light * 12.92
+    value = 1.055 * size ** (1.0 / 2.4) - 0.055
+    return value if light > 0.0 else -value
+
+
+def rgb_to_xyz(red: f64, green: f64, blue: f64) -> tuple[f64, f64, f64]:
+    """X, Y and Z, against the white `d65()`, of the linear light `red`, `green` and `blue`."""
+    return (
+        0.4123907992659595 * red + 0.35758433938387796 * green + 0.1804807884018343 * blue,
+        0.21263900587151036 * red + 0.7151686787677559 * green + 0.07219231536073371 * blue,
+        0.01933081871559185 * red + 0.11919477979462599 * green + 0.9505321522496606 * blue,
+    )
+
+
+def xyz_to_rgb(x: f64, y: f64, z: f64) -> tuple[f64, f64, f64]:
+    """The linear light red, green and blue of `x`, `y` and `z` against the white `d65()`, the
+    inverse of `rgb_to_xyz`."""
+    return (
+        3.2409699419045213 * x - 1.5373831775700935 * y - 0.4986107602930033 * z,
+        -0.9692436362808798 * x + 1.8759675015077206 * y + 0.04155505740717561 * z,
+        0.05563007969699361 * x - 0.20397695888897657 * y + 1.0569715142428786 * z,
+    )
+
+
+def d65_to_d50(x: f64, y: f64, z: f64) -> tuple[f64, f64, f64]:
+    """The colour that looks under the white `d50()` as `x`, `y` and `z` do under `d65()`, by the
+    Bradford transform."""
+    return (
+        1.0479297925449966 * x + 0.022946870601609527 * y - 0.050192266289205194 * z,
+        0.029627808770055674 * x + 0.99043442675388 * y - 0.01707379906341879 * z,
+        -0.009243040646204521 * x + 0.015055191490298164 * y + 0.751874281428137 * z,
+    )
+
+
+def d50_to_d65(x: f64, y: f64, z: f64) -> tuple[f64, f64, f64]:
+    """The inverse of `d65_to_d50`."""
+    return (
+        0.9554734214880752 * x - 0.023098454948764523 * y + 0.06325924320057066 * z,
+        -0.028369709333863583 * x + 1.0099953980813041 * y + 0.021041441191917306 * z,
+        0.012314014864481996 * x - 0.02050764929889898 * y + 1.330365926242124 * z,
+    )
+
+
+def _bent(ratio: f64) -> f64:
+    """The function f of CIE 015: the cube root of `ratio`, or its tangent line near 0."""
+    if ratio > _KNEE:
+        return cbrt(ratio)
+    return (_SLOPE * ratio + 16.0) / 116.0
+
+
+def _straightened(value: f64) -> f64:
+    """The inverse of `_bent`."""
+    if value > 6.0 / 29.0:
+        return value * value * value
+    return (116.0 * value - 16.0) / _SLOPE
+
+
+def xyz_to_lab(
+    x: f64, y: f64, z: f64, white: tuple[f64, f64, f64]
+) -> tuple[f64, f64, f64]:
+    """L*, a* and b* of `x`, `y` and `z` against `white`, such as `d65()`: how light the colour is, from 0 to 100,
+    how red rather than green, and how yellow rather than blue."""
+    white_x, white_y, white_z = white
+    across = _bent(x / white_x)
+    middle = _bent(y / white_y)
+    deep = _bent(z / white_z)
+    return (116.0 * middle - 16.0, 500.0 * (across - middle), 200.0 * (middle - deep))
+
+
+def lab_to_xyz(
+    lightness: f64, a: f64, b: f64, white: tuple[f64, f64, f64]
+) -> tuple[f64, f64, f64]:
+    """X, Y and Z against `white` of L*, a* and b*, the inverse of `xyz_to_lab`."""
+    white_x, white_y, white_z = white
+    middle = (lightness + 16.0) / 116.0
+    return (
+        white_x * _straightened(middle + a / 500.0),
+        white_y * _straightened(middle),
+        white_z * _straightened(middle - b / 200.0),
+    )
+
+
+def _turned(degrees_around: f64) -> f64:
+    """An angle from -360 to 360 degrees as one from 0 up to but not including 360."""
+    around = degrees_around + 360.0 if degrees_around < 0.0 else degrees_around
+    return 0.0 if around >= 360.0 else around
+
+
+def lab_to_lch(lightness: f64, a: f64, b: f64) -> tuple[f64, f64, f64]:
+    """L*, the chroma C*, or how far the colour is from grey, and the hue h in degrees, 0 for a
+    grey."""
+    hue = 0.0 if a == 0.0 and b == 0.0 else _turned(degrees(atan2(b, a)))
+    return (lightness, hypot(a, b), hue)
+
+
+def lch_to_lab(lightness: f64, chroma: f64, hue: f64) -> tuple[f64, f64, f64]:
+    """L*, a* and b* of a lightness, chroma and hue in degrees, the inverse of `lab_to_lch`."""
+    return (lightness, chroma * cos(radians(hue)), chroma * sin(radians(hue)))
+
+
+def _hue(red: f64, green: f64, blue: f64, top: f64, spread: f64) -> f64:
+    """The hue in degrees that HSV and HSL share, where `top` is the largest of the three and
+    `spread` how far the smallest is below it; 0 for a grey."""
+    if spread == 0.0:
+        return 0.0
+    if top == red:
+        return _turned(60.0 * ((green - blue) / spread))
+    if top == green:
+        return 60.0 * ((blue - red) / spread + 2.0)
+    return 60.0 * ((red - green) / spread + 4.0)
+
+
+def rgb_to_hsv(red: f64, green: f64, blue: f64) -> tuple[f64, f64, f64]:
+    """The hue in degrees, saturation and value of a colour. The value is the largest of the
+    three, and the saturation how far the smallest is below it, as a fraction of it."""
+    top = max(red, max(green, blue))
+    spread = top - min(red, min(green, blue))
+    saturation = 0.0 if top == 0.0 else spread / top
+    return (_hue(red, green, blue, top, spread), saturation, top)
+
+
+def rgb_to_hsl(red: f64, green: f64, blue: f64) -> tuple[f64, f64, f64]:
+    """The hue in degrees, saturation and lightness of a colour. The lightness is midway
+    between the largest and smallest of the three, and the saturation their distance as a
+    fraction of the most that lightness allows."""
+    top = max(red, max(green, blue))
+    bottom = min(red, min(green, blue))
+    spread = top - bottom
+    # 1 - |2 L - 1|, written so that a colour near white keeps its digits.
+    room = top + bottom if top + bottom <= 1.0 else (1.0 - top) + (1.0 - bottom)
+    saturation = 0.0 if spread == 0.0 or room == 0.0 else spread / room
+    return (_hue(red, green, blue, top, spread), saturation, (top + bottom) / 2.0)
+
+
+def _around(hue: f64, bottom: f64, spread: f64) -> tuple[f64, f64, f64]:
+    """The red, green and blue of the hue `hue`, in degrees of any size, whose smallest is
+    `bottom` and whose largest is `spread` above it."""
+    sixth = (hue % 360.0) / 60.0
+    top = bottom + spread
+    between = bottom + spread * (1.0 - abs(sixth % 2.0 - 1.0))
+    if sixth < 1.0:
+        return (top, between, bottom)
+    if sixth < 2.0:
+        return (between, top, bottom)
+    if sixth < 3.0:
+        return (bottom, top, between)
+    if sixth < 4.0:
+        return (bottom, between, top)
+    if sixth < 5.0:
+        return (between, bottom, top)
+    return (top, bottom, between)
+
+
+def hsv_to_rgb(hue: f64, saturation: f64, value: f64) -> tuple[f64, f64, f64]:
+    """The red, green and blue of a hue in degrees, a saturation and a value, the inverse of
+    `rgb_to_hsv`."""
+    spread = value * saturation
+    return _around(hue, value - spread, spread)
+
+
+def hsl_to_rgb(hue: f64, saturation: f64, lightness: f64) -> tuple[f64, f64, f64]:
+    """The red, green and blue of a hue in degrees, a saturation and a lightness, the inverse
+    of `rgb_to_hsl`."""
+    spread = saturation * (1.0 - abs(2.0 * lightness - 1.0))
+    return _around(hue, lightness - spread / 2.0, spread)
+
+
+def rgb_to_cmyk(red: f64, green: f64, blue: f64) -> tuple[f64, f64, f64, f64]:
+    """The cyan, magenta, yellow and black inks of a colour, by the naive rule that uses as much
+    black as it can and knows nothing of real inks; a colour profile does that (roadmap
+    4.8.4). Black has no other ink."""
+    top = max(red, max(green, blue))
+    if top == 0.0:
+        return (0.0, 0.0, 0.0, 1.0)
+    return ((top - red) / top, (top - green) / top, (top - blue) / top, 1.0 - top)
+
+
+def cmyk_to_rgb(cyan: f64, magenta: f64, yellow: f64, black: f64) -> tuple[f64, f64, f64]:
+    """The red, green and blue of four inks, the inverse of `rgb_to_cmyk`."""
+    left = 1.0 - black
+    return ((1.0 - cyan) * left, (1.0 - magenta) * left, (1.0 - yellow) * left)
+
+
+def ciede2000(first: tuple[f64, f64, f64], second: tuple[f64, f64, f64]) -> f64:
+    """How different two colours look, each given as L*, a* and b*: the CIEDE2000 difference
+    ΔE₀₀ of CIE 015:2018, with the parametric factors 1. About 1 is the smallest difference an
+    eye can see.
+
+    Two colours of opposite hues have no mean hue, so the formula jumps there, as Sharma, Wu and
+    Dalal (2005) describe; this follows their reading of the standard."""
+    light1, a1, b1 = first
+    light2, a2, b2 = second
+    mean = ((hypot(a1, b1) + hypot(a2, b2)) / 2.0) ** 7.0
+    stretch = 1.0 + 0.5 * (1.0 - sqrt(mean / (mean + 25.0**7.0)))
+    _, chroma1, hue1 = lab_to_lch(light1, a1 * stretch, b1)
+    _, chroma2, hue2 = lab_to_lch(light2, a2 * stretch, b2)
+    grey = chroma1 * chroma2 == 0.0  # a grey has no hue, so the other's counts alone
+    turn = 0.0 if grey else hue2 - hue1
+    around = hue1 + hue2
+    if not grey:
+        if abs(turn) > 180.0:
+            around += 360.0 if around < 360.0 else -360.0
+            turn += -360.0 if turn > 0.0 else 360.0
+        around = around / 2.0
+    lightness = (light1 + light2) / 2.0
+    chroma = (chroma1 + chroma2) / 2.0
+    uneven = (
+        1.0
+        - 0.17 * cos(radians(around - 30.0))
+        + 0.24 * cos(radians(2.0 * around))
+        + 0.32 * cos(radians(3.0 * around + 6.0))
+        - 0.20 * cos(radians(4.0 * around - 63.0))
+    )
+    middle = (lightness - 50.0) ** 2.0
+    scale_light = 1.0 + 0.015 * middle / sqrt(20.0 + middle)
+    scale_chroma = 1.0 + 0.045 * chroma
+    scale_hue = 1.0 + 0.015 * chroma * uneven
+    seventh = chroma**7.0
+    rotation = (
+        -2.0
+        * sqrt(seventh / (seventh + 25.0**7.0))
+        * sin(radians(60.0 * exp(-(((around - 275.0) / 25.0) ** 2.0))))
+    )
+    by_light = (light2 - light1) / scale_light
+    by_chroma = (chroma2 - chroma1) / scale_chroma
+    by_hue = 2.0 * sqrt(chroma1 * chroma2) * sin(radians(turn / 2.0)) / scale_hue
+    return sqrt(
+        by_light * by_light
+        + by_chroma * by_chroma
+        + by_hue * by_hue
+        + rotation * by_chroma * by_hue
+    )
