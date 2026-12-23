@@ -11,6 +11,7 @@ from images.selections import Selection
 
 def main() -> Raises[None, OSError | RuntimeError | ValueError]:
     makers()
+    outlines()
     joins()
     changes()
     mixes()
@@ -40,6 +41,17 @@ def makers() -> Raises[None, OSError | RuntimeError | ValueError]:
     soft.to_image().convert("I;16").save("mask.png")
     show("from a file", Selection.from_image(Image.open("mask.png")))
     print("size", soft.size, "mode", soft.to_image().mode)
+
+
+def outlines() -> Raises[None, RuntimeError | ValueError]:
+    """The scissors on a sharp square, from three of its corners and one place on its side."""
+    pixels: Array[u8, 2] = Array.zeros((30, 40), u8)
+    pixels[8:22, 10:31] = u8(200)
+    square = Image.fromarray(pixels)
+    found = Selection.scissors(square, [(10, 8), (30, 8), (30, 21), (10, 15)], scale=0.5)
+    mask = found.to_array()
+    print("scissors: inside", mask[9:21, 11:30].min(), "outside", mask[:7, :].max(), end=" ")
+    print(mask[23:, :].max(), f"in all {mask.astype(f64).sum():.1f} of {20 * 13}")
 
 
 def joins() -> Raises[None, ValueError]:
@@ -109,6 +121,8 @@ def odd() -> Raises[None, OSError | RuntimeError | ValueError]:
     for column in range(1, 6):
         found = Selection.region(picture, (column, 0), threshold=1e300).to_array()
         print("odd sample", column, found[0, :].sum() >= 0.0)
+    outline = Selection.scissors(picture, [(0, 0), (5, 0), (3, 0)])
+    print("scissors along odd samples", outline.to_array().sum())
     whole = Selection.rectangle(picture.size, (-1e300, -1e300, 1e300, 1e300))
     show("a huge box", whole)
     show("a huge ellipse", Selection.ellipse((3, 1), (-1e12, -1e12, 1e12, 1e12)))
@@ -142,7 +156,7 @@ def show(name: str, selection: Selection) -> None:
 def errors() -> None:
     """Every setting that is refused."""
     size = (4, 4)
-    for which in range(17):
+    for which in range(20):
         try:
             whole = Selection.rectangle(size, (0, 0, 4, 4))
             small = Selection.rectangle((3, 4), (0, 0, 3, 4))
@@ -179,8 +193,14 @@ def errors() -> None:
                 print((whole | small).size)
             elif which == 15:
                 small.apply(image, image)
-            else:
+            elif which == 16:
                 with_layer(image, image, selection=small)
+            elif which == 17:
+                Selection.scissors(image, [(0, 0), (3, 3)])
+            elif which == 18:
+                Selection.scissors(image, [(0, 0), (3, 3), (4, 0)])
+            else:
+                Selection.scissors(image, [(0, 0), (3, 3), (3, 0)], scale=-1.0)
             print(which, "raised nothing")
         except ValueError as problem:
             print(which, problem.message)

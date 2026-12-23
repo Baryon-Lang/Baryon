@@ -11,6 +11,7 @@ draft; [roadmap](../../ROADMAP.md) 4.8.13 lists what follows.
 | [`Selection.polygon(size, points)`](#shapes) | What lies inside straight lines |
 | [`Selection.by_color(image, color, threshold=10.0, transparent=False)`](#by-colour) | Every pixel of about one colour, given as text or by a place in the picture |
 | [`Selection.region(image, place, threshold=10.0, diagonal=False, transparent=False)`](#by-colour) | The magic wand: those that hang together with one pixel |
+| [`Selection.scissors(image, points, scale=1.0)`](#along-edges) | What an outline that follows the edges goes round |
 | [`Selection.from_array(mask)`, `Selection.from_image(image)`](#as-numbers-and-as-a-picture) | One of your own, or one that was painted or saved |
 | [`a \| b`, `a & b`, `a - b`, `~a`](#joining) | Add, intersect, subtract, invert |
 | [`feather(radius)`, `sharpen()`](#changing) | A soft or a hard edge |
@@ -100,6 +101,43 @@ is left out. To select just those, write
 
 In a float picture, samples outside 0 to 1 count as the nearer end here.
 
+## Along edges
+
+`scissors` is GIMP's Intelligent Scissors, by the method of Mortensen and Barrett. Give it a few
+pixels on the rim of a thing, in order. It finds the way from each to the next that keeps to the
+edge, and selects what is inside:
+
+```python
+from images import Image
+from images.selections import Selection
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    dark: Array[u8, 2] = Array.zeros((300, 400), u8)
+    table = Image.fromarray(dark).convert("RGB")
+    table.rectangle((0, 0, 399, 299), fill="#705030")
+    table.ellipse((100, 60, 300, 240), fill="#d8d0c0")
+    plate = Selection.scissors(table, [(200, 60), (300, 150), (200, 240), (100, 150)])
+    mask = plate.to_array()
+    print("middle", mask[150, 200], "table", mask[20, 20])
+    print(f"{mask.astype(f64).sum():.0f} pixels where the plate has 28573")
+```
+
+It prints:
+
+```text
+middle 1.0 table 0.0
+28574 pixels where the plate has 28573
+```
+
+Pixels on the outline are partly selected, so the edge is soft by itself. Three things help where an
+outline goes astray:
+
+- A point more. The way between two points may leave the box around them by half its longer side.
+- A larger `scale` for a noisy picture. It blurs the picture before it looks for edges, by that many
+  pixels.
+- Points on the edge itself. A click beside it is not moved to it.
+
 ## Joining
 
 `|` adds two selections, `&` keeps what is in both, `-` takes the second away and `~` turns one
@@ -187,7 +225,7 @@ from GIMP's:
 - Selecting by colour gives hard edges, where GIMP can smooth them.
 - The shape of round corners differs a little in `grow`, `shrink` and `border`.
 
-Not built yet: intelligent scissors, foreground select, Distort, and choosing by one channel or by
+Not built yet: foreground select, Distort, and choosing by one channel or by
 hue.
 
 ## Errors
@@ -198,12 +236,16 @@ hue.
 | A `radius` outside 0 to 10000, or a `threshold` below 0 | `ValueError`, which names the setting |
 | A colour that cannot be read | `ValueError`, in Pillow's words |
 | A number outside 0 to 1 in `from_array` or `from_image` | `ValueError` |
+| Fewer than 3 points for `scissors`, or a `scale` outside 0 to 100 | `ValueError` |
 | Pictures or selections of different sizes | `ValueError` |
 
-`region` also lists `RuntimeError`, which no picture is known to cause.
+`region` and `scissors` also list `RuntimeError`, which no picture is known to cause.
 
 ## Cost
 
 On 4 cores, for a photograph of 24 million 8-bit pixels: `by_color` 1.8 seconds, `region` 2.5,
 `feather(5)` 0.8, `grow(10)` 0.2, `remove_holes` 0.7 and `apply` 2.7. The time of `feather`, `grow`,
 `shrink` and `border` grows with the radius. A selection takes 4 bytes a pixel.
+
+`scissors` takes 0.6 seconds between two points 800 pixels apart. That grows with the square of the
+distance, so an outline round a whole large photograph is faster with more points.

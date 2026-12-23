@@ -81,6 +81,32 @@ circle: 3.14159
 round corners: 3114.16 of 3114.16
 ";
 
+/// Every way that the scissors find costs what `SciPy`'s `dijkstra` says the cheapest one costs, and
+/// a circle in noise is followed to within a pixel or so.
+#[test]
+fn scissors_find_the_cheapest_way() -> io::Result<()> {
+    let found = printed_beside(
+        "images-scissors",
+        include_str!("../fixtures/images/scissors.byn"),
+        &[(
+            "images_scissors.byn",
+            include_str!("../../library/images_scissors.byn"),
+        )],
+        &["scissors_in.npy", "scissors_costs.npy"],
+    )?;
+    assert_eq!(found, SCISSORS);
+    Ok(())
+}
+
+/// What `scissors.byn` prints.
+const SCISSORS: &str = "\
+blur 0.0: 0 ways of another cost, 0 broken
+blur 0.7: 0 ways of another cost, 0 broken
+blur 1.5: 0 ways of another cost, 0 broken
+at most 1.31 pixels off the circle
+through a flat picture: 9 pixels, and from a place to itself: 1
+";
+
 /// Selections as a program makes, joins, changes and uses them, on pictures small enough to work out
 /// by hand, and every error.
 #[test]
@@ -137,6 +163,7 @@ clear, by the wand:
 from a file:
    0.4 1 1 0 0
 size (5, 1) mode L;F
+scissors: inside 1.0 outside 0.0 0.0 in all 277.5 of 260
 or:
    1 1 1 0 0
 and:
@@ -177,6 +204,7 @@ odd sample 2 True
 odd sample 3 True
 odd sample 4 True
 odd sample 5 True
+scissors along odd samples 0.0
 a huge box:
    1 1 1 1 1 1
 a huge ellipse:
@@ -204,4 +232,7 @@ kept 0.0
 14 selections do not match
 15 images and selection do not match
 16 images and selection do not match
+17 an outline takes at least 3 points
+18 no pixel at (4, 0)
+19 scale is 0 to 100, not -1.0
 ";

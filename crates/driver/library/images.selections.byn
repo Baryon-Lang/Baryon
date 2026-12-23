@@ -27,6 +27,7 @@ from images_colors import encoded, linear
 from images_masks import Join, feathered, grown, inverted, joined, sharpened_mask, shrunk
 from images_masks import border as _border
 from images_masks import without_holes
+from images_scissors import traced
 from images_select import alike, connected, filled, round_box
 from images_named import color_of
 
@@ -35,8 +36,8 @@ _MOST_RADIUS: Final = 10000.0
 
 
 class Selection(Struct):
-    """A part of a picture. `Selection.rectangle`, `ellipse`, `polygon`, `by_color`, `region` and
-    `from_array` make one, and `|`, `&`, `-` and `~` join them:
+    """A part of a picture. `Selection.rectangle`, `ellipse`, `polygon`, `by_color`, `region`,
+    `scissors` and `from_array` make one, and `|`, `&`, `-` and `~` join them:
 
     ```python
     def main() -> Raises[None, ValueError]:
@@ -188,6 +189,46 @@ class Selection(Struct):
         wanted = _color_at(samples, place)
         mask = _of_color(samples, wanted, threshold, transparent)
         return Selection(connected(mask, place[1], place[0], diagonal))
+
+    def scissors(
+        image: Image, points: list[tuple[int, int]], scale: f64 = 1.0
+    ) -> Raises[Selection, RuntimeError | ValueError]:
+        """Intelligent Scissors: the area inside an outline that follows the edges in `image`. Give
+        a few of its pixels in order, column and then row, on the edge itself. The way from each to
+        the next, and from the last to the first, is found, and `polygon` fills it, so pixels on the
+        outline are partly selected.
+
+        `scale` is the standard deviation, in pixels, of the blur that keeps noise from passing for
+        an edge. Raise it for a noisy picture. The way between two points may leave the box around
+        them by half its longer side and no more, so add a point where it cuts a corner.
+
+        ```python
+        def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+            photo = Image.open("moon.png")
+            rim = [(320, 100), (440, 220), (320, 340), (200, 220)]
+            Selection.scissors(photo, rim).to_image().save("mask.png")
+        ```
+
+        # Errors
+
+        `ValueError` for fewer than three points, one outside the picture, or a `scale` outside 0 to
+        100. `RuntimeError` is for a failure inside, which no picture is known to cause.
+        """
+        if len(points) < 3:
+            raise ValueError("an outline takes at least 3 points")
+        if not (scale >= 0.0 and scale <= 100.0):
+            raise ValueError(f"scale is 0 to 100, not {scale}")
+        samples = _samples(image)
+        for point in points:
+            _color_at(samples, point)  # which refuses a pixel that is not there
+        x: list[f64] = []
+        y: list[f64] = []
+        for i in range(len(points)):
+            start, end = points[i], points[(i + 1) % len(points)]
+            for row, column in traced(samples, (start[1], start[0]), (end[1], end[0]), scale):
+                x.append(column + 0.5)
+                y.append(row + 0.5)
+        return Selection(filled(_shape(image.size), x, y))
 
     def from_array(mask: Array[f32, 2]) -> Raises[Selection, ValueError]:
         """The selection whose numbers `mask` holds, rows by columns, for selections of your own.
