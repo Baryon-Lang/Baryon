@@ -79,7 +79,7 @@ Where marks overlap, a pixel that has the paint `m` and gets a mark that covers 
 two, so a stroke has the edge of its tip, however close the marks are. With less, paint builds up
 where the brush stays longer.
 
-Jitter and `Input.RANDOM` draw from the generator that [`random`](random.md) has, started with
+Jitter and `Input.RANDOM` draw from `random.Philox`, a generator that NumPy has too, started with
 `seed`. The same seed gives the same stroke on every machine; a `Path` gives its second curve
 `seed + 1`, and so on.
 
