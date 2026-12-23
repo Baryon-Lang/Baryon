@@ -1,13 +1,15 @@
 """Internal file of `images.stacking` (roadmap 4.9.10.2): the loop over the pixels of a stack. A
 program cannot import this file.
 
-What is thrown out at a pixel is what `AstroPy`'s `sigma_clip(axis=0)` throws out, and the mean and
-the median of the rest are `ccdproc`'s `average_combine` and `median_combine`, to the last bit.
+What a `SigmaClip` throws out at a pixel is what `AstroPy`'s `sigma_clip(axis=0)` throws out, and
+the mean and the median of the rest are `ccdproc`'s `average_combine` and `median_combine`, to the
+last bit. The other rules are in `images_stack_rules`.
 """
 
 from math import isfinite, nan
 
 from astrobaryon_stats_bounds import Clipping, buffer_bounds
+from images_stack_rules import bench, line_spread, winsorized_bounds
 from stats_select import median_of
 
 
@@ -20,12 +22,22 @@ class Method(Enum):
     MEDIAN = 1
 
 
+class Rule(Enum):
+    """How the values to throw out at a pixel are told: `NONE` are, or those that a `SigmaClip`, a
+    `WinsorizedClip` or a `LinearFitClip` finds."""
+
+    NONE = 0
+    SIGMA = 1
+    WINSORIZED = 2
+    LINE = 3
+
+
 class Plan(Struct):
     """How frames are stacked, checked."""
 
     method: Method
-    clips: bool  # whether values far from the rest are thrown out, by `clipping`
-    clipping: Clipping
+    rule: Rule
+    clipping: Clipping  # the settings of a `SigmaClip`; the other rules read its two bounds
     weights: Array[f64, 1]  # of each frame, in the mean
     scales: Array[f64, 1]  # what each frame's values are multiplied by
     offsets: Array[f64, 1]  # and what is then added
@@ -49,6 +61,8 @@ def stacked[T: Number](
         values: Array[f64, 1] = Array.zeros(count)
         shares: Array[f64, 1] = Array.zeros(count)
         buffer: Array[f64, 1] = Array.zeros(count)
+        places: Array[f64, 1] = Array.zeros(count)
+        room = bench(count)
         for left in range(0, width, _BLOCK):
             columns = min(_BLOCK, width - left)
             for k in range(count):
@@ -64,10 +78,19 @@ def stacked[T: Number](
                         values[there] = value
                         buffer[there] = value
                         shares[there] = plan.weights[k]
+                        places[there] = f64(k)
                         there += 1
-                if plan.clips and there > 0:
+                below = plan.clipping.sigma_lower
+                above = plan.clipping.sigma_upper
+                if plan.rule == Rule.SIGMA and there > 0:
                     lower, upper = buffer_bounds(buffer, there, plan.clipping)
                     there = _kept(values, shares, there, lower, upper)
+                elif plan.rule == Rule.WINSORIZED:
+                    lower, upper = winsorized_bounds(buffer, there, below, above)
+                    there = _kept(values, shares, there, lower, upper)
+                elif plan.rule == Rule.LINE and there > 3:
+                    spread = line_spread(values, places, there, buffer, room)
+                    there = _near(values, shares, buffer, there, below * spread, above * spread)
                 image[row, left + c] = _combined(values, shares, there, plan.method)
                 for k in range(there):
                     used[row, left + c] += i32(shares[k] > 0.0)
@@ -81,6 +104,20 @@ def _kept(
     kept = 0
     for i in range(count):
         if values[i] >= lower and values[i] <= upper:
+            values[kept] = values[i]
+            shares[kept] = shares[i]
+            kept += 1
+    return kept
+
+
+def _near(
+    values: InOut[Array[f64, 1]], shares: InOut[Array[f64, 1]], far: Array[f64, 1], count: int,
+    below: f64, above: f64,
+) -> int:
+    """The same for the values whose entry of `far` is from `-below` to `above`."""
+    kept = 0
+    for i in range(count):
+        if far[i] >= -below and far[i] <= above:
             values[kept] = values[i]
             shares[kept] = shares[i]
             kept += 1

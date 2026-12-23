@@ -1,6 +1,6 @@
-//! `images.stacking` (roadmap 4.9.10.2 to 4.9.10.4), built and run: stacks of small frames against `AstroPy`'s
-//! sigma clipping and `ccdproc`'s means and medians, frames read from files a few rows at a time, the
-//! errors, and the reference page's programs.
+//! `images.stacking` (roadmap 4.9.10.2 to 4.9.10.5), built and run: stacks of small frames against
+//! `AstroPy`'s sigma clipping and `ccdproc`'s means and medians, the other rules for what to throw
+//! out, frames read from files a few rows at a time, the errors, and the reference page's programs.
 //! The programs and what recorded them are in `tests/fixtures/image_stacking`.
 
 use super::{baryon_build, package, program_command, stderr};
@@ -63,9 +63,9 @@ an infinite offset: offsets must be finite
 nan 0 6.0 1
 ";
 
-/// Files of every kind of number and of every codec read as `AstroPy` and `NumPy` read them, a stack of files has the
-/// bits of the stack of their arrays however little memory it may take, and a file that is no frame
-/// raises its error.
+/// Files of every kind of number and of every codec read as `AstroPy` and `NumPy` read them, a
+/// stack of files has the bits of the stack of their arrays however little memory it may take,
+/// and a file that is no frame raises its error.
 #[test]
 fn files_stack_as_their_arrays_do() -> io::Result<()> {
     let folder = concat!(
@@ -97,6 +97,60 @@ none.fits: No such file or directory
 memory must be > 0
 ";
 
+/// Winsorized and linear-fit clipping keep as many values as the same methods in `NumPy`, with
+/// their mean; then the worked example of the first one's source and the edge cases.
+#[test]
+fn the_other_rules_keep_what_their_sources_say() -> io::Result<()> {
+    let found = printed(
+        "image-stacking-rules",
+        include_str!("../fixtures/image_stacking/rules.byn"),
+    )?;
+    let expected = include_str!("../fixtures/image_stacking/rules.txt");
+    let mut lines = found.lines();
+    let number = |text: Option<&str>| text.and_then(|text| text.parse().ok()).unwrap_or(f64::NAN);
+    for (at, wanted) in expected.lines().enumerate() {
+        let line = lines.next().unwrap_or_default();
+        if wanted == "tie" {
+            continue;
+        }
+        let mut ours = line.split(' ');
+        let mut theirs = wanted.split(' ');
+        assert_eq!(ours.next(), theirs.next(), "line {at}");
+        let (ours, theirs) = (number(ours.next()), number(theirs.next()));
+        let same = (ours - theirs).abs() < 1e-9 || (ours.is_nan() && theirs.is_nan());
+        assert!(same, "line {at}: {ours} and {theirs}");
+    }
+    let rest: Vec<&str> = lines.collect();
+    assert_eq!(rest.join("\n") + "\n", RULES);
+    Ok(())
+}
+
+/// What `rules.byn` prints after its stacks.
+const RULES: &str = "\
+the worked example of the Brief: 9.9 is 3.95 spreads of 1.15 above 5.36
+6 5.1
+7 5.785714285714286
+one side
+6 5.1
+6 6.05
+8 5.0
+9 2.2222222222222223
+9 7.777777777777778
+more than half of one number
+10 7.0
+12 7.0
+5 7.0
+5 7.0
+ValueError(message='sigma must be > 0')
+ValueError(message='sigma must be > 0')
+ValueError(message='sigma must be > 0')
+ValueError(message='sigma must be > 0')
+ValueError(message='sigma_lower must be > 0')
+ValueError(message='sigma_lower must be > 0')
+ValueError(message='sigma_upper must be > 0')
+ValueError(message='sigma_upper must be > 0')
+";
+
 /// Each program of the reference page prints what the page says.
 #[test]
 fn the_stacking_page_s_programs_print_what_it_says() -> io::Result<()> {
@@ -112,6 +166,6 @@ fn the_stacking_page_s_programs_print_what_it_says() -> io::Result<()> {
         let name = format!("image-stacking-page-{programs}");
         assert_eq!(printed(&name, program)?, expected);
     }
-    assert_eq!(programs, 2);
+    assert_eq!(programs, 3);
     Ok(())
 }

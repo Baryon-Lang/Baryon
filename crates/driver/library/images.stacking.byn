@@ -1,5 +1,5 @@
 """Stacks frames of one field into one deeper frame, without the satellites, aeroplanes and cosmic
-rays that cross some of them (roadmap 4.9.10.2 and 4.9.10.3).
+rays that cross some of them (roadmap 4.9.10.2 to 4.9.10.5).
 
 The frames must be aligned first, as `images.transforms` does. This stacks twelve that differ by
 their noise, one of which a satellite crosses:
@@ -25,8 +25,8 @@ def main() -> Raises[None, ValueError]:
 ```
 
 Given paths instead of arrays, `stack` reads some rows of every file at a time, so that the frames
-need not fit in memory. The loop over the pixels is in `images_stack`, and the reading in
-`images_stack_files`.
+need not fit in memory. The loop over the pixels is in `images_stack`, the reading in
+`images_stack_files`, and two of the rules for what to throw out in `images_stack_rules`.
 """
 
 from math import isfinite
@@ -34,8 +34,11 @@ from math import isfinite
 from astrobaryon.stats import SigmaClip
 from images_depth import from_float
 from images_stack import Method as Method
-from images_stack import Plan, stacked
+from images_stack import Plan, Rule, stacked
 from images_stack_files import FrameFile, frame_file, read_rows
+from images_stack_rules import Clip as Clip
+from images_stack_rules import LinearFitClip as LinearFitClip
+from images_stack_rules import WinsorizedClip as WinsorizedClip
 
 
 class Stack(Struct):
@@ -46,7 +49,7 @@ class Stack(Struct):
 
 
 def stack(
-    frames: list[Array[f64, 2]], method: Method = Method.MEAN, *, clip: SigmaClip | None = None,
+    frames: list[Array[f64, 2]], method: Method = Method.MEAN, *, clip: Clip | None = None,
     weights: Array[f64, 1] | None = None, scales: Array[f64, 1] | None = None,
     offsets: Array[f64, 1] | None = None,
 ) -> Raises[Stack, ValueError]:
@@ -54,10 +57,11 @@ def stack(
     the median, of the frames' values there.
 
     A value that is not finite does not count, so a frame that does not reach a pixel leaves it to
-    the others. `clip` throws out the values far from the rest at each pixel, by the rules of
-    `astrobaryon.stats`. `SigmaClip(3.0)` suits 10 frames or more. **Among 7 or fewer it throws out
-    nothing**, since one value far off widens the spread it is measured by:
-    `SigmaClip(5.0, stdfunc="mad_std")` suits 3 to 9.
+    the others. `clip` throws out the values far from the rest at each pixel, by one of
+    three rules. `WinsorizedClip()` suits 8 frames or more, and `SigmaClip(5.0, stdfunc="mad_std")`
+    3 to 7. `LinearFitClip()` is for frames in the order they were taken, under a sky that brightens
+    or fades. **`SigmaClip(3.0)` throws out nothing from 7 frames or fewer**, since one value far
+    off widens the spread it is measured by.
 
     Each value is multiplied by its frame's entry of `scales`, and that of `offsets` is added,
     before the values are compared: use them for frames of other exposures and another sky.
@@ -74,7 +78,7 @@ def stack(
 
 
 def stack(
-    frames: list[Array[f32, 2]], method: Method = Method.MEAN, *, clip: SigmaClip | None = None,
+    frames: list[Array[f32, 2]], method: Method = Method.MEAN, *, clip: Clip | None = None,
     weights: Array[f64, 1] | None = None, scales: Array[f64, 1] | None = None,
     offsets: Array[f64, 1] | None = None,
 ) -> Raises[Stack, ValueError]:
@@ -84,7 +88,7 @@ def stack(
 
 
 def stack(
-    frames: list[str], method: Method = Method.MEAN, *, clip: SigmaClip | None = None,
+    frames: list[str], method: Method = Method.MEAN, *, clip: Clip | None = None,
     weights: Array[f64, 1] | None = None, scales: Array[f64, 1] | None = None,
     offsets: Array[f64, 1] | None = None, memory: int = 268435456,
 ) -> Raises[Stack, OSError | ValueError]:
@@ -167,7 +171,7 @@ def _same(number: f64) -> f64:
 
 
 def _plan(
-    count: int, method: Method, clip: SigmaClip | None, weights: Array[f64, 1] | None,
+    count: int, method: Method, clip: Clip | None, weights: Array[f64, 1] | None,
     scales: Array[f64, 1] | None, offsets: Array[f64, 1] | None,
 ) -> Raises[Plan, ValueError]:
     """The settings of a stack of `count` frames, checked."""
@@ -178,9 +182,24 @@ def _plan(
     shares = _each(weights, count, 1.0, "weights")
     if shares.min() < 0.0 or shares.max() == 0.0:
         raise ValueError("weights must be >= 0, and one of them > 0")
-    clipping = SigmaClip()._clipping() if clip is None else clip._clipping()
+    rule = Rule.NONE
+    clipping = SigmaClip()._clipping()
+    match clip:
+        case SigmaClip() as sigma:
+            rule = Rule.SIGMA
+            clipping = sigma._clipping()
+        case WinsorizedClip() as winsorized:
+            rule = Rule.WINSORIZED
+            clipping.sigma_lower = winsorized.sigma_lower
+            clipping.sigma_upper = winsorized.sigma_upper
+        case LinearFitClip() as line:
+            rule = Rule.LINE
+            clipping.sigma_lower = line.sigma_lower
+            clipping.sigma_upper = line.sigma_upper
+        case None:
+            pass
     return Plan(
-        method, clip is not None, clipping, shares, _each(scales, count, 1.0, "scales"),
+        method, rule, clipping, shares, _each(scales, count, 1.0, "scales"),
         _each(offsets, count, 0.0, "offsets"),
     )
 

@@ -1,7 +1,7 @@
 # Stacks of frames
 
 What [`../../build/image_stacking.rs`](../../build/image_stacking.rs) checks `images.stacking` against
-(roadmap 4.9.10.2 to 4.9.10.4).
+(roadmap 4.9.10.2 to 4.9.10.5).
 
 | File | What it is |
 | --- | --- |
@@ -12,8 +12,11 @@ What [`../../build/image_stacking.rs`](../../build/image_stacking.rs) checks `im
 | `files.txt` | What AstroPy and NumPy read from them; `scaled.fits` is scaled as `f64`, where AstroPy gives `f32` |
 | `record_files.py` | The program that writes `files` and `files.txt` |
 | `files.byn` | The program that reads each file, and stacks them all with room for one row, a few and all |
+| `rules.txt` | What Winsorized and linear-fit clipping leave of 24 pixels of 1 to 40 frames, with outliers and holes, under a steady sky and a brightening one: how many values, and their mean. `tie` where two lines are equally good, so that either may be taken |
+| `record_rules.py` | The program that writes `rules.txt`, by the published methods in NumPy |
+| `rules.byn` | The program that makes the same stacks, then the worked example of AMC Technical Brief 6 and the edge cases |
 | `misuse.byn` | The program that tries each misuse |
 
 ## Regenerating
 
-With AstroPy and ccdproc installed, run `python3 record.py` and `python3 record_files.py` in this directory.
+With AstroPy and ccdproc installed, run `python3 record.py`, `python3 record_files.py` and `python3 record_rules.py` in this directory.

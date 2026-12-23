@@ -1,0 +1,273 @@
+"""Internal file of `images.stacking` (roadmap 4.9.10.5): two rules for which of a pixel's values
+are too far from the rest, `WinsorizedClip` and `LinearFitClip`. A program cannot import this file.
+
+- Winsorized clipping is the Analytical Methods Committee's robust mean and standard deviation
+  (*Robust statistics: a method of coping with outliers*, AMC Technical Brief 6, Royal Society of
+  Chemistry, 2001), which is Huber's proposal 2 (*Robust Statistics*, 1981), then one cut.
+- Linear-fit clipping fits the line of least absolute deviations by turning it about one of its
+  points at a time (Karst, *Linear Curve Fitting Using Least Deviations*, 1958; Bloomfield and
+  Steiger, *Least Absolute Deviations*, 1983), then takes the spread and the cut of Rousseeuw and
+  Leroy's reweighted fit (*Robust Regression and Outlier Detection*, 1987).
+"""
+
+from math import inf, isfinite, sqrt
+
+from astrobaryon.stats import SigmaClip
+from astrobaryon_stats_bounds import MAD_TO_STD
+from stats_select import median_of
+
+# How many spreads from the centre a value is pulled in to, and what the standard deviation of
+# values so pulled in is multiplied by, both the Brief's.
+_PULLED: Final = 1.5
+_WIDENED: Final = 1.134
+
+# The spread has settled when a pass changes it by less than this part of itself, or after this many
+# passes. A pass leaves about a third of the error the last one left, or less.
+_SETTLED: Final = 0.0001
+_PASSES: Final = 50
+
+# The spreads within which Rousseeuw and Leroy keep a value for the second line.
+_FIRST_CUT: Final = 2.5
+
+# A normal distribution's standard deviation over its mean absolute deviation, sqrt(pi / 2).
+_MEAN_DEVIATION_TO_STD: Final = 1.2533141373155003
+
+
+class WinsorizedClip(Struct):
+    """Throws out values far from a centre and a spread that values far off hardly change: those
+    beyond 1.5 spreads are pulled in to that distance, the mean and spread are taken anew, and so on
+    until they settle. Then every value more than `sigma_lower` spreads below the centre or
+    `sigma_upper` above it goes, in one pass."""
+
+    sigma_lower: f64  # the bound below the centre, in spreads
+    sigma_upper: f64  # the bound above the centre, in spreads
+
+    def __init__(
+        self, sigma: f64 = 4.0, *, sigma_lower: f64 | None = None, sigma_upper: f64 | None = None,
+    ) -> Raises[None, ValueError]:
+        """A rule with one bound on both sides, `sigma`, unless a side has its own. Raises
+        `ValueError` for a bound that is not above 0; `inf` throws out nothing on its side."""
+        self.sigma_lower = _bound(sigma, sigma_lower, "sigma_lower")
+        self.sigma_upper = _bound(sigma, sigma_upper, "sigma_upper")
+
+
+class LinearFitClip(Struct):
+    """Throws out values far from a straight line through a pixel's values in the order of the
+    frames, for a sky that brightens or fades through the night. Frames are taken to be evenly
+    spaced. A value goes when it is more than `sigma_lower` spreads below the line or `sigma_upper`
+    above it. With fewer than 4 values nothing goes."""
+
+    sigma_lower: f64  # the bound below the line, in spreads
+    sigma_upper: f64  # the bound above the line, in spreads
+
+    def __init__(
+        self, sigma: f64 = 4.0, *, sigma_lower: f64 | None = None, sigma_upper: f64 | None = None,
+    ) -> Raises[None, ValueError]:
+        """A rule with one bound on both sides, `sigma`, unless a side has its own. Raises
+        `ValueError` for a bound that is not above 0; `inf` throws out nothing on its side."""
+        self.sigma_lower = _bound(sigma, sigma_lower, "sigma_lower")
+        self.sigma_upper = _bound(sigma, sigma_upper, "sigma_upper")
+
+
+# A rule for the values that `stack` throws out.
+Clip = SigmaClip | WinsorizedClip | LinearFitClip
+
+
+def _bound(sigma: f64, own: f64 | None, name: str) -> Raises[f64, ValueError]:
+    """The bound of one side: its `own`, or `sigma`; an error when it is not above 0."""
+    if own is None:
+        if not sigma > 0.0:
+            raise ValueError("sigma must be > 0")
+        return sigma
+    if not own > 0.0:
+        raise ValueError(f"{name} must be > 0")
+    return own
+
+
+def winsorized_bounds(
+    buffer: InOut[Array[f64, 1]], count: int, below: f64, above: f64
+) -> tuple[f64, f64]:
+    """The least and the greatest value that `WinsorizedClip` keeps of the first `count` values of
+    `buffer`, all finite, with the bounds `below` and `above` in spreads. Overwrites `buffer`.
+
+    The spread starts from the median absolute deviation, and from the standard deviation when that
+    is 0, as it is when more than half of the values are one number."""
+    if count < 3:
+        return -inf, inf
+    values = buffer[:count].copy()
+    centre = median_of(buffer, count)
+    for i in range(count):
+        buffer[i] = abs(values[i] - centre)
+    spread = MAD_TO_STD * median_of(buffer, count)
+    if spread == 0.0:
+        centre, spread = _mean_and_spread(values, count)
+    for _ in range(_PASSES):
+        least = centre - _PULLED * spread
+        most = centre + _PULLED * spread
+        for i in range(count):
+            buffer[i] = min(max(values[i], least), most)
+        last = spread
+        centre, spread = _mean_and_spread(buffer, count)
+        spread *= _WIDENED
+        if abs(spread - last) <= _SETTLED * spread:
+            break
+    return centre - below * spread, centre + above * spread
+
+
+def _mean_and_spread(values: Array[f64, 1], count: int) -> tuple[f64, f64]:
+    """The mean of the first `count` values and their standard deviation over `count - 1`."""
+    mean = 0.0
+    for i in range(count):
+        mean += values[i]
+    mean /= f64(count)
+    squares = 0.0
+    for i in range(count):
+        squares += (values[i] - mean) * (values[i] - mean)
+    return mean, sqrt(squares / f64(count - 1))
+
+
+class Bench(Struct):
+    """Room for the work of `line_spread`, for one row of pixels at a time."""
+
+    slopes: Array[f64, 1]  # of the lines through one point and each other
+    weights: Array[f64, 1]  # how far apart the two are in the order of the frames
+    others: Array[int, 1]  # which value each of `slopes` goes through
+
+
+def bench(count: int) -> Bench:
+    """Room for `count` values."""
+    return Bench(Array.zeros(count), Array.zeros(count), Array.zeros(count, int))
+
+
+def line_spread(
+    values: Array[f64, 1], places: Array[f64, 1], count: int, far: InOut[Array[f64, 1]],
+    room: InOut[Bench],
+) -> f64:
+    """Puts in `far` how far each of the first `count` values is above `LinearFitClip`'s line, and
+    gives their spread. `places` are the numbers of their frames, rising. `count` must be 4 or more.
+
+    The first line is that of least absolute deviations. Values more than 2.5 of its spreads away
+    are set aside, and the second is the least-squares line of the others, whose standard error is
+    the spread."""
+    slope, level = _least_deviations(values, places, count, far, room)
+    sizes = Array.zeros(count)
+    total = 0.0
+    for i in range(count):
+        sizes[i] = abs(values[i] - (level + slope * places[i]))
+        far[i] = sizes[i]
+        total += sizes[i]
+    spread = MAD_TO_STD * (1.0 + 5.0 / f64(count - 2)) * median_of(sizes, count)
+    if spread == 0.0:
+        spread = _MEAN_DEVIATION_TO_STD * total / f64(count)
+    kept = 0.0
+    middle = 0.0
+    mean = 0.0
+    for i in range(count):
+        if far[i] <= _FIRST_CUT * spread:
+            kept += 1.0
+            middle += places[i]
+            mean += values[i]
+    middle /= kept
+    mean /= kept
+    across = 0.0
+    along = 0.0
+    for i in range(count):
+        if far[i] <= _FIRST_CUT * spread:
+            across += (places[i] - middle) * (places[i] - middle)
+            along += (places[i] - middle) * (values[i] - mean)
+    slope = along / across
+    squares = 0.0
+    for i in range(count):
+        above = values[i] - mean - slope * (places[i] - middle)
+        if far[i] <= _FIRST_CUT * spread:
+            squares += above * above
+        far[i] = above
+    return sqrt(squares / (kept - 2.0))
+
+
+def _least_deviations(
+    values: Array[f64, 1], places: Array[f64, 1], count: int, work: InOut[Array[f64, 1]],
+    room: InOut[Bench],
+) -> tuple[f64, f64]:
+    """The slope of the line that has the least sum of absolute deviations from the first `count`
+    values, and its value at place 0.
+
+    Such a line goes through two of the values. Of the lines through one value the best goes through
+    a second, found by a weighted median; the best through that one goes through a third, and so on
+    until it comes back. It starts from the value nearest the median."""
+    for i in range(count):
+        work[i] = values[i]
+    middle = median_of(work, count)
+    point = 0
+    for i in range(1, count):
+        if abs(values[i] - middle) < abs(values[point] - middle):
+            point = i
+    before = -1
+    slope = 0.0
+    for _ in range(_PASSES):
+        there = 0
+        for i in range(count):
+            if i != point:
+                across = places[i] - places[point]
+                room.slopes[there] = (values[i] - values[point]) / across
+                room.weights[there] = abs(across)
+                room.others[there] = i
+                there += 1
+        found = _weighted_median(room, there)
+        slope = room.slopes[found]
+        other = room.others[found]
+        if other == before:
+            break
+        before = point
+        point = other
+    return slope, values[point] - slope * places[point]
+
+
+def _weighted_median(room: InOut[Bench], count: int) -> int:
+    """Where the weighted median of the first `count` slopes of `room` is, after moving them about:
+    the least slope such that it and those below it have half of the weight or more."""
+    half = 0.0
+    for i in range(count):
+        half += 0.5 * room.weights[i]
+    low = 0
+    high = count - 1
+    below = 0.0
+    while low < high:
+        pivot = room.slopes[(low + high) // 2]
+        i = low
+        j = high
+        while i <= j:
+            while room.slopes[i] < pivot:
+                i += 1
+            while pivot < room.slopes[j]:
+                j -= 1
+            if i <= j:
+                _swap(room, i, j)
+                i += 1
+                j -= 1
+        left = 0.0
+        for k in range(low, j + 1):
+            left += room.weights[k]
+        if below + left >= half:
+            high = j
+            continue
+        for k in range(j + 1, i):
+            left += room.weights[k]
+        if below + left >= half:
+            return j + 1
+        below += left
+        low = i
+    return low
+
+
+def _swap(room: InOut[Bench], i: int, j: int) -> None:
+    """Changes slopes `i` and `j` of `room` about, with what goes with them."""
+    slope = room.slopes[i]
+    weight = room.weights[i]
+    other = room.others[i]
+    room.slopes[i] = room.slopes[j]
+    room.weights[i] = room.weights[j]
+    room.others[i] = room.others[j]
+    room.slopes[j] = slope
+    room.weights[j] = weight
+    room.others[j] = other

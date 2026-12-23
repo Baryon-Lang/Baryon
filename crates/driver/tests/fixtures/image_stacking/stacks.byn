@@ -3,7 +3,7 @@
 from math import inf, nan
 
 from astrobaryon.stats import SigmaClip
-from images.stacking import Method, Stack, stack
+from images.stacking import Clip, Method, Stack, stack
 
 FRAMES: Final = 13
 ROWS: Final = 5
@@ -40,7 +40,7 @@ def show_used(found: Stack) -> None:
     print(" ".join(counts))
 
 
-def clipper(name: str) -> Raises[SigmaClip | None, ValueError]:
+def clipper(name: str) -> Raises[Clip | None, ValueError]:
     """The clipping that `record.py` has under `name`."""
     if name == "defaults":
         return SigmaClip()

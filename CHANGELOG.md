@@ -12,6 +12,10 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Added
 
+- `images.stacking` has two more rules for throwing out satellites and cosmic rays:
+  `WinsorizedClip()`, the best choice from 8 frames on, and `LinearFitClip()`, for a sky that
+  brightens or fades through the night
+  ([reference](docs/reference/images-stacking.md#throwing-out-what-is-far-off), roadmap 4.9.10.5).
 - Tile-compressed FITS images read faster: the `RICE_1` decoder takes several bits at once and tiles
   are decoded on every core. A 2048 by 2048 image of dithered `f32`s takes 0.06 s instead of 0.12
   ([reference](docs/reference/fits-compressed.md), roadmap 4.2.5.9).

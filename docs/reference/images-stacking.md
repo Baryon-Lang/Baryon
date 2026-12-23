@@ -8,6 +8,9 @@ aeroplanes and cosmic rays that cross some of them.
 | [`stack(frames, method=Method.MEAN, clip=None, weights=None, scales=None, offsets=None)`](#stacking) | One frame of many, and how many values each pixel has |
 | [`stack(paths, ..., memory=268435456)`](#frames-from-files) | The same for files, a part at a time |
 | [`Method`](#mean-or-median) | `MEAN` or `MEDIAN` |
+| [`WinsorizedClip(sigma=4.0, sigma_lower=None, sigma_upper=None)`](#throwing-out-what-is-far-off) | Throws out values far from a centre that they hardly change |
+| [`LinearFitClip(sigma=4.0, sigma_lower=None, sigma_upper=None)`](#a-sky-that-changes) | Throws out values far from a line through the night |
+| `Clip` | Any of the rules: `SigmaClip`, `WinsorizedClip` or `LinearFitClip`. A function that gives a rule or none returns `Clip \| None` |
 
 ## Stacking
 
@@ -95,35 +98,108 @@ It prints:
 
 ## Throwing out what is far off
 
-`clip` is a `SigmaClip` of [`astrobaryon.stats`](astrobaryon-stats.md). At each pixel it takes the
-frames' values, finds their centre and spread, throws out the values too far away, and does so
-again with the rest. **With no `clip`, nothing is thrown out.**
+`clip` is a rule for which of a pixel's values are too far from the rest. **With no `clip`, nothing is
+thrown out.**
 
-**A few frames need another spread.** One value far off widens the standard deviation it is measured
-by. Among n values one that is far off lies n / √(n - 1) standard deviations from their median, however
-far off it is. So `SigmaClip(3.0)` removes no trail from 7 frames or fewer, and only from 9 on removes it
-from nearly every pixel. This was measured on frames of noise, one of which has a trail 200 times as
-bright as the noise: whether the trail goes, how many good values go with it, and how much noise is left
-in the stack against the plain mean:
+| Rule | How far a value is measured from | Use it for |
+| --- | --- | --- |
+| `WinsorizedClip()` | A mean and a spread that values far off hardly change | 8 frames or more |
+| `SigmaClip(5.0, stdfunc="mad_std")` | The median, by the median absolute deviation | 3 to 7 frames |
+| `LinearFitClip()` | A straight line through the values in the order of the frames | 8 frames or more, in the order they were taken, under a sky that changes |
+| `SigmaClip(3.0)` | The median, by the standard deviation | The numbers of AstroPy and ccdproc, 12 frames or more |
 
-| Frames | `clip` | Trail removed | Good values lost | Noise left |
-| --- | --- | --- | --- | --- |
-| 3 | `SigmaClip(5.0, stdfunc="mad_std")` | everywhere | 6.9% | 1.10 |
-| 3 | none, `Method.MEDIAN` | nearly | none | 1.16 |
-| 5 | `SigmaClip(3.0)` | nowhere | none | 1.00 |
-| 5 | `SigmaClip(5.0, stdfunc="mad_std")` | everywhere | 3.7% | 1.07 |
-| 5 | none, `Method.MEDIAN` | nearly | none | 1.20 |
-| 10 | `SigmaClip(3.0)` | everywhere | under 0.1% | 1.00 |
-| 10 | `SigmaClip(5.0, stdfunc="mad_std")` | everywhere | 0.6% | 1.02 |
-| 30 | `SigmaClip(3.0)` | everywhere | 0.2% | 1.01 |
-| 30 | `SigmaClip(5.0, stdfunc="mad_std")` | everywhere | under 0.1% | 1.00 |
-| 30 | none, `Method.MEDIAN` | nearly | none | 1.22 |
+Each takes `sigma_lower` and `sigma_upper` for a bound of its own on one side. `SigmaClip` is that of
+[`astrobaryon.stats`](astrobaryon-stats.md). The other two are of `images.stacking`, have a bound of 4
+unless given, and raise `ValueError` for one that is not above 0.
 
-"Nearly" means that the trail is gone but moves the median a little, by a part of the noise.
+**A few frames need another spread than the standard deviation.** One value far off widens the standard
+deviation it is measured by. Among n values one that is far off lies n / √(n - 1) standard deviations from
+their median, however far off it is, so `SigmaClip(3.0)` removes no trail from 7 frames or fewer.
 
-- **From 10 frames on** use `SigmaClip(3.0)`.
-- **With 3 to 9** use `SigmaClip(5.0, stdfunc="mad_std")`, whose spread one value cannot widen.
+This was measured on frames of noise. A bright trail, 200 times the noise, crosses one of them, or two
+at the same place. A faint one, 10 times the noise, crosses one, and the table says how much of it stays
+in the stack. The last two columns are of the pixels without a trail: how many good values go, and how
+much noise is left against the plain mean.
+
+| Frames | `clip` | Bright trail | Two bright trails | Faint trail left | Good values lost | Noise left |
+| --- | --- | --- | --- | --- | --- | --- |
+| 5 | `SigmaClip(5.0, stdfunc="mad_std")` | removed | removed | 15% | 3.6% | 1.07 |
+| 5 | `WinsorizedClip()` | removed | stays | 65% | 0.1% | 1.00 |
+| 5 | `LinearFitClip()` | removed | stays | 24% | 7.6% | 1.09 |
+| 5 | `SigmaClip(3.0)` | stays | stays | 100% | none | 1.00 |
+| 8 | `SigmaClip(5.0, stdfunc="mad_std")` | removed | removed | 4% | 1.0% | 1.03 |
+| 8 | `WinsorizedClip()` | removed | removed | 2% | 0.2% | 1.01 |
+| 8 | `LinearFitClip()` | removed | removed | 2% | 2.0% | 1.04 |
+| 8 | `SigmaClip(3.0)` | removed | stays | 95% | none | 1.00 |
+| 15 | `SigmaClip(5.0, stdfunc="mad_std")` | removed | removed | 1% | 0.3% | 1.01 |
+| 15 | `WinsorizedClip()` | removed | removed | none | 0.1% | 1.00 |
+| 15 | `LinearFitClip()` | removed | removed | none | 0.8% | 1.02 |
+| 15 | `SigmaClip(3.0)` | removed | stays | none | 0.1% | 1.01 |
+| 30 | `WinsorizedClip()` | removed | removed | none | under 0.1% | 1.00 |
+| 30 | `LinearFitClip()` | removed | removed | none | 0.2% | 1.01 |
+| 30 | `SigmaClip(3.0)` | removed | removed | none | 0.2% | 1.01 |
+
+- **With 3 or 4 frames** only `SigmaClip(5.0, stdfunc="mad_std")` is of use. It loses 7% and 3% of the
+  good values. `LinearFitClip` throws out nothing from 3 values or fewer.
 - **With 2** nothing can say which of the two is wrong.
+- **In a dark sky of whole numbers,** where most frames hold the same number at a pixel, the spread is
+  0 or shrinks to it, and the rules that values far off hardly change may keep that number alone.
+
+### A sky that changes
+
+Moonlight, or a town's glow as the field sinks towards it, brightens one side of the frames through
+the night. A faint trail then hides among the values of brighter and darker frames. `LinearFitClip`
+follows the change:
+
+```python
+from images.stacking import LinearFitClip, WinsorizedClip, stack
+from photutils.datasets import make_noise_image
+
+
+def main() -> Raises[None, ValueError]:
+    frames: list[Array[f64, 2]] = []
+    for i in range(15):
+        # The sky brightens by 3 from each frame to the next, against a noise of 4.
+        frames.append(make_noise_image((60, 80), mean=100.0 + 3.0 * f64(i), stddev=4.0, seed=i))
+    frames[7][30, :] += 40.0
+
+    one = stack(frames, clip=WinsorizedClip())
+    line = stack(frames, clip=LinearFitClip())
+    print(f"sky: {one.image[:30, :].mean():.1f}")
+    print(f"on the trail: {one.image[30, :].mean():.1f} and {line.image[30, :].mean():.1f}")
+```
+
+It prints:
+
+```text
+sky: 121.0
+on the trail: 123.9 and 121.2
+```
+
+- **Give the frames in the order they were taken,** evenly spaced: the line is over their numbers.
+- **Level the frames first,** with [`offsets`](#frames-that-differ), as far as one number for each frame
+  can. A pixel that loses a value of the first or the last frames has the mean of a slightly other sky
+  than its neighbours. Under a sky that changes by 10 times the noise over 15 frames, such a pixel is
+  off by a third of the noise of one frame.
+- **Under a steady sky** `WinsorizedClip` is better: it loses fewer good values and is faster.
+
+### How the two rules work
+
+`WinsorizedClip` starts from the median and the median absolute deviation. It pulls every value
+further than 1.5 spreads in to that distance, takes the mean of the result and 1.134 times its standard
+deviation as the new centre and spread, and repeats that until the spread changes by less than one part
+in 10,000. Then the values further than `sigma` spreads go, once. This is the robust mean of the Royal
+Society of Chemistry's Analytical Methods Committee (*Robust statistics: a method of coping with
+outliers*, Technical Brief 6, 2001) after Huber (*Robust Statistics*, 1981).
+
+`LinearFitClip` finds the line with the least sum of absolute deviations (Karst, *Linear Curve Fitting
+Using Least Deviations*, 1958; Bloomfield and Steiger, *Least Absolute Deviations*, 1983). As in
+Rousseeuw and Leroy's reweighted fit (*Robust Regression and Outlier Detection*, 1987), the values
+within 2.5 robust spreads of it make a least-squares line, whose standard error is the spread. Then the
+values further than `sigma` spreads from that line go.
+
+Other programs have rules of these names. Their manuals do not say enough to give the same numbers, so
+these are Baryon's own, from the sources above.
 
 ## Mean or median
 
@@ -171,6 +247,11 @@ The rows are shared out between the cores. For 15 frames of 1024 by 1024 `f32` n
 | Median | 0.10 s | 0.41 s | 2.4 to 2.9 s, ccdproc |
 | `SigmaClip(3.0)`, weighted mean | 0.17 s | 0.62 s | 0.8 s, AstroPy and NumPy |
 | `SigmaClip(3.0, stdfunc="mad_std")`, median | 0.34 s | 1.2 s | 2.1 s, AstroPy and NumPy |
+| `WinsorizedClip()`, mean | 0.29 s | 1.1 s | |
+| `LinearFitClip()`, mean | 0.52 s | 1.9 s | |
+
+For 100 such frames on 4 cores `SigmaClip(3.0)` takes 0.9 s, `WinsorizedClip()` 1.5 s and
+`LinearFitClip()` 3.7 s.
 
 From FITS files of 4096 by 4096 16-bit numbers, already in the computer's file cache, with 256 MiB for the
 frames:
@@ -193,5 +274,7 @@ five ways of clipping, of `f64` and `f32`, with and without weights, scales and 
 the bits of AstroPy's `sigma_clip(axis=0)` followed by the mean or median that ccdproc 2.5.1 takes.
 The same stack from files has the bits of the stack from arrays with room for one row, a few or all.
 Files of each kind of number and of each codec, written by AstroPy and NumPy, are read as those two read them.
+`WinsorizedClip` and `LinearFitClip` keep the values that the same methods written in NumPy keep, in 16
+stacks each of 1 to 40 frames, and `WinsorizedClip` gives the Technical Brief's worked example.
 That one value of a few can only be so many standard deviations off was shown by Thompson (*On a
 Criterion for the Rejection of Observations*, 1935).
