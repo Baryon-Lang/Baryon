@@ -73,8 +73,14 @@ pub(crate) fn allocate(layout: Layout) -> Result<NonNull<u8>, Failure<'static>> 
     })
 }
 
-/// Allocates memory for `layout` with every byte zero, for memory that is read into, such as an
-/// array filled from a file. A zero-sized layout allocates nothing, as in [`allocate`].
+/// The size from which `malloc` by default takes a block as fresh pages from the operating system.
+/// A smaller one is zeroed here, since glibc's `calloc` skips the lists of freed blocks that make
+/// `malloc` fast: 21 ns against 11 for 30 floats.
+const MAPPED_BLOCK: usize = 128 << 10;
+
+/// Allocates memory for `layout` with every byte zero: for `Array.zeros`, and for memory that is
+/// read into, such as an array filled from a file. A zero-sized layout allocates nothing, as in
+/// [`allocate`].
 ///
 /// Cost: the system allocator maps a large request as fresh pages, which the operating system
 /// zeroes as each is first touched, so this costs no pass over the memory.
@@ -85,6 +91,15 @@ pub(crate) fn allocate(layout: Layout) -> Result<NonNull<u8>, Failure<'static>> 
 pub(crate) fn allocate_zeroed(layout: Layout) -> Result<NonNull<u8>, Failure<'static>> {
     if layout.size() == 0 {
         return Ok(dangling(layout));
+    }
+    if layout.size() < MAPPED_BLOCK {
+        let pointer = allocate(layout)?;
+        // SAFETY: the block was just allocated with this size and nothing else refers to it.
+        #[allow(unsafe_code, reason = "zeroes the block just allocated")]
+        unsafe {
+            pointer.write_bytes(0, layout.size());
+        }
+        return Ok(pointer);
     }
     // SAFETY: `GlobalAlloc::alloc_zeroed` requires a layout of non-zero size, checked above.
     #[allow(unsafe_code, reason = "calls the system allocator")]
@@ -144,18 +159,24 @@ mod tests {
         }
     }
 
+    /// A small block is zeroed here and a large one by the system. Each size is taken twice, with
+    /// the first block written before it is freed, so the second may be the same memory reused.
     #[test]
     fn zeroed_memory_is_all_zero() {
-        let layout = array_layout(1000, 8, 8).unwrap();
-        let pointer = allocate_zeroed(layout).unwrap();
-        // SAFETY: the allocation holds 8000 initialized bytes, and nothing else refers to it.
-        #[allow(unsafe_code, reason = "views the allocation under test as a slice")]
-        let bytes = unsafe { std::slice::from_raw_parts(pointer.as_ptr(), 8000) };
-        assert!(bytes.iter().all(|&byte| byte == 0));
-        // SAFETY: `pointer` came from `allocate_zeroed` with `layout` and is freed once.
-        #[allow(unsafe_code, reason = "frees the allocation under test")]
-        unsafe {
-            deallocate(pointer, layout);
+        for size in [8000, 8000, 1 << 20, 1 << 20] {
+            let layout = array_layout(size, 1, 8).unwrap();
+            let pointer = allocate_zeroed(layout).unwrap();
+            // SAFETY: the allocation holds this many initialized bytes, and nothing else refers to
+            // it.
+            #[allow(unsafe_code, reason = "views the allocation under test as a slice")]
+            let bytes = unsafe { std::slice::from_raw_parts_mut(pointer.as_ptr(), layout.size()) };
+            assert!(bytes.iter().all(|&byte| byte == 0));
+            bytes.fill(0xff);
+            // SAFETY: `pointer` came from `allocate_zeroed` with `layout` and is freed once.
+            #[allow(unsafe_code, reason = "frees the allocation under test")]
+            unsafe {
+                deallocate(pointer, layout);
+            }
         }
         let empty = array_layout(0, 8, 32).unwrap();
         assert_eq!(allocate_zeroed(empty).unwrap().as_ptr().addr(), 32);

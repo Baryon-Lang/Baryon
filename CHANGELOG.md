@@ -88,6 +88,9 @@ Changes merged since 0.4.2. They become the notes of the next release.
 - Changed: `fft2`, `ifft2`, `rfft2`, `irfft2` and `convolve_fft` run on every core and compute their
   tables once, with the same digits: on 4 cores `convolve_fft` of a 2048 by 2048 image takes 1.0 s,
   where it took 2.9 s, and `fft2` of 1024 by 1024 values a quarter of the time (roadmap 4.2.9.5).
+- Faster: `Array.zeros` of numbers no longer writes the zeros of a large array, which the operating
+  system provides: a 2048 by 2048 image takes 0.01 ms to make, where it took 12 ms, and a loop that
+  then fills it on every core about a third less time (roadmap 2.13).
 - Changed: `sorted` of many floats in no order takes about half the time, and `median`,
   `quantile` and `percentile` of long arrays less than half, with the same results: for a 2048 by
   2048 image `HistEqStretch` takes 0.25 s, where it took 0.39 s, and the percentile limits

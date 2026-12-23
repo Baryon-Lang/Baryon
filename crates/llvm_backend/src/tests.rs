@@ -236,6 +236,11 @@ const RUNTIME: &str = r#"
         (void)at;
         return malloc(count * size);
     }
+    void *baryon_rt_allocate_zeros(int64_t count, size_t size, size_t align, const Location *at) {
+        (void)align;
+        (void)at;
+        return calloc(count, size);
+    }
     void baryon_rt_deallocate(void *pointer, size_t bytes, size_t align) {
         printf("freed %zu bytes aligned to %zu\n", bytes, align);
         free(pointer);

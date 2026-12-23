@@ -87,6 +87,11 @@ created; its entries may be any integer values. A negative entry panics when the
 `array length -2 is negative`, naming the first negative one, where NumPy raises `ValueError`;
 two negative entries do too, though their product is positive.
 
+A large `Array.zeros` of numbers costs almost nothing by itself: the operating system hands out
+zeroed memory, a page at a time as each is first used. The first loop that writes the array pays for
+that, and a `prange` loop shares it among the cores. `Array.ones` and `Array.fill` write every
+element when they run.
+
 The element type, when the expression does not fix it, is decided in this order:
 
 1. the optional argument after the shape, or after `fill`'s value, as in NumPy's

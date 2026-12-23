@@ -96,6 +96,47 @@ pub unsafe extern "C" fn baryon_rt_allocate_array(
     }
 }
 
+/// Allocates an array's elements as [`baryon_rt_allocate_array`] does, with every byte zero. This
+/// is what an IR `ZeroedArray`, and so `Array.zeros` of numbers, becomes. A large array costs no
+/// pass over its memory: the operating system zeroes each page as it is first used, on the thread
+/// that uses it.
+///
+/// # Panics
+///
+/// As [`baryon_rt_allocate_array`].
+///
+/// # Safety
+///
+/// `location` is null or points to a valid [`Location`] that lives as long as the program.
+///
+/// # Example
+///
+/// ```
+/// use runtime::{baryon_rt_allocate_zeros, baryon_rt_deallocate};
+///
+/// // SAFETY: a null location is allowed; the index is inside the array; the memory is freed with
+/// // the size it was allocated with.
+/// unsafe {
+///     let elements = baryon_rt_allocate_zeros(1000, 8, 8, std::ptr::null()).cast::<f64>();
+///     assert_eq!(elements.add(999).read(), 0.0);
+///     baryon_rt_deallocate(elements.cast(), 1000 * 8, 8);
+/// }
+/// ```
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_allocate_zeros(
+    count: i64,
+    element_size: usize,
+    align: usize,
+    location: *const Location,
+) -> *mut u8 {
+    match memory::array_layout(count, element_size, align).and_then(memory::allocate_zeroed) {
+        Ok(pointer) => pointer.as_ptr(),
+        // SAFETY: the caller's promise about `location`, passed on.
+        Err(failure) => panic(failure, unsafe { self::location(location) }),
+    }
+}
+
 /// Frees memory from [`baryon_rt_allocate`] or [`baryon_rt_allocate_array`]. A null pointer does
 /// nothing, so a value that never got its memory can be dropped like any other.
 ///

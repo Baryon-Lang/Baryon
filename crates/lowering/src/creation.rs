@@ -1,7 +1,8 @@
 //! Creating arrays (language reference, "Creating arrays"): `Array.zeros`, `Array.ones` and
-//! `Array.fill` allocate an `Array` and set each element in a loop nest; the same functions on a
-//! `Fixed` type, such as `Vec3.zeros()`, build the value from its elements. `zeros` of an array of
-//! `Copy` structs zeroes every field.
+//! `Array.fill` allocate an `Array` and set each element in a loop nest, but for the zeros of
+//! numbers, which come with the memory; the same functions on a `Fixed` type, such as
+//! `Vec3.zeros()`, build the value from its elements. `zeros` of an array of `Copy` structs zeroes
+//! every field.
 
 use crate::builder::Builder;
 use mir::{BinaryOperator, Constant, Local, Operand, Place, Projection, Rvalue, TerminatorKind};
@@ -10,7 +11,8 @@ use types::{Declaration, Item, Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// `Array.zeros(shape)`, `Array.ones(shape)` and `Array.fill(shape, value)` into `place`:
-    /// a new array of the call's type, then a loop nest that sets every element.
+    /// a new array of the call's type, then a loop nest that sets every element. The zeros of
+    /// numbers need no loop, since the array is made of zero bytes (roadmap 2.13).
     pub(crate) fn new_array(
         &mut self,
         place: &Place,
@@ -42,6 +44,11 @@ impl<'db> Builder<'db> {
         else {
             return;
         };
+        let is_number = matches!(element.kind(self.db), TypeKind::Primitive(_))
+            || self.is_number_parameter(element);
+        if function == "zeros" && is_number {
+            return self.assign(place.clone(), Rvalue::ZeroedArray(ty, lengths), node);
+        }
         self.assign(place.clone(), Rvalue::NewArray(ty, lengths.clone()), node);
         self.loop_nest(&lengths, &mut Vec::new(), node, &mut |builder, indices| {
             let element = place.clone().project(Projection::Index(indices.to_vec()));

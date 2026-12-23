@@ -23,11 +23,13 @@ impl<'db> Function<'_, '_, 'db> {
     /// fit in an `i64`; the runtime panics when a length is negative or memory runs out.
     ///
     /// Cost: one allocation, of the elements only; they are not initialized, except that an
-    /// element type with struct padding starts as zeros (the `padding` module).
+    /// element type with struct padding starts as zeros (the `padding` module). With `zeroed`,
+    /// every byte is zero, which costs no pass over a large array.
     pub(crate) fn new_array(
         &mut self,
         ty: Type<'db>,
         lengths: &[Operand<'db>],
+        zeroed: bool,
     ) -> Result<String, Unsupported> {
         let (element, rank) = self.array(ty)?;
         let header = self.types.value(ty)?;
@@ -65,12 +67,23 @@ impl<'db> Function<'_, '_, 'db> {
             }
         }
         let location = self.constants.location(self.span);
-        self.declare(
-            "baryon_rt_allocate_array",
-            "declare noalias nonnull ptr @baryon_rt_allocate_array(i64, i64, i64, ptr) nounwind",
-        );
+        let allocate = if zeroed {
+            self.declare(
+                "baryon_rt_allocate_zeros",
+                "declare noalias nonnull ptr @baryon_rt_allocate_zeros(i64, i64, i64, ptr) \
+                 nounwind",
+            );
+            "baryon_rt_allocate_zeros"
+        } else {
+            self.declare(
+                "baryon_rt_allocate_array",
+                "declare noalias nonnull ptr @baryon_rt_allocate_array(i64, i64, i64, ptr) \
+                 nounwind",
+            );
+            "baryon_rt_allocate_array"
+        };
         let data = self.emit(&format!(
-            "call ptr @baryon_rt_allocate_array(i64 {count}, i64 {}, i64 {}, ptr {location})",
+            "call ptr @{allocate}(i64 {count}, i64 {}, i64 {}, ptr {location})",
             layout.size(),
             layout.align()
         ));

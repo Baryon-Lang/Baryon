@@ -140,9 +140,13 @@ def main():
     // `zeros` and the two `fill`s, and one in each update that reads another array: kept as it
     // was for when broadcasting would make the result larger than the target, which never
     // happens here, so neither runs.
+    let allocations = |function: &str| module.matches(&format!("call ptr @{function}(")).count();
     assert_eq!(
-        module.matches("call ptr @baryon_rt_allocate_array").count(),
-        5
+        (
+            allocations("baryon_rt_allocate_zeros"),
+            allocations("baryon_rt_allocate_array")
+        ),
+        (1, 4)
     );
 }
 

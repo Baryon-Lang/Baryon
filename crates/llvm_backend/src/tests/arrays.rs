@@ -74,29 +74,24 @@ fn functions<'db>(types: &Types<'db>) -> Vec<(&'static str, Body<'db>)> {
             )],
         )
     };
+    let create = |rvalue: fn(Type<'db>, Vec<Operand<'db>>) -> Rvalue<'db>| {
+        let lengths = vec![
+            Operand::Copy(Local::new(2).into()),
+            Operand::Copy(Local::new(3).into()),
+        ];
+        body(
+            none,
+            &[
+                (grid, Mode::InOut),
+                (i64, Mode::Borrow),
+                (i64, Mode::Borrow),
+            ],
+            vec![assign(Local::new(1), rvalue(grid, lengths))],
+        )
+    };
     vec![
         // def make(grid: InOut[Array[f64, 2]], n: i64, m: i64): grid = Array[f64, 2](n, m)
-        (
-            "make",
-            body(
-                none,
-                &[
-                    (grid, Mode::InOut),
-                    (i64, Mode::Borrow),
-                    (i64, Mode::Borrow),
-                ],
-                vec![assign(
-                    Local::new(1),
-                    Rvalue::NewArray(
-                        grid,
-                        vec![
-                            Operand::Copy(Local::new(2).into()),
-                            Operand::Copy(Local::new(3).into()),
-                        ],
-                    ),
-                )],
-            ),
-        ),
+        ("make", create(Rvalue::NewArray)),
         ("rows", length(0)),
         ("columns", length(1)),
         // def get(grid: Array[f64, 2], i: i64, j: i64) -> f64: return grid[i, j]
@@ -141,6 +136,8 @@ fn functions<'db>(types: &Types<'db>) -> Vec<(&'static str, Body<'db>)> {
                 }],
             ),
         ),
+        // def zero(grid: InOut[Array[f64, 2]], n: i64, m: i64): grid = Array.zeros((n, m))
+        ("zero", create(Rvalue::ZeroedArray)),
     ]
 }
 
@@ -181,6 +178,37 @@ fn arrays_are_made_indexed_and_freed() {
     assert_eq!(
         run(&executable, &["3", "4"]).as_deref(),
         Ok("3 x 4, strides 4 1\n7.5 7.5\nfreed 96 bytes aligned to 8\n")
+    );
+}
+
+/// A zeroed array holds the zeros the runtime gave it, with nothing written by the program, and is
+/// freed as any array.
+#[test]
+fn a_zeroed_array_holds_zeros() {
+    let database = Database::default();
+    let types = Types::new(&database);
+    let text = super::module(&database, &functions(&types));
+    let main = r#"
+    #include <stdio.h>
+    #include <stdint.h>
+    typedef struct { double *data; int64_t length[2], stride[2]; } Grid;
+    void zero(Grid *, int64_t, int64_t);
+    void release(Grid *);
+    int main(void) {
+        Grid grid;
+        zero(&grid, 3, 100);
+        int64_t other = 0;
+        for (int64_t i = 0; i < 300; i++) other += grid.data[i] != 0.0;
+        printf("%lld x %lld, %lld not zero\n", (long long)grid.length[0],
+               (long long)grid.length[1], (long long)other);
+        release(&grid);
+        return 0;
+    }
+"#;
+    let executable = build("zeroed", &text, main);
+    assert_eq!(
+        run(&executable, &[]).as_deref(),
+        Ok("3 x 100, 0 not zero\nfreed 2400 bytes aligned to 8\n")
     );
 }
 
