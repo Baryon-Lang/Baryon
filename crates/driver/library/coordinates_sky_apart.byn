@@ -14,7 +14,6 @@ from coordinates_dated_more import is_dated_more
 from coordinates_dated_paths import held_radians
 from coordinates_frames import FK4_FRAME, FK4_NO_E_FRAME
 from coordinates_sky_many import times_copy
-from coordinates_sky_offset import offset_sides
 from coordinates_sky_parts import bearing, one_time, unit_name, vincenty
 
 
@@ -42,13 +41,11 @@ def _factor(unit_code: int, other_code: int) -> f64:
     return angle_factor(unit_name(unit_code), unit_name(other_code))
 
 
-def compared(
-    here: HeldMany, there: HeldMany, n: int, direction: bool, offset: bool,
-) -> Array[f64, 1]:
+def compared(here: HeldMany, there: HeldMany, n: int, direction: bool) -> Array[f64, 1]:
     """For each of `n` pairs of a position of `here` and one of `there`, both in one frame, the
     angle between them in radians, or with `direction` the direction from the first to the
     second, east of north, in parallel. A set of one position is compared with each of the
-    other's. `offset` says the frame is an offset frame, by `offset_sides`."""
+    other's."""
     step_here = 0 if here.lon.shape[0] == 1 else 1
     step_there = 0 if there.lon.shape[0] == 1 else 1
     same_unit = _factor(here.unit_code, there.unit_code)
@@ -60,8 +57,6 @@ def compared(
         apart = (second.lon - first.lon * same_unit) * to_radians
         lat1 = held_radians(first)[1]
         lat2 = held_radians(second)[1]
-        if offset:
-            apart, lat1, lat2 = offset_sides(first, second)
         out[i] = bearing(apart, lat1, lat2) if direction else vincenty(apart, lat1, lat2)
     return out
 

@@ -4,8 +4,6 @@ holds what the engine files use, on the public `erfa`."""
 
 from erfa import ErfaError
 
-SRS: Final = 1.97412574336e-8  # the Schwarzschild radius of the Sun, in au
-
 
 def failure(name: str, text: str) -> ErfaError:
     """The `ErfaError` of the routine `name`, as the library's `failure` words it."""

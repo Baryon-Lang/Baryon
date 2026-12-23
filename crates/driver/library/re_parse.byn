@@ -17,7 +17,6 @@ from re_tree import (
 )
 
 _TYPE_FLAGS: Final = 256 + 32  # `ASCII` and `UNICODE`, of which one holds
-_LOCALE: Final = 4  # Python's flag for patterns in `bytes`, which `re` does not have
 _DEEPEST: Final = 400  # the most parentheses inside one another; Python stops near 500
 _MOST_GROUPS: Final = 1073741823  # Python's limit for the number of a group
 
@@ -45,10 +44,6 @@ def parse(text: str, flags: int) -> Raises[Parsed, PatternError]:
     groups = Groups({}, [(0, 0)], [False], -1, [])
     parser = _Parser(read(text), groups, flags, 0)
     tree = _alternatives(parser, flags & VERBOSE != 0, True)
-    if parser.flags & _LOCALE != 0:
-        raise pattern_error("cannot use LOCALE flag with a str pattern", text, -1)
-    if parser.flags & _TYPE_FLAGS == _TYPE_FLAGS:
-        raise pattern_error("ASCII and UNICODE flags are incompatible", text, -1)
     if parser.source.next != "":
         raise parser.source.error("unbalanced parenthesis")
     for condition in parser.groups.conditions:

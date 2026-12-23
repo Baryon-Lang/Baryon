@@ -56,27 +56,6 @@ fn writes_then_reads_back_the_same_bytes() {
 }
 
 #[test]
-fn a_file_of_many_pieces_reads_as_it_was_written() {
-    let directory = directory("pieces");
-    let file = path(&directory, "large.bin");
-    // Three pieces and a part, with no period that divides a piece's length.
-    let bytes: Vec<u8> = (0..3 * PIECE + 1000)
-        .map(|at| u8::try_from(at % 251).unwrap())
-        .collect();
-    fs::write(&file, &bytes).unwrap();
-    assert_eq!(read_bytes(&file, plain(1), -1, 0).unwrap(), bytes);
-    assert_eq!(
-        read_bytes(&file, plain(8), -1, 1000).unwrap(),
-        bytes[1000..]
-    );
-    let count = i64::try_from(2 * PIECE).unwrap();
-    assert_eq!(
-        read_bytes(&file, plain(1), count, 7).unwrap(),
-        bytes[7..7 + 2 * PIECE]
-    );
-}
-
-#[test]
 fn count_and_offset_choose_a_block() {
     let directory = directory("block");
     let file = path(&directory, "data.bin");

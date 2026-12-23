@@ -140,9 +140,8 @@ def _add_field(
         kind = f"{kind} [{shape}]"
     written = _attribute(event, "unit")
     unit = votable_unit_read(written)
-    # The unit of a text can be the way it is written, `h:m:s`, which a text keeps by itself. An
-    # empty one is a plain number's, as in AstroPy, which reads such a column as a `Quantity`.
-    unit_there = written != "" and is_unit(unit) if kind == "string" else "unit" in event.names
+    # The unit of a text can be the way it is written, `h:m:s`, which a text keeps by itself.
+    unit_there = written != "" and (kind != "string" or is_unit(unit))
     file.columns.names.append(name)
     file.columns.types.append(kind)
     file.columns.units.append(unit)

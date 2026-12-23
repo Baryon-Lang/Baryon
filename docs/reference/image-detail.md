@@ -1,10 +1,9 @@
 # Image detail, edges and noise
 
 `images.filters` finds, strengthens or removes the detail in a picture from [`images`](images.md)
-with the tools of GIMP's Filters menus Enhance, Edge-Detect, Noise and Generic. [Image filters and
-layers](image-filters.md) explains what holds for all filters: a picture goes in, and a new one of
-the same mode comes out. Three of these measure and give a picture of numbers. It is a **preview**:
-[1.0.0 does not promise](README.md#what-100-promises) to keep it as it is.
+with the tools of GIMP's Filters menus Enhance, Edge-Detect, Noise and Generic.
+[Image filters and layers](image-filters.md) explains what holds for all filters: a picture goes in,
+and a new one of the same mode comes out. Three of these measure and give a picture of numbers.
 
 | Name | What it does |
 | --- | --- |
@@ -92,8 +91,7 @@ The strongest is not the closest here: it also rounds the step in the middle a l
   numbers gives 10 at an `amount` of 1, and `SOBEL` 40.
 - `sobel` gives the slope of the light. With one direction and `keep_sign` a rise is lighter than
   the middle and a fall darker.
-- `laplace` draws lines one pixel wide, as bright as the step they follow is high. Blur a noisy
-  picture first.
+- `laplace` draws lines one pixel wide, as bright as the step they follow is high. Blur a noisy picture first.
 - `difference_of_gaussians` finds spots of about the size between its two radii. Those darker than
   what is around them are below 0, which only a mode that ends in `";F"` can hold.
 - `image_gradient` measures, and gives two pictures of the mode `"L;F"`: the difference between the
@@ -157,9 +155,9 @@ cores, and another seed another picture.
 
 ## What differs from GIMP
 
-Most filters under [Edges](#edges), those under [Shapes](#shapes), `unsharp_mask` and `high_pass`
-are compared with what GIMP 3.2.2 makes of small pictures, and agree within 0.00001 on a scale of 1.
-The others follow published methods and GIMP's manual, and give other results than GIMP:
+Most filters under [Edges](#edges), those under [Shapes](#shapes), `unsharp_mask` and `high_pass` are compared
+with what GIMP 3.2.2 makes of small pictures, and agree within 0.00001 on a scale of 1. The others
+follow published methods and GIMP's manual, and give other results than GIMP:
 
 - `edge` multiplies the plain sums of the masks in Gonzalez and Woods, "Digital Image Processing",
   by `amount`. `PREWITT` and `LAPLACE` give what GIMP gives, `SOBEL` does at an `amount` of 1, and

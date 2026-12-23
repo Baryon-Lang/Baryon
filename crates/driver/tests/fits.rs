@@ -79,7 +79,7 @@ def main() -> Raises[None, OSError]:
     print(header["OBJECT"])
     header["AXES"] = [1, 2]
     fits.writeto("out.fits", [1.0, 2.0])
-    fits.append("in.fits")
+    fits.open("in.fits")
 
 def careless(header: fits.Header) -> None:
     name: str = header["OBJECT"]
@@ -120,12 +120,12 @@ error: `fits.writeto` writes an `Array` of integers or floats, found `list[f64]`
   |                              ^^^^^^^^^^ cannot be written as a FITS image
   = note: a FITS image holds integers or floats, such as `Array[f32, 2]`
 
-error: the `fits` module has no function `append` yet
+error: the `fits` module has no function `open` yet
   --> main.byn:10:5
    |
-10 |     fits.append("in.fits")
-   |     ^^^^^^^^^^^^^^^^^^^^^^ not built yet
-   = note: `fits.open`, `getdata`, `getheader`, `getval`, `setval` and `writeto` read and write files; the rest is roadmap 4.2.5's
+10 |     fits.open("in.fits")
+   |     ^^^^^^^^^^^^^^^^^^^^ not built yet
+   = note: decision 0044 builds `getdata`, `getheader`, `writeto` and `Header`; `fits.open` is roadmap 4.2.5's
 
 error: reading a header value can fail with `KeyError`, which is not handled here
   --> main.byn:13:17
@@ -329,112 +329,5 @@ error: `fits.writeto` does not take `checksum` for a table yet
 10 |     fits.writeto("table.fits", rows, checksum=True)
    |                                               ^^^^ not built yet
    = note: `checksum` applies to images; a table's checksums come later"#
-    );
-}
-
-/// An `HDU`'s `data` is a new array on each use, so changing it in place, in any spelling, is an
-/// error, as is assigning it: the file and the list would not change.
-#[test]
-fn an_hdu_s_data_is_not_changed_in_place() {
-    let program = r#"
-import fits
-
-def double(image: InOut[Array[f64, 2]]):
-    image *= 2.0
-
-def main() -> Raises[None, OSError | KeyError | ValueError]:
-    hdul = fits.open("in.fits")
-    hdul[1].data[0, 0] = 5.0
-    hdul["SCI"].data[0, :] += 5.0
-    double(hdul[1].data)
-    hdul[1].data *= 2.0
-"#;
-    assert_eq!(
-        check_one(program),
-        r#"error: `hdul[1].data` is a property, so a change to what it gives would be lost
- --> main.byn:8:5
-  |
-8 |     hdul[1].data[0, 0] = 5.0
-  |     ^^^^^^^^^^^^^^^^^^ a new value on every read
-  = note: name the value first, `value = hdul[1].data`, then change `value`
-
-error: `hdul["SCI"].data` is a property, so a change to what it gives would be lost
- --> main.byn:9:5
-  |
-9 |     hdul["SCI"].data[0, :] += 5.0
-  |     ^^^^^^^^^^^^^^^^^^^^^^ a new value on every read
-  = note: name the value first, `value = hdul["SCI"].data`, then change `value`
-
-error: `hdul[1].data` is a property, so a change to what it gives would be lost
-  --> main.byn:10:12
-   |
-10 |     double(hdul[1].data)
-   |            ^^^^^^^^^^^^ a new value on every read
-   = note: name the value first, `value = hdul[1].data`, then change `value`
-
-error: a property cannot be assigned
-  --> main.byn:11:5
-   |
-11 |     hdul[1].data *= 2.0
-   |     ^^^^^^^^^^^^ computed on every read
-   = note: an HDU's `data` is read from the file; change a named array and write it with `fits.writeto`"#
-    );
-}
-
-/// `hdu.data` in a loop, a `while` loop or a comprehension that reads the same HDU on every pass is
-/// a warning, once, at the innermost loop that repeats it. One whose HDU the loop chooses, and
-/// one that runs once, in a `return` or a loop's iterable, is not.
-#[test]
-fn an_hdu_read_again_on_every_pass_is_a_warning() {
-    let program = r#"
-import fits
-
-def corner(hdul: fits.HDUList) -> Raises[float, OSError | ValueError]:
-    for k in range(3):
-        if k == 2:
-            return hdul[0].data[0, 0]
-    return 0.0
-
-def main() -> Raises[None, OSError | KeyError | ValueError]:
-    hdul = fits.open("in.fits")
-    total = corner(hdul)
-    for k in range(len(hdul)):
-        total += hdul[k].data[0, 0]
-        for x in range(9):
-            total += hdul[k].data[0, x]
-    for hdu in hdul:
-        total += hdu.data[0, 0]
-    for path in ["a.fits", "b.fits"]:
-        with fits.open(path) as each:
-            total += each[0].data.sum()
-    for value in hdul[0].data[0, :]:
-        total += value
-    while total < 1.0:
-        image: Array[f64, 2] = hdul["SCI"].data
-        total += image[0, 0]
-    print([hdul[1].data[0, x] for x in range(3)])
-"#;
-    assert_eq!(
-        check_one(program),
-        r#"warning: `hdul[k].data` reads the file on every pass of the loop
-  --> main.byn:15:22
-   |
-15 |             total += hdul[k].data[0, x]
-   |                      ^^^^^^^^^^^^ read again here
-   = note: name it before the loop, `data = hdul[k].data`, and use `data` in the loop
-
-warning: `hdul["SCI"].data` reads the file on every pass of the loop
-  --> main.byn:24:32
-   |
-24 |         image: Array[f64, 2] = hdul["SCI"].data
-   |                                ^^^^^^^^^^^^^^^^ read again here
-   = note: name it before the loop, `data = hdul["SCI"].data`, and use `data` in the loop
-
-warning: `hdul[1].data` reads the file on every pass of the loop
-  --> main.byn:26:12
-   |
-26 |     print([hdul[1].data[0, x] for x in range(3)])
-   |            ^^^^^^^^^^^^ read again here
-   = note: name it before the loop, `data = hdul[1].data`, and use `data` in the loop"#
     );
 }

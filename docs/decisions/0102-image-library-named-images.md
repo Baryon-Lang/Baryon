@@ -100,19 +100,3 @@ Accepted on 2026-12-23:
 Two details follow from these. A page of a TIFF file is an argument, `page=1`, like the others,
 where Pillow keeps a place in an open file. TIFF is written with deflate, which every reader today
 knows and which loses nothing.
-
-## Amendment 4: palettes
-
-Accepted on 2026-12-23: a file with a palette opens in Pillow's mode `"P"`, and saving keeps the
-palette. `to_array` gives the colours, by amendment 1. `image.indexes()`, `image.palette()` and
-`Image.from_indexes(indexes, palette)` are our own names, since Pillow gives the parts only as lists
-and through NumPy.
-
-An operation that makes colours the palette may not hold gives a picture of colours. Pillow instead
-takes the nearest pixel or the nearest colour in the palette, which looks wrong and says nothing.
-
-## Amendment 5: the white of Lab colours
-
-Accepted on 2026-12-23: Lab and LCh numbers are against D50, as in Pillow and in ICC profiles, and
-against D65 by name: `Model.LAB_D65` and `Model.LCH_D65`, for numbers from scikit-image and tables
-of screen colours.

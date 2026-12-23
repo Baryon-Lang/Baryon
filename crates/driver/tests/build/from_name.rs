@@ -18,9 +18,7 @@ const EXPECTED: &str = include_str!("../fixtures/from_name/expected.txt");
 /// The program of [`from_name_gives_astropys_coordinates`]: every name of [`EXPECTED`] in
 /// every frame, through one `Catalogs` that reads the extract once.
 const PROGRAM: &str = r#"
-from astrobaryon.coordinates import (
-    Catalogs, NameResolveError, SkyCoord, get_icrs_coordinates,
-)
+from astrobaryon.coordinates import Catalogs, NameResolveError, SkyCoord
 
 
 def angles(c: SkyCoord, frame: str) -> tuple[f64, f64]:
@@ -41,9 +39,6 @@ def main() -> Raises[None, NameResolveError | OSError | ValueError]:
             c = SkyCoord.from_name(name, catalogs, frame=frame)
             lon, lat = angles(c, frame)
             print(f"{name}\t{frame}\t{lon}\t{lat}")
-    c = SkyCoord.from_name("M31", catalogs)
-    same = get_icrs_coordinates("M31", catalogs)
-    assert same.ra.degree == c.ra.degree and same.dec.degree == c.dec.degree
 "#;
 
 /// The extract `data/openngc/generate.py` writes.

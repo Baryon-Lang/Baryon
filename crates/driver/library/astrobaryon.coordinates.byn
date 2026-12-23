@@ -24,10 +24,7 @@ reads each file once. `SkyCoord.from_name` (roadmap 4.2.4.2) will build a `SkyCo
 `CatalogEntry` a lookup gives.
 
 `match_coordinates_sky` and `search_around_sky` match one set of positions to another, as
-`SkyCoord.match_to_catalog_sky` and `SkyCoord.search_around_sky` do (roadmap 4.2.4.5), and
-`match_coordinates_3d` and `search_around_3d` match them in space. The functions of angles and
-points, such as `angular_separation`, `offset_by` and `get_constellation`, are AstroPy's too
-(roadmap 4.2.18.1).
+`SkyCoord.match_to_catalog_sky` and `SkyCoord.search_around_sky` do (roadmap 4.2.4.5).
 """
 
 from coordinates_angle import Angle as Angle, Latitude as Latitude, Longitude as Longitude
@@ -57,21 +54,5 @@ from coordinates_bodies import get_body_barycentric as get_body_barycentric
 from coordinates_bodies import get_body_barycentric_posvel as get_body_barycentric_posvel
 from coordinates_dated_frames import AltAz as AltAz, CIRS as CIRS, GCRS as GCRS, ITRS as ITRS
 from coordinates_sky import SkyCoord as SkyCoord
-from coordinates_sky_offset import SkyOffsetFrame as SkyOffsetFrame
-from coordinates_matching import get_constellation as get_constellation
-from coordinates_matching import get_icrs_coordinates as get_icrs_coordinates
-from coordinates_matching import match_coordinates_3d as match_coordinates_3d
 from coordinates_matching import match_coordinates_sky as match_coordinates_sky
-from coordinates_matching import search_around_3d as search_around_3d
 from coordinates_matching import search_around_sky as search_around_sky
-from coordinates_points import UnitSphericalRepresentation as UnitSphericalRepresentation
-from coordinates_points import cartesian_to_spherical as cartesian_to_spherical
-from coordinates_points import golden_spiral_grid as golden_spiral_grid
-from coordinates_points import is_rotation_or_reflection as is_rotation_or_reflection
-from coordinates_points import rotation_matrix as rotation_matrix
-from coordinates_points import spherical_to_cartesian as spherical_to_cartesian
-from coordinates_points import (
-    uniform_spherical_random_surface as uniform_spherical_random_surface,
-)
-from coordinates_sphere import angular_separation as angular_separation
-from coordinates_sphere import offset_by as offset_by, position_angle as position_angle

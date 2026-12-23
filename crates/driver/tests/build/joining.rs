@@ -3,7 +3,6 @@
 //! program, with the floats Baryon gives a number written in a list of floats.
 
 use super::examples::prints;
-use super::{baryon_build, package, panic_report, program_command, stderr};
 
 /// Both operators and their in-place forms on numbers, text, lists and structs, from variables,
 /// fields, elements and calls, in the order Python computes them, with an error on the way.
@@ -187,70 +186,4 @@ k a b b a b b a b b a b b n [1.0] [1.0, 1.0, 1.0]
 ",
     )
     .unwrap();
-}
-
-/// Repeats far more often than memory holds, in each form, and an empty list and text as often.
-const HUGE: &str = "\
-import sys
-
-
-def many[T: Copy](x: T, n: i64) -> list[T]:
-    return [x] * n
-
-
-def main():
-    form = sys.argv[1].copy()
-    n = 1_000_000_000_000_000_000
-    xs = [1, 2, 3]
-    text = \"ab\" + form
-    if form == \"list\":
-        print(len(xs * n))
-    elif form == \"count first\":
-        print(len(n * xs))
-    elif form == \"list in place\":
-        xs *= n
-    elif form == \"extend\":
-        xs.extend([\"a\", form.copy()].count(\"a\") * xs * n)
-    elif form == \"generic\":
-        print(len(many(1.5, n)))
-    elif form == \"texts\":
-        print(len([text.copy()] * n))
-    elif form == \"text\":
-        print(len(text * n))
-    elif form == \"text in place\":
-        text *= n
-    elif form == \"past 64 bits\":
-        print(len(text * 9_223_372_036_854_775_807))
-    empty: list[str] = []
-    print(empty * n, (\"\" * n) + \"|\", len(xs), len(text))
-";
-
-/// Such a repeat stops at once, where it filled the memory element by element (issue #2524), and
-/// repeating nothing gives nothing at once.
-#[test]
-fn a_repeat_too_long_for_memory_panics_at_once() {
-    let directory = package("joining-huge", &[("main.byn", HUGE)]).unwrap();
-    let (output, program) = baryon_build(&directory).unwrap();
-    assert!(output.status.success(), "{}", stderr(&output));
-    for form in [
-        "list",
-        "count first",
-        "list in place",
-        "extend",
-        "generic",
-        "texts",
-        "text",
-        "text in place",
-        "past 64 bits",
-    ] {
-        let ran = program_command(&program).arg(form).output().unwrap();
-        assert_eq!(ran.status.code(), Some(101), "{form}");
-        let report = panic_report(&ran);
-        assert!(
-            report.starts_with("panic: out of memory: could not allocate "),
-            "{form}: {report}"
-        );
-    }
-    let ran = program_command(&program).arg("none").output().unwrap();
-    assert_eq!(String::from_utf8_lossy(&ran.stdout), "[] | 3 6\n");
 }

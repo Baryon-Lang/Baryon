@@ -23,13 +23,11 @@ def weights(dy: Array[f64, 1], n: int) -> Array[f64, 1]:
 
 
 def dot(a: Array[f64, 1], b: Array[f64, 1]) -> f64:
-    """The sum of `a[j] * b[j]`, added in pairs of pairs, as `sum` adds: NumPy's `dot` to rounding.
-    Added in order, the mean of a light curve of 16,000 points near 1 lost four digits, and with
-    it the height of a peak, whose wave is a thousandth of that."""
-    product = Array.zeros(len(a))
+    """The sum of `a[j] * b[j]`, added in order: NumPy's `dot` to rounding."""
+    total = 0.0
     for j in range(len(a)):
-        product[j] = a[j] * b[j]
-    return product.sum()
+        total = total + a[j] * b[j]
+    return total
 
 
 def centred(y: Array[f64, 1], w: Array[f64, 1], shift: bool) -> Array[f64, 1]:

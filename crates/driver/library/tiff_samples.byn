@@ -6,7 +6,8 @@ A page gives 1 channel for grey or 3 for red, green and blue, and one more when 
 channels that are not alpha are left out, as TIFF 6.0 asks of a reader that does not know them.
 """
 
-from half_floats import from_half
+from math import inf, nan
+
 from tiff_read import INDEXED, MULTIPLIED, NO_ALPHA, RGB, WHITE_IS_ZERO, TiffPage
 
 
@@ -52,6 +53,19 @@ def tiff_floats(page: TiffPage) -> Array[f32, 3]:
     return out
 
 
+def _from_half(bits: int) -> f32:
+    """The number that the IEEE 754 float of 16 bits with these `bits` is."""
+    power = (bits >> 10) & 31
+    part = bits & 1023
+    if power == 31:
+        size = inf if part == 0 else nan
+    elif power == 0:
+        size = float(part) / 16777216.0
+    else:
+        size = float((1024 + part) << power) / 33554432.0
+    return f32(-size if bits >= 32768 else size)
+
+
 def _byte_line(page: TiffPage, row: int) -> Array[u8, 1]:
     """The samples in a `row` of `page.rows`, a byte each. One of fewer than 8 bits is multiplied so
     that the largest is 255, unless it is an index."""
@@ -78,7 +92,7 @@ def _float_line(page: TiffPage, row: int) -> Array[f32, 1]:
     """The same for floats. Those of 16 bits are widened."""
     if page.bits == 32:
         return Array.frombuffer(page.rows[row, :], f32)
-    return Array([from_half(int(half)) for half in _word_line(page, row)])
+    return Array([_from_half(int(half)) for half in _word_line(page, row)])
 
 
 def _taken[T: Number](
@@ -118,27 +132,6 @@ def _colored(page: TiffPage) -> Array[u8, 3]:
                 out[row, column, channel] = u8(page.palette[channel * entries + index] >> 8)
             if channels == 4:
                 out[row, column, 3] = found[row, column, 1]
-    return out
-
-
-def is_indexed(page: TiffPage) -> bool:
-    """Whether every pixel of `page` is one index into its palette, with no alpha beside it."""
-    return page.meaning == INDEXED and page.alpha == NO_ALPHA and page.bits <= 8
-
-
-def tiff_indexes(page: TiffPage) -> Array[u8, 3]:
-    """The indexes of a `page` that `is_indexed`."""
-    return _taken(page, _byte_line)
-
-
-def tiff_palette(page: TiffPage) -> Array[u8, 2]:
-    """The colours of its palette by red, green and blue. It holds 16 bits a colour, and gives the
-    higher 8."""
-    entries = 1 << page.bits
-    out: Array[u8, 2] = Array.zeros((entries, 3), u8)
-    for index in range(entries):
-        for channel in range(3):
-            out[index, channel] = u8(page.palette[channel * entries + index] >> 8)
     return out
 
 

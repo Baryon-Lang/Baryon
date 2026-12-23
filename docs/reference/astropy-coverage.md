@@ -143,7 +143,7 @@ where.
 | `RepresentationMapping` | Not yet built | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
 | `SkyCoord` | Mapped | [`SkyCoord`](sky-coordinates.md) |
 | `SkyCoordInfo` | Not provided | The `info` attribute of AstroPy's mixin columns: tables of coordinates are roadmap 4.2.6 |
-| `SkyOffsetFrame` | Mapped | [`SkyOffsetFrame`](sky-offsets.md) |
+| `SkyOffsetFrame` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
 | `SpectralCoord` | Not yet built | Roadmap 4.2.4: spectral and Stokes coordinates |
 | `SpectralQuantity` | Not yet built | Roadmap 4.2.4: spectral and Stokes coordinates |
 | `SphericalCosLatDifferential` | Not yet built | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
@@ -159,12 +159,12 @@ where.
 | `TransformGraph` | Not provided | The transform graph: the frames are a closed set that `transform_to` connects directly (roadmap 4.2.4.2), so a program cannot add a frame or a transform |
 | `UnitSphericalCosLatDifferential` | Not yet built | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
 | `UnitSphericalDifferential` | Not yet built | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
-| `UnitSphericalRepresentation` | Mapped | [Angles and points on the sky](sky-functions.md#points-in-space) |
+| `UnitSphericalRepresentation` | Not yet built | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
 | `UnknownSiteException` | Not yet built | Roadmap 4.2.4: a bad angle raises `ValueError` and an unknown site `KeyError` meanwhile |
 | `WGS72GeodeticRepresentation` | Not yet built | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
 | `WGS84GeodeticRepresentation` | Not yet built | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
-| `angular_separation` | Mapped | [Angles and points on the sky](sky-functions.md#between-two-points) |
-| `cartesian_to_spherical` | Mapped | [Angles and points on the sky](sky-functions.md#points-in-space) |
+| `angular_separation` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
+| `cartesian_to_spherical` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
 | `concatenate` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
 | `concatenate_representations` | Not yet built | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
 | `custom_stokes_symbol_mapping` | Not yet built | Roadmap 4.2.4: spectral and Stokes coordinates |
@@ -173,22 +173,22 @@ where.
 | `get_body` | Mapped | [`get_body`](sky-coordinates.md) |
 | `get_body_barycentric` | Mapped | [`get_body_barycentric`](sky-bodies.md#where-a-body-is-from-the-barycentre); always in au |
 | `get_body_barycentric_posvel` | Mapped | [`get_body_barycentric_posvel`](sky-bodies.md#where-a-body-is-from-the-barycentre); always in au and au a day |
-| `get_constellation` | Mapped | [Angles and points on the sky](sky-functions.md#constellations) |
-| `get_icrs_coordinates` | Mapped | [`SkyCoord.from_name`](sky-coordinates.md) as a function, answered offline |
+| `get_constellation` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
+| `get_icrs_coordinates` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
 | `get_sun` | Mapped | [`get_sun`](sky-coordinates.md) |
-| `golden_spiral_grid` | Mapped | [Angles and points on the sky](sky-functions.md#points-in-space) |
-| `is_rotation_or_reflection` | Mapped | [Angles and points on the sky](sky-functions.md#points-in-space) |
+| `golden_spiral_grid` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
+| `is_rotation_or_reflection` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
 | `make_transform_graph_docs` | Not provided | The transform graph: the frames are a closed set that `transform_to` connects directly (roadmap 4.2.4.2), so a program cannot add a frame or a transform |
-| `match_coordinates_3d` | Mapped | [Angles and points on the sky](sky-functions.md#matching-in-space) |
+| `match_coordinates_3d` | Not yet built | Roadmap 4.2.4; `match_coordinates_sky` matches by angle |
 | `match_coordinates_sky` | Mapped | [Matching catalogs](sky-matching.md) |
-| `offset_by` | Mapped | [Angles and points on the sky](sky-functions.md#between-two-points) |
-| `position_angle` | Mapped | [Angles and points on the sky](sky-functions.md#between-two-points) |
-| `rotation_matrix` | Mapped | [Angles and points on the sky](sky-functions.md#points-in-space) |
-| `search_around_3d` | Mapped | [Angles and points on the sky](sky-functions.md#matching-in-space) |
+| `offset_by` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
+| `position_angle` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
+| `rotation_matrix` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
+| `search_around_3d` | Not yet built | Roadmap 4.2.4; `search_around_sky` searches by angle |
 | `search_around_sky` | Mapped | [Matching catalogs](sky-matching.md) |
 | `solar_system_ephemeris` | Not provided | Program-wide state; the settings file's `solar_system_ephemeris` line and `get_body`'s `ephemeris=` name the file ([JPL ephemeris files](jpl-ephemeris.md)) |
-| `spherical_to_cartesian` | Mapped | [Angles and points on the sky](sky-functions.md#points-in-space) |
-| `uniform_spherical_random_surface` | Mapped | [Angles and points on the sky](sky-functions.md#points-in-space) |
+| `spherical_to_cartesian` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
+| `uniform_spherical_random_surface` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
 | `uniform_spherical_random_volume` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
 
 ## `astropy.cosmology`
@@ -275,64 +275,64 @@ where.
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
 | `BITPIX2DTYPE` | Not provided | NumPy dtype tables: an array's element type gives its `BITPIX` ([FITS files](data-files.md#fits-files)) |
-| `BinTableHDU` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `BinTableHDU` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
 | `Card` | Mapped | [FITS headers](fits-headers.md#index-access-comments-and-cards): `fits.Card`, `value` typed by the context (card 206) |
-| `ColDefs` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
-| `Column` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `ColDefs` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `Column` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
 | `CompImageHDU` | Mapped | [`CompImageHDU`](fits-compressed.md#compressed-images) |
-| `CompImageHeader` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
-| `CompImageSection` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
-| `DELAYED` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `CompImageHeader` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `CompImageSection` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `DELAYED` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
 | `DTYPE2BITPIX` | Not provided | NumPy dtype tables: an array's element type gives its `BITPIX` ([FITS files](data-files.md#fits-files)) |
-| `Delayed` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
-| `ExtensionHDU` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `Delayed` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `ExtensionHDU` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
 | `FITSDiff` | Not yet built | Roadmap 4.2.5: comparing files |
-| `FitsHDU` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
-| `Group` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
-| `GroupData` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
-| `GroupsHDU` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `FitsHDU` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `Group` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `GroupData` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `GroupsHDU` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
 | `Gzip1` | Not provided | The codecs behind `CompImageHDU`: `compression_type` names them ([Compressed images](fits-compressed.md#compressed-images)) |
 | `Gzip2` | Not provided | The codecs behind `CompImageHDU`: `compression_type` names them ([Compressed images](fits-compressed.md#compressed-images)) |
 | `HCompress1` | Not yet built | Roadmap 4.2.5.4 |
 | `HDUDiff` | Not yet built | Roadmap 4.2.5: comparing files |
-| `HDUList` | Mapped | [`HDUList`](data-files.md#opening-a-file), from `fits.open`, for reading |
+| `HDUList` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
 | `HeaderDiff` | Not yet built | Roadmap 4.2.5: comparing files |
 | `ImageDataDiff` | Not yet built | Roadmap 4.2.5: comparing files |
-| `ImageHDU` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
-| `InvalidHDUException` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `ImageHDU` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `InvalidHDUException` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
 | `NoCompress` | Not provided | The codecs behind `CompImageHDU`: `compression_type` names them ([Compressed images](fits-compressed.md#compressed-images)) |
-| `NonstandardExtHDU` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `NonstandardExtHDU` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
 | `PLIO1` | Not provided | The codecs behind `CompImageHDU`: `compression_type` names them ([Compressed images](fits-compressed.md#compressed-images)) |
-| `PrimaryHDU` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `PrimaryHDU` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
 | `Quantize` | Not provided | The codecs behind `CompImageHDU`: `compression_type` names them ([Compressed images](fits-compressed.md#compressed-images)) |
 | `RawDataDiff` | Not yet built | Roadmap 4.2.5: comparing files |
 | `Rice1` | Not provided | The codecs behind `CompImageHDU`: `compression_type` names them ([Compressed images](fits-compressed.md#compressed-images)) |
-| `Section` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
-| `StreamingHDU` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `Section` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `StreamingHDU` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
 | `TableDataDiff` | Not yet built | Roadmap 4.2.5: comparing files |
-| `TableHDU` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
-| `Undefined` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `TableHDU` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `Undefined` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
 | `_CompBinTableHDU` | Not provided | Private: the name starts with `_` |
 | `_bintable_header_to_image_header` | Not provided | Private: the name starts with `_` |
 | `_image_header_to_empty_bintable` | Not provided | Private: the name starts with `_` |
 | `_validate_tile_shape` | Not provided | Private: the name starts with `_` |
-| `append` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `append` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
 | `compress_image_data` | Not provided | The codecs behind `CompImageHDU`: `compression_type` names them ([Compressed images](fits-compressed.md#compressed-images)) |
 | `decompress_image_data_section` | Not provided | The codecs behind `CompImageHDU`: `compression_type` names them ([Compressed images](fits-compressed.md#compressed-images)) |
 | `delval` | Mapped | [`delval`](data-files.md#changing-and-listing-a-file) |
-| `fitsopen` | Mapped | [`fitsopen`](data-files.md#opening-a-file) |
+| `fitsopen` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
 | `getdata` | Mapped | [`getdata`](data-files.md#fits-files) |
 | `getheader` | Mapped | [`getheader`](data-files.md#fits-files) |
 | `getval` | Mapped | [`getval`](data-files.md#changing-and-listing-a-file) |
 | `info` | Mapped | [`info`](data-files.md#changing-and-listing-a-file) |
 | `printdiff` | Not yet built | Roadmap 4.2.5: comparing files |
-| `register_hdu` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `register_hdu` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
 | `setval` | Mapped | [`setval`](data-files.md#changing-and-listing-a-file) |
-| `table_to_hdu` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
-| `tabledump` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
-| `tableload` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
-| `unregister_hdu` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
-| `update` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `table_to_hdu` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `tabledump` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `tableload` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `unregister_hdu` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `update` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
 | `writeto` | Mapped | [`writeto`](data-files.md#fits-files) |
 
 ## `astropy.modeling`

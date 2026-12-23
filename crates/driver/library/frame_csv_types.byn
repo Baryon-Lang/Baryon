@@ -17,12 +17,11 @@ Cost: a column of a narrow type is read into an array of `i64` or `f64` first, w
 once the narrow array is filled.
 """
 
-from frame_csv import csv_floats_as, csv_refused, csv_there, csv_whole
-from frame_csv_parts import csv_cell, csv_column, csv_rows
+from frame_csv import csv_bad, csv_empty, csv_floats_as, csv_there, csv_whole
 
 
 def csv_i8(
-    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int, optional: bool, name: str
+    data: Array[u8, 1], bounds: list[int], column: int, columns: int, optional: bool, name: str
 ) -> Raises[Array[i8, 1], OSError | ValueError]:
     """Column `column` of the `columns` that `bounds` holds, named `name`, read as `i8`, as
     `csv_whole` reads it: a cell outside the type's range is a `ValueError`."""
@@ -34,7 +33,7 @@ def csv_i8(
 
 
 def csv_i16(
-    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int, optional: bool, name: str
+    data: Array[u8, 1], bounds: list[int], column: int, columns: int, optional: bool, name: str
 ) -> Raises[Array[i16, 1], OSError | ValueError]:
     """Column `column` of the `columns` that `bounds` holds, named `name`, read as `i16`, as
     `csv_whole` reads it: a cell outside the type's range is a `ValueError`."""
@@ -46,7 +45,7 @@ def csv_i16(
 
 
 def csv_i32(
-    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int, optional: bool, name: str
+    data: Array[u8, 1], bounds: list[int], column: int, columns: int, optional: bool, name: str
 ) -> Raises[Array[i32, 1], OSError | ValueError]:
     """Column `column` of the `columns` that `bounds` holds, named `name`, read as `i32`, as
     `csv_whole` reads it: a cell outside the type's range is a `ValueError`."""
@@ -59,7 +58,7 @@ def csv_i32(
 
 
 def csv_u8(
-    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int, optional: bool, name: str
+    data: Array[u8, 1], bounds: list[int], column: int, columns: int, optional: bool, name: str
 ) -> Raises[Array[u8, 1], OSError | ValueError]:
     """Column `column` of the `columns` that `bounds` holds, named `name`, read as `u8`, as
     `csv_whole` reads it: a cell outside the type's range is a `ValueError`."""
@@ -71,7 +70,7 @@ def csv_u8(
 
 
 def csv_u16(
-    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int, optional: bool, name: str
+    data: Array[u8, 1], bounds: list[int], column: int, columns: int, optional: bool, name: str
 ) -> Raises[Array[u16, 1], OSError | ValueError]:
     """Column `column` of the `columns` that `bounds` holds, named `name`, read as `u16`, as
     `csv_whole` reads it: a cell outside the type's range is a `ValueError`."""
@@ -83,7 +82,7 @@ def csv_u16(
 
 
 def csv_u32(
-    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int, optional: bool, name: str
+    data: Array[u8, 1], bounds: list[int], column: int, columns: int, optional: bool, name: str
 ) -> Raises[Array[u32, 1], OSError | ValueError]:
     """Column `column` of the `columns` that `bounds` holds, named `name`, read as `u32`, as
     `csv_whole` reads it: a cell outside the type's range is a `ValueError`."""
@@ -94,61 +93,41 @@ def csv_u32(
     return result
 
 
-def _u64_cell(data: Array[u8, 1], start: int, end: int, optional: bool) -> Raises[u64, ValueError]:
-    """The cell from `start` to `end` as `csv_u64` reads one. A `ValueError`, whose message
-    nobody sees, when it is not a `u64`."""
-    if start == end:
-        if not optional:
-            raise ValueError("empty")
-        return u64(0)
-    most = ~u64(0)
-    text = data[start:end].decode().strip()
-    digits = text[1:] if text.startswith("+") else text.copy()
-    if digits == "":
-        raise ValueError("no digits")
-    value = u64(0)
-    for digit in digits:
-        found = "0123456789".find(digit)
-        if found < 0:
-            raise ValueError("not a digit")
-        last = u64(found)
-        if value > (most - last) // u64(10):
-            raise ValueError("past the largest")
-        value = value * u64(10) + last
-    return value
-
-
 def csv_u64(
-    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int, optional: bool, name: str
+    data: Array[u8, 1], bounds: list[int], column: int, columns: int, optional: bool, name: str
 ) -> Raises[Array[u64, 1], OSError | ValueError]:
     """Column `column` of the `columns` that `bounds` holds, named `name`, read as `u64`: each
     cell is digits alone, with an optional `+` before them and spaces around them allowed.
     A number past 2^64 - 1, or anything else, is a `ValueError`. An empty cell is 0 when
-    `optional` and a `ValueError` otherwise. It reads the rows as `csv_floats_as` does."""
-    rows = csv_rows(bounds)
-    cells = csv_column(bounds, columns, column)
-    result: Array[u64, 1] = Array.zeros(rows, dtype=u64)
-    if bounds.shape[0] > 1:
-        failed = 0
-        for row in prange(rows):
-            start, end = csv_cell(bounds, cells, row)
-            try:
-                result[row] = _u64_cell(data, start, end, optional)
-            except ValueError:
-                failed += 1
-        if failed == 0:
-            return result
+    `optional` and a `ValueError` otherwise."""
+    rows = len(bounds) // (2 * columns)
+    result = Array.fill((rows,), u64(0))
+    most = ~u64(0)
     for row in range(rows):
-        start, end = csv_cell(bounds, cells, row)
-        try:
-            result[row] = _u64_cell(data, start, end, optional)
-        except ValueError:
-            raise ValueError(csv_refused(data, start, end, name, row, "u64"))
+        at = 2 * (row * columns + column)
+        if bounds[at] == bounds[at + 1]:
+            if not optional:
+                raise ValueError(csv_empty(name, row))
+            continue
+        text = data[bounds[at] : bounds[at + 1]].decode().strip()
+        digits = text[1:] if text.startswith("+") else text.copy()
+        if digits == "":
+            raise ValueError(csv_bad(name, row, text, "u64"))
+        value = u64(0)
+        for digit in digits:
+            found = "0123456789".find(digit)
+            if found < 0:
+                raise ValueError(csv_bad(name, row, text, "u64"))
+            last = u64(found)
+            if value > (most - last) // u64(10):
+                raise ValueError(csv_bad(name, row, text, "u64"))
+            value = value * u64(10) + last
+        result[row] = value
     return result
 
 
 def csv_f32(
-    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int, optional: bool, name: str
+    data: Array[u8, 1], bounds: list[int], column: int, columns: int, optional: bool, name: str
 ) -> Raises[Array[f32, 1], OSError | ValueError]:
     """Column `column` of the `columns` that `bounds` holds, named `name`, read as `f32`, as
     `csv_floats_as` reads it: each cell as `f64`, rounded to the nearest `f32`."""

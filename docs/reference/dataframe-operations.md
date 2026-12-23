@@ -120,8 +120,8 @@ With five trades of the symbols 7, 3, 7, 3 and 9, this prints:
   no row index; pandas makes them the index, and shows this frame after `reset_index()`.
 - **The groups come out sorted by their keys**, rising, and rows keep their order inside a
   group, which is what `first` and `last` see. `df.groupby("symbol", sort=False)` gives the
-  groups in the order their keys first appear in the frame instead, as in pandas; it finds
-  the groups as without `sort=False`, and then puts the result's rows in that order, which
+  groups in the order their keys first appear in the frame instead, as in pandas; it still
+  sorts the rows to find the groups, and then puts the result's rows in that order, which
   costs one more sort of a number for each group and a copy of the reduced columns. A key
   of `str` is in the order of Python's `<`, by code point, and texts are one group only
   when exactly equal.
@@ -159,10 +159,7 @@ With five trades of the symbols 7, 3, 7, 3 and 9, this prints:
   column that is not `f64` or `i64` is converted to one of them first, which copies it.
   A `sum` or a `mean` of floats by one key that is not a float reads the rows once in the
   order they are stored when the keys lie close together, which whole numbers counted from
-  a small base, `bool`s and text do. When the one key is such a whole number, `bool` or text and
-  cannot be `None`, and no reduction is a `median` or `nunique`, the `min`, `max`, `first` or
-  `last` of text, or any but `size` of a column that may hold `None`, the rows are not sorted at
-  all, and every core reads a part of them; the digits do not depend on how many cores there are.
+  a small base, `bool`s and text do.
 - **Sums of floats are correctly rounded**: they use `math.fsum`, which loses nothing to
   the order of the values. pandas's sums are compensated but not exact, so a last digit can
   differ; so can that of `var` and `std` of an `f32` column, which are worked out in `f64`

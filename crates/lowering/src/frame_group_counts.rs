@@ -18,28 +18,22 @@ impl<'db> Builder<'db> {
     /// The place of a new array holding the number of rows of each group of `groups`, the
     /// `size` of `agg`: every row counts, one whose value is `None` or NaN too. The library's
     /// `group_integers` counts the rows of each group for any column, here the rows'
-    /// positions, and `keyed_integers`, where the rows are not sorted, for the key itself.
-    /// Cost: one pass over the groups, or over the rows.
+    /// positions. Cost: one pass over the groups.
     pub(crate) fn group_sizes(&mut self, groups: &Groups, node: NodeId) -> Option<Place> {
         let int = self.int_type();
         let positions = self.positions_type();
+        let count = vec![Place::from(groups.count)];
+        let rows = self.frame_call("row_positions", Vec::new(), count, positions, node)?;
+        self.drop_later(rows);
         let how = Operand::Constant(Constant::integer(int, 5));
         let how = self.held(int, how, node);
-        let (function, mut arguments) = match &groups.key {
-            Some(key) if groups.firsts => ("keyed_integers", vec![key.clone(), key.clone()]),
-            _ => {
-                let count = vec![Place::from(groups.count)];
-                let rows = self.frame_call("row_positions", Vec::new(), count, positions, node)?;
-                self.drop_later(rows);
-                ("group_integers", vec![Place::from(rows)])
-            }
-        };
-        arguments.extend([
+        let arguments = vec![
+            Place::from(rows),
             Place::from(groups.order),
             Place::from(groups.starts),
             Place::from(how),
-        ]);
-        let sizes = self.frame_call(function, Vec::new(), arguments, positions, node)?;
+        ];
+        let sizes = self.frame_call("group_integers", Vec::new(), arguments, positions, node)?;
         Some(Place::from(sizes))
     }
 
@@ -108,7 +102,6 @@ impl<'db> Builder<'db> {
             count: groups.count,
             gaps: true,
             key: None,
-            firsts: false,
         })
     }
 }

@@ -80,12 +80,6 @@ from images_filters_places import motion_blur as motion_blur
 from images_filters_places import tileable_blur as tileable_blur
 from images_filters_places import variable_blur as variable_blur
 from images_filters_places import zoom_blur as zoom_blur
-from images_filters_range import Dots as Dots
-from images_filters_range import color_to_grey as color_to_grey
-from images_filters_range import dither as dither
-from images_filters_range import retinex as retinex
-from images_filters_range import stress as stress
-from images_filters_range import tone_map as tone_map
 from images_filters_tones import Grey as Grey
 from images_filters_tones import brightness_contrast as brightness_contrast
 from images_filters_tones import channel_mixer as channel_mixer

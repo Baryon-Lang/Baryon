@@ -10,7 +10,6 @@ the mode of the picture given, and its alpha.
 from images import Image
 from images_colors import encoded, linear
 from images_modes import depth_in
-from images_solid import solid_mode
 from images_tables import (
     Tables,
     byte_for_number,
@@ -39,7 +38,7 @@ def samples_changed[S](
 ) -> Raises[Image, ValueError]:
     """`image` with each sample but an alpha, an sRGB number from 0 to 1, put through `change`. For
     8 and 16 bits that is done once for each number there is, and the samples are looked up."""
-    depth = depth_in(solid_mode(image))
+    depth = depth_in(image.mode)
     if depth == 8:
         bytes = Array.zeros(256, u8)
         for i in range(256):
@@ -68,7 +67,7 @@ def numbers_changed[S](
     """`image` with the red, green and blue of each pixel, sRGB numbers from 0 to 1, put through
     `change`. A grey pixel has three equal ones, and what comes back is weighed into a grey as
     `Image.convert` does."""
-    tables, depth = no_tables(), depth_in(solid_mode(image))
+    tables, depth = no_tables(), depth_in(image.mode)
     if depth == 8:
         bytes = image.to_array(u8)
         return Image.fromarray(
@@ -99,7 +98,7 @@ def light_changed[S](
     change: Callable[[tuple[f64, f64, f64], S], tuple[f64, f64, f64]],
 ) -> Raises[Image, ValueError]:
     """`numbers_changed` on the linear light of each pixel, 0 to 1."""
-    depth = depth_in(solid_mode(image))
+    depth = depth_in(image.mode)
     if depth == 8:
         bytes, tables = image.to_array(u8), byte_tables()
         return Image.fromarray(

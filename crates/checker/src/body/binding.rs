@@ -31,7 +31,7 @@ impl<'db> Body<'db> {
             [target] => self.declared(*target),
             _ => None,
         };
-        let ty = self.swap_or_value(&targets, value, expected);
+        let ty = self.expression(value, expected);
         if !self.unpacks_copies(&targets, ty) {
             self.consume(value, ty);
         }

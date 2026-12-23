@@ -2,8 +2,8 @@
 
 `images.selections` picks out a part of a picture from [`images`](images.md), as GIMP's selection
 tools and its Select menu do, so that a filter or a layer changes only that part. It is a
-**preview**: [1.0.0 does not promise](README.md#what-100-promises) to keep it as it is, and a later
-release may change its names and forms. [Roadmap](../../ROADMAP.md) 4.8.13 lists what follows.
+**preview**: a later release may change its names and forms. [Roadmap](../../ROADMAP.md) 4.8.13
+lists what follows.
 
 | Name | What it does |
 | --- | --- |
@@ -84,8 +84,8 @@ it, once or more.
 
 ## By colour
 
-`threshold` says how far from the wanted colour a pixel may be, by CIEDE2000, the standard measure
-of how different two colours look to the eye:
+`threshold` says how far from the wanted colour a pixel may be, by CIEDE2000, the standard measure of
+how different two colours look to the eye:
 
 | Threshold | What it takes in |
 | --- | --- |
@@ -197,8 +197,8 @@ background of another colour that shows as a faint rim.
 ## Joining
 
 `|` adds two selections, `&` keeps what is in both, `-` takes the second away and `~` turns one
-round. Of two partly selected pixels `|` takes the larger number and `&` the smaller, so an edge
-does not get harder when a selection is joined with itself. Both must be for pictures of one size.
+round. Of two partly selected pixels `|` takes the larger number and `&` the smaller, so an edge does
+not get harder when a selection is joined with itself. Both must be for pictures of one size.
 
 ## Changing
 
@@ -242,8 +242,8 @@ It prints:
 
 ## As numbers and as a picture
 
-`to_array()` gives the numbers, rows by columns, and `from_array` takes such an array, so a
-selection can come from any sum:
+`to_array()` gives the numbers, rows by columns, and `from_array` takes such an array, so a selection
+can come from any sum:
 
 ```python
 from images.selections import Selection
@@ -352,5 +352,5 @@ On 4 cores, for a photograph of 24 million 8-bit pixels: `by_color` 1.8 seconds,
 `scissors` takes 0.6 seconds between two points 800 pixels apart. That grows with the square of the
 distance, so an outline round a whole large photograph is faster with more points.
 
-`foreground` takes 2.3 seconds in a picture of 4 million pixels where 150,000 are to be found, and
-5.2 where 750,000 are. It needs about 200 bytes for each pixel of the box around those.
+`foreground` takes 2.3 seconds in a picture of 4 million pixels where 150,000 are to be found, and 5.2
+where 750,000 are. It needs about 200 bytes for each pixel of the box around those.

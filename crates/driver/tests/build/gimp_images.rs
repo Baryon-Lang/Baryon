@@ -206,7 +206,7 @@ one colour: 0.25 0.25 0.25 0
 rgb8.png: RGB, equal
 rgba8.png: RGBA, equal
 grey8.png: L, equal
-indexed.png: P, equal
+indexed.png: RGB, equal
 rgb16.png: RGB;16, equal
 rgba16.png: RGBA;16, equal
 grey16.png: LA;16, equal

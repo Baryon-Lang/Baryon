@@ -13,7 +13,6 @@ from images_colors import linear
 from images_light import image_of, light_of
 from images_named import color_of
 from images_smooth import curvature_blurred
-from images_solid import solid_mode
 from images_whole import closed, opened
 
 
@@ -32,7 +31,7 @@ def box_blur(image: Image, radius: int = 2) -> Raises[Image, ValueError]:
     `ValueError` when `radius` is not from 0 to 1000000.
     """
     check_count("radius", radius, 0, 1000000)
-    return image_of(boxed(light_of(image), radius), solid_mode(image))
+    return image_of(boxed(light_of(image), radius), image.mode)
 
 
 def selective_blur(
@@ -54,7 +53,7 @@ def selective_blur(
     check_radius(radius)
     check_share("threshold", threshold)
     numbers = selected(image.to_array(f32), radius, threshold)
-    return Image.fromarray(numbers).convert(solid_mode(image))
+    return Image.fromarray(numbers).convert(image.mode)
 
 
 def mean_curvature_blur(image: Image, steps: int = 20) -> Raises[Image, ValueError]:

@@ -375,9 +375,6 @@ platform Baryon supports is little-endian, so a file written on one reads on any
 | `Array.fromfile(path, dtype)` | `Array[dtype, 1]` | reads every element in the file |
 | `Array.fromfile(path, dtype, count=n, offset=k)` | `Array[dtype, 1]` | skips `k` bytes, then reads `n` elements |
 
-A file of more than 4 MiB is read in pieces on every core: 424 MB that the system already holds in
-memory take 0.05 s on 4 cores, where one core took 0.15 s.
-
 Each can fail with [`OSError`](#errors-oserror). A simulation saves its state and picks it up
 again in a later run:
 

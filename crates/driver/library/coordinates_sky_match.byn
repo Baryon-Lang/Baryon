@@ -82,7 +82,7 @@ def unit_points(h: HeldMany) -> Array[f64, 2]:
     return out
 
 
-def has_nan(points: Array[f64, 2]) -> bool:
+def _has_nan(points: Array[f64, 2]) -> bool:
     """Whether any coordinate of `points` is NaN."""
     found = 0
     for i in prange(points.shape[0]):
@@ -97,12 +97,12 @@ def sky_tree(h: HeldMany) -> Raises[Tree, ValueError]:
     10 points split in the middle of each box. Raises `ValueError` with AstroPy's message when a
     position is NaN."""
     points = unit_points(h)
-    if has_nan(points):
+    if _has_nan(points):
         raise ValueError("Catalog coordinates cannot contain NaN entries.")
     return built(points, 10, False, False)
 
 
-def point_row(points: Array[f64, 2], i: int) -> Array[f64, 1]:
+def _point(points: Array[f64, 2], i: int) -> Array[f64, 1]:
     """Row `i` of `points`."""
     x = Array.zeros(3)
     x[0] = points[i, 0]
@@ -287,7 +287,7 @@ def _query_order(points: Array[f64, 2]) -> Array[int, 1]:
     return keys.argsort()
 
 
-def held_apart(here: Held[f64], there: Held[f64]) -> f64:
+def _degrees(here: Held[f64], there: Held[f64]) -> f64:
     """The angle in degrees between `here` and `there`, already in one frame, as AstroPy's
     `here.separation(there)` measures it."""
     first = held_radians(here)
@@ -296,7 +296,7 @@ def held_apart(here: Held[f64], there: Held[f64]) -> f64:
     return angle_to(vincenty(apart, lat1, lat2), "rad", "deg")
 
 
-def point_parsecs(h: Held[f64]) -> Vec3:
+def _point_parsecs(h: Held[f64]) -> Vec3:
     """The position `h` as a point in parsecs, AstroPy's `represent_as(CartesianRepresentation)`:
     the point a turn kept, or ERFA's `s2p` of the angles and distance."""
     if h.is_vector:
@@ -313,7 +313,7 @@ def _parsecs(here: Held[f64], there: Held[f64]) -> f64:
     since a catalog may lack the distance of some of its rows (roadmap 1.9.1429)."""
     if isnan(here.distance) or isnan(there.distance):
         return nan
-    return pm(pmp(point_parsecs(here), point_parsecs(there)))
+    return pm(pmp(_point_parsecs(here), _point_parsecs(there)))
 
 
 def directions(h: HeldMany) -> HeldMany:
@@ -348,7 +348,7 @@ def matched(
     size = catalog.lon.shape[0]
     tree = sky_tree(catalog)
     points = unit_points(found)
-    if has_nan(points):
+    if _has_nan(points):
         raise ValueError("Matching coordinates cannot contain NaN entries.")
     if nthneighbor < 1:
         raise ValueError("zero-size array to reduction operation maximum which has no identity")
@@ -362,7 +362,7 @@ def matched(
             in_order[r] = nearest_one(tree, points[i, 0], points[i, 1], points[i, 2])
         else:
             wanted = [nthneighbor]
-            nearest_found = nearest(tree, point_row(points, i), wanted, 0.0, 2.0, inf)
+            nearest_found = nearest(tree, _point(points, i), wanted, 0.0, 2.0, inf)
             in_order[r] = nearest_found[1][0]
     for r in range(n):
         indices[order[r]] = in_order[r]
@@ -374,7 +374,7 @@ def matched(
         raise IndexError(f"index {size} is out of bounds for axis 0 with size {size}")
     degrees = Array.zeros(n)
     for i in prange(n):
-        degrees[i] = held_apart(held_at(catalog, indices[i]), held_at(seen, i))
+        degrees[i] = _degrees(held_at(catalog, indices[i]), held_at(seen, i))
     parsecs = Array.zeros(n)
     for i in prange(n):
         parsecs[i] = _parsecs(held_at(catalog, indices[i]), held_at(spaced, i))
@@ -420,25 +420,16 @@ def pairs_within(
     chief designer, 2026-12-14, for the `spatial` module). Raises `ValueError`
     with AstroPy's message for a NaN position in either set."""
     points = unit_points(first)
-    if has_nan(points):
+    if _has_nan(points):
         raise ValueError("Catalog coordinates cannot contain NaN entries.")
     tree = sky_tree(second)
-    return pairs_near(points, tree, first, back, [chord(radius) for radius in radii])
-
-
-def pairs_near(
-    points: Array[f64, 2], tree: Tree, first: HeldMany, back: HeldMany, radii: list[f64],
-) -> Pairs:
-    """Every pair of a row of `points`, those of the positions `first`, and a point of `tree` at
-    most `radii[i]` away in a straight line, with the angle and the distance between the two
-    positions measured from `first` to `back`, those of the tree in `first`'s frame."""
     n = first.lon.shape[0]
     found: list[list[int]] = []
     for i in range(n):
         found.append([])
     counts: Array[int, 1] = Array.zeros(n, dtype=int)
     for i in prange(n):
-        within = _within(tree, point_row(points, i), radii[i])
+        within = _within(tree, _point(points, i), chord(radii[i]))
         counts[i] = len(within)
         found[i] = within
     total = 0
@@ -454,7 +445,7 @@ def pairs_near(
             at += 1
     degrees = Array.zeros(total)
     for k in prange(total):
-        degrees[k] = held_apart(held_at(first, ones[k]), held_at(back, twos[k]))
+        degrees[k] = _degrees(held_at(first, ones[k]), held_at(back, twos[k]))
     parsecs = Array.zeros(total)
     for k in prange(total):
         parsecs[k] = _parsecs(held_at(first, ones[k]), held_at(back, twos[k]))

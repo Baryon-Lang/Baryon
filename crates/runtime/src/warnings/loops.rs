@@ -330,20 +330,11 @@ impl LoopWarnings {
         }
     }
 
-    /// Takes the warnings `chunk` holds, if any, for [`replay`](Self::replay). This runs once per
-    /// chunk, so the usual case, a chunk that held none, is only a test in the caller's own code.
-    #[inline]
+    /// Takes the warnings `chunk` holds, if any, for [`replay`](Self::replay).
     fn keep(&self, chunk: &mut Chunk) {
-        if !chunk.held.is_empty() {
-            self.keep_held(chunk);
+        if chunk.held.is_empty() {
+            return;
         }
-    }
-
-    /// Takes the warnings `chunk` holds, apart from [`keep`](Self::keep) so that the compiler
-    /// builds the test there into its callers. With both in one function, a loop of many small
-    /// chunks ran 2.7 percent more instructions (roadmap 1.9.2162).
-    #[cold]
-    fn keep_held(&self, chunk: &mut Chunk) {
         let kept = Kept {
             index: chunk.index,
             refiltered: chunk.refiltered,

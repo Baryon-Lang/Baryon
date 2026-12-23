@@ -28,7 +28,6 @@ the mapped columns.
 """
 
 from frame_csv import csv_cells
-from frame_csv_parts import csv_cell, csv_column, csv_rows
 from frame_fits import fits_codes, fits_first_table, fits_table_plan
 from frame_fits_columns import fits_table_optional_f64, fits_table_read
 from frame_fits_whole import fits_table_optional_i64, fits_table_optional_str
@@ -102,13 +101,14 @@ def _delimited(
     data = found[0].copy()
     bounds = found[1].copy()
     count = len(names)
-    rows = csv_rows(bounds)
+    rows = len(bounds) // (2 * count) if count > 0 else 0
     columns: list[CatalogColumn] = []
     for column in range(count):
         texts: list[str] = []
-        cells = csv_column(bounds, count, column)
         for row in range(rows):
-            start, end = csv_cell(bounds, cells, row)
+            at = 2 * (row * count + column)
+            start = bounds[at]
+            end = bounds[at + 1]
             texts.append(data[start:end].decode().strip() if end > start else "")
         columns.append(_text(texts))
     return columns

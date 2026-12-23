@@ -5,7 +5,6 @@
 //! What each file holds in each mode is in `tests/fixtures/images`; its `README.md` says how it
 //! was worked out.
 
-use super::images_maths::printed_beside;
 use super::{baryon_build, package, program_command, stderr};
 use std::fs;
 use std::io;
@@ -72,7 +71,7 @@ ValueError: unknown file extension: .webp
 ValueError: unknown file extension: 
 ValueError: compress_level is 0 to 9, not 10
 OSError: ErrorKind.FILE_NOT_FOUND No such file or directory missing/picture.png
-OSError: ErrorKind.INVALID_DATA cannot write mode RGB;F as PNG: change it first, `image.convert(\"RGB;16\")` 
+OSError: ErrorKind.INVALID_DATA cannot write mode RGB;F as PNG 
 ValueError: cannot write empty image
 OSError: ErrorKind.FILE_NOT_FOUND No such file or directory nowhere.png
 OSError: ErrorKind.INVALID_DATA cannot identify image file numbers.txt
@@ -140,15 +139,15 @@ it has 2 pages, counted from 0, and page -1 was asked for
 (30, 20) JPEG file: it is 30 by 20, more than the limit of 599 pixels
 (30, 20) TIFF file: it is 30 by 20, more than the limit of 599 pixels
 it has 1 page, counted from 0, and page 1 was asked for
-OSError cannot write mode RGBA as JPEG: change it first, `image.convert(\"RGB\")`
-OSError cannot write mode I;16 as JPEG: change it first, `image.convert(\"L\")`
-OSError cannot write mode L;F as PNG: change it first, `image.convert(\"I;16\")`
+OSError cannot write mode RGBA as JPEG
+OSError cannot write mode I;16 as JPEG
+OSError cannot write mode L;F as PNG
 ValueError ValueError(message='quality is 1 to 100, not 0')
 ValueError ValueError(message='unknown file extension: .webp')
 ValueError ValueError(message='cannot write empty image')
 ";
 
-/// The 497 files of the older formats that `classic.rs` tries on their readers open by
+/// The 424 files of the older formats that `classic.rs` tries on their readers open by
 /// `Image.open`, every mode is saved in every format that has room for it and comes back, and the
 /// rest is refused.
 ///
@@ -168,7 +167,6 @@ fn classic_formats_open_and_save() -> io::Result<()> {
             ("icons.txt", include_str!("../fixtures/classic/icons.txt")),
             ("raster.txt", include_str!("../fixtures/classic/raster.txt")),
             ("hdr.txt", include_str!("../fixtures/classic/hdr.txt")),
-            ("dds.txt", include_str!("../fixtures/classic/dds.txt")),
         ],
     )?;
     assert_eq!(
@@ -210,26 +208,6 @@ images do not match
     Ok(())
 }
 
-/// A picture with a palette keeps it in files and where pixels only move, gives what its colours
-/// give everywhere else, and palettes are chosen for pictures without.
-///
-/// # Errors
-///
-/// Fails when the package cannot be written or the program cannot be run.
-#[test]
-fn palettes_are_kept_and_chosen() -> io::Result<()> {
-    let found = printed(
-        "images-palettes",
-        include_str!("../fixtures/images/palettes.byn"),
-        &[],
-    )?;
-    assert_eq!(
-        found,
-        include_str!("../fixtures/images/palettes_printed.txt")
-    );
-    Ok(())
-}
-
 /// Pictures of noise resized with every filter, turned, cropped and pasted are Pillow's: exactly in
 /// 8 bits, to one step in 16, and to the rounding of `f32` in float.
 #[test]
@@ -239,7 +217,7 @@ fn sizes_turns_crops_and_pastes_are_pillows() -> io::Result<()> {
         include_str!("../fixtures/images/sizes.byn"),
         &[("sizes.txt", include_str!("../fixtures/images/sizes.txt"))],
     )?;
-    assert_eq!(found, "619 as Pillow\n");
+    assert_eq!(found, "565 as Pillow\n");
     Ok(())
 }
 
@@ -260,7 +238,6 @@ fn drawings_and_colours_are_pillows() -> io::Result<()> {
 617 shapes cover Pillow's pixels
 632 colours are Pillow's
 65535 32896 257 514
-True
 [1.  0.2 0.2 0.2 1. ]
 [  0   0   0 255] [1 2 3 4]
 0 pixels moved wrongly; (7, 5)
@@ -272,8 +249,6 @@ unknown color specifier: 'rgb(1,2)'
 unknown color specifier: 'rgb(1,2,256)'
 unknown color specifier: 'rgb(1,-2,3)'
 unknown color specifier: '#é'
-unknown color specifier: 'nocolor'
-unknown color specifier: 'nocolor'
 x1 must be greater than or equal to x0
 y1 must be greater than or equal to y0
 an ellipse is at most 46340 pixels wide and high
@@ -291,12 +266,12 @@ fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
     page_holds(
         "images",
         include_str!("../../../../docs/reference/images.md"),
-        10,
+        9,
     )
 }
 
 /// Checks that each of the `count` programs of a reference page, called `title`, prints what the
-/// page says. The font of the tests lies beside each, for those that draw text.
+/// page says.
 ///
 /// # Errors
 ///
@@ -311,8 +286,7 @@ pub(super) fn page_holds(title: &str, page: &str, count: usize) -> io::Result<()
         let expected = shown.map_or("", |(text, _)| text);
         programs += 1;
         let name = format!("{title}-page-{programs}");
-        let found = printed_beside(&name, program, &[], &["baryon-test.ttf"])?;
-        assert_eq!(found, expected);
+        assert_eq!(printed(&name, program, &[])?, expected);
     }
     assert_eq!(programs, count);
     Ok(())

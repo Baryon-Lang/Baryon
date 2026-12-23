@@ -192,10 +192,12 @@ def read_text(val: str, format: str | None, scale: str | None) -> Raises[Reading
     raise ValueError(lines + guess_end())
 
 
-def number_form(format: str | None, scale: str | None) -> Raises[tuple[int, int], ValueError]:
-    """The codes of the format named, which a number is read in, and of the scale named or the
-    format's own. Raises `ValueError` with AstroPy's message for no format, an unknown scale or
-    format and a text format."""
+def read_number(
+    val: f64, val2: f64, format: str | None, scale: str | None,
+) -> Raises[Reading, ValueError]:
+    """`val + val2` read as a number in the format named, in the scale named or the format's
+    own. Raises `ValueError` with AstroPy's message for no format, an unknown scale or
+    format, a text format, and a NaN or infinite value."""
     if scale is not None:
         scale_code(scale)
     if format is None:
@@ -208,19 +210,8 @@ def number_form(format: str | None, scale: str | None) -> Raises[tuple[int, int]
         raise refused(format, "TypeError", message)
     if _is_text(kind):
         raise refused(format, "TypeError", f"Input values for {format} class must be strings")
-    return (kind, _own_scale(kind) if scale is None else scale_code(scale))
-
-
-def read_number(
-    val: f64, val2: f64, format: str | None, form: tuple[int, int],
-) -> Raises[Reading, ValueError]:
-    """`val + val2` read as a number in `format`, whose code and scale `form` holds, as
-    `number_form` gives them: once for many numbers, since finding a name among the names takes
-    longer than reading a number. Raises `ValueError` with AstroPy's message for a NaN or infinite
-    value and for a year ERFA refuses."""
-    assert format is not None
-    kind, code = form
     checked_finite(val, val2, format)
+    code = _own_scale(kind) if scale is None else scale_code(scale)
     jd1 = 0.0
     jd2 = 0.0
     if kind == JD:

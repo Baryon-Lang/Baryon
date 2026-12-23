@@ -8,8 +8,8 @@ a time. Each line gets the operations `fft_engine.transform` gives it alone, in 
 its bits are the same, on any number of cores. A line with no others beside it goes to
 `fft_long.byn`, which gives a long one every core.
 
-`fft.byn`, `fft_axes.byn`, `astrobaryon_convolution_fft.byn` and `astrobaryon_ls_trig.byn` import
-what they call here; `fft` re-exports none of it, so no program sees them (decision 0062).
+`fft.byn`, `fft_axes.byn` and `astrobaryon_convolution_fft.byn` import what they call here; `fft` re-exports none of it, so no
+program sees them (decision 0062).
 """
 
 from math import cos, pi, sin
@@ -183,15 +183,6 @@ def transform_columns(
             for m in range(min(LINES, columns - first)):
                 result[i, first + m] = done[group, i, m]
     return result
-
-
-def transform_lines(
-    real: Owned[Array[f64, 2]], imag: Owned[Array[f64, 2]], sign: f64
-) -> tuple[Array[f64, 2], Array[f64, 2]]:
-    """The unscaled transform of each column of the matrix whose real and imaginary parts are
-    `real` and `imag`, held the same way, on one core. The tables are computed once for all the
-    columns. Meant for a few columns, up to about `LINES`."""
-    return _transformed(_planned(real.shape[0], sign), real, imag)
 
 
 def _planned(n: int, sign: f64) -> Plan:

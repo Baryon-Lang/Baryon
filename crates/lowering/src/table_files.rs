@@ -119,7 +119,7 @@ impl<'db> Builder<'db> {
         let int = self.int_type();
         let names = Place::from(fields[0]);
         let factors = Type::new(self.db, TypeKind::List(self.float_type()));
-        let bounds = self.csv_bounds_type();
+        let bounds = Type::new(self.db, TypeKind::List(int));
         let found = vec![self.bitmap_type(), bounds, factors, self.texts_type(), int];
         let cells = self.temporary(Type::new(self.db, TypeKind::Tuple(found)), node);
         let given = file

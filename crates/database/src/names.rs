@@ -180,11 +180,7 @@ pub const BUILTINS: [&str; 74] = [
 /// 4.6.3's image library, with Pillow's names (decision 0102), and `images.filters` and
 /// `images.layers` roadmap 4.8.5.6's filters and blend modes for its pictures.
 /// `images.selections` is roadmap 4.8.13.2's selections.
-/// `images.transforms` is roadmap 4.8.9's transforms and resampling of pictures and astronomical
-/// frames.
-/// `images.stacking` is roadmap 4.9.10's stacking of frames with rejection of outliers.
-/// `images.paths` and `images.vectors` are roadmap 4.8.14's paths and vector layers.
-pub const STANDARD_MODULES: [&str; 86] = [
+pub const STANDARD_MODULES: [&str; 73] = [
     "math",
     "random",
     "sys",
@@ -199,22 +195,9 @@ pub const STANDARD_MODULES: [&str; 86] = [
     "interpolate",
     "ndimage",
     "images",
-    "images.brushes",
-    "images.figures",
-    "images.fills",
     "images.filters",
-    "images.flames",
-    "images.fonts",
     "images.layers",
-    "images.paths",
-    "images.render",
-    "images.resources",
-    "images.retouch",
     "images.selections",
-    "images.stacking",
-    "images.symmetry",
-    "images.transforms",
-    "images.vectors",
     "spatial",
     "optimize",
     "fits",

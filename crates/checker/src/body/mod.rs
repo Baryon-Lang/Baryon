@@ -70,7 +70,6 @@ pub(crate) mod field_defaults;
 mod files;
 mod fits;
 mod fits_header;
-mod fits_open;
 mod fits_table;
 mod flow;
 mod formatted;
@@ -170,7 +169,6 @@ mod stored_functions;
 mod streams;
 mod struct_operators;
 mod subprocess;
-mod swaps;
 mod table_files;
 mod text;
 mod text_arrays;
@@ -316,9 +314,6 @@ struct Body<'db> {
     /// recorded as moved at its target when the loop ends, and a read of it before it is
     /// assigned again is reported as a read after the loop (the `loops` module).
     loop_ends: BTreeSet<NodeId>,
-    /// The `hdu.data` reads not yet found to repeat in a loop, in the order they were checked (the
-    /// `fits_open` module).
-    hdu_reads: Vec<NodeId>,
     /// The variables enclosing `with` blocks hold for `__exit__`, innermost last (the
     /// `managers` module).
     held: Vec<managers::Held>,
@@ -366,9 +361,6 @@ struct Body<'db> {
     /// began. A change of any other place, by a built-in method such as `append` that skips
     /// that check, gets it from the `statement_exclusive` module instead (roadmap 1.9.418).
     passed_arguments: Vec<NodeId>,
-    /// While the value of a swap, `xs[i], xs[j] = xs[j], xs[i]`, is checked, its two places:
-    /// they trade values, so reading them there moves nothing out (the `swaps` module).
-    swapped: Option<[NodeId; 2]>,
     /// The conditional expressions of a type that moves, which the `conditionals` module
     /// checks once the body is done.
     conditionals: BTreeSet<NodeId>,

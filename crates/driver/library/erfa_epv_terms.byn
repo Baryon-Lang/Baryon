@@ -11,46 +11,32 @@ The full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import cos, sin
 
-_BATCH: Final = 64  # how many terms take their sines and cosines together
-_Terms = Fixed[f64, (64,)]  # one number for each of those terms
-
 
 def epv_terms(
     coefficients: list[f64], t: f64, power: int, sums: tuple[f64, f64]
 ) -> tuple[f64, f64]:
     """`sums`, a coordinate and its rate in `t` so far, with one array of `epv00`'s terms added,
-    first to last, as ERFA adds them: a triple (a, b, c) is a cos(b + c t) times t to `power`.
-    The cosines and the sines are loops of their own, which the compiler runs eight at a time
-    (roadmap 1.13.26)."""
+    first to last, as ERFA adds them: a triple (a, b, c) is a cos(b + c t) times t to `power`."""
     xyz, xyzd = sums
     t2 = t * t
-    angles = _Terms.zeros()
-    cosines = _Terms.zeros()
-    sines = _Terms.zeros()
-    terms = len(coefficients) // 3
-    start = 0
-    while start < terms:
-        count = min(terms - start, _BATCH)
-        for k in range(count):
-            j = 3 * (start + k)
-            angles[k] = coefficients[j + 1] + coefficients[j + 2] * t
-        for k in range(count):
-            cosines[k] = cos(angles[k])
-        for k in range(count):
-            sines[k] = sin(angles[k])
-        for k in range(count):
-            j = 3 * (start + k)
-            a = coefficients[j]
-            c = coefficients[j + 2]
-            cp = cosines[k]
-            if power == 0:
-                xyz += a * cp
-                xyzd -= a * c * sines[k]
-            elif power == 1:
+    j = 0
+    while j < len(coefficients):
+        a = coefficients[j]
+        b = coefficients[j + 1]
+        c = coefficients[j + 2]
+        if power == 0:
+            p = b + c * t
+            xyz += a * cos(p)
+            xyzd -= a * c * sin(p)
+        else:
+            ct = c * t
+            p = b + ct
+            cp = cos(p)
+            if power == 1:
                 xyz += a * t * cp
-                xyzd += a * (cp - c * t * sines[k])
+                xyzd += a * (cp - ct * sin(p))
             else:
                 xyz += a * t2 * cp
-                xyzd += a * t * (2.0 * cp - c * t * sines[k])
-        start += _BATCH
+                xyzd += a * t * (2.0 * cp - ct * sin(p))
+        j += 3
     return (xyz, xyzd)

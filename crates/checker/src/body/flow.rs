@@ -409,9 +409,7 @@ impl<'db> Body<'db> {
         self.forget_assigned(statement);
         let entry = self.state.clone();
         self.jumps.push(self.loop_jumps(statement));
-        let before = self.hdu_reads.len();
         let falls = check(self);
-        self.hdu_reads_repeated(statement, before);
         let jumps = self.jumps.pop().unwrap_or_default();
         let mut inside = std::mem::replace(&mut self.state, entry.clone());
         let mut header_moves = Vec::new();

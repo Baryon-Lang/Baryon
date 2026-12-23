@@ -148,13 +148,8 @@ fn read(
     let tiled = hdu.tiled().map_err(invalid)?;
     let hdu = tiled.as_ref().unwrap_or(hdu);
     if let (None, Some(kind)) = (&tiled, hdu.not_image()) {
-        let advice = if kind == "a binary table" {
-            "not an image; read it into a `DataFrame`"
-        } else {
-            "which is not read yet"
-        };
         return Err(invalid(format!(
-            "HDU {ext} of the FITS file is {kind}, {advice}"
+            "HDU {ext} of the FITS file is {kind}, which is not read yet"
         )));
     }
     if hdu.axes.is_empty() {

@@ -157,8 +157,6 @@ fn animations_read_back_as_they_were_drawn() -> io::Result<()> {
     assert_eq!(stderr(&ran), "");
     let expected = "\
 134
-counts 13 P it has 13 pages, counted from 0, and page 13 was asked for
-long 2 P it has 2 pages, counted from 0, and page 2 was asked for
 an animation is written to a .gif file
 an animation has at least one frame
 images do not match

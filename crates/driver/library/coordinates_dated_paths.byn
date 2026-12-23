@@ -43,10 +43,8 @@ from coordinates_frames import HCRS_FRAME, ITRS_FRAME
 from coordinates_frames import PRECESSED_FRAME, frame_has_equinox, is_fk4, is_geocentric
 from coordinates_frames import is_heliocentric
 from coordinates_lengths import LENGTH_AU, LENGTH_PC, length_factor
-from coordinates_offset import Offset
 from erfa import Astrom, PV, Vec3, atioq, atoiq, c2ixys, c2s, ir, p2s, pn, rxp, s06, s2c, s2p, sxp
 from erfa import trxp
-from erfa_observed import horizontal
 from math import isnan, nan, sqrt
 
 OBSTIME: Final = 1  # the attribute `obstime`, of every dated frame and FK4
@@ -94,7 +92,6 @@ class Attributes(Struct, Copy):
     given: int  # the kinds set rather than left at a default, `OBSTIME` to `EQUINOX` as bits
     observer: PV  # `get_body`'s GCRS `obsgeoloc` and `obsgeovel`, metres and m/s; zeros if none
     whole_velocity: bool  # whether a transform by differences gave it all of a velocity
-    offset: Offset | None  # the turn of the offset frame it is in, if any
 
 
 def attributes_made(obstime_given: bool, equinox_given: bool) -> Attributes:
@@ -105,7 +102,7 @@ def attributes_made(obstime_given: bool, equinox_given: bool) -> Attributes:
         given += OBSTIME
     if equinox_given:
         given += EQUINOX
-    return Attributes(None, None, given, PV.zeros(), False, None)
+    return Attributes(None, None, given, PV.zeros(), False)
 
 
 def frame_attributes(code: int) -> int:
@@ -261,7 +258,7 @@ def from_icrs(h: Held[f64], frame: DatedFrame) -> Held[f64]:
         theta, phi = atciqz_near(seen_lon, seen_lat, distance_in_au(seen, h), astrom)
         distance = seen
     if frame.code == ALTAZ_FRAME:
-        result = horizontal(theta, phi, astrom)
+        result = atioq(theta, phi, astrom)
         return held_angles(wrap_longitude(result[0]), HALF_PI - result[1], distance, h)
     return held_angles(wrap_longitude(theta), phi, distance, h)
 
@@ -456,7 +453,7 @@ def between(
     if source.code == CIRS_FRAME and target.code == ALTAZ_FRAME:
         there = between(h, source, _cirs_at_site(target))
         lon, lat = held_radians(there)
-        result = horizontal(lon, lat, target.paired)
+        result = atioq(lon, lat, target.paired)
         return held_angles(wrap_longitude(result[0]), HALF_PI - result[1], there.distance, h)
     if source.code == ALTAZ_FRAME and target.code == CIRS_FRAME:
         lon, lat = held_radians(h)

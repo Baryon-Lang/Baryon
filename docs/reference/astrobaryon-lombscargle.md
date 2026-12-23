@@ -149,11 +149,6 @@ times `nterms` for `"chi2"`), so N frequencies cost n N. `"fast"` takes three no
 of about max(n, N) points, and `"fastchi2"` 3 `nterms` of them. A bootstrap computes
 `n_bootstraps` whole periodograms.
 
-`"fast"` runs the 14 or so Fourier transforms of each non-uniform one together, two numbers at a
-time, from one table of sines and cosines. On one star's light curve from TESS (16,556 points, 3,150
-frequencies), one core of a 2.1 GHz Xeon, release build, best of 20, `autopower` takes 30 ms and
-AstroPy 8.0.3 takes 55 ms.
-
 `LombScargleMultiband`'s `"flexible"` method takes n sines and cosines per harmonic and
 solves one system of all the bands' parameters at each frequency: 900 observations in three bands
 at 11,250 frequencies took 0.29 s in a `--release` build on one core of the development
@@ -208,9 +203,7 @@ give NaN where AstroPy does, and give finite values where AstroPy's are finite; 
 rounding noise in both libraries and are not compared.
 
 AstroPy adds with NumPy's `dot` and solves with LAPACK, whose order of addition depends on the
-machine, so no other library can match it to the bit; AstroBaryon adds in pairs of pairs, as `sum`
-does. On a long light curve, 16,000 points on a level far above its wave, that keeps the digits
-that adding in order loses, and `long.byn` checks it against 50-digit sums. Both lose accuracy
+machine, so no other library can match it to the bit; AstroBaryon adds in order. Both lose accuracy
 where the fit is ill-conditioned, such as several harmonics at the lowest frequencies of a grid,
 and the bound scales with that. Checked against 40-digit `mpmath` sums on every case of 40
 frequencies or fewer, AstroBaryon's largest error and AstroPy's are the same size for every method:

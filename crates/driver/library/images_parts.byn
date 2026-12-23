@@ -13,20 +13,15 @@ output, as `crates/driver/tests/fixtures/gimp/sources.md` says.
 
 from images_colors import (
     cmyk_to_rgb,
-    d65,
     encoded,
     hsl_to_rgb,
     hsv_to_rgb,
     lab_to_lch,
-    lab_to_xyz,
     lch_to_lab,
     linear,
     rgb_to_cmyk,
     rgb_to_hsl,
     rgb_to_hsv,
-    rgb_to_xyz,
-    xyz_to_lab,
-    xyz_to_rgb,
 )
 from images_hues import lab_to_light, light_to_lab
 
@@ -37,12 +32,10 @@ class Model(Enum):
     HSV = 0  # hue, saturation and value
     HSL = 1  # hue, saturation and lightness
     CMYK = 2  # cyan, magenta, yellow and black ink, from linear light
-    LAB = 3  # lightness, green to red, and blue to yellow, under D50, the white of print
+    LAB = 3  # lightness, green to red, and blue to yellow, under D50
     LCH = 4  # lightness, chroma and hue, under D50
     YCBCR_601 = 5  # lightness, blue less lightness, and red less lightness, by BT.601
     YCBCR_709 = 6  # the same by BT.709, which weighs the colours as sRGB's do
-    LAB_D65 = 7  # as LAB, under D65, the white of screens and of sRGB
-    LCH_D65 = 8  # as LCH, under D65
 
 
 def parts_of(rgb: tuple[f64, f64, f64], model: Model) -> tuple[f64, f64, f64, f64]:
@@ -65,8 +58,8 @@ def parts_of(rgb: tuple[f64, f64, f64], model: Model) -> tuple[f64, f64, f64, f6
     light = (linear(rgb[0]), linear(rgb[1]), linear(rgb[2]))
     if model == Model.CMYK:
         return rgb_to_cmyk(light[0], light[1], light[2])
-    level, a, b = _light_to_lab_d65(light) if _is_d65(model) else light_to_lab(light)
-    if model == Model.LAB or model == Model.LAB_D65:
+    level, a, b = light_to_lab(light)
+    if model == Model.LAB:
         return (level / 100.0, a / 255.0 + 0.5, b / 255.0 + 0.5, 0.0)
     level, chroma, hue = lab_to_lch(level, a, b)
     return (level / 100.0, chroma / 200.0, hue / 360.0, 0.0)
@@ -88,27 +81,10 @@ def color_of(parts: tuple[f64, f64, f64, f64], model: Model) -> tuple[f64, f64, 
         light = cmyk_to_rgb(parts[0], parts[1], parts[2], parts[3])
         return (encoded(light[0]), encoded(light[1]), encoded(light[2]))
     color = (100.0 * parts[0], 255.0 * (parts[1] - 0.5), 255.0 * (parts[2] - 0.5))
-    if model == Model.LCH or model == Model.LCH_D65:
+    if model == Model.LCH:
         color = lch_to_lab(100.0 * parts[0], 200.0 * parts[1], 360.0 * parts[2])
-    light = _lab_d65_to_light(color) if _is_d65(model) else lab_to_light(color)
+    light = lab_to_light(color)
     return (encoded(light[0]), encoded(light[1]), encoded(light[2]))
-
-
-def _is_d65(model: Model) -> bool:
-    """Whether `model` measures colours against the white of screens."""
-    return model == Model.LAB_D65 or model == Model.LCH_D65
-
-
-def _light_to_lab_d65(light: tuple[f64, f64, f64]) -> tuple[f64, f64, f64]:
-    """L*, a* and b* of linear light, under D65."""
-    x, y, z = rgb_to_xyz(light[0], light[1], light[2])
-    return xyz_to_lab(x, y, z, d65())
-
-
-def _lab_d65_to_light(color: tuple[f64, f64, f64]) -> tuple[f64, f64, f64]:
-    """The inverse of `_light_to_lab_d65`."""
-    x, y, z = lab_to_xyz(color[0], color[1], color[2], d65())
-    return xyz_to_rgb(x, y, z)
 
 
 def _differences(

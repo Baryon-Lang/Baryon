@@ -65,9 +65,6 @@ into the source's.
   **`search_around_sky(coords1, coords2, seplimit)`**, from `astrobaryon.coordinates`, are
   AstroPy's functions of the same names, the methods with AstroPy's argument order.
 
-`match_to_catalog_3d` and `search_around_3d` compare positions in space rather than directions:
-[Matching in space](sky-functions.md#matching-in-space).
-
 ## How it matches
 
 Each position becomes a unit vector, and SciPy's k-d tree, the [`spatial`](spatial.md) module's,
@@ -116,6 +113,7 @@ two trees against each other where AstroBaryon searches one tree for each positi
 
 ## Not yet built
 
-- `search_around_sky` for one position, and a k-d tree kept between calls.
+- `match_to_catalog_3d`, `search_around_3d`, `search_around_sky` for one position, and a k-d
+  tree kept between calls.
 - Positions matched to a catalog in FK4 or FK4NoETerms with a different `obstime` for each
   position: the program stops and says so.

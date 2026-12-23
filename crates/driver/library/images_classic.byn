@@ -10,7 +10,6 @@ from os import ErrorKind
 
 from bmp_read import is_bmp, read_bmp
 from bmp_write import write_bmp
-from dds_read import dds_bytes, dds_floats, dds_words, is_dds, read_dds
 from farbfeld_files import is_farbfeld, read_farbfeld, write_farbfeld
 from hdr_files import is_hdr, read_hdr, write_hdr
 from icon_files import icons_in, is_icon, largest_icon, read_icon, write_icons
@@ -31,8 +30,8 @@ from xpm_files import is_xpm, read_xpm, write_xpm
 
 def classic_in(data: Array[u8, 1], max_pixels: int) -> Raises[Samples | None, OSError]:
     """The picture in `data`, the bytes of a whole file, or `None` when it is none of these formats.
-    An icon or cursor file gives its largest picture, a DDS file its first. The samples of a
-    Radiance HDR file are as stored, not divided by its exposure.
+    An icon or cursor file gives its largest picture. The samples of a Radiance HDR file are as
+    stored, not divided by its exposure.
 
     # Errors
 
@@ -42,13 +41,6 @@ def classic_in(data: Array[u8, 1], max_pixels: int) -> Raises[Samples | None, OS
         return of_words(read_farbfeld(data, max_pixels))
     if is_hdr(data):
         return of_floats(read_hdr(data, max_pixels).samples)
-    if is_dds(data):
-        texture = read_dds(data, max_pixels)
-        if texture.depth == 32:
-            return of_floats(dds_floats(texture, data))
-        if texture.depth == 16:
-            return of_words(dds_words(texture, data))
-        return of_bytes(dds_bytes(texture, data))
     if is_pnm(data):
         image = read_pnm(data, max_pixels)
         if image.is_float:

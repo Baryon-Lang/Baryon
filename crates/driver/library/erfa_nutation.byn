@@ -28,9 +28,6 @@ from erfa_planetary import multiples as planetary_multiples
 
 _UNIT: Final = 4.848136811095359935899141e-6 / 1e7  # 0.1 microarcsecond, in radians
 
-_BATCH: Final = 64  # how many terms take their sines and cosines together
-_Terms = Fixed[f64, (64,)]  # one number for each of those terms
-
 
 def _combined(multiples: Array[i8, 1], rows: int, arguments: Array[f64, 1]) -> Array[f64, 1]:
     """Each row's combination of `arguments`, not yet reduced to a turn: the products added in the
@@ -48,21 +45,6 @@ def _combined(multiples: Array[i8, 1], rows: int, arguments: Array[f64, 1]) -> A
     return total
 
 
-def _sines_and_cosines(
-    combined: Array[f64, 1], last: int, count: int, sines: InOut[_Terms], cosines: InOut[_Terms]
-) -> None:
-    """The sines and cosines of `count` of the angles `combined`, each reduced to a turn, from
-    number `last` down. Each is a loop of its own, which the compiler runs eight at a time (roadmap
-    1.13.26)."""
-    angles = _Terms.zeros()
-    for k in range(count):
-        angles[k] = fmod(combined[last - k], D2PI)
-    for k in range(count):
-        sines[k] = sin(angles[k])
-    for k in range(count):
-        cosines[k] = cos(angles[k])
-
-
 def _lunisolar(t: f64, arguments: Array[f64, 1]) -> tuple[f64, f64]:
     """The luni-solar sums for longitude and obliquity, in 0.1 microarcsecond, from the table's
     last row to its first, as `eraNut00a` adds them; `t` is in Julian centuries, and `arguments`
@@ -71,17 +53,13 @@ def _lunisolar(t: f64, arguments: Array[f64, 1]) -> tuple[f64, f64]:
     c = lunisolar_coefficients()
     dp = 0.0
     de = 0.0
-    sines = _Terms.zeros()
-    cosines = _Terms.zeros()
-    for last in range(LUNISOLAR_ROWS - 1, -1, -_BATCH):
-        count = min(last + 1, _BATCH)
-        _sines_and_cosines(combined, last, count, sines, cosines)
-        for k in range(count):
-            sarg = sines[k]
-            carg = cosines[k]
-            r = 6 * (last - k)
-            dp += (f64(c[r]) + f64(c[r + 1]) * t) * sarg + f64(c[r + 2]) * carg
-            de += (f64(c[r + 3]) + f64(c[r + 4]) * t) * carg + f64(c[r + 5]) * sarg
+    for i in range(LUNISOLAR_ROWS - 1, -1, -1):
+        arg = fmod(combined[i], D2PI)
+        sarg = sin(arg)
+        carg = cos(arg)
+        r = 6 * i
+        dp += (f64(c[r]) + f64(c[r + 1]) * t) * sarg + f64(c[r + 2]) * carg
+        de += (f64(c[r + 3]) + f64(c[r + 4]) * t) * carg + f64(c[r + 5]) * sarg
     return (dp, de)
 
 
@@ -93,17 +71,13 @@ def _planetary(arguments: Array[f64, 1]) -> tuple[f64, f64]:
     c = planetary_coefficients()
     dp = 0.0
     de = 0.0
-    sines = _Terms.zeros()
-    cosines = _Terms.zeros()
-    for last in range(PLANETARY_ROWS - 1, -1, -_BATCH):
-        count = min(last + 1, _BATCH)
-        _sines_and_cosines(combined, last, count, sines, cosines)
-        for k in range(count):
-            sarg = sines[k]
-            carg = cosines[k]
-            r = 4 * (last - k)
-            dp += f64(c[r]) * sarg + f64(c[r + 1]) * carg
-            de += f64(c[r + 2]) * sarg + f64(c[r + 3]) * carg
+    for i in range(PLANETARY_ROWS - 1, -1, -1):
+        arg = fmod(combined[i], D2PI)
+        sarg = sin(arg)
+        carg = cos(arg)
+        r = 4 * i
+        dp += f64(c[r]) * sarg + f64(c[r + 1]) * carg
+        de += f64(c[r + 2]) * sarg + f64(c[r + 3]) * carg
     return (dp, de)
 
 

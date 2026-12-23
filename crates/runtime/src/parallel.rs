@@ -372,40 +372,6 @@ pub(crate) unsafe fn parallel_for(task: Task) {
     }
 }
 
-/// Calls `body` for every chunk of `iterations` iterations, on the pool when there is more than
-/// one, and returns once all have finished: a parallel loop written in the runtime itself, with
-/// the closure as the context.
-///
-/// Inside a `prange` loop every chunk runs on the calling thread, as in a nested loop.
-pub(crate) fn run<F: Fn(Chunk) + Sync>(iterations: i64, body: &F) {
-    /// Calls the closure the context points to.
-    ///
-    /// # Safety
-    ///
-    /// `context` is the `&F` that `run` passes, which outlives every call.
-    #[allow(unsafe_code, reason = "reads the closure back from the raw context")]
-    unsafe extern "C" fn trampoline<F: Fn(Chunk) + Sync>(
-        context: *mut c_void,
-        index: i64,
-        start: i64,
-        end: i64,
-    ) {
-        // SAFETY: `context` is the `&F` passed below, alive until `parallel_for` returns.
-        let body = unsafe { &*context.cast::<F>() };
-        body(Chunk { index, start, end });
-    }
-    let task = Task {
-        body: trampoline::<F>,
-        context: std::ptr::from_ref(body).cast_mut().cast(),
-        iterations,
-    };
-    // SAFETY: `F` is `Sync`, so calling it from several threads at once is sound.
-    #[allow(unsafe_code, reason = "runs a closure as the pool runs compiled code")]
-    unsafe {
-        parallel_for(task);
-    }
-}
-
 /// Locks `mutex`, ignoring poisoning: a thread can only panic while holding one of the pool's
 /// locks through a runtime bug, and the counts they guard stay consistent even then.
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -417,6 +383,29 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 mod tests {
     use super::*;
     use std::sync::atomic::AtomicU32;
+
+    /// Runs `body` over `iterations` iterations on the pool, as compiled code would, with the
+    /// closure as the context.
+    fn run<F: Fn(Chunk) + Sync>(iterations: i64, body: &F) {
+        /// Calls the closure the context points to.
+        unsafe extern "C" fn trampoline<F: Fn(Chunk) + Sync>(
+            context: *mut c_void,
+            index: i64,
+            start: i64,
+            end: i64,
+        ) {
+            // SAFETY: `context` is the `&F` passed below, alive until `parallel_for` returns.
+            let body = unsafe { &*context.cast::<F>() };
+            body(Chunk { index, start, end });
+        }
+        let task = Task {
+            body: trampoline::<F>,
+            context: std::ptr::from_ref(body).cast_mut().cast(),
+            iterations,
+        };
+        // SAFETY: `F` is `Sync`, so calling it from several threads at once is sound.
+        unsafe { parallel_for(task) };
+    }
 
     #[test]
     fn chunks_cover_every_iteration_once_in_order() {

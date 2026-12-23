@@ -13,17 +13,11 @@ from astrobaryon_table_ecsv_write import ecsv_text_cells
 from astrobaryon_time_many import numbers_written, texts_written
 from astrobaryon_time_rules import DATETIME
 from frame_csv import csv_floats
-from frame_csv_parts import csv_cell, csv_column, csv_rows
 from frame_csv_write import csv_float_cells
 
 
 def ecsv_times(
-    data: Array[u8, 1],
-    bounds: Array[i64, 2],
-    kinds: list[str],
-    column: int,
-    columns: int,
-    name: str,
+    data: Array[u8, 1], bounds: list[int], kinds: list[str], column: int, columns: int, name: str
 ) -> Raises[Time[Array[f64, 1]], OSError | ValueError]:
     """Column `column` of the `columns` whose cells `bounds` finds in `data`, named `name`, as
     times in the format, scale and precision that `kinds[column]` names. Raises `ValueError`, naming
@@ -32,14 +26,13 @@ def ecsv_times(
 
 
 def times_read(
-    data: Array[u8, 1], bounds: Array[i64, 2], kind: str, column: int, columns: int, name: str
+    data: Array[u8, 1], bounds: list[int], kind: str, column: int, columns: int, name: str
 ) -> Raises[Time[Array[f64, 1]], OSError | ValueError]:
     """`ecsv_times` for the one format, scale and precision `kind`."""
-    rows = csv_rows(bounds)
-    cells = csv_column(bounds, columns, column)
+    rows = len(bounds) // (2 * columns)
     for row in range(rows):
-        start, end = csv_cell(bounds, cells, row)
-        if start == end:
+        at = 2 * (row * columns + column)
+        if bounds[at] == bounds[at + 1]:
             message = f"column '{name}', row {row + 1}: there is no time here"
             raise ValueError(message + ", and a `Time` cannot be missing")
     parts = kind.split(" ")
@@ -54,8 +47,8 @@ def times_read(
             raise ValueError(f"column '{name}': {error.message}")
     texts: list[str] = []
     for row in range(rows):
-        start, end = csv_cell(bounds, cells, row)
-        text = data[start:end].decode()
+        at = 2 * (row * columns + column)
+        text = data[bounds[at] : bounds[at + 1]].decode()
         # AstroPy writes a `datetime` with a `T` here, where its text has a space.
         texts.append(text.replace("T", " ") if format == "datetime" else text.copy())
     try:

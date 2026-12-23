@@ -9,7 +9,6 @@ from images import Image
 from images_checks import check_finite, check_radius
 from images_local import locally_thresholded
 from images_modes import depth_in
-from images_solid import solid_mode
 from images_transfer import colors_given
 from images_spread import enhanced, equalized, hsv_stretched, stretched, white_balanced
 from images_whole import closed, opened
@@ -83,7 +82,7 @@ def equalize(image: Image) -> Raises[Image, ValueError]:
         equalize(Image.open("nebula.png")).save("detail.png")
     ```
     """
-    steps = 256 if depth_in(solid_mode(image)) == 8 else 65536
+    steps = 256 if depth_in(image.mode) == 8 else 65536
     return closed(image, equalized(opened(image, False, 3), steps), False)
 
 
