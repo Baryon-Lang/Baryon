@@ -63,6 +63,7 @@ from coordinates_sky_offset import offset_sides, offsets_by, offsets_made, same_
 from coordinates_sky_numbers import arrays_made, numbers_made, text_made, texts_made
 from coordinates_sky_numbers import units_named
 from coordinates_apparent_frames import ApparentFrame, ApparentFrames, apparent_frame
+from coordinates_distance import Distance
 from coordinates_sky_dated import CartesianFrame, CartesianFrames, EquatorialFrame
 from coordinates_sky_dated import EquatorialFrames, cartesian_made, each_cartesian_made
 from coordinates_sky_dated import each_equatorial_made, equatorial_frame, first_apparent
@@ -325,6 +326,33 @@ class SkyCoord[V](Struct, Copy):
         text. Raises `ValueError` for text `Longitude` or `Latitude` refuses, and as the keyword
         form does."""
         made = texts_made(ra, dec, units_named(unit), frame, distance, equinox, obstime)
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = made.position
+        self.pm_lon_coslat = made.pm_lon_coslat
+        self.pm_lat = made.pm_lat
+        self.radial_velocity_km_s = made.radial_velocity_km_s
+        self.obstime = made.obstime
+        self.rows = None
+        self.attributes = made.attributes
+        self.moved = False
+
+    def __init__(
+        self: SkyCoord[f64], ra: Quantity[u.deg], dec: Quantity[u.deg], distance: Distance[f64],
+        pm_ra_cosdec: Quantity[u.mas / u.yr] | None = None,
+        pm_dec: Quantity[u.mas / u.yr] | None = None,
+        radial_velocity: Quantity[u.km / u.s] | None = None,
+        frame: str = "icrs", equinox: str | None = None, obstime: Time[f64] | None = None,
+    ) -> Raises[None, ValueError]:
+        """The position at a `Distance`, `SkyCoord(ra=a, dec=b, distance=Distance(parallax=p))`
+        (roadmap 4.2.18.11). In a frame with other names for its angles give the three in order;
+        a proper motion there goes with `distance=d.pc * u.pc`. Raises `ValueError` as the form
+        with quantities does."""
+        made = SkyCoord(
+            ra, dec, distance.pc * u.pc, pm_ra_cosdec, pm_dec, radial_velocity, frame, equinox,
+            obstime,
+        )
         self.frame_code = made.frame_code
         self.equinox1 = made.equinox1
         self.equinox2 = made.equinox2
@@ -1471,6 +1499,33 @@ class SkyCoord[V](Struct, Copy):
         """Many positions at the offsets `lon` and `lat` from the origin of `frame`, as one
         position is made. Raises `ValueError` as that does, and for arrays of different lengths."""
         made = offsets_made(lon.value, lat.value, distance, frame)
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = held_copy(made.position)
+        self.pm_lon_coslat = made.pm_lon_coslat.copy()
+        self.pm_lat = made.pm_lat.copy()
+        self.radial_velocity_km_s = made.radial_velocity_km_s.copy()
+        self.obstime = times_copy(made.obstime)
+        self.rows = None
+        self.attributes = made.attributes
+        self.moved = False
+
+    def __init__(
+        self: SkyCoord[Array[f64, 1]], ra: Quantity[Array[f64, 1], u.deg],
+        dec: Quantity[Array[f64, 1], u.deg], distance: Distance[Array[f64, 1]],
+        pm_ra_cosdec: Quantity[Array[f64, 1], u.mas / u.yr] | None = None,
+        pm_dec: Quantity[Array[f64, 1], u.mas / u.yr] | None = None,
+        radial_velocity: Quantity[Array[f64, 1], u.km / u.s] | None = None,
+        frame: str = "icrs", equinox: str | None = None,
+        obstime: Time[Array[f64, 1]] | None = None,
+    ) -> Raises[None, ValueError]:
+        """Many positions at the distances of a `Distance`, as one position is made. Raises
+        `ValueError` as the form with quantities does."""
+        made = SkyCoord(
+            ra, dec, distance.pc * u.pc, pm_ra_cosdec, pm_dec, radial_velocity, frame, equinox,
+            obstime,
+        )
         self.frame_code = made.frame_code
         self.equinox1 = made.equinox1
         self.equinox2 = made.equinox2
