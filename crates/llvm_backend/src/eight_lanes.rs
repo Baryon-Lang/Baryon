@@ -23,12 +23,18 @@
 //! A call behind a test whose argument the loop does not change, `cos(angle)`, is left to LLVM,
 //! which makes it once before the loop.
 //!
+//! Mathematics in a small function that the loop calls counts as the loop's own, which the
+//! `helpers` module explains.
+//!
 //! LLVM still decides whether the loop may be vectorized, and leaves one that may not as it is.
 //! Asking for a width also tells LLVM that it may add floats in another order, so the driver
 //! passes the `-hints-allow-reordering=false` that takes that back: a sum adds in index order.
 
+use crate::flow::{leaves_early, loop_blocks, passed_by, predecessors};
 use crate::function::Function;
+use crate::helpers::Helper;
 use crate::math::is_intrinsic;
+use crate::ty::Types;
 use crate::unchanging::Unchanging;
 use mir::{BlockId, Body, Builtin, Callee, MathFunction, TerminatorKind};
 use std::collections::BTreeSet;
@@ -41,6 +47,9 @@ pub(crate) struct Lanes {
     pub(crate) loops: Vec<Loop>,
     /// The headers of the loops that hold a call written so far with a function of eight.
     pub(crate) wanted: BTreeSet<BlockId>,
+    /// Whether the body is that of a function whose callers may compute eight of its calls at
+    /// once (the `helpers` module), so that its own calls are marked for them.
+    helper: bool,
 }
 
 /// A loop of a body.
@@ -60,7 +69,8 @@ pub(crate) struct Loop {
     /// eight numbers; empty when every iteration makes every such call.
     pub(crate) skipped: BTreeSet<usize>,
     /// Whether the calls an iteration may pass by include one that stops eight iterations from
-    /// sharing the rest: a function with no form for eight numbers, or both a sine and a cosine.
+    /// sharing the rest: a function with no form for eight numbers, one of the program's own that
+    /// takes such mathematics, or both a sine and a cosine.
     mixed: bool,
     /// The blocks that may be passed by and call a function of arguments no iteration changes.
     unchanging: BTreeSet<usize>,
@@ -81,9 +91,9 @@ impl Loop {
 /// How the loop around a call lets eight iterations share it.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Sharing {
-    /// Not at all, or the call is in no loop.
+    /// Not at all.
     No,
-    /// Every iteration makes the call.
+    /// Every iteration makes the call, or every call of the function it is in.
     Always,
     /// Some iterations may pass it by.
     Tested,
@@ -96,17 +106,33 @@ impl Lanes {
     ///
     /// Cost: a look at each call, and a walk over each loop's blocks where one is of a function
     /// of eight numbers.
-    pub(crate) fn new(body: &Body<'_>) -> Self {
+    pub(crate) fn new<'db>(types: Types<'_, 'db>, body: &Body<'db>) -> Self {
+        let Types {
+            db: database,
+            helper,
+            ..
+        } = types;
+        let helpers: Vec<Option<bool>> = body
+            .blocks
+            .iter()
+            .map(|block| match &block.terminator.kind {
+                TerminatorKind::Call {
+                    callee:
+                        Callee::Function {
+                            item,
+                            type_arguments,
+                        },
+                    error: None,
+                    ..
+                } => helper(*item, type_arguments),
+                _ => None,
+            })
+            .collect();
         let calls = (body.blocks.iter()).any(|block| has_eight(&block.terminator.kind));
-        if !calls {
+        if !calls && !helpers.contains(&Some(true)) {
             return Self::default();
         }
-        let mut predecessors = vec![Vec::new(); body.blocks.len()];
-        for (index, block) in body.blocks.iter().enumerate() {
-            for target in successors(&block.terminator.kind) {
-                predecessors[target.index()].push(index);
-            }
-        }
+        let predecessors = predecessors(body);
         let mut loops = Vec::new();
         for (index, block) in body.blocks.iter().enumerate() {
             if let TerminatorKind::Goto(header) = block.terminator.kind
@@ -116,13 +142,21 @@ impl Lanes {
                 let vectorizable = blocks.iter().all(|&held| {
                     let terminator = &body.blocks[held].terminator.kind;
                     match terminator {
-                        TerminatorKind::Call { .. } => mathematics(terminator).is_some(),
+                        TerminatorKind::Call { .. } => {
+                            mathematics(terminator).is_some() || helpers[held].is_some()
+                        }
                         TerminatorKind::Assert { .. } => false,
                         _ => true,
                     }
                 });
-                let (skipped, unchanging) =
-                    skipped(body, &predecessors, &blocks, index, header.index());
+                let (skipped, unchanging) = skipped(
+                    body,
+                    &helpers,
+                    &predecessors,
+                    &blocks,
+                    index,
+                    header.index(),
+                );
                 let tested: BTreeSet<&str> = skipped
                     .difference(&unchanging)
                     .filter_map(|&held| mathematics(&body.blocks[held].terminator.kind))
@@ -134,8 +168,9 @@ impl Lanes {
                     last: index,
                     vectorizable,
                     whole: !leaves_early(body, &blocks, header.index()),
-                    mixed: tested.contains(MathFunction::Sin.name())
-                        && tested.contains(MathFunction::Cos.name())
+                    mixed: skipped.iter().any(|&held| helpers[held] == Some(true))
+                        || tested.contains(MathFunction::Sin.name())
+                            && tested.contains(MathFunction::Cos.name())
                         || !tested
                             .iter()
                             .all(|name| EIGHT.iter().any(|one| one.name() == *name)),
@@ -157,10 +192,22 @@ impl Lanes {
         for (held, alone) in loops.iter_mut().zip(alone) {
             held.whole &= alone;
         }
-        Self {
+        let mut lanes = Self {
             loops,
             wanted: BTreeSet::new(),
+            helper: Helper::of(database, body).is_some_and(|helper| helper.mathematics),
+        };
+        for (index, _) in helpers
+            .iter()
+            .enumerate()
+            .filter(|(_, one)| **one == Some(true))
+        {
+            let block = BlockId::new(index);
+            if lanes.innermost(block).is_some_and(|held| held.vectorizable) {
+                lanes.want(block);
+            }
         }
+        lanes
     }
 
     /// The innermost loop that holds `block`.
@@ -195,7 +242,11 @@ impl Lanes {
     /// How eight iterations can share the call in `block`, and notes the loop when they can.
     pub(crate) fn want(&mut self, block: BlockId) -> Sharing {
         let Some(held) = self.innermost(block) else {
-            return Sharing::No;
+            return if self.helper {
+                Sharing::Always
+            } else {
+                Sharing::No
+            };
         };
         if held.unchanging.contains(&block.index()) {
             return Sharing::Once;
@@ -317,7 +368,7 @@ pub fn without_masks(module: &str) -> String {
 }
 
 /// The mathematical function `terminator` calls, if it calls one.
-fn mathematics(terminator: &TerminatorKind<'_>) -> Option<MathFunction> {
+pub(crate) fn mathematics(terminator: &TerminatorKind<'_>) -> Option<MathFunction> {
     match terminator {
         TerminatorKind::Call {
             callee: Callee::Builtin(Builtin::Math(function)),
@@ -331,104 +382,40 @@ fn mathematics(terminator: &TerminatorKind<'_>) -> Option<MathFunction> {
 const EIGHT: [MathFunction; 3] = [MathFunction::Exp, MathFunction::Sin, MathFunction::Cos];
 
 /// Whether `terminator` calls a function that has a form for eight numbers.
-fn has_eight(terminator: &TerminatorKind<'_>) -> bool {
+pub(crate) fn has_eight(terminator: &TerminatorKind<'_>) -> bool {
     mathematics(terminator).is_some_and(|function| EIGHT.contains(&function))
-}
-
-/// Whether a block of the loop of `blocks` other than the one at `header` leaves the loop, other
-/// than to where the program cannot get.
-fn leaves_early(body: &Body<'_>, blocks: &BTreeSet<usize>, header: usize) -> bool {
-    let kind = |block: usize| &body.blocks[block].terminator.kind;
-    blocks.iter().any(|&block| {
-        block != header
-            && successors(kind(block)).iter().any(|target| {
-                !blocks.contains(&target.index())
-                    && !matches!(kind(target.index()), TerminatorKind::Unreachable)
-            })
-    })
 }
 
 /// The blocks of the loop of `blocks`, which the jump from block `last` back to `header` closes,
 /// that some way from `header` to `last` passes by, and those of them that call a mathematical
 /// function of arguments the loop does not change. The first set is empty when no other call that
-/// [`has_eight`] is in it.
+/// [`has_eight`], or of a function that makes one, as `helpers` says by block, is in it.
 ///
 /// Cost: a walk over the loop's blocks for each mathematical call, and for each block when one of
 /// a function of eight is passed by.
 fn skipped(
     body: &Body<'_>,
+    helpers: &[Option<bool>],
     predecessors: &[Vec<usize>],
     blocks: &BTreeSet<usize>,
     last: usize,
     header: usize,
 ) -> (BTreeSet<usize>, BTreeSet<usize>) {
     let kind = |block: usize| &body.blocks[block].terminator.kind;
-    let passed_by = |passed: usize| {
-        let mut seen = BTreeSet::from([passed]);
-        let mut waiting = vec![last];
-        while let Some(block) = waiting.pop() {
-            if seen.insert(block) {
-                if block == header {
-                    return true;
-                }
-                waiting.extend(&predecessors[block]);
-            }
-        }
-        false
-    };
+    let takes_eight = |block: usize| helpers[block] == Some(true) || has_eight(kind(block));
+    let calls = |block: usize| helpers[block] == Some(true) || mathematics(kind(block)).is_some();
+    let passed_by = |passed: usize| passed_by(predecessors, passed, &[last], header);
     let tested = blocks
         .iter()
         .copied()
-        .filter(|&block| mathematics(kind(block)).is_some() && passed_by(block));
+        .filter(|&block| calls(block) && passed_by(block));
     let (unchanging, changing): (BTreeSet<usize>, BTreeSet<usize>) =
         tested.partition(|&block| Unchanging::new(body, blocks).terminator(kind(block)));
-    if !changing.iter().any(|&block| has_eight(kind(block))) {
+    if !changing.iter().any(|&block| takes_eight(block)) {
         return (BTreeSet::new(), unchanging);
     }
     let skipped = blocks.iter().copied().filter(|&block| passed_by(block));
     (skipped.collect(), unchanging)
-}
-
-/// The blocks of the loop that the jump from block `from` back to block `header` closes: those
-/// that reach `from` without passing `header`. `None` when the function's entry does too, so the
-/// jump goes to an earlier block but closes no loop.
-fn loop_blocks(predecessors: &[Vec<usize>], from: usize, header: usize) -> Option<BTreeSet<usize>> {
-    let mut blocks = BTreeSet::from([header]);
-    let mut waiting = vec![from];
-    while let Some(block) = waiting.pop() {
-        if blocks.insert(block) {
-            if block == 0 {
-                return None;
-            }
-            waiting.extend(&predecessors[block]);
-        }
-    }
-    Some(blocks)
-}
-
-/// The blocks `terminator` may jump to.
-fn successors(terminator: &TerminatorKind<'_>) -> Vec<BlockId> {
-    match terminator {
-        TerminatorKind::Goto(target)
-        | TerminatorKind::Assert { target, .. }
-        | TerminatorKind::ParallelFor { target, .. } => vec![*target],
-        TerminatorKind::Branch {
-            then, otherwise, ..
-        } => vec![*then, *otherwise],
-        TerminatorKind::Switch {
-            cases, otherwise, ..
-        } => {
-            let cases = cases.iter().map(|&(_, target)| target);
-            cases.chain([*otherwise]).collect()
-        }
-        TerminatorKind::Call { target, error, .. } => {
-            let error = error.as_ref().map(|edge| edge.target);
-            [*target].into_iter().chain(error).collect()
-        }
-        TerminatorKind::Return | TerminatorKind::Raise(_) | TerminatorKind::Unreachable => {
-            Vec::new()
-        }
-    }
 }
 
 impl Function<'_, '_, '_> {

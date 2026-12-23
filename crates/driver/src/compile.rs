@@ -13,6 +13,7 @@
 
 pub(crate) mod functions;
 mod growing;
+mod helpers;
 mod instances;
 mod kernels;
 mod queries;

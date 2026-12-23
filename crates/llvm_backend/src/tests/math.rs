@@ -66,6 +66,14 @@ const STAND_INS: &str = "\
     float baryon_rt_##name##_f32(float x, float y) { return name##f(x, y); }
 ONE(sin) ONE(cos) ONE(tan) ONE(asin) ONE(acos) ONE(atan) ONE(sinh) ONE(cosh) ONE(tanh)
 ONE(exp) ONE(log) ONE(log2) ONE(log10) ONE(cbrt) TWO(atan2) TWO(pow) TWO(hypot)
+typedef double pair __attribute__((vector_size(16)));
+#define EIGHT(name) \\
+    void baryon_rt_##name##_f64x8(double *y, pair a, pair b, pair c, pair d) { \\
+        for (int i = 0; i < 2; i++) { \\
+            y[i] = name(a[i]); y[2 + i] = name(b[i]); y[4 + i] = name(c[i]); y[6 + i] = name(d[i]); \\
+        } \\
+    }
+EIGHT(exp) EIGHT(sin) EIGHT(cos)
 struct both { double sine, cosine; };
 struct both baryon_rt_sin_and_cos_f64(double x) { return (struct both){sin(x), cos(x)}; }
 ";

@@ -44,6 +44,7 @@ impl<'a, 'db> Module<'a, 'db> {
                 names,
                 destructor: &crate::destructors::none,
                 compile: &crate::device_loop::none,
+                helper: &crate::helpers::none,
             },
             symbol,
             definitions: Vec::new(),
