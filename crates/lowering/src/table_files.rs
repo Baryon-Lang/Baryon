@@ -96,7 +96,7 @@ impl<'db> Builder<'db> {
         let file = [path.clone(), format];
         let into = place.clone();
         self.table_by_format(
-            (columns, &file, &fields),
+            &file,
             node,
             |builder| builder.table_read_fits(into, (checked, columns), path, &fields, node),
             |builder| builder.table_read_ecsv(place, (checked, columns), &file, &fields, node),
@@ -195,7 +195,7 @@ impl<'db> Builder<'db> {
         let source = (frame, stored);
         let given = (source.clone(), overwrite.clone());
         self.table_by_format(
-            (columns, &file, &fields),
+            &file,
             node,
             |builder| builder.table_write_fits(into, given, path, &fields, node),
             |builder| {

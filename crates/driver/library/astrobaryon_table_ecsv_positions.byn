@@ -7,71 +7,25 @@ The compiler calls these functions for a field that is a `SkyCoord`; a program c
 file.
 """
 
-from astrobaryon import units as u
 from astrobaryon.coordinates import SkyCoord
 from astrobaryon.time import Time
 from astrobaryon_table_ecsv_times import ecsv_time_cells, ecsv_time_kind, times_read
+from astrobaryon_table_placed import positions_made
 from astrobaryon_table_stored import PositionKind, frame_is_stored, frame_parts, position_kind
-from astrobaryon_table_stored import two_parts
-from astrobaryon_time_rules import format_code
 from coordinates_dated_many import HeldMany
-from coordinates_dated_more import is_dated_more, made_frame
 from coordinates_dated_paths import EQUINOX, OBSTIME, frame_attributes
-from coordinates_frames import frame_code, is_fk4
-from coordinates_sky_many import degrees_many, many_parsecs, times_filled
+from coordinates_frames import is_fk4
+from coordinates_sky_many import degrees_many, many_parsecs
 from coordinates_sky_parts import all_one_time
 from frame_csv import csv_floats
 from frame_csv_write import csv_float_cells
 from math import isnan
 
 
-def _part(
-    data: Array[u8, 1], bounds: list[int], kind: PositionKind, part: str, columns: int, name: str,
-) -> Raises[Array[f64, 1] | None, OSError | ValueError]:
-    """The values of `part` of the positions, converted to the unit a `SkyCoord` holds it in; `None`
-    when the file has none."""
-    for at in range(len(kind.parts)):
-        if kind.parts[at] == part:
-            factor = kind.factors[at]
-            values = csv_floats(data, bounds, kind.places[at], columns, False, f"{name}.{part}")
-            if factor != 1.0:
-                for row in range(len(values)):
-                    values[row] = values[row] * factor
-            return values
-    return None
-
-
-def _angles(
-    data: Array[u8, 1], bounds: list[int], kind: PositionKind, part: str, columns: int, name: str,
-) -> Raises[Array[f64, 1], OSError | ValueError]:
-    """`_part` for the longitude or the latitude, which every row must have."""
-    values = _part(data, bounds, kind, part, columns, name)
-    if values is None:
-        raise ValueError(f"column '{name}': the file has no {part}")
-    for row in range(len(values)):
-        if isnan(values[row]):
-            message = f"column '{name}.{part}', row {row + 1}: there is no position here"
-            raise ValueError(message + ", and a `SkyCoord` cannot be missing")
-    return values
-
-
-def _one_time(kind: PositionKind) -> Raises[Time[f64], ValueError]:
-    """The time of observation that the header gives for every row, to the last bit."""
-    words = kind.time.split(" ")
-    first, second = two_parts(kind.obstime)
-    time = Time(first, second, format="jd", scale=words[1], precision=int(words[2]))
-    time.jd1 = first
-    time.jd2 = second
-    time.format_code = format_code(words[0])
-    return time
-
-
 def _observed(
     data: Array[u8, 1], bounds: list[int], kind: PositionKind, columns: int, name: str,
 ) -> Raises[Time[Array[f64, 1]] | None, OSError | ValueError]:
-    """The times of observation, one for each row, or `None` for positions without."""
-    if kind.obstime != "":
-        return times_filled(_one_time(kind), len(bounds) // (2 * columns))
+    """The times of observation, one for each row, when one column of the file holds them."""
     for at in range(len(kind.parts)):
         if kind.parts[at] == "obstime":
             return times_read(data, bounds, kind.time, kind.places[at], columns, f"{name}.obstime")
@@ -86,46 +40,14 @@ def ecsv_positions(
     column, for a row without a position, whose number it names, and for one that is not a
     position."""
     kind = position_kind(kinds[column])
-    named = frame_parts(kind.frame)
-    lon = _angles(data, bounds, kind, named[0], columns, name)
-    lat = _angles(data, bounds, kind, named[1], columns, name)
-    distance = _part(data, bounds, kind, "distance", columns, name)
-    far: Quantity[Array[f64, 1], u.pc] | None = None
-    if distance is not None:
-        far = distance * u.pc
-    times = _observed(data, bounds, kind, columns, name)
-    code = frame_code(kind.frame)
-    if times is not None and is_dated_more(code) and len(lon) > 0 and not all_one_time(times):
-        message = f"column '{name}': a time of observation for each row in the frame"
-        raise ValueError(f"{message} '{kind.frame}' is not read yet")
-    epoch: str | None = None
-    if kind.equinox != "":
-        epoch = "J2000"  # its place is taken by the file's date below, to the last bit
-    try:
-        placed = SkyCoord(
-            lon * u.deg, lat * u.deg, distance=far, frame=kind.frame, equinox=epoch, obstime=times,
-        )
-        if kind.equinox != "":
-            placed.equinox1, placed.equinox2 = two_parts(kind.equinox)
-            if is_dated_more(code):
-                first: Time[f64] | None = None
-                if times is not None and len(times) > 0:
-                    first = times.at(0)
-                equinox = (placed.equinox1, placed.equinox2)
-                placed.attributes.dated = made_frame(code, equinox, first)
-        along = _part(data, bounds, kind, named[2], columns, name)
-        across = _part(data, bounds, kind, named[3], columns, name)
-        away = _part(data, bounds, kind, "radial_velocity", columns, name)
-        if (along is None) != (across is None):
-            raise ValueError("only one of the two proper motions is there")
-        if along is not None and across is not None:
-            placed.pm_lon_coslat = along
-            placed.pm_lat = across
-        if away is not None:
-            placed.radial_velocity_km_s = away
-        return placed
-    except ValueError as error:
-        raise ValueError(f"column '{name}': {error.message}")
+    values: list[Array[f64, 1]] = []
+    for at in range(len(kind.parts)):
+        if kind.parts[at] == "obstime":
+            values.append(Array.zeros(0, f64))
+            continue
+        part = f"{name}.{kind.parts[at]}"
+        values.append(csv_floats(data, bounds, kind.places[at], columns, False, part))
+    return positions_made(kind, values, _observed(data, bounds, kind, columns, name), name)
 
 
 def _date_text(first: float, second: float) -> str:
@@ -163,7 +85,7 @@ def _time_cells(
     return ecsv_time_cells(times)
 
 
-def _part_values(positions: SkyCoord[Array[f64, 1]], held: HeldMany, at: int) -> Array[f64, 1]:
+def part_values(positions: SkyCoord[Array[f64, 1]], held: HeldMany, at: int) -> Array[f64, 1]:
     """The values of one part of the positions, whose angles and distances are `held`: the
     longitudes, the latitudes, the two proper motions, the distances and the velocities, for `at`
     from 0 to 5."""
@@ -189,12 +111,12 @@ def ecsv_position_kind(
     call's."""
     frame = positions.frame_name
     if not frame_is_stored(frame) or positions.rows is not None:
-        message = f"positions in the frame '{frame}' cannot be written to an ECSV file yet"
+        message = f"positions in the frame '{frame}' cannot be written to a file yet"
         raise ValueError(message + "; transform them first, with `place.icrs`")
     if positions.attributes.given & ~(OBSTIME | EQUINOX) != 0:
         message = "these positions carry the place or the air of a frame they came through, which"
         raise ValueError(
-            message + " an ECSV file would lose; make them again, `SkyCoord(c.ra, c.dec)`"
+            message + " a file would lose; make them again, `SkyCoord(c.ra, c.dec)`"
         )
     code = positions.frame_code
     kind = PositionKind(frame.copy(), "", "", "", False, [], [], [])
@@ -238,7 +160,7 @@ def ecsv_position_cells(
             continue
         for at in range(len(names)):
             if names[at] == part:
-                values = _part_values(positions, positions.position, at)
+                values = part_values(positions, positions.position, at)
                 for cell in csv_float_cells(values, "nan"):
                     cells.append(cell.copy())
     return cells
