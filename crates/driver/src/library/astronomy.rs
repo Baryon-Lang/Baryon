@@ -304,6 +304,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "photutils_outline",
     "photutils_peakcentres",
     "photutils_peaks",
+    "photutils_peaksky",
     "photutils_pinched",
     "photutils_photometry",
     "photutils_pixelarea",
