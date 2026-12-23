@@ -7,9 +7,10 @@ use super::examples::prints;
 /// `fft` and `ifft` of a long vector equal exactly `fft2` and `ifft2` of it as a matrix of one
 /// column, which `fft_lines` transforms in one step with the short transform's bits. `rfft` equals
 /// exactly `fft` of the same numbers as complex ones, and `irfft` of what it gives is within a
-/// rounding of `ifft2`, which multiplies by 1 / n where `irfft` divides. The lengths take every path: powers of two to an even and an odd power;
-/// passes of radix 2, 3, 4 and 5 with the last group of columns, or of rows, part full; and a
-/// prime, through Bluestein's algorithm, whose inputs above 2⁵⁰⁰ are scaled.
+/// rounding of `ifft2`, which multiplies by 1 / n where `irfft` divides. The lengths take every
+/// path: powers of two to an even and an odd power; passes of radix 2, 3, 4 and 5 with the last
+/// group of columns, or of rows, part full; and a prime, through Bluestein's algorithm, whose
+/// inputs above 2⁵⁰⁰ are scaled.
 #[test]
 fn a_long_transform_is_that_of_a_column_to_the_bit() {
     let program = r"from fft import fft, fft2, ifft, ifft2, irfft, rfft
