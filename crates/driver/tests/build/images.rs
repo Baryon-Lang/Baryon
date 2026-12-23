@@ -148,7 +148,7 @@ ValueError ValueError(message='unknown file extension: .webp')
 ValueError ValueError(message='cannot write empty image')
 ";
 
-/// The 424 files of the older formats that `classic.rs` tries on their readers open by
+/// The 497 files of the older formats that `classic.rs` tries on their readers open by
 /// `Image.open`, every mode is saved in every format that has room for it and comes back, and the
 /// rest is refused.
 ///
@@ -168,6 +168,7 @@ fn classic_formats_open_and_save() -> io::Result<()> {
             ("icons.txt", include_str!("../fixtures/classic/icons.txt")),
             ("raster.txt", include_str!("../fixtures/classic/raster.txt")),
             ("hdr.txt", include_str!("../fixtures/classic/hdr.txt")),
+            ("dds.txt", include_str!("../fixtures/classic/dds.txt")),
         ],
     )?;
     assert_eq!(
@@ -209,8 +210,8 @@ images do not match
     Ok(())
 }
 
-/// A picture with a palette keeps it in files and where pixels only move, gives what its colours give
-/// everywhere else, and palettes are chosen for pictures without.
+/// A picture with a palette keeps it in files and where pixels only move, gives what its colours
+/// give everywhere else, and palettes are chosen for pictures without.
 ///
 /// # Errors
 ///
@@ -288,7 +289,7 @@ fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
     page_holds(
         "images",
         include_str!("../../../../docs/reference/images.md"),
-        9,
+        10,
     )
 }
 
