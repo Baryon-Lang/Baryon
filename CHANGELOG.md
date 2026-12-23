@@ -25,13 +25,6 @@ Changes merged since 0.4.2. They become the notes of the next release.
   `dat` of a year past the leap-second table, gives an `ErfaWarning` with `pyerfa`'s text, and a
   `prange` loop gives one with the number of values. `Time`'s conversions give theirs too. The
   results are the same; `-W ignore::ErfaWarning` hides them (roadmap 1.7.26).
-- **AstroBaryon and Photutils-Baryon warn as AstroPy and Photutils do**, with the same text and
-  values, for data with NaN, fits that may have failed, searches that find nothing, FITS cards
-  that bend the standard and the rest
-  ([Warnings of the libraries](docs/reference/warnings.md#warnings-of-the-libraries)). A table
-  with `iers_degraded_accuracy = "warn"` now gives its end values where it raised.
-  `PSFPhotometry` takes `group_warning_threshold`. Renaming a header's card to a long lower-case
-  keyword writes it upper case, as AstroPy does (roadmap 1.7.26, #2157; found by Claude).
 - `T | None` in a generic function or class where `T` is itself an optional, as `first(xs)` with
   `xs: list[int | None]`, builds, and holds one `None` as in Python (roadmap 1.7.20).
 - `T | None` in a generic where `T` is a union is the union with `None`: `opt(pet)` gives a
@@ -45,6 +38,13 @@ Changes merged since 0.4.2. They become the notes of the next release.
 - **[`xml.etree.ElementTree`](docs/reference/xml.md)**: `fromstring`, `parse`, `tostring` and
   `iterparse` read and write XML with namespaces, with Python's names and messages. No document
   type declarations, so a crafted file cannot expand entities (roadmap 3.28.1).
+- **AstroBaryon and Photutils-Baryon warn as AstroPy and Photutils do**, with the same text and
+  values, for data with NaN, fits that may have failed, searches that find nothing, FITS cards
+  that bend the standard and the rest
+  ([Warnings of the libraries](docs/reference/warnings.md#warnings-of-the-libraries)). A table
+  with `iers_degraded_accuracy = "warn"` now gives its end values where it raised.
+  `PSFPhotometry` takes `group_warning_threshold`. Renaming a header's card to a long lower-case
+  keyword writes it upper case, as AstroPy does (roadmap 1.7.26, #2157; found by Claude).
 - A field is read straight off a call's result, `fitted().slope`, or off a conditional expression's,
   where the build stopped before ([Structs](docs/reference/structs.md#structs), roadmap 1.7.43).
 - `with Gate() as g:` binds a `g` declared before with a wider type, `g: Gate | None = None` or a
