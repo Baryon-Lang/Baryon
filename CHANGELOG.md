@@ -7,8 +7,20 @@ each may carry new features as well as fixes.
 
 ## Unreleased
 
+Changes merged since 0.5.0. They become the notes of the next release.
+
 ### Added
 
+- `match` on text: a string literal is a pattern on its own, `case "stop":`, and inside tuple and
+  class patterns ([Unions of structs](docs/reference/structs.md#unions-of-structs), roadmap 1.7.63).
+- `match` captures text, lists and other values that are not copied from any subject, so
+  `case other:` works on a local variable and on a value made for the `match`, such as
+  `match line.split():`. The capture borrows its part, the subject is whole after the `match`, and
+  changing either inside the case is an error. Before, only a borrowed subject, such as a
+  parameter, could be captured from
+  ([decision 0032](docs/decisions/0032-sum-types-are-unions-of-structs.md)).
+- `for ... else` and `while ... else`: the `else` runs when the loop ends without `break`
+  ([`else` on a loop](docs/reference/syntax.md#else-on-a-loop), roadmap 1.7.64).
 - A variable assigned in a `while True:` loop can be read after it when every `break` comes after
   the assignment, as in `while True: answer = ask()` followed by `if good(answer): break`. The loop
   ends only through a `break`, so the variable always has a value there. Before, the read was an
@@ -21,6 +33,8 @@ each may carry new features as well as fixes.
 
 ### Fixed
 
+- `break` or `continue` outside every loop is an error. Before, it compiled, and the rest of the
+  function was left out.
 - A `Final` constant may be computed from those of `math`: with `from math import pi`,
   `G: Final = 4.0 * pi * pi` is a number in every use, and so is one built with `math.sqrt`
   ([Constants](docs/reference/types.md#constants)). Before, the line was accepted and each use but

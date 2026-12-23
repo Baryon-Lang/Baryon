@@ -3,26 +3,25 @@
 //!
 //! Each case tests its pattern against the subject with branches that go to the next case on
 //! the first part that does not match: a [`Switch`](mir::TerminatorKind::Switch) on an enum
-//! member, an `Equal` comparison with a literal, an
+//! member, an `Equal` comparison with a number, a comparison of the text with a `str`, an
 //! [`IsPresent`](mir::Rvalue::IsPresent) test for `None`, a switch on the member a union holds
-//! (the `unions` module), and the same tests on each item of a tuple or field of a struct. Only when the whole pattern matched are its captures assigned, then the guard is
-//! tested. The checker proved that the cases without a guard cover every value, so falling past
-//! the last case cannot happen.
+//! (the `unions` module), and the same tests on each item of a tuple or field of a struct. Only
+//! when the whole pattern matched are its captures assigned, then the guard is tested. The
+//! checker proved that the cases without a guard cover every value, so falling past the last
+//! case cannot happen.
 //!
 //! The first version handles the patterns the checker accepts (literals, enum members, `True`,
-//! `False`, `None`, tuples, class patterns, captures, `_` and `a | b`), with two limits: a capture
-//! that is not of a copy type must borrow its part of a read-only parameter, which it names in
-//! place (decision 0032, roadmap 1.9.50), since moving part of an owned subject out is not built
-//! yet; and an `a | b` pattern may not capture.
+//! `False`, `None`, tuples, class patterns, captures, `_` and `a | b`), with one limit: an
+//! `a | b` pattern may not capture. A capture that is not of a copy type names its part of the
+//! subject in place, whoever owns the subject (decision 0032, roadmap 1.7.63).
 
 use crate::builder::Builder;
 use diagnostics::Diagnostic;
 use mir::{
-    BinaryOperator, BlockId, Check, Constant, ConstantValue, LocalKind, Operand, Place, Projection,
+    Argument, BinaryOperator, BlockId, Check, Constant, ConstantValue, Operand, Place, Projection,
     Rvalue, TerminatorKind,
 };
 use syntax::{NodeId, Role, SyntaxKind};
-use types::Mode;
 use types::{Type, TypeKind};
 
 /// A capture a matched pattern assigns: the name's node, and the place and type of the part of
@@ -146,9 +145,6 @@ impl<'db> Builder<'db> {
                     return true;
                 };
                 let (place, ty) = self.present(place, ty, fail, pattern);
-                if self.compares_text(pattern, ty) {
-                    return false;
-                }
                 if let Some(member) = self.typed.pattern(pattern) {
                     self.then(pattern, |then| TerminatorKind::Switch {
                         value: Operand::Copy(place),
@@ -157,15 +153,9 @@ impl<'db> Builder<'db> {
                     });
                     return true;
                 }
-                let literal = self.operand_as(value, ty);
-                let equal = self.temporary(self.boolean_type(), pattern);
-                self.assign(
-                    Place::from(equal),
-                    Rvalue::Binary(BinaryOperator::Equal, Operand::Copy(place), literal),
-                    pattern,
-                );
+                let condition = self.equals_literal(place, ty, value, pattern);
                 self.then(pattern, |then| TerminatorKind::Branch {
-                    condition: Operand::Copy(Place::from(equal)),
+                    condition,
                     then,
                     otherwise: fail,
                 });
@@ -197,15 +187,27 @@ impl<'db> Builder<'db> {
         }
     }
 
-    /// Whether the value pattern `pattern` compares a value of type `ty` that is a `str`, which
-    /// is not lowered yet: reports it, naming `match`, as the backend's message about the `str`
-    /// did not (roadmap 1.9.258).
-    fn compares_text(&mut self, pattern: NodeId, ty: Type<'db>) -> bool {
-        let text = matches!(ty.kind(self.db), TypeKind::Str);
-        if text {
-            self.unsupported(pattern, "`match` on `str`");
+    /// Whether the value at `place`, of type `ty`, equals the literal `value` of the pattern
+    /// `pattern`, as a `bool` operand. Text is compared in place, so nothing is copied (roadmap
+    /// 1.7.63).
+    fn equals_literal(
+        &mut self,
+        place: Place,
+        ty: Type<'db>,
+        value: NodeId,
+        pattern: NodeId,
+    ) -> Operand<'db> {
+        let equal = Place::from(self.temporary(self.boolean_type(), pattern));
+        if matches!(ty.kind(self.db), TypeKind::Str) {
+            let literal = self.borrow(value);
+            let arguments = vec![Argument::Borrow(place), Argument::Borrow(literal)];
+            self.text_equal(equal.clone(), arguments, pattern);
+        } else {
+            let literal = self.operand_as(value, ty);
+            let compared = Rvalue::Binary(BinaryOperator::Equal, Operand::Copy(place), literal);
+            self.assign(equal.clone(), compared, pattern);
         }
-        text
+        Operand::Copy(equal)
     }
 
     /// `a | b`: each alternative is tried in turn, and the first that matches continues. None
@@ -286,26 +288,15 @@ impl<'db> Builder<'db> {
         if !self.is_copy(held) {
             // The checker decides which captures borrow their part in place (decision 0032,
             // roadmap 1.9.357) and refuses moving or changing them; the subject's owner frees
-            // the part. A part of a read-only parameter the checker did not record would be
-            // moved out of memory the caller frees, so the build stops instead.
-            let parameter = matches!(
-                self.body.locals[place.local.index()].kind,
-                LocalKind::Parameter {
-                    mode: Mode::Borrow,
-                    ..
-                }
-            );
+            // the part. A part the checker did not record would be freed twice, so the build
+            // stops instead.
             if !self.typed.borrows_in_place(name) {
-                if parameter {
-                    let diagnostic = Diagnostic::error(
-                        "the checker did not record this capture as a borrow of a read-only \
-                         parameter, which is a bug in baryon",
-                    )
-                    .with_primary(self.tree.span(name), "borrowed in place here");
-                    self.report(vec![diagnostic]);
-                } else {
-                    self.unsupported(name, "moving a captured value out of its subject");
-                }
+                let diagnostic = Diagnostic::error(
+                    "the checker did not record this capture as a borrow of its subject, which \
+                     is a bug in baryon",
+                )
+                .with_primary(self.tree.span(name), "borrowed in place here");
+                self.report(vec![diagnostic]);
                 return false;
             }
             self.alias(name, place, held, wanted);

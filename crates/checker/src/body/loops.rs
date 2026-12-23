@@ -42,8 +42,8 @@ impl<'db> Body<'db> {
     /// `for target in iterator:` and its `else`: the body runs any number of times, with the
     /// collection and, for elements that are not copy types, the element borrowed. A loop
     /// over `prange` or `simd` is also checked as a parallel or vector loop (the `parallel`
-    /// module).
-    pub(super) fn for_statement(&mut self, statement: NodeId) {
+    /// module). Returns whether the loop can end and the code after it run.
+    pub(super) fn for_statement(&mut self, statement: NodeId) -> bool {
         let iterator = self.tree.child(statement, Role::Iterator);
         self.iterating = Some(statement);
         let element = match iterator {
@@ -66,7 +66,7 @@ impl<'db> Body<'db> {
             self.loop_kind(iterator)
                 .is_some_and(|kind| self.enter_parallel(statement, iterator, kind))
         });
-        self.repeated(statement, iterator.unwrap_or(statement), |body| {
+        let ends = self.repeated(statement, iterator.unwrap_or(statement), |body| {
             let target = body.tree.child(statement, Role::Target);
             if let Some(target) = target {
                 body.bind_loop_target(target, element, &collections, iterator.unwrap_or(statement));
@@ -96,11 +96,28 @@ impl<'db> Body<'db> {
                 body.state.moved.insert(binding, name);
                 body.loop_ends.insert(name);
             }
-            body.block(statement, Role::Else);
             falls
         });
         if parallel {
             self.leave_parallel(statement);
+            self.parallel_else(statement);
+        }
+        ends
+    }
+
+    /// Reports the `else` of the `prange` or `simd` loop `statement`: no `break` can end such a
+    /// loop, so its `else` would always run and says nothing the next line does not.
+    fn parallel_else(&mut self, statement: NodeId) {
+        if let Some(first) = self.tree.child(statement, Role::Else) {
+            self.lowerer.error(
+                first,
+                "a `prange` or `simd` loop cannot have an `else`",
+                "in the loop's `else`",
+                Some(
+                    "no `break` can end such a loop early, so its `else` would always run; write \
+                     these lines after the loop",
+                ),
+            );
         }
     }
 
@@ -283,16 +300,6 @@ impl<'db> Body<'db> {
             }
             _ => {}
         }
-    }
-
-    /// Whether an enclosing loop's variable `binding` borrows its element, or a part of one.
-    pub(super) fn loop_borrows_element(&self, binding: NodeId) -> bool {
-        self.loops.iter().any(|found| {
-            found
-                .elements
-                .iter()
-                .any(|&(element, _)| element == binding)
-        })
     }
 
     /// Reports the place `node` being changed or moved, as `verb` says, when an enclosing
@@ -482,6 +489,8 @@ impl<'db> Body<'db> {
         if self.place_root(node).is_none() {
             return true;
         }
-        self.borrowed_by_loop(node, "changed") || self.borrowed_by_capture(node, "changed")
+        self.borrowed_by_loop(node, "changed")
+            || self.borrowed_by_capture(node, "changed")
+            || self.lent_to_capture(node, "changed")
     }
 }

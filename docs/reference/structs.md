@@ -433,15 +433,14 @@ those arguments, so `case PI(a=x):` picks the `Pair[i64]` member of a union (roa
 The plain name, `case Pair(a=x):`, matches a `Pair` with any type argument. On a union of two of
 them, `Pair[i64] | Pair[str]`, it is a compile error, since `x` would have two types: name each
 with an alias (roadmap 1.7.30).
-A capture binds the field's value. A field of a copy type is copied; any other field is borrowed
-when the subject is borrowed, such as a read-only parameter or `self`, a loop variable that
-borrows its element (`for cat in cats: match cat:`), a variable a `prange` body shares
-(roadmap 1.9.1153) or another such capture, so the capture can be read in its case but not moved
-or changed, and `name.copy()` keeps it (decision 0032, roadmap 1.9.357). Its name is
+A capture binds the field's value. A field of a copy type is copied; any other field, such as text
+or a list, is borrowed, whoever owns the subject: a parameter, a local variable, or a value made
+for the `match`, `match line.split():`. The capture can be read in its case but not moved or
+changed, and `name.copy()` keeps it (decision 0032, roadmap 1.7.63). The subject is whole after the
+`match`; inside a case that borrows from it, it cannot be moved or changed. The capture's name is
 not stored in the variable yet, so using that name anywhere outside the cases that capture it,
 before or after the `match`, is a compile error, also for a variable declared with a wider type,
-`last: Cat | None` (roadmap 1.9.329, 1.9.358). A capture from
-any other subject, such as a local variable, that is not a copy type is not built yet. A later
+`last: Cat | None` (roadmap 1.9.329, 1.9.358). A later
 `case` may bind the same name again, `case Cat(name=n):` then `case Dog(name=n):`, as Python
 allows: each binds afresh, and the name keeps one type, so both fields must have it. So may a
 later `match`. A `match` nested in a case cannot yet capture the name that case captured; give

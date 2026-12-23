@@ -379,10 +379,9 @@ impl<'db> Body<'db> {
             if falls {
                 body.fetch_raises();
             }
-            // `else` starts where the condition is checked, but what the body moved stays
+            // The loop runs out where the condition is checked, but what the body moved stays
             // moved: the next pass and the code after the loop see it (roadmap 1.9.120).
             let end = std::mem::replace(&mut body.state, entry);
-            body.block(statement, Role::Else);
             if let Some(jumps) = body.jumps.last_mut() {
                 jumps.assigned = end.assigned;
             }
@@ -390,8 +389,7 @@ impl<'db> Body<'db> {
                 body.state.moved.entry(binding).or_insert(site);
             }
             falls
-        });
-        !self.runs_forever(statement) || self.breaks(statement)
+        })
     }
 
     /// Checks a loop, whose body may run any number of times, including none, with `check`.
@@ -400,19 +398,20 @@ impl<'db> Body<'db> {
     /// starts at `header`. `check` returns whether the body can fall through to its end; when
     /// it cannot, as `eat(s); break` cannot, what it moved reaches the next pass and the code
     /// after the loop only through its `continue`s and `break`s (roadmap 1.9.127), and through
-    /// what `header` moved, which every way out passes.
+    /// what `header` moved, which every way out passes. Returns whether the code after the loop
+    /// is reached (`after_loop`).
     pub(super) fn repeated(
         &mut self,
         statement: NodeId,
         header: NodeId,
         mut check: impl FnMut(&mut Self) -> bool,
-    ) {
+    ) -> bool {
         self.forget_assigned(statement);
         let entry = self.state.clone();
         self.jumps.push(self.loop_jumps(statement));
         let falls = check(self);
         let jumps = self.jumps.pop().unwrap_or_default();
-        let mut inside = std::mem::replace(&mut self.state, entry);
+        let mut inside = std::mem::replace(&mut self.state, entry.clone());
         let mut header_moves = Vec::new();
         if !falls {
             // The end of the body is never reached. Only what holds for every way out of the
@@ -439,18 +438,17 @@ impl<'db> Body<'db> {
         }
         self.moved_in_loop(statement, &self.state.clone(), &inside, &jumps.continues);
         self.later_passes(statement, &inside, &jumps.continues, &mut check);
-        // After the loop, a move on any path out of it counts: the end of the body, a
-        // `continue` before the loop ends, or a `break`.
+        // Where the loop runs out, a move at the end of the body or at a `continue` counts.
+        // One at a `break` counts after the loop, past its `else` (`after_loop`).
         for (&binding, &site) in inside
             .moved
             .iter()
             .chain(&jumps.continues)
-            .chain(&jumps.breaks)
             .chain(header_moves.iter().map(|(binding, site)| (binding, site)))
         {
             self.state.moved.entry(binding).or_insert(site);
         }
-        self.assigned_after_loop(statement, header, &inside, &jumps);
+        self.after_loop((statement, header), entry, &inside, jumps)
     }
 
     /// Reports `ty`, the type of `node`, when it is a `T | None` used where only a `T` will do,

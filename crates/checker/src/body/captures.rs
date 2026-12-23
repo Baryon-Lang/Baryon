@@ -1,36 +1,35 @@
-//! Captures in a `match` that borrow part of their subject (decision 0032): "a capture binds by
-//! the subject's mode: a `Copy` field is copied, other fields are read-only borrows when the
-//! subject is borrowed". In `match self.mask: case m:` inside a method that borrows `self`,
-//! `m` is the array inside `self.mask`, not a copy of it, so it can be read in the case but not
-//! moved or changed:
+//! Captures in a `match` that borrow part of their subject (decision 0032): a `Copy` part is
+//! copied, and any other part is a read-only borrow. In `match self.mask: case m:`, `m` is the
+//! array inside `self.mask`, not a copy of it, so it can be read in the case but not moved or
+//! changed:
 //!
 //! ```text
 //! error: `m` borrows part of `self.mask`, so it cannot be moved
 //! ```
 //!
-//! Version 0 builds such a capture when the subject is itself borrowed: a read-only parameter
-//! or a part of one, such as `self.mask`, a loop variable that borrows its element, or another
-//! borrowing capture (roadmap 1.9.357). The checker records each one in the typed body and
-//! lowering reads that record. A capture of a part that is not a copy type from any other
-//! subject is reported by lowering as not built yet (roadmap 1.9.50).
+//! The same holds when the function owns the subject: a local variable, or a value the subject
+//! computes, which lives until the `match` ends (roadmap 1.7.63). Such a variable stays usable
+//! after the `match`, as in Python, and cannot be changed or moved inside a case whose capture
+//! borrows from it. The checker records each borrowing capture in the typed body and lowering
+//! reads that record (roadmap 1.9.357).
 
 use super::{Body, relations};
 use database::Definition;
 use diagnostics::Diagnostic;
 use std::collections::BTreeMap;
 use syntax::{NodeId, SyntaxKind};
-use types::{Key, Mode, Type};
+use types::{Key, Type};
 
 impl<'db> Body<'db> {
     /// Records the capture `name`, of type `ty`, as a borrow of the `match` subject when `ty`
-    /// is not a copy type and the subject is itself borrowed (`borrowed_subject`). The decision
-    /// goes into the typed body, where lowering reads it to name the part in place, so the
-    /// checker and lowering cannot disagree about which captures borrow (roadmap 1.9.357).
+    /// is not a copy type, whoever owns the subject. The decision goes into the typed body, where
+    /// lowering reads it to name the part in place, so the checker and lowering cannot disagree
+    /// about which captures borrow (roadmap 1.9.357).
     pub(super) fn borrowing_capture(&mut self, name: NodeId, ty: Type<'db>) {
         let Some(subject) = self.subject else {
             return;
         };
-        if !self.moves(ty) || !self.borrowed_subject(subject) {
+        if !self.moves(ty) {
             // Stored, so its case reads the variable, wherever else the name borrows (roadmap
             // 1.9.388).
             if let (Some(&Definition::Local(binding)), Some(case)) =
@@ -225,23 +224,38 @@ impl<'db> Body<'db> {
         self.lowerer.diagnostics.push(diagnostic);
     }
 
-    /// Whether the place `node` is itself borrowed, so that a capture of a part of it that is
-    /// not a copy type borrows that part: a read-only parameter or a part of one, such as
-    /// `self.mask`, a loop variable that borrows its element, a capture that borrows, or a
-    /// part of any (roadmap 1.9.357), or a variable a `prange` body shares, which it receives
-    /// as a parameter (roadmap 1.9.1153). Lowering names each of these in place.
-    pub(super) fn borrowed_subject(&self, node: NodeId) -> bool {
-        let root = self.place_root(node);
-        let Some(binding) = root.and_then(|root| match self.lowerer.definition(root) {
-            Some(&Definition::Local(binding)) => Some(binding),
-            _ => None,
-        }) else {
+    /// Reports the place `node` being changed or moved, as `verb` says, inside a `case` with a
+    /// capture that borrows part of it, and returns whether it did: `line = ""` in the body of
+    /// `case other:` would free the text `other` names (roadmap 1.7.63). A read-only subject has
+    /// no such change, and a capture ends with its `case`.
+    pub(super) fn lent_to_capture(&mut self, node: NodeId, verb: &str) -> bool {
+        let span = self.tree.span(node);
+        let found = self.capture_cases.iter().find_map(|&(binding, case)| {
+            let subject = *self.captures.get(&binding)?;
+            let case = self.tree.span(case);
+            let inside = case.start() <= span.start() && span.end() <= case.end();
+            let taken =
+                self.overlaps(node, subject) || verb == "moved" && self.takes_whole(node, subject);
+            (inside && taken).then_some((binding, subject))
+        });
+        let Some((binding, subject)) = found else {
             return false;
         };
-        self.modes.get(&binding) == Some(&Mode::Borrow)
-            || self.loop_borrows_element(binding)
-            || self.captures.contains_key(&binding)
-            || self.shared_by_prange(binding)
+        let name = self.tree.text(binding, self.text);
+        let subject_name = self.tree.text(subject, self.text);
+        let advice = self.keep_advice(binding, name, "keep a copy to use after it: `kept = ");
+        let diagnostic = Diagnostic::error(format!(
+            "`{}` cannot be {verb} while `{name}` borrows part of `{subject_name}`",
+            self.tree.text(node, self.text)
+        ))
+        .with_primary(span, format!("{verb} here"))
+        .with_secondary(
+            self.tree.span(subject),
+            format!("`{name}` borrows from this subject until its `case` ends"),
+        )
+        .with_note(format!("do this after the `match`; {advice}"));
+        self.lowerer.diagnostics.push(diagnostic);
+        true
     }
 
     /// Reports the place `node` being changed or moved, as `verb` says, when it is a capture
@@ -263,7 +277,7 @@ impl<'db> Body<'db> {
         ))
         .with_primary(self.tree.span(node), format!("{verb} here"))
         .with_note(format!(
-            "a capture borrows from a borrowed subject (decision 0032); {}",
+            "a capture borrows from its subject (decision 0032); {}",
             self.keep_advice(binding, name, "work on a copy: `")
         ));
         self.lowerer.diagnostics.push(diagnostic);
