@@ -1,5 +1,5 @@
 """Photutils-Baryon's cornered aperture shapes (roadmap 4.7.4): rectangular apertures and
-annuli and polygon apertures, as Photutils 3.1.1's classes of the same names, with Photutils'
+annuli, as Photutils 3.1.1's classes of the same names, with Photutils'
 checks of their sizes, corners and positions.
 
 Internal to the standard library: `photutils.aperture` re-exports every class. Photutils is
@@ -9,18 +9,19 @@ is in `THIRD-PARTY-NOTICES.md`.
 
 from astrobaryon_wcs_wcs import WCS
 from byplot import Axes
-from math import hypot
 
 from photutils_masks import ApertureMask, BoundingBox, aperture_masks, bounding_boxes
-from photutils_photometry import Shape, polygon_shape, rectangle_shape
+from photutils_masks import overlap_areas
+from photutils_photometry import Shape, rectangle_shape
 from photutils_placing import PixelAperture
 from photutils_plot import plot_shapes
-from photutils_skyapertures import SkyRectangularAnnulus, SkyRectangularAperture
+from photutils_polyaperture import PolygonAperture
+from photutils_polygon import simple_polygon
+from photutils_regular import rectangle_corners
+from photutils_skyboxes import SkyRectangularAnnulus, SkyRectangularAperture
 from photutils_to_sky import rectangle_to_sky, rectangular_annulus_to_sky
-from photutils_skypolygon import SkyPolygonAperture, polygon_to_sky
-from photutils_polygon import Polygon, numpy_sum, signed_area, simple_polygon
-from photutils_shapes import checked_positions, inner_size, listed_positions, one_position
-from photutils_shapes import finite_theta, outer_size, positive_size
+from photutils_sizes import checked_positions, inner_size, listed_positions, one_position
+from photutils_sizes import finite_theta, outer_size, positive_size
 
 
 class RectangularAperture(Struct, PixelAperture):
@@ -92,6 +93,21 @@ class RectangularAperture(Struct, PixelAperture):
         position, as Photutils' `to_sky`. Raises `ValueError` where `wcs` has no celestial
         axes or its Jacobian is not finite."""
         return rectangle_to_sky(self.positions, self.w, self.h, self.theta, wcs)
+
+    def area_overlap(
+        self, data: Array[f64, 2], *, mask: Array[bool, 2] | None = None, method: str = "exact",
+        subpixels: int = 5,
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """The area each aperture shares with `data`, in pixels: the sum of its weights over the
+        image's pixels that `mask` does not mark, NaN where it misses the image. Raises
+        `ValueError` for a mask of another shape, and as `to_mask`."""
+        return overlap_areas(self.to_mask(method, subpixels), data, mask)
+
+    def to_polygon(self) -> Raises[PolygonAperture, ValueError]:
+        """The rectangles as polygons with the same four corners."""
+        corners = rectangle_corners(0.5 * self.w, 0.5 * self.h, self.theta)
+        polygon = simple_polygon(corners, "vertex_offsets", crossings=False)
+        return PolygonAperture(self.positions, polygon)
 
     def _positions(self) -> Array[f64, 2]:
         """The positions, for the photometry driver."""
@@ -187,6 +203,15 @@ class RectangularAnnulus(Struct, PixelAperture):
             self.positions, self.w_in, self.w_out, self.h_in, self.h_out, self.theta, wcs,
         )
 
+    def area_overlap(
+        self, data: Array[f64, 2], *, mask: Array[bool, 2] | None = None, method: str = "exact",
+        subpixels: int = 5,
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """The area each aperture shares with `data`, in pixels: the sum of its weights over the
+        image's pixels that `mask` does not mark, NaN where it misses the image. Raises
+        `ValueError` for a mask of another shape, and as `to_mask`."""
+        return overlap_areas(self.to_mask(method, subpixels), data, mask)
+
     def _positions(self) -> Array[f64, 2]:
         """The positions, for the photometry driver."""
         return self.positions.copy()
@@ -194,114 +219,3 @@ class RectangularAnnulus(Struct, PixelAperture):
     def _shape(self) -> Shape:
         """The shape the photometry driver measures."""
         return rectangle_shape(self.w_in, self.h_in, self.w_out, self.h_out, self.theta)
-
-
-class PolygonAperture(Struct, PixelAperture):
-    """Polygons of one shape about one or more positions, as Photutils' `PolygonAperture`. The
-    polygon may be convex or not, but its sides must not cross."""
-
-    positions: Array[f64, 2]  # one row `(x, y)` per polygon
-    vertex_offsets: Array[f64, 2]  # one row `(dx, dy)` per corner, counterclockwise
-
-    def __init__(
-        self, positions: Array[f64, 2], vertex_offsets: Array[f64, 2],
-    ) -> Raises[None, ValueError]:
-        """Polygons with corners `vertex_offsets`, one row `(dx, dy)` each, from each row
-        `(x, y)` of `positions`. Corners given clockwise are stored counterclockwise. Raises
-        `ValueError` for corners that are not `n` by 2, fewer than 3 corners, a corner that is
-        not finite, no area, a corner repeated next to itself, sides that cross, or positions
-        as `CircularAperture` does, with Photutils' messages."""
-        self.positions = checked_positions(positions)
-        self.vertex_offsets = _corners(simple_polygon(vertex_offsets, "vertex_offsets"))
-
-    def __init__(
-        self, positions: tuple[f64, f64], vertex_offsets: Array[f64, 2],
-    ) -> Raises[None, ValueError]:
-        """One polygon about the position `(x, y)`."""
-        self.positions = checked_positions(one_position(positions))
-        self.vertex_offsets = _corners(simple_polygon(vertex_offsets, "vertex_offsets"))
-
-    def __init__(
-        self, positions: list[tuple[f64, f64]], vertex_offsets: Array[f64, 2],
-    ) -> Raises[None, ValueError]:
-        """Polygons about each `(x, y)` of `positions`, a list."""
-        self.positions = checked_positions(listed_positions(positions))
-        self.vertex_offsets = _corners(simple_polygon(vertex_offsets, "vertex_offsets"))
-
-    @property
-    def area(self) -> f64:
-        """The polygon's exact area by the shoelace formula, in square pixels."""
-        return abs(signed_area(_column(self.vertex_offsets, 0), _column(self.vertex_offsets, 1)))
-
-    @property
-    def perimeter(self) -> f64:
-        """The length of the polygon's sides, in pixels, summed as Photutils sums them."""
-        count = self.vertex_offsets.shape[0]
-        sides: list[f64] = []
-        for k in range(count):
-            following = (k + 1) % count
-            sides.append(hypot(
-                self.vertex_offsets[following, 0] - self.vertex_offsets[k, 0],
-                self.vertex_offsets[following, 1] - self.vertex_offsets[k, 1],
-            ))
-        return numpy_sum(sides)
-
-    @property
-    def n_vertices(self) -> int:
-        """The number of corners."""
-        return self.vertex_offsets.shape[0]
-
-    @property
-    def bbox(self) -> list[BoundingBox]:
-        """The bounding box of each aperture, in the order of the positions: the corners'
-        extent, which need not be centred on the position."""
-        return bounding_boxes(self.positions, self._shape())
-
-    def to_mask(
-        self, method: str = "exact", subpixels: int = 5,
-    ) -> Raises[list[ApertureMask], ValueError]:
-        """Each aperture's `ApertureMask`, its weight for each pixel of its bounding box, found
-        by `method` as `aperture_photometry` finds them. Raises `ValueError` for an unknown
-        method or `subpixels` below 1 with `"subpixel"`."""
-        return aperture_masks(self.positions, self._shape(), method, subpixels)
-
-    def plot(
-        self, ax: InOut[Axes], origin: tuple[f64, f64] = (0.0, 0.0), color: str = "",
-        lw: f64 = 1.0, fill: bool = False,
-    ) -> None:
-        """Draws each aperture's outline on `ax`, shifted by `-origin`, as Photutils' `plot`:
-        unfilled, black and 1 point wide unless `color`, `lw` and `fill` say otherwise."""
-        plot_shapes(ax, self.positions, self._shape(), origin, color, lw, fill)
-
-    def to_sky(self, wcs: WCS) -> Raises[SkyPolygonAperture, ValueError]:
-        """The polygons on the sky through `wcs`, a `SkyPolygonAperture`: the corners about
-        the first position go through the system one by one, as Photutils' `to_sky`."""
-        return polygon_to_sky(self.positions, self.vertex_offsets, wcs)
-
-    def _positions(self) -> Array[f64, 2]:
-        """The positions, for the photometry driver."""
-        return self.positions.copy()
-
-    def _shape(self) -> Shape:
-        """The shape the photometry driver measures."""
-        return polygon_shape(
-            Polygon(xs=_column(self.vertex_offsets, 0), ys=_column(self.vertex_offsets, 1))
-        )
-
-
-def _corners(polygon: Polygon) -> Array[f64, 2]:
-    """The corners of `polygon` as an `n` by 2 array."""
-    count = len(polygon.xs)
-    corners: Array[f64, 2] = Array.zeros((count, 2))
-    for k in range(count):
-        corners[k, 0] = polygon.xs[k]
-        corners[k, 1] = polygon.ys[k]
-    return corners
-
-
-def _column(corners: Array[f64, 2], axis: int) -> list[f64]:
-    """Column `axis` of `corners` as a list."""
-    values: list[f64] = []
-    for k in range(corners.shape[0]):
-        values.append(corners[k, axis])
-    return values

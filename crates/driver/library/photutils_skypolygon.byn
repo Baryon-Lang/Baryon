@@ -12,18 +12,22 @@ first position's pixel shape, as in Photutils.
 
 from math import atan2, cos, hypot, sin
 
-from astrobaryon.units import arcsec as _arcsec
+from astrobaryon.units import arcsec as _arcsec, deg as _deg
 from coordinates_angles import angle_to
 from coordinates_dated_paths import held_degrees
 from coordinates_sky import SkyCoord
 from coordinates_sky_parts import unit_name
 
 from astrobaryon_wcs_wcs import WCS
-from photutils_boxes import PolygonAperture
+from photutils_polyaperture import PolygonAperture
 from photutils_placing import Placed, SkyAperture
-from photutils_polygon import Polygon, numpy_sum, simple_polygon
+from photutils_polygon import Polygon, corner_column, corner_rows, numpy_sum, side_lengths
+from photutils_polygon import simple_polygon
+from photutils_regular import is_regular, regular, regular_corners, wrapped
+from photutils_skysizes import some_positions
 from photutils_to_sky import sky_positions
-from photutils_skywcs import ARCSEC_IN_RADIANS, ARCSEC_PER_RADIAN, RADIANS_TO_DEGREES
+from photutils_skywcs import ARCSEC_IN_RADIANS, ARCSEC_PER_RADIAN, DEGREES_TO_RADIANS
+from photutils_skywcs import RADIANS_TO_DEGREES
 
 
 class SkyPolygonAperture(Struct, SkyAperture):
@@ -58,7 +62,7 @@ class SkyPolygonAperture(Struct, SkyAperture):
         if len(positions) == 0:
             raise ValueError("'positions' must hold at least one position")
         self.positions = positions.copy()
-        self.vertex_offsets = _corners(simple_polygon(vertex_offsets.value, "vertex_offsets"))
+        self.vertex_offsets = corner_rows(simple_polygon(vertex_offsets.value, "vertex_offsets"))
 
     def __init__(
         self, positions: SkyCoord[Array[f64, 1]],
@@ -69,14 +73,67 @@ class SkyPolygonAperture(Struct, SkyAperture):
         if len(listed) == 0:
             raise ValueError("'positions' must hold at least one position")
         self.positions = listed
-        self.vertex_offsets = _corners(simple_polygon(vertex_offsets.value, "vertex_offsets"))
+        self.vertex_offsets = corner_rows(simple_polygon(vertex_offsets.value, "vertex_offsets"))
 
     def __init__(
         self, positions: SkyCoord, vertex_offsets: Quantity[Array[f64, 2], _arcsec],
     ) -> Raises[None, ValueError]:
         """A polygon about the one position `positions`."""
         self.positions = [positions]
-        self.vertex_offsets = _corners(simple_polygon(vertex_offsets.value, "vertex_offsets"))
+        self.vertex_offsets = corner_rows(simple_polygon(vertex_offsets.value, "vertex_offsets"))
+
+    def __init__(
+        self, positions: list[SkyCoord], polygon: Polygon,
+    ) -> Raises[None, ValueError]:
+        """Polygons with the checked corners `polygon`, arcseconds, for the library's own
+        conversions."""
+        self.positions = some_positions(positions.copy())
+        self.vertex_offsets = corner_rows(polygon)
+
+    def from_vertices(vertices: list[SkyCoord]) -> Raises[SkyPolygonAperture, ValueError]:
+        """The polygon with its corners at `vertices`, positions in one frame. Its position is
+        where the corners' offsets from the first average to, as Photutils'. Raises `ValueError`
+        for corners as `PolygonAperture` does."""
+        if len(vertices) < 3:
+            raise ValueError(
+                f"'vertices' must define a polygon with at least 3 vertices, got {len(vertices)}"
+            )
+        about_first = offsets_to(vertices[0], vertices)
+        middle: Array[f64, 2] = Array.zeros((1, 2))
+        for axis in range(2):
+            middle[0, axis] = numpy_sum(corner_column(about_first, axis)) / float(len(vertices))
+        centre = offsets_by(vertices[0], middle)
+        return SkyPolygonAperture(centre, offsets_to(centre[0], vertices) * _arcsec)
+
+    def from_vertices(vertices: SkyCoord[Array[f64, 1]]) -> Raises[SkyPolygonAperture, ValueError]:
+        """The same with the corners the positions `vertices` holds."""
+        return SkyPolygonAperture.from_vertices(vertices.each())
+
+    def from_regular_polygon(
+        positions: list[SkyCoord], n_vertices: int, radius: Quantity[_arcsec], *,
+        theta: Quantity[_deg] = 0.0 * _deg,
+    ) -> Raises[SkyPolygonAperture, ValueError]:
+        """Regular polygons of `n_vertices` corners `radius` from each of `positions`, the first
+        corner to the north, turned `theta` toward the east. Raises `ValueError` for no
+        positions, fewer than 3 corners or a radius not above zero."""
+        turned = -(theta.value * DEGREES_TO_RADIANS)
+        corners = regular_corners(n_vertices, radius.value, turned, "arcsec")
+        return SkyPolygonAperture(positions, corners * _arcsec)
+
+    def from_regular_polygon(
+        positions: SkyCoord[Array[f64, 1]], n_vertices: int, radius: Quantity[_arcsec], *,
+        theta: Quantity[_deg] = 0.0 * _deg,
+    ) -> Raises[SkyPolygonAperture, ValueError]:
+        """The same about every position `positions` holds."""
+        listed = positions.each()
+        return SkyPolygonAperture.from_regular_polygon(listed, n_vertices, radius, theta=theta)
+
+    def from_regular_polygon(
+        positions: SkyCoord, n_vertices: int, radius: Quantity[_arcsec], *,
+        theta: Quantity[_deg] = 0.0 * _deg,
+    ) -> Raises[SkyPolygonAperture, ValueError]:
+        """One regular polygon about the position `positions`."""
+        return SkyPolygonAperture.from_regular_polygon([positions], n_vertices, radius, theta=theta)
 
     @property
     def n_vertices(self) -> int:
@@ -87,17 +144,48 @@ class SkyPolygonAperture(Struct, SkyAperture):
     def perimeter(self) -> Quantity[_arcsec]:
         """The length of the sides in the `(d_lon, d_lat)` plane, arcseconds, summed as
         Photutils sums them."""
-        lengths: list[f64] = []
-        count = self.vertex_offsets.shape[0]
-        for k in range(count):
-            following = (k + 1) % count
-            lengths.append(
-                hypot(
-                    self.vertex_offsets[following, 0] - self.vertex_offsets[k, 0],
-                    self.vertex_offsets[following, 1] - self.vertex_offsets[k, 1],
-                )
-            )
-        return numpy_sum(lengths) * _arcsec
+        return side_lengths(self.vertex_offsets) * _arcsec
+
+    @property
+    def is_regular(self) -> bool:
+        """Whether the polygon is regular about its position: corners equally far from it and
+        evenly spaced round it."""
+        return is_regular(self.vertex_offsets)
+
+    @property
+    def outer_radius(self) -> Raises[Quantity[_arcsec], ValueError]:
+        """The distance from the position to a corner, arcseconds; `ValueError` for a polygon
+        that is not regular."""
+        return regular(self.vertex_offsets, "outer_radius").outer_radius * _arcsec
+
+    @property
+    def inner_radius(self) -> Raises[Quantity[_arcsec], ValueError]:
+        """The distance from the position to the middle of a side, arcseconds; `ValueError`
+        for a polygon that is not regular."""
+        return regular(self.vertex_offsets, "inner_radius").inner_radius * _arcsec
+
+    @property
+    def side_length(self) -> Raises[Quantity[_arcsec], ValueError]:
+        """The length of a side, arcseconds; `ValueError` for a polygon that is not regular."""
+        return regular(self.vertex_offsets, "side_length").side_length * _arcsec
+
+    @property
+    def interior_angle(self) -> Raises[Quantity[_deg], ValueError]:
+        """The angle inside each corner; `ValueError` for a polygon that is not regular."""
+        return regular(self.vertex_offsets, "interior_angle").interior_angle * _deg
+
+    @property
+    def exterior_angle(self) -> Raises[Quantity[_deg], ValueError]:
+        """The turn from one side to the next; `ValueError` for a polygon that is not
+        regular."""
+        return regular(self.vertex_offsets, "exterior_angle").exterior_angle * _deg
+
+    @property
+    def theta(self) -> Raises[Quantity[_deg], ValueError]:
+        """The position angle of the first stored corner, from north toward east, from 0 up to
+        360 degrees; `ValueError` for a polygon that is not regular. Corners given clockwise in
+        the `(d_lon, d_lat)` plane are stored reversed, so their first is the last given."""
+        return wrapped(-regular(self.vertex_offsets, "theta").theta) * _deg
 
     @property
     def vertices(self) -> Raises[list[list[SkyCoord]], ValueError]:
@@ -211,13 +299,3 @@ def _radians(coordinate: SkyCoord) -> Raises[tuple[f64, f64], ValueError]:
         angle_to(coordinate.position.lon, unit, "rad"),
         angle_to(coordinate.position.lat, unit, "rad"),
     )
-
-
-def _corners(polygon: Polygon) -> Array[f64, 2]:
-    """The corners of `polygon` as an `n` by 2 array."""
-    count = len(polygon.xs)
-    corners: Array[f64, 2] = Array.zeros((count, 2))
-    for k in range(count):
-        corners[k, 0] = polygon.xs[k]
-        corners[k, 1] = polygon.ys[k]
-    return corners
