@@ -18,7 +18,7 @@ from astrobaryon_time_rules import ISOT
 from astrobaryon_timeseries_functions import light_curve_reference
 from astrobaryon_timeseries_steps import light_curve_parts, timed_rows
 from frame_fits import fits_table_cards, fits_table_plan
-from frame_fits_columns import fits_table_optional_f64, fits_table_read
+from frame_fits_columns import FitsRead, fits_table_optional_f64, fits_table_read
 from math import isinf
 
 
@@ -100,14 +100,21 @@ def light_curve_open(
     return (plan, factors, timed_rows(_days(path, written[times])))
 
 
-def light_curve_column(path: str) -> Raises[Time[Array[f64, 1]], OSError | ValueError]:
+def light_curve_column(
+    path: str, read: InOut[FitsRead]
+) -> Raises[Time[Array[f64, 1]], OSError | ValueError]:
     """The times of the light curve in the FITS file `path`, one for each row of its table, in TDB
-    and the format `isot`, as AstroPy's reader makes them. A row without a time, which
+    and the format `isot`, as AstroPy's reader makes them. `read` is what `fits_table_read` gave for
+    the frame's columns; this one is taken off it, as every column takes its own. A row without a time, which
     `light_curve_open` marks and the frame then drops, holds the reference date here, since a `Time`
     holds no NaN. Raises `ValueError` for an infinite time, of which AstroPy makes a NaN."""
     whole, fraction = _reference(path)
     header, written, times = _header(path)
-    days = _days(path, written[times])
+    days = Array.zeros(0, f64)
+    if header.types[times] == "float64":
+        days = read[0].pop()
+    else:
+        days = read[1].pop().astype(f64)
     timed = timed_rows(days)
     for row in range(len(days)):
         if isinf(days[row]):

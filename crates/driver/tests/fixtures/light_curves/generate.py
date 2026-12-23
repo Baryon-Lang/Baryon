@@ -30,6 +30,7 @@ def write(name, telescope, table, column, start, reference, seed):
         fits.Column("SAP_FLUX", "E", unit="e-/s", array=flux),
         fits.Column("QUALITY", "J", array=quality),
         fits.Column("POS_CORR1", "E", unit="pixels", array=place),
+        fits.Column("MOM_CENTR1", "D", unit="pixels", array=100.0 + rng.random(ROWS)),
     ]
     curve = fits.BinTableHDU.from_columns(columns, name=table)
     curve.header["EXTVER"] = 1
@@ -46,7 +47,7 @@ def main():
     write("pixels.fits", "TESS", "PIXELS", "TIME", 1325.25, 2457000, 0)
     for name in ["tess.fits", "kepler.fits"]:
         series = TimeSeries.read(name, format=name)
-        print(series["time", "sap_flux", "quality", "pos_corr1"])
+        print(series["time", "sap_flux", "quality", "pos_corr1", "mom_centr1"])
         print(series.time.jd1.tolist(), series.time.jd2.tolist())
 
 

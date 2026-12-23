@@ -125,7 +125,11 @@ impl<'db> Builder<'db> {
         for (position, column) in (0_i128..).zip(columns) {
             if self.is_object(column.element) {
                 let times = self.temporary(erase(self.db, column.array(self.db)), node);
-                let given = vec![Argument::Borrow(path.clone())];
+                let given = vec![
+                    Argument::Borrow(path.clone()),
+                    Argument::InOut(read.clone()),
+                ];
+                // It takes its column off `read`, as the function of every column does.
                 if !self.csv_call("light_curve_column", given, Place::from(times), node) {
                     self.forget();
                     return None;

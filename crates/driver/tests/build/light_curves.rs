@@ -21,6 +21,7 @@ class Light(Struct):
     flux: Quantity[f32, u.electron / u.s]
     quality: i32
     pos_corr1: Quantity[u.pix]
+    mom_centr1: Quantity[u.pix]
 
 
 class Flag(Struct):
@@ -30,7 +31,8 @@ class Flag(Struct):
 def main() -> Raises[None, OSError | ValueError]:
     for name in ["tess.fits", "kepler.fits"]:
         curve: DataFrame[Light] = TimeSeries.read(name, format=name, columns={"flux": "sap_flux"})
-        print(curve)
+        print(curve[["time", "flux", "quality", "pos_corr1"]])
+        print(curve.mom_centr1)
         print(curve.time.jd1, curve.time.jd2, curve.time.scale)
         good = curve[(curve.quality == 0) & (curve.time > curve.time[0])]
         print(good.flux.to(u.electron / u.min))
@@ -50,6 +52,7 @@ const CURVES_PRINTED: &str = r"
 1 2018-07-25T18:58:45.120           NaN        0   0.543625
 2 2018-07-25T19:28:07.680   1000.524475      128   0.935072
 3 2018-07-25T20:26:52.800   1001.807983        0   0.002739
+[100.29971189 100.02831967 100.12428328 100.64718951] pix
 [2458325. 2458325. 2458325. 2458325.] [0.25   0.2908 0.3112 0.352 ] tdb
 [     nan 60108.48] electron / min
 [  0.         967.68000001] s
@@ -60,6 +63,7 @@ const CURVES_PRINTED: &str = r"
 1 2009-05-13T00:58:45.120           NaN        0   0.549594
 2 2009-05-13T01:28:07.680    993.484192      128   0.027559
 3 2009-05-13T02:26:52.800   1002.231873        0   0.538143
+[100.20345524 100.75036467 100.28040876 100.9807372 ] pix
 [2454964. 2454965. 2454965. 2454965.] [ 0.5    -0.4592 -0.4388 -0.398 ] tdb
 [      nan 60133.914] electron / min
 [  0.   967.68] s
@@ -136,7 +140,7 @@ pixels.fits: Extension 'LIGHTCURVE' not found.
 stars.fits: Keyword 'TELESCOP' not found.
 tess.fits: the column 'quality' holds int32, not times; read it as that type and make a `Time` of it
 tess.fits: the column 'sap_flux' has the unit 'electron/s', which its field would lose; declare the field as a `Quantity`
-tess.fits: the table has no column 'flux'; it has time, timecorr, sap_flux, quality, pos_corr1
+tess.fits: the table has no column 'flux'; it has time, timecorr, sap_flux, quality, pos_corr1, mom_centr1
 ";
 
 /// A file that is not a light curve, a format of another kind, and a field that does not fit its
