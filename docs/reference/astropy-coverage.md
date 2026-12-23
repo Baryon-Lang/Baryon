@@ -143,7 +143,7 @@ where.
 | `RepresentationMapping` | Not yet built | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
 | `SkyCoord` | Mapped | [`SkyCoord`](sky-coordinates.md) |
 | `SkyCoordInfo` | Not provided | The `info` attribute of AstroPy's mixin columns: tables of coordinates are roadmap 4.2.6 |
-| `SkyOffsetFrame` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
+| `SkyOffsetFrame` | Mapped | [`SkyOffsetFrame`](sky-offsets.md) |
 | `SpectralCoord` | Not yet built | Roadmap 4.2.4: spectral and Stokes coordinates |
 | `SpectralQuantity` | Not yet built | Roadmap 4.2.4: spectral and Stokes coordinates |
 | `SphericalCosLatDifferential` | Not yet built | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
@@ -159,12 +159,12 @@ where.
 | `TransformGraph` | Not provided | The transform graph: the frames are a closed set that `transform_to` connects directly (roadmap 4.2.4.2), so a program cannot add a frame or a transform |
 | `UnitSphericalCosLatDifferential` | Not yet built | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
 | `UnitSphericalDifferential` | Not yet built | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
-| `UnitSphericalRepresentation` | Not yet built | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
+| `UnitSphericalRepresentation` | Mapped | [Angles and points on the sky](sky-functions.md#points-in-space) |
 | `UnknownSiteException` | Not yet built | Roadmap 4.2.4: a bad angle raises `ValueError` and an unknown site `KeyError` meanwhile |
 | `WGS72GeodeticRepresentation` | Not yet built | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
 | `WGS84GeodeticRepresentation` | Not yet built | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
-| `angular_separation` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
-| `cartesian_to_spherical` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
+| `angular_separation` | Mapped | [Angles and points on the sky](sky-functions.md#between-two-points) |
+| `cartesian_to_spherical` | Mapped | [Angles and points on the sky](sky-functions.md#points-in-space) |
 | `concatenate` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
 | `concatenate_representations` | Not yet built | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
 | `custom_stokes_symbol_mapping` | Not yet built | Roadmap 4.2.4: spectral and Stokes coordinates |
@@ -173,22 +173,22 @@ where.
 | `get_body` | Mapped | [`get_body`](sky-coordinates.md) |
 | `get_body_barycentric` | Mapped | [`get_body_barycentric`](sky-bodies.md#where-a-body-is-from-the-barycentre); always in au |
 | `get_body_barycentric_posvel` | Mapped | [`get_body_barycentric_posvel`](sky-bodies.md#where-a-body-is-from-the-barycentre); always in au and au a day |
-| `get_constellation` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
-| `get_icrs_coordinates` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
+| `get_constellation` | Mapped | [Angles and points on the sky](sky-functions.md#constellations) |
+| `get_icrs_coordinates` | Mapped | [`SkyCoord.from_name`](sky-coordinates.md) as a function, answered offline |
 | `get_sun` | Mapped | [`get_sun`](sky-coordinates.md) |
-| `golden_spiral_grid` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
-| `is_rotation_or_reflection` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
+| `golden_spiral_grid` | Mapped | [Angles and points on the sky](sky-functions.md#points-in-space) |
+| `is_rotation_or_reflection` | Mapped | [Angles and points on the sky](sky-functions.md#points-in-space) |
 | `make_transform_graph_docs` | Not provided | The transform graph: the frames are a closed set that `transform_to` connects directly (roadmap 4.2.4.2), so a program cannot add a frame or a transform |
-| `match_coordinates_3d` | Not yet built | Roadmap 4.2.4; `match_coordinates_sky` matches by angle |
+| `match_coordinates_3d` | Mapped | [Angles and points on the sky](sky-functions.md#matching-in-space) |
 | `match_coordinates_sky` | Mapped | [Matching catalogs](sky-matching.md) |
-| `offset_by` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
-| `position_angle` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
-| `rotation_matrix` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
-| `search_around_3d` | Not yet built | Roadmap 4.2.4; `search_around_sky` searches by angle |
+| `offset_by` | Mapped | [Angles and points on the sky](sky-functions.md#between-two-points) |
+| `position_angle` | Mapped | [Angles and points on the sky](sky-functions.md#between-two-points) |
+| `rotation_matrix` | Mapped | [Angles and points on the sky](sky-functions.md#points-in-space) |
+| `search_around_3d` | Mapped | [Angles and points on the sky](sky-functions.md#matching-in-space) |
 | `search_around_sky` | Mapped | [Matching catalogs](sky-matching.md) |
 | `solar_system_ephemeris` | Not provided | Program-wide state; the settings file's `solar_system_ephemeris` line and `get_body`'s `ephemeris=` name the file ([JPL ephemeris files](jpl-ephemeris.md)) |
-| `spherical_to_cartesian` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
-| `uniform_spherical_random_surface` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
+| `spherical_to_cartesian` | Mapped | [Angles and points on the sky](sky-functions.md#points-in-space) |
+| `uniform_spherical_random_surface` | Mapped | [Angles and points on the sky](sky-functions.md#points-in-space) |
 | `uniform_spherical_random_volume` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
 
 ## `astropy.cosmology`
