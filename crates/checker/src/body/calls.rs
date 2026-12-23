@@ -267,6 +267,7 @@ impl<'db> Body<'db> {
                     type_parameters,
                     parameters,
                     returns: Type::new(self.db, TypeKind::Struct(nominal)),
+                    borrows: false,
                 };
                 let (built, before) = (Callee::Constructor(item), self.lowerer.diagnostics.len());
                 let returns = self.check_call(node, callee, &constructor, None, built, arguments);
