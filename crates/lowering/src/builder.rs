@@ -367,11 +367,12 @@ impl<'db> Builder<'db> {
 
     /// Reports that `node`, a `what`, is outside the first slice.
     pub(crate) fn unsupported(&mut self, node: NodeId, what: &str) {
-        // A form that a type parameter's value reaches builds once checking per instance lands
-        // (roadmap 1.7.32); the note says so, since the same form may build with a concrete type.
+        // A form on a type parameter's value is lowered for each instance instead
+        // (`lower_instance`), so a program sees this only where an instance has no such body
+        // either; the note says so, since the same form may build with a concrete type.
         let explanation = if self.holds_type_parameter(node) {
-            "a type parameter's value reaches this form, which waits for checking per instance \
-             (roadmap item 1.7.32); give the value a concrete type for now"
+            "a type parameter's value reaches this form, which is not built for every type a \
+             call gives it (roadmap item 1.9.3); give the value a concrete type for now"
         } else {
             "the compiler lowers more of the language as roadmap item 1.9.3 continues"
         };

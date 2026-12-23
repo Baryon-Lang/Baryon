@@ -11,6 +11,14 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- **Generic functions compare and order their values.** `==`, `!=`, `in`, `xs.index(x)` and
+  `xs.count(x)` work on a value of any type parameter, and `<`, `//`, `%`, `**`, `abs`, `sum`,
+  `min`, `max` and `sorted` under `Number`, where each stopped the build before. The bound says
+  what the body may do, so `min(a, b)` on an unbounded `T` is an error in the function that names
+  the bound to write, and so is `/` under `Number`, which built for floats alone: write
+  `[T: Float]`. A type that lacks a form, such as complex numbers for `max` or a struct with no
+  `__eq__` for `==`, is an error at the call, with the form beside it
+  ([What a bound allows](docs/reference/generics.md#what-a-bound-allows), roadmap 1.7.32).
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
   `len(x)` and `for v in x` call `__getitem__`, `__setitem__`, `__delitem__`, `__contains__` and
   `__len__`, with one definition for each type of index. `x[1:3]` passes a `slice`, which also
@@ -425,6 +433,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Fixed
 
+- `a.min()` and `a.max()` of an array of complex numbers are errors when the program is checked, as
+  `min(z, w)` is; they stopped the build (roadmap 1.7.32).
 - A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
   with one form: `CircularAperture((30, 40), r=3)` was "no overload takes these arguments"
   ([#2401](https://github.com/Baryon-Lang/Baryon/issues/2401), found by Claude, roadmap 1.9.2160).

@@ -146,9 +146,8 @@ impl Function<'_, '_, '_> {
     ) -> Result<(), Unsupported> {
         let (address, ty) = self.place(place)?;
         // A specification on a value `print` writes is a choice Python makes at run time, a
-        // `TypeError` for most types. The checker refuses it on such a type, but a type
-        // parameter's instance reaches here until each instance is checked (roadmap 1.7.32,
-        // issue #1211).
+        // `TypeError` for most types. The checker refuses it on such a type, and on a type
+        // parameter's value at the call that makes it one (roadmap 1.7.32, issue #1211).
         let shown = ty.display(self.types.db).to_string();
         let printed = || {
             Unsupported::new(format!(

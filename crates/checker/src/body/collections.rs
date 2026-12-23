@@ -223,6 +223,9 @@ impl<'db> Body<'db> {
                 self.lowerer
                     .error(iterator, &message, "mixed types", Some(hint))
             }
+            TypeKind::Parameter { .. } if !self.scalar_parameter(ty) => {
+                self.not_walked_parameter(iterator, "a `for` loop", ty)
+            }
             _ if matches!(ty.kind(self.db), TypeKind::Primitive(_)) || self.no_sequence_of(ty) => {
                 let message = format!("a value of type `{}` cannot be looped over", self.show(ty));
                 let hint = self.class_hint(ty, "__iter__");

@@ -157,6 +157,7 @@ mod frame_units;
 mod frames;
 mod from_name;
 mod fusion;
+mod generic_instances;
 mod generic_methods;
 mod gimp_images;
 mod gimp_layers;

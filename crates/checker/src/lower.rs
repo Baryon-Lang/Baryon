@@ -29,7 +29,7 @@ pub(crate) struct Lowerer<'db> {
     /// What each name in the file refers to.
     resolution: &'db Resolution,
     /// What `Self` means: the enclosing class's type, inside a class.
-    self_type: Option<Type<'db>>,
+    pub(crate) self_type: Option<Type<'db>>,
     /// The `Name` nodes of the type parameters in scope: the class's, then the function's.
     type_parameters: Vec<NodeId>,
     /// The errors found so far, in the order found.
@@ -39,6 +39,9 @@ pub(crate) struct Lowerer<'db> {
     pub(crate) bounds: Bounds,
     /// The classes whose `@default_types` are being lowered (the `default_types` module).
     pub(crate) defaulting: Vec<(File, NodeId)>,
+    /// The type each type parameter stands for, by its `Name` node, where one instance of a
+    /// generic function is checked (the `fixed_parameters` module). Empty elsewhere.
+    pub(crate) fixed: Vec<(NodeId, Type<'db>)>,
 }
 
 /// The builtin types that take arguments, each with an example of how to write it.
@@ -117,6 +120,7 @@ impl<'db> Lowerer<'db> {
             diagnostics: Vec::new(),
             bounds: Bounds::Unchecked,
             defaulting: Vec::new(),
+            fixed: Vec::new(),
         }
     }
 
@@ -220,13 +224,7 @@ impl<'db> Lowerer<'db> {
                 if subscript.is_some() {
                     return self.no_arguments(node, written);
                 }
-                Type::new(
-                    self.db,
-                    TypeKind::Parameter {
-                        file: self.file,
-                        name: *local,
-                    },
-                )
+                self.type_parameter(*local)
             }
             Some(Definition::Local(_)) => {
                 let message = format!("`{written}` is a variable, not a type");

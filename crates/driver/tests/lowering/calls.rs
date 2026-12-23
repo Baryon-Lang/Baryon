@@ -130,8 +130,8 @@ def cut[T: Number](value: T, by: T) -> T:
    |
 10 |     return x // 2
    |            ^^^^^^ not lowered yet
-   = note: a type parameter's value reaches this form, which waits for checking per instance \
-(roadmap item 1.7.32); give the value a concrete type for now"
+   = note: a type parameter's value reaches this form, which is not built for every type a \
+call gives it (roadmap item 1.9.3); give the value a concrete type for now"
     );
     assert_eq!(
         lower(program, "cut"),
@@ -140,8 +140,8 @@ def cut[T: Number](value: T, by: T) -> T:
    |
 15 |     left //= by
    |     ^^^^^^^^^^^ not lowered yet
-   = note: a type parameter's value reaches this form, which waits for checking per instance \
-(roadmap item 1.7.32); give the value a concrete type for now"
+   = note: a type parameter's value reaches this form, which is not built for every type a \
+call gives it (roadmap item 1.9.3); give the value a concrete type for now"
     );
 }
 
