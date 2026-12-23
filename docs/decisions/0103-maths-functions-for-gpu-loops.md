@@ -42,9 +42,9 @@ processor's bits for the 221 hardest inputs of the runtime's tests and for 12,00
      function only reads by index, is stored once beside the loop's arguments instead of being
      built again by each iteration. The kernel writer decides this by itself, so it holds for a
      table in a user's loop too, where it changes the speed and nothing else.
-4. **A test holds the two copies equal.** Because the file is ordinary Baryon, it also runs on the
-   processor, so a test compares it with the runtime's functions without a GPU, on the runtime's
-   own hardest inputs and on random ones. A second test does the same in a kernel.
+4. **Tests hold the two copies equal.** They run the functions in a kernel on the software driver,
+   as every GPU test in CI does, so they need no graphics card. They compare the results with
+   MPFR's for the runtime's own hardest inputs, and with the runtime's for random ones.
 5. **`exp` and `sin` of an `f64` come first,** with a timing run for a real graphics card. The other
    functions follow once that run shows whether exact functions are fast enough there.
 
@@ -76,8 +76,8 @@ processor's bits for the 221 hardest inputs of the runtime's tests and for 12,00
 - CUDA kernels can compile the same file.
 - Each function exists twice, in Rust and in Baryon. A change to one must keep the test of point 4
   green, though the bits of a correctly rounded function never change.
-- An overflow by mistake in the library file does not panic in a debug build. The comparison with
-  the runtime's functions has to catch it.
+- An overflow by mistake in the library file does not panic in a debug build. The tests of
+  point 4 have to catch it.
 - The tables are copied to the device each time a loop that uses them starts. Those of `sin` are
   about 8 KB.
 - The change to `mir` is a pull request of its own.
