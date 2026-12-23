@@ -22,6 +22,44 @@ from photutils_starfinder import StarFinder
 Finder = DAOStarFinder | IRAFStarFinder | StarFinder
 
 
+class PSFFinder(Protocol):
+    """A star finder of a program's own, which `PSFPhotometry` and `IterativePSFPhotometry` take
+    as `finder=` when they are called. Name it among a struct's bases and give the method.
+
+    ```
+    from photutils.psf import PSFFinder
+
+
+    class Brightest(Struct, PSFFinder):
+        threshold: f64  # the value the brightest pixel must exceed
+
+        def find_centroids(
+            self, data: Array[f64, 2], mask: Array[bool, 2] | None
+        ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]] | None, RuntimeError | ValueError]:
+            best = self.threshold
+            x = -1
+            y = -1
+            for i in range(data.shape[0]):
+                for j in range(data.shape[1]):
+                    seen = mask is None or not mask[i, j]
+                    if seen and data[i, j] > best:
+                        best = data[i, j]
+                        x = j
+                        y = i
+            if x < 0:
+                return None
+            return (Array([f64(x)]), Array([f64(y)]))
+    ```
+    """
+
+    def find_centroids(
+        self, data: Array[f64, 2], mask: Array[bool, 2] | None
+    ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]] | None, RuntimeError | ValueError]:
+        """The columns and rows, `x` and `y`, of the stars of `data` in pixels, or None when
+        there are none. `mask` is True where a pixel is to be left out."""
+        ...
+
+
 class PSFInitParams(Struct):
     """Where `PSFPhotometry` starts, one entry per star, in place of the table Photutils takes
     as `init_params`: the places, and where a program has them the fluxes, the stars' numbers,
@@ -125,7 +163,7 @@ def parameter_places[M: PSFModel](model: M) -> Raises[tuple[int, int, int], Valu
         if parameters[p].tied:
             raise ValueError(
                 f"The PSF model's parameter '{parameters[p].name}' is tied, and PSF photometry "
-                + "does not take tied parameters yet."
+                + "does not take tied parameters."
             )
         if parameters[p].name == "x_0":
             x = p
@@ -151,6 +189,16 @@ def found_by(
     """The places of the stars `finder` finds in `data`, or None when it finds none."""
     if finder is None:
         raise ValueError("finder must be defined if init_params is not input")
+    centroids = finder.find_centroids(data, mask)
+    if centroids is None:
+        return None
+    return PSFInitParams(centroids[0], centroids[1])
+
+
+def found_by_own[F: PSFFinder](
+    finder: F, data: Array[f64, 2], mask: Array[bool, 2] | None
+) -> Raises[PSFInitParams | None, RuntimeError | ValueError]:
+    """`found_by` for a finder of a program's own."""
     centroids = finder.find_centroids(data, mask)
     if centroids is None:
         return None

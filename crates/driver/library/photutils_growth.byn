@@ -25,7 +25,7 @@ from photutils_profile import (
     sizes_at,
 )
 from photutils_profile_plots import draw_errors, draw_profile
-from photutils_shapes import positive_size
+from photutils_sizes import positive_size
 
 
 class CurveOfGrowth(Struct):
