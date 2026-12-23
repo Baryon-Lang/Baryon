@@ -104,6 +104,14 @@ def main() -> Raises[None, OSError | ValueError | IndexError | IERSRangeError]:
     in_galactocentric = catd.transform_to(Galactocentric())
     matches("galactocentric", fewd.match_to_catalog_sky(in_galactocentric))
     pairs("search galactocentric", in_galactocentric.search_around_sky(fewd, 4.0 * u.deg))
+    far[0:60:7] = nan
+    cfar[0:500:9] = nan
+    gaps = SkyCoord(ra=lon[0:60] * u.deg, dec=lat[0:60] * u.deg, distance=far[0:60] * u.pc)
+    gapscat = SkyCoord(ra=clon * u.deg, dec=clat * u.deg, distance=cfar * u.pc)
+    matches("gaps", gaps.match_to_catalog_sky(catd))
+    matches("catalog gaps", fewd.match_to_catalog_sky(gapscat))
+    pairs("search gaps", gaps.search_around_sky(catd, 4.0 * u.deg))
+    pairs("search catalog gaps", gapscat.search_around_sky(fewd, 4.0 * u.deg))
     try:
         c.match_to_catalog_sky(empty)
     except ValueError as error:

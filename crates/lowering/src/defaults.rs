@@ -12,7 +12,7 @@
 use crate::builder::Builder;
 use crate::constants::DefaultArgument;
 use diagnostics::Diagnostic;
-use mir::{Argument, Body, Callee, Operand, Place, Rvalue, TerminatorKind};
+use mir::{Argument, Body, Callee, LocalKind, Operand, Place, Rvalue, TerminatorKind};
 use syntax::{NodeId, Role, SyntaxKind, SyntaxTree};
 use types::{Declaration, Item, Mode, Type, TypeDb, TypeKind};
 
@@ -105,8 +105,21 @@ fn owner(tree: &SyntaxTree, name: NodeId) -> Option<(NodeId, Option<NodeId>, Nod
 
 impl<'db> Builder<'db> {
     /// Evaluates `default` into the return value and returns, dropping the temporaries it
-    /// made.
+    /// made. The variables of its comprehensions, `[i * 10 for i in range(3)]`, get locals here:
+    /// [`for_default`](Self::for_default) leaves out those of the function around it.
     pub(crate) fn default_body(&mut self, default: NodeId) {
+        let span = self.tree.span(default);
+        for (key, &ty) in &self.typed.locals {
+            let binding = self.tree.span(key.0);
+            if binding.start() >= span.start() && binding.end() <= span.end() {
+                let name = self.text_of(key.0).to_owned();
+                let ty = crate::frames::erase(self.db, ty);
+                let local = self
+                    .body
+                    .push_local(ty, LocalKind::Variable { name }, binding);
+                self.variables.insert(key.0, local);
+            }
+        }
         self.enter();
         self.return_value(default);
         self.leave(default);

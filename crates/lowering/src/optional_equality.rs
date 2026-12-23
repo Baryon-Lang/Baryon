@@ -61,8 +61,8 @@ impl<'db> Builder<'db> {
             place: right_place,
             ty: right_type,
         };
-        let left_present = self.presence(&left, node);
-        let right_present = self.presence(&right, node);
+        let left_present = self.holds_value(&left.place, left.ty, node);
+        let right_present = self.holds_value(&right.place, right.ty, node);
         let boolean = self.boolean_type();
         let equal = Place::from(self.temporary(boolean, node));
         // Both present or both missing; the values decide only when both are present.
@@ -108,24 +108,25 @@ impl<'db> Builder<'db> {
         returned
     }
 
-    /// Whether `side` holds a value, as a `bool` operand: read from a `T | None` or from a union
-    /// with a `None` member, `False` for `None` and `True` for any other type.
-    fn presence(&mut self, side: &Side<'db>, node: NodeId) -> Operand<'db> {
-        if let Some(present) = self.union_present(&side.place, side.ty, node) {
+    /// Whether `place`, of type `ty`, holds a value, as a `bool` operand: read from a `T | None`
+    /// or from a union with a `None` member, `False` for `None` and `True` for any other type.
+    pub(crate) fn holds_value(
+        &mut self,
+        place: &Place,
+        ty: Type<'db>,
+        node: NodeId,
+    ) -> Operand<'db> {
+        if let Some(present) = self.union_present(place, ty, node) {
             return present;
         }
-        if self.optional_value(side.ty).is_some() {
+        if self.optional_value(ty).is_some() {
             let present = self.temporary(self.boolean_type(), node);
-            self.assign(
-                Place::from(present),
-                Rvalue::IsPresent(side.place.clone()),
-                node,
-            );
+            self.assign(Place::from(present), Rvalue::IsPresent(place.clone()), node);
             return Operand::Copy(Place::from(present));
         }
         Operand::Constant(Constant {
             ty: self.boolean_type(),
-            value: ConstantValue::Bool(!matches!(side.ty.kind(self.db), TypeKind::None)),
+            value: ConstantValue::Bool(!matches!(ty.kind(self.db), TypeKind::None)),
         })
     }
 
