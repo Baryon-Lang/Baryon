@@ -134,6 +134,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **A column of sky positions in a FITS table**: `Table.read` and `Table.write` keep the frame,
   equinox, distances, motions and times of observation, as AstroPy stores them
   ([reference](docs/reference/astrobaryon-table-fits.md#positions-in-fits-files), roadmap 4.2.6.14).
+- `ndimage` gains the rest of everyday `scipy.ndimage`: `median_filter`, `percentile_filter`,
+  `rank_filter`, `sobel`, `prewitt`, `laplace`, `gaussian_laplace`, `gaussian_gradient_magnitude`,
+  derivatives of the Gaussian, `binary_erosion`, `binary_opening`, `binary_closing`,
+  `binary_fill_holes`, `grey_erosion`, `grey_opening`, `grey_closing`, `distance_transform_edt`,
+  `center_of_mass`, `shift` and `rotate`
+  ([Image filters and measurements](docs/reference/ndimage.md), roadmap 3.22.4).
 
 ### Changed
 
@@ -154,6 +160,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `ValueError` for a table that cannot be read. `iers_degraded_accuracy = ignore` in the settings
   file accepts the table's last value instead ([UT1](docs/reference/astrobaryon-time.md#ut1),
   roadmap 4.2.2.5).
+- `ndimage`'s `correlate1d`, `convolve1d`, `gaussian_filter` and `gaussian_filter1d` of an image and
+  an `affine_transform` with a full matrix run on every core, with the same bits
+  ([ndimage's cost](docs/reference/ndimage.md#cost), roadmap 3.22.4).
 
 ### Fixed
 

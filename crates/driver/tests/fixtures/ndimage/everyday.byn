@@ -1,0 +1,291 @@
+"""The everyday `ndimage` functions against the 400 cases SciPy 1.18.1 recorded in
+`everyday.txt` (see `record_everyday.py`): rank filters, edge filters, morphology, shift, rotate,
+centres of mass and distances. Every value must have SciPy's bits, except where SciPy goes
+through BLAS (derivatives of order 2 and more, rotations) or, off Linux, through the C library's
+`exp` and `pow`: those may stray by 1e-14, or the bound in `tolerance.txt`, of the largest input
+value of the case. Prints `done`, or each value that differs."""
+
+from math import isnan
+from ndimage import binary_closing, binary_erosion, binary_fill_holes, binary_opening
+from ndimage import center_of_mass, distance_transform_edt, gaussian_filter
+from ndimage import gaussian_gradient_magnitude, gaussian_laplace, grey_closing, grey_erosion
+from ndimage import grey_opening, laplace, median_filter, percentile_filter, prewitt, rank_filter
+from ndimage import rotate, shift, sobel
+
+
+class Case(Struct):
+    """One recorded case."""
+
+    kind: str  # the function
+    header: list[str]  # the fields of its first line
+    data: Array[f64, 2]  # the input, one row for a line
+    first: Array[f64, 1]  # the first extra input
+    second: Array[f64, 1]  # the second extra input
+
+    def key(self, name: str) -> str:
+        """The value of `name=value` in the header, or an empty string."""
+        for field in self.header:
+            parts = field.split("=")
+            if len(parts) == 2 and parts[0] == name:
+                return parts[1].copy()
+        return ""
+
+    def whole(self, name: str) -> Raises[int, ValueError]:
+        """The value of `name` as an `int`."""
+        return int(self.key(name))
+
+    def number(self, name: str) -> Raises[f64, ValueError]:
+        """The value of `name` as a float."""
+        return float(self.key(name))
+
+    def element(self, name: str) -> Raises[Array[f64, 2], ValueError]:
+        """The first extra input in the shape `rowsxcolumns` given by `name`."""
+        parts = self.key(name).split("x")
+        return grid(self.first, int(parts[0]), int(parts[1]))
+
+    def pair(self) -> tuple[f64, f64]:
+        """The two values of the first extra input."""
+        return (self.first[0], self.first[1])
+
+
+def floats(fields: list[str]) -> Raises[Array[f64, 1], ValueError]:
+    """The floats `fields` spell, none for `-`."""
+    if fields[0] == "-":
+        return Array.zeros(0)
+    values: Array[f64, 1] = Array.zeros(len(fields))
+    for i in range(len(fields)):
+        values[i] = float(fields[i])
+    return values
+
+
+def grid(values: Array[f64, 1], rows: int, columns: int) -> Array[f64, 2]:
+    """`values` as a `rows` by `columns` array, in C order."""
+    result: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            result[i, j] = values[i * columns + j]
+    return result
+
+
+def one_row(line: Array[f64, 1]) -> Array[f64, 2]:
+    """`line` as an image of one row."""
+    return grid(line, 1, len(line))
+
+
+def numbers(mask: Array[bool, 2]) -> Array[f64, 2]:
+    """1 for each True and 0 for each False."""
+    result: Array[f64, 2] = Array.zeros((mask.shape[0], mask.shape[1]))
+    for i in range(mask.shape[0]):
+        for j in range(mask.shape[1]):
+            result[i, j] = 1.0 if mask[i, j] else 0.0
+    return result
+
+
+def ranked(case: Case) -> Raises[Array[f64, 2], ValueError | RuntimeError]:
+    """A rank filter."""
+    mode = case.key("mode")
+    cval = case.number("cval")
+    origin = case.whole("origin")
+    if case.key("footprint") != "":
+        points = case.element("footprint") != 0.0
+        if case.kind == "median_filter":
+            return median_filter(case.data, footprint=points, mode=mode, cval=cval, origin=origin)
+        if case.kind == "rank_filter":
+            rank = case.whole("rank")
+            return rank_filter(
+                case.data, rank, footprint=points, mode=mode, cval=cval, origin=origin,
+            )
+        percentile = case.number("percentile")
+        return percentile_filter(
+            case.data, percentile, footprint=points, mode=mode, cval=cval, origin=origin,
+        )
+    size = case.whole("size")
+    if case.header[1] == "1":
+        line = case.data[0, :].copy()
+        if case.kind == "median_filter":
+            return one_row(median_filter(line, size, mode, cval, origin))
+        if case.kind == "rank_filter":
+            return one_row(rank_filter(line, case.whole("rank"), size, mode, cval, origin))
+        percentile = case.number("percentile")
+        return one_row(percentile_filter(line, percentile, size, mode, cval, origin))
+    if case.kind == "median_filter":
+        return median_filter(case.data, size, mode, cval, origin)
+    if case.kind == "rank_filter":
+        return rank_filter(case.data, case.whole("rank"), size, mode, cval, origin)
+    return percentile_filter(case.data, case.number("percentile"), size, mode, cval, origin)
+
+
+def edges(case: Case) -> Raises[Array[f64, 2], ValueError | RuntimeError]:
+    """An edge filter or a derivative of the Gaussian."""
+    mode = case.key("mode")
+    cval = case.number("cval")
+    if case.kind == "laplace":
+        return laplace(case.data, mode, cval)
+    if case.kind == "sobel":
+        return sobel(case.data, case.whole("axis"), mode, cval)
+    if case.kind == "prewitt":
+        return prewitt(case.data, case.whole("axis"), mode, cval)
+    truncate = case.number("truncate")
+    if case.kind == "gaussian_laplace":
+        return gaussian_laplace(case.data, case.pair(), mode, cval, truncate)
+    if case.kind == "gaussian_gradient_magnitude":
+        return gaussian_gradient_magnitude(case.data, case.pair(), mode, cval, truncate)
+    order = (int(case.second[0]), int(case.second[1]))
+    return gaussian_filter(case.data, case.pair(), order, mode, cval, truncate)
+
+
+def binary(case: Case) -> Raises[Array[f64, 2], ValueError | RuntimeError | IndexError]:
+    """The morphology of a mask."""
+    data = case.data != 0.0
+    structure = case.element("structure") != 0.0
+    origin = case.whole("origin")
+    if case.kind == "binary_fill_holes":
+        return numbers(binary_fill_holes(data, structure, origin))
+    iterations = case.whole("iterations")
+    border = case.whole("border_value")
+    mask: Array[bool, 2] | None = None
+    if len(case.second) > 0:
+        mask = grid(case.second, data.shape[0], data.shape[1]) != 0.0
+    if case.kind == "binary_erosion":
+        return numbers(binary_erosion(data, structure, iterations, mask, border, origin))
+    if case.kind == "binary_opening":
+        return numbers(binary_opening(data, structure, iterations, origin, mask, border))
+    return numbers(binary_closing(data, structure, iterations, origin, mask, border))
+
+
+def grey(case: Case) -> Raises[Array[f64, 2], ValueError | RuntimeError]:
+    """The morphology of an image."""
+    mode = case.key("mode")
+    cval = case.number("cval")
+    origin = case.whole("origin")
+    if case.key("size") != "":
+        size = case.whole("size")
+        if case.kind == "grey_erosion":
+            return grey_erosion(case.data, size, mode, cval, origin)
+        if case.kind == "grey_opening":
+            return grey_opening(case.data, size, mode, cval, origin)
+        return grey_closing(case.data, size, mode, cval, origin)
+    if case.key("footprint") != "":
+        points = case.element("footprint") != 0.0
+        if case.kind == "grey_erosion":
+            return grey_erosion(case.data, footprint=points, mode=mode, cval=cval, origin=origin)
+        if case.kind == "grey_opening":
+            return grey_opening(case.data, footprint=points, mode=mode, cval=cval, origin=origin)
+        return grey_closing(case.data, footprint=points, mode=mode, cval=cval, origin=origin)
+    weights = case.element("structure")
+    if case.kind == "grey_erosion":
+        return grey_erosion(case.data, structure=weights, mode=mode, cval=cval, origin=origin)
+    if case.kind == "grey_opening":
+        return grey_opening(case.data, structure=weights, mode=mode, cval=cval, origin=origin)
+    return grey_closing(case.data, structure=weights, mode=mode, cval=cval, origin=origin)
+
+
+def centers(case: Case) -> Raises[Array[f64, 2], ValueError]:
+    """The centres of mass, one per row."""
+    rows = case.data.shape[0]
+    columns = case.data.shape[1]
+    labels: Array[int, 2] = Array.zeros((rows, columns), dtype=int)
+    for i in range(rows):
+        for j in range(columns):
+            labels[i, j] = int(case.first[i * columns + j])
+    found: list[tuple[f64, f64]] = []
+    if case.key("form") == "0":
+        found.append(center_of_mass(case.data))
+    elif case.key("form") == "1":
+        found.append(center_of_mass(case.data, labels))
+    elif case.key("form") == "2":
+        found.append(center_of_mass(case.data, labels, 2))
+    else:
+        found = center_of_mass(case.data, labels, [3, 1, 0, 7])
+    result: Array[f64, 2] = Array.zeros((len(found), 2))
+    for k in range(len(found)):
+        result[k, 0] = found[k][0]
+        result[k, 1] = found[k][1]
+    return result
+
+
+def answer(case: Case) -> Raises[Array[f64, 2], ValueError | RuntimeError | IndexError]:
+    """What `ndimage` gives for `case`."""
+    if case.kind.startswith("binary"):
+        return binary(case)
+    if case.kind.startswith("grey"):
+        return grey(case)
+    if case.kind == "center_of_mass":
+        return centers(case)
+    if case.kind == "distance_transform_edt":
+        if len(case.first) > 0:
+            return distance_transform_edt(case.data != 0.0, case.pair())
+        return distance_transform_edt(case.data != 0.0)
+    if case.kind == "shift" or case.kind == "rotate":
+        mode = case.key("mode")
+        cval = case.number("cval")
+        order = case.whole("order")
+        prefilter = case.key("prefilter") == "True"
+        if case.kind == "shift":
+            return shift(case.data, case.pair(), order, mode, cval, prefilter)
+        reshape = case.key("reshape") == "True"
+        return rotate(
+            case.data, case.first[0], (1, 0), reshape, order, mode, cval, prefilter,
+        )
+    if case.key("percentile") != "" or case.key("origin") != "":
+        return ranked(case)
+    return edges(case)
+
+
+def through_blas(case: Case) -> bool:
+    """Whether SciPy works `case` out through BLAS, whose last digits depend on the processor."""
+    if case.kind == "gaussian_order":
+        return case.second[0] > 1.0 or case.second[1] > 1.0
+    return case.kind == "gaussian_laplace" or case.kind == "rotate"
+
+
+def compared(
+    number: int, got: Array[f64, 2], fields: list[str], bound: f64,
+) -> Raises[int, ValueError]:
+    """How many values of `got` are further than `bound` from those of `fields`, a shape and
+    values, printing each."""
+    count = 3 if fields[0] == "2" else 2
+    want = floats(fields[count:])
+    rows = int(fields[1]) if fields[0] == "2" else 1
+    columns = int(fields[count - 1])
+    if got.shape[0] != rows or got.shape[1] != columns:
+        print(f"case {number}: {got.shape[0]} by {got.shape[1]}, want {rows} by {columns}")
+        return 1
+    wrong = 0
+    for i in range(rows):
+        for j in range(columns):
+            value = want[i * columns + j]
+            if isnan(value) and isnan(got[i, j]):
+                continue
+            if not (got[i, j] == value or abs(got[i, j] - value) <= bound):
+                print(f"case {number} at {i}, {j}: {got[i, j]}, want {value}")
+                wrong += 1
+    return wrong
+
+
+def main() -> Raises[None, OSError | ValueError | RuntimeError | IndexError]:
+    lines: list[str] = []
+    with open("everyday.txt") as file:
+        for line in file:
+            lines.append(line.strip())
+    tolerance = 0.0
+    with open("tolerance.txt") as file:
+        for line in file:
+            tolerance = float(line.strip())
+    wrong = 0
+    cases = len(lines) // 5
+    for number in range(cases):
+        header = lines[5 * number].split(" ")
+        rows = int(header[2]) if header[1] == "2" else 1
+        columns = int(header[3]) if header[1] == "2" else int(header[2])
+        data = grid(floats(lines[5 * number + 1].split(" ")), rows, columns)
+        first = floats(lines[5 * number + 2].split(" "))
+        second = floats(lines[5 * number + 3].split(" "))
+        case = Case(header[0].copy(), header, data, first, second)
+        relative = max(tolerance, 1e-14) if through_blas(case) else tolerance
+        bound = relative * max(abs(case.data).max(), 1.0)
+        wrong += compared(number, answer(case), lines[5 * number + 4].split(" "), bound)
+    if cases != 400:
+        print(f"{cases} cases, want 400")
+    elif wrong == 0:
+        print("done")

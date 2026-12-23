@@ -1,0 +1,89 @@
+"""The shift and rotation of the `ndimage` module (roadmap 3.22.4): SciPy 1.18's `shift` and
+`rotate` on images, both on top of the resampling in `ndimage_transform`.
+
+`shift` has SciPy's bits. `rotate` works out its matrix from the sine and cosine of the angle and
+SciPy multiplies by it through BLAS, so a coordinate may differ from SciPy's in the last digit.
+
+Internal to the standard library: `ndimage` re-exports the public names. SciPy is copyright (c)
+2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import cos, floor, isfinite, radians, sin
+
+from ndimage_transform import affine_transform, shifted
+
+
+def shift(
+    input: Array[f64, 2], shift: tuple[f64, f64], order: int = 3, mode: str = "constant",
+    cval: f64 = 0.0, prefilter: bool = True,
+) -> Raises[Array[f64, 2], RuntimeError]:
+    """The image moved down by `shift[0]` pixels and right by `shift[1]`, read between pixels by
+    the spline of `order`. What comes in past the edges is filled by `mode`. Raises
+    `RuntimeError` with SciPy's messages for an order outside 0 to 5 or an unknown mode. Cost:
+    `(order + 1) ** 2` multiply-adds per pixel, after the spline filter."""
+    return shifted(input, (-shift[0], -shift[1]), order, mode, cval, prefilter)
+
+
+def shift(
+    input: Array[f64, 2], shift: f64, order: int = 3, mode: str = "constant", cval: f64 = 0.0,
+    prefilter: bool = True,
+) -> Raises[Array[f64, 2], RuntimeError]:
+    """The image moved by the same `shift` on both axes."""
+    return shifted(input, (-shift, -shift), order, mode, cval, prefilter)
+
+
+def _direction(angle: f64) -> tuple[f64, f64]:
+    """The cosine and sine of `angle` in degrees, exact at every multiple of 90. The angle is
+    first brought within 45 degrees of such a multiple, which loses nothing."""
+    turned = angle % 360.0
+    quarter = int(floor((turned + 45.0) / 90.0))
+    rest = radians(turned - 90.0 * f64(quarter))
+    if quarter % 4 == 0:
+        return (cos(rest), sin(rest))
+    if quarter % 4 == 1:
+        return (-sin(rest), cos(rest))
+    if quarter % 4 == 2:
+        return (-cos(rest), -sin(rest))
+    return (sin(rest), -cos(rest))
+
+
+def _span(a: f64, b: f64) -> int:
+    """The whole number of pixels nearest to the length covered by 0, `a`, `b` and `a + b`."""
+    corners = Array([0.0, a, b, a + b])
+    return int(corners.max() - corners.min() + 0.5)
+
+
+def rotate(
+    input: Array[f64, 2], angle: f64, axes: tuple[int, int] = (1, 0), reshape: bool = True,
+    order: int = 3, mode: str = "constant", cval: f64 = 0.0, prefilter: bool = True,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The image turned by `angle` degrees about its centre, from the row axis towards the column
+    axis: counterclockwise when row 0 is drawn at the top. With `reshape` the result is large
+    enough to hold the whole turned image, else it has the input's shape. `axes` names the plane
+    to turn in; an image has one, and SciPy sorts the two, so their order changes nothing. Raises
+    `ValueError` for an angle that is not finite and, with SciPy's message, for `axes` that are
+    not the image's two, and `RuntimeError` for an order outside 0 to 5 or an unknown mode. Cost:
+    `(order + 1) ** 2` multiply-adds per output pixel, after the spline filter."""
+    if not isfinite(angle):
+        raise ValueError("angle must be finite")
+    first = axes[0] + 2 if axes[0] < 0 else axes[0]
+    second = axes[1] + 2 if axes[1] < 0 else axes[1]
+    if min(first, second) != 0 or max(first, second) != 1:
+        raise ValueError("invalid rotation plane specified")
+    c, s = _direction(angle)
+    rows = input.shape[0]
+    columns = input.shape[1]
+    shape = (rows, columns)
+    if reshape:
+        height = f64(rows)
+        width = f64(columns)
+        shape = (_span(c * height, s * width), _span(-s * height, c * width))
+    row_center = f64(shape[0] - 1) / 2.0
+    column_center = f64(shape[1] - 1) / 2.0
+    offset = (
+        f64(rows - 1) / 2.0 - (c * row_center + s * column_center),
+        f64(columns - 1) / 2.0 - (-s * row_center + c * column_center),
+    )
+    matrix = Array([[c, s], [-s, c]])
+    return affine_transform(input, matrix, offset, shape, order, mode, cval, prefilter)
