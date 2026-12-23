@@ -1,0 +1,155 @@
+"""Columns of times in FITS tables (roadmap 4.2.6.11, decision 0100, rules 4 and 6), as the FITS
+standard's fourth paper on coordinates has them and AstroPy reads and writes them. A program cannot
+import this file.
+
+AstroPy writes a `Time` as two `f64`s in each row, whose sum is the Julian date, with the scale in
+the card `TCTYPn`, so a time keeps every bit. A FITS file has no place for the format and the
+precision that a `Time` prints in, so those come back as `jd` and 3, as in AstroPy.
+
+`fits_time_kind` says from a table's header which columns hold times, `fits_times` makes one of what
+`<std>/frame_fits_columns.byn` read, and `fits_put_times` gives one as `<std>/frame_fits_write.byn`
+writes it. The compiler calls the last two.
+"""
+
+from astrobaryon.time import Time
+from frame_fits import card_plain, card_text, card_value, column_form
+from frame_fits_columns import FitsRead, fits_at, fits_code
+from math import isnan
+
+
+def _scale(cards: list[str], number: int) -> str:
+    """The scale of the times in column `number`, in small letters; empty when the header does not
+    say that the column holds times. `TCTYPn` names the scale, or is `TIME` for the table's own,
+    `TIMESYS`. A column with a reference position, or counted in days, has that scale too."""
+    named = card_text(card_value(cards, f"TCTYP{number}"))
+    system = card_text(card_value(cards, "TIMESYS"))
+    place = card_text(card_value(cards, f"TRPOS{number}"))
+    days = card_text(card_value(cards, f"TCUNI{number}")) == "d"
+    if named == "TIME" or (named == "" and (place != "" or days)):
+        named = "UTC" if system == "" else system
+    older = {"TDT": "tt", "ET": "tt", "GMT": "utc", "UT": "utc", "IAT": "tai"}
+    if named in older:
+        return older[named].copy()
+    scale = named.lower()
+    scales = ["tai", "tcb", "tcg", "tdb", "tt", "ut1", "utc", "local"]
+    return scale if scale in scales else ""
+
+
+def _counted_from(cards: list[str]) -> str:
+    """The format in which a table's times are whole dates by themselves, `mjd` or `jd`; empty when
+    they count from a date that the header gives, or are shifted from it."""
+    for key in ["MJDREFI", "MJDREFF", "JDREFI", "JDREFF", "TIMEOFFS"]:
+        if card_value(cards, key) != "":
+            return ""
+    for key in ["MJDREF", "JDREF"]:
+        field = card_value(cards, key)
+        if field == "":
+            continue
+        try:
+            zero = float(card_plain(field).replace("D", "E")) == 0.0
+        except ValueError:
+            return ""
+        if zero:
+            return "mjd" if key == "MJDREF" else "jd"
+        return ""
+    return "mjd" if card_value(cards, "DATEREF") == "" else ""
+
+
+def fits_time_kind(cards: list[str], number: int, kind: str) -> str:
+    """What `fits_times` needs to read column `number` of the table whose header is `cards`, of the
+    type `kind` as `Table` names it: the format, scale and precision of its times, `jd tdb 3`.
+    Empty for a column that holds no times, or times that a `Time` cannot be made of alone: seconds
+    from a date in the header, or times at a place on Earth."""
+    scale = _scale(cards, number)
+    if scale == "":
+        return ""
+    if card_text(card_value(cards, f"TRPOS{number}")) == "TOPOCENTER":
+        if card_value(cards, "OBSGEO-X") != "" or card_value(cards, "OBSGEO-L") != "":
+            return ""
+    if kind == "string":
+        # AstroPy's precision: the characters past the 20 of a date, a time and a point.
+        width = column_form(card_text(card_value(cards, f"TFORM{number}")))[0]
+        return f"fits {scale} {min(max(width - 20, 0), 9)}"
+    if kind not in ["float64", "float64 (2)", "float64 [2]"]:
+        return ""
+    for key in ["TUNIT", "TCUNI"]:
+        unit = card_text(card_value(cards, f"{key}{number}")).strip()
+        if unit != "" and unit != "d":
+            return ""
+    if card_value(cards, f"TSCAL{number}") != "" or card_value(cards, f"TZERO{number}") != "":
+        return ""
+    format = _counted_from(cards)
+    return "" if format == "" else f"{format} {scale} 3"
+
+
+def fits_time_values(
+    plan: list[int], column: int, read: InOut[FitsRead]
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1], list[str]], ValueError]:
+    """The column `column` of `plan`, taken from what `fits_table_read` gave: the two numbers of
+    each row, the second 0 where the file has one, or its texts. Raises `ValueError` for bytes that are
+    not text."""
+    rows = plan[0]
+    texts: list[str] = []
+    code = fits_code(plan, column)
+    if code == "D":
+        days = read[0].pop()
+        return (days, Array.zeros(rows, f64), texts)
+    raw = read[2].pop()
+    if code != "A":
+        # The sixteen bytes of a row were turned around as one, so the second number is first.
+        both = Array.frombuffer(raw, f64)
+        first = Array.zeros(rows, f64)
+        second = Array.zeros(rows, f64)
+        for row in range(rows):
+            second[row] = both[2 * row]
+            first[row] = both[2 * row + 1]
+        return (first, second, texts)
+    width = fits_at(plan, column, 3)
+    for row in range(rows):
+        end = row * width
+        while end < (row + 1) * width and raw[end] != u8(0):
+            end += 1
+        texts.append(raw[row * width : end].decode().rstrip())
+    return (Array.zeros(0, f64), Array.zeros(0, f64), texts)
+
+
+def fits_times(
+    plan: list[int],
+    column: int,
+    path: str,
+    read: InOut[FitsRead],
+    name: str,
+    kinds: list[str],
+) -> Raises[Time[Array[f64, 1]], OSError | ValueError]:
+    """The column `column` of `plan`, named `name`, as times in the format, scale and precision
+    `kinds[column]`. Raises `ValueError`, naming the column, for a row without a time, whose number
+    it names, and for one that is not a time. It never raises `OSError`: the compiler calls it for
+    `Table.read`, and its errors must be that call's."""
+    first, second, texts = fits_time_values(plan, column, read)
+    for row in range(plan[0]):
+        there = texts[row] != "" if len(texts) > 0 else not isnan(first[row] + second[row])
+        if not there:
+            message = f"{path}: column '{name}', row {row + 1}: there is no time here"
+            message += ", and a `Time` cannot be missing"
+            if fits_at(plan, column, 3) != 16:
+                message += "; `fits.getdata` reads the column as it is"
+            raise ValueError(message)
+    parts = kinds[column].split(" ")
+    try:
+        if parts[0] == "fits":
+            return Time(texts, format="fits", scale=parts[1], precision=int(parts[2]))
+        return Time(first, second, format=parts[0], scale=parts[1])
+    except ValueError as error:
+        raise ValueError(f"{path}: column '{name}': {error.message}")
+
+
+def fits_put_times(
+    times: Time[Array[f64, 1]]
+) -> Raises[tuple[Array[u8, 1], list[str]], OSError | ValueError]:
+    """A column of times as a table stores it: `2D`, the two parts of each Julian date side by side,
+    with the scale past the values that the other columns give (`<std>/frame_fits_put.byn`). It
+    raises neither error: they are those of `Table.write`, for which the compiler calls it."""
+    both = Array.zeros((len(times), 2), f64)
+    both[:, 0] = times.jd1
+    both[:, 1] = times.jd2
+    return (both.tobytes(), ["2D", "", "", "16", times.scale.upper()])

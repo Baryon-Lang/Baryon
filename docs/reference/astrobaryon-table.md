@@ -154,8 +154,8 @@ These are compile errors that say what to do instead: `groupby` or `merge` by a 
 `shots.assign(day=shots.seen.mjd)`); a join that would leave gaps in one, and a field `Time | None`;
 and the plain files, `to_csv`, `read_csv`, Parquet and `fits`, which would lose the scale.
 
-In a file, a column of times is written as AstroPy writes it: one column of texts or numbers, in the
-column's format, with the format, scale and precision in the header. `Table.read` gives each time the
+A [FITS table](astrobaryon-table-fits.md#times-in-fits-files) keeps every bit of a time. In an ECSV file, a column of times is
+written as AstroPy writes it: one column of texts or numbers, in the column's format, with the format, scale and precision in the header. `Table.read` gives each time the
 bits AstroPy gives it. Two things to know:
 
 - **A text holds as many digits of the second as `precision` says**, 3 unless the `Time` was made with
@@ -337,29 +337,9 @@ A file already there is an `OSError` of the kind `FILE_EXISTS`, with AstroPy's m
 
 ## FITS files
 
-`Table.read("stars.fits")` and `Table.write(stars, "stars.fits")` read and write FITS binary tables,
-units included (roadmap 4.2.6.7). [`fits.getdata`](fits-tables.md) reads the same tables
-without units.
-
-- **The table read is the file's first**, as in AstroPy. An ASCII table and a compressed file, `.gz`,
-  are not read yet.
-- **A column's unit is its `TUNITn` card**, `erg s-1 cm-2`. A blank card is no unit, and a field
-  `Quantity[u.dimensionless_unscaled]` reads a column without one, since FITS cannot say that a
-  number has none.
-- **A missing value** is NaN in a column of floats, the column's `TNULLn` in one of whole numbers, and
-  an empty text. It is `None` in a field that may be, and NaN in a `Quantity`.
-- **A plain field on a column whose unit is not one**, such as `BJD - 2457000, days` in the files of
-  the TESS telescope, or on a text with a unit, is a `ValueError`. `fits.getdata` reads such a column.
-- **A column that says more in cards of another place**, a `Time` or a part of a `SkyCoord` that
-  AstroPy wrote, is a `ValueError` that names the object.
-- **`Table.write` gives the bytes AstroPy 8.0.3 gives** for a `Table` of the same columns with units,
-  but for a column of texts shorter than the `Table` declares, whose width is that of its longest
-  text here.
-- **A unit FITS does not have is written with those it has**, as AstroPy writes it: `bar` as
-  `10**5 Pa`, `micron` as `um`. A unit it cannot write is a `ValueError`: `u.electron`, which has no
-  name there, or a week, 7 days, since a FITS unit's number is a power of 10. AstroPy warns of the
-  first and leaves the unit out.
-- **A frame with a column of times** is a `ValueError` for now. An ECSV file holds it.
+`Table.read("stars.fits")` and `Table.write(stars, "stars.fits")` read and write FITS binary tables, the
+format of telescopes and archives, with units and columns of times (roadmap 4.2.6.7 and 4.2.6.11).
+[FITS tables with units](astrobaryon-table-fits.md) says what is read and written.
 
 ## VOTable files
 
@@ -443,15 +423,11 @@ Built with `--release` on a four-core Linux x86-64 container, a table of 500,000
 and three `f64` columns with units, 31 MB of text, reads in 0.21 to 0.33 seconds and writes in 0.42
 to 0.44, three runs each. AstroPy 8.0.3 on the same machine takes 1.22 and 2.42 seconds.
 
-A FITS table of 5,000,000 rows of the same columns, 160 MB, reads in 0.17 to 0.39 seconds, one
-column converted, and writes in 0.24 to 0.33, three runs each. AstroPy writes it in 0.60 to 0.75. It
-reads in 0.13 to 0.16 when two of the four columns are used, since it leaves the file's bytes as they
-are until a column is asked for; Baryon builds every column the struct names.
-
 ## Not built yet
 
-- Columns of times (roadmap 4.2.6.11) or positions in FITS files, and either in VOTable files. Each is
-  an error that says so.
+- Columns of positions in FITS files, and of times or positions in VOTable files. Each is an error that
+  says so.
+- Times in a FITS file that count from a date in its header.
 - Stacking or joining positions in a frame that is itself at many times, such as an `AltAz` with a time
   for each row, which stops the program.
 - Choosing a table of a FITS file that has several, AstroPy's `hdu=`; `Table.read` reads the first.
@@ -478,12 +454,6 @@ are until a column is asked for; Baryon builds every column the struct names.
 | `t.meta`, `t["parallax"].description` | `info.meta`, `info.descriptions` | Of the file, as text. A frame has none |
 
 ## Validation
-
-`tests/build/table_fits.rs` reads the FITS tables AstroPy 8.0.3 wrote in
-[`tests/fixtures/fits_units/`](../../crates/driver/tests/fixtures/fits_units/README.md), writes one
-again byte for byte, and prints the message of each refusal. When FITS tables were built, 4,829 unit
-texts gave AstroPy's FITS text, or were refused where AstroPy refuses them, and 40 random tables were
-read and written back: 38 gave AstroPy's bytes, and two differed by the width of a column of texts.
 
 `tests/build/astronomy_tables.rs` reads the tables AstroPy 8.0.3 wrote in
 [`tests/fixtures/ecsv_tables/`](../../crates/driver/tests/fixtures/ecsv_tables/README.md) and writes

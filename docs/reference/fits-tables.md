@@ -189,7 +189,7 @@ tables, `fits.open` and its
 list of HDUs, choosing an HDU by its `EXTNAME`, and memory-mapping a table larger than memory
 are roadmap 4.2.5's.
 
-[`Table.read`](astrobaryon-table.md#fits-files) reads the same tables with the units of their
+[`Table.read`](astrobaryon-table-fits.md) reads the same tables with the units of their
 columns, and a column whose name is not a Baryon name, such as `B-V`, by `columns=`.
 
 ## Cost

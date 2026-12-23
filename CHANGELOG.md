@@ -31,7 +31,10 @@ each may carry new features as well as fixes.
 - **FITS tables with units**: `Table.read("stars.fits")` converts each column from its `TUNITn` to the
   field's unit, `Table.write` writes the units as AstroPy does, and `Table.info` lists the columns.
   A unit, a time's scale or a position's frame that would be lost is an error
-  ([reference](docs/reference/astrobaryon-table.md#fits-files), roadmap 4.2.6.7).
+  ([reference](docs/reference/astrobaryon-table-fits.md), roadmap 4.2.6.7).
+- **A column of times in a FITS table**: `Table.read` and `Table.write` keep every bit of each time and
+  its scale, as AstroPy stores them, and read the dates other programs write
+  ([reference](docs/reference/astrobaryon-table-fits.md#times-in-fits-files), roadmap 4.2.6.11).
 - **VOTable files**: `Table.read("gaia.vot")`, `Table.write` and `Table.info` take the format of the
   Gaia archive and VizieR, `.vot.gz` included, with its units. 300,000 rows of five columns read in
   0.52 s against AstroPy's 2.22, and write in 0.85 s against 5.2
