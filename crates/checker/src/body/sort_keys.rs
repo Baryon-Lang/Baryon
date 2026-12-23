@@ -127,7 +127,7 @@ impl<'db> Body<'db> {
 
     /// Whether a sort can compare values of `ty`: a number that is not complex, a `bool`, a
     /// `str`, or a tuple of those.
-    fn has_order(&self, ty: Type<'db>) -> bool {
+    pub(super) fn has_order(&self, ty: Type<'db>) -> bool {
         match ty.kind(self.db) {
             TypeKind::Primitive(primitive) => !matches!(primitive, Primitive::Complex(_)),
             TypeKind::Str | TypeKind::Unknown => true,
