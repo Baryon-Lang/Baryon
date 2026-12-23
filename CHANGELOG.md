@@ -86,6 +86,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - A list unpacks into names, `y, x = position` and `for y, x in positions`, and one of another
   length stops the program with both counts
   ([Lists](docs/reference/collection-types.md#lists), roadmap 1.9.428).
+- Faster: `DataFrame.read_csv` reads a file of 128 KiB or more on every core, with the same values
+  and the same errors. Ten million rows, 424 MB, take 0.65 s on 4 cores where they took 2.37 s, and
+  pandas 3.1 takes 0.20 s. Floats of seventeen digits are read several times as fast. A file under
+  128 KiB takes up to 8% longer: 13 microseconds for 3 kB, where it took 12
+  ([Cost](docs/reference/csv-files.md#cost), roadmap 3.14.4.5).
+- Faster: `Array.fromfile` reads a file of more than 4 MiB on every core, 0.05 s for 424 MB where it
+  took 0.15 s (roadmap 3.14.4.5).
 
 ### Changed
 

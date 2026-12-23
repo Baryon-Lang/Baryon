@@ -15,6 +15,7 @@ a wanted column.
 
 from astrobaryon_table_columns import checked_columns
 from astrobaryon_table_ecsv_file import ecsv_open, ecsv_row
+from frame_csv_parts import csv_one_part
 
 
 def ecsv_cells(
@@ -26,7 +27,7 @@ def ecsv_cells(
     units: list[str],
     scales: list[float],
     bases: list[str],
-) -> Raises[tuple[Array[u8, 1], list[int], list[float], list[str], int], OSError | ValueError]:
+) -> Raises[tuple[Array[u8, 1], Array[i64, 2], list[float], list[str], int], OSError | ValueError]:
     """Reads the ECSV file `path` and finds the cells of the columns `names`. The other lists say
     what each one's field holds: its type in ECSV's names, `float64`, or `Time` or `SkyCoord`;
     whether it is a quantity; and, for one, its unit as AstroPy writes it, the unit's scale and its
@@ -54,7 +55,7 @@ def ecsv_cells(
         for position in positions:
             bounds.append(fields[2 * position])
             bounds.append(fields[2 * position + 1])
-    return (file.data, bounds, factors, kinds, len(positions))
+    return (file.data, csv_one_part(bounds, len(positions)), factors, kinds, len(positions))
 
 
 def ecsv_converted(values: InOut[Array[f64, 1]], factors: list[float], column: int) -> None:

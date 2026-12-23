@@ -21,12 +21,18 @@ from coordinates_frames import frame_code, is_fk4
 from coordinates_sky_many import degrees_many, many_parsecs, times_filled
 from coordinates_sky_parts import all_one_time
 from frame_csv import csv_floats
+from frame_csv_parts import csv_rows
 from frame_csv_write import csv_float_cells
 from math import isnan
 
 
 def _part(
-    data: Array[u8, 1], bounds: list[int], kind: PositionKind, part: str, columns: int, name: str,
+    data: Array[u8, 1],
+    bounds: Array[i64, 2],
+    kind: PositionKind,
+    part: str,
+    columns: int,
+    name: str,
 ) -> Raises[Array[f64, 1] | None, OSError | ValueError]:
     """The values of `part` of the positions, converted to the unit a `SkyCoord` holds it in; `None`
     when the file has none."""
@@ -42,7 +48,12 @@ def _part(
 
 
 def _angles(
-    data: Array[u8, 1], bounds: list[int], kind: PositionKind, part: str, columns: int, name: str,
+    data: Array[u8, 1],
+    bounds: Array[i64, 2],
+    kind: PositionKind,
+    part: str,
+    columns: int,
+    name: str,
 ) -> Raises[Array[f64, 1], OSError | ValueError]:
     """`_part` for the longitude or the latitude, which every row must have."""
     values = _part(data, bounds, kind, part, columns, name)
@@ -67,11 +78,11 @@ def _one_time(kind: PositionKind) -> Raises[Time[f64], ValueError]:
 
 
 def _observed(
-    data: Array[u8, 1], bounds: list[int], kind: PositionKind, columns: int, name: str,
+    data: Array[u8, 1], bounds: Array[i64, 2], kind: PositionKind, columns: int, name: str,
 ) -> Raises[Time[Array[f64, 1]] | None, OSError | ValueError]:
     """The times of observation, one for each row, or `None` for positions without."""
     if kind.obstime != "":
-        return times_filled(_one_time(kind), len(bounds) // (2 * columns))
+        return times_filled(_one_time(kind), csv_rows(bounds))
     for at in range(len(kind.parts)):
         if kind.parts[at] == "obstime":
             return times_read(data, bounds, kind.time, kind.places[at], columns, f"{name}.obstime")
@@ -79,7 +90,12 @@ def _observed(
 
 
 def ecsv_positions(
-    data: Array[u8, 1], bounds: list[int], kinds: list[str], column: int, columns: int, name: str
+    data: Array[u8, 1],
+    bounds: Array[i64, 2],
+    kinds: list[str],
+    column: int,
+    columns: int,
+    name: str,
 ) -> Raises[SkyCoord[Array[f64, 1]], OSError | ValueError]:
     """The positions of column `column`, named `name`, whose cells `bounds` finds in `data`,
     `columns` to a row, in the frame that `kinds[column]` names. Raises `ValueError`, naming the

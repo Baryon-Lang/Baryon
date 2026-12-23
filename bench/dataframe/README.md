@@ -100,6 +100,9 @@ What they say:
   that `float` can read the cell as text; a file of prices or measurements written with
   fewer digits gains more. The rest of the gap is that copy and the index of the cells
   the reader builds before the columns.
+  Roadmap 3.14.4.5 then read the file on every core and took floats of up to eighteen digits
+  where they lie: on 2026-12-23, on another machine with 4 cores, 2.37 s before and 0.65 s after,
+  against 0.20 s for pandas 3.1.2, which reads on every core too, and 0.72 s for it on one.
 
 ### With Polars, 2026-11-18
 
