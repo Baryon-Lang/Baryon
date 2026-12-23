@@ -10,7 +10,8 @@ file and writes one
 ([decision 0100](../decisions/0100-frames-with-units-times-and-positions.md), roadmap 4.2.6). A
 misspelled column or a wrong unit in the program is a compile error.
 
-The format is ECSV, the text format AstroPy recommends for tables: a CSV file whose header, lines
+Two formats keep the units. A [FITS table](#fits-files) is the binary format of telescopes and
+archives. ECSV is the text format AstroPy recommends for tables: a CSV file whose header, lines
 that start with `#`, gives each column's type and unit. This is `stars.ecsv`:
 
 ```text
@@ -177,7 +178,8 @@ the file cannot be read, and `ValueError` when it does not fit the struct.
   written out and its keys are fields. A column's name may be any text, such as one the program's
   user typed.
 - **The file's unit is converted to the field's**, by the number AstroPy's `to` multiplies by.
-- **`format=`** is `"ascii.ecsv"` or `"ecsv"`. It may be left out when the path ends in `.ecsv`.
+- **`format=`** is `"ascii.ecsv"` or `"ecsv"`, or `"fits"`. It may be left out when the path ends in
+  `.ecsv`, or in `.fits`, `.fit` or `.fts`, in small letters or capitals.
 
 | Field | The file's column |
 | --- | --- |
@@ -199,6 +201,7 @@ Each of these is a `ValueError` whose message names the file and the column:
 | The file | The message |
 | --- | --- |
 | lacks a column | `stars.ecsv: the table has no column 'd'; it has a, e` |
+| has two columns of that name | `stars.ecsv: the table has two columns 'd'` |
 | gives a unit of another kind | `stars.ecsv: the column 'd' is in 's', which does not convert to 'pc'` |
 | gives no unit for a `Quantity` | `stars.ecsv: the column 'd' has no unit, and its field is a quantity in 'pc'; declare the field as a plain number to read it` |
 | gives a unit for a plain field | `stars.ecsv: the column 'a' has the unit 'm', which its field would lose; declare the field as a Quantity` |
@@ -230,6 +233,32 @@ AstroPy does not read back as they were:
 
 A file already there is an `OSError` of the kind `FILE_EXISTS`, with AstroPy's message, unless
 `overwrite=True`. Two columns of one name are a `ValueError`, and nothing is written.
+
+## FITS files
+
+`Table.read("stars.fits")` and `Table.write(stars, "stars.fits")` read and write FITS binary tables,
+units included (roadmap 4.2.6.7). [`fits.getdata`](fits-tables.md) reads the same tables
+without units.
+
+- **The table read is the file's first**, as in AstroPy. An ASCII table and a compressed file, `.gz`,
+  are not read yet.
+- **A column's unit is its `TUNITn` card**, `erg s-1 cm-2`. A blank card is no unit, and a field
+  `Quantity[u.dimensionless_unscaled]` reads a column without one, since FITS cannot say that a
+  number has none.
+- **A missing value** is NaN in a column of floats, the column's `TNULLn` in one of whole numbers, and
+  an empty text. It is `None` in a field that may be, and NaN in a `Quantity`.
+- **A plain field on a column whose unit is not one**, such as `BJD - 2457000, days` in the files of
+  the TESS telescope, or on a text with a unit, is a `ValueError`. `fits.getdata` reads such a column.
+- **A column that says more in cards of another place**, a `Time` or a part of a `SkyCoord` that
+  AstroPy wrote, is a `ValueError` that names the object.
+- **`Table.write` gives the bytes AstroPy 8.0.3 gives** for a `Table` of the same columns with units,
+  but for a column of texts shorter than the `Table` declares, whose width is that of its longest
+  text here.
+- **A unit FITS does not have is written with those it has**, as AstroPy writes it: `bar` as
+  `10**5 Pa`, `micron` as `um`. A unit it cannot write is a `ValueError`: `u.electron`, which has no
+  name there, or a week, 7 days, since a FITS unit's number is a power of 10. AstroPy warns of the
+  first and leaves the unit out.
+- **A frame with a column of times** is a `ValueError` for now. An ECSV file holds it.
 
 ## `Table.info`
 
@@ -275,6 +304,8 @@ Paste the struct and the call into a program that imports `astrobaryon.units` as
 - A unit with a number in front, `1e+33 erg / s`, becomes the unit without it, and `Table.read`
   converts the values.
 - A column `Table.read` does not read yet, such as a position, is a comment that names its type.
+- A column of floats in a FITS file that holds a NaN counts it as missing, so its field gets `| None`
+  too. Without it the NaN stays a NaN.
 
 `Table.info` gives a `TableInfo`, which a program can also use by its fields. Each list has one item
 for each column, in the file's order.
@@ -283,8 +314,8 @@ for each column, in the file's order.
 | --- | --- |
 | `path: str`, `rows: int` | The file, and how many rows it has |
 | `names`, `types`, `units`, `descriptions`: `list[str]` | What the file says about each column, the last two empty where it says nothing. The type of a column that is part of an object is the object's, `Time` |
-| `missing: list[int]` | How many cells of each column are empty. A NaN written as `nan` is a value and is not counted |
-| `meta: dict[str, str]` | The file's notes, AstroPy's `meta`, each as text: `2016.0`, `[1.45, 0.5]`, `{name: Gaia}` |
+| `missing: list[int]` | How many cells of each column are empty. In an ECSV file a NaN written as `nan` is a value and is not counted; in a FITS file a NaN is how a missing number is stored, and is |
+| `meta: dict[str, str]` | The file's notes, AstroPy's `meta`, each as text: `2016.0`, `[1.45, 0.5]`, `{name: Gaia}`. In a FITS file they are the header's cards, `EXPTIME`, but those that describe the table |
 | `text: str` | What `print(info)` writes |
 
 It raises `OSError` when the file cannot be read, and `ValueError` when it is not a table or a
@@ -301,10 +332,16 @@ Built with `--release` on a four-core Linux x86-64 container, a table of 500,000
 and three `f64` columns with units, 31 MB of text, reads in 0.21 to 0.33 seconds and writes in 0.42
 to 0.44, three runs each. AstroPy 8.0.3 on the same machine takes 1.22 and 2.42 seconds.
 
+A FITS table of 5,000,000 rows of the same columns, 160 MB, reads in 0.17 to 0.39 seconds, one
+column converted, and writes in 0.24 to 0.33, three runs each. AstroPy writes it in 0.60 to 0.75. It
+reads in 0.13 to 0.16 when two of the four columns are used, since it leaves the file's bytes as they
+are until a column is asked for; Baryon builds every column the struct names.
+
 ## Not built yet
 
-- Columns of `SkyCoord` (roadmap 4.2.6.5), and FITS and VOTable files with units (4.2.6.7 and
-  4.2.6.6). Each is an error that says so.
+- Columns of `SkyCoord` (roadmap 4.2.6.5), VOTable files (4.2.6.6), and columns of times in FITS
+  files (4.2.6.11). Each is an error that says so.
+- Choosing a table of a FITS file that has several, AstroPy's `hdu=`; `Table.read` reads the first.
 - `TimeSeries.read`, a light curve as a frame with a `time: Time` column (roadmap 4.2.6.10).
 - Grouping and joining by a time, reducing a column of times, and times that may be missing.
 - Columns with several values in a row, and complex columns.
@@ -327,6 +364,12 @@ to 0.44, three runs each. AstroPy 8.0.3 on the same machine takes 1.22 and 2.42 
 | `t.meta`, `t["parallax"].description` | `info.meta`, `info.descriptions` | Of the file, as text. A frame has none |
 
 ## Validation
+
+`tests/build/table_fits.rs` reads the FITS tables AstroPy 8.0.3 wrote in
+[`tests/fixtures/fits_units/`](../../crates/driver/tests/fixtures/fits_units/README.md), writes one
+again byte for byte, and prints the message of each refusal. When FITS tables were built, 4,829 unit
+texts gave AstroPy's FITS text, or were refused where AstroPy refuses them, and 40 random tables were
+read and written back: 38 gave AstroPy's bytes, and two differed by the width of a column of texts.
 
 `tests/build/astronomy_tables.rs` reads the tables AstroPy 8.0.3 wrote in
 [`tests/fixtures/ecsv_tables/`](../../crates/driver/tests/fixtures/ecsv_tables/README.md) and writes

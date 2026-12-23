@@ -414,12 +414,18 @@ def _written(parts: UnitParts) -> str:
     return f"{scale}{over} / {under}"
 
 
+def unit_parts(text: str) -> Raises[UnitParts, ValueError]:
+    """The number and the units of `Unit(text)`, each unit once, in AstroPy's order. Raises
+    `ValueError` with AstroPy's message when `text` is not a unit."""
+    return gathered(_parsed(text.strip()), text)
+
+
 def unit_text(text: str) -> Raises[str, ValueError]:
     """What AstroPy writes for the unit `Unit(text)`: `km s-1` gives `km / s`, `m m` gives `m2`,
     and empty text, the plain number, gives empty text.
 
     Raises `ValueError` with AstroPy's message when `text` is not a unit."""
-    return _written(gathered(_parsed(text.strip()), text))
+    return _written(unit_parts(text))
 
 
 def _source_name(name: str) -> str:
@@ -441,7 +447,7 @@ def unit_source(text: str) -> Raises[str, ValueError]:
     `km s-1` gives `u.km / u.s`. A number in front is left out, since a unit in a program has none:
     `1e33 erg / s` gives `u.erg / u.s`, which `Table.read` converts to. Raises `ValueError` with
     AstroPy's message when `text` is not a unit."""
-    parts = gathered(_parsed(text.strip()), text)
+    parts = unit_parts(text)
     over = ""
     under = ""
     for index in range(len(parts.names)):
