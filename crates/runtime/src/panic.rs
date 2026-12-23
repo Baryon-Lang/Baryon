@@ -58,6 +58,13 @@ pub(crate) enum Failure<'text> {
         /// the lengths' product does not fit in an `int`.
         elements: i64,
     },
+    /// `a, b = xs` with a `list` that has more or fewer elements than there are names.
+    UnpackLength {
+        /// The number of names.
+        expected: u32,
+        /// The number of elements the list has.
+        found: i64,
+    },
     /// `d[k]` or `d.pop(k)` of a key that is not in the `dict` (decision 0035).
     MissingKey {
         /// The key, as Python's `repr` writes it.
@@ -136,6 +143,17 @@ impl fmt::Display for Failure<'_> {
                 formatter,
                 "cannot reshape an array of size {size} into a shape of {elements} elements"
             ),
+            Self::UnpackLength { expected, found } => {
+                let amount = if found < i64::from(expected) {
+                    "not enough"
+                } else {
+                    "too many"
+                };
+                write!(
+                    formatter,
+                    "{amount} values to unpack (expected {expected}, got {found})"
+                )
+            }
             Self::MissingKey { key } => write!(formatter, "key {key} is not in the dict"),
             Self::NegativeExponent { exponent } => {
                 write!(formatter, "negative exponent {exponent} in integer `**`")
@@ -250,6 +268,20 @@ mod tests {
                 },
                 "cannot reshape an array of size 4: a length of the new shape is negative, \
                  or the lengths' product does not fit in an int",
+            ),
+            (
+                Failure::UnpackLength {
+                    expected: 2,
+                    found: 1,
+                },
+                "not enough values to unpack (expected 2, got 1)",
+            ),
+            (
+                Failure::UnpackLength {
+                    expected: 2,
+                    found: 3,
+                },
+                "too many values to unpack (expected 2, got 3)",
             ),
             (
                 Failure::NegativeExponent { exponent: -2 },
