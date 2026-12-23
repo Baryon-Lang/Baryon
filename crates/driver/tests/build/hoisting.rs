@@ -343,3 +343,56 @@ def main() -> Raises[None, ValueError]:
         assert_eq!(panic_report(&run), expected, "{arguments:?}");
     }
 }
+
+/// Indices made of the counters of two loops, with checks behind tests that go the same way on
+/// every pass (roadmap 2.22): a loop over the pixels and colors of an image reads what it reads
+/// with its checks, whether or not the image has a fourth channel, and an index out of range
+/// panics at the same pass.
+#[test]
+fn nested_loops_compute_and_panic_as_written() {
+    let program = "\
+def flatten(image: Array[f64, 3], colors: int, first: int, out: InOut[Array[f64, 1]]):
+    rows, columns, channels = image.shape
+    width = columns * colors
+    for row in range(rows):
+        for column in range(columns):
+            alpha = 1.0
+            if colors < channels:
+                alpha = image[row, column, colors]
+            place = row * width + column * colors + first
+            for color in range(colors):
+                out[place + color] = image[row, column, color] * alpha
+        print(row, out.sum())
+
+
+def main():
+    image = Array.zeros((3, 4, 4))
+    for row in range(3):
+        for column in range(4):
+            for channel in range(4):
+                image[row, column, channel] = f64(1 + (row + 2 * column + 3 * channel) % 5)
+    out = Array.zeros((36,))
+    flatten(image, 3, 0, out)
+    print(out[30:36])
+    flatten(image[:, :, 0:3], 3, 0, out)
+    print(out[30:36])
+    flatten(image, 3, -12, out)
+";
+    let (code, stdout, report) = run("hoisting-nested", program).unwrap();
+    assert_eq!(code, Some(101));
+    assert_eq!(
+        stdout,
+        "0 97.0\n\
+         1 191.0\n\
+         2 286.0\n\
+         [ 2.  5.  3. 12.  6. 15.]\n\
+         0 223.0\n\
+         1 165.0\n\
+         2 108.0\n\
+         [2. 5. 3. 4. 2. 5.]\n"
+    );
+    assert_eq!(
+        report,
+        "panic: index -12 is out of range for dimension 0 of length 36\n  --> main.byn:11:21\n"
+    );
+}

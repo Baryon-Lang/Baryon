@@ -36,15 +36,18 @@ pub(crate) enum Factor {
     Counter,
     /// A local the loop does not write, which holds on every pass its value on entry.
     Invariant(Local),
+    /// The counter of a loop inside the loop, which runs from the same start to the same stop on
+    /// every pass.
+    Inner(Local),
 }
 
 /// One factor, or two multiplied together, times a constant that is not 0. At most one factor is
-/// the counter, so a term rises or falls by the same step on every pass.
+/// a counter, so a term rises or falls by the same step on every pass.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Term {
     /// The constant.
     pub(crate) constant: i128,
-    /// The first factor: the counter when either is.
+    /// The first factor: a counter when either is.
     pub(crate) factor: Factor,
     /// The local the factor is multiplied by, when there is one, which the loop does not write.
     pub(crate) times: Option<Local>,
@@ -61,18 +64,23 @@ impl Term {
         self.factor == Factor::Counter
     }
 
+    /// Whether the term holds the counter of an inner loop.
+    pub(crate) fn is_inner(self) -> bool {
+        matches!(self.factor, Factor::Inner(_))
+    }
+
     /// The largest sizes the first factor and the local it is multiplied by may have, for the
     /// term, and each step of computing it, to be at most [`LARGEST_TERM`] in size.
     pub(crate) fn limits(self) -> (i128, i128) {
         let (first, second) = match (self.factor, self.times) {
             (_, None) => (LARGEST_TERM, 0),
-            (Factor::Counter, Some(_)) => (LARGEST_COUNTER, LARGEST_STEP),
+            (Factor::Counter | Factor::Inner(_), Some(_)) => (LARGEST_COUNTER, LARGEST_STEP),
             (Factor::Invariant(_), Some(_)) => (LARGEST_FACTOR, LARGEST_FACTOR),
         };
         (first / self.constant.abs(), second)
     }
 
-    /// The product of two terms, unless it has more than two factors or the counter twice.
+    /// The product of two terms, unless it has more than two factors or two counters.
     fn times(self, other: Self) -> Option<Self> {
         let (factor, times) = match (self, other) {
             (Self { times: Some(_), .. }, _) | (_, Self { times: Some(_), .. }) => return None,
@@ -80,7 +88,7 @@ impl Term {
                 (factor, Factor::Invariant(times)) | (Factor::Invariant(times), factor) => {
                     (factor, times)
                 }
-                (Factor::Counter, Factor::Counter) => return None,
+                _ => return None,
             },
         };
         Some(Self {

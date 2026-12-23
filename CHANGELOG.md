@@ -397,6 +397,10 @@ Changes merged since 0.4.2. They become the notes of the next release.
 - Faster: the same for an index with a fixed step. Over 2,048 values, a loop that reads
   `grid[row * width + i]` takes 0.4 times as long, one that reads `a[n - 1 - i]` half, and one that
   reads `a[i * step]` two thirds (roadmap 2.17).
+- Faster: the index checks of a nest of loops are made once, before the outermost loop, also for an
+  index with the counter of an inner loop, `out[y, x, color]` or `flat[i * width + j]`. A loop over
+  the pixels and colors of an image made them for every pixel; a Gaussian blur of 24 megapixels
+  takes 0.81 times as long on one core (roadmap 2.22).
 - Slower where those functions are called one at a time, for the same bits on every platform: moving
   stars between sky frames takes 1.10 to 1.18 times as long. A survey catalog's pipeline takes the
   same time, and the larger ERFA routines 0.82 to 1.04 times. On a processor without fused
