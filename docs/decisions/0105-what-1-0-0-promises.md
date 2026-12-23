@@ -30,6 +30,10 @@ The chief designer decided on 2026-12-23:
    that came after 1.0.0, the program's file is imported instead, and `baryon check` notes that a
    standard module of that name now exists. The standard library's own imports always mean the
    standard module, whatever files the program has. For the modules of 1.0.0 nothing changes.
+6. **The promise covers the names the reference describes.** A name that starts with an underscore,
+   or a library field, function or module that no reference page lists, may change in any release.
+   A program can reach many such names, and without this rule no library could change how it works
+   inside, not even to become faster.
 
 The [language reference](../reference/README.md#what-100-promises) states the same for readers.
 
@@ -40,6 +44,8 @@ can change it. It is built with the first module that a 1.x release adds (roadma
 
 - From 1.0.0 on, a rule that refuses more programs, or a changed or removed name in a library
   outside the previews, waits for 2.0.0 unless it is a memory-safety fix. Additions stay free.
+- The reference is the contract, so every name a program is meant to use is on a page. A public name
+  that is missing there is a mistake in the documentation.
 - A design that is not ready to be kept ships as a preview or not at all.
 - The promise is about building. A fix for a wrong result still changes the result, and the release
   notes list it.
