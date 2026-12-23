@@ -158,7 +158,7 @@ impl<'db> Builder<'db> {
 
     /// Whether a value of `left`'s type and one of `right`'s are compared by this module, all the
     /// way in; reports the first type that is not, for the operator `symbol`.
-    fn items_compare(
+    pub(crate) fn items_compare(
         &mut self,
         left: &Compared<'db>,
         right: &Compared<'db>,
