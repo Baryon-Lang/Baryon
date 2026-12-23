@@ -17,9 +17,10 @@
 //! first, in order.
 
 use crate::Unsupported;
+use crate::constant_lists::tabulable;
 use crate::function::{Function, block_label};
 use crate::panic::Failure;
-use mir::{Argument, BlockId, ConstantValue, Local, Operand, Place};
+use mir::{Argument, BlockId, Local, Operand, Place};
 use types::{Layout, Type, TypeKind};
 
 /// The LLVM type of every list's header.
@@ -30,7 +31,8 @@ impl<'db> Function<'_, '_, 'db> {
     /// allocation, then a store of each element. When every element is a number, `bool` or
     /// optional constant of the element type, the elements are instead copied in one
     /// `llvm.memcpy` from a [table](crate::constants::Constants::table) of them, so a long
-    /// literal does not make a basic block as long as itself (roadmap 1.9.74).
+    /// literal does not make a basic block as long as itself (roadmap 1.9.74). A literal that
+    /// is only read needs no buffer at all: see [`list_in_place`](Self::list_in_place).
     pub(crate) fn new_list(
         &mut self,
         ty: Type<'db>,
@@ -40,8 +42,8 @@ impl<'db> Function<'_, '_, 'db> {
         let llvm = self.types.value(element)?;
         let count = elements.len();
         let data = self.allocate_elements(&count.to_string(), layout);
-        if let Some(values) = self.constant_elements(element, elements)? {
-            let table = self.constants.table(&llvm, &values);
+        if tabulable(self.types.db, element, elements) {
+            let table = self.element_table(element, elements)?;
             self.declare(
                 "llvm.memcpy.p0.p0.i64",
                 "declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)",
@@ -58,33 +60,33 @@ impl<'db> Function<'_, '_, 'db> {
         Ok(self.emit(&format!("insertvalue {HEADER} {value}, i64 {count}, 2")))
     }
 
-    /// The constant text of each of `elements`, when there is at least one and each is a number,
-    /// `bool` or optional constant of type `element`, whose text is a constant LLVM can put in a
-    /// table; `None` otherwise. A `str` constant is left out: its value is built from another
-    /// constant.
-    fn constant_elements(
+    /// The value of a list of type `ty` holding `elements` that is [read in
+    /// place](crate::constant_lists): a header over the table of them, with no allocation and no
+    /// copy. Nothing may write through it or free it.
+    pub(crate) fn list_in_place(
+        &mut self,
+        ty: Type<'db>,
+        elements: &[Operand<'db>],
+    ) -> Result<String, Unsupported> {
+        let (element, _) = self.list(ty)?;
+        let table = self.element_table(element, elements)?;
+        let count = elements.len();
+        Ok(format!("{{ ptr {table}, i64 {count}, i64 {count} }}"))
+    }
+
+    /// The [table](crate::constants::Constants::table) of `elements`, constants of type
+    /// `element`.
+    fn element_table(
         &mut self,
         element: Type<'db>,
         elements: &[Operand<'db>],
-    ) -> Result<Option<Vec<String>>, Unsupported> {
-        let optional = matches!(element.kind(self.types.db), TypeKind::Optional(_));
-        let tabulable = !elements.is_empty()
-            && elements.iter().all(|operand| match operand {
-                Operand::Constant(constant) if constant.ty == element => match constant.value {
-                    ConstantValue::Str(_) => false,
-                    ConstantValue::None => optional,
-                    _ => true,
-                },
-                _ => false,
-            });
-        if !tabulable {
-            return Ok(None);
-        }
+    ) -> Result<String, Unsupported> {
+        let llvm = self.types.value(element)?;
         let mut values = Vec::with_capacity(elements.len());
         for operand in elements {
             values.push(self.value(operand)?.0);
         }
-        Ok(Some(values))
+        Ok(self.constants.table(&llvm, &values))
     }
 
     /// Stores each of `elements`, of the LLVM type `llvm`, at its position in the buffer `data`.

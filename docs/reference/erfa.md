@@ -112,7 +112,7 @@ helpers, in [More of ERFA](erfa-further-routines.md).
 | --- | --- |
 | Vectors and matrices | `anp`, `anpm`, `c2s`, `cp`, `cr`, `d2tf`, `ir`, `pdp`, `pm`, `pmp`, `pn`, `ppp`, `ppsp`, `pv2s`, `pvmpv`, `pvppv`, `pvu`, `pxp`, `rx`, `rxp`, `rxpv`, `rxr`, `ry`, `rz`, `s2c`, `s2pv`, `sepp`, `seps`, `sxp`, `tr`, `trxp`, `trxpv`, `zp` |
 | Calendars | `cal2jd`, `jd2cal`, `epb`, `epb2jd`, `epj`, `epj2jd`, `dat`, `d2dtf`, `dtf2d` |
-| Time scales | `fairhead` and `dtdb_with` (Baryon's own: `dtdb` with its table read once), `taitt`, `tttai`, `taiut1`, `ut1tai`, `ttut1`, `ut1tt`, `tttdb`, `tdbtt`, `tttcg`, `tcgtt`, `tdbtcb`, `tcbtdb`, `utctai`, `taiutc`, `utcut1`, `ut1utc`, `dtdb` |
+| Time scales | `fairhead` and `dtdb_with` (Baryon's own: `dtdb`'s table as an array, and `dtdb` on one), `taitt`, `tttai`, `taiut1`, `ut1tai`, `ttut1`, `ut1tt`, `tttdb`, `tdbtt`, `tttcg`, `tcgtt`, `tdbtcb`, `tcbtdb`, `utctai`, `taiutc`, `utcut1`, `ut1utc`, `dtdb` |
 | Fundamental arguments | `fad03`, `fae03`, `faf03`, `faju03`, `fal03`, `falp03`, `fama03`, `fame03`, `faom03`, `fapa03`, `fasa03`, `faur03`, `fave03` |
 | Precession and nutation | `nut00a`, `nut06a`, `obl06`, `obl80`, `pfw06`, `fw2m`, `pmat06`, `bp06`, `pnm06a`, `ecm06` |
 | Earth rotation | `era00`, `gmst06`, `gst06`, `gst06a`, `bpn2xy`, `eors`, `s06`, `c2ixys`, `c2i06a`, `sp00`, `pom00`, `c2tcio` |
@@ -142,14 +142,14 @@ smaller than 1) on macOS until a run there has confirmed that it can go (roadmap
   `leap_seconds` are not ported, since they change a table every caller shares; the Earth
   orientation data of roadmap 4.2.2.1 brings a newer table.
 - **No warnings.** A positive status is not reported, as the section above says.
-- **The routines with large tables copy them on each call.** `nut00a` (and the routines that
-  call it, such as `pnm06a`, `apco13` and `apci13`), `epv00`, `moon98`, `s06`, `xy06` and
-  `dtdb` hold their coefficient tables as list displays of ERFA's C literals, which the
-  compiler keeps as constant data, the same bits as ERFA's. Each call copies its table, a
-  microsecond or two for the nutation series' 17 000 numbers: `nut00a` takes about 44 µs and
-  `epv00` 23 µs, against `pyerfa`'s 27 and 26 µs on one array element (roadmap 3.31.4). For
-  many calls to `dtdb`, read its table once with `fairhead()` and call `dtdb_with(table,
-  ...)`, which skips the copy.
+- **The coefficient tables are read in place.** `epv00`, `moon98`, `s06`, `xy06` and `dtdb` hold
+  their coefficient tables as list displays of ERFA's C literals, which the compiler keeps as
+  constant data, the same bits as ERFA's, and no call copies them (roadmap 2.10). `nut00a` (and
+  the routines that call it, such as `pnm06a`, `apco13` and `apci13`) still copies its two tables
+  once a call. On one core of a 2.3 GHz Xeon, in a release build, `nut00a` takes 42 µs, `epv00`
+  31 µs and `dtdb` 7.4 µs, where they took 59, 34 and 9.6. `fairhead()` still gives `dtdb`'s
+  table as an array and `dtdb_with(table, ...)` still takes one, for programs that use them;
+  `dtdb` now costs the same.
 
 ## For AstroPy users
 
