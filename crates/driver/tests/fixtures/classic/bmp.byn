@@ -1,0 +1,38 @@
+"""Reads the BMP files of `bmp.txt` and `bmp_damaged.txt`, which `record_bmp.py` writes, and writes
+some of the pictures again (roadmap 4.8.19.1).
+"""
+
+from bmp_read import read_bmp
+from bmp_write import write_bmp
+from checks import check_damaged, check_hurt, check_pictures, from_hex, picture
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    check_pictures("bmp.txt", told)
+    check_damaged("bmp_damaged.txt", told)
+    check_hurt("bmp.txt", told)
+    written()
+
+
+def told(data: Array[u8, 1]) -> Raises[str, OSError]:
+    """The picture in `data`, in short, where it is not larger than a million pixels."""
+    return picture(read_bmp(data, 1000000))
+
+
+def written() -> Raises[None, OSError | ValueError]:
+    """Writes the pictures of the files that have the layout `write_bmp` chooses, which must give
+    the same bytes, and one of greys with alpha."""
+    same = 0
+    with open("bmp.txt") as file:
+        for line in file:
+            words = line.split()
+            if words[0].startswith("write-"):
+                data = from_hex(words[1])
+                same += int((write_bmp(read_bmp(data)) == data).all())
+    print(f"{same} files written the same")
+    greys: Array[u8, 3] = Array([[[10, 20], [30, 40]]])
+    print(read_bmp(write_bmp(greys)))
+    try:
+        write_bmp(Array.zeros((0, 3, 3), u8))
+    except ValueError as error:
+        print(error.message)

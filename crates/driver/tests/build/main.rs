@@ -77,6 +77,7 @@ mod chosen_stores;
 mod clang;
 mod class_aliases;
 mod class_items;
+mod classic;
 mod comparisons;
 mod complex;
 mod compressed_edges;
