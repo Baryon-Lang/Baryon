@@ -1,0 +1,329 @@
+"""Internal file of the image library (roadmap 4.8.8.3): filters that clean a picture of noise and
+of the lines of old video, and the wavelet planes that split it by the size of its detail. A
+program cannot import this file.
+
+Each function takes a picture as rows by columns by channels and gives a new one. None of them asks
+whether the numbers are linear light or sRGB. Averages are right in light. Differences are nearer
+to what an eye sees in sRGB numbers.
+
+Sources: Starck and Murtagh, "Astronomical Image and Data Analysis" (2006), for the wavelets and
+the noise in each plane; Donoho, "De-noising by soft-thresholding" (IEEE Transactions on
+Information Theory 41, 1995); Harwood, Subbarao, Hakalahti and Davis, "A new class of
+edge-preserving smoothing filters" (Pattern Recognition Letters 6, 1987); de Haan and Bellers,
+"Deinterlacing: an overview" (Proceedings of the IEEE 86, 1998), for line averaging. These are the
+papers' methods and not GIMP's, so its filters of like names give other results.
+`crates/driver/tests/fixtures/gimp/sources.md` says for each function where it comes from.
+"""
+
+from images_blur import unweighed, weighed
+from math import inf, nan, sqrt
+from stats_select import selected
+
+_TO_DEVIATION: Final = 1.482602218505602  # a normal deviation over its median absolute deviation
+_BINS: Final = 65536  # in the count of sizes that finds a median
+
+
+def wavelet_planes(picture: Array[f64, 3], levels: int) -> Array[f64, 4]:
+    """The picture split into `levels` planes of finer to coarser detail and what is left, which
+    comes last. Plane 0 holds detail about a pixel wide, and each plane after it detail twice as
+    wide. Added together they give the picture again, but for rounding.
+
+    It is the "a trous" transform: the picture is smoothed again and again with the B3 spline,
+    1/16, 1/4, 3/8, 1/4 and 1/16, whose numbers lie 1, then 2, then 4 pixels apart, and a plane is
+    what one smoothing takes away. Past the edges the picture is mirrored. The result takes
+    `levels + 1` times the memory of the picture."""
+    rows, columns, channels = picture.shape[0], picture.shape[1], picture.shape[2]
+    planes = Array.zeros((levels + 1, rows, columns, channels), f64)
+    now = picture.copy().reshape((rows, columns * channels)).copy()
+    for level in range(levels):
+        smooth = Array.zeros((rows, columns * channels), f64)
+        _smooth(now, smooth, channels, 1 << level, _spline)
+        planes[level, :, :, :] = (now - smooth).reshape((rows, columns, channels))
+        now = smooth
+    planes[levels, :, :, :] = now.reshape((rows, columns, channels))
+    return planes
+
+
+def quietened(picture: Array[f64, 3], levels: int, strength: f64) -> Array[f64, 3]:
+    """The picture with less noise. In each of its first `levels` wavelet planes every number moves
+    towards 0 by `strength` times the noise of that plane, and stops there: so what is weaker than
+    the noise goes, and an edge loses only a little of its height. 3 takes nearly all of the noise,
+    and some faint detail with it.
+
+    The noise of each channel is measured in its finest plane, by the median of the absolute
+    values, which edges and stars barely move. From it follows the noise in the other planes, as
+    long as the noise is as strong everywhere and differs from pixel to pixel. A picture that was
+    scaled, or saved as JPEG, breaks that, and keeps more of its coarser noise. A channel with a
+    NaN or an infinite number becomes NaN. Beside `picture` it takes the memory of three more,
+    whatever `levels` is."""
+    return _quietened(picture, levels, strength, _same, _same, _spline, _softened)
+
+
+def quietened_light(picture: Array[f32, 3], levels: int, strength: f64) -> Array[f32, 3]:
+    """`quietened` in half the memory and less time, right to about a millionth of the brightest
+    number. A step of a 16-bit picture is 15 millionths."""
+    return _quietened(
+        picture, levels, strength, _widened, _narrowed, _light_spline, _light_softened
+    )
+
+
+def neighbors_mean(picture: Array[f64, 3], radius: int) -> Array[f64, 3]:
+    """Symmetric Nearest Neighbour: smooths and keeps edges. Of each two pixels that lie opposite
+    each other, up to `radius` rows and columns away, the one whose colour is nearer to the pixel
+    in the middle counts, and the result is the mean of those and of the middle. Of two that are
+    equally near, both count half.
+
+    Red, green, blue and alpha, with the colours not multiplied by the alpha: they count by it.
+    Past the edges the nearest pixel repeats. The time grows with the square of `radius`."""
+    source = weighed(picture)
+    result = picture.copy()
+    rows, columns, side = picture.shape[0], picture.shape[1], 2 * radius + 1
+    count = float((side * side + 1) // 2)
+    for row in prange(rows):
+        for column in range(columns):
+            total = [source[row, column, channel] for channel in range(4)]
+            for place in range(side * side // 2):
+                down, across = place // side - radius, place % side - radius
+                i, j = _held(row + down, rows), _held(column + across, columns)
+                k, l = _held(row - down, rows), _held(column - across, columns)
+                first, second = 0.0, 0.0
+                for channel in range(4):
+                    first += (source[i, j, channel] - source[row, column, channel]) ** 2
+                    second += (source[k, l, channel] - source[row, column, channel]) ** 2
+                share = 0.5 if first == second else 1.0 if first < second else 0.0
+                for channel in range(4):
+                    total[channel] += share * source[i, j, channel]
+                    total[channel] += (1.0 - share) * source[k, l, channel]
+            for channel in range(4):
+                result[row, column, channel] = total[channel] / count
+    return unweighed(result)
+
+
+def deinterlaced(picture: Array[f64, 3], keep_even: bool) -> Array[f64, 3]:
+    """Deinterlace: mends a frame of old video, whose even and odd rows were taken a moment apart.
+    One half of the rows stays, the even ones, counted from 0, with `keep_even`. Each of the others
+    becomes the mean of the rows above and below, or a copy of the one there is at an edge.
+
+    Red, green, blue and alpha, with the colours not multiplied by the alpha: they count by it."""
+    rows = picture.shape[0]
+    source = weighed(picture)
+    result = source.copy()
+    if rows == 1:
+        return picture.copy()
+    for row in range(1 if keep_even else 0, rows, 2):
+        above = row - 1 if row > 0 else row + 1
+        below = row + 1 if row + 1 < rows else row - 1
+        result[row, :, :] = 0.5 * (source[above, :, :] + source[below, :, :])
+    return unweighed(result)
+
+
+def _quietened[T: Number](
+    picture: Array[T, 3], levels: int, strength: f64, wide: Callable[[T], f64],
+    narrow: Callable[[f64], T], spline: Callable[[T, T, T, T, T], T],
+    softened: Callable[[T, T, T], T],
+) -> Array[T, 3]:
+    """`quietened` for either float type, with its arithmetic."""
+    rows, columns, channels = picture.shape
+    width = columns * channels
+    now = Array.zeros((rows, width), T)
+    for row in prange(rows):
+        for column in range(columns):
+            for channel in range(channels):
+                now[row, column * channels + channel] = picture[row, column, channel]
+    result = Array.zeros((rows, width), T)
+    smooth = Array.zeros((rows, width), T)
+    shares = _noise_shares(levels)
+    noise = [0.0 for _ in range(channels)]
+    for level in range(levels):
+        _smooth(now, smooth, channels, 1 << level, spline)
+        if level == 0:
+            for channel in range(channels):
+                middle = _middle_change(now, smooth, channel, channels, wide)
+                noise[channel] = _TO_DEVIATION * middle / shares[0]
+        most = Array.zeros(width, T)
+        for place in range(width):
+            most[place] = narrow(strength * noise[place % channels] * shares[level])
+        for row in prange(rows):
+            for place in range(width):
+                result[row, place] += softened(now[row, place], smooth[row, place], most[place])
+        now, smooth = smooth, now
+    smooth = Array.zeros((1, 1), T)  # gives its memory back before the last picture takes some
+    quiet = Array.zeros((rows, columns, channels), T)
+    for row in prange(rows):
+        for column in range(columns):
+            for channel in range(channels):
+                place = column * channels + channel
+                quiet[row, column, channel] = result[row, place] + now[row, place]
+    return quiet
+
+
+def _middle_change[T: Number](
+    now: Array[T, 2], smooth: Array[T, 2], channel: int, channels: int, wide: Callable[[T], f64]
+) -> f64:
+    """The median of how far `smooth` is from `now` in one channel, whichever way; NaN when a
+    difference is NaN or infinite. The sizes are counted in bins, and only those of the bins about
+    the middle are written down and searched, so that it takes little memory."""
+    rows, columns = now.shape[0], now.shape[1] // channels
+    tops, unfit = Array.zeros(rows, f64), Array.zeros(rows, f64)
+    for row in prange(rows):
+        top, zero = 0.0, 0.0
+        for column in range(columns):
+            place = column * channels + channel
+            size = abs(wide(now[row, place]) - wide(smooth[row, place]))
+            top = max(top, size)
+            zero += 0.0 * size  # NaN from the first size that is not finite
+        tops[row], unfit[row] = top, zero
+    top = tops.max()
+    if not unfit.sum() == 0.0:
+        return nan
+    if top < 1e-300:  # as good as none, and too small to divide by
+        return 0.0
+    scale = float(_BINS - 1) / top
+    parts = min(rows, 16)
+    counts = Array.zeros((parts, _BINS), int)
+    for part in prange(parts):
+        for row in range(rows * part // parts, rows * (part + 1) // parts):
+            for column in range(columns):
+                place = column * channels + channel
+                size = abs(wide(now[row, place]) - wide(smooth[row, place]))
+                counts[part, int(size * scale)] += 1
+    total = rows * columns
+    bins = counts.sum(axis=0)
+    first, below = _bin_of(bins, (total - 1) // 2)
+    last, _ = _bin_of(bins, total // 2)
+    found = counts[:, first : last + 1].sum(axis=1)
+    most = found.max()
+    near = Array.zeros((parts, most), f64)
+    for part in prange(parts):
+        kept = Array.fill(most, inf)
+        at = 0
+        for row in range(rows * part // parts, rows * (part + 1) // parts):
+            for column in range(columns):
+                place = column * channels + channel
+                size = abs(wide(now[row, place]) - wide(smooth[row, place]))
+                bin = int(size * scale)
+                if first <= bin and bin <= last:
+                    kept[at] = size
+                    at += 1
+        near[part, :] = kept
+    sizes = near.reshape((parts * most,)).copy()
+    lower = selected(sizes, (total - 1) // 2 - below)
+    return 0.5 * (lower + selected(sizes, total // 2 - below))
+
+
+def _bin_of(bins: Array[int, 1], rank: int) -> tuple[int, int]:
+    """The bin that holds the size with `rank` smaller ones, and how many lie in bins before it."""
+    below, bin = 0, 0
+    while below + bins[bin] <= rank:
+        below += bins[bin]
+        bin += 1
+    return bin, below
+
+
+def _smooth[T: Number](
+    picture: Array[T, 2], result: InOut[Array[T, 2]], channels: int, apart: int,
+    spline: Callable[[T, T, T, T, T], T],
+) -> None:
+    """Makes `result` the picture smoothed with the B3 spline along rows and columns, its numbers
+    `apart`. The `channels` of a pixel lie beside each other in a row."""
+    rows, width = picture.shape
+    columns, step = width // channels, apart * channels
+    for row in prange(rows):
+        a, b = _mirrored(row - 2 * apart, rows), _mirrored(row - apart, rows)
+        d, e = _mirrored(row + apart, rows), _mirrored(row + 2 * apart, rows)
+        down = Array.zeros(width, T)
+        for i in range(width):
+            down[i] = spline(
+                picture[a, i], picture[b, i], picture[row, i], picture[d, i], picture[e, i]
+            )
+        for i in range(2 * step, width - 2 * step):
+            result[row, i] = spline(
+                down[i - 2 * step], down[i - step], down[i], down[i + step], down[i + 2 * step]
+            )
+        for column in range(columns):
+            if column < 2 * apart or column >= columns - 2 * apart:
+                f = channels * _mirrored(column - 2 * apart, columns)
+                g = channels * _mirrored(column - apart, columns)
+                k = channels * _mirrored(column + apart, columns)
+                l = channels * _mirrored(column + 2 * apart, columns)
+                i = channels * column
+                for j in range(channels):
+                    result[row, i + j] = spline(
+                        down[f + j], down[g + j], down[i + j], down[k + j], down[l + j]
+                    )
+
+
+def _spline(a: f64, b: f64, c: f64, d: f64, e: f64) -> f64:
+    """The B3 spline's mean of five numbers, the middle one third."""
+    return 0.375 * c + 0.25 * (b + d) + 0.0625 * (a + e)
+
+
+def _light_spline(a: f32, b: f32, c: f32, d: f32, e: f32) -> f32:
+    """`_spline` in 32 bits."""
+    return f32(0.375) * c + f32(0.25) * (b + d) + f32(0.0625) * (a + e)
+
+
+def _softened(now: f64, smooth: f64, most: f64) -> f64:
+    """What `smooth` took from `now`, `most` nearer to 0, or 0 where it is less than that."""
+    change = now - smooth
+    return max(change - most, 0.0) + min(change + most, 0.0)
+
+
+def _light_softened(now: f32, smooth: f32, most: f32) -> f32:
+    """`_softened` in 32 bits."""
+    change = now - smooth
+    return max(change - most, f32(0.0)) + min(change + most, f32(0.0))
+
+
+def _same(number: f64) -> f64:
+    """The number."""
+    return number
+
+
+def _widened(number: f32) -> f64:
+    """The number in 64 bits."""
+    return f64(number)
+
+
+def _narrowed(number: f64) -> f32:
+    """The nearest number of 32 bits."""
+    return f32(number)
+
+
+def _held(place: int, size: int) -> int:
+    """The nearest of `size` pixels to `place`."""
+    return max(0, min(size - 1, place))
+
+
+def _mirrored(place: int, size: int) -> int:
+    """Where `place` falls in `size` pixels mirrored about the middle of the first and last."""
+    if size == 1:
+        return 0
+    turn = 2 * size - 2
+    inside = place % turn
+    return inside if inside < size else turn - inside
+
+
+def _noise_shares(levels: int) -> list[f64]:
+    """How strong noise is in each plane, if it is 1 in the picture and differs from pixel to pixel:
+    the root of the sum of squares of the plane that a single bright pixel gives. The first six are
+    worked out so, from the kernel in one dimension; after them each is half of the one before, to
+    0.1%."""
+    size = 1 << (min(levels, 6) + 3)
+    now = Array.zeros((size,), f64)
+    now[size // 2] = 1.0
+    shares: list[f64] = []
+    for level in range(min(levels, 6)):
+        smooth = Array.zeros((size,), f64)
+        apart = 1 << level
+        for place in range(size):
+            a, b = _mirrored(place - 2 * apart, size), _mirrored(place - apart, size)
+            d, e = _mirrored(place + apart, size), _mirrored(place + 2 * apart, size)
+            smooth[place] = _spline(now[a], now[b], now[place], now[d], now[e])
+        before, after = (now * now).sum(), (smooth * smooth).sum()
+        both = (now * smooth).sum()
+        shares.append(sqrt(before * before - 2.0 * both * both + after * after))
+        now = smooth
+    while len(shares) < levels:
+        shares.append(0.5 * shares[len(shares) - 1])
+    return shares

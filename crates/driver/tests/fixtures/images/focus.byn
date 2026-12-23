@@ -1,0 +1,64 @@
+"""The blurs of `images_focus.byn` (roadmap 4.8.7.4) against `focus.py`, which works them out by
+NumPy and SciPy; the shape of the sharp part in Focus Blur; and what must hold whatever the numbers:
+no blur leaves the picture as it was, a flat one stays flat, and a tile has no seam.
+"""
+
+from images_focus import Focus, Shape, focus_shares, seamlessly_blurred, variably_blurred
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    picture: Array[f32, 3] = Array.load("focus_in.npy")
+    shares: Array[f32, 2] = Array.load("focus_shares.npy")
+    varied: Array[f32, 3] = Array.load("focus_varied.npy")
+    tiled: Array[f32, 3] = Array.load("focus_tiled.npy")
+    say("varied", variably_blurred(picture, shares, 4.0, 5.0), varied)
+    say("tiled", seamlessly_blurred(picture, 3.0, 1.5, 5.0), tiled)
+    none = Array.zeros((41, 33), f32)
+    say("no share", variably_blurred(picture, none, 4.0, 0.0), picture)
+    say("no radius", variably_blurred(picture, shares, 0.0, 0.0), picture)
+    say("not tiled", seamlessly_blurred(picture, 0.0, 0.0, 0.0), picture)
+    exact = variably_blurred(picture, shares, 12.0, 5.0)
+    coarse = variably_blurred(picture, shares, 12.0, 0.0)
+    print(f"in cells: {abs(coarse - exact).max() * f32(255.0):.1f} of 255 steps from every pixel")
+    flat = Array.fill((9, 7, 3), f32(0.25))
+    some = Array.fill((9, 7), f32(0.7))
+    say("flat", variably_blurred(flat, some, 20.0, 0.0), flat)
+    say("flat tile", seamlessly_blurred(flat, 20.0, 20.0, 0.0), flat)
+    seams()
+    shapes()
+
+
+def say(name: str, ours: Array[f32, 3], theirs: Array[f32, 3]) -> None:
+    """Prints whether two pictures differ only by the rounding of 32-bit floats."""
+    most = abs(ours - theirs).max()
+    print(f"{name}: {'equal' if most < f32(1e-6) else f'differs by {most}'}")
+
+
+def seams() -> None:
+    """A tile that is white on its left and black on its right: the step from the last column to
+    the first of the next tile, and the one in the middle, which are alike."""
+    tile = Array.zeros((4, 32, 1), f32)
+    tile[:, :16, 0] = 1.0
+    soft = seamlessly_blurred(tile, 0.0, 2.0, 0.0)
+    seam, middle = soft[0, 0, 0] - soft[0, 31, 0], soft[0, 15, 0] - soft[0, 16, 0]
+    print(f"seam: {seam:.4f}, middle {middle:.4f}")
+
+
+def shapes() -> None:
+    """How much is blurred from the middle to the right and downwards, for each shape."""
+    names = ["circle", "square", "diamond", "horizontal", "vertical"]
+    kinds = [Shape.CIRCLE, Shape.SQUARE, Shape.DIAMOND, Shape.HORIZONTAL, Shape.VERTICAL]
+    for name, shape in zip(names, kinds):
+        focus = Focus(
+            shape=shape, row=10.0, column=10.0, radius=10.0, sharpness=0.2, midpoint=0.5,
+            aspect=1.0, rotation=0.0,
+        )
+        shares = focus_shares(21, 21, focus)
+        right, down = [f"{shares[10, 10 + i]:.2f}" for i in [2, 6, 10]], f"{shares[16, 10]:.2f}"
+        print(f"{name}: {right}, down {down}, aslant {shares[13, 14]:.2f}")
+    turned = Focus(
+        shape=Shape.CIRCLE, row=10.0, column=10.0, radius=5.0, sharpness=0.0, midpoint=0.25,
+        aspect=2.0, rotation=90.0,
+    )
+    shares = focus_shares(21, 21, turned)
+    print(f"turned: down {shares[15, 10]:.3f}, right {shares[10, 15]:.3f}")
