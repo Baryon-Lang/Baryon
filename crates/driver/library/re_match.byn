@@ -1,0 +1,434 @@
+"""Internal file of `re` (roadmap 3.26): the matcher, which runs the instructions of a pattern over
+a text. A program cannot import this file.
+
+It follows one way through the pattern at a time. Where it has a choice it puts the other ways on
+a stack, and when a way fails it takes the last of them, so it finds the match Python finds.
+
+That alone would take a time that doubles with each character for a pattern such as `(a+)+$`. What
+can follow depends only on the instruction, the position, and which loops around it have yet to
+move in this pass. So after many steps the matcher starts to mark each such state it comes to. A
+state it meets again has failed before, and that way is dropped. No state is then followed twice,
+and the time grows with the length of the text times that of the pattern. States are not marked
+for a pattern that refers to a group again, nor when their marks would take more than 1 GB.
+"""
+
+from re_program import (
+    ALONE, ANYTHING, AT_ASCII_BOUNDARY, AT_BOUNDARY, AT_END, AT_LAST_LINE_END, AT_LINE_END,
+    AT_LINE_START, AT_NO_ASCII_BOUNDARY, AT_START, CHOOSE, DONE, ENTER, JUMP, KEEP,
+    LOOK_AROUND, LOOP, MEMBER, NOT_NEWLINE, ONE, RUN, SAME, SPLIT, STAND, Program,
+)
+from re_sets import PLAIN, contains, in_class, small
+from re_tree import GREEDY, LAZY, UNLIMITED, WORD
+
+_GO: Final = 0  # the kinds of entry on the stack: goes on at an instruction
+_SHRINK: Final = 1  # gives back the last character of a `RUN`
+_GROW: Final = 2  # takes one more character for a `RUN`
+_PASS: Final = 3  # makes another pass of a `LOOP`
+_ENTRY: Final = 5  # the numbers of an entry: kind, place, two positions, length of the trail
+_NEWLINE: Final = 10
+_FREE_STEPS: Final = 1000  # the steps before states are marked, with eight for each character
+_MOST_STATES: Final = 8589934592  # the most states to mark, one bit each: 1 GB
+
+
+class Matcher(Struct):
+    """A search under way."""
+
+    slots: Array[i64, 1]  # where each group starts and ends, and each loop's pass began, or -1
+    _end: int  # where the text ends for this search
+    _moves_from: int  # where a match may not end if it starts there, or -1
+    _stack: Array[i64, 1]  # the ways left to try, `_ENTRY` numbers each
+    _top: int  # how much of `_stack` is in use
+    _trail: list[int]  # each slot changed and its old value, to put back when a way fails
+    _steps: int  # the steps left before states are marked
+    _seen: Array[u64, 1]  # one bit for each state: a row and a position
+    _journal: list[int]  # the states marked inside a part that is tried by itself
+    _depth: int  # how many such parts the matcher is in
+    _to_end: bool  # whether the match must reach the end
+    _marks: bool  # whether states are marked
+
+    def __init__(self, program: Program, end: int):
+        """A search of a text up to `end`."""
+        self.slots = Array[i64, 1].fill(program.slots, -1)
+        self._end = end
+        self._to_end = False
+        self._moves_from = -1
+        self._stack = Array[i64, 1].zeros(16 * _ENTRY)
+        self._top = 0
+        trail: list[int] = []
+        self._trail = trail
+        self._steps = _FREE_STEPS + 8 * end if program.remembers else -1
+        self._marks = False
+        self._seen = Array[u64, 1].zeros(0)
+        journal: list[int] = []
+        self._journal = journal
+        self._depth = 0
+
+    def _push(self: InOut[Self], kind: int, place: int, first: int, second: int):
+        """Puts a way to try later on the stack."""
+        top = self._top
+        if top + _ENTRY > len(self._stack):
+            larger = Array[i64, 1].zeros(2 * len(self._stack))
+            larger[:top] = self._stack[:top]
+            self._stack = larger
+        self._stack[top] = kind
+        self._stack[top + 1] = place
+        self._stack[top + 2] = first
+        self._stack[top + 3] = second
+        self._stack[top + 4] = len(self._trail)
+        self._top = top + _ENTRY
+
+    def _set(self: InOut[Self], slot: int, value: int):
+        """Changes a slot, so that it can be put back."""
+        self._trail.append(slot)
+        self._trail.append(self.slots[slot])
+        self.slots[slot] = value
+
+    def _put_back(self: InOut[Self], length: int):
+        """Undoes the changes to the slots after the first `length` numbers of the trail."""
+        while len(self._trail) > length:
+            value = self._trail.pop()
+            slot = self._trail.pop()
+            self.slots[slot] = value
+
+    def _count(self: InOut[Self], program: Program, steps: int):
+        """Counts `steps`, and starts to mark states when there have been many."""
+        if self._steps < 0:
+            return
+        self._steps -= steps
+        states = program.rows * (self._end + 1)
+        if self._steps < 0 and states <= _MOST_STATES:
+            self._marks = True
+            self._seen = Array[u64, 1].zeros(states // 64 + 1)
+
+    def _failed(self: InOut[Self], program: Program, row: int, position: int) -> bool:
+        """Whether a state was met before and so has failed. Marks it, once states are marked."""
+        if not self._marks:
+            return False
+        state = row
+        loop = program.inside[row]
+        while loop >= 0 and self.slots[loop] == position:
+            state += 1
+            loop = program.around[loop]
+        bit = state * (self._end + 1) + position
+        mask = u64(1) << u64(bit % 64)
+        if self._seen[bit // 64] & mask != 0:
+            return True
+        self._seen[bit // 64] |= mask
+        if self._depth > 0:
+            self._journal.append(bit)
+        return False
+
+
+def matches_at(
+    matcher: InOut[Matcher], program: Program, text: Array[i32, 1], start: int
+) -> int:
+    """Where the match that starts at `start` ends, or -1. The slots hold its groups."""
+    matcher._put_back(0)
+    matcher._top = 0
+    end = _run(matcher, program, text, 0, start)
+    if end >= 0:
+        matcher.slots[0] = start
+        matcher.slots[1] = end
+    return end
+
+
+def search_from(
+    matcher: InOut[Matcher], program: Program, text: Array[i32, 1], start: int
+) -> int:
+    """Where the first match at or after `start` ends, or -1. Slot 0 holds its start."""
+    end = matcher._end
+    at = start
+    while at <= end:
+        if len(program.leading) > 0:
+            at = _next_start(program.leading, text, at, end)
+            if at == end:
+                return -1
+        found = matches_at(matcher, program, text, at)
+        if found >= 0:
+            return found
+        at += 1
+    return -1
+
+
+def _next_start(leading: Array[bool, 1], text: Array[i32, 1], start: int, end: int) -> int:
+    """The first position from `start` whose character is in `leading` or outside ASCII, or
+    `end`."""
+    for at in range(start, end):
+        code = int(text[at])
+        if code >= PLAIN or leading[code]:
+            return at
+    return end
+
+
+def expect(matcher: InOut[Matcher], to_end: bool, moves_from: int):
+    """Says what the next match must do: reach the end of the text when `to_end`, and take at
+    least one character if it starts at `moves_from`."""
+    matcher._to_end = to_end
+    matcher._moves_from = moves_from
+
+
+def _takes(program: Program, item: int, operand: int, code: int) -> bool:
+    """Whether the instruction `item`, for one character, takes the character `code`."""
+    if item == ONE:
+        return code == operand
+    if item == MEMBER:
+        if code < PLAIN:
+            return program.tables[PLAIN * operand + code]
+        return contains(program.sets[operand], code)
+    return item == ANYTHING or code != _NEWLINE
+
+
+def _taken(
+    program: Program, text: Array[i32, 1], item: int, operand: int, start: int, limit: int
+) -> int:
+    """Where a run of characters that `item` takes ends, from `start` to `limit` at most."""
+    at = start
+    if item == ANYTHING:
+        return max(start, limit)
+    if item == NOT_NEWLINE:
+        while at < limit and int(text[at]) != _NEWLINE:
+            at += 1
+        return at
+    while at < limit and _takes(program, item, operand, int(text[at])):
+        at += 1
+    return at
+
+
+def _is_word(text: Array[i32, 1], at: int, end: int, ascii: bool) -> bool:
+    """Whether there is a character at `at`, and `\\w` holds it."""
+    return 0 <= at < end and in_class(int(text[at]), WORD, ascii)
+
+
+def _stands(text: Array[i32, 1], where: int, at: int, end: int) -> bool:
+    """Whether the position `at` passes the test `where` of `STAND`."""
+    if where == AT_START:
+        return at == 0
+    if where == AT_END:
+        return at == end
+    if where == AT_LINE_START:
+        return at == 0 or int(text[at - 1]) == _NEWLINE
+    if where == AT_LINE_END:
+        return at == end or int(text[at]) == _NEWLINE
+    if where == AT_LAST_LINE_END:
+        return at == end or at == end - 1 and int(text[at]) == _NEWLINE
+    if end == 0:
+        return False  # as in Python 3.13, `\B` fails in an empty text too
+    ascii = where == AT_ASCII_BOUNDARY or where == AT_NO_ASCII_BOUNDARY
+    changes = _is_word(text, at - 1, end, ascii) != _is_word(text, at, end, ascii)
+    return changes == (where == AT_BOUNDARY or where == AT_ASCII_BOUNDARY)
+
+
+def _run(
+    matcher: InOut[Matcher], program: Program, text: Array[i32, 1], first: int, start: int
+) -> int:
+    """Runs the instructions from the place `first` at the position `start` until `DONE`, and
+    gives the position there, or -1 when every way fails."""
+    bottom = matcher._top
+    end = matcher._end
+    at = first
+    position = start
+    while True:
+        op = program.code[at]
+        fails = False
+        if op == ONE or op == MEMBER or op == NOT_NEWLINE or op == ANYTHING:
+            operand = program.code[at + 1]
+            if position < end and _takes(program, op, operand, int(text[position])):
+                position += 1
+                at += 2 if op == ONE or op == MEMBER else 1
+            else:
+                fails = True
+        elif op == RUN:
+            position = _start_run(matcher, program, text, at, position)
+            fails = position < 0
+            at += 7
+        elif op == SPLIT:
+            if matcher._failed(program, program.code[at + 1], position):
+                fails = True
+            else:
+                matcher._push(_GO, program.code[at + 3], position, 0)
+                at = program.code[at + 2]
+        elif op == KEEP:
+            matcher._set(program.code[at + 1], position)
+            at += 2
+        elif op == JUMP:
+            at = program.code[at + 1]
+        elif op == STAND:
+            fails = not _stands(text, program.code[at + 1], position, end)
+            at += 2
+        elif op == ENTER:
+            matcher._set(program.code[at + 1], -1)
+            at += 2
+        elif op == LOOP:
+            slot = program.code[at + 2]
+            stayed = matcher.slots[slot] == position
+            if stayed:
+                at = program.code[at + 4]
+            else:
+                fails = matcher._failed(program, program.code[at + 1], position)
+            if not stayed and program.code[at + 5] == 1:
+                matcher._push(_PASS, at, position, 0)
+                at = program.code[at + 4]
+            elif not stayed:
+                matcher._push(_GO, program.code[at + 4], position, 0)
+                matcher._set(slot, position)
+                at = program.code[at + 3]
+        elif op == LOOK_AROUND:
+            back = position - program.code[at + 1]
+            found = back >= 0 and _apart(matcher, program, text, at + 4, back) >= 0
+            fails = found == (program.code[at + 2] == 1)
+            at = program.code[at + 3]
+        elif op == ALONE:
+            position = _apart(matcher, program, text, at + 2, position)
+            fails = position < 0
+            at = program.code[at + 1]
+        elif op == SAME:
+            position = _same(matcher, text, program.code[at + 1], program.code[at + 2], position)
+            fails = position < 0
+            at += 3
+        elif op == CHOOSE:
+            group = program.code[at + 1]
+            begins = matcher.slots[2 * group]
+            # Inside the group itself its last end lies before its new start: not complete.
+            took_part = begins >= 0 and matcher.slots[2 * group + 1] >= begins
+            at = at + 3 if took_part else program.code[at + 2]
+        elif op == DONE:
+            if matcher._depth > 0:
+                return position
+            stays = position == start and start == matcher._moves_from
+            if not stays and (position == end or not matcher._to_end):
+                return position
+            fails = True
+        else:
+            fails = True
+        if fails:
+            at = -1
+            while at < 0:
+                if matcher._top == bottom:
+                    return -1
+                at, position = _next_way(matcher, program, text)
+
+
+def _next_way(
+    matcher: InOut[Matcher], program: Program, text: Array[i32, 1]
+) -> tuple[int, int]:
+    """Takes the last way from the stack: the place and the position to go on at. The place is -1
+    when that way has nothing left."""
+    matcher._count(program, 1)
+    top = matcher._top - _ENTRY
+    kind = matcher._stack[top]
+    place = matcher._stack[top + 1]
+    position = matcher._stack[top + 2]
+    other = matcher._stack[top + 3]
+    changes = matcher._stack[top + 4]
+    matcher._put_back(changes)
+    if kind == _SHRINK:
+        # `position` is where the run ends now, and `other` the earliest it may end.
+        position -= 1
+        if program.code[place] == ONE:
+            wanted = program.code[place + 1]
+            while position >= other and (position == matcher._end or int(text[position]) != wanted):
+                position -= 1
+        if position <= other:
+            matcher._top = top
+        else:
+            matcher._stack[top + 2] = position
+        return (place if position >= other else -1, position)
+    if kind == _GROW:
+        # `position` is where the run ends now, and `other` the latest it may end.
+        code = int(text[position]) if position < other else 0
+        item = program.code[place + 2]
+        if position == other or not _takes(program, item, program.code[place + 3], code):
+            matcher._top = top
+            return (-1, position)
+        position += 1
+        matcher._stack[top + 2] = position
+        unlimited = program.code[place + 5] == UNLIMITED
+        if unlimited and matcher._failed(program, program.code[place + 1], position):
+            matcher._top = top
+            return (-1, position)
+        return (place + 7, position)
+    matcher._top = top
+    if kind == _PASS:
+        matcher._set(program.code[place + 2], position)
+        place = program.code[place + 3]
+    return (place, position)
+
+
+def _start_run(
+    matcher: InOut[Matcher], program: Program, text: Array[i32, 1], at: int, start: int
+) -> int:
+    """Starts the `RUN` at the place `at`: takes the characters it takes first and puts its other
+    ways on the stack. Gives the position after them, or -1 when there are too few."""
+    row = program.code[at + 1]
+    item = program.code[at + 2]
+    operand = program.code[at + 3]
+    least = program.code[at + 4]
+    most = program.code[at + 5]
+    mode = program.code[at + 6]
+    unlimited = most == UNLIMITED and (mode == GREEDY or mode == LAZY)
+    if not unlimited and matcher._failed(program, row, start):
+        return -1
+    if start + least > matcher._end:
+        return -1
+    low = start
+    if least > 0:
+        low = _taken(program, text, item, operand, start, start + least)
+        if low < start + least:
+            return -1
+    limit = matcher._end if most > matcher._end - start else start + most
+    if unlimited and matcher._failed(program, row, low):
+        return -1
+    if mode == LAZY:
+        if low < limit:
+            matcher._push(_GROW, at, low, limit)
+        return low
+    high = low
+    if matcher._marks and unlimited:
+        # What follows from a position further on has failed if a run came by it before.
+        while high < limit and _takes(program, item, operand, int(text[high])):
+            if matcher._failed(program, row, high + 1):
+                break
+            high += 1
+    else:
+        high = _taken(program, text, item, operand, low, limit)
+        matcher._count(program, high - low)
+    if high > low and mode == GREEDY:
+        matcher._push(_SHRINK, at + 7, high, low)
+    return high
+
+
+def _apart(
+    matcher: InOut[Matcher], program: Program, text: Array[i32, 1], first: int, start: int
+) -> int:
+    """Runs a part of the pattern by itself, from the place `first`: the position where it ends,
+    or -1. Its other ways are given up, and the marks it made too when it succeeds, since they
+    are then of ways that did not fail."""
+    bottom = matcher._top
+    changes = len(matcher._trail)
+    marked = len(matcher._journal)
+    matcher._depth += 1
+    end = _run(matcher, program, text, first, start)
+    matcher._depth -= 1
+    matcher._top = bottom
+    if end < 0:
+        matcher._put_back(changes)
+        return -1
+    while len(matcher._journal) > marked:
+        bit = matcher._journal.pop()
+        matcher._seen[bit // 64] &= ~(u64(1) << u64(bit % 64))
+    return end
+
+
+def _same(
+    matcher: Matcher, text: Array[i32, 1], group: int, fold: int, position: int
+) -> int:
+    """The position after the text of the group `group` where it comes again at `position`, or -1
+    when it does not or the group took no part."""
+    start = matcher.slots[2 * group]
+    end = matcher.slots[2 * group + 1]
+    if start < 0 or end < 0 or position + end - start > matcher._end:
+        return -1
+    for i in range(end - start):
+        if small(int(text[start + i]), fold) != small(int(text[position + i]), fold):
+            return -1
+    return position + end - start
