@@ -8,7 +8,7 @@ that, by the same scales as GIMP's.
 
 Sources: GIMP 3.2's manual, <https://docs.gimp.org/3.2/en/>, for the models; Recommendations ITU-R
 BT.601 and BT.709 for lightness and colour differences; the scales were read off GIMP 3.2.2's
-output, as `crates/driver/tests/fixtures/gimp/sources.md` says. GIMP's source was not read.
+output, as `crates/driver/tests/fixtures/gimp/sources.md` says.
 """
 
 from images_colors import (

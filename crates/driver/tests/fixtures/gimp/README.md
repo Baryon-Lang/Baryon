@@ -7,10 +7,8 @@ editing](../../../../../docs/design/image-editing-roadmap.md#validation-against-
 cases here, with the pass mark that page sets for its kind of operation.
 
 GIMP is GPL. It is run here as a finished program, which copies none of it, and the scripts below
-were written for Baryon from GIMP's public API reference. Nobody who works on the image library
-reads its source, nor the plug-ins and scripts inside its packages. [`sources.md`](sources.md) says,
-filter by filter, where the steps and the numbers come from, and which two filters are left out
-because they came from memory of that source.
+were written for Baryon from GIMP's public API reference.
+[`sources.md`](sources.md) says, filter by filter, where the steps and the numbers come from.
 
 | File | What it is |
 | --- | --- |
