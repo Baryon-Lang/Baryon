@@ -71,9 +71,9 @@ def edge(
     amount: f64 = 2.0,
     border: Border = Border.CLAMP,
 ) -> Raises[Image, ValueError]:
-    """How much each channel changes around each pixel, bright where there is an edge, times `amount`
-    or, for `SOBEL`, `GRADIENT` and `ROBERTS`, its root. `border` says what is past the edges of the
-    picture. Works on the sRGB numbers.
+    """How much each channel changes around each pixel, bright where there is an edge, times
+    `amount` or, for `SOBEL`, `GRADIENT` and `ROBERTS`, its root. `border` says what is past the
+    edges of the picture. Works on the sRGB numbers.
 
     ```python
     def main() -> Raises[None, OSError | ValueError]:
@@ -126,9 +126,9 @@ def laplace(image: Image) -> Raises[Image, ValueError]:
 def image_gradient(image: Image) -> Raises[tuple[Image, Image], ValueError]:
     """How steeply the sRGB numbers change at each pixel, and which way: two pictures of the mode
     `"L;F"`, whose numbers `to_array(f32)` gives. The first is the difference between the pixels
-    on the two sides, across and down joined as the sides of a right angle, for the channel that
-    changes most. It spans two pixels, so half of it is the change a pixel. The second is the direction towards the darker side, in
-    radians, clockwise from the right as seen on the screen.
+    on the two sides, across and down joined as the sides of a right angle, for the channel
+    that changes most. It spans two pixels, so half of it is the change a pixel. The second is the
+    direction towards the darker side, in radians, clockwise from the right as seen on the screen.
 
     ```python
     def main() -> Raises[None, OSError | ValueError]:
