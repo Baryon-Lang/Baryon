@@ -41,7 +41,7 @@
 //! | [`baryon_rt_str_compare`], [`baryon_rt_str_contains`], [`baryon_rt_str_length`] | Compare two `str`s by code point, find one inside another, and count characters, for `==`, `<`, `in` and `len` of `str` |
 //! | [`baryon_rt_print_array`] | Print an array as `NumPy`'s `print` writes an `ndarray`, such as `[1.  2.5]`, its element type one of the `ELEMENT_*` constants (decision 0033) |
 //! | [`baryon_rt_print_str_quoted`] | Print a `str` inside a tuple or struct, or a field of an error that ends `main`, as Python's `repr` writes it, quoted |
-//! | [`baryon_rt_dict_find`], [`baryon_rt_dict_insert`], [`baryon_rt_dict_remove`], [`baryon_rt_dict_next`], [`baryon_rt_dict_length`], [`baryon_rt_dict_free`] | The hash table behind `dict`: find a key, add one, remove an entry, step through the entries in insertion order, count and free (decision 0035) |
+//! | [`baryon_rt_dict_find`], [`baryon_rt_dict_insert`], [`baryon_rt_dict_copy`], [`baryon_rt_dict_remove`], [`baryon_rt_dict_next`], [`baryon_rt_dict_length`], [`baryon_rt_dict_free`] | The hash table behind `dict`: find a key, add one, copy a table, remove an entry, step through the entries in insertion order, count and free (decision 0035) |
 //! | [`baryon_rt_panic_key`] | End the program for `d[k]` of a key that is not in the `dict` |
 //! | [`baryon_rt_argument_count`], [`baryon_rt_argument`], [`baryon_rt_environment_get`], [`baryon_rt_exit`] | Read the command-line arguments and an environment variable as owned `str`s, and end the program with an exit status, for `sys.argv`, `os.environ` and `sys.exit` (decision 0036) |
 //! | [`baryon_rt_file_open`], [`baryon_rt_file_read`], [`baryon_rt_file_read_line`], [`baryon_rt_file_read_lines`], [`baryon_rt_file_write`], [`baryon_rt_file_flush`], [`baryon_rt_file_close`], [`baryon_rt_file_drop`] | Open a text file and read, write, flush and close it, each failure written as an `OSError` the way a compiled function raises one (decision 0036) |
@@ -138,22 +138,23 @@ pub use abi::{
     baryon_rt_atan2_f32, baryon_rt_atan2_f64, baryon_rt_cbrt_f32, baryon_rt_cbrt_f64,
     baryon_rt_chunk_count, baryon_rt_cos_f32, baryon_rt_cos_f64, baryon_rt_cos_f64x8,
     baryon_rt_cosh_f32, baryon_rt_cosh_f64, baryon_rt_current_directory, baryon_rt_deallocate,
-    baryon_rt_dict_find, baryon_rt_dict_free, baryon_rt_dict_insert, baryon_rt_dict_length,
-    baryon_rt_dict_next, baryon_rt_dict_remove, baryon_rt_dot_f32, baryon_rt_dot_f64,
-    baryon_rt_dot_strided_f32, baryon_rt_dot_strided_f64, baryon_rt_environment_entries,
-    baryon_rt_environment_get, baryon_rt_exit, baryon_rt_exp_f32, baryon_rt_exp_f64,
-    baryon_rt_exp_f64x8, baryon_rt_file_close, baryon_rt_file_drop, baryon_rt_file_flush,
-    baryon_rt_file_open, baryon_rt_file_print, baryon_rt_file_read, baryon_rt_file_read_line,
-    baryon_rt_file_read_lines, baryon_rt_file_standard, baryon_rt_file_write, baryon_rt_fits_cards,
-    baryon_rt_fits_read, baryon_rt_fits_verify, baryon_rt_fits_write, baryon_rt_flush,
-    baryon_rt_gpu_allocate, baryon_rt_gpu_allocate_like, baryon_rt_gpu_copy, baryon_rt_gpu_device,
-    baryon_rt_gpu_free, baryon_rt_gpu_read, baryon_rt_gpu_run, baryon_rt_gpu_write,
-    baryon_rt_hdf5_change, baryon_rt_hdf5_chunks, baryon_rt_hdf5_create, baryon_rt_hdf5_drop,
-    baryon_rt_hdf5_open, baryon_rt_hdf5_read, baryon_rt_hypot_f32, baryon_rt_hypot_f64,
-    baryon_rt_input, baryon_rt_log_f32, baryon_rt_log_f64, baryon_rt_log2_f32, baryon_rt_log2_f64,
-    baryon_rt_log10_f32, baryon_rt_log10_f64, baryon_rt_matrix_product_f32,
-    baryon_rt_matrix_product_f64, baryon_rt_monotonic_clock, baryon_rt_netcdf_chunks,
-    baryon_rt_netcdf_define, baryon_rt_netcdf_open, baryon_rt_netcdf_read, baryon_rt_netcdf_write,
+    baryon_rt_dict_copy, baryon_rt_dict_find, baryon_rt_dict_free, baryon_rt_dict_insert,
+    baryon_rt_dict_length, baryon_rt_dict_next, baryon_rt_dict_remove, baryon_rt_dot_f32,
+    baryon_rt_dot_f64, baryon_rt_dot_strided_f32, baryon_rt_dot_strided_f64,
+    baryon_rt_environment_entries, baryon_rt_environment_get, baryon_rt_exit, baryon_rt_exp_f32,
+    baryon_rt_exp_f64, baryon_rt_exp_f64x8, baryon_rt_file_close, baryon_rt_file_drop,
+    baryon_rt_file_flush, baryon_rt_file_open, baryon_rt_file_print, baryon_rt_file_read,
+    baryon_rt_file_read_line, baryon_rt_file_read_lines, baryon_rt_file_standard,
+    baryon_rt_file_write, baryon_rt_fits_cards, baryon_rt_fits_read, baryon_rt_fits_verify,
+    baryon_rt_fits_write, baryon_rt_flush, baryon_rt_gpu_allocate, baryon_rt_gpu_allocate_like,
+    baryon_rt_gpu_copy, baryon_rt_gpu_device, baryon_rt_gpu_free, baryon_rt_gpu_read,
+    baryon_rt_gpu_run, baryon_rt_gpu_write, baryon_rt_hdf5_change, baryon_rt_hdf5_chunks,
+    baryon_rt_hdf5_create, baryon_rt_hdf5_drop, baryon_rt_hdf5_open, baryon_rt_hdf5_read,
+    baryon_rt_hypot_f32, baryon_rt_hypot_f64, baryon_rt_input, baryon_rt_log_f32,
+    baryon_rt_log_f64, baryon_rt_log2_f32, baryon_rt_log2_f64, baryon_rt_log10_f32,
+    baryon_rt_log10_f64, baryon_rt_matrix_product_f32, baryon_rt_matrix_product_f64,
+    baryon_rt_monotonic_clock, baryon_rt_netcdf_chunks, baryon_rt_netcdf_define,
+    baryon_rt_netcdf_open, baryon_rt_netcdf_read, baryon_rt_netcdf_write,
     baryon_rt_pairwise_combine_f32, baryon_rt_pairwise_combine_f64, baryon_rt_pairwise_leaf_end,
     baryon_rt_pairwise_leaves, baryon_rt_panic, baryon_rt_panic_exponent, baryon_rt_panic_index,
     baryon_rt_panic_key, baryon_rt_panic_length_mismatch, baryon_rt_panic_reshape,

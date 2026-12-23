@@ -39,6 +39,8 @@ pub(crate) struct Types<'a, 'db> {
     pub(crate) names: &'a dyn Fn(&Nominal<'db>) -> ClassNames,
     /// The `__del__` of each struct whose class has one (decision 0063).
     pub(crate) destructor: &'a dyn Fn(&Nominal<'db>) -> Option<crate::Destructor<'db>>,
+    /// The `copy` method of each struct whose class defines one, by its symbol.
+    pub(crate) copier: &'a dyn Fn(&Nominal<'db>) -> Option<String>,
     /// The compiler of `prange` loops that run on a device (decision 0093).
     pub(crate) compile: &'a crate::CompileKernel<'a, 'db>,
 }

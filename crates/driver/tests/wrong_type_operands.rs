@@ -230,7 +230,7 @@ error: `range` outside a `for` loop is not built yet
    |
 18 |     print(abs(range(3)))
    |               ^^^^^^^^ not built yet
-   = note: loop over it, or make a list: `[i for i in range(n)]` (roadmap 1.9.428)"
+   = note: loop over it, or make a list: `[i for i in range(n)]` (roadmap I.103)"
     );
     for (statement, header) in [
         (

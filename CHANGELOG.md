@@ -86,6 +86,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - A list unpacks into names, `y, x = position` and `for y, x in positions`, and one of another
   length stops the program with both counts
   ([Lists](docs/reference/collection-types.md#lists), roadmap 1.9.428).
+- `.copy()` of any struct, and of lists and `dict`s of them or of each other, with a copy of every
+  part, in generic functions too. A struct that defines `copy` is copied by it wherever it is held;
+  a value that holds a file, or a struct with `__del__` and no `copy`, has no copy, an error
+  ([What `.copy()` makes](docs/reference/copy-types.md#what-copy-makes), roadmap 1.9.428).
 
 ### Changed
 

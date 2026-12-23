@@ -230,7 +230,9 @@ impl<'db> Builder<'db> {
             (Some(("list", method)), [list, rest @ ..]) => {
                 self.list_method(place, method, (*list, rest), node);
             }
-            (Some(("parameter", "copy")), [value]) => self.parameter_copy(place, *value, node),
+            (Some(("struct" | "parameter", "copy")), [value]) => {
+                self.built_copy(place, *value, node);
+            }
             // A text array is two arrays in a tuple, as a frame is its columns, and so is an
             // array with missing values.
             (Some(("Array", "copy")), [array])
@@ -265,7 +267,7 @@ impl<'db> Builder<'db> {
             (Some((owner, member)), _) if STANDARD_OWNERS.contains(&owner) => {
                 self.standard_call(place, (owner, member), arguments, node);
             }
-            _ => self.unsupported(node, &unbuilt(name)),
+            _ => self.unsupported(node, &format!("the built-in `{name}`")),
         }
     }
 
@@ -452,14 +454,5 @@ impl<'db> Builder<'db> {
         let ty = self.ty(node);
         let temporary = self.temporary(ty, node);
         self.build_temporary(temporary, ty, node);
-    }
-}
-
-/// The words naming the built-in `name` that lowering does not build (roadmap 1.9.428).
-fn unbuilt(name: &str) -> String {
-    if name == "struct.copy" {
-        "`copy` of a struct that is not `Copy`".to_owned()
-    } else {
-        format!("the built-in `{name}`")
     }
 }
