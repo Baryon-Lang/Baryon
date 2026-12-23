@@ -78,6 +78,11 @@ Changes merged since 0.4.2. They become the notes of the next release.
 - **`t.datetime` raises `ValueError`** for a time in a leap second or a year outside 1 to 9999, with
   AstroPy's message, where it stopped the program. A function that reads it catches the error or
   declares it ([Time](docs/reference/astrobaryon-time.md), roadmap 4.2.2.4).
+- **`t.ut1` raises `IERSRangeError`** for a date past the Earth orientation table, where it stopped
+  the program. A function that reads it catches the error or declares it, with `OSError` and
+  `ValueError` for a table that cannot be read. `iers_degraded_accuracy = ignore` in the settings
+  file accepts the table's last value instead ([UT1](docs/reference/astrobaryon-time.md#ut1),
+  roadmap 4.2.2.5).
 - **`SkyPolygonAperture.vertices` is a property,** as in Photutils: write `sky.vertices`, not
   `sky.vertices()` ([Sky apertures](docs/reference/photutils-sky-apertures.md), roadmap 4.2.2.4).
 - A guide page, [Calibrated frames, crowded stars and spectra](docs/guide/astronomy-calibration.md):

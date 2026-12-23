@@ -24,7 +24,7 @@ def differences(many: Time[Array[f64, 1]], i: int, one: Time[f64]) -> int:
     return wrong
 
 
-def main() -> Raises[None, ValueError | IERSRangeError]:
+def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     """Builds the times both ways and counts the differences."""
     table = IERS_A.open()
     n = 600
