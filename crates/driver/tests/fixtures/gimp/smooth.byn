@@ -2,7 +2,9 @@
 `blur.py`: `marks.byn` compares them with what GIMP gave.
 """
 
-from images_smooth import Neighborhood, curvature_blurred, median_blurred, selectively_blurred
+from images_areas import selected
+from images_colors import encoded, linear
+from images_smooth import Neighborhood, curvature_blurred, median_blurred
 
 
 def smooth_names() -> list[str]:
@@ -27,7 +29,22 @@ def smooth(case: int, soft: Array[f64, 3]) -> Array[f64, 3]:
     if case == 4:
         return median_blurred(soft, 1, Neighborhood.SQUARE, 0.0, 0.5)
     if case == 5:
-        return selectively_blurred(soft, 2.7, 1.0)
+        return selective(soft, 2.7, 1.0)
     if case == 6:
-        return selectively_blurred(soft, 4.0, 0.15)
+        return selective(soft, 4.0, 0.15)
     return curvature_blurred(soft, 1 if case == 7 else 6)
+
+
+def selective(soft: Array[f64, 3], radius: f64, most: f64) -> Array[f64, 3]:
+    """Selective Gaussian Blur of light, though `selected` takes sRGB numbers in 32 bits."""
+    numbers = soft.astype(f32)
+    for row in range(soft.shape[0]):
+        for column in range(soft.shape[1]):
+            for channel in range(3):
+                numbers[row, column, channel] = f32(encoded(soft[row, column, channel]))
+    result = selected(numbers, radius, most).astype(f64)
+    for row in range(soft.shape[0]):
+        for column in range(soft.shape[1]):
+            for channel in range(3):
+                result[row, column, channel] = linear(result[row, column, channel])
+    return result

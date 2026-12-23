@@ -2,11 +2,11 @@
 with what GIMP gave.
 """
 
+from images_areas import boxed
 from images_blur import (
     Block,
     Border,
     balance,
-    box_blurred,
     convolved,
     gaussian_blurred,
     motion_blurred,
@@ -33,9 +33,9 @@ def blur(case: int, soft: Array[f64, 3]) -> Raises[Array[f64, 3], RuntimeError |
     if case == 1:
         return gaussian_blurred(soft, 2.5, 0.0, True)
     if case == 2:
-        return box_blurred(soft, 1)
+        return boxed(soft.astype(f32), 1).astype(f64)
     if case == 3:
-        return box_blurred(soft, 4)
+        return boxed(soft.astype(f32), 4).astype(f64)
     if case == 4:
         return motion_blurred(soft, 5.0, 0.0)
     if case == 5:
