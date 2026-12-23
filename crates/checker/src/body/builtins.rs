@@ -31,6 +31,9 @@ impl<'db> Body<'db> {
             .map(|&argument| self.expression(argument, None))
             .collect();
         self.lend_to_builtin(name, &all);
+        if let Some(ty) = self.struct_absolute(node, name, (&all, &types)) {
+            return ty;
+        }
         if self.needs_present(name, arguments, &types) {
             return self.lowerer.unknown();
         }
