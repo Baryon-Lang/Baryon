@@ -83,7 +83,7 @@ Changes merged since 0.4.2. They become the notes of the next release.
 - Fixed: an interval made from a negative number of seconds held `0.0` where AstroPy holds
   `-0.0` in its first part, as NumPy's rounding keeps the sign of zero.
 
-## 0.4.2: 479 fixes, and more of AstroBaryon and Photutils-Baryon
+## 0.4.2: 480 fixes, and more of AstroBaryon and Photutils-Baryon
 
 Everything merged since 0.4.1. Most of it is fixes: every real bug that 0.4.1 listed as known, and
 those that Claude threads and Neon, a Gemini agent working beside them, found since. One was a
@@ -268,6 +268,8 @@ Each entry ends with the issues it closes and who found them.
 - A power over an array or in a loop, such as `8.0 ** a`, gives the same digits in a release build
   as in a debug build. A power of 8 is slower for it, as fast as any other power (#2009; found by
   Claude).
+- A program that uses `**` with a value known only when it runs builds with clang 15 again, the
+  oldest `baryon build` takes and the one Ubuntu 22.04 installs (#2115; found by Claude).
 - A generic function that calls itself with a larger type each time, as in `nested((x, k), k -
   1)`, is an error at the call; the build ran until memory was gone (#2011; found by Claude).
 - `a ** N` on an array, with `N: Final = 2`, gives the digits of `a[i] ** N`; the last digit could
@@ -1074,9 +1076,9 @@ change before 0.5.0.
 
 ### Bugs fixed
 
-This release fixes 479 bugs, each named with who found it at the end of its entry under Fixed:
-memory safety 1; wrong results 274; crashes, hangs and leaks 162; compile errors and messages 30;
-documentation 9; tests and tools 3. Found by Claude 121, Neon 358.
+This release fixes 480 bugs, each named with who found it at the end of its entry under Fixed:
+memory safety 1; wrong results 274; crashes, hangs and leaks 162; compile errors and messages 31;
+documentation 9; tests and tools 3. Found by Claude 122, Neon 358.
 
 ### Known issues
 
