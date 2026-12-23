@@ -635,6 +635,72 @@ class Time[V](Struct, Copy):
             jd2[i] = moved.jd2
         return Time(_TimeParts(jd1, jd2, self.scale_code, self.format_code, self.precision))
 
+    def _after(self: Time[Array[f64, 1]], other: Time[f64]) -> Array[f64, 1]:
+        """How far each time is after `other`, in days, as one time's `_after`; `other` is moved to
+        this scale once."""
+        c, d = _convert(other.jd1, other.jd2, other.scale_code, self.scale_code)
+        return (self.jd1 - c) + (self.jd2 - d)
+
+    def _after(self: Time[Array[f64, 1]], other: Time[Array[f64, 1]]) -> Array[f64, 1]:
+        """How far each time is after the one of its row in `other`, in days, as one time's
+        `_after`. Panics, as arrays of two lengths do, when the lengths differ."""
+        moved = other._in(self.scale_code)
+        return (self.jd1 - moved.jd1) + (self.jd2 - moved.jd2)
+
+    def __eq__(self: Time[Array[f64, 1]], other: Time[f64]) -> Array[bool, 1]:
+        """Whether each time is the same instant as `other`: a mask, as AstroPy's
+        `times == t` gives, to choose times or the rows of a frame."""
+        return self._after(other) == 0.0
+
+    def __eq__(self: Time[Array[f64, 1]], other: Time[Array[f64, 1]]) -> Array[bool, 1]:
+        """Whether each time is the same instant as the one of its row in `other`."""
+        return self._after(other) == 0.0
+
+    def __ne__(self: Time[Array[f64, 1]], other: Time[f64]) -> Array[bool, 1]:
+        """Whether each time is another instant than `other`: a mask, as AstroPy's
+        `times != t` gives, to choose times or the rows of a frame."""
+        return self._after(other) != 0.0
+
+    def __ne__(self: Time[Array[f64, 1]], other: Time[Array[f64, 1]]) -> Array[bool, 1]:
+        """Whether each time is another instant than the one of its row in `other`."""
+        return self._after(other) != 0.0
+
+    def __lt__(self: Time[Array[f64, 1]], other: Time[f64]) -> Array[bool, 1]:
+        """Whether each time is before `other`: a mask, as AstroPy's
+        `times < t` gives, to choose times or the rows of a frame."""
+        return self._after(other) < 0.0
+
+    def __lt__(self: Time[Array[f64, 1]], other: Time[Array[f64, 1]]) -> Array[bool, 1]:
+        """Whether each time is before the one of its row in `other`."""
+        return self._after(other) < 0.0
+
+    def __le__(self: Time[Array[f64, 1]], other: Time[f64]) -> Array[bool, 1]:
+        """Whether each time is before, or the same instant as, `other`: a mask, as AstroPy's
+        `times <= t` gives, to choose times or the rows of a frame."""
+        return self._after(other) <= 0.0
+
+    def __le__(self: Time[Array[f64, 1]], other: Time[Array[f64, 1]]) -> Array[bool, 1]:
+        """Whether each time is before, or the same instant as, the one of its row in `other`."""
+        return self._after(other) <= 0.0
+
+    def __gt__(self: Time[Array[f64, 1]], other: Time[f64]) -> Array[bool, 1]:
+        """Whether each time is after `other`: a mask, as AstroPy's
+        `times > t` gives, to choose times or the rows of a frame."""
+        return self._after(other) > 0.0
+
+    def __gt__(self: Time[Array[f64, 1]], other: Time[Array[f64, 1]]) -> Array[bool, 1]:
+        """Whether each time is after the one of its row in `other`."""
+        return self._after(other) > 0.0
+
+    def __ge__(self: Time[Array[f64, 1]], other: Time[f64]) -> Array[bool, 1]:
+        """Whether each time is after, or the same instant as, `other`: a mask, as AstroPy's
+        `times >= t` gives, to choose times or the rows of a frame."""
+        return self._after(other) >= 0.0
+
+    def __ge__(self: Time[Array[f64, 1]], other: Time[Array[f64, 1]]) -> Array[bool, 1]:
+        """Whether each time is after, or the same instant as, the one of its row in `other`."""
+        return self._after(other) >= 0.0
+
     def light_travel_time(
         self: Time[Array[f64, 1]], skycoord: SkyCoord[Array[f64, 1]],
         kind: str = "barycentric", location: EarthLocation | None = None,

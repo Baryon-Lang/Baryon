@@ -190,6 +190,9 @@ def main() -> Raises[None, ValueError]:
   times, copied, in the same scale, format and precision. `len(t)` counts them and `for time in t`
   visits each. A bound or a position outside the times, or a mask of another length, panics, as
   for an [array](arrays.md); AstroPy cuts a range short. `t.at(i)` is `t[i]`'s older name.
+- **Comparing**: `t > start`, `t <= other` and the other four give one `bool` for each time, with
+  one time on the other side or as many. The other side is moved to this one's scale first, as for
+  one time. So `t[t > start]` is the times after `start`.
 - **Changing scale**: `t.tt`, `t.tdb`, `t.ut1` and the rest, and `t.to_scale(scale, table)`,
   run the one-time change on every element in parallel, with the path and ERFA's `dtdb` table
   found once for them all, so each element holds the bits a single time gets, at any thread
@@ -210,8 +213,8 @@ Intervals hold many too, `TimeDelta[Array[f64, 1]]`, as the light travel time gi
 `d[order]`, `len(d)` and a loop choose among them as among times.
 `t + d` adds an interval of many to one time or to as many times, element by element, with
 one interval's rules, and gives a time of many; times and intervals of different lengths stop
-the program. Other arithmetic and comparisons of many times, intervals of many made directly,
-and `t.shape` are not built yet.
+the program. Other arithmetic of many times, comparisons of many intervals, intervals of many made
+directly, and `t.shape` are not built yet.
 
 ## Light travel time
 
@@ -266,6 +269,7 @@ and 76 s for its code with one time per row.
 | `(t2 - t1).sec`, `TimeDelta(30, format="sec")` | The same, with `30.0`: the value is an `f64` |
 | `Time(["2025-01-01 00:00:00", "2025-01-02 00:00:00"])`, `Time(array, format="jd")` | The same ([Many times at once](#many-times-at-once)) |
 | `t[i]`, `t[1:3]`, `t[mask]`, `t[order]`, `len(t)` | The same |
+| `t > start`, `t1 == t2` for many | The same |
 | `t1 - t2` for many | Not built |
 | `t.ut1`, `Time(..., scale="ut1")` | The same, from the default table at each use ([UT1](#ut1)) |
 | `iers.earth_orientation_table.set(table)` | `t.to_scale("ut1", table)`, or `iers_file` in the settings file |
