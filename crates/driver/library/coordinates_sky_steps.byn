@@ -351,11 +351,27 @@ def many_rows_to(
     here = c.attributes.dated
     if here is not None:
         moved = rows_moved(c.position, BETWEEN, many_frames(c, here), target)
-        out = many_holding(c, moved, frame, frame.code)
-    else:
-        there = _many_fixed_to(c, ICRS_FRAME, c.equinox1, c.equinox2, None, None, obstime)
-        moved = rows_moved(there.position, FROM_ICRS, target, target)
-        out = many_holding(there, moved, frame, frame.code)
+        return many_placed_rows(c, moved, frame, obstime, rows)
+    there = many_icrs_at(c, obstime)
+    moved = rows_moved(there.position, FROM_ICRS, target, target)
+    return many_placed_rows(there, moved, frame, obstime, rows)
+
+
+def many_icrs_at(
+    c: SkyCoord[Array[f64, 1]], obstime: Time[Array[f64, 1]],
+) -> SkyCoord[Array[f64, 1]]:
+    """The positions `c`, in a frame without a date, in ICRS on their way to a frame at each
+    one's time of `obstime`."""
+    return _many_fixed_to(c, ICRS_FRAME, c.equinox1, c.equinox2, None, None, obstime)
+
+
+def many_placed_rows(
+    c: SkyCoord[Array[f64, 1]], h: Owned[HeldMany], frame: DatedFrame,
+    obstime: Time[Array[f64, 1]], rows: Rows[Array[f64, 1]],
+) -> SkyCoord[Array[f64, 1]]:
+    """The positions `c` moved to `h` in the dated `frame` at each one's time of `obstime`,
+    whose `rows` they keep."""
+    out = many_holding(c, h, frame, frame.code)
     out.obstime = obstime.copy()
     out.rows = rows_copy(rows)
     if frame.code == ALTAZ_FRAME:
