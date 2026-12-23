@@ -1,10 +1,10 @@
-//! Photutils-Baryon's background estimation, `photutils.background` (roadmap 4.7.3), against
-//! the `Background2D` results Photutils 3.1.1 recorded in `tests/fixtures/background/`, and
-//! Photutils' errors. Each box's statistics, the mesh filling, filtering and resampling take
-//! Photutils' steps in its order, so every value is Photutils' to the last bit, except where
-//! equally near boxes tie in the filling, which `background.byn` checks more loosely as each
-//! case's `ties` says; the spline filter under the resampling goes through the C library's
-//! `pow`, so the maps are Photutils' to the last bit where the C library is glibc.
+//! Photutils-Baryon's background estimation, `photutils.background` (roadmap 4.7.3), against the
+//! `Background2D` results Photutils 3.1.1 recorded in `tests/fixtures/background/`, and Photutils'
+//! errors. Each box's statistics, the mesh filling, filtering and resampling take Photutils' steps
+//! in its order, so every value is Photutils' to the last bit, except where equally near boxes tie
+//! in the filling, which `background.byn` checks more loosely as each case's `ties` says; the
+//! spline filter under the resampling goes through `pow`, which Baryon rounds correctly on every
+//! platform.
 
 use super::examples::prints;
 use super::{baryon_build, package, stderr};
@@ -13,17 +13,10 @@ use std::io;
 use std::path::Path;
 use std::process::Command;
 
-/// How far, relative to the value, a result that went through the C library's `pow` may stray
-/// from Photutils' where the C library is not glibc, as `NumPy`'s was when Photutils recorded
-/// it: 1e-14, the bound the chief designer approved for the platform's last-bit differences in
-/// its maths functions (2026-12-13). On Linux it is 0, every bit.
-fn tolerance() -> &'static str {
-    if cfg!(target_os = "linux") {
-        "0"
-    } else {
-        "1e-14"
-    }
-}
+/// How far, relative to the value, a result that went through `pow` may stray from Photutils': 0,
+/// every bit, on every platform, since Baryon's maths functions are correctly rounded (roadmap
+/// 3.31.3).
+const TOLERANCE: &str = "0";
 
 /// `Background2D` gives Photutils' meshes, counts, medians and maps in 120 cases: random images
 /// with gradients, stars, NaN and infinite pixels, masks and coverage masks, every background
@@ -37,7 +30,7 @@ fn background2d_matches_photutils() -> io::Result<()> {
         fixtures.join("background.txt"),
         directory.join("background.txt"),
     )?;
-    fs::write(directory.join("tolerance.txt"), tolerance())?;
+    fs::write(directory.join("tolerance.txt"), TOLERANCE)?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).current_dir(&directory).output()?;
@@ -65,17 +58,17 @@ fn local_background_matches_photutils() -> io::Result<()> {
     Ok(())
 }
 
-/// The background estimators called on their own give Photutils' estimates in 200 cases: lines
-/// and images with NaN and infinite values, every estimator with Photutils' default clipper,
-/// none or a random one. The biweight scale raises weights to the fourth power through the C
-/// library's `pow`, so elsewhere than Linux it may stray by `tolerance()`.
+/// The background estimators called on their own give Photutils' estimates in 200 cases: lines and
+/// images with NaN and infinite values, every estimator with Photutils' default clipper, none or a
+/// random one. The biweight scale raises weights to the fourth power through `pow`, so it is
+/// checked to `TOLERANCE`.
 #[test]
 fn estimators_on_their_own_match_photutils() -> io::Result<()> {
     let program = include_str!("../fixtures/background/calc.byn");
     let directory = package("photutils-estimators", &[("main.byn", program)])?;
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/background");
     fs::copy(fixtures.join("calc.txt"), directory.join("calc.txt"))?;
-    fs::write(directory.join("tolerance.txt"), tolerance())?;
+    fs::write(directory.join("tolerance.txt"), TOLERANCE)?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).current_dir(&directory).output()?;

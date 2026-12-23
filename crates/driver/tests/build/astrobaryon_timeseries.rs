@@ -16,18 +16,11 @@ use std::path::Path;
 use std::process::Command;
 
 /// The bounds, one a line, relative to a value's size. The first bounds the seconds, folds and
-/// dates: 0, every bit, where the maths library is glibc's, and elsewhere 1e-14, the bound the
-/// chief designer approved for the platform's last-bit differences in its maths functions
-/// (2026-12-13), since a difference between two time scales passes through `sin` and `cos`.
-/// The second bounds the binned columns: 0 everywhere, since they only add, divide, compare and
-/// take square roots, which every platform rounds alike.
-fn tolerance() -> &'static str {
-    if cfg!(target_env = "gnu") {
-        "0\n0\n"
-    } else {
-        "1e-14\n0\n"
-    }
-}
+/// dates: 0, every bit: a difference between two time scales passes through `sin` and `cos`, which
+/// Baryon rounds correctly on every platform (roadmap 3.31.3). The second bounds the binned
+/// columns: 0 too, since they only add, divide, compare and take square roots, which every
+/// platform rounds alike.
+const TOLERANCE: &str = "0\n0\n";
 
 /// The text of a library file of the steps, by its name.
 const STEPS: [(&str, &str); 3] = [
@@ -56,7 +49,7 @@ fn matches_astropy(name: &str, program: &str, data: &str, steps: bool) -> io::Re
     let fixtures =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/astrobaryon_timeseries");
     fs::copy(fixtures.join(data), directory.join(data))?;
-    fs::write(directory.join("tolerance.txt"), tolerance())?;
+    fs::write(directory.join("tolerance.txt"), TOLERANCE)?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).current_dir(&directory).output()?;

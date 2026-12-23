@@ -138,8 +138,9 @@ prerequisites below are not counted, since 4.6 builds them for the black hole pr
 
 ## How the library reads in Baryon
 
-The names below are illustrative: D.34 settles the module's name and whether it keeps Pillow's
-names, and each row settles its own signatures.
+The module is `images` and keeps Pillow's names where Pillow has them
+([decision 0102](../decisions/0102-image-library-named-images.md)). The other names below are
+illustrative: each row settles its own signatures.
 
 ```python
 from images import Image, Document
@@ -229,8 +230,9 @@ as current limits, worded as the AstroBaryon roadmap words them.
 
 ## Open decisions
 
-- **D.34**, already open: the image library's name and whether it keeps Pillow's names. This plan
-  adds GIMP's operations to that library rather than starting a second one.
+- **D.34**, decided by the chief designer on 2026-12-23: the image library is `images`, with
+  Pillow's names ([decision 0102](../decisions/0102-image-library-named-images.md)). This plan adds
+  GIMP's operations to that library rather than starting a second one.
 - **D.37**, decided by the chief designer on 2026-12-09: the editor lives in a separate
   repository in the organisation and depends on released Baryon, as later applications, the
   black hole programs (4.6.11, 4.6.12) included, will. Its name is still open; it cannot be
