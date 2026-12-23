@@ -132,6 +132,23 @@ above.
 | --- | --- |
 | [`crates/driver/library/astrobaryon_ls_direct.byn`](crates/driver/library/astrobaryon_ls_direct.byn) | `lombscargle_scipy`, SciPy's `lombscargle` with equal weights and no floating mean |
 
+## SciPy's integrate (solve_ivp)
+
+The solvers of `solve_ivp` in SciPy 1.18.1 (`scipy/integrate/_ivp/`), ported to Baryon for
+`integrate.solve_ivp` (roadmap 3.19.7 to 3.19.11). They are part of SciPy, under the BSD 3-clause
+license whose text is given under [SciPy's FITPACK in C](#scipys-fitpack-in-c) above.
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/integrate_ivp.byn`](crates/driver/library/integrate_ivp.byn) | `RK45` and the steps it shares, from `rk.py` and `common.py` |
+| [`crates/driver/library/integrate_dop853.byn`](crates/driver/library/integrate_dop853.byn) | `DOP853` of `rk.py` |
+| [`crates/driver/library/integrate_dop853_tableau.byn`](crates/driver/library/integrate_dop853_tableau.byn) | The coefficients of `dop853_coefficients.py` |
+| [`crates/driver/library/integrate_implicit.byn`](crates/driver/library/integrate_implicit.byn) | What the implicit methods share: the checks and first step of `common.py`, and `num_jac` |
+| [`crates/driver/library/integrate_radau.byn`](crates/driver/library/integrate_radau.byn) | `Radau` of `radau.py` |
+| [`crates/driver/library/integrate_bdf.byn`](crates/driver/library/integrate_bdf.byn) | `BDF` of `bdf.py` |
+| [`crates/driver/library/integrate_events.byn`](crates/driver/library/integrate_events.byn) | The events of `ivp.py`, and `brentq` of `scipy/optimize/Zeros/brentq.c` |
+| [`crates/driver/library/integrate_solution.byn`](crates/driver/library/integrate_solution.byn) | `OdeResult` of `ivp.py`, and `OdeSolution` and the interpolants of `common.py`, `rk.py`, `radau.py` and `bdf.py` |
+
 ## SciPy's optimize (TRF least squares)
 
 The Trust Region Reflective nonlinear least-squares solver (`method="trf"`) of SciPy 1.18.1
