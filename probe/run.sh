@@ -1,28 +1,31 @@
 #!/bin/bash
-# Throwaway: how this machine's clang passes small values of a tuple on the stack.
+# Throwaway: small values on the stack with and without `-fno-global-isel`, in 0.4.2 as released,
+# and what the flag costs.
 cd "$(dirname "$0")/.." || exit 1
 real=$(command -v clang); "$real" --version
+w=$(mktemp -d); mkdir "$w/shim" "$w/kept"
+judge() { if diff "$w/out" probe/values.txt > "$w/diff"; then echo "RIGHT"; else echo "WRONG (status $1)"; cat "$w/diff"; fi; }
+r=baryon-0.4.2-aarch64-apple-darwin
+curl -sL "https://github.com/Baryon-Lang/Baryon/releases/download/v0.4.2/$r.tar.gz" | tar -C "$w" -xz
+"$w/$r/baryon" --version
+for mode in "" "--release"; do echo "===== released 0.4.2 $mode"; "$w/$r/baryon" run $mode probe/values > "$w/out" 2>&1; judge $?; done
 cargo build --package driver --package runtime 2>&1 | tail -1
-baryon=$PWD/target/debug/baryon; w=$(mktemp -d); mkdir "$w/shim" "$w/kept"
+baryon=$PWD/target/debug/baryon
 cat > "$w/shim/clang" <<S
 #!/bin/bash
 args=(); for a in "\$@"; do case "\$a" in
   -O0) args+=(\$FLAGS);;
-  *.ll) mkdir -p "\$KEEP"; cp "\$a" "\$KEEP"; last=\$(basename "\$a" .ll); args+=("\$a");;
+  *.ll) mkdir -p "\$KEEP"; cp "\$a" "\$KEEP"; args+=("\$a");;
   *) args+=("\$a");; esac; done
-"$real" "\${args[@]}"; s=\$?
-if [ -n "\$last" ]; then for ((i=0;i<\${#args[@]};i++)); do [ "\${args[i]}" = -o ] && cp "\${args[i+1]}" "\$KEEP/\$last.o"; done; fi
-exit \$s
+exec "$real" "\${args[@]}"
 S
 chmod +x "$w/shim/clang"
-for p in full values; do n=0; for flags in "-O0" "-O0 -fno-global-isel" "-O0 -fglobal-isel" "-O2"; do n=$((n+1))
-  echo "===== $p: $flags"
-  FLAGS=$flags KEEP="$w/kept/$p$n" PATH="$w/shim:$PATH" "$baryon" build "probe/$p" "$w/$p$n" && "$w/$p$n"
-done; done
-echo "===== fallbacks at -O0"
-for m in "$w"/kept/full1/*.ll "$w"/kept/values1/*.ll; do "$real" -O0 -g -Wno-override-module -Rpass-missed='gisel.*' -c "$m" -o /dev/null 2>&1 | grep -i 'remark\|warning\|error' | cut -c1-300 | sort | uniq -c | sort -rn | head -12; done
-echo "===== -O0, what clang runs"; "$real" -O0 -g -Wno-override-module -c "$w/kept/values1/module0.ll" -o /dev/null '-###' 2>&1 | tail -1 | cut -c1-3000
-show() { otool -tV "$1" | awk -v f="$2" '/^[_"].*:$/ {on = index($0, f) > 0} on' | head -"$3"; }
-for n in 1 2; do for m in "$w"/kept/full$n/*.o; do for f in 'arithmetic._carried:' 'arithmetic._carried.body0:' 'arithmetic._carried.chunk0:' 'arithmetic._multiplied:' 'arithmetic.result_uncertainty:'; do echo "----- full$n $f $(basename "$m")"; show "$m" "$f" 480; done; done
-for f in main.pair: main.main:; do echo "----- values$n $f"; for m in "$w"/kept/values$n/*.o; do show "$m" "$f" 200; done; done; done
+for flags in "-O0" "-O0 -fno-global-isel"; do echo "===== this branch: $flags"
+  FLAGS=$flags KEEP="$w/kept/values" PATH="$w/shim:$PATH" "$baryon" build probe/values "$w/values" && "$w/values" > "$w/out" 2>&1; judge $?; done
+FLAGS=-O0 KEEP="$w/kept/full" PATH="$w/shim:$PATH" "$baryon" build probe/full "$w/full"
+wc -l "$w"/kept/full/*.ll
+TIMEFORMAT='%R s real %U s user'
+for n in 1 2 3 4 5 6; do for flags in "-O0" "-O0 -fno-global-isel"; do echo -n "$flags: "
+  time for m in "$w"/kept/full/*.ll; do "$real" $flags -g -Wno-override-module -c "$m" -o "$w/m.o"; done; done; done
+for flags in "-O0" "-O0 -fno-global-isel"; do for m in "$w"/kept/full/*.ll; do "$real" $flags -g -Wno-override-module -c "$m" -o "$w/m.o"; echo "$flags $(basename "$m") $(size "$w/m.o" | tail -1)"; done; done
 exit 1

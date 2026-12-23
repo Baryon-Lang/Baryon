@@ -44,6 +44,41 @@ def given(flag: bool) -> tuple[bool, bool, i8, u16, bool, f32, bool, bool, bool,
     return flag, not flag, -3, 7, flag, 2.5, flag, not flag, flag, flag
 
 
+def looped_pair(
+    a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64, x: tuple[bool, bool],
+    out: InOut[Array[f64, 1]],
+) -> None:
+    for i in prange(len(out)):
+        out[i] = 10.0 * f64(x[0]) + f64(x[1])
+    print("looped pair", a + b + c + d + e + f + g + h, x[0], x[1], out)
+
+
+def looped_fields(
+    a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64, s: Small, y: bool | None,
+    z: bool | None, out: InOut[Array[f64, 1]],
+) -> Raises[bool, ValueError]:
+    for i in prange(len(out)):
+        out[i] = f64(s.c) + f64(s.d) + f64(s.e)
+    print("looped fields", s.a, s.b, s.c, s.d, s.e, s.f, y is None, z is None, out)
+    if s.b:
+        raise ValueError("raised")
+    return s.a
+
+
+def looped_given(flag: bool) -> tuple[bool, bool, i8, u16, bool, f32, bool, bool, bool, bool]:
+    total = 0
+    for i in prange(3):
+        total += i
+    return flag, not flag, i8(total), 7, flag, 2.5, flag, not flag, flag, flag
+
+
+def looped_caller(count: i64) -> None:
+    total = 0
+    for i in prange(count):
+        total += i
+    pair(1, 2, 3, 4, 5, 6, 7, total, (False, True), True, 9)
+
+
 def main() -> None:
     one = i8(-5)
     pair(1, 2, 3, 4, 5, 6, 7, 8, (False, True), True, 9)
@@ -55,4 +90,17 @@ def main() -> None:
     )
     maybe(1, 2, 3, 4, 5, 6, 7, 8, False, True, f32(1.5))
     maybe(1, 2, 3, 4, 5, 6, 7, 8, None, True, None)
-    print(given(True), given(False))
+    print(given(True))
+    print(given(False))
+    out: Array[f64, 1] = Array.zeros(2)
+    looped_pair(1, 2, 3, 4, 5, 6, 7, 8, (False, True), out)
+    looped_pair(1, 2, 3, 4, 5, 6, 7, 8, (True, False), out)
+    for flag in [True, False]:
+        try:
+            small = Small(not flag, flag, one, u16(500), f32(1.5), True)
+            print(looped_fields(1, 2, 3, 4, 5, 6, 7, 8, small, None, flag, out))
+        except ValueError as error:
+            print(error.message)
+    print(looped_given(True))
+    print(looped_given(False))
+    looped_caller(4)
