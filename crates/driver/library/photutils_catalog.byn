@@ -17,14 +17,18 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import nan
 from astrobaryon_wcs_wcs import WCS
+from byplot import Axes
 from photutils_apsegment import method_code
+from photutils_boxes import RectangularAnnulus
 from photutils_catalog_core import CatalogCore
 from photutils_catalog_values import CatalogValues
+from photutils_catapertures import background_apertures, circular_apertures, kron_apertures
+from photutils_catapertures import kron_radii, plot_circles, plot_ellipses
 from photutils_catcutout import source_cutouts
 from photutils_catdetect import copied_centred, detected, detected_kron
 from photutils_catdetect import same_segmentation, same_sources
 from photutils_catflags import catalog_flags
-from photutils_catkron import Kron, kron, kron_photometry, kron_radius
+from photutils_catkron import Kron, kron, kron_photometry
 from photutils_catmeasure import Inputs, Measured, check_kron_params, checked_inputs, measure
 from photutils_catquad import quadratic
 from photutils_catradius import circular_photometry, flux_radius
@@ -35,6 +39,7 @@ from photutils_catview import centroids, ellipses
 from photutils_catwin import positions, windowed
 from photutils_cutout import CutoutImage
 from photutils_segmimage import SegmentationImage
+from photutils_shapes import CircularAperture, EllipticalAperture
 
 
 class SourceCatalog(Struct):
@@ -190,11 +195,7 @@ class SourceCatalog(Struct):
         Photutils' `ValueError` for bad `kron_params`."""
         check_kron_params(kron_params)
         shapes = ellipses(self.measured, self.inputs.boxes)
-        radius: Array[f64, 1] = Array.zeros(self.n_labels)
-        for k in range(self.n_labels):
-            radius[k] = kron_radius(
-                self.kron_measured.measured[k], shapes.a[k], shapes.b[k], kron_params,
-            )
+        radius = kron_radii(shapes, self.kron_measured.measured, kron_params)
         flux, flux_err, _ = kron_photometry(
             self.inputs, shapes, self.measured.local.values, kron_params, radius,
             method_code(self.aperture_mask_method),
@@ -214,6 +215,66 @@ class SourceCatalog(Struct):
             self.inputs, radius, shapes.xcen, shapes.ycen, shapes.all_masked,
             self.measured.local.values, method_code(self.aperture_mask_method),
         )
+
+    @property
+    def kron_aperture(self) -> list[EllipticalAperture | None]:
+        """Each source's Kron aperture, the ellipse `kron_flux` is measured in, or `None` where
+        it has none: no finite centroid, shape or `kron_radius`. A source smaller than
+        `kron_params[2]` has an ellipse with both axes that radius, where Photutils gives a
+        `CircularAperture`. With a `detection_catalog`, its apertures."""
+        shapes = ellipses(self.measured, self.inputs.boxes)
+        return kron_apertures(shapes, self.kron_measured.radius, self.kron_params, True)
+
+    @property
+    def local_background_aperture(self) -> list[RectangularAnnulus | None]:
+        """The rectangular ring each source's local background is measured in; `None` for every
+        source when `local_bkg_width` is 0."""
+        return background_apertures(self.inputs.boxes, self.local_bkg_width)
+
+    def make_kron_apertures(
+        self, kron_params: Array[f64, 1] | None = None,
+    ) -> Raises[list[EllipticalAperture | None], ValueError]:
+        """Each source's Kron aperture under other `kron_params`, as `kron_photometry` measures
+        in, or `kron_aperture` without them. The catalog keeps its own. Raises Photutils'
+        `ValueError` for bad `kron_params`."""
+        if kron_params is None:
+            return self.kron_aperture
+        check_kron_params(kron_params)
+        shapes = ellipses(self.measured, self.inputs.boxes)
+        radius = kron_radii(shapes, self.kron_measured.measured, kron_params)
+        return kron_apertures(shapes, radius, kron_params, False)
+
+    def make_circular_apertures(
+        self, radius: f64,
+    ) -> Raises[list[CircularAperture | None], ValueError]:
+        """The circle of `radius` pixels about each source's centroid, as `circular_photometry`
+        measures in; `None` for a source with no finite centroid or every pixel masked. Raises
+        Photutils' `ValueError` for a radius not above 0."""
+        return self.make_circular_apertures(Array.zeros(self.n_labels) + radius)
+
+    def make_circular_apertures(
+        self, radius: Array[f64, 1],
+    ) -> Raises[list[CircularAperture | None], ValueError]:
+        """A circle of its own `radius` for each source, such as `flux_radius(0.5)`; `None` also
+        for a radius that is not finite."""
+        shapes = ellipses(self.measured, self.inputs.boxes)
+        return circular_apertures(shapes, radius)
+
+    def plot_kron_apertures(
+        self, ax: InOut[Axes], kron_params: Array[f64, 1] | None = None,
+        origin: tuple[f64, f64] = (0.0, 0.0), color: str = "", lw: f64 = 1.0,
+        fill: bool = False,
+    ) -> Raises[None, ValueError]:
+        """Draws `make_kron_apertures(kron_params)` on `ax`, each as an aperture's `plot`."""
+        apertures = self.make_kron_apertures(kron_params)
+        plot_ellipses(apertures, ax, origin, color, lw, fill)
+
+    def plot_circular_apertures(
+        self, radius: f64, ax: InOut[Axes], origin: tuple[f64, f64] = (0.0, 0.0),
+        color: str = "", lw: f64 = 1.0, fill: bool = False,
+    ) -> Raises[None, ValueError]:
+        """Draws `make_circular_apertures(radius)` on `ax`, each as an aperture's `plot`."""
+        plot_circles(self.make_circular_apertures(radius), ax, origin, color, lw, fill)
 
     def flux_radius(self, fraction: f64) -> Raises[Array[f64, 1], ValueError]:
         """The radius of the circle about each centroid that holds `fraction` of its

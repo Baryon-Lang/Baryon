@@ -13,6 +13,7 @@ from math import isfinite, pi
 
 from photutils_masks import ApertureMask, BoundingBox, aperture_masks, bounding_boxes
 from photutils_photometry import Shape, circle_shape, ellipse_shape
+from photutils_placing import PixelAperture
 from photutils_plot import plot_shapes
 from photutils_skyapertures import SkyCircularAnnulus, SkyCircularAperture
 from photutils_skyapertures import SkyEllipticalAnnulus, SkyEllipticalAperture
@@ -23,7 +24,7 @@ from photutils_to_sky import elliptical_annulus_to_sky
 LARGEST: Final = 4503599627370496.0  # 2^52: past it every float is whole and boxes overflow
 
 
-class CircularAperture(Struct):
+class CircularAperture(Struct, PixelAperture):
     """Circles of one radius, in pixels, about one or more positions. Pixel `(x, y)` is
     `data[y, x]`, and pixel centres sit on whole numbers, as in Photutils."""
 
@@ -40,6 +41,11 @@ class CircularAperture(Struct):
     def __init__(self, positions: tuple[f64, f64], r: f64) -> Raises[None, ValueError]:
         """A circle of radius `r` about the one position `(x, y)`."""
         self.positions = checked_positions(one_position(positions))
+        self.r = positive_size(r, "r")
+
+    def __init__(self, positions: list[tuple[f64, f64]], r: f64) -> Raises[None, ValueError]:
+        """Circles about each `(x, y)` of `positions`, a list."""
+        self.positions = checked_positions(listed_positions(positions))
         self.r = positive_size(r, "r")
 
     @property
@@ -83,12 +89,16 @@ class CircularAperture(Struct):
             return circle_to_sky_ellipse(self.positions, self.r, wcs)
         return circle_to_sky(self.positions, self.r, wcs)
 
+    def _positions(self) -> Array[f64, 2]:
+        """The positions, for the photometry driver."""
+        return self.positions.copy()
+
     def _shape(self) -> Shape:
         """The shape the photometry driver measures."""
         return circle_shape(0.0, self.r)
 
 
-class CircularAnnulus(Struct):
+class CircularAnnulus(Struct, PixelAperture):
     """Rings between two radii, in pixels, about one or more positions, as Photutils'
     `CircularAnnulus`: the usual aperture for a source's local background."""
 
@@ -111,6 +121,14 @@ class CircularAnnulus(Struct):
     ) -> Raises[None, ValueError]:
         """A ring from `r_in` to `r_out` about the one position `(x, y)`."""
         self.positions = checked_positions(one_position(positions))
+        self.r_in = positive_size(r_in, "r_in")
+        self.r_out = outer_radius(r_in, r_out)
+
+    def __init__(
+        self, positions: list[tuple[f64, f64]], r_in: f64, r_out: f64,
+    ) -> Raises[None, ValueError]:
+        """Rings about each `(x, y)` of `positions`, a list."""
+        self.positions = checked_positions(listed_positions(positions))
         self.r_in = positive_size(r_in, "r_in")
         self.r_out = outer_radius(r_in, r_out)
 
@@ -155,12 +173,16 @@ class CircularAnnulus(Struct):
             return annulus_to_sky_ellipse(self.positions, self.r_in, self.r_out, wcs)
         return annulus_to_sky(self.positions, self.r_in, self.r_out, wcs)
 
+    def _positions(self) -> Array[f64, 2]:
+        """The positions, for the photometry driver."""
+        return self.positions.copy()
+
     def _shape(self) -> Shape:
         """The shape the photometry driver measures."""
         return circle_shape(self.r_in, self.r_out)
 
 
-class EllipticalAperture(Struct):
+class EllipticalAperture(Struct, PixelAperture):
     """Ellipses of one size and angle about one or more positions, as Photutils'
     `EllipticalAperture`."""
 
@@ -185,6 +207,15 @@ class EllipticalAperture(Struct):
     ) -> Raises[None, ValueError]:
         """One ellipse about the position `(x, y)`."""
         self.positions = checked_positions(one_position(positions))
+        self.a = positive_size(a, "a")
+        self.b = positive_size(b, "b")
+        self.theta = finite_theta(theta)
+
+    def __init__(
+        self, positions: list[tuple[f64, f64]], a: f64, b: f64, theta: f64 = 0.0,
+    ) -> Raises[None, ValueError]:
+        """Ellipses about each `(x, y)` of `positions`, a list."""
+        self.positions = checked_positions(listed_positions(positions))
         self.a = positive_size(a, "a")
         self.b = positive_size(b, "b")
         self.theta = finite_theta(theta)
@@ -221,12 +252,16 @@ class EllipticalAperture(Struct):
         axes or its Jacobian is not finite."""
         return ellipse_to_sky(self.positions, self.a, self.b, self.theta, wcs)
 
+    def _positions(self) -> Array[f64, 2]:
+        """The positions, for the photometry driver."""
+        return self.positions.copy()
+
     def _shape(self) -> Shape:
         """The shape the photometry driver measures."""
         return ellipse_shape(0.0, 0.0, self.a, self.b, self.theta)
 
 
-class EllipticalAnnulus(Struct):
+class EllipticalAnnulus(Struct, PixelAperture):
     """Rings between two ellipses of one angle about one or more positions, as Photutils'
     `EllipticalAnnulus`."""
 
@@ -259,6 +294,18 @@ class EllipticalAnnulus(Struct):
     ) -> Raises[None, ValueError]:
         """One ring about the position `(x, y)`."""
         self.positions = checked_positions(one_position(positions))
+        self.a_in = positive_size(a_in, "a_in")
+        self.a_out = outer_size(a_in, a_out, "a_in", "a_out")
+        self.b_out = positive_size(b_out, "b_out")
+        self.b_in = inner_size(b_out * a_in / a_out, b_in, b_out, "b_in", "b_out")
+        self.theta = finite_theta(theta)
+
+    def __init__(
+        self, positions: list[tuple[f64, f64]], a_in: f64, a_out: f64, b_out: f64,
+        b_in: f64 | None = None, theta: f64 = 0.0,
+    ) -> Raises[None, ValueError]:
+        """Rings about each `(x, y)` of `positions`, a list."""
+        self.positions = checked_positions(listed_positions(positions))
         self.a_in = positive_size(a_in, "a_in")
         self.a_out = outer_size(a_in, a_out, "a_in", "a_out")
         self.b_out = positive_size(b_out, "b_out")
@@ -299,6 +346,10 @@ class EllipticalAnnulus(Struct):
             self.positions, self.a_in, self.a_out, self.b_in, self.b_out, self.theta, wcs,
         )
 
+    def _positions(self) -> Array[f64, 2]:
+        """The positions, for the photometry driver."""
+        return self.positions.copy()
+
     def _shape(self) -> Shape:
         """The shape the photometry driver measures."""
         return ellipse_shape(self.a_in, self.b_in, self.a_out, self.b_out, self.theta)
@@ -330,6 +381,16 @@ def one_position(position: tuple[f64, f64]) -> Array[f64, 2]:
     one[0, 0] = x
     one[0, 1] = y
     return one
+
+
+def listed_positions(positions: list[tuple[f64, f64]]) -> Array[f64, 2]:
+    """The positions `(x, y)` of a list as an `N` by 2 array."""
+    rows: Array[f64, 2] = Array.zeros((len(positions), 2))
+    for k in range(len(positions)):
+        x, y = positions[k]
+        rows[k, 0] = x
+        rows[k, 1] = y
+    return rows
 
 
 def positive_size(r: f64, name: str) -> Raises[f64, ValueError]:

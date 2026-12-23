@@ -64,13 +64,14 @@ detect            0.199     0.174     0.197      1.1  agree
 deblend           0.158     0.118     0.228      1.3  agree
 catalog           0.429     0.339     0.780      1.3  agree
 catalog_all       0.839     0.395     1.013      2.1  agree
-apertures         0.317     0.325     0.321      1.0  agree
+apertures         0.395     0.116     0.398      3.4  agree
 psf_alone         1.963     0.149     0.185     13.1  agree
 psf_groups        1.954     0.160     0.188     12.2  agree
 ```
 
 The machine is shared, so a case can move by 20% from run to run, and Photutils' fits by half.
-`catalog` and `catalog_all` were timed with the faster `SourceCatalog` of roadmap 4.7.21. On 2 and
+`catalog` and `catalog_all` were timed with the faster `SourceCatalog` of roadmap 4.7.21, and
+`apertures` with the photometry of 4.7.24, on 2026-12-23. On 2 and
 3 cores Baryon takes 0.523 and 0.356 s for `catalog`, 0.564 and 0.454 s for `catalog_all`;
 Photutils runs on one core.
 
@@ -80,8 +81,10 @@ What they say:
   AstroPy's fitter, written in Python, once for each star, and Baryon a compiled one.
 - **Finding stars and measuring the background are 2 to 4 times faster** on 4 cores, and ahead on
   one core too.
-- **Detecting, deblending and apertures are level.** Photutils does these in
-  compiled code too. On one core `deblend` is 1.4 times slower.
+- **Apertures are 3 times faster** on 4 cores, and level on one, where Photutils' compiled code
+  does the same work.
+- **Detecting and deblending are level.** Photutils does these in compiled code too. On one core
+  `deblend` is 1.4 times slower.
 - **`catalog` is slower on one core and faster on four**, for about 18,000 sources. Photutils
   measures a source's property when it is first read; Baryon measures them all when the catalog is
   made, on every core. So on one core Baryon takes 1.8 times as long for three properties and 1.2
