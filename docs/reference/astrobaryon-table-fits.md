@@ -2,7 +2,7 @@
 
 A FITS binary table is the format of telescopes and archives. `Table` of
 [`astrobaryon.table`](astrobaryon-table.md) reads and writes one with its units and its columns of times
-(roadmap 4.2.6.7 and 4.2.6.11): `Table.read("stars.fits")`, `Table.write(stars, "stars.fits")` and
+and of sky positions (roadmap 4.2.6.7, 4.2.6.11 and 4.2.6.14): `Table.read("stars.fits")`, `Table.write(stars, "stars.fits")` and
 `Table.info("stars.fits")`. [`fits.getdata`](fits-tables.md) reads the same tables without units. The
 rules of [`Table.read`](astrobaryon-table.md#tableread) hold: the struct chooses the columns by name and
 the file's unit is converted to the field's.
@@ -16,8 +16,8 @@ the file's unit is converted to the field's.
   an empty text. It is `None` in a field that may be, and NaN in a `Quantity`.
 - **A plain field on a column whose unit is not one**, such as `BJD - 2457000, days` in the files of
   the TESS telescope, or on a text with a unit, is a `ValueError`. `fits.getdata` reads such a column.
-- **A part of a `SkyCoord` that AstroPy wrote**, whose frame stands in other cards, is a `ValueError`
-  that names the object.
+- **A part of a `SkyCoord` that AstroPy wrote**, `place.ra`, read as a plain angle is a `ValueError`,
+  since its frame stands in other cards. Read the whole [position](#positions-in-fits-files).
 - **`Table.write` gives the bytes AstroPy 8.0.3 gives** for a `Table` of the same columns with units,
   but for a column of texts shorter than the `Table` declares, whose width is that of its longest
   text here.
@@ -25,7 +25,6 @@ the file's unit is converted to the field's.
   `10**5 Pa`, `micron` as `um`. A unit it cannot write is a `ValueError`: `u.electron`, which has no
   name there, or a week, 7 days, since a FITS unit's number is a power of 10. AstroPy warns of the
   first and leaves the unit out.
-- **A frame with a column of positions** is a `ValueError` for now. An ECSV file holds it.
 
 ## Times in FITS files
 
@@ -79,6 +78,42 @@ def main() -> Raises[None, OSError | ValueError]:
 
 A missing time is an error that names its row, since a `Time` cannot be missing.
 
+## Positions in FITS files
+
+A field `place: SkyCoord` reads a column of positions that AstroPy or Baryon wrote, and `Table.write`
+writes one as AstroPy does (roadmap 4.2.6.14). FITS has no cards for the frame of two columns, so AstroPy
+writes a column of numbers for each part, `place.ra` and `place.dec`, and describes the frame, its
+equinox and the time of observation as YAML in the header's `COMMENT` cards, the text that an
+[ECSV file](astrobaryon-table.md#columns-of-positions) has.
+
+This keeps the stars within a degree of a point, with their frame and motions:
+
+```python
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.table import Table
+
+
+class Star(Struct):
+    place: SkyCoord
+    flux: Quantity[u.Jy]
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    stars: DataFrame[Star] = Table.read("stars.fits")
+    center = SkyCoord(ra=10.68 * u.deg, dec=41.27 * u.deg)
+    near = stars[stars.place.separation(center).degree < 1.0]
+    Table.write(near, "near.fits", overwrite=True)
+```
+
+The frames, the units and what is an error are those of an ECSV file, with one difference: when each row
+has its own time of observation, the file holds the two parts of its Julian date, `place.obstime.jd1` and
+`place.obstime.jd2`, so the time keeps every bit.
+
+Other programs write no such description. Read the two angles of their tables as numbers with a unit,
+and make the column with the frame that the archive's documentation names:
+`DataFrame({"place": SkyCoord(stars.ra, stars.dec, frame="fk5")})`.
+
 ## Cost
 
 Built with `--release` on a four-core Linux x86-64 container, a table of 5,000,000 rows of an `i64` and
@@ -90,7 +125,17 @@ are until a column is asked for; Baryon builds every column the struct names.
 A table of 2,000,000 rows of an `f64`, a `Time` and an `i64` reads in 0.16 to 0.19 seconds and writes in
 0.13 to 0.15. AstroPy takes 0.25 to 0.29 and 0.20 to 0.24.
 
+A table of 1,000,000 rows of an `i64`, an `f64` and positions with distances, motions and a time each,
+72 MB, reads in 0.13 to 0.19 seconds and writes in 0.17 to 0.20. AstroPy takes 0.14 to 0.16 and 0.24 to
+0.58, and its reading leaves the bytes as they are until a column is asked for. One of the parts is
+read twice.
+
 ## Validation
+
+`tests/build/table_fits_positions.rs` reads a table AstroPy wrote with a column of positions in each of
+fifteen forms, frames, distances, motions and times of observation, and writes it again byte for byte. It
+reads parts in other units and number types with AstroPy's values, and prints the message of each
+refusal. A table of 1,000,000 random positions with distances, motions and times also gave AstroPy's bytes.
 
 `tests/build/table_fits_times.rs` reads a table AstroPy wrote with a column of times in each of seven
 scales, writes it again byte for byte, and reads times in one number and as text with the bits AstroPy

@@ -131,6 +131,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **A column of times in a FITS table**: `Table.read` and `Table.write` keep every bit of each time and
   its scale, as AstroPy stores them, and read the dates other programs write
   ([reference](docs/reference/astrobaryon-table-fits.md#times-in-fits-files), roadmap 4.2.6.11).
+- **A column of sky positions in a FITS table**: `Table.read` and `Table.write` keep the frame,
+  equinox, distances, motions and times of observation, as AstroPy stores them
+  ([reference](docs/reference/astrobaryon-table-fits.md#positions-in-fits-files), roadmap 4.2.6.14).
 
 ### Changed
 
