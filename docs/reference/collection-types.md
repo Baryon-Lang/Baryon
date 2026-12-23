@@ -31,15 +31,54 @@ With no type written, a tuple or dict whose part is only ever `None`, such as
 store the type `None` on its own inside another value. Write the type
 with room for a value, `t: tuple[f64, f64 | None] = (1.5, None)`.
 
+### Comparing tuples and lists
+
+Two tuples, or two lists, compare item by item, as in Python:
+
+```python
+if image.shape == model.shape and pixel != (255, 0, 0):
+    print((1, 2) < (1, 3), (1, 2) < (1, 2, 0), [3, 1] >= [2, 9])  # True True True
+```
+
+- **`==`** is `True` when the lengths are the same and every pair of items is equal. It stops at
+  the first pair that is not, so two long lists that differ early compare fast.
+- **`<`, `<=`, `>` and `>=`** order the two by their first unequal pair, or by their lengths when
+  one is the start of the other. Every item needs an order: a `bool`, an enum member, a complex
+  number or a `T | None` among them is a compile error, as it is on its own.
+- **`x in t`** is `True` when an item of `t` equals `x`. Items of other types are passed over, so
+  `1 in (1, "a")` is `True`, and a value that could equal none of them is a compile error.
+  `None in t` asks whether an item is `None`.
+- **`min(t)` and `max(t)`** of a tuple of numbers are those of its items written as arguments,
+  `max(t[0], t[1])`: a value of the type they mix to.
+
+A pair of items follows the rules of the two on their own. An `i64` beside a `str`, or a variable
+`u8` beside an `i64`, is a compile error, and number literals take the type of the item across from
+them, so `pixel == (255, 0, 0)` works for a tuple of `u8`s. Items may be tuples, lists and
+`T | None` themselves. Structs, dicts and arrays inside a tuple or a list are not compared yet.
+
+A NaN equals nothing, itself included, and so a tuple or a list that holds one is not equal to
+itself. Python first asks whether the two items are the same object, so its answer there depends on
+where each NaN came from.
+
 ## Lists
 
 `list[T]` is a growable sequence of values of one type `T`, stored contiguously on the heap: Rust's
-`Vec`, C++'s `std::vector`. It supports `append`, `pop`, `copy`, `len`, indexing, slicing, `in`,
-iteration and list comprehensions. A list is for building up data of unknown length; convert it
-to an `Array` with `Array(values)` for numeric work.
+`Vec`, C++'s `std::vector`. It supports `append`, `extend`, `pop`, `copy`, `sort`, `reverse`,
+`count`, `len`, indexing, slicing, `+` and `*`, `in`, [comparisons](#comparing-tuples-and-lists),
+iteration and list comprehensions. A list is for building up data of unknown length; convert it to an `Array` with
+`Array(values)` for numeric work.
 
 - **`copy`** makes a new list holding a copy of each element, which is how to keep a list and
   also pass it on, since a list moves ([values and references](values-and-references.md#moves)).
+- **`+`** joins two lists of one type into a new one, and **`*`** repeats a list, so `[0.0] * n` is
+  a list of `n` zeros. A count of 0 or below gives an empty list. As `+` on text does, both leave
+  their lists as they were and copy the elements, which numbers, `bool`s, enums, `str`s and other
+  types that copy allow. Elements of any other type, such as lists, cannot be copied this way yet. They can
+  be added from a list that no variable holds, which gives them up: `rows += [[1, 2]]`.
+- **`values += more`** and **`values.extend(more)`** add the elements of the list `more` to the
+  end of `values`, where it is, and `values *= n` repeats it. Only a list can be added: for a
+  range, write `[i for i in range(n)]`. A list written out takes the type of the one it joins, so
+  `[1.5] + [2]` is `[1.5, 2.0]`.
 - **A slice**, `values[1:n]`, is a new list too, as in Python, unlike an array slice, which is a
   view. Its bounds follow the rules of [array slicing](arrays.md#slicing), so a bound past the
   end panics.
@@ -55,6 +94,12 @@ to an `Array` with `Array(values)` for numeric work.
   in Python. `values[i:i] = more` inserts at `i`, and `more` stays as it was. It rebuilds the
   list, one pass over both. A slice with a step, `values[::2] = more`, cannot be assigned to
   yet.
+- **`sort`** puts the list itself in order, in the order [`sorted`](#lists) gives, and
+  `values.sort(reverse=True)` from the largest. It makes no copy and gives `None`, as in Python.
+  `key=` is not built yet.
+- **`reverse`** turns the list itself round, whatever its elements are, in one pass.
+- **`count`** is how many elements equal a value, compared as `x in values` compares them, so
+  `[1, 2, 1].count(1.0)` is 2 and a value that could equal none is a compile error.
 - **An empty list** needs its type written: `columns: list[i64] = []`.
 
 A list display of numbers or `bool`s written out, such as a table of 100,000 measured values,

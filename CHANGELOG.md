@@ -45,6 +45,21 @@ Changes merged since 0.4.2. They become the notes of the next release.
   with `iers_degraded_accuracy = "warn"` now gives its end values where it raised.
   `PSFPhotometry` takes `group_warning_threshold`. Renaming a header's card to a long lower-case
   keyword writes it upper case, as AstroPy does (roadmap 1.7.26, #2157; found by Claude).
+- **Tuples and lists compare item by item**, as in Python: `==`, `!=`, `<`, `<=`, `>` and `>=`, as
+  in `a.shape == b.shape`, `pixel == (255, 0, 0)` or `(year, month) < (2026, 6)`; `in` on a tuple
+  and on lists of tuples or lists; and `min` and `max` of a tuple
+  ([Comparing tuples and lists](docs/reference/collection-types.md#comparing-tuples-and-lists),
+  roadmap 1.7.47).
+- `Array.zeros(image.shape)`, and `ones` and `fill`, take a shape held in a tuple
+  ([Creating arrays](docs/reference/arrays.md#creating-arrays), roadmap 1.7.48).
+- Lists have `sort`, with `reverse=`, `reverse` and `count`
+  ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.48).
+- A function that can raise may be passed where a `Callable` takes fewer parameters, when the rest
+  have defaults
+  ([A function with defaulted extra parameters](docs/reference/function-types.md#a-function-with-defaulted-extra-parameters),
+  roadmap 1.7.49).
+- Lists join and repeat, `xs + ys`, `[0.0] * n`, `xs += ys`, `xs *= n` and `xs.extend(ys)`, and
+  text repeats, `"-" * 40` ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.51).
 - A field is read straight off a call's result, `fitted().slope`, or off a conditional expression's,
   where the build stopped before ([Structs](docs/reference/structs.md#structs), roadmap 1.7.43).
 - `with Gate() as g:` binds a `g` declared before with a wider type, `g: Gate | None = None` or a
