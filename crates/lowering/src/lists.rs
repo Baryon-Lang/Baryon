@@ -163,10 +163,11 @@ impl<'db> Builder<'db> {
         if let Some(key) = self.keyword_of(node, "key") {
             return self.sorted_by_key(place, list, key, node);
         }
-        let orderable = matches!(
-            element.kind(self.db),
-            TypeKind::Str | TypeKind::Primitive(_)
-        ) && !self.is_complex(*element);
+        let orderable = self.is_float_parameter(*element)
+            || matches!(
+                element.kind(self.db),
+                TypeKind::Str | TypeKind::Primitive(_)
+            ) && !self.is_complex(*element);
         if !orderable {
             return self.unsupported(node, "`sorted` of a list of these elements");
         }
