@@ -1,0 +1,86 @@
+"""`images.resources` (roadmap 4.8.16.5): palettes, gradients and patterns from files this program
+writes, and what is wrong with damaged ones."""
+
+from pathlib import Path
+
+from images.resources import load_gradient, load_palette, load_pattern
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    print("palettes")
+    palette("GIMP Palette\nName: Some\nColumns: 4\n# note\n\n  1   2   3\tsea  blue \n255 0 16\n")
+    palette("GIMP Palette\r\n9 8 7 old\r\n")
+    palette("GIMP Palette\n")
+    for text in ["", "Palette\n1 2 3\n", "GIMP Palette\n1 2\n", "GIMP Palette\n1 2 256\n",
+        "GIMP Palette\n1 -2 25\n", "GIMP Palette\n1 b 25\n", "GIMP Palette\nColumns: 4\n"]:
+        palette(text)
+
+    print("gradients")
+    white, red = "1.0 1.0 1.0 1.0", "1.0 0.0 0.0 1.0"
+    whole = f"0.0 0.25 1.0 {white} {red}"
+    gradient(f"GIMP Gradient\nName: One\n1\n{whole} 0 0 0 0\n")
+    gradient(f"GIMP Gradient\n1\n{whole} 5 0\n")
+    gradient(f"GIMP Gradient\n1\n{whole} 0 0 1 3\n")
+    gradient(f"GIMP Gradient\n1\n{whole} 5 0 2 4\n")
+    gradient(f"GIMP Gradient\n1\n0 0.5 1 1 1 1 1 0 0 0 0 0 0 0 0\n")
+    gradient(f"GIMP Gradient\n2\n0 0.1 0.5 {white} {red} 0 0\n0.5 0.6 1 {red} {white} 0 0\n")
+    for text in ["GIMP Gradient\n", "GIMP Gradient\nName: One\n", "GIMP Gradient\nx\n",
+        "GIMP Gradient\n0\n", f"GIMP Gradient\n2\n{whole} 0 0\n", f"GIMP Gradient\n1\n{whole} 0\n",
+        f"GIMP Gradient\n1\n{whole} 1 0\n", f"GIMP Gradient\n1\n{whole} 0 2\n",
+        f"GIMP Gradient\n1\n{whole} 0 0 7 0\n", f"GIMP Gradient\n1\n0 0.5 nan {white} {red} 0 0\n",
+        f"GIMP Gradient\n1\n0 0.5 0.7 {white} {red} 0 0\n",
+        f"GIMP Gradient\n1\n0 0.9 0.7 {white} {red} 0 0\n"]:
+        gradient(text)
+
+    print("patterns")
+    # The size of the header, the version, width, height, channels, the mark, a name, the pixels.
+    good = "\0\0\0\x1a\0\0\0\x01\0\0\0\x03\0\0\0\x02\0\0\0\x01GPATa\0\x01\x02\x03\x04\x05\x06"
+    pattern(good)
+    pattern(good[:31])
+    pattern(good[:20])
+    pattern(good.replace("GPAT", "TAPG"))
+    pattern(good.replace("\0\0\0\x01GPAT", "\0\0\0\x05GPAT"))
+    pattern(good.replace("\0\0\0\x01\0\0\0\x03", "\0\0\0\x02\0\0\0\x03"))
+    pattern(good.replace("\0\0\0\x03", "\x7f\x7f\x7f\x7f"))
+    pattern(good.replace("\0\0\0\x1a", "\x7f\x7f\x7f\x7f"))
+    try:
+        print(load_pattern("none.pat").size)
+    except OSError as error:
+        print(error.strerror)
+
+
+def palette(text: str) -> Raises[None, OSError]:
+    """Print the colours of the palette file `text`, or what is wrong with it."""
+    Path("made.gpl").write_text(text)
+    try:
+        for color, name in load_palette("made.gpl"):
+            print(color, f"<{name}>")
+        print("read")
+    except OSError as error:
+        print(error.strerror)
+
+
+def gradient(text: str) -> Raises[None, OSError]:
+    """Print the stops of the gradient file `text`, at most six, or what is wrong with it."""
+    Path("made.ggr").write_text(text)
+    try:
+        stops = load_gradient("made.ggr", "navy", "gold")
+        for k, (place, color) in enumerate(stops):
+            if k == 6:
+                break
+            print(f"{place:.3f} {color},", end=" ")
+        print(len(stops))
+    except OSError as error:
+        print(error.strerror)
+    except ValueError as error:
+        print(error.message)
+
+
+def pattern(data: str) -> Raises[None, OSError]:
+    """Print the picture in the pattern file `data`, or what is wrong with it."""
+    Path("made.pat").write_text(data)
+    try:
+        image = load_pattern("made.pat")
+        print(image.mode, image.to_array(u8)[:, :, 0])
+    except OSError as error:
+        print(error.strerror)

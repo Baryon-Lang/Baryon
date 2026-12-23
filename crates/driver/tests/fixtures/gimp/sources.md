@@ -188,6 +188,17 @@ its default spacing, its scale for the speed of the hand, and spikes.
 
 Left out: gradients that follow an outline, whose rule in GIMP the author remembers, and dithering.
 
+## Resource files (`images.resources`)
+
+| Function | Source |
+| --- | --- |
+| `load_palette`, `load_gradient`, `load_pattern` | Published: the pages gpl, ggr and pat of GIMP's developer site, https://developer.gimp.org/core/standards/. The order of the bytes in a pattern is not stated there; it is that of the files GIMP 2.10 installs |
+
+Read alike: 40 palettes and 58 patterns by a reader in Python, and 36 gradients by GIMP 2.10 itself,
+201 places each, within 0.006 of 1. Left out: curved, sinusoidal and spherical pieces, whose
+formulas the page does not give and the author remembers, and Photoshop's brushes (ABR), which
+Adobe's published format does not describe.
+
 ## Fonts (`images_fonts_file`, `images_fonts_truetype`, `images_fonts_lines`,
 `images_fonts_tables`, `images_fonts_context`, `images_fonts_shape`, `images_fonts_postscript`,
 `images_fonts_along`, `images_fonts_breaks`, `images_fonts_breakclasses`, `images_fonts_fill`, `images_fonts_folders`)

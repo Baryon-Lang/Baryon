@@ -228,6 +228,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images.fonts",
     "images.layers",
     "images.paths",
+    "images.resources",
     "images.selections",
     "images.vectors",
     "images_blend",

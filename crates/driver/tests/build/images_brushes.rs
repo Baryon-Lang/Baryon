@@ -1,4 +1,4 @@
-//! `images.brushes`, the files behind it, and `images.fills` (roadmap 4.8.16).
+//! `images.brushes`, the files behind it, `images.fills` and `images.resources` (roadmap 4.8.16).
 
 use super::images::printed_beside;
 use std::io;
@@ -51,6 +51,20 @@ fn fills_have_the_right_colours() -> io::Result<()> {
         &[],
     )?;
     assert_eq!(found, FILLS);
+    Ok(())
+}
+
+/// Palettes, gradients and patterns are read as their published formats say, and a damaged file is
+/// an error that names what is wrong.
+#[test]
+fn resources_are_read_from_their_files() -> io::Result<()> {
+    let found = printed_beside(
+        "images-resources",
+        include_str!("../fixtures/images/resources.byn"),
+        &[],
+        &[],
+    )?;
+    assert_eq!(found, RESOURCES);
     Ok(())
 }
 
@@ -253,4 +267,52 @@ ValueError(message='a gradient ends elsewhere than it starts')
 ValueError(message='a gradient must be finite')
 ValueError(message='a picture has at least one pixel, not 0 by 5')
 ValueError(message='images do not match')
+";
+
+/// What `resources.byn` prints.
+const RESOURCES: &str = "\
+palettes
+#010203 <sea  blue>
+#ff0010 <>
+read
+#090807 <old>
+read
+read
+the file does not start with GIMP Palette
+the file does not start with GIMP Palette
+a palette line needs three numbers
+a colour goes from 0 to 255, not 256
+a colour goes from 0 to 255, not -2
+'b' is no whole number
+'Columns:' is no whole number
+gradients
+0.000 #ffffffff, 0.250 #ff8080ff, 1.000 #ff0000ff, 3
+0.000 #ffffffff, 0.250 #ffffffff, 0.250 #ff0000ff, 1.000 #ff0000ff, 4
+0.000 #000080ff, 0.250 #806c40ff, 1.000 #ffd700ff, 3
+0.000 #00008000, 0.250 #00008000, 0.250 #ffd70000, 1.000 #ffd70000, 4
+0.000 #ffffffff, 0.031 #f7f7f7f7, 0.062 #efefefef, 0.094 #e7e7e7e7, 0.125 #dfdfdfdf, 0.156 #d7d7d7d7, 33
+0.000 #ffffffff, 0.100 #ff8080ff, 0.500 #ff0000ff, 0.500 #ff0000ff, 0.600 #ff8080ff, 1.000 #ffffffff, 6
+'' is no whole number
+'' is no whole number
+'x' is no whole number
+a gradient does not have the pieces it promises
+a piece of a gradient has 13 or 15 numbers
+a piece of a gradient has 13 or 15 numbers
+a gradient whose pieces are curved is not built yet
+a gradient that runs through hues is not built yet
+a gradient has a colour of unknown kind
+the pieces of a gradient must follow each other from 0 to 1
+the pieces of a gradient must follow each other from 0 to 1
+the pieces of a gradient must follow each other from 0 to 1
+patterns
+L [[1 2 3]
+ [4 5 6]]
+damaged pattern file
+not a pattern file
+not a pattern file
+damaged pattern file
+a pattern file of an unknown version
+a pattern of too many pixels
+damaged pattern file
+No such file or directory
 ";

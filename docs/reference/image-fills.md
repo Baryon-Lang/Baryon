@@ -150,5 +150,5 @@ the selection.
 
 ## Not built yet
 
-Gradients that follow the outline of a selection, dithering, and gradients and patterns from files
-(roadmap 4.8.16.5).
+Gradients that follow the outline of a selection, and dithering. Gradients and patterns from files
+are under [Image resources](image-resources.md).
