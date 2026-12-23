@@ -16,7 +16,7 @@ def main() -> Raises[None, OSError | ValueError]:
 ```
 
 A path with all its copies is a path again, so it can be filled, stroked, changed, or copied once
-more by another symmetry. The copies are plane geometry; nothing is taken from GIMP.
+more by another symmetry. The copies are plane geometry.
 """
 
 from math import cos, pi, sin

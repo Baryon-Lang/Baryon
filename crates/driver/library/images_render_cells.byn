@@ -4,7 +4,7 @@ for `images.render`. A program cannot import this file.
 Source: Worley, "A cellular texture basis function" (SIGGRAPH 1996): the plane is cut in squares,
 each holds a number of points that follows Poisson's distribution, and what counts at a place is how
 far its nearest point is, or the second nearest and so on. Distances are Minkowski's. The points are
-drawn by `random.Philox`, a row of squares from a stream of its own. GIMP's source was not read.
+drawn by `random.Philox`, a row of squares from a stream of its own.
 """
 
 from math import exp, floor, hypot, inf

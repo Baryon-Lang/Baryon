@@ -7,8 +7,7 @@ the pixel there, and the colour that goes with the maps it took is added up.
 Sources: Barnsley, "Fractals Everywhere" (Academic Press, 1988), for the game; Draves and Reckase,
 "The Fractal Flame Algorithm" (2003, revised 2008), <https://flam3.com/flame_draves.pdf>, for the
 variations, whose formulas are numbered there, the colours, and brightness by the logarithm of the
-count. That the brightest pixel is 1, and that brightness is given as alpha, are our own. No code of
-flam3 or GIMP was read.
+count. That the brightest pixel is 1, and that brightness is given as alpha, are our own.
 """
 
 from math import atan2, cos, cosh, exp, floor, log, pi, sin, sinh, sqrt

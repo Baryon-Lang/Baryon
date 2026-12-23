@@ -97,4 +97,4 @@ Each copy holds its own nodes, so memory and time grow with the number of copies
 
 ## Sources
 
-Mirrors, turns and moves are plane geometry. Nothing is taken from GIMP.
+Mirrors, turns and moves are plane geometry.

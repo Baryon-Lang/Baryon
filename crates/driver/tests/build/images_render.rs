@@ -151,8 +151,8 @@ a place in the plane must be finite
 repeats is above 0, not 0.0
 ";
 
-/// What `render_flames.byn` prints. The numbers up to the triangle are those of a version in `NumPy`
-/// with the same random numbers.
+/// What `render_flames.byn` prints. The numbers up to the triangle are those of a version in
+/// `NumPy` with the same random numbers.
 const FLAMES: &str = "\
 linear -0.800000000 0.600000000 0.500000000 -1.200000000
 sinusoidal -0.717356091 0.564642473 0.479425539 -0.932039086

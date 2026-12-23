@@ -188,7 +188,7 @@ picture as `f64` numbers, 0.6 GB each at this size.
 
 Each follows its paper, listed in
 [where each function comes from](../../crates/driver/tests/fixtures/gimp/sources.md), and gives other
-numbers than GIMP, whose source was not read:
+numbers than GIMP:
 
 - `retinex` is the form that Petro, Sbert and Morel (2014) call MSRCP, which keeps colours. GIMP's
   manual names MSRCR, which makes the picture grey first and brings the colours back by a formula.
