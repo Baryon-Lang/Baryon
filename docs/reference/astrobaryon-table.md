@@ -278,8 +278,8 @@ the file cannot be read, and `ValueError` when it does not fit the struct.
   user typed.
 - **The file's unit is converted to the field's**, by the number AstroPy's `to` multiplies by.
 - **`format=`** is `"ascii.ecsv"` or `"ecsv"`, `"fits"`, `"votable"`, or one of the
-  [formats of text at fixed places](fixed-width-tables.md), such as `"ascii.ipac"`. It may be left out when the
-  path ends in `.ecsv`, in `.fits`, `.fit` or `.fts`, or in `.vot` or `.votable`, in small letters or
+  formats of text at fixed places: [`"ascii.ipac"` and its sisters](fixed-width-tables.md), and
+  [`"ascii.cds"` and `"ascii.mrt"`](machine-readable-tables.md). It may be left out when the path ends in `.ecsv`, in `.fits`, `.fit` or `.fts`, or in `.vot` or `.votable`, in small letters or
   capitals.
 
 | Field | The file's column |
@@ -359,6 +359,12 @@ read and written.
 included, and `"ascii.fixed_width"` and its two sisters read and write AstroPy's other tables whose
 columns stand at fixed places (roadmap 4.2.6.15). [IPAC and fixed-width tables](fixed-width-tables.md) says
 what is read and written.
+
+## CDS and AAS tables
+
+`format="ascii.cds"` and `"ascii.mrt"` read the tables of the CDS, which runs VizieR, and of the AAS
+journals, and `"ascii.mrt"` writes them (roadmap 4.2.6.16).
+[CDS and AAS tables](machine-readable-tables.md) says what is read and written.
 
 ## `Table.info`
 
@@ -440,7 +446,8 @@ to 0.44, three runs each. AstroPy 8.0.3 on the same machine takes 1.22 and 2.42 
 
 - Columns of times or positions in VOTable files and in tables of text at fixed places. Each is an
   error that says so.
-- The tables of the CDS and the AAS journals (`"ascii.cds"`, `"ascii.mrt"`).
+- A table of the CDS whose description stands in a `ReadMe` of its own, AstroPy's `readme=` (roadmap
+  4.2.6.17), and columns whose unit is a logarithm, such as `[cm/s2]`.
 - Times in a FITS file that count from a date in its header.
 - Stacking or joining positions in a frame that is itself at many times, such as an `AltAz` with a time
   for each row, which stops the program.
