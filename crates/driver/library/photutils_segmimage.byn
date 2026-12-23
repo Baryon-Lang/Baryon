@@ -19,8 +19,8 @@ from photutils_labels import (
 from photutils_masks import BoundingBox, boxes_of
 from photutils_outline import Outline, outline
 from photutils_segmedit import (
-    border, checked_stats, consecutive_numbers, grown_mask, labels_outside, masked_labels,
-    refuse_missing, runs_from, warn_no_labels,
+    border, checked_stats, consecutive_numbers, cut_out, grown_mask, labels_outside,
+    masked_labels, refuse_missing, runs_from, warn_no_labels,
 )
 from photutils_segment import Segment, make_segment
 from photutils_segmplot import (
@@ -75,6 +75,13 @@ class SegmentationImage(Struct):
         self._data = data
         self._record = record
         self._cmap = None
+
+    def __getitem__(
+        self, index: tuple[slice, slice],
+    ) -> Raises[SegmentationImage, ValueError]:
+        """The image of the rows and columns `segm[10:50, 20:80]` names, a copy with its labels
+        as they are. Raises Photutils' `ValueError` when no pixel is left."""
+        return SegmentationImage(cut_out(self._data, index))
 
     @property
     def data(self) -> Array[int, 2]:
@@ -361,15 +368,12 @@ class SegmentationImage(Struct):
 
     def get_area(self, label: int) -> Raises[int, ValueError]:
         """How many pixels hold `label`. Raises `ValueError` for a label the image lacks."""
-        refuse_missing(self._stats, [label])
-        return self._stats.areas[index_of(self._stats.labels, label)]
+        return self._stats.areas[self.get_index(label)]
 
     def get_areas(self, labels: list[int]) -> Raises[Array[int, 1], ValueError]:
         """How many pixels hold each of `labels`. Raises `ValueError` for any the image
         lacks."""
-        refuse_missing(self._stats, labels)
-        places = self.get_indices(labels)
-        return Array([self._stats.areas[place] for place in places])
+        return Array([self._stats.areas[place] for place in self.get_indices(labels)])
 
     def _renumber(self: InOut[Self], numbers: Array[int, 1]) -> None:
         """Gives each label the matching one of `numbers`, 0 for background, measures the
