@@ -1,0 +1,132 @@
+"""Internal file of `images.stacking` (roadmap 4.9.10.2): the loop over the pixels of a stack. A
+program cannot import this file.
+
+What a `SigmaClip` throws out at a pixel is what `AstroPy`'s `sigma_clip(axis=0)` throws out, and
+the mean and the median of the rest are `ccdproc`'s `average_combine` and `median_combine`, to the
+last bit. The other rules are in `images_stack_rules`.
+"""
+
+from math import isfinite, nan
+
+from astrobaryon_stats_bounds import Clipping, buffer_bounds
+from images_stack_rules import bench, clipped_by_line, line_spread, near, winsorized_bounds
+from stats_select import median_of
+
+
+class Method(Enum):
+    """What a stack holds at each pixel: the `MEAN` of the frames' values there, which has the least
+    noise, or their `MEDIAN`, which a few values far off hardly change, with up to 23% more
+    noise."""
+
+    MEAN = 0
+    MEDIAN = 1
+
+
+class Rule(Enum):
+    """How the values to throw out at a pixel are told: `NONE` are, or those that a `SigmaClip`, a
+    `WinsorizedClip`, a `LinearFitClip` or a `DriftClip` finds."""
+
+    NONE = 0
+    SIGMA = 1
+    WINSORIZED = 2
+    LINE = 3
+    DRIFT = 4
+
+
+class Plan(Struct):
+    """How frames are stacked, checked."""
+
+    method: Method
+    rule: Rule
+    clipping: Clipping  # the settings of a `SigmaClip`; the other rules read its two bounds
+    weights: Array[f64, 1]  # of each frame, in the mean
+    scales: Array[f64, 1]  # what each frame's values are multiplied by
+    offsets: Array[f64, 1]  # and what is then added
+
+
+# The columns gathered at once. Reading some of a frame before the next one's takes the memory in
+# order, which is twice as fast with 100 frames as going through all of them for each pixel.
+_BLOCK: Final = 64
+
+
+def stacked[T: Number](
+    frames: list[Array[T, 2]], plan: Plan, top: int, height: int, image: InOut[Array[f64, 2]],
+    used: InOut[Array[i32, 2]], load: Callable[[T], f64],
+) -> None:
+    """Stacks the first `height` rows of `frames` into those of `image` from `top` on, and puts in
+    `used` how many values each pixel has. Every core takes rows."""
+    count = len(frames)
+    width = frames[0].shape[1]
+    for row in prange(top, top + height):
+        block: Array[f64, 2] = Array.zeros((_BLOCK, count))
+        values: Array[f64, 1] = Array.zeros(count)
+        shares: Array[f64, 1] = Array.zeros(count)
+        buffer: Array[f64, 1] = Array.zeros(count)
+        places: Array[f64, 1] = Array.zeros(count)
+        room = bench(count)
+        for left in range(0, width, _BLOCK):
+            columns = min(_BLOCK, width - left)
+            for k in range(count):
+                scale = plan.scales[k]
+                offset = plan.offsets[k]
+                for c in range(columns):
+                    block[c, k] = load(frames[k][row - top, left + c]) * scale + offset
+            for c in range(columns):
+                there = 0
+                for k in range(count):
+                    value = block[c, k]
+                    if isfinite(value):
+                        values[there] = value
+                        buffer[there] = value
+                        shares[there] = plan.weights[k]
+                        places[there] = f64(k)
+                        there += 1
+                below = plan.clipping.sigma_lower
+                above = plan.clipping.sigma_upper
+                if plan.rule == Rule.SIGMA and there > 0:
+                    lower, upper = buffer_bounds(buffer, there, plan.clipping)
+                    there = _kept(values, shares, there, lower, upper)
+                elif plan.rule == Rule.WINSORIZED:
+                    lower, upper = winsorized_bounds(buffer, there, below, above)
+                    there = _kept(values, shares, there, lower, upper)
+                elif plan.rule == Rule.LINE:
+                    there = clipped_by_line(
+                        values, shares, places, there, below, above, buffer, room
+                    )
+                elif plan.rule == Rule.DRIFT and there > 3:
+                    spread = line_spread(values, places, there, buffer, room)
+                    there = near(values, shares, buffer, there, below * spread, above * spread)
+                image[row, left + c] = _combined(values, shares, there, plan.method)
+                for k in range(there):
+                    used[row, left + c] += i32(shares[k] > 0.0)
+
+
+def _kept(
+    values: InOut[Array[f64, 1]], shares: InOut[Array[f64, 1]], count: int, lower: f64, upper: f64
+) -> int:
+    """Packs those of the first `count` values from `lower` to `upper` to the front, with their
+    shares, in order, and gives how many there are."""
+    kept = 0
+    for i in range(count):
+        if values[i] >= lower and values[i] <= upper:
+            values[kept] = values[i]
+            shares[kept] = shares[i]
+            kept += 1
+    return kept
+
+
+def _combined(
+    values: InOut[Array[f64, 1]], shares: Array[f64, 1], count: int, method: Method
+) -> f64:
+    """The median of the first `count` values, or their mean by their shares; NaN of none, or when
+    their shares are all 0. Reorders `values`."""
+    if count == 0:
+        return nan
+    if method == Method.MEDIAN:
+        return median_of(values, count)
+    total = 0.0
+    weight = 0.0
+    for i in range(count):
+        total += values[i] * shares[i]
+        weight += shares[i]
+    return total / weight if weight > 0.0 else nan

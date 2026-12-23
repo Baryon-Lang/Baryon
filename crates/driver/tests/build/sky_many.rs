@@ -23,7 +23,7 @@ macro_rules! library {
 }
 
 /// The array forms, the scalar transforms and everything they import from the library.
-const LIBRARY: [(&str, &str); 32] = library!(
+const LIBRARY: [(&str, &str); 34] = library!(
     "astrobaryon_config.byn",
     "astrobaryon_ephemeris.byn",
     "astrobaryon_ephemeris_earth.byn",
@@ -33,6 +33,7 @@ const LIBRARY: [(&str, &str); 32] = library!(
     "astrobaryon_time_arithmetic.byn",
     "astrobaryon_time_deltas.byn",
     "astrobaryon_time_scales.byn",
+    "coordinates_altaz_blocks.byn",
     "coordinates_angle.byn",
     "coordinates_angle_many.byn",
     "coordinates_angle_parts.byn",
@@ -52,6 +53,7 @@ const LIBRARY: [(&str, &str); 32] = library!(
     "coordinates_frames_more.byn",
     "coordinates_galactocentric.byn",
     "coordinates_lengths.byn",
+    "coordinates_offset.byn",
     "coordinates_sites.byn",
     "coordinates_sky_many.byn",
     "coordinates_sky_parts.byn",
@@ -83,6 +85,16 @@ fn passes(name: &str, program: &str) -> io::Result<()> {
 #[test]
 fn array_transforms_match_the_scalar_ones_to_the_bit() -> io::Result<()> {
     passes("sky_many", include_str!("../fixtures/sky_many/many.byn"))
+}
+
+/// Directions into `AltAz` in blocks (roadmap 4.2.17.2) hold the bits each gets alone, whatever
+/// runs of rows share a frame.
+#[test]
+fn altaz_in_blocks_matches_the_scalar_transform_to_the_bit() -> io::Result<()> {
+    passes(
+        "sky_blocks",
+        include_str!("../fixtures/sky_many/blocks.byn"),
+    )
 }
 
 #[test]

@@ -38,6 +38,7 @@ from images.selections import Selection
 from images_blend import Blend as Blend
 from images_blend import Composite as Composite
 from images_blend import usual_composite
+from images_box import box_of, part_of, put_back
 from images_layered import Layer as Layer
 from images_layered import layered
 from images_limit import MOST_PIXELS
@@ -78,13 +79,20 @@ def with_layer(
         raise ValueError("images do not match")
     if not (opacity >= 0.0 and opacity <= 1.0):
         raise ValueError(f"opacity is 0 to 1, not {opacity}")
-    shares: Array[f32, 2] = Array.zeros((0, 0), f32)
-    if selection is not None:
-        width, height = selection.size
-        if width != image.width or height != image.height:
-            raise ValueError("images and selection do not match")
-        shares = selection.to_array()
-    return mixed(image, layer, shares, How(False, mode, usual_composite(mode), opacity))
+    how = How(False, mode, usual_composite(mode), opacity)
+    if selection is None:
+        return mixed(image, layer, Array.zeros((0, 0), f32), how)
+    width, height = selection.size
+    if width != image.width or height != image.height:
+        raise ValueError("images and selection do not match")
+    shares = selection.to_array()
+    box = box_of(shares)
+    if box[2] == 0:
+        return image.copy()
+    if box[2] - box[0] == width and box[3] - box[1] == height:
+        return mixed(image, layer, shares, how)
+    part = mixed(image.crop(box), layer.crop(box), part_of(shares, box), how)
+    return put_back(image, part, box)
 
 
 def merge_layers(layers: list[Layer], size: tuple[int, int]) -> Raises[Image, ValueError]:

@@ -6,7 +6,7 @@ of observation differ and FK4, whose turn against FK5 the time sets, is on the w
 from astrobaryon.time import Time
 from coordinates_dated_paths import EQUINOX, OBSTIME
 from coordinates_frame_paths import FrameStep, PathEnds, frame_path, path_codes
-from coordinates_frames import is_fk4
+from coordinates_frames import frame_has_equinox, is_fk4
 from coordinates_sky_parts import all_one_time
 from math import nan
 
@@ -43,6 +43,33 @@ def time_at(times: Time[Array[f64, 1]] | None, index: int) -> Time[f64] | None:
     if times is None:
         return None
     return times.at(index)
+
+
+def same_time(own: Time[f64] | None, obstime: Time[f64] | None) -> bool:
+    """Whether a coordinate observed at `own` is already at `obstime`, or no time is asked for."""
+    if obstime is None:
+        return True
+    return own is not None and own.jd1 == obstime.jd1 and own.jd2 == obstime.jd2
+
+
+def same_fixed(
+    code: int, equinox: tuple[f64, f64], to: int, to_equinox: tuple[f64, f64],
+) -> bool:
+    """Whether the frame numbered `code` at `equinox` is the frame numbered `to` at
+    `to_equinox`. A step between an offset frame and the frame of its origin then ends or starts
+    there; a transform into the frame itself turns a position once more, by a matrix that is the
+    identity but for its last digits, as AstroPy's does."""
+    alike = equinox[0] == to_equinox[0] and equinox[1] == to_equinox[1]
+    return code == to and (alike or not frame_has_equinox(code))
+
+
+def all_at(own: Time[Array[f64, 1]] | None, obstime: Time[f64] | None) -> bool:
+    """`same_time` for many positions, each observed at its time in `own`."""
+    if obstime is None:
+        return True
+    if own is None or not all_one_time(own):
+        return False
+    return own.jd1.shape[0] > 0 and same_time(own.at(0), obstime)
 
 
 class ManyPaths(Struct):

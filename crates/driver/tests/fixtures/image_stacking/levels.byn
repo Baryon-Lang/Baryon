@@ -1,0 +1,117 @@
+"""Makes the frames of `record_levels.py`, works out their levels with `match_levels` and prints
+them as `levels.txt` has them; then the same from `f32` and from files, a stack made with them, and
+the errors."""
+
+from math import nan
+
+from images.stacking import Levels, match_levels, stack
+
+HEIGHT: Final = 70
+WIDTH: Final = 90
+STARS: Final = 7
+
+
+def noise(k: int, row: int, column: int) -> f64:
+    """A number from -1 to 1 that looks like chance, the same in `record_levels.py`."""
+    number = (k + 1) * 7919 + row * 104729 + column * 1299709 + row * column * (31 + k)
+    number = (number * number + k) % 100003
+    return f64(number) / 50001.0 - 1.0
+
+
+def stars() -> Array[f64, 2]:
+    """The places of the stars. The last is too near the edge to be measured."""
+    return Array(
+        [
+            [20.2, 18.7], [45.0, 21.5], [70.4, 19.1], [22.9, 48.3], [47.6, 50.0], [68.8, 47.2],
+            [4.0, 40.0],
+        ]
+    )
+
+
+def drawn(k: int) -> Array[f64, 2]:
+    """Frame `k`: stars, sky and noise, all but the sky scaled by how clear the air is."""
+    clear = 1.0 / (1.0 + 0.25 * f64(k))
+    places = stars()
+    frame: Array[f64, 2] = Array.zeros((HEIGHT, WIDTH))
+    for row in range(HEIGHT):
+        for column in range(WIDTH):
+            value = 100.0 + 10.0 * f64(k) + (2.0 + f64(k % 3)) * noise(k, row, column)
+            for i in range(STARS):
+                across = f64(column) - places[i, 0]
+                along = f64(row) - places[i, 1]
+                # The third star is variable.
+                peak = 400.0 + 150.0 * f64(i) + (900.0 if i == 2 and k == 1 else 0.0)
+                far = 1.0 + (across * across + along * along) / 4.0
+                value += clear * peak / (far * far * far)
+            frame[row, column] = value
+    if k == 2:
+        frame[48, 23] = nan  # in the fourth star
+        frame[0:5, :] = nan
+    if k == 3:
+        frame[50, 48] = 60000.0  # the fifth star is saturated
+    return frame
+
+
+def show(found: Levels) -> None:
+    """Prints a line for each frame."""
+    for i in range(len(found.scales)):
+        print(found.scales[i], found.offsets[i], found.weights[i], found.noise[i])
+
+
+def same(ones: Levels, others: Levels) -> bool:
+    """Whether two answers have the same bits."""
+    return (
+        (ones.scales == others.scales).all() and (ones.offsets == others.offsets).all()
+        and (ones.weights == others.weights).all() and (ones.noise == others.noise).all()
+    )
+
+
+def tried(
+    name: str, frames: list[Array[f64, 2]], places: Array[f64, 2] | None, radius: f64,
+    reference: int,
+) -> None:
+    """Prints the error of one misuse."""
+    try:
+        match_levels(frames, places, radius=radius, reference=reference)
+        print(f"{name}: no error")
+    except ValueError as error:
+        print(f"{name}: {error.message}")
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    frames: list[Array[f64, 2]] = []
+    halves: list[Array[f32, 2]] = []
+    paths: list[str] = []
+    for k in range(5):
+        frame = drawn(k)
+        halves.append(frame.astype(f32))
+        path = f"level{k}.npy"
+        Array.save(path, frame)
+        paths.append(path.copy())
+        frames.append(frame)
+    found = match_levels(frames, stars(), radius=7.0, saturated=50000.0)
+    show(found)
+    show(match_levels(frames, stars(), radius=5.5, saturated=50000.0, reference=3))
+    show(match_levels(frames))
+    print("files:", same(found, match_levels(paths, stars(), radius=7.0, saturated=50000.0)))
+    half = match_levels(halves, stars(), radius=7.0, saturated=50000.0)
+    print("f32:", (abs(half.scales - found.scales) < 1e-5).all())
+    deep = stack(frames, scales=found.scales, offsets=found.offsets, weights=found.weights)
+    print(f"sky {deep.image[35, 58:85].mean():.1f}")
+
+    tried("no frames", [], None, 7.0, 0)
+    tried("a reference that is none", frames, None, 7.0, 5)
+    tried("no radius", frames, None, 0.5, 0)
+    tried("no star", frames, Array.zeros((0, 2)), 7.0, 0)
+    tried("three numbers a star", frames, Array.zeros((2, 3)), 7.0, 0)
+    tried("a star nowhere", frames, Array([[nan, 1.0]]), 7.0, 0)
+    tried("a star at the edge", frames, Array([[4.0, 40.0]]), 7.0, 0)
+    tried("two shapes", [Array.zeros((30, 30)), Array.zeros((30, 31))], None, 7.0, 0)
+    tried("no noise", [Array.zeros((30, 30)), Array.zeros((30, 30))], None, 7.0, 0)
+    tried("too small", [Array.zeros((30, 20))], None, 7.0, 0)
+    tried("nothing there", [frames[0].copy(), Array.fill((HEIGHT, WIDTH), nan)], None, 7.0, 0)
+    try:
+        Array.save("small.npy", Array.zeros((3, 4)))
+        match_levels(["level0.npy", "small.npy"])
+    except ValueError as error:
+        print(f"files of two shapes: {error.message}")
