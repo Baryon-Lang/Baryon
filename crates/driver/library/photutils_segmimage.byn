@@ -31,6 +31,8 @@ from photutils_segmrecord import (
     DeblendRecord, copied_record, deblended_labels, empty_record, label_flags, label_to_parent,
     parent_to_labels, record_info, remapped,
 )
+from photutils_segmregions import add_regions
+from regions import Regions
 
 
 class SegmentationImage(Struct):
@@ -274,6 +276,31 @@ class SegmentationImage(Struct):
         values = shown_values(self._data, self._stats.labels)
         colors = get_cmap(cmap)
         return draw_mapped(self._data, values, self.n_labels, colors, alpha, max_labels, ax)
+
+    def to_regions(self, *, settings: dict[str, str] = {}) -> Raises[Regions, ValueError]:
+        """A region round each piece of each label, in the order of `labels`, without its holes:
+        the label is its text, and `settings` are DS9's, such as `{"color": "red"}`."""
+        found = Regions()
+        for k in range(len(self._stats.labels)):
+            label = self._stats.labels[k]
+            add_regions(found, outline(self._data, label, self._box(k)), label, settings)
+        return found
+
+    def get_region(
+        self, label: int, *, settings: dict[str, str] = {}
+    ) -> Raises[Regions, ValueError]:
+        """The regions of `label`, one for each of its pieces, as `to_regions` makes them. Raises
+        `ValueError` for a label the image lacks."""
+        found = Regions()
+        add_regions(found, self.get_polygon(label), label, settings)
+        return found
+
+    def get_regions(
+        self, labels: list[int], *, settings: dict[str, str] = {}
+    ) -> Raises[list[Regions], ValueError]:
+        """The regions of each of `labels`, in their order, as `get_region` gives them."""
+        refuse_missing(self._stats, labels)
+        return [self.get_region(label, settings=settings) for label in labels]
 
     def to_patches(
         self, *, origin: tuple[f64, f64] = (0.0, 0.0), scale: f64 = 1.0, edgecolor: str = "w",

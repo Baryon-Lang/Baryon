@@ -1,0 +1,236 @@
+"""Writes DS9 region files (roadmap 4.7.35), as AstroPy's `regions` 0.13 does with the regions of
+Photutils' `aperture_to_region`: one statement for each position of each aperture. Internal to
+the standard library: `regions` writes files through it.
+
+Two things differ, and DS9 reads both the same: a size on the sky is in arcseconds, which keeps
+eight decimals of them where AstroPy's degrees keep four, and a region to be left out has DS9's
+`-` sign, not `include=0`.
+
+`regions` is copyright (c) 2015-2026, Regions Developers, and Photutils (c) 2011-2026, Photutils
+Developers, both under the BSD 3-clause license; the full notices are in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from coordinates_angles import angle_to
+from coordinates_sky import SkyCoord
+from coordinates_sky_parts import unit_name
+from photutils_boxes import RectangularAnnulus, RectangularAperture
+from photutils_ellipticals import EllipticalAnnulus, EllipticalAperture
+from photutils_polyaperture import PolygonAperture
+from photutils_shapes import CircularAnnulus, CircularAperture
+from photutils_skyapertures import SkyCircularAnnulus, SkyCircularAperture
+from photutils_skyapertures import SkyEllipticalAnnulus, SkyEllipticalAperture
+from photutils_skyboxes import SkyRectangularAnnulus, SkyRectangularAperture
+from photutils_skypolygon import SkyPolygonAperture
+from regions_region import AnyAperture, Region
+
+_RADIANS_TO_DEGREES: Final = 57.29577951308232
+_J2000: Final = 2451545.0  # Julian date of the equinox DS9's fk5 and ecliptic have
+_B1950: Final = 2433282.42345905  # and of its fk4
+
+
+class _Shape(Struct):
+    """An aperture as DS9 writes it: `name(place,sizes,angle)` at each place."""
+
+    name: str  # DS9's name of the shape
+    places: list[str]  # the position, or a polygon's corners, of each region
+    frames: list[str]  # DS9's name of each one's frame
+    sizes: str  # the sizes and the angle, each after a comma, "" for a polygon
+
+
+def ds9_text(regions: list[Region], precision: int) -> Raises[str, ValueError]:
+    """The text of a DS9 region file that holds `regions`. Raises `ValueError` for a frame, an
+    equinox or a label that DS9's files cannot hold, and for a `precision` not from 0 to 12."""
+    if precision < 0 or precision > 12:
+        raise ValueError(f"precision must be from 0 to 12 decimals, got {precision}")
+    frames: list[str] = []
+    lines: list[str] = []
+    for region in regions:
+        shape = _shape(region.aperture, precision)
+        notes = _notes(region)
+        sign = "" if region.include else "-"
+        for k in range(len(shape.places)):
+            frames.append(shape.frames[k].copy())
+            lines.append(f"{sign}{shape.name}({shape.places[k]}{shape.sizes}){notes}")
+    text = ["# Region file format: DS9 Baryon regions"]
+    shared = True
+    for frame in frames:
+        shared = shared and frame == frames[0]
+    if shared and len(frames) > 0:
+        text.append(frames[0].copy())
+    for k in range(len(lines)):
+        text.append(lines[k].copy() if shared else f"{frames[k]}; {lines[k]}")
+    return "\n".join(text) + "\n"
+
+
+def _notes(region: Region) -> Raises[str, ValueError]:
+    """The settings of `region` as DS9 writes them after a `#`, "" for none."""
+    notes: list[str] = []
+    for key, value in region.settings.items():
+        notes.append(f"{key}=\"{value}\"" if key == "font" else f"{key}={value}")
+    if len(region.text) > 0:
+        notes.append("text=" + _quoted(region.text))
+    for tag in region.tags:
+        notes.append("tag=" + _quoted(tag))
+    text = " ".join(notes)
+    if "\n" in text:
+        raise ValueError("a DS9 region file cannot hold a label or setting of several lines")
+    return "" if len(notes) == 0 else f" # {text}"
+
+
+def _quoted(text: str) -> Raises[str, ValueError]:
+    """`text` between marks it does not hold: braces, or quotes."""
+    if "{" not in text and "}" not in text:
+        return "{" + text + "}"
+    for mark in ["\"", "'"]:
+        if mark not in text:
+            return mark + text + mark
+    raise ValueError(f"a DS9 region file cannot hold braces and both quotes in one label: {text}")
+
+
+def _shape(aperture: AnyAperture, precision: int) -> Raises[_Shape, ValueError]:
+    """`aperture` as DS9 writes it."""
+    match aperture:
+        case CircularAperture() as circle:
+            return _in_pixels("circle", circle.positions, [circle.r], None, precision)
+        case CircularAnnulus() as ring:
+            return _in_pixels("annulus", ring.positions, [ring.r_in, ring.r_out], None, precision)
+        case EllipticalAperture() as ellipse:
+            sizes = [ellipse.a, ellipse.b]
+            return _in_pixels("ellipse", ellipse.positions, sizes, ellipse.theta, precision)
+        case EllipticalAnnulus() as oval:
+            sizes = [oval.a_in, oval.b_in, oval.a_out, oval.b_out]
+            return _in_pixels("ellipse", oval.positions, sizes, oval.theta, precision)
+        case RectangularAperture() as box:
+            return _in_pixels("box", box.positions, [box.w, box.h], box.theta, precision)
+        case RectangularAnnulus() as frame:
+            sizes = [frame.w_in, frame.h_in, frame.w_out, frame.h_out]
+            return _in_pixels("box", frame.positions, sizes, frame.theta, precision)
+        case PolygonAperture() as polygon:
+            corners = polygon.vertices
+            shape = _Shape("polygon", [], [], "")
+            for i in range(corners.shape[0]):
+                shape.places.append(_pixels(corners[i, :, :].copy(), precision))
+                shape.frames.append("image")
+            return shape
+        case _:
+            return _sky_shape(aperture, precision)
+
+
+def _sky_shape(aperture: AnyAperture, precision: int) -> Raises[_Shape, ValueError]:
+    """`aperture`, on the sky, as DS9 writes it."""
+    match aperture:
+        case SkyCircularAperture() as circle:
+            return _on_sky("circle", circle.positions, [circle.r.value], None, precision)
+        case SkyCircularAnnulus() as ring:
+            sizes = [ring.r_in.value, ring.r_out.value]
+            return _on_sky("annulus", ring.positions, sizes, None, precision)
+        case SkyEllipticalAperture() as ellipse:
+            sizes = [ellipse.a.value, ellipse.b.value]
+            return _on_sky("ellipse", ellipse.positions, sizes, ellipse.theta.value, precision)
+        case SkyEllipticalAnnulus() as oval:
+            sizes = [oval.a_in.value, oval.b_in.value, oval.a_out.value, oval.b_out.value]
+            return _on_sky("ellipse", oval.positions, sizes, oval.theta.value, precision)
+        case SkyRectangularAperture() as box:
+            sizes = [box.w.value, box.h.value]
+            return _on_sky("box", box.positions, sizes, box.theta.value, precision)
+        case SkyRectangularAnnulus() as frame:
+            sizes = [frame.w_in.value, frame.h_in.value, frame.w_out.value, frame.h_out.value]
+            return _on_sky("box", frame.positions, sizes, frame.theta.value, precision)
+        case SkyPolygonAperture() as polygon:
+            shape = _Shape("polygon", [], [], "")
+            for corners in polygon.vertices():
+                shape.places.append(",".join([_degrees(corner, precision) for corner in corners]))
+                shape.frames.append(_frame(corners[0]))
+            return shape
+        case _:
+            raise ValueError("no such aperture")
+
+
+def _in_pixels(
+    name: str, positions: Array[f64, 2], sizes: list[f64], theta: f64 | None, precision: int,
+) -> _Shape:
+    """The shape `name` with `sizes` in pixels, turned `theta` radians."""
+    written = "".join([f",{_fixed(size, precision)}" for size in sizes])
+    if theta is not None:
+        written += f",{_fixed(theta * _RADIANS_TO_DEGREES, precision)}"
+    shape = _Shape(name.copy(), [], [], written)
+    for k in range(positions.shape[0]):
+        shape.places.append(_pixels(positions[k:k + 1, :].copy(), precision))
+        shape.frames.append("image")
+    return shape
+
+
+def _on_sky(
+    name: str, positions: list[SkyCoord], sizes: list[f64], theta: f64 | None, precision: int,
+) -> Raises[_Shape, ValueError]:
+    """The shape `name` with `sizes` in arcseconds, turned `theta` degrees from north."""
+    written = "".join([f",{_fixed(size, precision)}\"" for size in sizes])
+    if theta is not None:
+        written += f",{_fixed(theta + 90.0, precision)}"
+    shape = _Shape(name.copy(), [], [], written)
+    for position in positions:
+        shape.places.append(_degrees(position, precision))
+        shape.frames.append(_frame(position))
+    return shape
+
+
+def _pixels(points: Array[f64, 2], precision: int) -> str:
+    """Each row `(x, y)` of `points`, counted from 1 as DS9 does."""
+    return ",".join([
+        _fixed(points[k, 0] + 1.0, precision) + "," + _fixed(points[k, 1] + 1.0, precision)
+        for k in range(points.shape[0])
+    ])
+
+
+def _degrees(position: SkyCoord, precision: int) -> Raises[str, ValueError]:
+    """The longitude and latitude of `position` in its own frame, degrees."""
+    unit = unit_name(position.position.unit_code)
+    lon = angle_to(position.position.lon, unit, "deg")
+    lat = angle_to(position.position.lat, unit, "deg")
+    return _fixed(lon, precision) + "," + _fixed(lat, precision)
+
+
+def _frame(position: SkyCoord) -> Raises[str, ValueError]:
+    """DS9's name of the frame of `position`. Raises `ValueError` for one it does not have."""
+    name = position.frame_name.copy()
+    if name == "icrs" or name == "galactic":
+        return name
+    equinox = position.equinox1 + position.equinox2
+    if name == "fk4" and equinox != _B1950 or name != "fk4" and equinox != _J2000:
+        raise ValueError(f"a DS9 region file has {name} at its usual equinox only")
+    if name == "fk4" or name == "fk5":
+        return name
+    if name == "barycentricmeanecliptic":
+        return "ecliptic"
+    raise ValueError(f"a DS9 region file cannot hold positions in the frame {name}")
+
+
+def _fixed(value: f64, decimals: int) -> str:
+    """`value` with `decimals` digits after the point, 0 to 12."""
+    match decimals:
+        case 0:
+            return f"{value:.0f}"
+        case 1:
+            return f"{value:.1f}"
+        case 2:
+            return f"{value:.2f}"
+        case 3:
+            return f"{value:.3f}"
+        case 4:
+            return f"{value:.4f}"
+        case 5:
+            return f"{value:.5f}"
+        case 6:
+            return f"{value:.6f}"
+        case 7:
+            return f"{value:.7f}"
+        case 8:
+            return f"{value:.8f}"
+        case 9:
+            return f"{value:.9f}"
+        case 10:
+            return f"{value:.10f}"
+        case 11:
+            return f"{value:.11f}"
+        case _:
+            return f"{value:.12f}"
