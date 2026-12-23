@@ -37,6 +37,7 @@ GEO_MEAN_FRAME: Final = 15  # the geocentric mean ecliptic of an equinox, at a t
 GEO_TRUE_FRAME: Final = 16  # the geocentric true ecliptic of an equinox, at a time
 PRECESSED_FRAME: Final = 17  # GCRS precessed to the mean equator of an equinox, at a time
 GALACTOCENTRIC_FRAME: Final = 18  # x, y and z from the Galactic centre, `coordinates_dated_more`
+OFFSET_FRAME: Final = 19  # another frame turned about a position, `coordinates_offset`
 
 
 def frame_names() -> list[str]:

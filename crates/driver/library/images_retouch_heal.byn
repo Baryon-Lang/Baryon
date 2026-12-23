@@ -1,0 +1,181 @@
+"""Internal file of the image library (roadmap 4.8.17.2): a part of a picture laid on another so
+that its rim meets what is there, for `images.retouch`. A program cannot import this file.
+
+Source: Pérez, Gangnet and Blake (2003), "Poisson image editing", equations 2 to 7: the result has
+the differences between neighbours that the copy has, and the values of the picture around it. So
+the copy is changed by a smooth surface, each of whose values is the mean of its neighbours. That is
+solved by conjugate gradients (Hestenes and Stiefel 1952), led by a round of multigrid (Tatebe 1993,
+"The multigrid preconditioned conjugate gradient method").
+"""
+
+# What a place of the surface is.
+_NOTHING: Final[u8] = 0  # outside, and not to be asked
+_GIVEN: Final[u8] = 1  # on the rim, with its value given
+_WANTED: Final[u8] = 2  # inside
+
+# The solution is good enough when what is left over is this share of what there was.
+_LEFT: Final = 1e-6
+
+# The most rounds. About 15 are enough; a shape that needs more than these stays a little off.
+_MOST_ROUNDS: Final = 200
+
+# How often each size is smoothed on the way down, and as often on the way up.
+_SWEEPS: Final = 2
+
+# The share of a full step that one sweep goes. For this problem 0.8 calms the finest waves fastest.
+_CALM: Final = 0.8
+
+
+def healed(
+    under: Array[f32, 3], over: Array[f32, 3], mask: Array[f32, 2]
+) -> Array[f32, 3]:
+    """`over` with its colours led to those of `under` around the places where `mask` is above 0,
+    and clear elsewhere. Both are red, green, blue and alpha. Where `over` is clear nothing is
+    healed."""
+    rows, columns = mask.shape[0], mask.shape[1]
+    top, left, low, right = rows, columns, -1, -1
+    for row in range(rows):
+        for column in range(columns):
+            if mask[row, column] > f32(0.0):
+                top, low = min(top, row), max(low, row)
+                left, right = min(left, column), max(right, column)
+    out = Array.zeros((rows, columns, 4), f32)
+    if low < 0:
+        return out
+    # The part that counts, with the pixels next to it.
+    top, left = max(top - 1, 0), max(left - 1, 0)
+    height, width = min(low + 2, rows) - top, min(right + 2, columns) - left
+    kinds = Array.zeros((height, width), u8)
+    for row in range(height):
+        for column in range(width):
+            if over[top + row, left + column, 3] > f32(0.0):
+                inside = mask[top + row, left + column] > f32(0.0)
+                kinds[row, column] = _WANTED if inside else _GIVEN
+    for channel in range(3):
+        values = Array.zeros((height, width), f64)
+        for row in range(height):
+            for column in range(width):
+                if kinds[row, column] == _GIVEN:
+                    there = f64(under[top + row, left + column, channel])
+                    values[row, column] = there - f64(over[top + row, left + column, channel])
+        surface = _surface(values, kinds)
+        for row in range(height):
+            for column in range(width):
+                if kinds[row, column] == _WANTED:
+                    copied = f64(over[top + row, left + column, channel])
+                    out[top + row, left + column, channel] = f32(copied + surface[row, column])
+                    out[top + row, left + column, 3] = over[top + row, left + column, 3]
+    return out
+
+
+def _surface(values: Array[f64, 2], kinds: Array[u8, 2]) -> Array[f64, 2]:
+    """`values` with each wanted place the mean of its neighbours. A part that touches no given
+    place stays 0."""
+    height, width = values.shape
+    sizes = [kinds.copy()]
+    while sizes[-1].shape[0] > 2 or sizes[-1].shape[1] > 2:
+        sizes.append(_halved(sizes[-1]))
+    now = values.copy()
+    rest = _asked(now, kinds)
+    led = _led(sizes, 0, rest)
+    along = led.copy()
+    size = _product(rest, led)
+    enough = _LEFT * _LEFT * _product(rest, rest)
+    for _ in range(_MOST_ROUNDS):
+        if _product(rest, rest) <= enough:
+            break
+        # What a step changes is what it leaves unasked, with the other sign.
+        change = _asked(along, kinds)
+        step = -size / _product(along, change)
+        for row in prange(height):
+            for column in range(width):
+                now[row, column] += step * along[row, column]
+                rest[row, column] += step * change[row, column]
+        led = _led(sizes, 0, rest)
+        before = size
+        size = _product(rest, led)
+        for row in prange(height):
+            for column in range(width):
+                along[row, column] = led[row, column] + size / before * along[row, column]
+    return now
+
+
+def _led(sizes: list[Array[u8, 2]], at: int, rest: Array[f64, 2]) -> Array[f64, 2]:
+    """About the surface that asks for `rest`, with 0 at the given places: sweeps on this size, the
+    same on half the size for what they leave, and sweeps again."""
+    height, width = rest.shape
+    now = Array.zeros((height, width), f64)
+    for _ in range(_SWEEPS):
+        _sweep(now, rest, sizes[at])
+    if at + 1 < len(sizes):
+        left = _asked(now, sizes[at])
+        less = Array.zeros(((height + 1) // 2, (width + 1) // 2), f64)
+        for row in range(height):
+            for column in range(width):
+                if sizes[at][row, column] == _WANTED:
+                    less[row // 2, column // 2] += rest[row, column] + left[row, column]
+        rough = _led(sizes, at + 1, less)
+        for row in prange(height):
+            for column in range(width):
+                if sizes[at][row, column] == _WANTED:
+                    now[row, column] += rough[row // 2, column // 2]
+    for _ in range(_SWEEPS):
+        _sweep(now, rest, sizes[at])
+    return now
+
+
+def _sweep(now: InOut[Array[f64, 2]], rest: Array[f64, 2], kinds: Array[u8, 2]) -> None:
+    """Brings `now` a step nearer to the surface that asks for `rest`."""
+    height, width = rest.shape
+    left = _asked(now, kinds)
+    for row in prange(height):
+        for column in range(width):
+            if kinds[row, column] == _WANTED:
+                now[row, column] += 0.25 * _CALM * (rest[row, column] + left[row, column])
+
+
+def _halved(kinds: Array[u8, 2]) -> Array[u8, 2]:
+    """`kinds` on half the size. A given place wins over wanted ones beside it."""
+    height, width = kinds.shape
+    less = Array.zeros(((height + 1) // 2, (width + 1) // 2), u8)
+    for row in range(height):
+        for column in range(width):
+            here = kinds[row, column]
+            if here == _GIVEN or here == _WANTED and less[row // 2, column // 2] == _NOTHING:
+                less[row // 2, column // 2] = here
+    return less
+
+
+def _asked(surface: Array[f64, 2], kinds: Array[u8, 2]) -> Array[f64, 2]:
+    """For each wanted place, by how much its neighbours together are above it, each counted; 0
+    elsewhere. It is 0 everywhere once the surface is right."""
+    height, width = surface.shape
+    out = Array.zeros((height, width), f64)
+    for row in prange(height):
+        for column in range(width):
+            if kinds[row, column] != _WANTED:
+                continue
+            here, total = surface[row, column], 0.0
+            if row > 0 and kinds[row - 1, column] != _NOTHING:
+                total += surface[row - 1, column] - here
+            if row + 1 < height and kinds[row + 1, column] != _NOTHING:
+                total += surface[row + 1, column] - here
+            if column > 0 and kinds[row, column - 1] != _NOTHING:
+                total += surface[row, column - 1] - here
+            if column + 1 < width and kinds[row, column + 1] != _NOTHING:
+                total += surface[row, column + 1] - here
+            out[row, column] = total
+    return out
+
+
+def _product(one: Array[f64, 2], other: Array[f64, 2]) -> f64:
+    """The products of `one` and `other` place by place, added up row by row, so that the sum does
+    not depend on how many cores share the work."""
+    rows, columns = one.shape
+    sums = Array.zeros((rows,), f64)
+    for row in prange(rows):
+        total = 0.0
+        for column in range(columns):
+            total += one[row, column] * other[row, column]
+        sums[row] = total
+    return sums.sum()

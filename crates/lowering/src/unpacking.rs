@@ -16,12 +16,15 @@ use mir::{
     Argument, BinaryOperator, Builtin, Callee, Check, Constant, Local, Operand, Place, Projection,
     Rvalue, TerminatorKind,
 };
-use syntax::{NodeId, Role};
+use syntax::{NodeId, Role, SyntaxKind};
 use types::{Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// `a, b, … = value`, with the tuple of targets `targets`.
     pub(crate) fn unpack(&mut self, targets: NodeId, value: NodeId) {
+        if let Some(places) = self.swapped_places(targets, value) {
+            return self.swap(places, targets);
+        }
         let ty = self.ty(value);
         if let &TypeKind::List(element) = ty.kind(self.db) {
             if self.is_copy(element) {
@@ -42,6 +45,57 @@ impl<'db> Builder<'db> {
         } else {
             self.unpack_place(targets, &Place::from(whole), ty);
             self.drop_later(whole);
+        }
+    }
+
+    /// The two places in `value` when `targets = value` swaps two elements or fields that move:
+    /// `xs[i], xs[j] = xs[j], xs[i]`. The checker lets nothing else move out of an element, and
+    /// a dictionary's value or a library type's is stored by a call.
+    fn swapped_places(&self, targets: NodeId, value: NodeId) -> Option<[NodeId; 2]> {
+        if self.tree.kind(value) != SyntaxKind::Tuple {
+            return None;
+        }
+        let items = |node| {
+            let items: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
+            <[NodeId; 2]>::try_from(items).ok()
+        };
+        let ([first, second], places) = (items(targets)?, items(value)?);
+        let text = |node| self.tree.text(node, self.text);
+        let crossed = text(first) == text(places[1]) && text(second) == text(places[0]);
+        let moves = places.into_iter().all(|place| {
+            let holder = self.tree.child(place, Role::Value);
+            let holder = holder.map(|holder| self.ty(holder).kind(self.db));
+            !self.is_copy(self.ty(place))
+                && match self.tree.kind(place) {
+                    SyntaxKind::Subscript => matches!(holder, Some(TypeKind::List(_))),
+                    SyntaxKind::Attribute => matches!(holder, Some(TypeKind::Struct(_))),
+                    _ => false,
+                }
+        });
+        (crossed && moves).then_some(places)
+    }
+
+    /// Trades the values of two `places`, the value of a swap to `targets`, as they lie in
+    /// memory (roadmap 1.7.84). Each place is worked out and checked once, and both are filled
+    /// again, so nothing is copied, dropped or left empty; two equal indices put the value back.
+    ///
+    /// Cost: the size of the two values, not of what they own.
+    fn swap(&mut self, places: [NodeId; 2], targets: NodeId) {
+        let mut held = Vec::new();
+        for node in places {
+            let Some((place, ty)) = self.target(node) else {
+                return;
+            };
+            let value = Place::from(self.temporary(ty, node));
+            held.push((place, value));
+        }
+        for (place, value) in &held {
+            let bits = Rvalue::Use(Operand::Copy(place.clone()));
+            self.assign(value.clone(), bits, targets);
+        }
+        for ((place, _), (_, value)) in held.iter().zip(held.iter().rev()) {
+            let bits = Rvalue::Use(Operand::Copy(value.clone()));
+            self.assign(place.clone(), bits, targets);
         }
     }
 
@@ -159,7 +213,7 @@ impl<'db> Builder<'db> {
     /// Assigns the part of the unpacked value at `source`, of type `from`, to `target`, which
     /// may itself be a tuple of targets. A `for` loop assigns each element this way too.
     pub(crate) fn assign_part(&mut self, target: NodeId, source: Place, from: Type<'db>) {
-        if self.tree.kind(target) == syntax::SyntaxKind::Tuple {
+        if self.tree.kind(target) == SyntaxKind::Tuple {
             return self.unpack_place(target, &source, from);
         }
         if self.is_dict_subscript(target) {

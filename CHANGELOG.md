@@ -341,6 +341,99 @@ Changes merged since 0.5.0. They become the notes of the next release.
   whatever a `for` loop goes over: a `dict`, `d.items()`, `range`, `zip`, `enumerate`, `reversed`,
   the characters of a `str`, a tuple or an array. `sorted(stars, key=f)` takes a list of any type
   that has a copy ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.65 and 1.7.66).
+- `names[i], names[j] = names[j], names[i]` swaps two elements of any type, and two fields the
+  same way, without a copy
+  ([Tuple assignment](docs/reference/values-and-references.md#tuple-assignment), roadmap 1.7.84).
+- A time series of a million rows, from `Time` to BJD_TDB, `AltAz` and airmass, takes 0.82 s on one
+  core instead of 1.09, with the same digits: building a `Time` of many numbers is three times as
+  fast, `light_travel_time` a quarter faster and `AltAz` a fifth (roadmap 4.2.17.1).
+- A time series of a million rows, from `Time` to BJD_TDB, `AltAz` and airmass, takes 0.65 s on one
+  core instead of 1.09, with the same digits: building a `Time` of many numbers is three times as
+  fast, `light_travel_time` a quarter faster and `AltAz` about twice as fast (roadmap 4.2.17.1 and
+  4.2.17.2).
+- A `SkyCoord` of a million directions goes into `AltAz` at one time in 0.12 s on one core, where it
+  took 0.28 s, and in 0.05 s on 4, with the same digits (roadmap 4.2.17.2).
+- `groupby` by one column of whole numbers, text or `bool`s runs on every core and does not sort the
+  rows when each reduction is a sum of floats or a mean: 10 million rows in 1,000 groups take
+  0.035 s on 4 cores and 0.15 s on one, where they took 0.29 s, with the same digits on any number
+  of cores (roadmap 3.13.28).
+- The sum or mean of a group whose running total passes the largest `f64` on the way and comes back
+  is the exact sum, where it was infinite (roadmap 3.13.28).
+- `size`, `count`, `min`, `max`, `first`, `last`, `var`, `std` and the sum of whole numbers by one
+  such column do not sort the rows either: the `max` of 10 million rows takes 0.02 s on 4 cores and
+  0.09 s on one, where it took 0.31 s, and the `std` 0.07 s and 0.20 s, where it took 0.37 s, with
+  the same digits (roadmap 3.13.31).
+- **`fits.open`** lists the HDUs of a FITS file, for reading, as AstroPy's does: `hdul[1]`,
+  `hdul["SCI"]`, `hdul["SCI", 2]`, loops, `with`, and each HDU's `header`, `name`, `ver` and
+  `is_image`. `image: Array[f32, 2] = hdul[1].data` reads its image, and
+  `stars: DataFrame[Star] = hdul["CAT"].data` its table, from the file on each use; `baryon
+  check` warns of one repeated in a loop
+  ([reference](docs/reference/data-files.md#opening-a-file), roadmap 4.2.19.2).
+- `astrobaryon.coordinates` gains AstroPy's functions of angles and points: `angular_separation`,
+  `position_angle`, `offset_by`, `cartesian_to_spherical`, `spherical_to_cartesian`,
+  `rotation_matrix`, `is_rotation_or_reflection`, `golden_spiral_grid`,
+  `uniform_spherical_random_surface` and `get_icrs_coordinates`; the constellation a position is
+  in, `get_constellation`; and matching by the distance in space, `match_coordinates_3d` and
+  `search_around_3d`, with their `SkyCoord` methods. All but the random points are AstroPy 8.0.3's
+  to the last bit ([reference](docs/reference/sky-functions.md), roadmap 4.2.18.1).
+- `SkyOffsetFrame`, the frame of offsets from a target, and `SkyCoord`'s `skyoffset_frame`,
+  `spherical_offsets_to`, `spherical_offsets_by` and `directional_offset_by`, for one position or
+  many, AstroPy 8.0.3's to the last bit. An origin keeps its equinox, time and place, which AstroPy
+  forgets ([reference](docs/reference/sky-offsets.md), roadmap 4.2.18.3).
+- **Moving pictures and frames.** [`images.transforms`](docs/reference/image-transforms.md)
+  scales, rotates, shears, shifts and tilts a picture or an array in one pass, with linear, cubic,
+  Mitchell and Lanczos kernels: `resample(frame, move, kernel=Kernel.LANCZOS, clamp=Clamp.BELOW)`.
+  NaN counts as missing, `conserve_flux=True` keeps the sums of stars, and the clamp removes the
+  dark rings round them. `Transform.from_points` finds how two lists of the same places differ, and
+  `match_stars` finds which stars of two frames are the same, however the frames are turned,
+  scaled or mirrored, or says that they do not match. `match_frames` finds the shift between frames
+  of the Moon or a planet, which have no stars
+  ([Line up and stack a night's frames](docs/guide/astronomy-align.md), roadmap 4.8.9, 4.9.9.1,
+  4.9.9.2).
+- `images.stacking.drizzle` puts shifted frames together on a finer grid without resampling them, by
+  the method of Fruchter and Hook. With `color="R"` it takes raw frames of a colour camera and fills
+  in no colours, which made drawn red stars a fifth narrower. The numbers are those of STScI's
+  `drizzle` ([reference](docs/reference/image-drizzle.md), roadmap 4.9.12).
+- `images.stacking.match_levels` works out the scale, the sky level and the weight of each frame of a
+  stack from its stars, its sky and its noise
+  ([reference](docs/reference/image-stacking.md#frames-that-differ), roadmap 4.9.10.6).
+- `images.stacking` has three more rules for throwing out satellites and cosmic rays:
+  `WinsorizedClip()`, the best choice from 8 frames on, `DriftClip()`, for a sky that brightens or
+  fades through the night, and `LinearFitClip()`, a line through the sorted values
+  ([reference](docs/reference/image-stacking.md#throwing-out-what-is-far-off), roadmap 4.9.10.5).
+- Tile-compressed FITS images read faster: the `RICE_1` decoder takes several bits at once and tiles
+  are decoded on every core. A 2048 by 2048 image of dithered `f32`s takes 0.06 s instead of 0.12
+  ([reference](docs/reference/fits-compressed.md), roadmap 4.2.5.9).
+- **Stacking frames.** [`images.stacking`](docs/reference/image-stacking.md) makes one deep frame
+  of many aligned ones, and leaves out satellites and cosmic rays: `stack(frames,
+  clip=SigmaClip(3.0))` takes the mean or the median at each pixel, with a weight, a scale and an
+  offset for each frame, and says how many frames each pixel used. Given paths of `.npy` or FITS
+  files, compressed ones too, it reads some rows of each at a time, so 100 frames of 4096 by 4096
+  stack in 450 MB. The numbers are ccdproc's and AstroPy's to the last bit (roadmap 4.9.10).
+- **Paths and vector layers.** [`images.paths`](docs/reference/image-paths.md) has curves through
+  nodes, drawn step by step, as whole shapes or read from SVG text, that fill, stroke with caps,
+  joins and dashes, or select a part of a picture; an outline of a selection comes back as a path.
+  `images.vectors` keeps a path with its fill and pen to change until it is drawn. Previews, like
+  every module of the image library (roadmap 4.8.14).
+- **Brushes, fills and retouching.** [`images.brushes`](docs/reference/image-brushes.md) paints,
+  erases and smudges along a path or as a pen moves, with round, square, diamond or picture tips
+  that follow pressure, speed, tilt and chance. [`images.fills`](docs/reference/image-fills.md) has
+  gradients, patterns and the bucket, [`images.resources`](docs/reference/image-resources.md)
+  reads GIMP's palettes, gradients, patterns and brushes,
+  [`images.retouch`](docs/reference/image-retouch.md) clones, heals, dodges and burns, and
+  [`images.symmetry`](docs/reference/image-symmetry.md) repeats a path (roadmap 4.8.16, 4.8.17).
+- **Text on pictures.** [`images.fonts`](docs/reference/image-text.md) turns text into a path, in
+  the built-in font or any TrueType or OpenType file, with kerning, ligatures and accents, broken
+  into lines or along a curve. Scripts that need shaping, such as Arabic, are an error for now
+  (roadmap 4.8.15).
+- **Noise, patterns and fractals.** [`images.render`](docs/reference/image-render.md) makes
+  Perlin and simplex noise, cells, checkerboards, grids, ripples and the Mandelbrot and Julia sets;
+  `images.flames` draws fractal flames and ferns, and `images.figures` spirograph curves and mazes
+  as paths (roadmap 4.8.11).
+- **Tone mapping and dithering.** Five more functions of `images.filters`, on
+  [a page of their own](docs/reference/image-range.md): `tone_map` brings a wide range of brightness
+  onto a screen, `stress` and `retinex` open dark and bright parts at once, `color_to_grey` keeps
+  colours apart in grey, and `dither` makes do with few colours (roadmap 4.8.6).
 
 ### Changed
 
@@ -515,6 +608,14 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `sum` of a list of floats takes about 14% less time, with the same result bit for bit, rounding
   error included ([Everyday built-in functions](docs/reference/built-in-functions.md), roadmap
   1.7.70).
+- `BoxLeastSquares`' `"fast"` method is faster than AstroPy's compiled C, with the same answers to
+  the bit: one star's light curve from a TESS sector takes 1.91 s on one core against 3.16 s, where
+  Baryon was 1.25 times slower ([BLS cost](docs/reference/astrobaryon-bls.md#cost), roadmap
+  4.2.14.9 and 4.2.14.10).
+- `LombScargle`'s `"fast"` method is 2.7 times faster than it was: 30 ms for the same star, against
+  55 ms in AstroPy. Every method keeps more digits on a long light curve, where its peaks' heights
+  are now as close to the exact ones as AstroPy's
+  ([Lomb-Scargle cost](docs/reference/astrobaryon-lombscargle.md#cost), roadmap 4.2.14.11).
 
 ### Fixed
 
@@ -578,6 +679,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   Before, the build stopped with "clang could not compile the program".
 - `break` or `continue` outside every loop is an error. Before, it compiled, and the rest of the
   function was left out.
+- A library function with several definitions converts a quantity given in another unit of the kind
+  its parameter names, as other functions do: `search_around_sky(a, b, 10.0 * u.arcsec)` was refused
+  ([#2461](https://github.com/Baryon-Lang/Baryon/issues/2461), roadmap 4.2.18.2).
+- Repeating a list or a text more often than memory holds, `[0.0] * 10**15`, stops the program at
+  once with `out of memory`, where it first filled the memory, and an empty list repeats at once
+  ([Lists](docs/reference/collection-types.md#lists), issue #2524, roadmap 1.9.1441).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
