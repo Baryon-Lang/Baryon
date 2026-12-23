@@ -49,7 +49,7 @@ def circular_photometry(
     circular: Array[bool, 1] = Array.zeros(count, bool) | True
     positions: Array[f64, 2] = Array.zeros((count, 2))
     valid: Array[bool, 1] = Array.zeros(count, bool)
-    limit = float(max_aperture_size(inputs.data))
+    limit = float(max_aperture_size(inputs))
     for k in range(count):
         valid[k] = not all_masked[k] and isfinite(xcen[k]) and isfinite(ycen[k])
         valid[k] = valid[k] and isfinite(radius) and 2.0 * radius + 2.0 <= limit
@@ -103,7 +103,7 @@ def _solved(
     ixmax = ceil(xc + max_radius + 0.5)
     iymin = floor(yc - max_radius + 0.5)
     iymax = ceil(yc + max_radius + 0.5)
-    if (iymax - iymin) * (ixmax - ixmin) > float(max_aperture_size(inputs.data)):
+    if (iymax - iymin) * (ixmax - ixmin) > float(max_aperture_size(inputs)):
         return nan
     x0 = int(max(ixmin, 0.0))
     x1 = int(min(ixmax, float(columns)))

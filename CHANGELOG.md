@@ -12,6 +12,9 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Added
 
+- `for source in catalog` over a `SourceCatalog` keeps the image around each source, not a copy of
+  the whole one: 0.018 ms a source at any image size, where Photutils takes 0.26 ms
+  ([reference](docs/reference/photutils-catalog.md#choosing-sources), roadmap 4.7.36).
 - Photutils-Baryon's lists of sources take an index, a slice, a list of places or a mask, as
   Photutils' do: `catalog[catalog.kron_flux > 100.0]`, `stats[0]`, `isolist[2:5]`, and
   `apertures[flux > 100.0]` for every aperture shape; `segm[10:50, 20:80]` cuts a segmentation image

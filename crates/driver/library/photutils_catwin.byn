@@ -68,7 +68,7 @@ def windowed(
         var_x=Array.zeros(count) + nan, var_y=Array.zeros(count) + nan,
         cov_xy=Array.zeros(count) + nan, fallback=Array.zeros(count, bool),
     )
-    limit = float(max_aperture_size(inputs.data))
+    limit = float(max_aperture_size(inputs))
     for k in prange(count):
         found.fallback[k] = not isfinite(half_light[k])
         if found.fallback[k]:

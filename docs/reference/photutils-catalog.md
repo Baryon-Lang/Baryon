@@ -397,9 +397,13 @@ It prints, as Photutils does:
 [3 2 1 4] 2
 ```
 
-Each catalog made this way copies the images, as the methods that measure need them, so `for source
-in catalog:` copies them once for each source: 40 ms each for an image of 2000 x 2000 pixels. To go
-through many sources, loop over their places and read the arrays, `catalog.x_centroid[k]`.
+`for source in catalog:` goes through the sources one at a time. A source taken by its place, in a
+loop or as `catalog[3]`, keeps the part of the images around it: its bounding box and 32 pixels about
+it, and twice its Kron aperture about its centroid. That costs 0.018 ms a source, whatever the size
+of the image; Photutils takes 0.26 ms. Every property and method gives what the whole catalog gives,
+but a method asked to measure past that part, such as `source.circular_photometry(200.0)`, raises
+`ValueError`. `catalog.select_label(label)`, a slice, a list and a mask keep the whole images: one
+copy for each such catalog, 22 ms at 2000 x 2000 pixels.
 
 ### Cost
 
@@ -436,7 +440,7 @@ up to 16 passes over a Gaussian window per source.
 | `catalog.make_circular_apertures(radius)`, `local_background_aperture` | The same | Always a list |
 | `catalog.plot_kron_apertures(ax=ax, color="w")`, `plot_circular_apertures(5, ax=ax)` | `plot_kron_apertures(ax, color="w")`, `plot_circular_apertures(5.0, ax)` | As for [an aperture's `plot`](photutils-aperture.md#drawing-apertures) |
 | `catalog.select_label(3)`, `catalog.select_labels([5, 2])` | The same | `select_label` gives a catalog of one source, whose properties are arrays |
-| `catalog[0]`, `catalog[2:5]`, `catalog[[4, 0]]`, `catalog[mask]`, `len(catalog)`, `for source in catalog` | The same | A catalog of one source keeps its arrays and can be indexed, where Photutils raises `TypeError`; each copies the images; a place past the ends panics |
+| `catalog[0]`, `catalog[2:5]`, `catalog[[4, 0]]`, `catalog[mask]`, `len(catalog)`, `for source in catalog` | The same | A catalog of one source keeps its arrays and can be indexed, where Photutils raises `TypeError`; `catalog[0]` and a loop keep the image around the source alone, and measuring past it raises `ValueError`; a place past the ends panics |
 | `SourceCatalog(data, segm, detection_catalog=detection)` | The same | A `detection` of some of the sources raises `ValueError` |
 | Quadratic centroids with a masked pixel in the 3 x 3 box | Within 1e-13 | The pseudo-inverse comes from Baryon's singular value decomposition, not LAPACK's |
 | `decode_segmentation_flags(flags, return_bit_values=True)` | Not built | Names only |
