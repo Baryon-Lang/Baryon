@@ -1,5 +1,5 @@
 //! A number type passed to a standard-library function (decision 0096, amendment of 2026-12-23,
-//! roadmap 1.7.44), end to end: a library file of the test's own, under `<std>/`, has `pixel`
+//! roadmap 1.7.46), end to end: a library file of the test's own, under `<std>/`, has `pixel`
 //! with an overload for each of three types and `depth` with one, and a program names the type
 //! it wants. The rendered diagnostics are compared in full.
 //!

@@ -156,6 +156,14 @@ def _down[T: Number](
         for i in range(weights.counts[row]):
             weight = weights.values[row, i]
             source = weights.firsts[row] + i
+            if channels == 3:
+                # The same with each channel named, which the compiler can do several of at once.
+                # Four channels gained nothing measurable from it.
+                for column in range(columns):
+                    totals[column, 0] += load(samples[source, column, 0]) * weight
+                    totals[column, 1] += load(samples[source, column, 1]) * weight
+                    totals[column, 2] += load(samples[source, column, 2]) * weight
+                continue
             for column in range(columns):
                 for channel in range(channels):
                     totals[column, channel] += load(samples[source, column, channel]) * weight
@@ -230,3 +238,23 @@ def _curve(filter: Resampling, at: f64) -> f64:
 def _sinc(at: f64) -> f64:
     """sin(πx) / πx, and 1 at 0."""
     return 1.0 if at == 0.0 else sin(at * pi) / (at * pi)
+
+
+def fitted(held: tuple[int, int], size: tuple[int, int]) -> tuple[int, int]:
+    """The width and height of a picture of `held` shrunk to fit in `size`, one side of it met and
+    the other, 1 at least, the whole number that keeps the proportions best."""
+    width, height = size
+    aspect = f64(held[0]) / f64(held[1])
+    if f64(width) / f64(height) >= aspect:
+        wide = f64(height) * aspect
+        low = int(floor(wide))
+        high = int(ceil(wide))
+        nearer = abs(aspect - f64(low) / f64(height)) <= abs(aspect - f64(high) / f64(height))
+        return max(low if nearer else high, 1), height
+    tall = f64(width) / aspect
+    low = int(floor(tall))
+    high = int(ceil(tall))
+    nearer = low == 0 or abs(aspect - f64(width) / f64(low)) <= abs(
+        aspect - f64(width) / f64(high)
+    )
+    return width, max(low if nearer else high, 1)

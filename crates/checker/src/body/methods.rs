@@ -177,27 +177,29 @@ impl<'db> Body<'db> {
                 // among those of the struct that defines it, which may be one `base` embeds
                 // (roadmap 1.9.988).
                 let defines = Type::new(self.db, TypeKind::Struct(owner));
-                let overloads = self.operator_methods(defines, &callee);
-                let (item, signature) = if overloads.len() > 1 {
-                    match self.choose_method(node, &callee, &overloads, 1, arguments) {
+                let overloads = self.overloads_on_value(defines, &callee);
+                let (item, signature) = match overloads.as_slice() {
+                    // The method's type parameters are named in the file that defines it,
+                    // which for one promoted from an embedded struct may be another file than
+                    // `base`'s: substituted in `base`'s, `T` stayed open (roadmap 1.9.858).
+                    [] => (
+                        item,
+                        relations::substitute_signature(
+                            self.db,
+                            signature,
+                            item.file(self.db),
+                            &parameters,
+                            &type_arguments,
+                        ),
+                    ),
+                    [only] => only.clone(),
+                    _ => match self.choose_method(node, &callee, &overloads, 1, arguments) {
                         Ok(chosen) => chosen,
                         Err(error) => {
                             self.untyped(arguments);
                             return error;
                         }
-                    }
-                } else {
-                    // The method's type parameters are named in the file that defines it,
-                    // which for one promoted from an embedded struct may be another file than
-                    // `base`'s: substituted in `base`'s, `T` stayed open (roadmap 1.9.858).
-                    let signature = relations::substitute_signature(
-                        self.db,
-                        signature,
-                        item.file(self.db),
-                        &parameters,
-                        &type_arguments,
-                    );
-                    (item, signature)
+                    },
                 };
                 if let Some(error) =
                     self.wrong_value_receiver(function, &callee, &signature, (base, nominal))
