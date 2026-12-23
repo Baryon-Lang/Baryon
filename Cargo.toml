@@ -68,3 +68,19 @@ unwrap_used = "warn"
 [profile.release]
 codegen-units = 1
 lto = "thin"
+
+# Debug builds, which every test runs on, keep the file and line of each call for backtraces and
+# leave out the types and variables a debugger shows: the build folder is half the size. To step
+# through Baryon in a debugger, set CARGO_PROFILE_DEV_DEBUG=full.
+[profile.dev]
+debug = "line-tables-only"
+
+# External crates and the runtime are optimized in debug builds too. They are rarely rebuilt, and
+# every test program is compiled with the first and runs on the second. The compiler's own crates
+# are not: that would make tests a little faster still, but a rebuild after an edit five times
+# slower. Overflow checks and debug assertions stay on in all of them.
+[profile.dev.package."*"]
+opt-level = 1
+
+[profile.dev.package.runtime]
+opt-level = 1
