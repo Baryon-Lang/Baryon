@@ -40,6 +40,19 @@ cannot be read from the output, and **Red Eye Removal**. Each waits for a publis
 | `temperature_gains` | Published: Krystek (1985). It differs a little from GIMP's |
 | `color_to_alpha` | Published: the manual says what the two thresholds do. Tried: how they act on each channel |
 
+## Parts of a colour and other colours (`images_parts`, `images_recolor`)
+
+| Function | Source |
+| --- | --- |
+| `parts_of`, `color_of` | Published: the manual names the models. BT.601 and BT.709 give lightness and colour differences. Read off: a straight line through the 400 colours of the chart gives the scale of each part, to 0.000002: L* by 100, a* and b* by 255 with 0 in the middle, chroma by 200, hues by a full turn. GIMP's models whose names end in 256 give the same numbers in float |
+| `gradient_color` | Published: the manual |
+| `palette_entry` | Published: the manual. Tried: equal parts, or the nearest colour |
+| `brightness` | Published: the manual speaks of how dark or light a pixel is. Tried: eight measures. The sRGB number of the luminance fits both tools, to 0.00002 |
+| `hue_moved`, `hues_rotated` | Published: the manual. Not compared with GIMP. That it works in HSV is our choice |
+
+Color Exchange and Alien Map are left out. The manual does not say what they work out, and the author
+remembers some of it.
+
 ## The whole picture first (`images_spread`)
 
 | Function | Source |

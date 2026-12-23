@@ -25,6 +25,8 @@ from hues import cleared, hue_changed, hue_names
 from lens import is_fair, lens, lens_names
 from local import soft_names, softly, spot_names, spotted
 from maps import map_names, mapped
+from images_parts import Model
+from parts import model_names, models, parted, parts_apart, recolored, rotated, whole_again
 from smooth import smooth, smooth_names
 from spread import spread, spread_names
 from tones import adjusted, bent, curves, names
@@ -354,6 +356,25 @@ def maps() -> Raises[None, OSError | ValueError]:
         judged(name, seen_apart(mapped(case, soft), theirs), POINTWISE)
 
 
+def parts() -> Raises[None, OSError | ValueError]:
+    """Decompose and Compose, and the tools that give a picture other colours."""
+    chart = Image.open("chart.png").to_array(u16).astype(f64) / 65535.0
+    given: Array[f32, 4] = Array.load("parts.npy")
+    assert given.shape[0] == len(models()), "every model has a name"
+    for case, model in enumerate(models()):
+        ours, name = parted(chart, model), model_names()[case].copy()
+        worst = parts_apart(ours, given[case, :, :, :].astype(f64), model)
+        in_lab = model == Model.LAB or model == Model.LCH
+        judged(f"parts of {name}", worst, COLORS if in_lab else POINTWISE)
+        judged(f"{name} put together", whole_again(chart, ours, model), 1e-12)
+    maps: Array[f32, 4] = Array.load("recolored.npy")
+    gradient = abs(recolored(chart, False) - maps[0, :, :, :].astype(f64)).max()
+    judged("gradient map", gradient, POINTWISE)
+    palette = abs(recolored(chart, True) - maps[1, :, :, :].astype(f64)).max()
+    judged("palette map", palette, POINTWISE)
+    rotated()
+
+
 def seen_apart(ours: Array[f64, 3], theirs: Array[f64, 3]) -> f64:
     """The largest difference of two pictures in alpha or in colour times alpha, which is what is
     seen of a colour."""
@@ -393,4 +414,5 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
     outlines()
     surroundings()
     maps()
+    parts()
     files()

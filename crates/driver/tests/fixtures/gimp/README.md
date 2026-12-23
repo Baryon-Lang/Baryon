@@ -29,11 +29,12 @@ because they came from memory of that source.
 | `edges.npy`, `sharpen.npy` | `soft.png` after `EDGES` of `edges.py`, and `spot.png` after `SHARPENS`, in linear light but for Edge |
 | `local.npy`, `wider.npy` | `soft.png` after `SOFTS` of `local.py`, and `spot.png` after `SPOTS`, in linear light |
 | `maps.npy` | `soft.png` after each case of `maps.py`, in linear light |
+| `parts.npy`, `recolored.npy` | The chart split by Decompose into each of the `MODELS` of `parts.py`, four parts a pixel, and the chart after Gradient Map and Palette Map |
 | `curves.npy` | 256 greys after each curve of `tones.py` |
-| `marks.byn`, `tones.byn`, `hues.byn`, `spread.byn`, `blend.byn`, `blur.byn`, `smooth.byn`, `lens.byn`, `edges.byn`, `local.byn`, `maps.byn` | The program that compares |
+| `marks.byn`, `tones.byn`, `hues.byn`, `spread.byn`, `blend.byn`, `blur.byn`, `smooth.byn`, `lens.byn`, `edges.byn`, `local.byn`, `maps.byn`, `parts.byn` | The program that compares |
 | [`sources.md`](sources.md) | Where each filter comes from: a publication, or what was read off GIMP's output |
 | `prepare_gimp.sh` | Unpacks GIMP 3.2.2 from Ubuntu's archive into a folder of its own |
-| `record.py`, `inside_gimp.py`, `tones.py`, `hues.py`, `spread.py`, `blend.py`, `blur.py`, `edges.py`, `local.py`, `maps.py` | The scripts that write the files above, all but the first run by GIMP |
+| `record.py`, `inside_gimp.py`, `tones.py`, `hues.py`, `spread.py`, `blend.py`, `blur.py`, `edges.py`, `local.py`, `maps.py`, `parts.py` | The scripts that write the files above, all but the first run by GIMP |
 
 ## The marks
 
@@ -45,6 +46,8 @@ because they came from memory of that source.
 | Hue-saturation, colour balance, colorize and colour to alpha | 1e-5 | 1.5e-6 |
 | Hue-chroma | 0.01 in CIEDE2000 | 0.0072 |
 | Colour temperature | 0.5 in CIEDE2000 | 0.24 |
+| Decompose into HSV, HSL, CMYK, BT.601 and BT.709, Gradient Map and Palette Map | 1e-5 | 1.1e-6 |
+| Decompose into Lab and LCh | 0.01 in CIEDE2000 | 0.0024 |
 | Stretch contrast, white balance and equalize, the last two on 8 bits as well | 1e-5 | 1.4e-6 |
 | Colour enhance | 0.01 in CIEDE2000 | 0.0005 |
 | The layer modes: 29 of the 33, and 8 cases of compositing at 60% | 1e-5 | 9.2e-6 in Dodge, 7.4e-6 in the rest |

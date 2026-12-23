@@ -194,6 +194,31 @@ distance map, nothing dark: within 1e-05
 normal map: within 1e-05
 normal map, full z: within 1e-05
 normal map, tiled: within 1e-05
+parts of HSV: within 1e-05
+HSV put together: within 1e-12
+parts of HSL: within 1e-05
+HSL put together: within 1e-12
+parts of CMYK: within 1e-05
+CMYK put together: within 1e-12
+parts of Lab: within 0.01
+Lab put together: within 1e-12
+parts of LCh: within 0.01
+LCh put together: within 1e-12
+parts of BT.601: within 1e-05
+BT.601 put together: within 1e-12
+parts of BT.709: within 1e-05
+BT.709 put together: within 1e-12
+gradient map: within 1e-05
+palette map: within 1e-05
+hues moved: ['200.0', '240.0', '280.0', '31.0', '329.0']
+backwards: ['280.0', '240.0', '200.0', '31.0', '329.0']
+and back: ['330.0', '0.0', '30.0', '199.0']
+rotated red: 0.2000 0.2000 0.8000
+rotated green: 0.2000 0.8000 0.2000
+rotated grey: 0.5000 0.5000 0.5000
+rotated grey, changed: 0.5000 0.2500 0.2500
+rotated grey, treated: 0.2500 0.2500 0.5000
+one colour: 0.25 0.25 0.25 0
 rgb8.png: RGB, equal
 rgba8.png: RGBA, equal
 grey8.png: L, equal
@@ -227,6 +252,15 @@ fn results_are_within_the_marks_of_gimp() -> io::Result<()> {
                 include_str!("../../library/images_local.byn"),
             ),
             ("maps.byn", include_str!("../fixtures/gimp/maps.byn")),
+            ("parts.byn", include_str!("../fixtures/gimp/parts.byn")),
+            (
+                "images_parts.byn",
+                include_str!("../../library/images_parts.byn"),
+            ),
+            (
+                "images_recolor.byn",
+                include_str!("../../library/images_recolor.byn"),
+            ),
             (
                 "images_maps.byn",
                 include_str!("../../library/images_maps.byn"),
