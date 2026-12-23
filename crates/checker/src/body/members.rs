@@ -224,7 +224,7 @@ impl<'db> Body<'db> {
     }
 
     /// Whether a value of type `ty` has no fields or methods in version 0, so any name after a
-    /// dot but an enum member's `name` is an error: a `str` (other than `copy`, which the caller
+    /// dot but an enum member's `name` and `value` is an error: a `str` (other than `copy`, which the caller
     /// handles), a real number, `bool`, an enum value, a tuple or `None`. A complex number's
     /// `real`, `imag` and `conjugate()` are checked before this (the `complex` module). `Array`,
     /// `Fixed`, `list`, structs and the standard library's types have their own.
@@ -254,11 +254,13 @@ impl<'db> Body<'db> {
             )
     }
 
-    /// `base.name` on a value whose type has no fields: the `str` an enum member's `name` gives
+    /// `base.name` on a value whose type has no fields: an enum member's `name` or `value`
     /// (roadmap 1.7.52), and an error for anything else.
     fn fieldless_attribute(&mut self, node: NodeId, base: Type<'db>, name: &str) -> Type<'db> {
-        if name == "name" && matches!(base.kind(self.db), TypeKind::Enum(_)) {
-            return Type::new(self.db, TypeKind::Str);
+        match (name, base.kind(self.db)) {
+            ("name", TypeKind::Enum(_)) => return Type::new(self.db, TypeKind::Str),
+            ("value", TypeKind::Enum(nominal)) => return self.member_value(node, nominal),
+            _ => {}
         }
         self.no_member(node, base, name, false)
     }
@@ -294,8 +296,8 @@ impl<'db> Body<'db> {
             }
             TypeKind::Unit(_) => "a unit multiplies, divides and takes a power; it has no members",
             TypeKind::Enum(_) => {
-                "an enum member has `name`, its name in the class; `value` is not built yet \
-                 (roadmap 1.7.52)"
+                "an enum member has `name`, its name in the class, and `value`, what is written \
+                 after it"
             }
             _ => "version 0 defines no methods or attributes on numbers, `bool` or tuples",
         };

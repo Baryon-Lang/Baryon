@@ -163,6 +163,14 @@ impl<'db> Body<'db> {
         arguments: &Arguments,
     ) -> Type<'db> {
         self.untyped(arguments);
+        if (module, member) == ("enum", "auto") {
+            return self.lowerer.error(
+                node,
+                "`auto()` is the value of an enum member",
+                "not a member's value",
+                Some("write it in the class, such as `GAS = auto()`"),
+            );
+        }
         let message = format!("`{module}.{member}` is not in Baryon yet");
         let hint = format!(
             "the language reference lists what `{module}` has; the roadmap's Ideas table is the \
