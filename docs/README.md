@@ -52,6 +52,8 @@ each as written, so every program in them builds and prints what the page shows.
     camera frame into light with an error for every pixel, measures stars that overlap, fits a
     galaxy's emission lines and draws a finding chart, each program beside its AstroPy and
     Photutils version.
+16. [Line up and stack a night's frames](guide/astronomy-align.md) finds the stars in five
+    exposures, matches them, moves each frame onto the first and stacks them.
 
 To work in an editor, [Coding Baryon in VS Code](guide/vscode.md) sets up VS Code and walks
 through a first program there.
@@ -89,6 +91,8 @@ but `baryon build`, `baryon run` and `baryon test` compile only part of the lang
 | [`bench/README.md`](../bench/README.md) | The baseline benchmark suite: the kernels, how to run and record them, and the numbers Baryon must match |
 | [`bench/astrobaryon/pipelines/README.md`](../bench/astrobaryon/pipelines/README.md) | Three end-to-end AstroBaryon pipelines against AstroPy 8, stage by stage, on one core and four |
 | [`bench/astrobaryon/README.md`](../bench/astrobaryon/README.md) | The AstroBaryon prototype against AstroPy 8: what is timed, how, and the recorded numbers, slower cases included |
+| [`bench/frame_matching/README.md`](../bench/frame_matching/README.md) | `match_frames` against scikit-image on drawn planets and ground: how often each finds the shift, how accurate it is and how long it takes |
+| [`bench/star_matching/README.md`](../bench/star_matching/README.md) | `match_stars` against astroalign on the same pairs of star lists: how often each is right, wrong or gives up, how accurate it is and how long it takes |
 | [`bench/photutils/README.md`](../bench/photutils/README.md) | Photutils-Baryon against Photutils 3.1.1 on a large crowded field: backgrounds, star finding, segmentation, apertures and star fitting, on one core and four |
 | [`bench/dataframe/README.md`](../bench/dataframe/README.md) | The `DataFrame` benchmark against pandas and Polars at 10 million rows: the operations, how they are timed, and the recorded numbers |
 | [`decisions/`](decisions/README.md) | Every hard-to-reverse choice, why it was made, and what it costs |

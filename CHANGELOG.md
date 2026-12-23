@@ -180,6 +180,20 @@ Changes merged since 0.5.0. They become the notes of the next release.
   apart as a list of `Layer` values with places, masks, groups and opacities. `merge_layers` puts
   them together, `open_layers` reads the XCF files of GIMP 2.8 to 3.2, and `save_layers` writes one
   that GIMP opens (roadmap 4.8.12, 4.8.18).
+  `Image.open("moon.png").to_array(f32)`. `resize`, `rotate`, `crop`, `paste`, `line`,
+  `rectangle` and `ellipse` give Pillow's pixels, and `Image.save_all` writes animated GIFs. A
+  program's own `images.byn` must be renamed. The module is a preview, whose names and forms may
+  still change (roadmap 4.6.3, 4.6.5).
+- **Moving pictures and frames.** [`images.transforms`](docs/reference/image-transforms.md)
+  scales, rotates, shears, shifts and tilts a picture or an array in one pass, with linear, cubic,
+  Mitchell and Lanczos kernels: `resample(frame, move, kernel=Kernel.LANCZOS, clamp=Clamp.BELOW)`.
+  NaN counts as missing, `conserve_flux=True` keeps the sums of stars, and the clamp removes the
+  dark rings round them. `Transform.from_points` finds how two lists of the same places differ, and
+  `match_stars` finds which stars of two frames are the same, however the frames are turned,
+  scaled or mirrored, or says that they do not match. `match_frames` finds the shift between frames
+  of the Moon or a planet, which have no stars
+  ([Line up and stack a night's frames](docs/guide/astronomy-align.md), roadmap 4.8.9, 4.9.9.1,
+  4.9.9.2).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
