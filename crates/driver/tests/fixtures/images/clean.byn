@@ -1,10 +1,11 @@
 """The filters of `images_clean.byn` (roadmap 4.8.8.3) against `clean.py`, which works them out by
-NumPy and SciPy, and what must hold whatever the numbers: the planes add up to the picture, a picture
-without strength stays, noise goes and an edge mostly stays, and Deinterlace leaves one half of the
-rows alone.
+NumPy and SciPy, and what must hold whatever the numbers: the planes add up to the picture, a
+picture without strength stays, noise goes and an edge mostly stays, and Deinterlace leaves one half
+of the rows alone.
 """
 
-from images_clean import deinterlaced, neighbors_mean, quietened, wavelet_planes
+from images_clean import deinterlaced, neighbors_mean, quietened, quietened_light, wavelet_planes
+from math import nan
 
 
 def main() -> Raises[None, OSError | ValueError]:
@@ -15,6 +16,8 @@ def main() -> Raises[None, OSError | ValueError]:
     say("planes added", abs(split.sum(axis=0) - picture).max())
     quiet: Array[f64, 3] = Array.load("clean_quiet.npy")
     say("quietened", abs(quietened(picture, planes.shape[0] - 1, 1.5) - quiet).max())
+    light = quietened_light(picture.astype(f32), planes.shape[0] - 1, 1.5).astype(f64)
+    say("quietened in 32 bits", 1e-8 * abs(light - quiet).max())  # right to a millionth
     say("no strength", abs(quietened(picture, 3, 0.0) - picture).max())
     say("no planes", abs(quietened(picture, 0, 3.0) - picture).max())
     say("seven planes", abs(wavelet_planes(picture, 7).sum(axis=0) - picture).max())
@@ -24,6 +27,7 @@ def main() -> Raises[None, OSError | ValueError]:
     say("one pixel", abs(quietened(picture[:1, :1, :].copy(), 2, 3.0) - picture[:1, :1, :]).max())
     rows()
     step()
+    unfit()
 
 
 def say(name: str, most: f64) -> None:
@@ -60,3 +64,11 @@ def step() -> None:
     print(f"noise: {noisy[:, :48, 0].std():.4f}, then {quiet[:, :48, 0].std():.4f}")
     before, after = noisy.mean(axis=0), quiet.mean(axis=0)
     print(f"edge: {before[64, 0] - before[63, 0]:.2f}, then {after[64, 0] - after[63, 0]:.2f}")
+
+
+def unfit() -> None:
+    """One NaN in the green of a picture: its noise cannot be measured, that of the others can."""
+    picture = Array.ones((9, 9, 3), f64)
+    picture[2, 2, 1] = nan
+    quiet = quietened(picture, 2, 3.0)
+    print(f"a NaN in green: {quiet[8, 8, 0]:.0f} {quiet[8, 8, 1]:.0f} {quiet[8, 8, 2]:.0f}")

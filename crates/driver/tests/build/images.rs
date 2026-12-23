@@ -201,6 +201,10 @@ fn cleaning_filters_follow_their_papers() -> io::Result<()> {
                 include_str!("../../library/images_clean.byn"),
             ),
             (
+                "stats_select.byn",
+                include_str!("../../library/stats_select.byn"),
+            ),
+            (
                 "images_blur.byn",
                 include_str!("../../library/images_blur.byn"),
             ),
@@ -266,6 +270,7 @@ const CLEAN: &str = "\
 wavelet planes: equal
 planes added: equal
 quietened: equal
+quietened in 32 bits: equal
 no strength: equal
 no planes: equal
 seven planes: equal
@@ -278,6 +283,7 @@ one row: [16.]
 beside a clear row: [9.  9.  9.  0.5]
 noise: 0.0201, then 0.0012
 edge: 0.60, then 0.45
+a NaN in green: 1 nan 1
 ";
 
 /// `gaussian_blur` gives what the paper's filter gives when it runs far past the edges, and what

@@ -102,7 +102,7 @@ radius of the circle looked at. The edge pixels repeat outwards.
   on average at a radius of 1, 0.16 at 5 and 0.4 at 50, and by 1.5, 5 and 11 at most, at sharp
   edges.
 - With `exact=True` it uses the Gaussian itself, cut at 5 deviations, where what is left out is less
-  than one step of a 16-bit picture. Use it to measure in a picture. The time grows with the radius.
+  than one step of a 16-bit picture. Measurements should use it. The time grows with the radius.
 - `median_blur` replaces each sample by the middle one of its circle. Its time grows with the
   radius for 8-bit and 16-bit pictures, and with its square for float ones, which take many times as
   long.
@@ -184,6 +184,9 @@ Seconds of a Gaussian blur on one core, for standard deviations of 1, 5 and 50 p
 | `gaussian_blur`, `exact=True` | 2.5 | 4.7 | 29 |
 | Pillow 13's `GaussianBlur`, which blurs the numbers by repeated box blurs | 0.9 | 1.2 | 1.5 |
 | SciPy 1.18's `gaussian_filter`, on the numbers | 1.6 | 3.2 | 26 |
+
+On one core Pillow's blur is two to three times as fast. `gaussian_blur` shares its work among all
+cores, and on 4 it takes 1.0 second.
 
 `median_blur` takes 1.7 seconds at its usual radius of 3 on 4 cores, and 4.3 on one, where SciPy's
 `median_filter` takes 26 with the same circle and Pillow's `MedianFilter(7)`, a square, 22. A 16-bit

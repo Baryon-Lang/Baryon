@@ -153,11 +153,14 @@ def gaussian_blur(
     spreads as in a camera. The edge pixels repeat outwards.
 
     From a radius of 1 the time does not grow with it, because a fast filter stands in for the
-    Gaussian, as in GIMP. It spreads a little wider. With `exact` the Gaussian itself is used, right
-    to the last step of a 16-bit picture, for measurements; its time grows with the radius.
+    Gaussian, as in GIMP. It spreads a little wider. In a test photograph the two differed by 0.4 of
+    255 steps on average at a radius of 50, and by up to 11 at sharp edges. So use `exact=True` for
+    measurements: it is the Gaussian itself, right to the last step of a 16-bit picture. Its time
+    grows with the radius.
 
     Pillow's `GaussianBlur` has the same `radius`, but blurs the sRGB numbers, which makes the
-    surroundings of a bright point darker.
+    surroundings of a bright point darker. On one core it is two to three times as fast as this at
+    any radius. This uses every core.
 
     ```python
     def main() -> Raises[None, OSError | ValueError]:
