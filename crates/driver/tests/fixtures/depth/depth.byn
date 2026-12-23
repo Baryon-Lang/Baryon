@@ -1,7 +1,7 @@
 """Checks Photutils-Baryon's `ImageDepth` and `make_random_cmap` against the results Photutils
-3.1.1 recorded in `depth.txt` (see `record.py`), from the same random draws: every value within
-the relative bound in `tolerance.txt`, 0, the bit, where the C library is glibc's, as Photutils'
-was, NaN matching NaN. Prints `done`, or each case that differs."""
+3.1.1 recorded in `depth.txt` (see `record.py`), from the same random draws: every value within the
+relative bound in `tolerance.txt`, 0, the bit, NaN matching NaN. Prints `done`, or each case that
+differs."""
 
 from math import isnan
 

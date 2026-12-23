@@ -385,5 +385,6 @@ fn leaves_checks_it_cannot_hoist() {
 }
 
 mod nested;
+mod pixels;
 mod shifts;
 mod unit;

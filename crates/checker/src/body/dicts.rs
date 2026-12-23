@@ -220,6 +220,9 @@ impl<'db> Body<'db> {
             return;
         }
         let base = self.expression(receiver, None);
+        if self.class_delete(target, (receiver, base), index) {
+            return;
+        }
         let &TypeKind::Dict { key, .. } = base.kind(self.db) else {
             self.expression(index, None);
             if !matches!(base.kind(self.db), TypeKind::Unknown) {
@@ -227,12 +230,11 @@ impl<'db> Body<'db> {
                     "`del` removes a dict entry, not an element of `{}`",
                     self.show(base)
                 );
-                self.lowerer.error(
-                    target,
-                    &message,
-                    "not a dict",
-                    Some("a list shrinks with `xs.pop()`; an array keeps its length"),
-                );
+                let hint = self
+                    .class_hint(base, "__delitem__")
+                    .unwrap_or("a list shrinks with `xs.pop()`; an array keeps its length");
+                self.lowerer
+                    .error(target, &message, "not a dict", Some(hint));
             }
             return;
         };
@@ -347,14 +349,21 @@ impl<'db> Body<'db> {
                 self.change(receiver);
                 value
             }
-            ("copy", []) => base,
+            ("copy", []) => {
+                self.refuse_no_copy(node, base);
+                base
+            }
             ("keys" | "values" | "items", []) => {
-                let message = format!("`{name}()` of a dict is only for a `for` loop");
+                let message =
+                    format!("`{name}()` of a dict is only for a `for` loop, `list` or `sorted`");
                 self.lowerer.error(
                     node,
                     &message,
                     "not in a loop",
-                    Some("loop over it, `for k, v in d.items():`; `len(d)` counts the keys"),
+                    Some(
+                        "loop over it, `for k, v in d.items():`, or make a list, `list(d.keys())`; \
+                         `len(d)` counts the keys",
+                    ),
                 )
             }
             _ => {
@@ -448,13 +457,14 @@ impl<'db> Body<'db> {
     }
 }
 
-/// Whether `get` and `setdefault` can copy a value of type `ty` out of a `dict`: a copy type, a
-/// `str`, or a tuple of them, the values lowering copies as it copies keys.
+/// Whether `get` and `setdefault` can copy a value of type `ty` out of a `dict`: a copy type, one
+/// that may be `None` included, a `str`, or a tuple of them, the values lowering copies as it
+/// copies keys. A `str | None` is not one: the copy would have to look inside it.
 fn copies_out<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> bool {
     match ty.kind(db) {
         TypeKind::Str => true,
         TypeKind::Tuple(items) => items.iter().all(|&item| copies_out(db, item)),
-        _ => crate::forms::is_copy(db, ty),
+        _ => crate::copy_types::field_copies(db, ty),
     }
 }
 

@@ -20,7 +20,7 @@ use mir::{Argument, BlockId, ErrorEdge, Place, TextMethod};
 
 /// What a runtime function for a `str` method returns, and so how the destination is written.
 #[derive(Clone, Copy)]
-enum Returns {
+pub(crate) enum Returns {
     /// A new owned `str`, `{ ptr, i64 }`, stored as it is.
     Text,
     /// A `bool`, returned as a C `bool`.
@@ -30,6 +30,19 @@ enum Returns {
     /// Nothing: the runtime writes a `list[str]`, or the `Array[u8, 1]` of `encode`, through a
     /// pointer to the destination, passed last.
     List,
+}
+
+/// Refuses a call of `method` that does not pass `count` arguments.
+pub(crate) fn shape(
+    method: TextMethod,
+    arguments: &[Argument<'_>],
+    count: usize,
+) -> Result<(), Unsupported> {
+    if arguments.len() == count {
+        return Ok(());
+    }
+    let (name, given) = (method.name(), arguments.len());
+    Err(Unsupported::new(format!("`{name}` with {given} arguments")))
 }
 
 impl<'db> Function<'_, '_, 'db> {
@@ -43,17 +56,7 @@ impl<'db> Function<'_, '_, 'db> {
         destination: &Place,
         target: BlockId,
     ) -> Result<(), Unsupported> {
-        let shape = |texts: usize| -> Result<(), Unsupported> {
-            if arguments.len() == texts {
-                Ok(())
-            } else {
-                Err(Unsupported::new(format!(
-                    "`{}` with {} arguments",
-                    method.name(),
-                    arguments.len()
-                )))
-            }
-        };
+        let shape = |count| shape(method, arguments, count);
         let (symbol, returns, values) = match method {
             TextMethod::Take => {
                 shape(4)?;
@@ -136,9 +139,9 @@ impl<'db> Function<'_, '_, 'db> {
                 (symbol, returns, self.text_values(arguments)?)
             }
             TextMethod::ParseInt | TextMethod::ParseFloat | TextMethod::Decode => {
-                let name = method.name();
-                return Err(Unsupported::new(format!("`{name}` with no error edge")));
+                return Err(without_edge(method));
             }
+            _ => self.everyday_text(method, arguments)?,
         };
         self.runtime_text_call(symbol, returns, values, destination)?;
         self.line(&format!("br label %{}", block_label(target)));
@@ -222,7 +225,7 @@ impl<'db> Function<'_, '_, 'db> {
     }
 
     /// The `str` that `argument` passes, as the two LLVM call arguments `ptr bytes, i64 count`.
-    fn text_value(&mut self, argument: &Argument<'db>) -> Result<String, Unsupported> {
+    pub(crate) fn text_value(&mut self, argument: &Argument<'db>) -> Result<String, Unsupported> {
         let (bytes, length) = self.text_argument(argument)?;
         Ok(format!("ptr {bytes}, i64 {length}"))
     }
@@ -277,4 +280,9 @@ impl<'db> Function<'_, '_, 'db> {
         }
         Ok(())
     }
+}
+
+/// The error for `method`, one that can fail, called with no error edge.
+fn without_edge(method: TextMethod) -> Unsupported {
+    Unsupported::new(format!("`{}` with no error edge", method.name()))
 }

@@ -1,0 +1,162 @@
+//! XCF files that GIMP 3.2.2 and 2.8.22 saved (roadmap 4.8.18.1 and 4.8.18.2): a built program
+//! opens those of `tests/fixtures/gimp_xcf`, mixes their layers and compares the pictures with what
+//! GIMP shows. It also opens damaged ones, and another program writes such files (roadmap
+//! 4.8.18.3). The library's files are copied beside the program because a program cannot import its
+//! internal ones.
+
+use super::{Scratch, baryon_build, package, program_command, stderr};
+use std::fs;
+use std::io;
+use std::path::Path;
+
+/// The files of the library that the program needs beside `images`.
+const PARTS: [&str; 14] = [
+    "images_blend",
+    "images_colors",
+    "images_hues",
+    "images_layered",
+    "images_light",
+    "images_limit",
+    "images_modes",
+    "images_tables",
+    "images_tones",
+    "images_xcf",
+    "xcf_read",
+    "xcf_write",
+    "zlib_inflate",
+    "zlib_streams",
+];
+
+/// Builds the program `main`, runs it beside the files of the fixtures, checks that it prints
+/// `expected`, and gives the folder it ran in.
+///
+/// # Errors
+///
+/// Fails when a file cannot be read or written, or the program cannot be run.
+fn run(name: &str, main: &str, expected: &str) -> io::Result<Scratch> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let tell = include_str!("../fixtures/gimp_xcf/tell.byn");
+    let mut files = vec![
+        ("main.byn".to_owned(), main.to_owned()),
+        ("tell.byn".to_owned(), tell.to_owned()),
+    ];
+    for part in PARTS {
+        let name = format!("{part}.byn");
+        let text = fs::read_to_string(root.join("library").join(&name))?;
+        // A program cannot overload a function, as the rest of `images_modes` does.
+        let text = text.split("\n\n\ndef regrouped").next().unwrap_or(&text);
+        files.push((name, text.to_owned()));
+    }
+    let files: Vec<(&str, &str)> = files
+        .iter()
+        .map(|(name, text)| (name.as_str(), text.as_str()))
+        .collect();
+    let directory = package(name, &files)?;
+    for entry in fs::read_dir(root.join("tests/fixtures/gimp_xcf"))? {
+        let path = entry?.path();
+        let file = path.file_name().unwrap_or_default().to_string_lossy();
+        if !file.starts_with("written") && (file.ends_with(".xcf") || file.ends_with(".npy")) {
+            fs::copy(&path, directory.join(&*file))?;
+        }
+    }
+    let (output, program) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = program_command(&program).current_dir(&directory).output()?;
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), expected);
+    Ok(directory)
+}
+
+/// Every layer, mask, group, mode, kind of sample and kind of tile gives the picture GIMP shows;
+/// what is left out is named, and what cannot be read is refused.
+#[test]
+fn files_from_gimp_give_the_picture_gimp_shows() -> io::Result<()> {
+    let main = include_str!("../fixtures/gimp_xcf/main.byn");
+    let expected = include_str!("../fixtures/gimp_xcf/printed.txt");
+    run("gimp-xcf", main, expected)?;
+    Ok(())
+}
+
+/// What the program that writes files prints: each stack read back, and what is refused.
+const WRITTEN: &str = "\
+layers: RGBA True, left out: 0
+  Clipped: 30x20 at 10,25 0.50
+  Mask turned off: 30x20 at 45,50 1.00
+  Hidden: 30x20 at 0,0 1.00 hidden
+  Empty: group at 0,0 1.00
+  Outer: group at 0,0 1.00
+    Masked: 30x20 at 30,30 0.70 masked
+    Passes: group at 0,0 0.60
+      Deep: 30x20 at 38,10 1.00
+  Group: group at 0,0 0.80 masked
+    Überlay ✓: 30x20 at 20,40 1.00
+    Left of the edge: 30x20 at -5,3 1.00
+  Ground: 70x66 at 0,0 1.00
+rgb-u16-non-linear: RGBA;16 True, left out: 0
+gray-u8-non-linear: LA True, left out: 0
+gray-float-non-linear: LA;F True, left out: 0
+older-modes: RGBA True, left out: 0
+size: a picture is at least 1 by 1
+long: a side of 524289 pixels is too long for an XCF file
+nothing: 0
+";
+
+/// The files written are, byte for byte, those that GIMP opened and showed the same picture for.
+#[test]
+fn written_files_are_those_gimp_opened() -> io::Result<()> {
+    let main = include_str!("../fixtures/gimp_xcf/write.byn");
+    let directory = run("gimp-xcf-write", main, WRITTEN)?;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/gimp_xcf");
+    for name in [
+        "written-layers.xcf",
+        "written-rgb-u16-non-linear.xcf",
+        "written-gray-u8-non-linear.xcf",
+        "written-gray-float-non-linear.xcf",
+        "written-older-modes.xcf",
+    ] {
+        let same = fs::read(directory.join(name))? == fs::read(fixtures.join(name))?;
+        assert!(same, "{name}");
+    }
+    Ok(())
+}
+
+/// What `channels.byn` prints.
+const CHANNELS: &str = "\
+rgb-u8 RGBA 1
+  Ellipse True
+  Slope True
+written-rgb-u8 RGBA 0
+  Ellipse True
+  Slope True
+rgb-float RGBA;F 1
+  Ellipse True
+  Slope True
+written-rgb-float RGBA;F 0
+  Ellipse True
+  Slope True
+gray-u16 LA;F 1
+  Ellipse True
+  Slope True
+written-gray-u16 LA;F 0
+  Ellipse True
+  Slope True
+the channel \"Small\" is 5 by 5 and the picture 9 by 7
+XCF file: it is 524288 by 524288, more than the limit of 178956970 pixels
+XCF file: it is 70 by 66, more than the limit of 4619 pixels
+70 by 66
+";
+
+/// The saved channels of GIMP's files are what GIMP selects by them, in every kind of sample, and
+/// the files written with them are, byte for byte, those by whose channels GIMP selected the same.
+#[test]
+fn saved_channels_are_what_gimp_selects() -> io::Result<()> {
+    let main = include_str!("../fixtures/gimp_xcf/channels.byn");
+    let directory = run("gimp-xcf-channels", main, CHANNELS)?;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/gimp_xcf");
+    for kind in ["rgb-u8", "rgb-float", "gray-u16"] {
+        let name = format!("written-channels-{kind}.xcf");
+        let same = fs::read(directory.join(&name))? == fs::read(fixtures.join(&name))?;
+        assert!(same, "{name}");
+    }
+    Ok(())
+}

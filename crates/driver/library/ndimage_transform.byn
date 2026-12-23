@@ -223,6 +223,28 @@ def _row_products(
     return products
 
 
+def shifted(
+    input: Array[f64, 2], shift: tuple[f64, f64], order: int, mode: str, cval: f64,
+    prefilter: bool,
+) -> Raises[Array[f64, 2], RuntimeError]:
+    """The image resampled so output pixel `(i, j)` reads input coordinate `(i + shift[0],
+    j + shift[1])`, as `NI_ZoomShift` works out a shift alone. Raises `RuntimeError` with
+    SciPy's messages for an order outside 0 to 5 or an unknown mode."""
+    if order < 0 or order > 5:
+        raise RuntimeError("spline order not supported")
+    code = interpolation_mode(mode)
+    image = prepared(input, order, code, cval, prefilter)
+    rows = _reaches(
+        input.shape[0], image.coefficients.shape[0], 1.0, shift[0], False, True, False,
+        image.padding, order, code,
+    )
+    columns = _reaches(
+        input.shape[1], image.coefficients.shape[1], 1.0, shift[1], False, True, False,
+        image.padding, order, code,
+    )
+    return _sampled(image.coefficients, rows, columns, order, cval)
+
+
 def _shape(input: Array[f64, 2], output_shape: tuple[int, int] | None) -> tuple[int, int]:
     """The output's shape: `output_shape`, or the input's."""
     if output_shape is not None:
@@ -283,7 +305,7 @@ def affine_transform(
     carries the offset in its last column instead. Raises `ValueError` with SciPy's message
     for a 3 by 3 matrix with another bottom row and `RuntimeError` for any other shape, an
     order outside 0 to 5 or an unknown mode. Cost: `(order + 1) ** 2` multiply-adds per
-    output pixel, after the spline filter."""
+    output pixel, on every core, after the spline filter."""
     if order < 0 or order > 5:
         raise RuntimeError("spline order not supported")
     code = interpolation_mode(mode)
@@ -312,7 +334,7 @@ def affine_transform(
     width = image.coefficients.shape[1]
     padding = f64(image.padding)
     result: Array[f64, 2] = Array.zeros((shape[0], shape[1]))
-    for i in range(shape[0]):
+    for i in prange(shape[0]):
         for j in range(shape[1]):
             y = shifts[0]
             y += f64(i) * matrix[0, 0]

@@ -10,7 +10,7 @@ any odd-sized array, and interpolates over NaN pixels as it goes. Every value is
 with the kernel's size, and agrees with `AstroPy`'s to the rounding of the transforms.
 `interpolate_replace_nans` fills only the NaN pixels. The kernels are `AstroPy`'s, and add,
 subtract and scale as `AstroPy`'s do. `Model1DKernel` and `Model2DKernel` sample any fittable
-model, a program's own included.
+model, a program's own included, and `discretize_model` samples one over any range of pixels.
 
 Convolving one kernel with another is not provided yet.
 
@@ -32,8 +32,10 @@ from astrobaryon_convolution_kernels import KernelArithmeticError as KernelArith
 from astrobaryon_convolution_kernels import Kernel2D as Kernel2D
 from astrobaryon_convolution_kernels import KernelSizeError as KernelSizeError
 from astrobaryon_convolution_kernels import Tophat2DKernel as Tophat2DKernel
+from astrobaryon_convolution_kernels import kernel_arithmetics as kernel_arithmetics
 from astrobaryon_convolution_model_kernels import Model1DKernel as Model1DKernel
 from astrobaryon_convolution_model_kernels import Model2DKernel as Model2DKernel
+from astrobaryon_convolution_model_kernels import discretize_model as discretize_model
 from astrobaryon_convolution_shapes import AiryDisk2DKernel as AiryDisk2DKernel
 from astrobaryon_convolution_shapes import Moffat2DKernel as Moffat2DKernel
 from astrobaryon_convolution_shapes import RickerWavelet1DKernel as RickerWavelet1DKernel
@@ -67,9 +69,8 @@ def _masked(
 ) -> Raises[Array[f64, 2], IndexError]:
     """An image with NaN where `mask` is True. Raises `IndexError` with NumPy's message for a
     mask of another shape."""
-    values = data.copy()
     if mask is None:
-        return values
+        return data.copy()
     axis = -1
     if mask.shape[0] != data.shape[0]:
         axis = 0
@@ -85,10 +86,10 @@ def _masked(
             f"boolean index did not match indexed array along axis {axis}; size of axis is "
             f"{size} but size of corresponding boolean axis is {given}"
         )
-    for i in range(data.shape[0]):
+    values = Array.zeros((data.shape[0], data.shape[1]))
+    for i in prange(data.shape[0]):
         for j in range(data.shape[1]):
-            if mask[i, j]:
-                values[i, j] = nan
+            values[i, j] = nan if mask[i, j] else data[i, j]
     return values
 
 

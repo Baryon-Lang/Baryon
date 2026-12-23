@@ -1,0 +1,916 @@
+{
+  "arrays": {
+    "assume_sorted_quad": {
+      "hex": "4020b7fa53cd3440333333333333f33f333333333333f33fced226705939b5bf9e9999999999d9bf30aed6e6e89ff13f9a99999999990540b921549febd50140ceccccccccccec3fc2c38e482a29f2bf020000000000f8bf86a2c8dca95fe43fcccccccccccc08409a7b0c01414b0e409a9999999999c93f469b1169f42330c0000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "cubic_inf_x": {
+      "hex": "00000000000022c0000000000000f87f000000000000f87f000000000000f87f000000000000f87f000000000000f87f000000000000f87f",
+      "len": 7,
+      "shape": [
+        7
+      ]
+    },
+    "cubic_inf_y": {
+      "hex": "00000000000022c0000000000000f87f000000000000f87f000000000000f87f00000000000022c000000000000022c0000000000000f87f",
+      "len": 7,
+      "shape": [
+        7
+      ]
+    },
+    "cubic_one_nan_x": {
+      "hex": "00000000000022c0000000000000f87f000000000000f87f000000000000f87f000000000000f87f000000000000f87f000000000000f87f",
+      "len": 7,
+      "shape": [
+        7
+      ]
+    },
+    "cubic_one_nan_y": {
+      "hex": "00000000000022c0000000000000f87f000000000000f87f000000000000f87f00000000000022c000000000000022c0000000000000f87f",
+      "len": 7,
+      "shape": [
+        7
+      ]
+    },
+    "default_inbounds": {
+      "hex": "333333333333f33f666666666666f23fcdccccccccccec3f9a9999999999c93f000000000000f87f",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "dup_extrap_linear": {
+      "hex": "000000000000e03f000000000000004000000000000008400000000000000040",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "dup_extrap_nearest": {
+      "hex": "000000000000f03f000000000000004000000000000008400000000000001040",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "dup_extrap_nearest_up": {
+      "hex": "000000000000f03f000000000000144000000000000020400000000000001040",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "dup_extrap_next": {
+      "hex": "000000000000f03f00000000000000400000000000000840000000000000f87f",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "dup_extrap_previous": {
+      "hex": "000000000000f87f000000000000144000000000000020400000000000001040",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "dup_linear": {
+      "hex": "000000000000f03f000000000000f83f00000000000014400000000000001040000000000000204000000000000018400000000000001040",
+      "len": 7,
+      "shape": [
+        7
+      ]
+    },
+    "dup_nearest": {
+      "hex": "000000000000f03f000000000000f03f00000000000000400000000000001440000000000000084000000000000020400000000000001040",
+      "len": 7,
+      "shape": [
+        7
+      ]
+    },
+    "dup_nearest_up": {
+      "hex": "000000000000f03f000000000000004000000000000014400000000000000840000000000000204000000000000010400000000000001040",
+      "len": 7,
+      "shape": [
+        7
+      ]
+    },
+    "dup_next": {
+      "hex": "000000000000f03f000000000000004000000000000000400000000000000840000000000000084000000000000010400000000000001040",
+      "len": 7,
+      "shape": [
+        7
+      ]
+    },
+    "dup_previous": {
+      "hex": "000000000000f03f000000000000f03f00000000000014400000000000001440000000000000204000000000000020400000000000001040",
+      "len": 7,
+      "shape": [
+        7
+      ]
+    },
+    "edge_ulp_linear": {
+      "hex": "0000000000003440000000000000344001000000000034400000000000003e400000000000003e400100000000003e40",
+      "len": 6,
+      "shape": [
+        6
+      ]
+    },
+    "edge_ulp_nearest": {
+      "hex": "0000000000003440000000000000344000000000000034400000000000003e400000000000003e400000000000003e40",
+      "len": 6,
+      "shape": [
+        6
+      ]
+    },
+    "edge_ulp_nearest_up": {
+      "hex": "0000000000003440000000000000344000000000000034400000000000003e400000000000003e400000000000003e40",
+      "len": 6,
+      "shape": [
+        6
+      ]
+    },
+    "edge_ulp_next": {
+      "hex": "000000000000344000000000000034400000000000003e400000000000003e400000000000003e400000000000004440",
+      "len": 6,
+      "shape": [
+        6
+      ]
+    },
+    "edge_ulp_previous": {
+      "hex": "00000000000024400000000000003440000000000000344000000000000034400000000000003e400000000000003e40",
+      "len": 6,
+      "shape": [
+        6
+      ]
+    },
+    "int_k0_extrap": {
+      "hex": "333333333333f33f333333333333f33f333333333333f33f333333333333f33f9a9999999999d9bf9a9999999999d9bf9a999999999905409a99999999990540cdccccccccccec3fcdccccccccccec3f000000000000f8bf000000000000f8bfcdcccccccccc0840cdcccccccccc08409a9999999999c93f9a9999999999c93f000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "int_k0_fill_s": {
+      "hex": "00000000000008c0333333333333f33f333333333333f33f333333333333f33f9a9999999999d9bf9a9999999999d9bf9a999999999905409a99999999990540cdccccccccccec3fcdccccccccccec3f000000000000f8bf000000000000f8bfcdcccccccccc0840cdcccccccccc08409a9999999999c93f00000000000008c0000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "int_k0_fill_t": {
+      "hex": "00000000000000c0333333333333f33f333333333333f33f333333333333f33f9a9999999999d9bf9a9999999999d9bf9a999999999905409a99999999990540cdccccccccccec3fcdccccccccccec3f000000000000f8bf000000000000f8bfcdcccccccccc0840cdcccccccccc08409a9999999999c93f0000000000001440000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "int_k1_extrap": {
+      "hex": "295c8fc2f5281440333333333333f33f333333333333f33f999999999999d93f9a9999999999d9bf676666666666f23f9a99999999990540ceccccccccccfc3fcdccccccccccec3f2b3333333333d3bf000000000000f8bf8f9999999999e93fcdcccccccccc0840676666666666fa3f9a9999999999c93f804e1be8b48102c0000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "int_k1_fill_s": {
+      "hex": "00000000000008c0333333333333f33f333333333333f33f999999999999d93f9a9999999999d9bf676666666666f23f9a99999999990540ceccccccccccfc3fcdccccccccccec3f2b3333333333d3bf000000000000f8bf8f9999999999e93fcdcccccccccc0840676666666666fa3f9a9999999999c93f00000000000008c0000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "int_k1_fill_t": {
+      "hex": "00000000000000c0333333333333f33f333333333333f33f999999999999d93f9a9999999999d9bf676666666666f23f9a99999999990540ceccccccccccfc3fcdccccccccccec3f2b3333333333d3bf000000000000f8bf8f9999999999e93fcdcccccccccc0840676666666666fa3f9a9999999999c93f0000000000001440000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "int_k2_extrap": {
+      "hex": "4020b7fa53cd3440333333333333f33f333333333333f33fced226705939b5bf9e9999999999d9bf30aed6e6e89ff13f9a99999999990540b921549febd50140ceccccccccccec3fc2c38e482a29f2bf020000000000f8bf86a2c8dca95fe43fcccccccccccc08409a7b0c01414b0e409a9999999999c93f469b1169f42330c0000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "int_k2_fill_s": {
+      "hex": "00000000000008c0333333333333f33f333333333333f33fced226705939b5bf9e9999999999d9bf30aed6e6e89ff13f9a99999999990540b921549febd50140ceccccccccccec3fc2c38e482a29f2bf020000000000f8bf86a2c8dca95fe43fcccccccccccc08409a7b0c01414b0e409a9999999999c93f00000000000008c0000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "int_k2_fill_t": {
+      "hex": "00000000000000c0333333333333f33f333333333333f33fced226705939b5bf9e9999999999d9bf30aed6e6e89ff13f9a99999999990540b921549febd50140ceccccccccccec3fc2c38e482a29f2bf020000000000f8bf86a2c8dca95fe43fcccccccccccc08409a7b0c01414b0e409a9999999999c93f0000000000001440000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "int_k3_extrap": {
+      "hex": "29d6b0b67afa4840333333333333f33f333333333333f33fb367837a3a04d8bf9d9999999999d9bf388a1e6a71bef33f9a9999999999054026b071bbb2710240ceccccccccccec3f7f2ea4a0bd2df3bf010000000000f8bfc25ec19e8b01d73fcbcccccccccc08404fa379d71def16409a9999999999c93f38a51c4dc02548c0000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "int_k3_fill_s": {
+      "hex": "00000000000008c0333333333333f33f333333333333f33fb367837a3a04d8bf9d9999999999d9bf388a1e6a71bef33f9a9999999999054026b071bbb2710240ceccccccccccec3f7f2ea4a0bd2df3bf010000000000f8bfc25ec19e8b01d73fcbcccccccccc08404fa379d71def16409a9999999999c93f00000000000008c0000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "int_k3_fill_t": {
+      "hex": "00000000000000c0333333333333f33f333333333333f33fb367837a3a04d8bf9d9999999999d9bf388a1e6a71bef33f9a9999999999054026b071bbb2710240ceccccccccccec3f7f2ea4a0bd2df3bf010000000000f8bfc25ec19e8b01d73fcbcccccccccc08404fa379d71def16409a9999999999c93f0000000000001440000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "int_k4_extrap": {
+      "hex": "672b243ea23d5740333333333333f33f333333333333f33f06a7370da2fde3bf999999999999d9bf4155b5cfeab7f73f9999999999990540725720d34d4f0240cdccccccccccec3fdec9ce9fc8f7f3bf000000000000f8bff8f03213bb14c83fcfcccccccccc084043dc46dbb6eb1b409a9999999999c93f1aed1ac6a4d355c0000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "int_k4_fill_s": {
+      "hex": "00000000000008c0333333333333f33f333333333333f33f06a7370da2fde3bf999999999999d9bf4155b5cfeab7f73f9999999999990540725720d34d4f0240cdccccccccccec3fdec9ce9fc8f7f3bf000000000000f8bff8f03213bb14c83fcfcccccccccc084043dc46dbb6eb1b409a9999999999c93f00000000000008c0000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "int_k4_fill_t": {
+      "hex": "00000000000000c0333333333333f33f333333333333f33f06a7370da2fde3bf999999999999d9bf4155b5cfeab7f73f9999999999990540725720d34d4f0240cdccccccccccec3fdec9ce9fc8f7f3bf000000000000f8bff8f03213bb14c83fcfcccccccccc084043dc46dbb6eb1b409a9999999999c93f0000000000001440000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "int_k5_extrap": {
+      "hex": "7e7e7c1d3ff26040333333333333f33f333333333333f33f70db3f3b8ef6e8bf9f9999999999d9bff6224d3701bcf93f9a99999999990540df79e24713f20140ccccccccccccec3f9ec7aa9e2277f3bffdfffffffffff7bf8d42e5e47ddec43fcfcccccccccc0840080c3f52198c1c409a9999999999c93fe4878988da6157c0000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "int_k5_fill_s": {
+      "hex": "00000000000008c0333333333333f33f333333333333f33f70db3f3b8ef6e8bf9f9999999999d9bff6224d3701bcf93f9a99999999990540df79e24713f20140ccccccccccccec3f9ec7aa9e2277f3bffdfffffffffff7bf8d42e5e47ddec43fcfcccccccccc0840080c3f52198c1c409a9999999999c93f00000000000008c0000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "int_k5_fill_t": {
+      "hex": "00000000000000c0333333333333f33f333333333333f33f70db3f3b8ef6e8bf9f9999999999d9bff6224d3701bcf93f9a99999999990540df79e24713f20140ccccccccccccec3f9ec7aa9e2277f3bffdfffffffffff7bf8d42e5e47ddec43fcfcccccccccc0840080c3f52198c1c409a9999999999c93f0000000000001440000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_cubic_extrap": {
+      "hex": "29d6b0b67afa4840333333333333f33f333333333333f33fb367837a3a04d8bf9d9999999999d9bf388a1e6a71bef33f9a9999999999054026b071bbb2710240ceccccccccccec3f7f2ea4a0bd2df3bf010000000000f8bfc25ec19e8b01d73fcbcccccccccc08404fa379d71def16409a9999999999c93f38a51c4dc02548c0000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_cubic_fill_s": {
+      "hex": "00000000000023c0333333333333f33f333333333333f33fb367837a3a04d8bf9d9999999999d9bf388a1e6a71bef33f9a9999999999054026b071bbb2710240ceccccccccccec3f7f2ea4a0bd2df3bf010000000000f8bfc25ec19e8b01d73fcbcccccccccc08404fa379d71def16409a9999999999c93f00000000000023c0000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_cubic_fill_t": {
+      "hex": "000000000000f4bf333333333333f33f333333333333f33fb367837a3a04d8bf9d9999999999d9bf388a1e6a71bef33f9a9999999999054026b071bbb2710240ceccccccccccec3f7f2ea4a0bd2df3bf010000000000f8bfc25ec19e8b01d73fcbcccccccccc08404fa379d71def16409a9999999999c93f0000000000001340000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_cubic_nan": {
+      "hex": "000000000000f87f333333333333f33f333333333333f33fb367837a3a04d8bf9d9999999999d9bf388a1e6a71bef33f9a9999999999054026b071bbb2710240ceccccccccccec3f7f2ea4a0bd2df3bf010000000000f8bfc25ec19e8b01d73fcbcccccccccc08404fa379d71def16409a9999999999c93f000000000000f87f000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_linear_extrap": {
+      "hex": "295c8fc2f5281440333333333333f33f333333333333f33f999999999999d93f9a9999999999d9bf676666666666f23f9a99999999990540ceccccccccccfc3fcdccccccccccec3f293333333333d3bf000000000000f8bf919999999999e93fcdcccccccccc0840676666666666fa3f9a9999999999c93f824e1be8b48102c0000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_linear_fill_s": {
+      "hex": "00000000000023c0333333333333f33f333333333333f33f989999999999d93f9a9999999999d9bf666666666666f23f9a99999999990540ceccccccccccfc3fcdccccccccccec3f2a3333333333d3bf000000000000f8bf909999999999e93fcdcccccccccc0840676666666666fa3f9a9999999999c93f00000000000023c0000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_linear_fill_t": {
+      "hex": "000000000000f4bf333333333333f33f333333333333f33f989999999999d93f9a9999999999d9bf666666666666f23f9a99999999990540ceccccccccccfc3fcdccccccccccec3f2a3333333333d3bf000000000000f8bf909999999999e93fcdcccccccccc0840676666666666fa3f9a9999999999c93f0000000000001340000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_linear_nan": {
+      "hex": "000000000000f87f333333333333f33f333333333333f33f989999999999d93f9a9999999999d9bf666666666666f23f9a99999999990540ceccccccccccfc3fcdccccccccccec3f2a3333333333d3bf000000000000f8bf909999999999e93fcdcccccccccc0840676666666666fa3f9a9999999999c93f000000000000f87f000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_nearest_extrap": {
+      "hex": "333333333333f33f333333333333f33f333333333333f33f333333333333f33f9a9999999999d9bf9a9999999999d9bf9a999999999905409a99999999990540cdccccccccccec3fcdccccccccccec3f000000000000f8bf000000000000f8bfcdcccccccccc0840cdcccccccccc08409a9999999999c93f9a9999999999c93f9a9999999999c93f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_nearest_fill_s": {
+      "hex": "00000000000023c0333333333333f33f333333333333f33f333333333333f33f9a9999999999d9bf9a9999999999d9bf9a999999999905409a99999999990540cdccccccccccec3fcdccccccccccec3f000000000000f8bf000000000000f8bfcdcccccccccc0840cdcccccccccc08409a9999999999c93f00000000000023c09a9999999999c93f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_nearest_fill_t": {
+      "hex": "000000000000f4bf333333333333f33f333333333333f33f333333333333f33f9a9999999999d9bf9a9999999999d9bf9a999999999905409a99999999990540cdccccccccccec3fcdccccccccccec3f000000000000f8bf000000000000f8bfcdcccccccccc0840cdcccccccccc08409a9999999999c93f00000000000013409a9999999999c93f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_nearest_nan": {
+      "hex": "000000000000f87f333333333333f33f333333333333f33f333333333333f33f9a9999999999d9bf9a9999999999d9bf9a999999999905409a99999999990540cdccccccccccec3fcdccccccccccec3f000000000000f8bf000000000000f8bfcdcccccccccc0840cdcccccccccc08409a9999999999c93f000000000000f87f9a9999999999c93f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_nearest_up_extrap": {
+      "hex": "333333333333f33f333333333333f33f333333333333f33f9a9999999999d9bf9a9999999999d9bf9a999999999905409a99999999990540cdccccccccccec3fcdccccccccccec3f000000000000f8bf000000000000f8bfcdcccccccccc0840cdcccccccccc08409a9999999999c93f9a9999999999c93f9a9999999999c93f9a9999999999c93f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_nearest_up_fill_s": {
+      "hex": "00000000000023c0333333333333f33f333333333333f33f9a9999999999d9bf9a9999999999d9bf9a999999999905409a99999999990540cdccccccccccec3fcdccccccccccec3f000000000000f8bf000000000000f8bfcdcccccccccc0840cdcccccccccc08409a9999999999c93f9a9999999999c93f00000000000023c09a9999999999c93f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_nearest_up_fill_t": {
+      "hex": "000000000000f4bf333333333333f33f333333333333f33f9a9999999999d9bf9a9999999999d9bf9a999999999905409a99999999990540cdccccccccccec3fcdccccccccccec3f000000000000f8bf000000000000f8bfcdcccccccccc0840cdcccccccccc08409a9999999999c93f9a9999999999c93f00000000000013409a9999999999c93f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_nearest_up_nan": {
+      "hex": "000000000000f87f333333333333f33f333333333333f33f9a9999999999d9bf9a9999999999d9bf9a999999999905409a99999999990540cdccccccccccec3fcdccccccccccec3f000000000000f8bf000000000000f8bfcdcccccccccc0840cdcccccccccc08409a9999999999c93f9a9999999999c93f000000000000f87f9a9999999999c93f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_next_extrap": {
+      "hex": "333333333333f33f333333333333f33f333333333333f33f9a9999999999d9bf9a9999999999d9bf9a999999999905409a99999999990540cdccccccccccec3fcdccccccccccec3f000000000000f8bf000000000000f8bfcdcccccccccc0840cdcccccccccc08409a9999999999c93f9a9999999999c93f000000000000f87f9a9999999999c93f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_next_fill_s": {
+      "hex": "00000000000023c0333333333333f33f333333333333f33f9a9999999999d9bf9a9999999999d9bf9a999999999905409a99999999990540cdccccccccccec3fcdccccccccccec3f000000000000f8bf000000000000f8bfcdcccccccccc0840cdcccccccccc08409a9999999999c93f9a9999999999c93f00000000000023c09a9999999999c93f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_next_fill_t": {
+      "hex": "000000000000f4bf333333333333f33f333333333333f33f9a9999999999d9bf9a9999999999d9bf9a999999999905409a99999999990540cdccccccccccec3fcdccccccccccec3f000000000000f8bf000000000000f8bfcdcccccccccc0840cdcccccccccc08409a9999999999c93f9a9999999999c93f00000000000013409a9999999999c93f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_next_nan": {
+      "hex": "000000000000f87f333333333333f33f333333333333f33f9a9999999999d9bf9a9999999999d9bf9a999999999905409a99999999990540cdccccccccccec3fcdccccccccccec3f000000000000f8bf000000000000f8bfcdcccccccccc0840cdcccccccccc08409a9999999999c93f9a9999999999c93f000000000000f87f9a9999999999c93f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_previous_extrap": {
+      "hex": "000000000000f87f333333333333f33f333333333333f33f333333333333f33f9a9999999999d9bf9a9999999999d9bf9a999999999905409a99999999990540cdccccccccccec3fcdccccccccccec3f000000000000f8bf000000000000f8bfcdcccccccccc0840cdcccccccccc08409a9999999999c93f9a9999999999c93f9a9999999999c93f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_previous_fill_s": {
+      "hex": "00000000000023c0333333333333f33f333333333333f33f333333333333f33f9a9999999999d9bf9a9999999999d9bf9a999999999905409a99999999990540cdccccccccccec3fcdccccccccccec3f000000000000f8bf000000000000f8bfcdcccccccccc0840cdcccccccccc08409a9999999999c93f00000000000023c09a9999999999c93f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_previous_fill_t": {
+      "hex": "000000000000f4bf333333333333f33f333333333333f33f333333333333f33f9a9999999999d9bf9a9999999999d9bf9a999999999905409a99999999990540cdccccccccccec3fcdccccccccccec3f000000000000f8bf000000000000f8bfcdcccccccccc0840cdcccccccccc08409a9999999999c93f00000000000013409a9999999999c93f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_previous_nan": {
+      "hex": "000000000000f87f333333333333f33f333333333333f33f333333333333f33f9a9999999999d9bf9a9999999999d9bf9a999999999905409a99999999990540cdccccccccccec3fcdccccccccccec3f000000000000f8bf000000000000f8bfcdcccccccccc0840cdcccccccccc08409a9999999999c93f000000000000f87f9a9999999999c93f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_quadratic_extrap": {
+      "hex": "4020b7fa53cd3440333333333333f33f333333333333f33fced226705939b5bf9e9999999999d9bf30aed6e6e89ff13f9a99999999990540b921549febd50140ceccccccccccec3fc2c38e482a29f2bf020000000000f8bf86a2c8dca95fe43fcccccccccccc08409a7b0c01414b0e409a9999999999c93f469b1169f42330c0000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_quadratic_fill_s": {
+      "hex": "00000000000023c0333333333333f33f333333333333f33fced226705939b5bf9e9999999999d9bf30aed6e6e89ff13f9a99999999990540b921549febd50140ceccccccccccec3fc2c38e482a29f2bf020000000000f8bf86a2c8dca95fe43fcccccccccccc08409a7b0c01414b0e409a9999999999c93f00000000000023c0000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_quadratic_fill_t": {
+      "hex": "000000000000f4bf333333333333f33f333333333333f33fced226705939b5bf9e9999999999d9bf30aed6e6e89ff13f9a99999999990540b921549febd50140ceccccccccccec3fc2c38e482a29f2bf020000000000f8bf86a2c8dca95fe43fcccccccccccc08409a7b0c01414b0e409a9999999999c93f0000000000001340000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_quadratic_nan": {
+      "hex": "000000000000f87f333333333333f33f333333333333f33fced226705939b5bf9e9999999999d9bf30aed6e6e89ff13f9a99999999990540b921549febd50140ceccccccccccec3fc2c38e482a29f2bf020000000000f8bf86a2c8dca95fe43fcccccccccccc08409a7b0c01414b0e409a9999999999c93f000000000000f87f000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_slinear_extrap": {
+      "hex": "295c8fc2f5281440333333333333f33f333333333333f33f999999999999d93f9a9999999999d9bf676666666666f23f9a99999999990540ceccccccccccfc3fcdccccccccccec3f2b3333333333d3bf000000000000f8bf8f9999999999e93fcdcccccccccc0840676666666666fa3f9a9999999999c93f804e1be8b48102c0000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_slinear_fill_s": {
+      "hex": "00000000000023c0333333333333f33f333333333333f33f999999999999d93f9a9999999999d9bf676666666666f23f9a99999999990540ceccccccccccfc3fcdccccccccccec3f2b3333333333d3bf000000000000f8bf8f9999999999e93fcdcccccccccc0840676666666666fa3f9a9999999999c93f00000000000023c0000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_slinear_fill_t": {
+      "hex": "000000000000f4bf333333333333f33f333333333333f33f999999999999d93f9a9999999999d9bf676666666666f23f9a99999999990540ceccccccccccfc3fcdccccccccccec3f2b3333333333d3bf000000000000f8bf8f9999999999e93fcdcccccccccc0840676666666666fa3f9a9999999999c93f0000000000001340000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_slinear_nan": {
+      "hex": "000000000000f87f333333333333f33f333333333333f33f999999999999d93f9a9999999999d9bf676666666666f23f9a99999999990540ceccccccccccfc3fcdccccccccccec3f2b3333333333d3bf000000000000f8bf8f9999999999e93fcdcccccccccc0840676666666666fa3f9a9999999999c93f000000000000f87f000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_zero_extrap": {
+      "hex": "333333333333f33f333333333333f33f333333333333f33f333333333333f33f9a9999999999d9bf9a9999999999d9bf9a999999999905409a99999999990540cdccccccccccec3fcdccccccccccec3f000000000000f8bf000000000000f8bfcdcccccccccc0840cdcccccccccc08409a9999999999c93f9a9999999999c93f000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_zero_fill_s": {
+      "hex": "00000000000023c0333333333333f33f333333333333f33f333333333333f33f9a9999999999d9bf9a9999999999d9bf9a999999999905409a99999999990540cdccccccccccec3fcdccccccccccec3f000000000000f8bf000000000000f8bfcdcccccccccc0840cdcccccccccc08409a9999999999c93f00000000000023c0000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_zero_fill_t": {
+      "hex": "000000000000f4bf333333333333f33f333333333333f33f333333333333f33f9a9999999999d9bf9a9999999999d9bf9a999999999905409a99999999990540cdccccccccccec3fcdccccccccccec3f000000000000f8bf000000000000f8bfcdcccccccccc0840cdcccccccccc08409a9999999999c93f0000000000001340000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "kind_zero_nan": {
+      "hex": "000000000000f87f333333333333f33f333333333333f33f333333333333f33f9a9999999999d9bf9a9999999999d9bf9a999999999905409a99999999990540cdccccccccccec3fcdccccccccccec3f000000000000f8bf000000000000f8bfcdcccccccccc0840cdcccccccccc08409a9999999999c93f000000000000f87f000000000000f87f",
+      "len": 17,
+      "shape": [
+        17
+      ]
+    },
+    "linear_inf_extrap": {
+      "hex": "000000000000f8ff000000000000f03f000000000000f8ff000000000000f87f",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "linear_one_nan_x_np": {
+      "hex": "000000000000f87f000000000000f83f0000000000000440000000000000f87f000000000000f87f",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "n1_k0_inf_x": {
+      "hex": "0000000000001cc00000000000001440000000000000f87f",
+      "len": 3,
+      "shape": [
+        3
+      ]
+    },
+    "n1_k0_nan_x": {
+      "hex": "00000000000014400000000000001440000000000000f87f",
+      "len": 3,
+      "shape": [
+        3
+      ]
+    },
+    "n1_linear_extrap": {
+      "hex": "000000000000f8ff000000000000f8ff000000000000f8ff000000000000f87f",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "n1_linear_fill": {
+      "hex": "0000000000001cc000000000000014400000000000001cc00000000000001440",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "n1_nearest_extrap": {
+      "hex": "0000000000001440000000000000144000000000000014400000000000001440",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "n1_nearest_fill": {
+      "hex": "0000000000001cc000000000000014400000000000001cc00000000000001440",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "n1_nearest_up_extrap": {
+      "hex": "0000000000001440000000000000144000000000000014400000000000001440",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "n1_nearest_up_fill": {
+      "hex": "0000000000001cc000000000000014400000000000001cc00000000000001440",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "n1_next_extrap": {
+      "hex": "00000000000014400000000000001440000000000000f87f0000000000001440",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "n1_next_fill": {
+      "hex": "0000000000001cc000000000000014400000000000001cc00000000000001440",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "n1_previous_extrap": {
+      "hex": "000000000000f87f000000000000144000000000000014400000000000001440",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "n1_previous_fill": {
+      "hex": "0000000000001cc000000000000014400000000000001cc00000000000001440",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "n1_zero_extrap": {
+      "hex": "000000000000144000000000000014400000000000001440000000000000f87f",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "n1_zero_fill": {
+      "hex": "0000000000001cc000000000000014400000000000001cc0000000000000f87f",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "nearest_halfway": {
+      "hex": "00000000000024400000000000002440000000000000344000000000000034400000000000003e400000000000003e40000000000000444000000000000044400000000000004940",
+      "len": 9,
+      "shape": [
+        9
+      ]
+    },
+    "nearest_large": {
+      "hex": "000000000000f03f000000000000f03f000000000000f03f00000000000000400000000000000040",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "nearest_up_halfway": {
+      "hex": "0000000000002440000000000000344000000000000034400000000000003e400000000000003e400000000000004440000000000000444000000000000049400000000000004940",
+      "len": 9,
+      "shape": [
+        9
+      ]
+    },
+    "nearest_up_large": {
+      "hex": "000000000000f03f000000000000f03f000000000000004000000000000000400000000000000040",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "next_dup_pinf": {
+      "hex": "000000000000244000000000000034400000000000003e40",
+      "len": 3,
+      "shape": [
+        3
+      ]
+    },
+    "next_signed_zero": {
+      "hex": "000000000000004000000000000000400000000000000040",
+      "len": 3,
+      "shape": [
+        3
+      ]
+    },
+    "prev_dup_ninf": {
+      "hex": "000000000000244000000000000034400000000000003e40",
+      "len": 3,
+      "shape": [
+        3
+      ]
+    },
+    "prev_signed_zero": {
+      "hex": "000000000000004000000000000000400000000000000040",
+      "len": 3,
+      "shape": [
+        3
+      ]
+    },
+    "slinear_inf_x": {
+      "hex": "0000000000000000000000000000f83f000000000000f8ff000000000000f8ff",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "slinear_nan_y": {
+      "hex": "000000000000f87f000000000000f87f000000000000f83f",
+      "len": 3,
+      "shape": [
+        3
+      ]
+    },
+    "slinear_one_nan_x": {
+      "hex": "000000000000f87f000000000000f83f0000000000000440000000000000f87f000000000000f87f",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    },
+    "unsorted_cubic": {
+      "hex": "e2ffffffffffcf3f020000000000d03fffffffffffff014001000000000019400000000000802840ffffffffff3f3440",
+      "len": 6,
+      "shape": [
+        6
+      ]
+    },
+    "unsorted_nan_x": {
+      "hex": "000000000000f0bf0000000000000000000000000000f03f000000000000f03f00000000000000400000000000000040000000000000f87f000000000000f87f",
+      "len": 8,
+      "shape": [
+        8
+      ]
+    },
+    "unsorted_nan_y": {
+      "hex": "00000000000024c0000000000000000000000000000024400000000000002640000000000000344000000000000035400000000000c056400000000000005740",
+      "len": 8,
+      "shape": [
+        8
+      ]
+    },
+    "zero_all_nan_x": {
+      "hex": "000000000000f03f000000000000f87f",
+      "len": 2,
+      "shape": [
+        2
+      ]
+    },
+    "zero_inf_x": {
+      "hex": "000000000000f03f000000000000f03f00000000000000400000000000000840",
+      "len": 4,
+      "shape": [
+        4
+      ]
+    },
+    "zero_nan_y": {
+      "hex": "000000000000f03f000000000000f87f0000000000000000",
+      "len": 3,
+      "shape": [
+        3
+      ]
+    },
+    "zero_one_nan_x": {
+      "hex": "000000000000f87f000000000000f03f000000000000f03f0000000000000840000000000000f87f",
+      "len": 5,
+      "shape": [
+        5
+      ]
+    }
+  },
+  "panics": {
+    "above_msg": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "A value (3.5) in x_new is above the interpolation range's maximum value (3.0)."
+    },
+    "all_nan_x_cubic": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "`x` array is all-nan"
+    },
+    "all_nan_x_quadratic": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "`x` array is all-nan"
+    },
+    "bad_fill_str": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "could not convert string to float: np.str_('nope')"
+    },
+    "bad_kind_len_mismatch": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "x and y arrays must be equal in length along interpolation axis."
+    },
+    "bad_kind_str": {
+      "exc_type": "NotImplementedError",
+      "kind": "exception",
+      "message": "bogus is unsupported: Use fitpack routines for other types."
+    },
+    "below_msg": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "A value (-0.5) in x_new is below the interpolation range's minimum value (0.0)."
+    },
+    "dup_x_cubic": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Expect x to not have duplicates"
+    },
+    "dup_x_cubic_nan_y": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Expect x to not have duplicates"
+    },
+    "dup_x_slinear": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Expect x to not have duplicates"
+    },
+    "dup_x_zero": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Expect x to not have duplicates"
+    },
+    "empty_assume_sorted": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "cannot reshape array of size 0 into shape (0,newaxis)"
+    },
+    "empty_linear": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "cannot reshape array of size 0 into shape (0,newaxis)"
+    },
+    "extrap_bounds_cubic": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Cannot extrapolate and raise at the same time."
+    },
+    "extrap_bounds_linear": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Cannot extrapolate and raise at the same time."
+    },
+    "extrap_bounds_next": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Cannot extrapolate and raise at the same time."
+    },
+    "extrap_bounds_prev": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Cannot extrapolate and raise at the same time."
+    },
+    "len_mismatch": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "x and y arrays must be equal in length along interpolation axis."
+    },
+    "len_mismatch_empty": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "x and y arrays must be equal in length along interpolation axis."
+    },
+    "n1_k1": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "x and y arrays must have at least 2 entries"
+    },
+    "n1_slinear": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "x and y arrays must have at least 2 entries"
+    },
+    "n2_k2": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "The number of derivatives at boundaries does not match: expected 1, got 0+0"
+    },
+    "n2_quadratic": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "The number of derivatives at boundaries does not match: expected 1, got 0+0"
+    },
+    "n3_cubic": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "The number of derivatives at boundaries does not match: expected 1, got 0+0"
+    },
+    "n4_k4": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "The number of derivatives at boundaries does not match: expected 1, got 0+0"
+    },
+    "neg_k": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "Expect non-negative k."
+    },
+    "neg_k_len_mismatch": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "x and y arrays must be equal in length along interpolation axis."
+    },
+    "one_nan_x_cubic_n3": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "The number of derivatives at boundaries does not match: expected 1, got 0+0"
+    },
+    "one_nan_x_cubic_oob": {
+      "exc_type": "ValueError",
+      "kind": "exception",
+      "message": "A value (-1.0) in x_new is below the interpolation range's minimum value (0.0)."
+    }
+  },
+  "scalars": {},
+  "scipy_version": "1.18.1"
+}

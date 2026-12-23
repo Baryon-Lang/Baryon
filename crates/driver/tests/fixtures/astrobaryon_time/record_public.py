@@ -428,7 +428,7 @@ def main():
     lines += refused() + with_ut1(random) + quantities(random)
     body = "\n".join(wrap(line) for line in lines)
     with open(f"{sys.argv[1]}/public.byn", "w") as file:
-        main = "\n\ndef main() -> Raises[None, ValueError | IERSRangeError]:\n"
+        main = "\n\ndef main() -> Raises[None, OSError | ValueError | IERSRangeError]:\n"
         file.write(HEADER + main + body + '\n    print("done")\n')
 
 

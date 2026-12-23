@@ -1,0 +1,239 @@
+"""Reads the YAML text at the top of an ECSV table into a tree of nodes (roadmap 4.2.6.1).
+
+What is read is what AstroPy writes there and what a person editing it is likely to: mappings,
+sequences and scalars, on lines of their own or between brackets; text without quotes, in single or
+in double quotes, over one line or several; tags, `!!omap`; anchors and aliases, `&id001` and
+`*id001`, an alias being a copy of the node it names; and comments. A document it reads gives the
+tree PyYAML's `yaml.compose` gives. Internal to the standard library: a program cannot import it.
+
+Not read, though PyYAML reads them, and refused by `ValueError` with the line: the block scalars `|`
+and `>`, directives, a collection or an alias as a key before its colon, an empty key, an alias
+inside the node it names, `%` in a tag, and a second document. Nor is a document read whose nodes
+stand more than 100 deep or whose aliases make more than 1,000,000 nodes, so that a small file
+cannot use up the memory.
+
+Cost: one pass, about 2 MB a second.
+
+PyYAML is copyright (c) 2017-2021 Ingy döt Net and (c) 2006-2016 Kirill Simonov, under the MIT
+license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from yaml_nodes import MAPPING, SCALAR, SEQUENCE, YamlNode, collection
+from yaml_scanner import Properties, YamlScanner
+
+DEEPEST: Final = 100  # how many nodes may stand inside one another
+
+
+def _finish(
+    source: InOut[YamlScanner], node: Owned[YamlNode], properties: Properties,
+) -> Raises[YamlNode, ValueError]:
+    """`node` with its tag, remembered when it has an anchor, which no node before may have."""
+    if properties.tag != "":
+        node.tag = properties.tag.copy()
+        node.plain = False
+    if properties.anchor != "":
+        if properties.anchor in source.anchors:
+            raise source.error(f"two nodes have the anchor `&{properties.anchor}`")
+        source.anchors.append(properties.anchor.copy())
+        source.anchored.append(node.copied())
+    return node
+
+
+def _flow_node(source: InOut[YamlScanner]) -> Raises[YamlNode, ValueError]:
+    """The node that starts here, inside brackets."""
+    if source.peek(0) == "*":
+        return source.alias()
+    properties = source.properties()
+    source.next_token()
+    if source.at_document_mark():
+        raise source.error("the document ends inside brackets")
+    one = source.peek(0)
+    if one == "[" or one == "{":
+        return _finish(source, _flow_collection(source), properties)
+    if one == "'" or one == "\"":
+        return _finish(source, source.quoted(), properties)
+    if (one == "," or one == "]" or one == "}" or one == ":") and (
+        properties.tag != "" or properties.anchor != ""
+    ):
+        return _finish(source, YamlNode("", "", [], SCALAR, True), properties)
+    return _finish(source, source.plain(0, True), properties)
+
+
+def _flow_value(source: InOut[YamlScanner], end: str) -> Raises[YamlNode, ValueError]:
+    """The value after a colon inside brackets that close with `end`, null when none is
+    written."""
+    source.skip(1)
+    source.next_token()
+    if source.peek(0) == "," or source.peek(0) == end:
+        return YamlNode("", "", [], SCALAR, True)
+    return _flow_node(source)
+
+
+def _flow_collection(source: InOut[YamlScanner]) -> Raises[YamlNode, ValueError]:
+    """The sequence or mapping between brackets that starts here."""
+    source.depth += 1
+    if source.depth > DEEPEST:
+        raise source.error(f"its nodes stand more than {DEEPEST} deep")
+    pairs = source.peek(0) == "{"
+    end = "}" if pairs else "]"
+    items: list[YamlNode] = []
+    source.skip(1)
+    source.next_token()
+    while source.peek(0) != end:
+        asked = source.peek(0) == "?" and pairs
+        if asked:
+            source.skip(1)
+            source.next_token()
+        line = source.line
+        item = _flow_node(source)
+        one_line = source.line == line
+        source.next_token()
+        if source.peek(0) == ":":
+            if not asked and not (one_line and source.line == line):
+                raise source.error("a key and its colon are on two lines")
+            value = _flow_value(source, end)
+            source.next_token()
+            if pairs:
+                items.append(item)
+                items.append(value)
+            else:
+                items.append(collection(MAPPING, "", [item, value]))
+        else:
+            items.append(item)
+            if pairs:
+                items.append(YamlNode("", "", [], SCALAR, True))
+        if source.peek(0) == ",":
+            source.skip(1)
+            source.next_token()
+        elif source.peek(0) != end:
+            raise source.error(f"`,` or `{end}` is missing")
+    source.skip(1)
+    source.depth -= 1
+    return collection(MAPPING if pairs else SEQUENCE, "", items)
+
+
+def _block_sequence(
+    source: InOut[YamlScanner], column: int, in_mapping: bool,
+) -> Raises[YamlNode, ValueError]:
+    """The sequence of `- ` entries at `column`; `in_mapping` when it stands at the column of
+    the mapping it is a value of."""
+    items: list[YamlNode] = []
+    while source.column == column and source.is_mark("-") and not source.finished():
+        source.skip(1)
+        items.append(_block_node(source, column, False, True))
+        source.next_token()
+    level = source.column == column and not in_mapping
+    if not source.finished() and (source.column > column or level):
+        raise source.error("an entry `- ` was expected")
+    return collection(SEQUENCE, "", items)
+
+
+def _block_mapping(source: InOut[YamlScanner], column: int) -> Raises[YamlNode, ValueError]:
+    """The mapping whose keys stand at `column`."""
+    items: list[YamlNode] = []
+    while source.column == column and not source.finished():
+        if source.is_mark("?"):
+            source.skip(1)
+            items.append(_block_node(source, column, True, True))
+            source.next_token()
+            if source.column == column and source.is_mark(":") and not source.finished():
+                source.skip(1)
+                items.append(_block_node(source, column, True, True))
+            else:
+                items.append(YamlNode("", "", [], SCALAR, True))
+        elif source.starts_key():
+            properties = source.properties()
+            one = source.peek(0)
+            quoted = one == "'" or one == "\""
+            key = source.quoted() if quoted else source.plain(column + 1, False)
+            items.append(_finish(source, key, properties))
+            source.next_token()
+            source.skip(1)
+            items.append(_block_node(source, column, True, False))
+        else:
+            raise source.error("a key and its colon were expected")
+        source.next_token()
+    if not source.finished() and source.column > column:
+        raise source.error("a line is indented more than the key before it")
+    return collection(MAPPING, "", items)
+
+
+def _block_node(
+    source: InOut[YamlScanner], parent: int, in_mapping: bool, may_start: bool,
+) -> Raises[YamlNode, ValueError]:
+    """The node that stands next, in the block at column `parent`, null when none does. An
+    entry or a key may start on this line when `may_start`; a mapping's value, `in_mapping`, may
+    be a sequence at the mapping's own column."""
+    source.depth += 1
+    if source.depth > DEEPEST:
+        raise source.error(f"its nodes stand more than {DEEPEST} deep")
+    fresh = source.next_token() or may_start
+    properties = Properties("", "")
+    if source.peek(0) == "!" or source.peek(0) == "&":
+        inside = source.column > parent and not source.finished()
+        if inside and not (fresh and source.starts_key()):
+            properties = source.properties()
+            fresh = source.next_token()
+    node = _block_value(source, parent, in_mapping, fresh)
+    source.depth -= 1
+    return _finish(source, node, properties)
+
+
+def _block_value(
+    source: InOut[YamlScanner], parent: int, in_mapping: bool, fresh: bool,
+) -> Raises[YamlNode, ValueError]:
+    """The value of the node `block_node` reads, its tag and anchor read already. An entry or a
+    key may start here when `fresh`."""
+    if source.finished():
+        return YamlNode("", "", [], SCALAR, True)
+    column = source.column
+    level = in_mapping and fresh and column == parent and source.is_mark("-")
+    if column <= parent and not level:
+        return YamlNode("", "", [], SCALAR, True)
+    if fresh and source.is_mark("-"):
+        return _block_sequence(source, column, level)
+    if fresh and (source.is_mark("?") or source.starts_key()):
+        return _block_mapping(source, column)
+    one = source.peek(0)
+    if one == "*":
+        node = source.alias()
+    elif one == "[" or one == "{":
+        node = _flow_collection(source)
+    elif one == "'" or one == "\"":
+        node = source.quoted()
+    elif one == "|" or one == ">":
+        raise source.error(f"a text after `{one}`; write it in quotes")
+    else:
+        return source.plain(parent + 1, False)
+    moved = source.next_token()
+    if not moved and source.at < len(source.text):
+        raise source.error("something stands after a value")
+    return node
+
+
+def read_yaml(lines: list[str]) -> Raises[YamlNode, ValueError]:
+    """The tree of the document whose lines, without line ends, are `lines`. Raises `ValueError`
+    with the line for text that is not YAML and for the forms of YAML this file does not read."""
+    text: list[str] = []
+    for at in range(len(lines)):
+        for one in lines[at]:
+            control = (one < " " and one != "\t") or "\x7f" <= one <= "\x9f"
+            if control or one == "\u2028" or one == "\u2029" or one == "\ufffe" or one == "\uffff":
+                raise ValueError(f"line {at + 1} of the header has a control character")
+            text.append(one.copy())
+        text.append("\n")
+    reader = YamlScanner(text, 0, 1, 0, 0, 0, [], [])
+    reader.next_token()
+    started = reader.at_document_mark() and reader.peek(0) == "-"
+    if started:
+        reader.skip(3)
+    elif reader.column == 0 and reader.peek(0) == "%":
+        raise reader.error("a directive `%`")
+    root = _block_node(reader, -1, False, not started)
+    reader.next_token()
+    if reader.at_document_mark() and reader.peek(0) == ".":
+        reader.skip(3)
+        reader.next_token()
+    if reader.at < len(reader.text):
+        raise reader.error("something stands after the document")
+    return root

@@ -1,0 +1,99 @@
+"""Internal file of the image library (roadmap 4.8.19.2): writes the formats that `pnm_read` reads,
+in their forms made of bytes. A program cannot import this file.
+
+Greys become PGM, colours PPM, and either with alpha PAM, the only one of the three that has room
+for it. Floats become PFM. `pnm_read` gives back the same samples.
+"""
+
+
+def pnm_of_bytes(
+    samples: Array[u8, 3], is_pam: bool = False
+) -> Raises[Array[u8, 1], ValueError]:
+    """The bytes of a file with the picture `samples`, rows by columns by channels: 1 for greys, 2
+    for greys with alpha, 3 for red, green and blue, 4 with alpha. `is_pam` asks for PAM without
+    alpha too.
+
+    # Errors
+
+    `ValueError` for a picture without pixels.
+    """
+    height, width, channels = samples.shape
+    head = _header(height, width, channels, 255, is_pam)
+    size = width * channels
+    out = _started(head, size * height)
+    out[len(head) :] = samples.copy().reshape(size * height)
+    return out
+
+
+def pnm_of_words(
+    samples: Array[u16, 3], is_pam: bool = False
+) -> Raises[Array[u8, 1], ValueError]:
+    """The same for 16-bit samples. The higher byte of each comes first.
+
+    # Errors
+
+    `ValueError` for a picture without pixels.
+    """
+    height, width, channels = samples.shape
+    head = _header(height, width, channels, 65535, is_pam)
+    size = 2 * width * channels
+    rows: Array[u8, 2] = Array.zeros((height, size), u8)
+    for row in prange(height):
+        for column in range(width):
+            for channel in range(channels):
+                sample = samples[row, column, channel]
+                at = 2 * (column * channels + channel)
+                rows[row, at] = u8(sample >> 8)
+                rows[row, at + 1] = u8(sample & 255)
+    out = _started(head, size * height)
+    out[len(head) :] = rows.reshape(size * height)
+    return out
+
+
+def pfm_of_floats(samples: Array[f32, 3]) -> Raises[Array[u8, 1], ValueError]:
+    """The bytes of a PFM file with the picture `samples`, of 1 or 3 channels, the lowest row and
+    the lowest byte of each sample first.
+
+    # Errors
+
+    `ValueError` for a picture without pixels or with alpha, which the format has no room for.
+    """
+    height, width, channels = samples.shape
+    if channels == 2 or channels == 4:
+        raise ValueError("a PFM file has no alpha")
+    _check_size(height, width)
+    letter = "f" if channels == 1 else "F"
+    size = 4 * width * channels
+    rows: Array[u8, 2] = Array.zeros((height, size), u8)
+    for line in prange(height):
+        rows[line, :] = samples[height - 1 - line, :, :].tobytes()
+    head = f"P{letter}\n{width} {height}\n-1.0\n".encode()
+    out = _started(head, size * height)
+    out[len(head) :] = rows.reshape(size * height)
+    return out
+
+
+def _check_size(height: int, width: int) -> Raises[None, ValueError]:
+    """Raises unless there is a pixel, as readers need."""
+    if height == 0 or width == 0:
+        raise ValueError("a PNM file needs at least one pixel")
+
+
+def _header(
+    height: int, width: int, channels: int, most: int, is_pam: bool
+) -> Raises[Array[u8, 1], ValueError]:
+    """The header of a picture whose samples go up to `most`, as PAM when it has alpha or
+    `is_pam` asks for it."""
+    _check_size(height, width)
+    if not is_pam and (channels == 1 or channels == 3):
+        return f"P{5 if channels == 1 else 6}\n{width} {height}\n{most}\n".encode()
+    name = ["GRAYSCALE", "GRAYSCALE_ALPHA", "RGB", "RGB_ALPHA"][channels - 1].copy()
+    size = f"WIDTH {width}\nHEIGHT {height}\nDEPTH {channels}\nMAXVAL {most}\n"
+    return f"P7\n{size}TUPLTYPE {name}\nENDHDR\n".encode()
+
+
+def _started(head: Array[u8, 1], size: int) -> Array[u8, 1]:
+    """A file with the header `head`, and room for the `size` bytes that follow."""
+    out: Array[u8, 1] = Array.zeros(len(head) + size, u8)
+    out[: len(head)] = head
+    return out

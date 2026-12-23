@@ -2,7 +2,8 @@
 
 The table of units in `astrobaryon.units` (roadmap 4.2.3.1) and the program that checks it
 against AstroPy 8.0.3, and the table of names a unit's text is read with, and of what each unit
-is in irreducible units (roadmap 4.2.15.1 and 1.9.2054, card 204).
+is in irreducible units (roadmap 4.2.15.1 and 1.9.2054, card 204), and of the units FITS has
+(roadmap 4.2.6.7).
 `crates/driver/tests/build/astrobaryon_units.rs` builds the program and expects it to print
 `table.expected` exactly.
 

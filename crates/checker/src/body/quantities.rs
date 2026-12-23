@@ -123,7 +123,7 @@ impl<'db> Body<'db> {
     /// one of them is a quantity or a unit and the unit rules decide the call: `len` of a
     /// quantity's array, `abs`, which keeps the unit, and an error for a built-in whose
     /// result's unit is not built yet, such as `f64(distance)`, which would drop the unit
-    /// without a word. `None` leaves `print` to its own rules.
+    /// without a word. `None` leaves `print` and `str` to their own rules.
     pub(super) fn unit_builtin(
         &mut self,
         name: &str,
@@ -134,7 +134,7 @@ impl<'db> Body<'db> {
             .iter()
             .position(|&ty| !matches!(self.side(ty), Side::Number | Side::Other))?;
         match (name, types) {
-            ("print", _) => None,
+            ("print" | "str", _) => None,
             // `abs` of a quantity is a quantity in the same unit, before the check of built-ins
             // given a kind they never take, which knows no units (roadmap 1.9.425).
             ("abs", &[ty]) => Some(ty),

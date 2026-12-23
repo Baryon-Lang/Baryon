@@ -335,6 +335,8 @@ With trades of the symbols 7, 3 and 5 and the listings above, this prints:
   order.
 - **A column that already may hold `None`** keeps its type, and a `None` it held looks the
   same as one the join put there.
+- **A column with a [unit](astrobaryon-table.md#columns-with-units)** cannot hold `None`, so a join
+  that would leave gaps in one is a compile error.
 - **Cost:** as the inner join, and one validity bitmap for each column that may hold `None`.
 
 ## Rows that repeat
@@ -469,6 +471,8 @@ With the prices 189.5, 410.0, 191.0 and 20.0 and the volumes 100, 250, 50 and 10
   twice: a mistake is a compile error, where pandas raises `ValueError`.
 - **pandas's `include=` and `exclude=` are not built.** Choose columns first,
   `df[["price"]].describe()`.
+- **A column with a [unit](astrobaryon-table.md#columns-with-units) is a compile error**: a count
+  and a mean share a column of the result, and a count has no unit.
 - **Cost:** for `n` rows, one copy and one sort of each column of numbers.
 
 ## Stacking frames

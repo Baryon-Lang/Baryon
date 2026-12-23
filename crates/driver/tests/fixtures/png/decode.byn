@@ -1,0 +1,57 @@
+"""Reads every PNG file of `images.txt` and compares its picture with what a second decoder read,
+then prints what each broken file of `damaged.txt` gives. Each line is a name and a file's bytes
+in hexadecimal; `record.py` writes both lists.
+"""
+
+from zlib import crc32
+
+from png_read import PngImage, read_png
+from png_samples import expanded16, expanded8
+
+
+def digit(code: u8) -> int:
+    """The value of a hexadecimal digit given as its byte."""
+    return int(code) - 48 if code < 58 else int(code) - 87
+
+
+def from_hex(text: str) -> Array[u8, 1]:
+    """The bytes `text` spells, two digits each."""
+    codes = text.encode()
+    data: Array[u8, 1] = Array.zeros(len(codes) // 2, u8)
+    for i in range(len(data)):
+        data[i] = u8(16 * digit(codes[2 * i]) + digit(codes[2 * i + 1]))
+    return data
+
+
+def picture(image: PngImage) -> Raises[str, OSError]:
+    """The shape of the picture `image` holds and the CRC-32 of its samples."""
+    if image.depth == 16:
+        deep = expanded16(image)
+        rows, columns, channels = deep.shape
+        return f"{rows} {columns} {channels} {crc32(deep.tobytes())}"
+    flat = expanded8(image)
+    rows, columns, channels = flat.shape
+    return f"{rows} {columns} {channels} {crc32(flat.tobytes())}"
+
+
+def main() -> Raises[None, OSError]:
+    """Checks both lists."""
+    same = 0
+    with open("images.txt") as file:
+        for line in file:
+            words = line.split()
+            found = picture(read_png(from_hex(words[1])))
+            wanted = f"{words[2]} {words[3]} {words[4]} {words[5]}"
+            if found == wanted:
+                same += 1
+            else:
+                print(f"{words[0]}: {found}, not {wanted}")
+    print(f"{same} pictures agree")
+    with open("damaged.txt") as file:
+        for line in file:
+            words = line.split()
+            data = from_hex("" if words[1] == "-" else words[1].copy())
+            try:
+                print(f"{words[0]}: {picture(read_png(data))}")
+            except OSError as error:
+                print(f"{words[0]}: {error.strerror}")

@@ -1,0 +1,216 @@
+"""Internal file of the image library (roadmap 4.8.13.1): changes selections. A program cannot
+import this file.
+
+A selection is a mask, a number for each pixel from 0, not selected, to 1, as `images_select` makes
+it. Partly selected pixels stay so wherever that has a meaning.
+
+Sources: Zadeh, "Fuzzy sets" (Information and Control 8, 1965), for joining masks; Sternberg,
+"Grayscale morphology" (Computer Vision, Graphics, and Image Processing 35, 1986), for growing and
+shrinking; Rivest, Soille and Beucher, "Morphological gradients" (Journal of Electronic Imaging 2,
+1993), for the border; Vincent, "Morphological grayscale reconstruction in image analysis" (IEEE
+Transactions on Image Processing 2, 1993), for the holes. GIMP 3.2's manual,
+<https://docs.gimp.org/3.2/en/>, says what its commands are for. Their results differ from GIMP's
+at soft and round edges.
+"""
+
+from math import exp, floor, inf, sqrt
+
+
+class Join(Enum):
+    """How two masks become one."""
+
+    ADD = 0  # what either selects
+    INTERSECT = 1  # what both select
+    SUBTRACT = 2  # what the first selects and the second does not
+
+
+def joined(first: Array[f32, 2], second: Array[f32, 2], how: Join) -> Array[f32, 2]:
+    """Two masks of one size as one, by the rules for fuzzy sets: the larger of two numbers, the
+    smaller, or the smaller of the first and of what the second leaves. So a soft edge stays as it
+    is when a mask is joined with itself."""
+    result = first.copy()
+    for row in prange(first.shape[0]):
+        for column in range(first.shape[1]):
+            a, b = first[row, column], second[row, column]
+            if how == Join.ADD:
+                result[row, column] = max(a, b)
+            elif how == Join.INTERSECT:
+                result[row, column] = min(a, b)
+            else:
+                result[row, column] = min(a, 1.0 - b)
+    return result
+
+
+def inverted(mask: Array[f32, 2]) -> Array[f32, 2]:
+    """Invert: what is left of 1."""
+    return f32(1.0) - mask
+
+
+def sharpened_mask(mask: Array[f32, 2]) -> Array[f32, 2]:
+    """Sharpen: 1 where at least half selected, and else 0."""
+    result = mask.copy()
+    for row in prange(mask.shape[0]):
+        for column in range(mask.shape[1]):
+            result[row, column] = 1.0 if mask[row, column] >= 0.5 else 0.0
+    return result
+
+
+def feathered(mask: Array[f32, 2], radius: f64, goes_on: bool) -> Array[f32, 2]:
+    """Feather: the mask blurred by a Gaussian whose standard deviation is `radius` pixels, cut off
+    at four of them. A straight edge fades from 0.98 to 0.02 over four times the radius.
+
+    Past the edges of the picture nothing is selected, so a selection that touches one fades there
+    too. If it `goes_on`, the pixels at the edge repeat outwards.
+
+    The cost grows with the radius, 16 products a pixel for each pixel of it. The caller keeps the
+    radius within reason."""
+    reach = floor(4.0 * radius + 0.5)
+    if reach < 1:
+        return mask.copy()
+    weights = Array.zeros(2 * reach + 1, f64)
+    for i in range(2 * reach + 1):
+        weights[i] = exp(-0.5 * ((i - reach) / radius) ** 2)
+    weights /= weights.sum()
+    down = _blurred_down(mask, weights, goes_on)
+    turned = down.T.copy()
+    return _blurred_down(turned, weights, goes_on).T.copy()
+
+
+def grown(mask: Array[f32, 2], radius: f64) -> Array[f32, 2]:
+    """Grow: each pixel becomes the largest number of the pixels whose middles are at most `radius`
+    pixels from its own. The cost grows with the radius, 4 comparisons a pixel for each."""
+    return _spread(mask, radius, f32(0.0))
+
+
+def shrunk(mask: Array[f32, 2], radius: f64, goes_on: bool) -> Array[f32, 2]:
+    """Shrink: each pixel becomes the smallest number of the pixels whose middles are at most
+    `radius` pixels from its own. Past the edges of the picture nothing is selected, so a selection
+    that touches one shrinks away from it. If it `goes_on`, it stays there."""
+    # Taken from 0, since the minus of 0 would be printed as -0.
+    return f32(0.0) - _spread(-mask, radius, f32(-inf) if goes_on else f32(0.0))
+
+
+def border(mask: Array[f32, 2], radius: f64, goes_on: bool) -> Array[f32, 2]:
+    """Border: what growing by `radius` adds and shrinking by it takes away, so a band on both sides
+    of the edge. `goes_on` is as for `shrunk`: without it, a selection that touches the edge of the
+    picture has a border there."""
+    return grown(mask, radius) - shrunk(mask, radius, goes_on)
+
+
+def without_holes(mask: Array[f32, 2]) -> Array[f32, 2]:
+    """Remove Holes: raises each pixel to the least number that every way from it to the edge of the
+    picture must pass, going from side to side. So what a selection surrounds becomes as selected
+    as the weakest place of what surrounds it.
+
+    Works like water that sinks from full everywhere to the level at which it still runs off, over
+    the picture once forwards and once backwards, and then only where the level still changes. The
+    time does not depend on the size of the holes, but grows for winding ones."""
+    rows, columns = mask.shape[0], mask.shape[1]
+    # A frame of pixels past the edges, where everything runs off.
+    wide = columns + 2
+    ground = Array.zeros((rows + 2) * wide, f32)
+    level = Array.zeros((rows + 2) * wide, f32)
+    for row in range(rows):
+        for column in range(columns):
+            place = (row + 1) * wide + column + 1
+            ground[place] = mask[row, column]
+            level[place] = 1.0
+    for row in range(1, rows + 1):
+        for place in range(row * wide + 1, row * wide + columns + 1):
+            near = min(level[place], level[place - 1], level[place - wide])
+            level[place] = max(near, ground[place])
+    waiting: list[int] = []
+    for row in range(rows, 0, -1):
+        for place in range(row * wide + columns, row * wide, -1):
+            near = min(level[place], level[place + 1], level[place + wide])
+            now = max(near, ground[place])
+            level[place] = now
+            for other in [place + 1, place + wide]:
+                if level[other] > now and level[other] > ground[other]:
+                    waiting.append(place)
+                    break
+    while len(waiting) > 0:
+        following: list[int] = []
+        for place in waiting:
+            for other in [place - 1, place + 1, place - wide, place + wide]:
+                if level[other] > level[place] and level[other] > ground[other]:
+                    level[other] = max(level[place], ground[other])
+                    following.append(other)
+        waiting = following
+    result = mask.copy()
+    for row in prange(rows):
+        for column in range(columns):
+            result[row, column] = level[(row + 1) * wide + column + 1]
+    return result
+
+
+def _blurred_down(plane: Array[f32, 2], weights: Array[f64, 1], goes_on: bool) -> Array[f32, 2]:
+    """Each column of `plane` weighed by `weights`, whose middle one is for the pixel itself."""
+    rows, columns = plane.shape[0], plane.shape[1]
+    reach = len(weights) // 2
+    result = Array.zeros((rows, columns), f32)
+    for row in prange(rows):
+        total = Array.zeros(columns, f64)
+        for i in range(2 * reach + 1):
+            other = row + i - reach
+            if goes_on:
+                other = min(max(other, 0), rows - 1)
+            elif other < 0 or other >= rows:
+                continue
+            weight = weights[i]
+            for column in range(columns):
+                total[column] += weight * f64(plane[other, column])
+        for column in range(columns):
+            result[row, column] = f32(total[column])
+    return result
+
+
+def _spread(plane: Array[f32, 2], radius: f64, outside: f32) -> Array[f32, 2]:
+    """Each pixel of `plane` replaced by the largest number of the disc of `radius` around it, where
+    everything past the edges is `outside`.
+
+    The disc is a pile of rows, short at the top and long in the middle. So each row of `plane` is
+    spread sideways one pixel after another, and on the way gives what it has to the rows above and
+    below that need just that length. Bands of rows are worked on side by side."""
+    rows, columns = plane.shape[0], plane.shape[1]
+    # A disc wider than the picture's sides together holds all of it from any place.
+    most = min(radius, float(rows + columns))
+    reach = floor(most)
+    half: list[int] = []  # how far the disc reaches sideways in each row from its middle
+    for i in range(reach + 1):
+        half.append(floor(sqrt(most * most - float(i * i))))
+    size = max(32, min(rows, 2 * reach))  # rows in a band
+    count = (rows + size - 1) // size
+    bands = Array.zeros((count, size, columns), f32)
+    for band in prange(count):
+        part = Array.zeros((size, columns), f32)
+        first = band * size
+        for i in range(size):
+            near = first + i < reach or first + i + reach >= rows
+            for column in range(columns):
+                part[i, column] = outside if near else f32(-inf)
+        for other in range(max(0, first - reach), min(rows, first + size + reach)):
+            line = Array.zeros(columns, f32)
+            for column in range(columns):
+                line[column] = plane[other, column]
+            wide = 0
+            for i in range(reach, -1, -1):
+                while wide < min(half[i], columns):
+                    wide += 1
+                    for column in range(wide, columns):
+                        line[column] = max(line[column], plane[other, column - wide])
+                    for column in range(columns - wide):
+                        line[column] = max(line[column], plane[other, column + wide])
+                    line[wide - 1] = max(line[wide - 1], outside)
+                    line[columns - wide] = max(line[columns - wide], outside)
+                for sign in range(-1, 2, 2):
+                    row = other + sign * i - first
+                    if 0 <= row < size:
+                        for column in range(columns):
+                            part[row, column] = max(part[row, column], line[column])
+        bands[band, :, :] = part
+    result = Array.zeros((rows, columns), f32)
+    for row in prange(rows):
+        for column in range(columns):
+            result[row, column] = bands[row // size, row % size, column]
+    return result

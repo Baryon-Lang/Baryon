@@ -1,0 +1,59 @@
+"""Where boxes lie on an image, and the labels of one segmentation image under those of another, as
+`record.py` has Photutils print them."""
+
+from ndimage import ObjectSlice
+from photutils.aperture import BoundingBox, CircularAperture
+from photutils.segmentation import SegmentationImage
+
+ROWS: Final = 24  # the image's rows
+COLUMNS: Final = 30  # and its columns
+
+
+def tell(name: str, found: tuple[ObjectSlice, ObjectSlice] | None) -> None:
+    """Prints the rows and columns of `found`, on the image and then in the box."""
+    if found is None:
+        print(name, "apart")
+        return
+    large, small = found
+    print(
+        name, large.row_start, large.row_stop, large.column_start, large.column_stop,
+        small.row_start, small.row_stop, small.column_start, small.column_stop,
+    )
+
+
+def show(mapping: dict[int, Array[int, 1]]) -> None:
+    """Prints a mapping in the order of its labels."""
+    parts: list[str] = []
+    for label in mapping:
+        parts.append(f"{label}: " + " ".join([f"{found}" for found in mapping[label]]))
+    print("; ".join(parts))
+
+
+def main() -> Raises[None, ValueError]:
+    for box in [(2, 7, 3, 9), (-3, 4, 20, 27), (25, 40, -2, 30), (30, 35, 2, 4), (-5, 0, 2, 4)]:
+        bounds = BoundingBox(box[0], box[1], box[2], box[3])
+        tell(f"{box}", bounds.get_overlap_slices((ROWS, COLUMNS)))
+    mask = CircularAperture((28.9, 2.2), r=3.4).to_mask().pop()
+    tell("mask", mask.get_overlap_slices((ROWS, COLUMNS)))
+
+    labels: Array[int, 2] = Array.zeros((ROWS, COLUMNS))
+    labels[2:10, 3:12] = 4
+    labels[12:20, 5:25] = 9
+    labels[1:4, 20:28] = 2
+    cut = labels.copy()
+    cut[2:10, 8:12] = 11
+    cut[15:20, 5:11] = 5
+    cut[12:14, 20:25] = 1
+    cut[16, 16] = 0
+    whole, parts = SegmentationImage(labels), SegmentationImage(cut)
+    show(whole.get_label_mapping(parts))
+    show(parts.get_label_mapping(whole))
+    show(whole.get_label_mapping(parts, labels=[9, 4]))
+    try:
+        whole.get_label_mapping(SegmentationImage(cut[1:, :]))
+    except ValueError as error:
+        print(error.message)
+    try:
+        whole.get_label_mapping(parts, labels=[3])
+    except ValueError as error:
+        print(error.message)

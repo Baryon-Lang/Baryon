@@ -9,7 +9,7 @@
 //!   lowering writes `len` of a `Fixed` vector. Its elements are indexed as they are.
 //! - For an `f64` state, `len(y)` becomes 1 and `y[i]` the number itself. The bounds check
 //!   lowering wrote before the read stays, so `y[1]` on an `f64` panics as it would on an
-//!   `Array` of length 1.
+//!   `Array` of length 1. The standard library's `y[i] = x` becomes `y = x` the same way.
 
 use mir::{Body, Constant, Operand, Place, Projection, Rvalue, StatementKind};
 use types::{Declared, Nominal, Type, TypeKind};
@@ -54,6 +54,9 @@ pub fn read_states<'db>(
             let StatementKind::Assign(destination, rvalue) = &mut statement.kind else {
                 continue;
             };
+            if number_element(db, &types, destination, declared) {
+                destination.projections.pop();
+            }
             match rvalue {
                 Rvalue::Length(place, 0) => {
                     let ty = types[place.local.index()];

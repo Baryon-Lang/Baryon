@@ -1,0 +1,130 @@
+# Operators on a value of a type parameter, through a trait that lists their methods (decision
+# 0081, point 7): each instance calls its own type's method, one of several overloads, a `Copy`
+# struct's, and one promoted from an embedded struct.
+
+
+class Ring(Protocol):
+    def __add__(self, other: Self) -> Self: ...
+
+    def __mul__(self, other: f64) -> Self: ...
+
+    def __rmul__(self, other: f64) -> Self: ...
+
+    def __neg__(self) -> Self: ...
+
+    def __abs__(self) -> f64: ...
+
+
+class Ordered(Ring, Protocol):
+    def __lt__(self, other: Self) -> bool: ...
+
+    def __eq__(self, other: Self) -> bool: ...
+
+    def __iadd__(self: InOut[Self], other: Self): ...
+
+
+class V(Struct, Ordered):
+    xs: list[f64]
+
+    def __add__(self, other: Self) -> Self:
+        return V([self.xs[0] + other.xs[0]])
+
+    def __mul__(self, other: Self) -> Self:
+        return V([self.xs[0] * other.xs[0]])
+
+    def __mul__(self, other: f64) -> Self:
+        return V([self.xs[0] * other])
+
+    def __rmul__(self, other: f64) -> Self:
+        return self * other
+
+    def __neg__(self) -> Self:
+        return V([-self.xs[0]])
+
+    def __abs__(self) -> f64:
+        return abs(self.xs[0])
+
+    def __lt__(self, other: Self) -> bool:
+        return self.xs[0] < other.xs[0]
+
+    def __eq__(self, other: Self) -> bool:
+        return self.xs[0] == other.xs[0]
+
+    def __iadd__(self: InOut[Self], other: Self):
+        self.xs[0] += other.xs[0]
+
+
+class P(Struct, Copy, Ordered):
+    x: f64
+
+    def __add__(self, other: P) -> P:
+        return P(self.x + other.x)
+
+    def __mul__(self, other: f64) -> P:
+        return P(self.x * other)
+
+    def __rmul__(self, other: f64) -> P:
+        return self * other
+
+    def __neg__(self) -> P:
+        return P(-self.x)
+
+    def __abs__(self) -> f64:
+        return abs(self.x)
+
+    def __lt__(self, other: P) -> bool:
+        return self.x < other.x
+
+    def __eq__(self, other: P) -> bool:
+        return self.x == other.x
+
+    def __iadd__(self: InOut[P], other: P):
+        self.x += other.x
+
+
+class Sized(Protocol):
+    def __abs__(self) -> f64: ...
+
+    def __add__(self, other: f64) -> f64: ...
+
+
+class Named(Struct):
+    names: list[str]
+    x: f64
+
+    def __abs__(self) -> f64:
+        return abs(self.x)
+
+    def __add__(self, other: f64) -> f64:
+        return self.x + other
+
+
+class Tagged(Struct, Sized):
+    tag: str
+    named: Embed[Named]
+
+
+def size[T: Sized](x: T) -> f64:
+    return abs(x) + (x + 1)
+
+
+def combine[T: Ordered](a: T, b: T) -> f64:
+    c = 2.0 * a + -b * 3
+    c += a
+    c = c + c
+    if a < b < c or a != b:
+        print("less", a == b)
+    return abs(c)
+
+
+def total[T: Ring](xs: list[T], zero: T) -> T:
+    s = zero + zero
+    for x in xs:
+        s += x
+    return s
+
+
+def main() -> None:
+    print(combine(V([1.0]), V([3.0])), combine(P(1.0), P(3.0)))
+    print(total([V([1.0]), V([2.0])], V([0.0])).xs, total([P(1.0), P(2.0)], P(0.0)).x)
+    print(size(Tagged("t", Named(["n"], -2.0))))

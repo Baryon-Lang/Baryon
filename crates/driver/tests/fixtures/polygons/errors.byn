@@ -1,0 +1,48 @@
+"""The errors of the ways to make a polygon aperture, in Photutils' words (roadmap 4.7.29)."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from math import nan
+from photutils.aperture import BoundingBox, CircularAperture, PolygonAperture, SkyPolygonAperture
+
+
+def _attempt(number: int) -> Raises[None, ValueError]:
+    """Attempt `number`, each of which raises."""
+    corners = [(0.0, 0.0), (4.0, 0.0), (4.0, 3.0)]
+    star = SkyCoord(ra=10.0 * u.deg, dec=20.0 * u.deg)
+    if number == 0:
+        PolygonAperture.from_vertices([(0.0, 0.0), (1.0, 1.0)])
+    elif number == 1:
+        PolygonAperture.from_vertices([(0.0, 0.0), (1.0, 1.0), (2.0, 2.0)])
+    elif number == 2:
+        PolygonAperture.from_vertices([(0.0, 0.0), (4.0, 2.0), (4.0, 0.0), (0.0, 1.0)])
+    elif number == 3:
+        PolygonAperture.from_regular_polygon((1.0, 1.0), 2, 5.0)
+    elif number == 4:
+        PolygonAperture.from_regular_polygon((1.0, 1.0), 5, 0.0)
+    elif number == 5:
+        print(PolygonAperture((1.0, 1.0), corners).outer_radius)
+    elif number == 6:
+        print(PolygonAperture((1.0, 1.0), corners).theta)
+    elif number == 7:
+        CircularAperture((1.0, 1.0), 3.0).to_polygon(n_vertices=2)
+    elif number == 8:
+        BoundingBox.from_float(4.0, 1.0, 0.0, 1.0)
+    elif number == 9:
+        BoundingBox.from_float(0.0, nan, 0.0, 1.0)
+    elif number == 10:
+        SkyPolygonAperture.from_vertices([star, star])
+    elif number == 11:
+        SkyPolygonAperture.from_regular_polygon(star, 5, -1.0 * u.arcsec)
+    elif number == 12:
+        mask: Array[bool, 2] = Array.zeros((3, 4))
+        CircularAperture((1.0, 1.0), 3.0).area_overlap(Array.zeros((4, 4)), mask=mask)
+
+
+def main() -> None:
+    for number in range(13):
+        try:
+            _attempt(number)
+            print(f"{number} raised nothing")
+        except ValueError as error:
+            print(error.message)

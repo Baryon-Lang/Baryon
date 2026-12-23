@@ -1,12 +1,11 @@
 """`DAOStarFinder` and `IRAFStarFinder` against the 200 cases Photutils 3.1.1 recorded in
 `finders.txt` (see `record_finders.py`): stars of random widths and shapes on a noisy sky, with
-random kernels, thresholds and threshold images, borders, separations, filters, given
-positions and masks, and the arguments Photutils refuses. Every table must have Photutils'
-rows, NaN matching NaN. Each value may stray from Photutils' by the relative bound in
-`tolerance.txt`, an absolute bound for values below 1: the kernel, the magnitudes and the
-orientation go through the C library's `exp`, `sin`, `cos`, `log`, `log10` and `atan2`, so
-the bound is 0 on Linux, where that library is glibc, as NumPy's was when Photutils recorded
-the cases. Prints `done`, or each value that differs."""
+random kernels, thresholds and threshold images, borders, separations, filters, given positions and
+masks, and the arguments Photutils refuses. Every table must have Photutils' rows, NaN matching
+NaN. Each value may stray from Photutils' by the relative bound in `tolerance.txt`, an absolute
+bound for values below 1: the kernel, the magnitudes and the orientation go through `exp`, `sin`,
+`cos`, `log`, `log10` and `atan2`, which Baryon rounds correctly, so the bound is 0. Prints `done`,
+or each value that differs."""
 
 from photutils.detection import DAOStar, DAOStarFinder, IRAFStar, IRAFStarFinder
 

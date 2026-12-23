@@ -1,0 +1,331 @@
+"""The order filters of the `ndimage` module (roadmap 3.22.4): SciPy 1.18's `rank_filter`,
+`median_filter` and `percentile_filter`, which replace each value by the one of a given rank
+among its neighbours, the lowest having rank 0.
+
+An image collects the neighbours of each pixel and partitions them around the rank, as SciPy's
+`NI_RankFilter` does. A line keeps its window sorted and moves it one value at a time. The lowest
+and the highest rank go to the minimum and maximum filters, as in SciPy.
+
+A NaN counts as higher than every number, as NumPy sorts it. SciPy compares NaN as it comes, so
+there the result depends on where in the window it lies.
+
+Internal to the standard library: `ndimage` re-exports the public names. SciPy is copyright (c)
+2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isnan
+
+from ndimage_lines import OUTSIDE, SHARED_STEPS, extended, mapped, mapping, mode_code
+from ndimage_lines import origin_inside
+from ndimage_rank import maximum_filter, maximum_filter1d, minimum_filter, minimum_filter1d
+
+_RUN: Final = 16384  # the fewest values of a line worth handing to a core of its own
+
+
+def _percentile_rank(percentile: f64, points: int) -> Raises[int, RuntimeError | ValueError]:
+    """The rank `percentile_filter` takes among `points` neighbours: `percentile` hundredths of
+    them, rounded down, a negative one counting back from 100. Raises `RuntimeError` with SciPy's
+    message for one outside -100 to 100, and `ValueError` with Python's for NaN."""
+    if isnan(percentile):
+        raise ValueError("cannot convert float NaN to integer")
+    hundredths = percentile + 100.0 if percentile < 0.0 else percentile
+    if hundredths < 0.0 or hundredths > 100.0:
+        raise RuntimeError("invalid percentile")
+    if hundredths == 100.0:
+        return points - 1
+    return int(f64(points) * hundredths / 100.0)
+
+
+def _rank_inside(rank: int, points: int) -> Raises[int, RuntimeError]:
+    """`rank` counted from the lowest of `points` neighbours, a negative one counting from the
+    highest. Raises `RuntimeError` with SciPy's message when there is no such neighbour."""
+    if rank >= points or rank < -points:
+        raise RuntimeError("rank not within filter footprint size")
+    return rank + points if rank < 0 else rank
+
+
+def _checked_window(size: int, origin: int, ndim: int) -> Raises[None, RuntimeError | ValueError]:
+    """SciPy's checks on a window of `size` points along each of `ndim` axes."""
+    if size < 0:
+        raise ValueError("negative dimensions are not allowed")
+    if size == 0:
+        raise RuntimeError(f"footprint.ndim ({ndim}) must match len(axes) ({ndim})")
+    if not origin_inside(origin, size):
+        raise ValueError("invalid origin")
+
+
+def _above(a: f64, b: f64) -> bool:
+    """Whether `a` sorts after `b`, a NaN after every number."""
+    return a > b or (isnan(a) and not isnan(b))
+
+
+def _ranked(values: InOut[Array[f64, 1]], rank: int) -> f64:
+    """The value of `rank` among `values`, by Hoare's selection: the values are partitioned about
+    the one in the middle, and then the part that holds the rank. Reorders `values`. Cost: about
+    three comparisons per value."""
+    low = 0
+    high = len(values) - 1
+    while low < high:
+        pivot = values[(low + high) // 2]
+        i = low
+        j = high
+        while i <= j:
+            while _above(pivot, values[i]):
+                i += 1
+            while _above(values[j], pivot):
+                j -= 1
+            if i <= j:
+                swap = values[i]
+                values[i] = values[j]
+                values[j] = swap
+                i += 1
+                j -= 1
+        if rank <= j:
+            high = j
+        elif rank >= i:
+            low = i
+        else:
+            break
+    return values[rank]
+
+
+def _place(window: Array[f64, 1], value: f64) -> int:
+    """Where `value` belongs in the sorted `window`: before the first value that is not below
+    it."""
+    low = 0
+    high = len(window)
+    while low < high:
+        middle = (low + high) // 2
+        if _above(value, window[middle]):
+            low = middle + 1
+        else:
+            high = middle
+    return low
+
+
+def _ranked_line(
+    line: Array[f64, 1], size: int, origin: int, rank: int, mode: int, cval: f64,
+) -> Array[f64, 1]:
+    """The value of `rank` in each window of `size` values along `line`. A long line is cut into
+    runs shared among every core, each long enough that sorting its first window costs little."""
+    before = size // 2 + origin
+    buffer = extended(line, before, size - before - 1, mode, cval)
+    length = max(_RUN, 16 * size)
+    runs = (len(line) + length - 1) // length
+    ranked: Array[f64, 2] = Array.zeros((runs, length))
+    for run in prange(runs):
+        start = run * length
+        count = min(length, len(line) - start)
+        ranked[run, :count] = _ranked_run(buffer[start:start + count + size - 1], size, rank)
+    return ranked.reshape((runs * length,))[:len(line)].copy()
+
+
+def _ranked_run(buffer: Array[f64, 1], size: int, rank: int) -> Array[f64, 1]:
+    """The value of `rank` in each window of `size` values of `buffer`, which holds one or more.
+    The window stays sorted: each step closes the place of the value that leaves and opens one
+    for the value that enters. Cost: at most `size` moves per value."""
+    first = buffer[:size].copy()
+    window = first[first.argsort()]
+    result: Array[f64, 1] = Array.zeros(len(buffer) - size + 1)
+    result[0] = window[rank]
+    for i in range(1, len(result)):
+        entering = buffer[i + size - 1]
+        at = _place(window, buffer[i - 1])
+        to = _place(window, entering)
+        # Only the values between the one leaving and the one entering move, by one place.
+        if to > at:
+            to -= 1
+            for k in range(at, to):
+                window[k] = window[k + 1]
+        else:
+            for k in range(at, to, -1):
+                window[k] = window[k - 1]
+        window[to] = entering
+        result[i] = window[rank]
+    return result
+
+
+def _ranked_row(
+    input: Array[f64, 2], footprint: Array[bool, 2], points: int, rank: int,
+    rows: Array[int, 1], reads: Array[int, 1], cval: f64,
+) -> Array[f64, 1]:
+    """One row of `_ranked_image`, whose window reads `rows` of `input`; its place `b` at column
+    `j` reads column `reads[j + b]`, or `cval` where either is `OUTSIDE`."""
+    columns = input.shape[1]
+    result: Array[f64, 1] = Array.zeros(columns)
+    values: Array[f64, 1] = Array.zeros(points)
+    for j in range(columns):
+        filled = 0
+        for a in range(footprint.shape[0]):
+            row = rows[a]
+            for b in range(footprint.shape[1]):
+                if footprint[a, b]:
+                    column = reads[j + b]
+                    if row == OUTSIDE or column == OUTSIDE:
+                        values[filled] = cval
+                    else:
+                        values[filled] = input[row, column]
+                    filled += 1
+        result[j] = _ranked(values, rank)
+    return result
+
+
+def _ranked_image(
+    input: Array[f64, 2], footprint: Array[bool, 2], points: int, rank: int, mode: int,
+    cval: f64, origin: int,
+) -> Array[f64, 2]:
+    """The value of `rank` among the `points` True points of `footprint` around each pixel. The
+    rows of all but a small image are shared among every core."""
+    rows = input.shape[0]
+    columns = input.shape[1]
+    height = footprint.shape[0]
+    width = footprint.shape[1]
+    result: Array[f64, 2] = Array.zeros((rows, columns))
+    if rows == 0 or columns == 0:
+        return result
+    row_map = mapping(rows, height, origin, mode)
+    before = width // 2 + origin
+    reads = Array([mapped(k - before, columns, mode) for k in range(columns + width - 1)])
+    if rows * columns * points < SHARED_STEPS:
+        for i in range(rows):
+            result[i, :] = _ranked_row(input, footprint, points, rank, row_map[i, :], reads, cval)
+        return result
+    for i in prange(rows):
+        result[i, :] = _ranked_row(input, footprint, points, rank, row_map[i, :], reads, cval)
+    return result
+
+
+def _filtered(
+    input: Array[f64, 2], footprint: Array[bool, 2], rank: int, mode: str, cval: f64,
+    origin: int,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """`rank_filter` over a footprint already checked, with SciPy's choice of loop: the lowest
+    rank is the minimum filter and the highest the maximum filter."""
+    points = _points(footprint)
+    at = _rank_inside(rank, points)
+    if at == 0:
+        return minimum_filter(input, footprint, mode, cval, origin)
+    if at == points - 1:
+        return maximum_filter(input, footprint, mode, cval, origin)
+    return _ranked_image(input, footprint, points, at, mode_code(mode), cval, origin)
+
+
+def _points(footprint: Array[bool, 2]) -> int:
+    """How many points of `footprint` are True."""
+    points = 0
+    for a in range(footprint.shape[0]):
+        for b in range(footprint.shape[1]):
+            if footprint[a, b]:
+                points += 1
+    return points
+
+
+def _checked_footprint(
+    footprint: Array[bool, 2], origin: int,
+) -> Raises[int, RuntimeError | ValueError]:
+    """How many points of `footprint` are True, after SciPy's checks on its shape and origin."""
+    if footprint.shape[0] == 0 or footprint.shape[1] == 0:
+        raise RuntimeError("footprint.ndim (2) must match len(axes) (2)")
+    for size in footprint.shape:
+        if not origin_inside(origin, size):
+            raise ValueError("invalid origin")
+    return _points(footprint)
+
+
+def _box(size: int, origin: int) -> Raises[Array[bool, 2], RuntimeError | ValueError]:
+    """The full footprint of `size` by `size` points, after SciPy's checks."""
+    _checked_window(size, origin, 2)
+    return Array.zeros((size, size)) == 0.0
+
+
+def rank_filter(
+    input: Array[f64, 1], rank: int, size: int, mode: str = "reflect", cval: f64 = 0.0,
+    origin: int = 0,
+) -> Raises[Array[f64, 1], RuntimeError | ValueError]:
+    """The value of `rank` in each window of `size` values along `input`, 0 the lowest and -1 the
+    highest, the window centred at `size // 2 + origin`. Past the ends the line is extended by
+    `mode`. Raises `RuntimeError` for a rank outside the window, a size of 0 or an unknown mode
+    and `ValueError` for a negative size or an origin outside it, with SciPy's messages. Cost: at
+    most `size` moves per value, far fewer on a line that changes slowly."""
+    _checked_window(size, origin, 1)
+    at = _rank_inside(rank, size)
+    if at == 0:
+        return minimum_filter1d(input, size, -1, mode, cval, origin)
+    if at == size - 1:
+        return maximum_filter1d(input, size, -1, mode, cval, origin)
+    return _ranked_line(input, size, origin, at, mode_code(mode), cval)
+
+
+def rank_filter(
+    input: Array[f64, 2], rank: int, size: int, mode: str = "reflect", cval: f64 = 0.0,
+    origin: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The value of `rank` in the `size` by `size` box around each pixel, as for a line. Cost:
+    about three comparisons per pixel and point of the box."""
+    return _filtered(input, _box(size, origin), rank, mode, cval, origin)
+
+
+def rank_filter(
+    input: Array[f64, 2], rank: int, footprint: Array[bool, 2], mode: str = "reflect",
+    cval: f64 = 0.0, origin: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The value of `rank` among the True points of `footprint` around each pixel."""
+    _checked_footprint(footprint, origin)
+    return _filtered(input, footprint, rank, mode, cval, origin)
+
+
+def median_filter(
+    input: Array[f64, 1], size: int, mode: str = "reflect", cval: f64 = 0.0, origin: int = 0,
+) -> Raises[Array[f64, 1], RuntimeError | ValueError]:
+    """The median of each window of `size` values along `input`: the value of rank `size // 2`,
+    so an even window takes the higher of its two middle values, as SciPy does."""
+    return rank_filter(input, size // 2, size, mode, cval, origin)
+
+
+def median_filter(
+    input: Array[f64, 2], size: int, mode: str = "reflect", cval: f64 = 0.0, origin: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The median of the `size` by `size` box around each pixel, which removes single bad pixels
+    and keeps edges sharp."""
+    box = _box(size, origin)
+    return _filtered(input, box, size * size // 2, mode, cval, origin)
+
+
+def median_filter(
+    input: Array[f64, 2], footprint: Array[bool, 2], mode: str = "reflect", cval: f64 = 0.0,
+    origin: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The median of the True points of `footprint` around each pixel."""
+    points = _checked_footprint(footprint, origin)
+    return _filtered(input, footprint, points // 2, mode, cval, origin)
+
+
+def percentile_filter(
+    input: Array[f64, 1], percentile: f64, size: int, mode: str = "reflect", cval: f64 = 0.0,
+    origin: int = 0,
+) -> Raises[Array[f64, 1], RuntimeError | ValueError]:
+    """The value below which `percentile` hundredths of each window of `size` values along
+    `input` lie, one of the window's own values: that of rank `size * percentile / 100` rounded
+    down. A negative percentile counts back from 100."""
+    _checked_window(size, origin, 1)
+    return rank_filter(input, _percentile_rank(percentile, size), size, mode, cval, origin)
+
+
+def percentile_filter(
+    input: Array[f64, 2], percentile: f64, size: int, mode: str = "reflect", cval: f64 = 0.0,
+    origin: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The percentile of the `size` by `size` box around each pixel."""
+    box = _box(size, origin)
+    rank = _percentile_rank(percentile, size * size)
+    return _filtered(input, box, rank, mode, cval, origin)
+
+
+def percentile_filter(
+    input: Array[f64, 2], percentile: f64, footprint: Array[bool, 2], mode: str = "reflect",
+    cval: f64 = 0.0, origin: int = 0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The percentile of the True points of `footprint` around each pixel."""
+    points = _checked_footprint(footprint, origin)
+    return _filtered(input, footprint, _percentile_rank(percentile, points), mode, cval, origin)

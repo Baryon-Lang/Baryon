@@ -1,7 +1,7 @@
 //! Calls of built-in functions that Python runs and no later stage builds yet (roadmap
 //! 1.9.1420, issue #2071).
 //!
-//! `list(xs)`, `tuple(xs)`, `dict(d)`, `str(5)`, `bool(xs)` and a few others are correct Python,
+//! `list(xs)`, `tuple(xs)`, `dict(d)`, `bool(xs)` and a few others are correct Python,
 //! so each passed `check` and then stopped `build` with "lowering does not handle ... yet". Each
 //! is a check error here, with what to write instead, until lowering learns it. A kind of value
 //! that Python refuses too, as in `list(5)`, is reported first, by the `builtin_kinds` module.
@@ -20,9 +20,8 @@ impl<'db> Body<'db> {
     /// positional then keyword, when no later stage builds it, and returns the error type; `None`
     /// when it builds, or is for another check to judge.
     ///
-    /// Two kinds are left to the build. What a generic function does with a value of its own type
-    /// parameter `T` depends on the `T` it is called with, so `str(value)` of one may build. And
-    /// `min`, `max` and `sorted` of a list whose items Python orders, such as `str`s, are accepted.
+    /// `min`, `max` and `sorted` of a list whose items Python orders, such as `str`s, are left to
+    /// the build.
     pub(super) fn unbuilt_builtin(
         &mut self,
         node: NodeId,
@@ -50,7 +49,6 @@ impl<'db> Body<'db> {
             ("list" | "min" | "max", _) if is_file(self, ty) => {
                 "read its lines into a list first: `lines = f.readlines()`"
             }
-            ("list", TypeKind::List(_)) => "copy it: `xs.copy()`",
             ("list", _) => "loop over it and append each item",
             ("tuple", _) => {
                 "a tuple's length is part of its type, so write its items, `(a, b)`, or keep a list"
@@ -61,17 +59,6 @@ impl<'db> Body<'db> {
                 "a tuple's length is part of its type, so write the number"
             }
             ("str", _) if is_file(self, ty) => "read its text: `f.read()`",
-            // The check that a function is shown says more about one.
-            ("str", _) if relations::holds_function(self.db, ty) => return None,
-            ("str", TypeKind::Str) => return None,
-            ("str", _)
-                if !parameter
-                    && !self.is_path(ty)
-                    && !self.is_text_array(ty)
-                    && !self.is_device_array(ty) =>
-            {
-                "write it as text: `f\"{x}\"`"
-            }
             ("bool", kind)
                 if !parameter && !matches!(kind, TypeKind::Primitive(Primitive::Bool)) =>
             {

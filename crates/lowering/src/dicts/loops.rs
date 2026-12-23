@@ -29,6 +29,21 @@ impl<'db> Builder<'db> {
         iterator: NodeId,
         pass: Pass<'_, 'db>,
     ) {
+        let bind = &mut |builder: &mut Self, place, element| {
+            builder.bind_element(target, place, element);
+        };
+        self.dict_entries(statement, iterator, bind, pass);
+    }
+
+    /// A loop for `statement` over the `dict` or view `iterator`: each pass runs `bind` with the
+    /// place of the key, the value or the entry, and its type, then `pass`.
+    pub(crate) fn dict_entries(
+        &mut self,
+        statement: NodeId,
+        iterator: NodeId,
+        bind: &mut dyn FnMut(&mut Self, Place, Type<'db>),
+        pass: Pass<'_, 'db>,
+    ) {
         let Some((dict, part)) = self.dict_view(iterator) else {
             return;
         };
@@ -64,7 +79,7 @@ impl<'db> Builder<'db> {
             View::Items => pair,
         };
         let aliases = self.aliases.clone();
-        self.bind_element(target, place, element);
+        bind(self, place, element);
         pass(self, next, end);
         self.aliases = aliases;
         self.start(next);
@@ -78,6 +93,13 @@ impl<'db> Builder<'db> {
         self.next_entry(&base, position, Operand::Copy(Place::from(from)), iterator);
         self.terminate(TerminatorKind::Goto(header), statement);
         self.start(end);
+    }
+
+    /// The `dict` that `node`, a call of `keys`, `values` or `items`, looks into; `None` for any
+    /// other expression.
+    pub(crate) fn viewed_dict(&self, node: NodeId) -> Option<NodeId> {
+        let (dict, _) = self.dict_view(node)?;
+        (dict != node).then_some(dict)
     }
 
     /// The `dict` and the part a `for` loop over `iterator` reads: a `dict` itself gives its

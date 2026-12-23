@@ -1,0 +1,102 @@
+# Operator methods that take an operand over (decision 0081, point 5) or have type parameters of
+# their own: an `Owned` operand is moved, an `InOut` one changed, and `S` is found from the operand.
+
+
+class V(Struct):
+    xs: list[f64]
+
+    def __add__(self, other: Owned[V]) -> V:
+        r = other
+        r.xs[0] += self.xs[0]
+        return r
+
+    def __sub__(self, other: InOut[V]) -> f64:
+        other.xs.append(self.xs[0])
+        return self.xs[0]
+
+    def __mul__(self: Owned[Self], other: Owned[V]) -> V:
+        self.xs.append(other.xs[0])
+        return self
+
+    def __lt__(self, other: Owned[V]) -> bool:
+        return self.xs[0] < other.xs[0]
+
+    def __iadd__(self: InOut[Self], other: Owned[V]):
+        self.xs = other.xs
+
+    def __neg__(self: Owned[Self]) -> V:
+        return self
+
+    def __abs__(self: Owned[Self]) -> V:
+        return self
+
+
+class M[T: Number](Struct):
+    x: T
+
+    def __mul__[S: Number](self, other: S) -> S:
+        return other * other
+
+    def __mul__(self, other: M[T]) -> M[T]:
+        return M(self.x * other.x)
+
+    def __add__[S](self, other: Owned[list[S]]) -> list[S]:
+        r = other
+        return r
+
+    def __rsub__[S: Number](self, other: S) -> S:
+        return other
+
+    def __lt__[S: Number](self, other: S) -> bool:
+        return other > S(0)
+
+
+class K(Struct):
+    n: int
+
+    def __floordiv__(self, other: int) -> Raises[int, ValueError]:
+        if other == 0:
+            raise ValueError("zero")
+        return self.n // other
+
+    def __lt__(self, other: K) -> Raises[bool, ValueError]:
+        if other.n == 0:
+            raise ValueError("lt zero")
+        return self.n < other.n
+
+
+def taken() -> None:
+    a = V([1.0])
+    b = V([2.0])
+    c = a + b
+    print(a - c)
+    d = a * c
+    print(d.xs)
+    e = V([5.0])
+    print(d < e)
+    g = V([7.0])
+    d += g
+    print(d.xs)
+    h = abs(-d)
+    print(h.xs)
+    h = -h
+    h = h + V([1.0])
+    h *= V([1.0])
+    print(h.xs)
+    k = h if len(h.xs) > 9 else V([2.0])
+    print((V([3.0]) + (V([4.0]) if len(k.xs) > 9 else V([5.0]))).xs)
+
+
+def main() -> None:
+    taken()
+    m = M(2.0)
+    print(m * 3, (m * m).x, m * 2.5, 7 - m)
+    names = ["a" + "b"]
+    print(m + names)
+    print(m < 3 < 4)
+    k = K(4)
+    try:
+        print(k < K(5) < K(6))
+        print(k < K(5) < K(0))
+    except ValueError as e:
+        print(e)
