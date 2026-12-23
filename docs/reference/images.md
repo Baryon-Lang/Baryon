@@ -20,6 +20,9 @@ its names and forms, and will say so in the [change log](../../CHANGELOG.md).
 | [`image.size`, `image.width`, `image.height`](#pixels-as-numbers) | The size in pixels; `size` is `(width, height)` |
 | [`image.mode`](#modes) | What a pixel holds, such as `"RGB"` |
 | [`image.convert(mode)`](#modes) | The picture in another mode |
+| [`Image.from_indexes(indexes, palette)`](#palettes) | A picture of at most 256 colours, from their numbers and a table of them |
+| [`image.indexes()`, `image.palette()`](#palettes) | The two parts of such a picture |
+| [`image.quantize(colors=256)`](#palettes) | The picture in the colours that fit it best |
 | `image.copy()` | The same picture in memory of its own |
 | [`image.resize(size, resample=Resampling.BICUBIC)`](#resizing) | The picture larger or smaller |
 | [`image.thumbnail(size, resample=Resampling.BICUBIC)`](#resizing) | Shrinks the picture itself to fit in `size` |
@@ -116,8 +119,8 @@ needed. The first bytes of the file say what it is, so a wrong extension does no
 
 - 16-bit samples stay 16-bit, in colour too, and floats stay floats. Samples of 1, 2 or 4 bits
   become 8-bit, 0 to 255.
-- A palette gives its colours, as `"RGB"`, or `"RGBA"` when some are transparent. The palette
-  itself is not kept yet; a later release will open such a file in Pillow's mode `"P"`.
+- A PNG or TIFF file with a palette opens in mode `"P"` and [keeps it](#palettes). In the older
+  formats, and in TIFF beside an alpha channel, a palette gives its colours.
 - One colour marked transparent, a PNG file's `tRNS` chunk, becomes an alpha channel.
 - Text, colour profiles and other notes in the file are not kept.
 
@@ -328,6 +331,57 @@ It prints:
 (100, 100) RGB 255 0
 ```
 
+## Palettes
+
+A picture in mode `"P"` has a palette, a table of at most 256 colours, and each pixel is the number
+of one of them. Diagrams, screenshots, maps and GIF files are often stored so, because they get much
+smaller.
+
+- `Image.open` gives this mode for a PNG or TIFF file with a palette, and `save` keeps it in PNG,
+  TIFF and GIF files. Other formats get the colours, and so does TIFF when some are transparent.
+- `image.indexes()` gives the numbers, `Array[u8, 2]`, and `image.palette()` the colours, a row each
+  of red, green and blue, and alpha when some are transparent. `to_array` gives the colours of the
+  pixels, as for every image.
+- `Image.from_indexes(indexes, palette)` puts the two together, so a picture gets other colours by
+  another palette.
+- `image.quantize(colors=256)` chooses the colours that fit a picture best, by Wu's method and
+  Lloyd's. A picture with no more colours than that keeps them exactly. `convert("P")` is the same.
+- What only moves pixels keeps the palette: `crop`, `transpose`, `offset`, `copy`, and `resize` and
+  `rotate` with `Resampling.NEAREST`. What makes new colours gives `"RGB"`, or `"RGBA"` when some
+  are transparent: other ways to resize, every filter and layer, and drawing and pasting, which
+  change the picture itself.
+
+This makes a map of land classes, changes one colour, and saves it at a quarter of a byte a pixel:
+
+```python
+from images import Image
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    classes: Array[u8, 2] = Array.zeros((200, 300), u8)
+    classes[50:150, 60:240] = 1
+    classes[90:110, 60:240] = 2
+    colors = Array([[20, 60, 160], [60, 140, 60], [230, 220, 170]]).astype(u8)
+    land = Image.from_indexes(classes, colors)
+    land.save("land.png")
+
+    again = Image.open("land.png")
+    print(again.mode, again.size, len(again.palette()))
+    changed = again.palette()
+    changed[2, :] = Array([200, 40, 40]).astype(u8)
+    road = Image.from_indexes(again.indexes(), changed)
+    print(road.convert("RGB").to_array(u8)[100, 100, :])
+    print(road.resize((30, 20)).mode)
+```
+
+It prints:
+
+```text
+P (300, 200) 3
+[200  40  40]
+RGB
+```
+
 ## Drawing
 
 `line`, `rectangle` and `ellipse` draw on the picture itself, changing it:
@@ -385,8 +439,8 @@ or capitals, says what kind:
 
 | Name ends in | Holds | Read back |
 | --- | --- | --- |
-| `.png` | 8 and 16 bits, with or without alpha | The same to the last bit |
-| `.tif`, `.tiff` | Every mode, floats too | The same to the last bit |
+| `.png` | 8 and 16 bits, with or without alpha, and palettes | The same to the last bit |
+| `.tif`, `.tiff` | Every mode, floats and palettes too | The same to the last bit |
 | `.jpg`, `.jpeg` | `"L"` and `"RGB"` | Nearly the same, in a much smaller file |
 | `.bmp`, `.dib` | 8 bits | The same, but `"LA"` as `"RGBA"` |
 | `.pgm`, `.ppm`, `.pnm` | 8 and 16 bits without alpha | The same |
@@ -522,8 +576,14 @@ and enlarging the result back 0.25 and 0.28. Rotating it takes 0.6 seconds with 
 - **Grey has a channel dimension.** `to_array` gives height by width by 1, where NumPy's `asarray`
   of a Pillow image gives height by width. The compiler must know how many dimensions an array has,
   and only the file says whether it is grey.
-- **Palette pictures give colours.** `asarray` of a Pillow image gives the palette's indexes.
-  Pillow's modes `"P"` and `"1"` do not exist here yet.
+- **`to_array` of a picture with a palette gives its colours.** `asarray` of a Pillow image gives
+  the indexes, which are `image.indexes()` here. `getpalette` is `image.palette()`, an array.
+- **`convert("P")` chooses the palette for the picture**, as `quantize` does, where Pillow takes 216
+  fixed colours and scatters the error over the pixels.
+- **A picture with a palette is resized and rotated as colours**, unless the filter is `NEAREST`.
+  Pillow takes `NEAREST` for it whatever you ask for. Drawn on or pasted into, it becomes colours,
+  where Pillow looks for the nearest in the palette.
+- Pillow's mode `"1"` does not exist here.
 - **There is no mode `"F"`**, since `"L;F"` runs from 0 to 1.
 
 - **Shapes are drawn on the image itself**, `image.line(...)`, where Pillow draws them through an

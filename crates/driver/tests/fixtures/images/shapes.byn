@@ -76,6 +76,11 @@ def deep() -> Raises[None, ValueError]:
     words.rectangle((0, 0, 2, 2), fill="#ff8000", outline="rgb(0, 1, 2)")
     samples = words.to_array(u16)
     print(samples[1, 1, 0], samples[1, 1, 1], samples[0, 0, 1], samples[2, 2, 2])
+    # An outline wider than the box, in the colour of the filling.
+    both, filled = black("L", 9, 9), black("L", 9, 9)
+    both.rectangle((3, 3, 5, 5), fill="red", outline="#ff0000", width=5)
+    filled.rectangle((3, 3, 5, 5), fill="red")
+    print((both.to_array(u8) == filled.to_array(u8)).all())
     floats = black("L;F", 5, 5)
     floats.ellipse((0, 0, 4, 4), fill="#33333300", outline="white")
     print(floats.to_array(f32)[2, :, 0])
