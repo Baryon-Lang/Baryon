@@ -339,6 +339,7 @@ mod struct_operators;
 mod structs;
 mod subprocess;
 mod tabbed_names;
+mod tess_search;
 mod temporaries;
 mod testing;
 mod text;
