@@ -442,6 +442,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `BoxLeastSquares`' `"fast"` method is faster than AstroPy's compiled C, with the same answers to
   the bit: one TESS sector's light curve takes 3.24 s on one core against 3.65 s, where Baryon was
   the slower one before ([cost](docs/reference/astrobaryon-bls.md#cost)).
+- Faster: `fft`, `ifft`, `rfft` and `irfft` of 65,536 points or more run on every core and use the
+  processor's cache better, with the same digits. On 4 cores `fft` of 2²⁰ points takes 20 ms, where
+  it took 72, and of 2²² points 0.14 s, where it took 0.48; NumPy takes 36 ms and 0.20 s
+  ([`fft`](docs/reference/linear-algebra.md#fft), roadmap 3.10.12).
 
 ### Fixed
 

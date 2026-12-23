@@ -109,6 +109,7 @@ mod expression_extremes;
 mod extreme_arguments;
 mod fft;
 mod fft_lines;
+mod fft_long;
 mod fft_special_values;
 mod field_defaults;
 mod files;
