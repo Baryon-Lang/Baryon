@@ -42,6 +42,16 @@ impl<'db> Body<'db> {
         let methods = self.class_methods(base, "__getitem__");
         let first = methods.first()?;
         let index = self.tree.child(node, Role::Index)?;
+        if first.1.borrows && self.trait_of(base).is_some() {
+            // Where the element is depends on the type that implements the trait.
+            self.expression(index, None);
+            let message = "an element handed out by `Borrow` through a trait is not built yet";
+            let hint = "let the trait's `__getitem__` return a new value, or take the class itself";
+            return Some(
+                self.lowerer
+                    .error(node, message, "not built yet", Some(hint)),
+            );
+        }
         if let Some(error) = self.unbuilt_index(index) {
             return Some(error);
         }
@@ -318,13 +328,13 @@ impl<'db> Body<'db> {
         true
     }
 
-    /// The methods `name` of the class of `ty`, one for each type of index; empty for a type
-    /// that is not a struct or that defines none.
+    /// The methods `name` of the class of `ty`, one for each type of index, or of the trait of
+    /// the type parameter `ty`; empty for a type that has none.
     fn class_methods(&self, ty: Type<'db>, name: &str) -> Vec<Method<'db>> {
-        if self.defines_operators(ty) {
-            self.operator_methods(ty, name)
-        } else {
+        if self.is_path(ty) {
             Vec::new()
+        } else {
+            self.operator_methods(ty, name)
         }
     }
 
@@ -405,7 +415,7 @@ impl<'db> Body<'db> {
             Key(node),
             Call {
                 callee: Callee::Method(item),
-                type_arguments: Vec::new(),
+                type_arguments: self.trait_instance(&[(receiver, base)]),
                 arguments: std::iter::once(receiver)
                     .chain(arguments.iter().map(|&(argument, _)| argument))
                     .map(|argument| Some(Key(argument)))

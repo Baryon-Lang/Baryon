@@ -57,6 +57,30 @@ fn a_class_with_a_length_is_looped_over() {
     .unwrap();
 }
 
+/// Comprehensions, `enumerate`, `zip` and `reversed` walk a class by its length and index, its
+/// new values freed on each pass, when a later one raises too.
+#[test]
+fn a_class_is_walked_in_comprehensions_and_iterators() {
+    prints(
+        "class-items-walks",
+        include_str!("../fixtures/class_items/walks.byn"),
+        include_str!("../fixtures/class_items/walks.expected"),
+    )
+    .unwrap();
+}
+
+/// `x[i]`, its stores, `len(x)` and `in` on a type parameter call the methods its trait lists, in
+/// a class and in a generic one.
+#[test]
+fn a_type_parameter_is_indexed_through_its_trait() {
+    prints(
+        "class-items-traits",
+        include_str!("../fixtures/class_items/traits.byn"),
+        include_str!("../fixtures/class_items/traits.expected"),
+    )
+    .unwrap();
+}
+
 /// `-> Borrow[T]` hands out the element where it is: reading copies nothing, and a change
 /// through `x[i]` changes the class.
 #[test]
