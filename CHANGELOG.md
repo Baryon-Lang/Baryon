@@ -204,6 +204,17 @@ Changes merged since 0.5.0. They become the notes of the next release.
   kernels of `astrobaryon.convolution` take `"integrate"`, the model integrated over each pixel,
   with AstroPy's bits for a smooth model: 1,000 stars in boxes of 25 by 25 take 2.8 s on 4 cores.
   `Gaussian2D` and `Box2D` have `bounding_box` (roadmap 4.7.28).
+- Polygon apertures from corners in an image or on the sky, `PolygonAperture.from_vertices`, and
+  regular ones, `from_regular_polygon`, with their radii, side and angles; `to_polygon` of circles,
+  ellipses and rectangles; `area_overlap`, the area of an aperture that lies on an image; and
+  `BoundingBox.from_float` ([Photutils' polygon
+  apertures](docs/reference/photutils-polygon-apertures.md), roadmap 4.7.29).
+- `PSFPhotometry` and `IterativePSFPhotometry` take `fitter=LevMarLSQFitter()`, and a star finder of
+  your own, a struct with the trait `PSFFinder`, as `finder=` when they are called. Their
+  `results_to_init_params` can keep the stars without a fit and the stars' numbers, and
+  `results_to_model_params` gives the fitted parameters by the model's names ([A fitter or a finder
+  of your own choice](docs/reference/photutils-psf-photometry.md#a-fitter-or-a-finder-of-your-own-choice),
+  roadmap 4.7.30).
 
 ### Fixed
 

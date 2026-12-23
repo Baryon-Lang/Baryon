@@ -6,17 +6,80 @@ agree, and each that differs."""
 
 import sys
 
-from astrobaryon.modeling.fitting import NonFiniteValueError
+from astrobaryon.modeling import Parameter
+from astrobaryon.modeling.fitting import LevMarLSQFitter, NonFiniteValueError, TRFLSQFitter
 from math import isfinite, isnan, nan
 from photutils.background import LocalBackground
 from photutils.detection import DAOStarFinder, IRAFStarFinder, StarFinder
 from photutils.psf import (
-    CircularGaussianPRF, IterativePSFPhotometry, MoffatPSF, PSFInitParams, PSFModel, PSFPhotometry,
-    PSFSource, SourceGrouper, fit_2dgaussian, fit_fwhm,
+    CircularGaussianPRF, IterativePSFPhotometry, MoffatPSF, PSFFinder, PSFInitParams, PSFModel,
+    PSFPhotometry, PSFSource, SourceGrouper, fit_2dgaussian, fit_fwhm,
 )
 
 LINES: Final = 10  # the lines of one case
 NO_COVARIANCE: Final = 16.0  # the flag of a star without errors
+
+
+class NoSlopes(Struct, PSFModel):
+    """A star of a program's own, without derivatives, which the fitters difference."""
+
+    star: CircularGaussianPRF  # the model it is, but for its derivatives
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The star's parameters."""
+        return self.star.fit_parameters()
+
+    def with_parameters(self, values: Array[f64, 1]) -> Self:
+        """A copy with other values."""
+        return NoSlopes(self.star.with_parameters(values))
+
+    def fit_evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        """The star at each point."""
+        return self.star.fit_evaluate(x, y, values)
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """None."""
+        return None
+
+    def fit_bounding_box(self, values: Array[f64, 1]) -> tuple[tuple[f64, f64], tuple[f64, f64]]:
+        """The star's rectangle."""
+        return self.star.fit_bounding_box(values)
+
+
+class LocalPeaks(Struct, PSFFinder):
+    """A star finder of a program's own: the pixels above `threshold` and their neighbours."""
+
+    threshold: f64  # the value a star's peak exceeds
+
+    def find_centroids(
+        self, data: Array[f64, 2], mask: Array[bool, 2] | None
+    ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]] | None, RuntimeError | ValueError]:
+        """The columns and rows of the peaks."""
+        x: list[f64] = []
+        y: list[f64] = []
+        for i in range(1, data.shape[0] - 1):
+            for j in range(1, data.shape[1] - 1):
+                largest = data[i, j]
+                for a in range(i - 1, i + 2):
+                    for b in range(j - 1, j + 2):
+                        largest = max(largest, data[a, b])
+                if data[i, j] > self.threshold and data[i, j] == largest:
+                    x.append(f64(j))
+                    y.append(f64(i))
+        if len(x) == 0:
+            return None
+        return (Array(x), Array(y))
+
+
+def fitter_of(words: list[str]) -> TRFLSQFitter | LevMarLSQFitter:
+    """The fitter a case names."""
+    if len(words) > 22:
+        return LevMarLSQFitter()
+    return TRFLSQFitter()
 
 
 def floats(line: str) -> Raises[Array[f64, 1], ValueError]:
@@ -151,7 +214,7 @@ def setup(words: list[str]) -> Raises[
 ]:
     """The finder, the grouper and the sky's estimator a case names."""
     finder: DAOStarFinder | IRAFStarFinder | StarFinder | None = None
-    if words[12] != "None":
+    if words[12] != "None" and words[12] != "own":
         finder = DAOStarFinder(float(words[12]), float(words[13]))
     grouper: SourceGrouper | None = None
     separation = maybe(words[6])
@@ -236,6 +299,7 @@ def agrees[M: PSFModel](
     finder, grouper, sky = setup(words)
     photometry = PSFPhotometry(
         model, (int(words[4]), int(words[5])), finder=finder, grouper=grouper,
+        fitter=fitter_of(words),
         fitter_maxiters=int(words[14]), xy_bounds=(maybe(words[8]), maybe(words[9])),
         aperture_radius=maybe(words[7]), local_bkg_estimator=sky,
     )
@@ -243,11 +307,13 @@ def agrees[M: PSFModel](
     data = grid(image, shape[0], shape[1])
     if data is None:
         return False
-    table = photometry(
-        data, mask=flags_of(case[4], shape[0], shape[1]), error=grid(case[5], shape[0], shape[1]),
-        init_params=start_of(case[6]),
-    )
-    if table is None:
+    error = grid(case[5], shape[0], shape[1])
+    if words[12] == "own":
+        photometry(data, finder=LocalPeaks(float(words[13])), error=error)
+    else:
+        mask = flags_of(case[4], shape[0], shape[1])
+        photometry(data, mask=mask, error=error, init_params=start_of(case[6]))
+    if photometry.results is None:
         return False
     name = words[0].copy()
     agree = rows_agree(name, photometry.fit_record.rows, [], case[7], bound)
@@ -272,10 +338,10 @@ def iterates[M: PSFModel](
     """Whether `IterativePSFPhotometry` agrees with the record of one case."""
     finder, grouper, sky = setup(words)
     radius = maybe(words[7])
-    if finder is None or radius is None:
+    if radius is None:
         return False
     photometry = IterativePSFPhotometry(
-        model, (int(words[4]), int(words[5])), finder, grouper=grouper,
+        model, (int(words[4]), int(words[5])), finder, grouper=grouper, fitter=fitter_of(words),
         fitter_maxiters=int(words[14]), maxiters=int(words[18]), mode=words[19],
         aperture_radius=radius, local_bkg_estimator=sky, sub_shape=box_of(words, 20),
     )
@@ -283,7 +349,12 @@ def iterates[M: PSFModel](
     data = grid(image, shape[0], shape[1])
     if data is None:
         return False
-    table = photometry(data, init_params=start_of(case[6]))
+    if words[12] == "own":
+        own = LocalPeaks(float(words[13]))
+        photometry(data, finder=own, init_params=start_of(case[6]))
+    else:
+        photometry(data, init_params=start_of(case[6]))
+    table = photometry.results
     if table is None:
         return False
     name = words[0].copy()
@@ -345,6 +416,59 @@ def fits_agree(
     return checked(words[0], "fwhm", widths, floats(case[7]), bound) and agree
 
 
+def numbers_of(ids: Array[int, 1] | None, count: int) -> list[f64]:
+    """The numbers of `count` stars: `ids`, or 1, 2, 3, ... without them."""
+    if ids is None:
+        return [f64(k + 1) for k in range(count)]
+    return [f64(number) for number in ids]
+
+
+def listed(values: Array[f64, 1] | None) -> list[f64]:
+    """The values, none for None."""
+    if values is None:
+        return []
+    return [value for value in values]
+
+
+def converted_agree(
+    case: list[str], words: list[str], bound: f64
+) -> Raises[bool, RuntimeError | ValueError | NonFiniteValueError]:
+    """Whether `results_to_init_params` and `results_to_model_params` give the recorded tables of
+    a run that left some stars out."""
+    data = grid(case[3], int(words[2]), int(words[3]))
+    if data is None:
+        return False
+    model = CircularGaussianPRF(fwhm=floats(case[1])[3])
+    model.fwhm.fixed = False
+    photometry = PSFPhotometry(model, (5, 5), aperture_radius=3.0)
+    nothing = photometry.results_to_init_params() is None
+    agree = nothing and photometry.results_to_model_params() is None
+    photometry(data, init_params=start_of(case[4]))
+    choices = [(True, True), (True, False), (False, True)]
+    for c in range(3):
+        removed, renumbered = choices[c]
+        start = photometry.results_to_init_params(remove_invalid=removed, reset_ids=renumbered)
+        named = photometry.results_to_model_params(remove_invalid=removed)
+        if start is None or named is None:
+            return False
+        ours = numbers_of(start.id, len(start.x))
+        count = len(ours)
+        for name in ("x_0", "y_0", "flux", "fwhm"):
+            for value in named[name]:
+                ours.append(value)
+        agree = checked(words[0], "tables", Array(ours), floats(case[5 + c]), bound) and agree
+        again = [value for value in start.x]
+        for value in start.y:
+            again.append(value)
+        for value in listed(start.flux):
+            again.append(value)
+        for value in start.extra_values[:, 0]:
+            again.append(value)
+        for k in range(len(again)):
+            agree = agree and not differs(again[k], ours[count + k], 0.0)
+    return agree
+
+
 def main() -> Raises[None, OSError | RuntimeError | ValueError | NonFiniteValueError]:
     """Checks every case of the file; another file and bound may be named, as for the record
     Photutils makes without its groups' derivatives."""
@@ -359,6 +483,10 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError | NonFiniteValueE
         words = case[0].split()
         if words[1] == "fit":
             if fits_agree(case, words, bound):
+                count += 1
+            continue
+        if words[1] == "convert":
+            if converted_agree(case, words, bound):
                 count += 1
             continue
         parameters = floats(case[1])
@@ -377,7 +505,11 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError | NonFiniteValueE
             if words[0] == "width-bound":
                 gauss.fwhm.min = 2.9
                 gauss.fwhm.max = 4.0
-            if words[18] == "None":
+            if words[1] == "NoSlopes":
+                # The fitters' differences keep half the digits, which the errors show.
+                loose = max(bound, 1e-8)
+                agree = agrees(NoSlopes(gauss), case, image, words, loose)
+            elif words[18] == "None":
                 agree = agrees(gauss, case, image, words, bound)
             else:
                 agree = iterates(gauss, case, image, words, bound)

@@ -6,13 +6,14 @@ Internal to the standard library: `photutils.aperture` re-exports the unions.
 """
 
 from astrobaryon_wcs_wcs import WCS
-from photutils_boxes import PolygonAperture, RectangularAnnulus, RectangularAperture
+from photutils_boxes import RectangularAnnulus, RectangularAperture
+from photutils_polyaperture import PolygonAperture
 from photutils_placing import PixelAperture, Placed, SkyAperture
 from photutils_shapes import CircularAnnulus, CircularAperture
 from photutils_shapes import EllipticalAnnulus, EllipticalAperture
 from photutils_skyapertures import SkyCircularAnnulus, SkyCircularAperture
 from photutils_skyapertures import SkyEllipticalAnnulus, SkyEllipticalAperture
-from photutils_skyapertures import SkyRectangularAnnulus, SkyRectangularAperture
+from photutils_skyboxes import SkyRectangularAnnulus, SkyRectangularAperture
 from photutils_skypolygon import SkyPolygonAperture
 from photutils_to_sky import sky_positions
 

@@ -1,0 +1,148 @@
+"""Regular polygons, and round and square shapes as polygons (roadmap 4.7.29): the corners
+behind `from_regular_polygon` and `to_polygon`, and the measures of a regular polygon, as
+Photutils 3.1.1 computes them for its pixel and its sky apertures alike.
+
+Internal to the standard library: the aperture classes call it. Ported from Photutils'
+`aperture/polygon.py`, `circle.py`, `ellipse.py` and `rectangle.py`. Photutils is copyright (c)
+2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice is in
+`THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import atan2, cos, hypot, isfinite, pi, sin
+
+DEGREES: Final = 57.29577951308232  # one radian in degrees, `180 / pi`
+
+
+class Regular(Struct):
+    """A regular polygon, measured. Lengths are in the unit of its corners."""
+
+    outer_radius: f64  # from the centre to a corner
+    inner_radius: f64  # from the centre to the middle of a side
+    side_length: f64  # one side
+    interior_angle: f64  # between two sides, inside, degrees
+    exterior_angle: f64  # the turn from one side to the next, degrees
+    theta: f64  # anticlockwise from the second axis to the first corner, 0 to 360 degrees
+
+
+def regular_corners(
+    n_vertices: int, radius: f64, theta: f64, unit: str,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The corners of a regular polygon of `n_vertices` corners at `radius` from the origin,
+    anticlockwise from the one `theta` radians past the second axis. Raises `ValueError` for
+    fewer than 3 corners, for a radius not above zero, printed with its unit `unit` when it has
+    one, and for an angle that is not finite."""
+    _enough(n_vertices)
+    if not isfinite(radius) or radius <= 0.0:
+        if unit == "":
+            raise ValueError(f"radius must be a finite positive number, got {radius}")
+        raise ValueError(f"radius must be a finite positive Quantity, got {radius} {unit}")
+    if not isfinite(theta):
+        raise ValueError("'theta' must be a finite angle")
+    base = pi / 2.0 + theta
+    step = 2.0 * pi / float(n_vertices)
+    corners: Array[f64, 2] = Array.zeros((n_vertices, 2))
+    for k in range(n_vertices):
+        angle = base + float(k) * step
+        corners[k, 0] = radius * cos(angle)
+        corners[k, 1] = radius * sin(angle)
+    return corners
+
+
+def circle_corners(r: f64, n_vertices: int) -> Raises[Array[f64, 2], ValueError]:
+    """`n_vertices` points evenly round the circle of radius `r`, from the first axis."""
+    return ellipse_corners(r, r, 0.0, n_vertices)
+
+
+def ellipse_corners(
+    a: f64, b: f64, theta: f64, n_vertices: int,
+) -> Raises[Array[f64, 2], ValueError]:
+    """`n_vertices` points round the ellipse of half-axes `a` and `b`, `a` turned `theta`
+    radians anticlockwise from the first axis, even in the ellipse's parameter."""
+    _enough(n_vertices)
+    corners: Array[f64, 2] = Array.zeros((n_vertices, 2))
+    step = 2.0 * pi / float(n_vertices)
+    for k in range(n_vertices):
+        angle = float(k) * step
+        _turn(corners, k, a * cos(angle), b * sin(angle), theta)
+    return corners
+
+
+def sky_ellipse_corners(
+    a: f64, b: f64, theta: f64, n_vertices: int,
+) -> Raises[Array[f64, 2], ValueError]:
+    """As `ellipse_corners` in the plane of longitude and latitude offsets, `theta` the position
+    angle of `a`: from north toward east, which is clockwise there."""
+    _enough(n_vertices)
+    corners: Array[f64, 2] = Array.zeros((n_vertices, 2))
+    step = 2.0 * pi / float(n_vertices)
+    for k in range(n_vertices):
+        angle = float(k) * step
+        _turn(corners, k, b * sin(angle), a * cos(angle), -theta)
+    return corners
+
+
+def rectangle_corners(half_x: f64, half_y: f64, theta: f64) -> Array[f64, 2]:
+    """The four corners of the rectangle reaching `half_x` and `half_y` along the two axes,
+    turned `theta` radians anticlockwise, from the one at the lower left before turning."""
+    corners: Array[f64, 2] = Array.zeros((4, 2))
+    _turn(corners, 0, -half_x, -half_y, theta)
+    _turn(corners, 1, half_x, -half_y, theta)
+    _turn(corners, 2, half_x, half_y, theta)
+    _turn(corners, 3, -half_x, half_y, theta)
+    return corners
+
+
+def _turn(corners: InOut[Array[f64, 2]], row: int, x: f64, y: f64, theta: f64) -> None:
+    """Writes `(x, y)` turned `theta` radians anticlockwise to row `row` of `corners`."""
+    corners[row, 0] = x * cos(theta) - y * sin(theta)
+    corners[row, 1] = x * sin(theta) + y * cos(theta)
+
+
+def _enough(n_vertices: int) -> Raises[None, ValueError]:
+    """Raises `ValueError` for fewer than 3 corners."""
+    if n_vertices < 3:
+        raise ValueError(f"n_vertices must be at least 3, got {n_vertices}")
+
+
+def is_regular(corners: Array[f64, 2]) -> bool:
+    """Whether the polygon is regular about the origin: its corners equally far from it and
+    evenly spaced round it, to 1 part in 10 million, as Photutils decides it."""
+    count = corners.shape[0]
+    first = hypot(corners[0, 0], corners[0, 1])
+    found: list[f64] = []
+    for k in range(count):
+        if not _close(hypot(corners[k, 0], corners[k, 1]), first):
+            return False
+        found.append(atan2(corners[k, 1], corners[k, 0]) % (2.0 * pi))
+    angles = sorted(found)
+    angles.append(angles[0] + 2.0 * pi)
+    for k in range(count):
+        if not _close(angles[k + 1] - angles[k], 2.0 * pi / float(count)):
+            return False
+    return True
+
+
+def _close(value: f64, wanted: f64) -> bool:
+    """NumPy's `isclose` with Photutils' tolerances."""
+    return abs(value - wanted) <= 1e-10 + 1e-7 * abs(wanted)
+
+
+def regular(corners: Array[f64, 2], name: str) -> Raises[Regular, ValueError]:
+    """The measures of the regular polygon with corners `corners`; `ValueError` saying that
+    `name` needs one when it is not regular."""
+    if not is_regular(corners):
+        raise ValueError(f"'{name}' is only defined for a regular polygon aperture")
+    count = float(corners.shape[0])
+    outer = hypot(corners[0, 0], corners[0, 1])
+    return Regular(
+        outer_radius=outer, inner_radius=outer * cos(pi / count),
+        side_length=2.0 * outer * sin(pi / count),
+        interior_angle=(count - 2.0) / count * 180.0, exterior_angle=360.0 / count,
+        theta=wrapped((atan2(corners[0, 1], corners[0, 0]) - pi / 2.0) * DEGREES),
+    )
+
+
+def wrapped(angle: f64) -> f64:
+    """`angle`, degrees, from 0 up to but not including 360. The second remainder turns the 360
+    that the first gives for a tiny negative angle into 0."""
+    return angle % 360.0 % 360.0
