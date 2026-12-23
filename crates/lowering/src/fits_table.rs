@@ -80,9 +80,8 @@ impl<'db> Builder<'db> {
         let Some(first) = self.frame_function("fits_table_hdu") else {
             return self.unsupported(node, "`fits.getdata` of a table without the library");
         };
-        let given = self.fits_given_hdu(ext, node);
         let plan = self.temporary(list(int), node);
-        let path = self.borrow(path);
+        let (path, given) = self.fits_place(path, ext, node);
         let ext = given.unwrap_or_else(|| self.fits_first_hdu(first, path.clone(), node));
         let given = [path.clone(), ext, Place::from(names)];
         let given = given.into_iter().map(Argument::Borrow).collect();
