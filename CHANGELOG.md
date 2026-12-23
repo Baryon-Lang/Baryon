@@ -172,6 +172,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   such column do not sort the rows either: the `max` of 10 million rows takes 0.02 s on 4 cores and
   0.09 s on one, where it took 0.31 s, and the `std` 0.07 s and 0.20 s, where it took 0.37 s, with
   the same digits (roadmap 3.13.31).
+- `median` and `nunique` in `groupby` use every core and no longer sort the column: for 10 million
+  rows in 1,000 groups on 4 cores a `median` takes 0.08 s, from 0.23, and a `nunique` of floats
+  0.07 s, from 1.4 ([Grouping](docs/reference/dataframe-operations.md#grouping), roadmap 3.13.33).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

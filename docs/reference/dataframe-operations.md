@@ -160,9 +160,10 @@ With five trades of the symbols 7, 3, 7, 3 and 9, this prints:
   A `sum` or a `mean` of floats by one key that is not a float reads the rows once in the
   order they are stored when the keys lie close together, which whole numbers counted from
   a small base, `bool`s and text do. When the one key is such a whole number, `bool` or text and
-  cannot be `None`, and no reduction is a `median` or `nunique`, the `min`, `max`, `first` or
-  `last` of text, or any but `size` of a column that may hold `None`, the rows are not sorted at
-  all, and every core reads a part of them; the digits do not depend on how many cores there are.
+  cannot be `None`, and no reduction is the `min`, `max`, `first` or `last` of text, or any but
+  `size` of a column that may hold `None`, the rows are not sorted at all, and every core reads a
+  part of them; the digits do not depend on how many cores there are. A `median` or a `nunique`
+  also copies its column, to put the values of each group side by side.
 - **Sums of floats are correctly rounded**: they use `math.fsum`, which loses nothing to
   the order of the values. pandas's sums are compensated but not exact, so a last digit can
   differ; so can that of `var` and `std` of an `f32` column, which are worked out in `f64`
