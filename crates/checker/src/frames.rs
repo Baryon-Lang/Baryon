@@ -4,7 +4,7 @@
 use crate::embed;
 use crate::lower::Lowerer;
 use syntax::NodeId;
-use types::{Column, Type, TypeDb, TypeKind};
+use types::{Column, Primitive, Type, TypeDb, TypeKind};
 
 impl<'db> Lowerer<'db> {
     /// `DataFrame[schema]`, written at `node` with the type arguments of `subscript`: a frame
@@ -119,17 +119,44 @@ impl<'db> Lowerer<'db> {
 
 /// What a column may hold today, for the note of an error about one that holds something else.
 pub(crate) const COLUMN_TYPES: &str = "a column holds numbers, `bool` or `str` today, any \
-    of which may be `None`";
+    of which may be `None`, or floats with a unit, `Quantity[u.pc]`, which may not";
 
 /// Whether a column of a frame may hold elements of type `ty` today: a number, a `bool`, a
-/// `str`, whose column is a text array, or one of those that may be `None`, whose column is
-/// an array with missing values.
+/// `str`, whose column is a text array, one of those that may be `None`, whose column is an
+/// array with missing values, or a float with a unit, whose column is an array with that unit
+/// (decision 0100).
 pub(crate) fn is_column<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> bool {
     match ty.kind(db) {
         TypeKind::Primitive(_) | TypeKind::Str => true,
+        TypeKind::Quantity { value, .. } => {
+            matches!(value.kind(db), TypeKind::Primitive(Primitive::Float(_)))
+        }
         TypeKind::Optional(element) => {
             matches!(element.kind(db), TypeKind::Primitive(_) | TypeKind::Str)
         }
         _ => false,
+    }
+}
+
+/// The type of the elements of the column that `values` becomes when a frame takes it, the
+/// inverse of [`Column::array`]: `f64` for an `Array[f64, 1]`, and that float with its unit for
+/// a `Quantity[Array[f64, 1], u.pc]`. `None` when `values` is not an array of rank 1; whether a
+/// column may hold the elements is [`is_column`]'s to say.
+pub(crate) fn column_element<'db>(db: &'db dyn TypeDb, values: Type<'db>) -> Option<Type<'db>> {
+    match values.kind(db) {
+        TypeKind::Array { element, rank: 1 } => Some(*element),
+        TypeKind::TextArray => Some(Type::new(db, TypeKind::Str)),
+        TypeKind::OptionalArray(element) => Some(Type::new(db, TypeKind::Optional(*element))),
+        TypeKind::Quantity { value, unit } => {
+            let TypeKind::Array { element, rank: 1 } = value.kind(db) else {
+                return None;
+            };
+            let kind = TypeKind::Quantity {
+                value: *element,
+                unit: unit.clone(),
+            };
+            Some(Type::new(db, kind))
+        }
+        _ => None,
     }
 }

@@ -1,0 +1,18 @@
+# %ECSV 1.0
+# ---
+# datatype:
+# - {name: name, datatype: string}
+# - {name: note, datatype: string}
+# - {name: double, datatype: float64}
+# - {name: single, datatype: float32}
+# - {name: whole, datatype: int64}
+# - {name: byte, datatype: uint8}
+# - {name: count, datatype: int32}
+# - {name: flag, datatype: bool}
+# - {name: known, datatype: bool}
+# - {name: gap, datatype: float64}
+# - {name: B-V, unit: mag, datatype: float64}
+# - {name: speed, unit: km / s, datatype: float64}
+# - {name: faint, unit: mJy, datatype: float32}
+# schema: astropy-2.0
+name note double single whole byte count flag known gap B-V speed faint

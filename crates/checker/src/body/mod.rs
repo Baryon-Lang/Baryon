@@ -155,6 +155,7 @@ mod stored_functions;
 mod streams;
 mod struct_operators;
 mod subprocess;
+mod table_files;
 mod text;
 mod text_arrays;
 mod text_tables;
