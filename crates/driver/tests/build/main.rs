@@ -352,6 +352,7 @@ mod sky_centre;
 mod sky_chains;
 mod sky_coord;
 mod sky_dated;
+mod sky_distance;
 mod sky_engine;
 mod sky_ephemeris;
 mod sky_first_lines;
