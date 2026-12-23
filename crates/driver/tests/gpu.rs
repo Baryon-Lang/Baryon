@@ -77,6 +77,20 @@ fn the_host_cannot_read_a_device_array() {
             "for x in d:\n    print(x)",
             "a `DeviceArray` is on a GPU, so a `for` loop over it cannot read it here",
         ),
+        (
+            "d[1:] = 0.0",
+            "a slice of a `DeviceArray` cannot be assigned to",
+        ),
+        (
+            "case_0(d[1:], a, names)",
+            "a slice of a `DeviceArray` cannot be passed as `InOut`",
+        ),
+        ("e = d[1:]", "a slice of an array cannot be kept"),
+        (
+            "gpu.copy_into(d[1:3], d[:2])",
+            "`d[1:3]` is changed by this call and also passed to it",
+        ),
+        ("print(d[1:])", shown),
         ("print(d)", shown),
         ("text = f'{d}'", shown),
         ("text = str(d)", shown),
@@ -109,7 +123,10 @@ fn a_loop_on_a_gpu_refuses_what_stays_on_the_host() {
             "try:\n    d[i] = 1.0\nexcept DeviceError:\n    pass",
             "a loop on a GPU cannot catch errors",
         ),
-        ("b = d[0:2]", "a slice of a `DeviceArray` is not built yet"),
+        (
+            "b = len(d[0:2])",
+            "a loop on a GPU cannot take a slice of a `DeviceArray`",
+        ),
         (
             "d[0] = 1.0",
             "iterations of this parallel loop may write the same element of `d`",

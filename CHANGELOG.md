@@ -48,6 +48,10 @@ Changes merged since 0.4.2. They become the notes of the next release.
   been tested on Mesa's software driver, not yet on a card. [Arrays and loops on a
   GPU](docs/reference/gpu.md) has the rules, and [What builds
   today](docs/reference/status.md#arrays-and-loops-on-a-gpu) says what is left out.
+- **`//`, `%`, `math.fmod` and `math.copysign` of floats in a loop on a GPU**, with the bits the
+  processor gives (roadmap 4.5.2).
+- **Slices of device arrays** (roadmap 4.5.2): `d[:, 0].to_host()`, `gpu.copy_into(d[0, :], a)`
+  and a slice passed to a function copy or read only that part of the array.
 
 ### Changed
 

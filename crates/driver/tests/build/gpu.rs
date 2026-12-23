@@ -3,10 +3,12 @@
 //! report when an iteration or the device fails.
 //!
 //! They use the machine's best GPU, or else a Vulkan driver that computes on the processor, as
-//! CI's is, Mesa's lavapipe, which a program gets only by asking for it. On a machine with no device each program still builds, and its run is checked to
-//! end with the `DeviceError` that says so, unless `BARYON_REQUIRE_GPU` is set, as it is in CI.
+//! CI's is, Mesa's lavapipe, which a program gets only by asking for it. On a machine with no
+//! device each program still builds, and its run is checked to end with the `DeviceError` that
+//! says so, unless `BARYON_REQUIRE_GPU` is set, as it is in CI.
 
 mod failures;
+mod slices;
 
 use super::{baryon_build, package, stderr};
 use std::io;
@@ -346,6 +348,69 @@ def main() -> Raises[None, DeviceError]:
 Phase.SOLID Phase.LIQUID [ True False  True False] [0 1 4 9]
 ",
     )
+}
+
+/// `//`, `%`, `math.fmod` and `math.copysign` of floats give the host's bits, for pairs of like
+/// size, pairs hundreds of powers of two apart, subnormal numbers, zeros, infinities and NaN.
+#[test]
+fn float_remainders_match_the_host() -> io::Result<()> {
+    let compare = r"
+def same_KIND(a: KIND, b: KIND) -> bool:
+    if a != a or b != b:
+        return a != a and b != b
+    return a == b and math.copysign(KIND(1.0), a) == math.copysign(KIND(1.0), b)
+
+
+def compare_KIND(values: Array[KIND, 1]) -> Raises[None, DeviceError]:
+    n = len(values)
+    on_device = gpu.to_device(values)
+    results: gpu.DeviceArray[KIND, 2] = gpu.zeros((n * n, 4))
+    for i in prange(n * n):
+        a = on_device[i // n]
+        b = on_device[i % n]
+        results[i, 0] = a // b
+        results[i, 1] = a % b
+        results[i, 2] = math.fmod(a, b)
+        results[i, 3] = math.copysign(a, b)
+    host = results.to_host()
+    wrong = 0
+    for i in range(n * n):
+        a = values[i // n]
+        b = values[i % n]
+        right = (
+            same_KIND(host[i, 0], a // b)
+            and same_KIND(host[i, 1], a % b)
+            and same_KIND(host[i, 2], math.fmod(a, b))
+            and same_KIND(host[i, 3], math.copysign(a, b))
+        )
+        if not right:
+            wrong += 1
+    print(n * n, wrong)
+";
+    let main = r"def main() -> Raises[None, DeviceError]:
+    nan = math.nan
+    inf = math.inf
+    wide: Array[f64, 1] = Array.zeros(198)
+    wide[:18] = Array([0.0, -0.0, 1.0, -1.0, 0.1, -0.3, 3.0, -7.0, 1e308, -1e-308, 5e-324,
+        1e-310, 2.5, 1e17, 123456789.125, inf, -inf, nan])
+    for k in range(180):
+        wide[18 + k] = 1.7 ** f64(k - 90) * f64(1 - k % 3)
+    compare_f64(wide)
+    narrow: Array[f32, 1] = Array.zeros(len(wide))
+    for i in range(len(wide)):
+        narrow[i] = f32(wide[i])
+    narrow[8] = f32(3e38)
+    narrow[9] = f32(-1e-38)
+    narrow[10] = f32(1e-45)
+    narrow[11] = f32(-3e-41)
+    compare_f32(narrow)
+";
+    let program = format!(
+        "import gpu\nimport math\nfrom gpu import DeviceError\n\n{}\n{}\n\n{main}",
+        compare.replace("KIND", "f64"),
+        compare.replace("KIND", "f32"),
+    );
+    prints("gpu-remainders", &program, "39204 0\n39204 0\n")
 }
 
 /// Device arrays move, live in structs, lists and unions with `None`, and are freed where their

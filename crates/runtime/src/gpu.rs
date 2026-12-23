@@ -17,7 +17,7 @@
 //! - `open` lists the devices, chooses one and opens it;
 //! - `work` runs commands on an open device;
 //! - `buffers` allocates device memory and copies to and from it, and `stretches` takes the
-//!   elements of a host array in order for that;
+//!   elements of an array or a view of one in order for that;
 //! - `kernels` builds a kernel and runs it over a loop's iterations.
 
 mod buffers;
@@ -32,10 +32,10 @@ mod structures;
 mod tests;
 mod work;
 
-pub(crate) use buffers::Buffer;
+pub(crate) use buffers::{Buffer, Section};
 pub(crate) use kernels::{Kernel, Outcome, run};
 pub(crate) use open::{Device, device};
-pub(crate) use stretches::Stretches;
+pub(crate) use stretches::{Elements, Stretches};
 
 /// What kind of failure a `DeviceError` reports. The numbers are the positions of the members of
 /// `gpu.DeviceErrorKind` in `crates/driver/library/gpu.byn`.

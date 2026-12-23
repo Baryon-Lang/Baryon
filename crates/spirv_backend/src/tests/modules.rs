@@ -103,6 +103,28 @@ fn division_is_exact_and_written_once() {
     assert_eq!(functions(1), functions(0) + 1);
 }
 
+/// `%` and `//` of floats share one remainder, found by long division in a loop on whole numbers.
+#[test]
+fn a_float_remainder_is_long_division_written_once() {
+    let database = Database::default();
+    let types = Types::new(&database);
+    let loops = |operators: &[BinaryOperator]| {
+        let mut body = iteration(&types, &[("x", types.array, Mode::InOut)]);
+        let x = || Operand::Copy(element(2));
+        let statements = operators
+            .iter()
+            .map(|&operator| (element(2), Rvalue::Binary(operator, x(), x())))
+            .collect();
+        body.blocks.push(block(statements, TerminatorKind::Return));
+        let kernel = compile_with(&database, &body, &[], true).unwrap();
+        Read::new(&kernel.words).count(Opcode::LoopMerge)
+    };
+    let (floor, remainder) = (BinaryOperator::FloorDivide, BinaryOperator::Remainder);
+    assert_eq!(loops(&[BinaryOperator::Divide]), 0);
+    assert_eq!(loops(&[remainder]), 1);
+    assert_eq!(loops(&[floor, remainder, floor]), 1);
+}
+
 /// A loop inside an iteration becomes one of SPIR-V's structured loops, whose header names the
 /// block after it and the block that goes round again.
 #[test]

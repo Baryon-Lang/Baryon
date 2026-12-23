@@ -5,7 +5,8 @@
 //! A `DeviceArray[T, rank]` value is the layout [`types::layout`] gives it, all 64-bit words: the
 //! runtime's handle of the memory, the memory's address on the device, then each dimension's
 //! length and stride in elements, as an `Array` has. In LLVM that is
-//! `{ ptr, i64, [rank x i64], [rank x i64] }`. It is always whole and row-major.
+//! `{ ptr, i64, [rank x i64], [rank x i64] }`. One that owns its memory is whole and row-major; a
+//! slice of it, which the `view` module builds, has its handle and lies inside its memory.
 //!
 //! Each call can fail and raises the way a compiled function does (the `call` module): its last
 //! parameter is the address of the error edge's local, a `Raises[None, DeviceError]`, and it
@@ -178,35 +179,17 @@ impl<'db> Function<'_, '_, 'db> {
             TypeKind::DeviceArray { element, rank } => Some((element, rank)),
             _ => None,
         };
-        let (device, host, symbol) = match (on_device(to_type), on_device(from_type)) {
-            (Some((element, rank)), Some(_)) => {
-                let mut bytes = self.element_size(element)?.to_string();
-                let header = self.types.value(to_type)?;
-                for dimension in 0..rank {
-                    let field = self.emit(&format!(
-                        "getelementptr inbounds {header}, ptr {to}, i32 0, i32 {LENGTHS}, \
-                         i32 {dimension}"
-                    ));
-                    let length = self.emit(&format!("load i64, ptr {field}"));
-                    bytes = self.emit(&format!("mul i64 {bytes}, {length}"));
-                }
-                let [to, from] = [to, from].map(|at| self.emit(&format!("load ptr, ptr {at}")));
-                return self.device_fallible(
-                    "baryon_rt_gpu_copy",
-                    &format!("ptr {to}, ptr {from}, i64 {bytes}"),
-                    next,
-                );
-            }
-            (Some(device), None) => ((to, device), from, "baryon_rt_gpu_write"),
-            (None, Some(device)) => ((from, device), to, "baryon_rt_gpu_read"),
+        let (symbol, first, second, array) = match (on_device(to_type), on_device(from_type)) {
+            (Some(array), Some(_)) => ("baryon_rt_gpu_copy", to, from, array),
+            (Some(array), None) => ("baryon_rt_gpu_write", to, from, array),
+            (None, Some(array)) => ("baryon_rt_gpu_read", from, to, array),
             (None, None) => return Err(self.types.unsupported(to_type)),
         };
-        let (device, (element, rank)) = device;
+        let (element, rank) = array;
         let size = self.element_size(element)?;
-        let handle = self.emit(&format!("load ptr, ptr {device}"));
         self.device_fallible(
             symbol,
-            &format!("ptr {handle}, ptr {host}, i64 {rank}, i64 {size}"),
+            &format!("ptr {first}, ptr {second}, i64 {rank}, i64 {size}"),
             next,
         )
     }
@@ -222,7 +205,7 @@ impl<'db> Function<'_, '_, 'db> {
     }
 
     /// The size of an array's `element` in bytes.
-    fn element_size(&self, element: Type<'db>) -> Result<u64, Unsupported> {
+    pub(crate) fn element_size(&self, element: Type<'db>) -> Result<u64, Unsupported> {
         types::layout(self.types.db, element, self.types.declared)
             .map(types::Layout::size)
             .map_err(|_| self.types.unsupported(element))
