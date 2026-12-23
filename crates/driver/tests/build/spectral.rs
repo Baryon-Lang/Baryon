@@ -346,8 +346,8 @@ fn eig_matches_numpy_on_hard_cases() {
 /// the type (roadmap 1.9.1423, issue #2102): the eigenvalue 2 came out 1.5, an eigenvalue −2 came
 /// out −0.5, a pair 1 ± i came out 1 twice, and an eigenvector could be NaN. The two of `NumPy`'s
 /// that are wrong are mpmath's here: the matrix was scaled down before it was balanced, and its
-/// small entry became 0 (roadmap 1.9.2109, issue #2107). The last matrix in `f64` has a pair whose gap to a third eigenvalue squares
-/// to 0.
+/// small entry became 0 (roadmap 1.9.2109, issue #2107). The last matrix in `f64` has a pair whose
+/// gap to a third eigenvalue squares to 0.
 #[test]
 fn eig_of_a_matrix_with_a_huge_entry() {
     let program = r"

@@ -71,8 +71,9 @@ def _steep(ordinary: bool, v: f64, m: int, x: f64, sine: f64, weight: f64) -> f6
     an x below 1e-300: `sine`/π Γ(μ) (2/x)^μ Σₖ (∓x²/4)ᵏ/(k! (1 − μ)ₖ), the first part of the
     series of Y and K. The other part, and the first kind of order μ, are below 1e-280 of it.
 
-    With x/2 = f 2ᵉ and f from 1 to 2 the power is f^−μ 2^−eμ, and e μ is formed as e m − e v, so that a tiny v
-    costs no digits. From μ = 170, where Γ overflows, Stirling's form takes its place."""
+    With x/2 = f 2ᵉ and f from 1 to 2 the power is f^−μ 2^−eμ, and e μ is formed as e m − e v, so
+    that a tiny v costs no digits. From μ = 170, where Γ overflows, Stirling's form takes its
+    place."""
     mu = float(m) - v
     quarter = x / 2.0 * (x / 2.0)
     if ordinary:
