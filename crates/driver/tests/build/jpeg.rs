@@ -22,6 +22,7 @@ cut-in-scan: JPEG file: its image data is cut short
 cut-at-scan: JPEG file: its image data is cut short
 cut-between-scans: JPEG file: it ends before its end marker
 huge: JPEG file: its image data is too short for its size
+past-limit: JPEG file: it has 178970884 pixels, more than the limit of 178956970
 zero-width: JPEG file: its width or height is 0
 zero-height: JPEG file: its width or height is 0
 12-bits: JPEG file: 12 bits a sample are not supported

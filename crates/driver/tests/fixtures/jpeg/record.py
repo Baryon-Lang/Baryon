@@ -92,7 +92,7 @@ def damaged() -> list[tuple[str, bytes]]:
 
     cmyk = io.BytesIO()
     Image.fromarray(small).convert("CMYK").save(cmyk, "JPEG")
-    huge = changed(frame + 5, struct.pack(">HH", 65535, 65535))
+    huge = changed(frame + 5, struct.pack(">HH", 13377, 13377))
     last = restarts.rindex(b"\xff\xd1")
     lone = segment(0xDA, bytes([1, 1, 0x03, 0, 63, 0]))
     return [
@@ -107,6 +107,7 @@ def damaged() -> list[tuple[str, bytes]]:
         ("cut-at-scan", good[: scan + 14] + b"\xff\xd9"),
         ("cut-between-scans", wave[:next_scan]),
         ("huge", huge),
+        ("past-limit", changed(frame + 5, struct.pack(">HH", 13378, 13378))),
         ("zero-width", changed(frame + 7, b"\0\0")),
         ("zero-height", changed(frame + 5, b"\0\0")),
         ("12-bits", changed(frame + 4, b"\x0c")),

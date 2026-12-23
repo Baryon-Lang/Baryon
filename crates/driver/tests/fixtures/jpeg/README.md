@@ -5,7 +5,7 @@ The files [`../../build/jpeg.rs`](../../build/jpeg.rs) reads (roadmap 4.6.4.1 an
 | File | What it is |
 | --- | --- |
 | `images.txt` | 34 JPEG files. Each line is a name, the file in hexadecimal, the height, width and channels of its picture, and its samples in hexadecimal |
-| `damaged.txt` | 33 broken files, one for each rule the decoder checks, and four with nothing wrong that matters |
+| `damaged.txt` | 34 broken files, one for each rule the decoder checks, and four with nothing wrong that matters |
 | `decode.byn` | The program that reads both lists, and that cuts and changes two small files at every byte |
 | `encoder.py` | A small JPEG encoder, written from ITU-T T.81, for what Pillow does not write: any sampling, a scan for each colour, RGB, 16-bit quantization tables. It also works out in NumPy, by the letter of the standard, what the file holds |
 | `record.py` | The script that writes both lists |
