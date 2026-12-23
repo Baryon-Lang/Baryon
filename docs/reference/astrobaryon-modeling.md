@@ -2,13 +2,13 @@
 
 `astrobaryon.modeling.models` is AstroPy's models with AstroPy's names: a line profile, a star's
 image or a flat sky written as a value that holds its parameters, called on points to give the model
-there (roadmap 4.2.7.1 and 4.2.7.3 to 4.2.7.6). It holds the models Photutils fits to stars,
+there (roadmap 4.2.7.1, 4.2.7.3 to 4.2.7.6 and 4.2.7.8). It holds the models Photutils fits to stars,
 `Gaussian1D`, `Gaussian2D`, `Moffat2D` and `Const2D`, and AstroPy's other functional models: line
-profiles, power laws, boxes, planes, the Airy disk, the Sersic profiles of galaxies, the polynomial
-series in one and two dimensions, the black body, and compounds: models joined by arithmetic, fed
+profiles, power laws, waves, exponentials, star cluster profiles, boxes, disks, rings, planes, the
+Airy disk, the Sersic profiles of galaxies, the polynomial series in one and two dimensions, the black body, and compounds: models joined by arithmetic, fed
 into one another or with an input held ([what it holds](#what-it-holds)). Values and derivatives
-have AstroPy 8.0.3's bits, but for the four models [accuracy](#accuracy) lists. The fitters that
-move the parameters to fit data, `LevMarLSQFitter`, `TRFLSQFitter` and `LinearLSQFitter`, are in
+have AstroPy 8.0.3's bits, but for the five models [accuracy](#accuracy) lists. The fitters that
+move the parameters to fit data, such as `LevMarLSQFitter` and `TRFLSQFitter`, are in
 [`astrobaryon.modeling.fitting`](astrobaryon-fitting.md).
 
 ```python
@@ -101,6 +101,23 @@ Sersic profile: both sit within the bounds of [accuracy](#accuracy).
 | `Sersic2D` | `amplitude=1.0`, `r_eff=1.0`, `n=4.0`, `x_0=0.0`, `y_0=0.0`, `ellip=0.0`, `theta=0.0` | The same on an ellipse of ellipticity `ellip` turned `theta` radians |
 | `Polynomial1D`, `Chebyshev1D`, `Legendre1D` | `degree`, then `domain`, `window` and `coefficients` | The series `c0 + c1 P1(x) + ...` of powers, Chebyshev or Legendre polynomials ([polynomials](#polynomials)) |
 | `Polynomial2D` | `degree`, then `x_domain`, `y_domain`, `x_window`, `y_window`, `coefficients` | Every power `x**i y**j` with `i + j <= degree` |
+| `Hermite1D` | `degree`, then `domain`, `window` and `coefficients` | The series of the physicists' Hermite polynomials, `H1(x) = 2 x` |
+| `Sine1D`, `Cosine1D`, `Tangent1D` | `amplitude=1.0`, `frequency=1.0`, `phase=0.0` | `amplitude * sin(2π (frequency * x + phase))` and so on, the phase in whole oscillations; `inverse` is the model below |
+| `ArcSine1D`, `ArcCosine1D`, `ArcTangent1D` | `amplitude=1.0`, `frequency=1.0`, `phase=0.0` | `(asin(x / amplitude) / 2π - phase) / frequency` and so on: where the wave of the same parameters is `x`; `inverse` is that wave |
+| `Exponential1D`, `Logarithmic1D` | `amplitude=1.0`, `tau=1.0` | `amplitude * exp(x / tau)` and `amplitude * ln(x / tau)`, `tau` not 0; each other's `inverse` |
+| `RedshiftScaleFactor` | `z=0.0` | `x * (1 + z)`, a wavelength redshifted; `inverse` takes it back |
+| `SmoothlyBrokenPowerLaw1D` | `amplitude=1.0`, `x_break=1.0`, `alpha_1=-2.0`, `alpha_2=2.0`, `delta=1.0` | A power law whose index turns from `alpha_1` to `alpha_2` over a width `delta` in `ln x`; a fit keeps `amplitude` at least 0 and `delta` at least 0.001 |
+| `Schechter1D` | `phi_star=1.0`, `m_star=-20.0`, `alpha=-1.0` | How many galaxies there are of absolute magnitude `x`: `0.4 ln(10) phi_star f**(alpha + 1) exp(-f)`, `f = 10**(-0.4 (x - m_star))` |
+| `KingProjectedAnalytic1D` | `amplitude=1.0`, `r_core=1.0`, `r_tide=2.0` | A star cluster's density on the sky at radius `x`, 0 past `r_tide`; `concentration` is `log10(r_tide / r_core)` |
+| `Plummer1D` | `mass=1.0`, `r_plum=1.0` | A star cluster's density at radius `x`, `3 mass / (4π r_plum**3) (1 + (x / r_plum)**2)**(-5 / 2)` |
+| `Drude1D` | `amplitude=1.0`, `x_0=1.0`, `fwhm=1.0` | `amplitude (fwhm / x_0)**2 / ((x / x_0 - x_0 / x)**2 + (fwhm / x_0)**2)`, a dust feature, `x_0` not 0 |
+| `RickerWavelet1D`, `RickerWavelet2D` | `amplitude=1.0`, `x_0=0.0`, (`y_0=0.0`,) `sigma=1.0` | The Mexican hat: a Gaussian's negative second derivative, scaled to `amplitude` |
+| `Lorentz2D` | `amplitude=1.0`, `x_0=0.0`, `y_0=0.0`, `fwhm=1.0` | `Lorentz1D` of the distance from `(x_0, y_0)` |
+| `Disk2D` | `amplitude=1.0`, `x_0=0.0`, `y_0=0.0`, `R_0=1.0` | `amplitude` within `R_0` of the middle, the edge included, 0 elsewhere |
+| `Ring2D` | `amplitude=1.0`, `x_0=0.0`, `y_0=0.0`, `r_in=1.0`, `width=1.0` | `amplitude` from `r_in` to `r_in + width`, 0 elsewhere; `r_out=` may stand in for either |
+| `TrapezoidDisk2D` | `amplitude=1.0`, `x_0=0.0`, `y_0=0.0`, `R_0=1.0`, `slope=1.0` | `amplitude` within `R_0`, then falling by `slope` per unit of radius to 0 |
+| `Ellipse2D` | `amplitude=1.0`, `x_0=0.0`, `y_0=0.0`, `a=1.0`, `b=1.0`, `theta=0.0` | `amplitude` inside the ellipse of half axes `a` and `b`, turned `theta` radians, 0 elsewhere |
+| `GeneralSersic2D` | `Sersic2D`'s, then `c=0.0` | `Sersic2D` with lines of equal brightness boxy for `c` above 0 and disky below |
 | `BlackBody` | `temperature=5000 K`, `scale=1.0` | The Planck function `2 h nu**3 / (c**2 (exp(h nu / k T) - 1))` times `scale`, per unit frequency or, for a `scale` in `erg / (cm2 AA s sr)`, per unit wavelength ([black bodies](#black-bodies)) |
 | `Chebyshev2D`, `Legendre2D` | `x_degree`, `y_degree`, then `x_domain`, `x_window`, `y_domain`, `y_window`, `coefficients` | Every product `P_i(x) P_j(y)` with `i <= x_degree` and `j <= y_degree` |
 | `Shift` | `offset=0.0` | `x + offset`, a coordinate moved; `inverse` moves it back |
@@ -121,7 +138,8 @@ of the same length; or on a grid, two two-dimensional arrays of the same shape s
   a line of points, as a fitter calls it.
 - `fit_deriv(x, ..., amplitude, ...)`, the derivatives of that model with respect to each
   parameter: one row per parameter, in the order of `param_names`, and one column per point.
-  `Const2D` has none, as in AstroPy: a fitter differentiates it numerically.
+  `Const2D`, the wavelets, and the boxes, disks, rings and ellipses have none, as in AstroPy: a
+  fitter differentiates them numerically.
 - `fwhm` on `Lorentz1D`, `Moffat1D` and `Voigt1D` reads the width; `input_units` and the other
   members of AstroPy's `Model` class are not provided.
 
@@ -272,7 +290,9 @@ It prints what AstroPy 8.0.3 prints for the same fit:
   and panic for an unknown name, for a [tie function](astrobaryon-fitting.md#tied-parameters),
   which cannot raise. `submodel(1)` gives a copy of a leaf, holding the compound's values, as a
   `Submodel`, the union of every model, to take apart with `match`, and `n_submodels` counts
-  the leaves.
+  the leaves. End such a `match` with `case _:`, as any `match` on this page's unions: a later
+  1.x release may add models to them, and a `match` that lists every member would stop
+  compiling.
 - Values join the leaves' values point by point, as NumPy does, so they are AstroPy's to the
   last bit. `fit_derivatives` follows AstroPy's sum, difference, product and quotient rules
   from the leaves' derivatives, and is None, so that a fitter estimates by differences, when a
@@ -408,21 +428,22 @@ costs is what its methods cost: they are called directly.
 Every model gives the bits of AstroPy 8.0.3 on Baryon's [correctly rounded
 functions](array-functions.md#correct-rounding), values and derivatives. A black body given a unit
 it converts to another first is within 1e-15 of its largest value in the recorded cases, and is
-held to 1e-14 ([black bodies](#black-bodies)). Four models use special functions whose last bits
+held to 1e-14 ([black bodies](#black-bodies)). Five models use special functions whose last bits
 differ from SciPy's, and are held to wider bounds, each of the value or of the amplitude where the
 value is smaller, on every platform (the chief designer, 2026-12-20, card 214):
 
 | Models | Bound | Why |
 | --- | --- | --- |
 | `AiryDisk2D` | 1e-13 | Baryon's Bessel function `j1` against SciPy's: measured against exact values, ours is within 3.1 ulp, SciPy's within 19.8; the two differ by up to 1.3e-14 |
-| `Sersic1D`, `Sersic2D` | 1e-13 | Baryon's `gammaincinv` against SciPy's for `b_n`: ours within 6.7 ulp of exact values, SciPy's within 4.0; the two differ by up to 1.3e-14 |
+| `Sersic1D`, `Sersic2D`, `GeneralSersic2D` | 1e-13 | Baryon's `gammaincinv` against SciPy's for `b_n`: ours within 6.7 ulp of exact values, SciPy's within 4.0; the two differ by up to 1.3e-14 |
 | `Voigt1D` | 1e-12 | Baryon's own Faddeeva function `wofz` against SciPy's: the values differ by up to 2.0e-15, the derivatives, which subtract nearly equal terms, by up to 3.0e-13 |
 
 ## Cost
 
 One `exp` per point for a Gaussian, and a `sin`, a `cos` and a `sin` of twice the angle per call for
 `Gaussian2D`'s shape; one `pow` per point for a Moffat or a power law; one `j1` per point for
-`AiryDisk2D`; one `gammaincinv` per call for a Sersic profile; one `wofz` per point for `Voigt1D`,
+`AiryDisk2D`; one function of `math` or two per point for a wave, an exponential, a wavelet or a
+cluster profile, and none for a disk or a ring; one `gammaincinv` per call for a Sersic profile; one `wofz` per point for `Voigt1D`,
 about 32 complex terms; and one term per coefficient per point for a polynomial; one `pow` and one
 `expm1` per point for a black body. A compound makes an array per leaf and per operator, and its
 derivatives a row per parameter per operator. `fit_deriv` makes one array of one row per parameter
@@ -440,6 +461,9 @@ and one column per point: a fit of a 25 by 25 cutout with `Gaussian2D` holds 6 b
 | `print(g.amplitude)` | `print(g.amplitude.value)` | Printing a parameter shows every field, not AstroPy's `Parameter('amplitude', value=1.0)` |
 | `Polynomial1D(2, c0=1.0, c1=-2.0)`, `p.c1` | `Polynomial1D(2, coefficients=[1.0, -2.0, 0.0])`, `p.coefficients[1]` | A list of coefficients, not one attribute per coefficient ([polynomials](#polynomials)) |
 | `Polynomial1D(-1)` | The same | Stops the program with AstroPy's message, rather than raising |
+| `Exponential1D(tau=0.0)`, `Logarithmic1D(tau=0.0)`, `Drude1D(x_0=0.0)`, `Ring2D(r_in=3.0, r_out=1.0)`, `SmoothlyBrokenPowerLaw1D(delta=0.0)` | The same | Stops the program and names the fault, rather than raising; setting a parameter's `value` afterwards is not checked |
+| `Sine1D().inverse(1.0)` | `back = Sine1D().inverse`, then `back(1.0)` | A property's value is called from a variable |
+| `Hermite2D` | Not yet | AstroPy 8.0.3 gives wrong values from a `y_degree` of 2: `Hermite2D(1, 3, c0_2=1.0)(0.3, 0.5)` is -5.0 where `H2(0.5)` is -1. It waits for AstroPy's fix |
 | `AiryDisk2D(radius=0.0)` | The same | Its limit, a point: `amplitude` at the centre and 0 elsewhere, where AstroPy gives NaN off the centre, since Baryon's `j1` is 0 at infinity and SciPy's NaN ([Bessel functions](special-bessel-functions.md#at-the-ends)) |
 | `Voigt1D(method="humlicek2")` | `Voigt1D()` | One method, Baryon's `wofz`; AstroPy's other method, `humlicek2`, is deprecated |
 | `BlackBody(temperature=5000 * u.K, scale=...)` | `BlackBody(temperature=5000.0 * u.K, scale=...)` | A function that builds a `BlackBodyNu` or a `BlackBodyLambda`; the temperature is in kelvins only; a `scale` in another unit of surface brightness, such as `u.Jy / u.sr`, does not compile; a negative temperature raises when the model is built rather than when it is called ([black bodies](#black-bodies)) |
@@ -451,4 +475,4 @@ and one column per point: a fit of a 25 by 25 cutout with `Gaussian2D` holds 6 b
 | `LinearLSQFitter()(Shift(), x, y)` | Does not compile | `Shift` has a term its parameter does not multiply, which `LinearLSQFitter` does not take yet; `Scale` and `Multiply` are fitted |
 | `MyModel() + Gaussian1D()` | `CompoundModel1D(MyModel(...)) + Gaussian1D()` | A model of your own, or a `BlackBody`, is put into a compound first. A compound holds one type of them; `fix_inputs` takes none, and `\|` feeds an image model into one-input models of the library alone. A `BlackBody` gives its plain number, without its unit, inside a compound ([models of your own](#models-of-your-own-in-a-compound)) |
 | `a & b`, `Mapping`, `Identity` | Not provided yet | Models of several outputs wait for JWST and Roman image coordinates, which need them (roadmap 4.2.7.7; the chief designer, 2026-12-23). Call the two models one after the other: `x2 = a(x)`, `y2 = b(y)` |
-| The other models of `astropy.modeling` | Not yet | Such as the rotations, projections and spline models, roadmap 4.2.7 |
+| The other models of `astropy.modeling` | Not yet | Such as the rotations, projections, tables and spline models, roadmap 4.2.7; [every name](astropy-coverage.md#astropymodeling) |
