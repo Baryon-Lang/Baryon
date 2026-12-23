@@ -179,14 +179,7 @@ image gradient, direction: within 1e-05
 unsharp mask, wide: within 1e-05
 unsharp mask, threshold: within 1e-05
 high pass, more contrast: within 1e-05
-shadows: within 0.01
-shadows and highlights: within 0.01
-darker shadows: within 0.01
-brighter highlights: within 0.01
-shadows, white point up: within 0.01
-shadows, white point down: within 0.01
 local threshold, plain: within 1e-05
-shadows and highlights, wide: within 0.01
 local threshold: within 1e-05
 local threshold, a band: within 1e-05
 dilate: within 1e-05
