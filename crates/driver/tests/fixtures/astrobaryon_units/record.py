@@ -36,11 +36,16 @@ import astropy
 import astropy.units as u
 from astropy.units.core import CompositeUnit, IrreducibleUnit, PrefixUnit, UnitBase
 from astropy.units.core import binary_prefixes, si_prefixes
+from astropy.units.format.fits import FITS
 from astropy.units.function.core import FunctionUnitBase
 
 HERE = pathlib.Path(__file__).resolve().parent
 LIBRARY = HERE.parents[2] / "library" / "astrobaryon.units.byn"
 NAMES = HERE.parents[2] / "library" / "astrobaryon_units_names.byn"
+
+
+FITS_PREFIXES = "Y Z E P T G M k h da d c m u n p f a z y".split()
+"""The prefixes of the FITS standard, which lacks those named in 2022."""
 
 
 def named_units():
@@ -286,6 +291,67 @@ def sizes():
     return wrapped(written), wrapped(f"| {name} {prefixes[name]!r}" for name in prefixes)
 
 
+def fits_units():
+    """The entries of `unit_fits_names` and of `unit_fits_sizes`: how a FITS file writes each unit it
+    has, and what each other unit is in those. A prefixed unit is left to the reader, who takes a
+    unit marked `+` with one of FITS's prefixes as a unit FITS has, and any other prefix as its
+    number; a unit whose name does not say it that way has an entry of its own."""
+    known = FITS._units
+    units = {unit.to_string(): unit for unit in u.get_current_unit_registry().registry.values()}
+    whole = {name for name, unit in units.items() if not isinstance(unit, PrefixUnit)}
+    values = {
+        symbol: float(factor)
+        for symbols, _, factor in si_prefixes + binary_prefixes
+        for symbol in symbols
+    }
+    names, prefixed, others = {}, set(), {}
+
+    def in_fits(unit):
+        made = FITS._decompose_to_known_units(unit)
+        return made.scale, [(b.to_string(), Fraction(q)) for b, q in zip(made.bases, made.powers)]
+
+    for name in whole:
+        written = units[name]._get_format_name("fits")
+        if written in known:
+            names[name] = written
+            if "k" + written in known:
+                prefixed.add(name)
+            continue
+        try:
+            others[name] = in_fits(units[name])
+        except ValueError:
+            continue  # FITS cannot write it at all, as `electron`
+    for name in sorted(set(units) - whole):
+        splits = [
+            (name[:length], name[length:])
+            for length in (1, 2)
+            if name[:length] in values and name[length:] in whole
+        ]
+        held = any(base in prefixed and prefix in FITS_PREFIXES for prefix, base in splits)
+        written = units[name]._get_format_name("fits")
+        assert held == (written in known) and (written == name or not held), name
+        if held:
+            continue
+        try:
+            scale, parts = in_fits(units[name])
+        except ValueError:
+            assert all(base not in names and base not in others for _, base in splits), name
+            continue
+        for prefix, base in splits:
+            if base in names or base in others:
+                size, expected = others.get(base, (1.0, [(base, Fraction(1))]))
+                assert abs(values[prefix] * size / scale - 1) < 1e-14 and parts == expected, name
+                break
+        else:
+            others[name] = (scale, parts)
+    marked = (f"| {name} {names[name]}{' +' * (name in prefixed)}" for name in sorted(names))
+    sized = (
+        f"| {name} {scale!r} " + " ".join(f"{base} {power}" for base, power in parts)
+        for name, (scale, parts) in sorted(others.items())
+    )
+    return wrapped(marked), wrapped(entry.rstrip() for entry in sized)
+
+
 def write_names():
     """Writes `astrobaryon_units_names.byn`: every name AstroPy's unit registry reads in a
     unit's text, after the name AstroPy writes the unit by, for reading units held as text
@@ -298,6 +364,7 @@ def write_names():
         for written in sorted(groups)
     )
     decomposed, prefixes = sizes()
+    fits_names, fits_sizes = fits_units()
     text = f'''"""AstroPy's unit names for units held as text (roadmap 4.2.15.1, card 204).
 
 `astrobaryon_units_text.byn` reads a unit's text, such as `erg/s/cm2` or a FITS file's `BUNIT`,
@@ -336,6 +403,23 @@ def unit_prefixes() -> str:
     """Each prefix of a unit's name and what it multiplies by, `| k 1000.0`."""
     return """
 {prefixes}
+"""
+
+
+def unit_fits_names() -> str:
+    """The units that a FITS file has, by the name AstroPy writes them by, then the name FITS does,
+    `| ct count`, and `+` for one that FITS takes with a prefix (roadmap 4.2.6.7)."""
+    return """
+{fits_names}
+"""
+
+
+def unit_fits_sizes() -> str:
+    """What each unit that a FITS file does not have is in those it has: a number, then each unit
+    and its power, `| bar 100000.0 Pa 1`. A unit in neither table, as `electron`, FITS cannot
+    write; a prefixed unit is what its prefix and the unit without it give."""
+    return """
+{fits_sizes}
 """
 '''
     NAMES.write_text(text)

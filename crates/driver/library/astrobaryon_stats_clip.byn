@@ -241,7 +241,7 @@ def _close(value: f64, target: f64) -> bool:
     return value == target or abs(value - target) <= 1e-8 + 1e-5 * abs(target)
 
 
-def _left(
+def unmasked(
     values: Array[f64, 1], mask: Array[bool, 1], mask_value: f64 | None,
 ) -> Array[f64, 1]:
     """The finite values that `mask` leaves and that are not close to `mask_value`, in order,
@@ -259,6 +259,53 @@ def _left(
     if invalid:
         warn_invalid()
     return left[:count].copy()
+
+
+def line_mask(
+    data: Array[f64, 1], mask: Array[bool, 1] | None,
+) -> Raises[Array[bool, 1], ValueError]:
+    """`mask`, or a mask that marks nothing. Raises NumPy's `ValueError` for a mask of another
+    size than `data`."""
+    if mask is None:
+        return Array.zeros(len(data), dtype=bool)
+    if len(mask) != len(data):
+        raise ValueError(
+            f"Mask and data not compatible: data size is {len(data)}, mask size is {len(mask)}."
+        )
+    return mask.copy()
+
+
+def image_mask(
+    data: Array[f64, 2], mask: Array[bool, 2] | None,
+) -> Raises[Array[bool, 1], ValueError]:
+    """`mask` row after row, or a mask that marks nothing. NumPy reshapes a mask of the data's
+    size to the data's shape, in C order. Raises its `ValueError` for a mask of another size."""
+    count = data.shape[0] * data.shape[1]
+    marked = Array.zeros(count, dtype=bool)
+    if mask is not None:
+        size = mask.shape[0] * mask.shape[1]
+        if size != count:
+            raise ValueError(
+                f"Mask and data not compatible: data size is {count}, mask size is {size}."
+            )
+        width = mask.shape[1]
+        for i in range(mask.shape[0]):
+            for j in range(width):
+                marked[i * width + j] = mask[i, j]
+    return marked
+
+
+def all_masked(
+    values: Array[f64, 1], mask: Array[bool, 1], mask_value: f64 | None,
+) -> bool:
+    """Whether `mask` marks, or `mask_value` is close to, every one of `values`: False when
+    there are no values."""
+    if len(values) == 0:
+        return False
+    for i in range(len(values)):
+        if not mask[i] and (mask_value is None or not _close(values[i], mask_value)):
+            return False
+    return True
 
 
 def _stats(finite: Owned[Array[f64, 1]], clipper: SigmaClip, std_ddof: int) -> tuple[f64, f64, f64]:
@@ -282,15 +329,8 @@ def sigma_clipped_stats(
     `AstroPy` returns masked values. Raises `ValueError` for a bad `cenfunc` or `stdfunc`, or a
     mask of another length, with NumPy's message."""
     clipper = SigmaClip(sigma, sigma_lower, sigma_upper, maxiters, cenfunc, stdfunc)
-    excluded: Array[bool, 1] = Array.zeros(len(data)) != 0.0
-    if mask is not None:
-        if len(mask) != len(data):
-            raise ValueError(
-                f"Mask and data not compatible: data size is {len(data)}, mask size is "
-                f"{len(mask)}."
-            )
-        excluded = mask.copy()
-    return _stats(_left(data, excluded, mask_value), clipper, std_ddof)
+    left = unmasked(data, line_mask(data, mask), mask_value)
+    return _stats(left, clipper, std_ddof)
 
 
 def sigma_clipped_stats(
@@ -303,19 +343,5 @@ def sigma_clipped_stats(
     clipper = SigmaClip(sigma, sigma_lower, sigma_upper, maxiters, cenfunc, stdfunc)
     if mask is None and mask_value is None:
         return _stats(_whole(data), clipper, std_ddof)
-    rows = data.shape[0]
-    columns = data.shape[1]
-    excluded: Array[bool, 1] = Array.zeros(rows * columns) != 0.0
-    if mask is not None:
-        size = mask.shape[0] * mask.shape[1]
-        if size != rows * columns:
-            raise ValueError(
-                f"Mask and data not compatible: data size is {rows * columns}, mask size is "
-                f"{size}."
-            )
-        # NumPy reshapes a mask of the data's size to the data's shape, in C order.
-        width = mask.shape[1]
-        for i in range(mask.shape[0]):
-            for j in range(width):
-                excluded[i * width + j] = mask[i, j]
-    return _stats(_left(_flat(data), excluded, mask_value), clipper, std_ddof)
+    excluded = image_mask(data, mask)
+    return _stats(unmasked(_flat(data), excluded, mask_value), clipper, std_ddof)

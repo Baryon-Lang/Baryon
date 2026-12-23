@@ -19,7 +19,8 @@ from coordinates_frame_paths import PathEnds, through_e_terms
 from coordinates_frames import ALTAZ_FRAME, GALACTOCENTRIC_FRAME, ICRS_FRAME, is_fk4
 from coordinates_galactocentric import Centre, centre_frame, merged_centre
 from coordinates_sky import SkyCoord
-from coordinates_sky_many import any_given, frames_of, row_frames_for, rows_copy
+from coordinates_sky_chosen import held_repeated
+from coordinates_sky_many import any_given, frames_of, held_copy, row_frames_for, rows_copy
 from coordinates_sky_many import fk4_times, times_copy, times_filled, turned_many
 from coordinates_sky_paths import fixed_path, many_paths
 from coordinates_sky_parts import equinox_time, frame_target, has_part_velocity, has_rates
@@ -272,8 +273,9 @@ def sky_at(c: SkyCoord[Array[f64, 1]], index: int) -> SkyCoord[f64]:
     here = c.attributes.dated
     if here is None or c.rows is None:
         return SkyCoord(c, i, here)
-    each = many_frames(c, here)
-    return SkyCoord(c, i, each.frames[each.group[i]])
+    # Only this position's frame is made, so a loop over `c` makes one for each and no more.
+    alone = SkyCoord(c, Array([i]))
+    return SkyCoord(alone, 0, many_frames(alone, here).frames[0])
 
 
 def sky_each(c: SkyCoord[Array[f64, 1]]) -> list[SkyCoord[f64]]:
@@ -377,3 +379,15 @@ def many_placed_rows(
     if frame.code == ALTAZ_FRAME:
         out.attributes.carried = Carried(frame.place, frame.air)
     return out
+
+
+def one_at_each(one: SkyCoord[f64], c: SkyCoord[Array[f64, 1]]) -> HeldMany:
+    """The position `one` in the frame of each position of `c`, which are in a frame at many
+    times: a direction that is fixed among the stars moves in such a frame."""
+    n = c.position.lon.shape[0]
+    try:
+        return held_copy(SkyCoord(one, n)._beside(c).position)
+    except ValueError as error:
+        # `n` positions pair with the `n` times of `c`, whose frames ERFA has already made.
+        assert False, error.message
+        return held_repeated(one.position, n)

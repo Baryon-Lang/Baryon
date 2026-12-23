@@ -1,7 +1,7 @@
 # Arrays
 
-[What builds today](status.md#arrays) says which parts of this chapter the compiler builds into
-programs yet.
+[What works and what is coming](status.md#arrays) says which parts of this chapter the compiler
+builds into programs yet.
 
 Arrays are the language's reason to exist, so they are built in, not a library. There are two
 array types, chosen by one question: is the shape known when the code is written
@@ -82,8 +82,9 @@ view can skip elements or pick a column without copying.
 | `Array.load(file)` | An array read from NumPy's `.npy` file; see [`.npy` files](data-files.md#npy-files) |
 
 `shape` is a tuple of integers with one entry per dimension, `(nx, ny, nz)`, or a single integer
-for rank 1. The rank is the tuple's length, so the tuple must be written out where the array is
-created; its entries may be any integer values. A negative entry panics when the line runs,
+for rank 1. The rank is the tuple's length, and the entries may be any integer values. The tuple may
+be written out or held in a value, such as another array's shape, `Array.zeros(image.shape)`, or a
+variable `size = (nx, ny)`. A negative entry panics when the line runs,
 `array length -2 is negative`, naming the first negative one, where NumPy raises `ValueError`;
 two negative entries do too, though their product is positive.
 

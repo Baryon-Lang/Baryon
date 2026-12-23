@@ -1,7 +1,7 @@
 # FITS binary tables
 
-[What builds today](status.md#data-files) says which parts of this chapter the compiler builds
-into programs yet.
+[What works and what is coming](status.md#data-files) says which parts of this chapter the compiler
+builds into programs yet.
 
 Astronomy's catalogues, the lists of stars, galaxies and sources that surveys such as
 Hipparcos, Gaia and SDSS publish, mostly arrive as FITS binary tables: an HDU (a header and
@@ -187,8 +187,10 @@ These columns are a `ValueError` that names the column and says why, never read 
 Writing a table's header from the program, ASCII tables (`XTENSION = 'TABLE'`), compressed
 tables, `fits.open` and its
 list of HDUs, choosing an HDU by its `EXTNAME`, and memory-mapping a table larger than memory
-are roadmap 4.2.5's. A column whose name is not a Baryon name, such as `B-V`, cannot be a
-field yet.
+are roadmap 4.2.5's.
+
+[`Table.read`](astrobaryon-table.md#fits-files) reads the same tables with the units of their
+columns, and a column whose name is not a Baryon name, such as `B-V`, by `columns=`.
 
 ## Cost
 

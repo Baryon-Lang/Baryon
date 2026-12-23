@@ -142,27 +142,27 @@ fn arguments_that_give_no_array_panic() {
         (
             "step",
             "Array.arange(0, 5, 0)",
-            "panic: assertion failed: step != 0, \"division by zero\"",
+            "panic: assertion failed: division by zero",
         ),
         (
             "endless",
             "Array.arange(0.0, 1.0, 0.0)",
-            "panic: assertion failed: span < 9.0e18, \"Maximum allowed size exceeded\"",
+            "panic: assertion failed: Maximum allowed size exceeded",
         ),
         (
             "huge",
             "Array.arange(0.0, 1.0e30)",
-            "panic: assertion failed: span < 9.0e18, \"Maximum allowed size exceeded\"",
+            "panic: assertion failed: Maximum allowed size exceeded",
         ),
         (
             "unknown",
             "Array.arange(0.0, 0.0, 0.0)",
-            "panic: assertion failed: span == span, \"arange: cannot compute length\"",
+            "panic: assertion failed: arange: cannot compute length",
         ),
         (
             "negative",
             "Array.linspace(0, 1, -2)",
-            "panic: assertion failed: num >= 0, \"Number of samples must be non-negative.\"",
+            "panic: assertion failed: Number of samples must be non-negative.",
         ),
         (
             "narrow",

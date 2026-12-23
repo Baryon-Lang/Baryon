@@ -34,7 +34,7 @@ pub(crate) fn erase<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> Type<'db> {
         ..nominal.clone()
     };
     let kind = match ty.kind(db) {
-        TypeKind::DataFrame { .. } => return ty.frame_storage(db).unwrap_or(ty),
+        TypeKind::DataFrame { .. } => return ty.frame_storage(db).map_or(ty, map),
         TypeKind::TextArray => return ty.text_storage(db).unwrap_or(ty),
         TypeKind::OptionalArray(_) => return ty.optional_storage(db).unwrap_or(ty),
         // Units are checked and gone (decision 0078): a quantity is its number, and a unit
@@ -82,10 +82,36 @@ pub(crate) fn erase<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> Type<'db> {
 }
 
 impl<'db> Builder<'db> {
-    /// The columns of the frame the expression `node` gives, from the type the checker found;
+    /// The columns of the frame the expression `node` gives as the checker found them, units
+    /// included; `None` when it is not a frame.
+    pub(crate) fn checked_columns(&self, node: NodeId) -> Option<&'db [Column<'db>]> {
+        match self.typed.expression(node)?.kind(self.db) {
+            TypeKind::DataFrame { columns, .. } => Some(columns),
+            _ => None,
+        }
+    }
+
+    /// The columns of the frame the expression `node` gives, from the type the checker found,
+    /// each as it is stored: a column with a unit is one of plain floats here (decision 0100).
     /// `None` when it is not a frame.
     pub(crate) fn frame_columns(&self, node: NodeId) -> Option<&'db [Column<'db>]> {
-        match self.typed.expression(node)?.kind(self.db) {
+        let TypeKind::DataFrame { columns, row } = self.typed.expression(node)?.kind(self.db)
+        else {
+            return None;
+        };
+        // Types are interned, so the erased columns live as long as the database, as the
+        // checker's do.
+        let erased = Type::new(
+            self.db,
+            TypeKind::DataFrame {
+                columns: columns
+                    .iter()
+                    .map(|column| column.map(|ty| erase(self.db, ty)))
+                    .collect(),
+                row: *row,
+            },
+        );
+        match erased.kind(self.db) {
             TypeKind::DataFrame { columns, .. } => Some(columns),
             _ => None,
         }
@@ -259,13 +285,17 @@ impl<'db> Builder<'db> {
     /// A copy of the column at `column`, stored as `stored`: a copy of the array, or of both
     /// buffers of a text column, which is stored as a tuple of the two, or of the values and
     /// the validity bitmap of a column that may hold `None`, whose values are a tuple too
-    /// when they are text.
+    /// when they are text, or of the times of a column of them.
     pub(crate) fn column_copy(
         &mut self,
         column: Place,
         stored: Type<'db>,
         node: NodeId,
     ) -> Operand<'db> {
+        if self.is_object(stored) {
+            let copy = self.object_result(("copied", stored), vec![column.clone()], stored, node);
+            return copy.unwrap_or(Operand::Copy(column));
+        }
         let TypeKind::Tuple(buffers) = stored.kind(self.db) else {
             let copy = self.copy_view(column, stored, node);
             return Operand::Move(Place::from(copy));
@@ -365,6 +395,12 @@ impl<'db> Builder<'db> {
                 None => Operand::Copy(values.project(Projection::Index(vec![row]))),
             };
         }
+        if self.is_object(column.element) {
+            let arguments = vec![values.clone(), Place::from(row)];
+            let read =
+                self.object_result(("element", column.element), arguments, column.element, node);
+            return read.unwrap_or(Operand::Copy(values));
+        }
         if !matches!(column.element.kind(self.db), TypeKind::Str) {
             return Operand::Copy(values.project(Projection::Index(vec![row])));
         }
@@ -379,10 +415,9 @@ impl<'db> Builder<'db> {
     /// frame's rows: one new array per field, of the list's length, filled in one pass over
     /// the list, so the cost is one read of the list and one write of the frame. A field of
     /// `str` becomes a text column in two more passes over the list
-    /// ([`Builder::text_array_of`]), which copy the text. A field that may be `None` is
-    /// gathered into a list in the pass, from which the library's `optional_parts` builds
-    /// the column's values and validity bitmap: one more pass, and the list, freed when the
-    /// statement ends.
+    /// ([`Builder::text_array_of`]), which copy the text. A field that may be `None`, or is a
+    /// `Time`, is gathered into a list in the pass, from which [`Builder::column_of_items`]
+    /// builds the column: one more pass, and the list, freed when the statement ends.
     pub(crate) fn frame_from_rows(&mut self, place: Place, rows: NodeId, node: NodeId) {
         let ty = self.ty(node);
         let Some(columns) = self.frame_columns(node) else {
@@ -406,7 +441,7 @@ impl<'db> Builder<'db> {
                         let field = (&list, Some(position));
                         self.text_array_of(&Place::from(local), field, length.clone(), array, node);
                     }
-                    TypeKind::Optional(_) => {
+                    TypeKind::Optional(_) | TypeKind::Struct(_) => {
                         let gathered = Type::new(self.db, TypeKind::List(column.element));
                         let fields = self.temporary(gathered, node);
                         let empty = Rvalue::Aggregate(gathered, Vec::new());
@@ -453,27 +488,13 @@ impl<'db> Builder<'db> {
             }
         });
         for &(array, column, items) in &arrays {
-            let (Some(items), &TypeKind::Optional(element)) = (items, column.element.kind(self.db))
-            else {
+            let Some(items) = items else {
                 continue;
             };
-            let stored = erase(self.db, column.array(self.db));
-            let parts = if matches!(element.kind(self.db), TypeKind::Str) {
-                let items = vec![Place::from(items)];
-                self.frame_call("text_optional_parts", Vec::new(), items, stored, node)
-            } else {
-                let Some(filler) = self.filler(element) else {
-                    return self.unsupported(node, "a column with missing values of this type");
-                };
-                let filler = Place::from(self.held(element, Operand::Constant(filler), node));
-                let arguments = vec![Place::from(items), filler];
-                self.frame_call("optional_parts", vec![element], arguments, stored, node)
-            };
-            let Some(parts) = parts else {
+            let Some(gathered) = self.column_of_items(items, column, node) else {
                 return;
             };
-            let parts = Rvalue::Use(Operand::Move(Place::from(parts)));
-            self.assign(Place::from(array), parts, node);
+            self.assign(Place::from(array), Rvalue::Use(gathered), node);
         }
         let columns = arrays
             .into_iter()

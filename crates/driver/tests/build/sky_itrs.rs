@@ -6,10 +6,7 @@
 //! release carries.
 //!
 //! The program and its expected output are written by `tests/fixtures/sky_itrs/generate.py`.
-//! Off Linux each number is checked as `sky_coord.rs` checks its own (the chief designer,
-//! 2026-12-13).
 
-use super::sky_coord::close;
 use super::{baryon_build, package, panic_report, stderr};
 use std::io;
 use std::process::Command;
@@ -24,14 +21,7 @@ fn itrs_coordinates_match_astropy() -> io::Result<()> {
     assert!(ran.status.success(), "{}", stderr(&ran));
     let printed = String::from_utf8_lossy(&ran.stdout);
     let expected = include_str!("../fixtures/sky_itrs/expected.txt");
-    if cfg!(target_os = "linux") {
-        assert_eq!(printed, expected);
-    } else {
-        assert_eq!(printed.lines().count(), expected.lines().count());
-        for (got, want) in printed.lines().zip(expected.lines()) {
-            close(got, want);
-        }
-    }
+    assert_eq!(printed, expected);
     Ok(())
 }
 
@@ -61,8 +51,8 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     let report = panic_report(&ran);
     assert!(
         report.starts_with(
-            "panic: assertion failed: not direction, \"a direction has no x, y or z in parsecs: \
-             read its unit_vector\"\n  --> <std>/coordinates_sky_parts.byn:"
+            "panic: assertion failed: a direction has no x, y or z in parsecs: \
+             read its unit_vector\n  --> <std>/coordinates_sky_parts.byn:"
         ),
         "{report}"
     );

@@ -70,7 +70,7 @@ def main():
     assert_eq!((code, stdout.as_str()), (Some(101), ""));
     assert_eq!(
         report,
-        "panic: assertion failed: len(xp) == len(fp), \"fp and xp are not of the same length.\"\n  \
+        "panic: assertion failed: fp and xp are not of the same length.\n  \
          --> <std>/arrays.byn:182:5\n"
     );
 }

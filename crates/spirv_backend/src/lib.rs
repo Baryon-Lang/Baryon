@@ -108,6 +108,7 @@ mod function;
 mod graph;
 mod kernel;
 mod memory;
+mod messages;
 mod module;
 mod opcode;
 mod place;

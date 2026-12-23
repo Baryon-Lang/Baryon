@@ -113,7 +113,7 @@ def main():
     assert_eq!(ran.status.code(), Some(101));
     assert_eq!(
         panic_report(&ran),
-        "panic: assertion failed: lu.shape[1] == n, \"lu_solve needs a square lu\"\n  \
+        "panic: assertion failed: lu_solve needs a square lu\n  \
          --> <std>/linalg_factor.byn:197:5\n"
     );
 }

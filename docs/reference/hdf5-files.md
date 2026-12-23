@@ -1,7 +1,7 @@
 # HDF5 files
 
-[What builds today](status.md#data-files) says which parts of this chapter the compiler builds
-into programs yet.
+[What works and what is coming](status.md#data-files) says which parts of this chapter the compiler
+builds into programs yet.
 
 HDF5 is how much of physics, astronomy, materials science and machine learning stores large
 arrays: simulation snapshots, instrument recordings, training data. An HDF5 file is a tree.

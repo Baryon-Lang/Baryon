@@ -21,8 +21,10 @@ use syntax::NodeId;
 /// one decision 0083 gives a struct's computed attributes. `Quantity`, a number with a unit of
 /// measure, and `def_unit`, which names a unit, are decision 0078's. `default_types` is the class
 /// decorator decision 0091 gives a generic class's default type arguments. `Warning` is the base
-/// of a warning category, as `Exception` is of an error type (decision 0082).
-pub const BUILTINS: [&str; 68] = [
+/// of a warning category, as `Exception` is of an error type (decision 0082). `Borrow` marks a
+/// `__getitem__` that hands out the element itself (decision 0101). `builtin` is the decorator
+/// decision 0072 gives the standard library's declarations of functions the runtime implements.
+pub const BUILTINS: [&str; 69] = [
     "f64",
     "f32",
     "i64",
@@ -42,6 +44,7 @@ pub const BUILTINS: [&str; 68] = [
     "Fixed",
     "InOut",
     "Owned",
+    "Borrow",
     "Self",
     "Raises",
     "prange",
@@ -164,8 +167,10 @@ pub const BUILTINS: [&str; 68] = [
 /// `bytest` roadmap 1.7.25's test helpers, with `pytest`'s names and no "py" in its own (the
 /// chief designer, 2026-12-09).
 /// `hashlib` is roadmap 1.13.22's SHA-1, SHA-256 and SHA-512, with Python's names, and
-/// `xml.etree.ElementTree` roadmap 3.28.1's XML reader and writer.
-pub const STANDARD_MODULES: [&str; 67] = [
+/// `xml.etree.ElementTree` roadmap 3.28.1's XML reader and writer. `astrobaryon.table` is roadmap
+/// 4.2.6's `Table`, which reads and writes frames whose columns have units (decision 0100).
+/// `window` is roadmap 4.6.6's windows, mouse and keyboard, and `gui` 4.6.10's controls.
+pub const STANDARD_MODULES: [&str; 68] = [
     "math",
     "random",
     "sys",
@@ -205,6 +210,7 @@ pub const STANDARD_MODULES: [&str; 67] = [
     "astrobaryon.units",
     "astrobaryon.constants",
     "astrobaryon.stats",
+    "astrobaryon.table",
     "astrobaryon.convolution",
     "astrobaryon.modeling",
     "astrobaryon.modeling.models",

@@ -94,14 +94,7 @@ impl<'db> Body<'db> {
                         .error(argument, &message, "not built yet", Some(hint)),
                 );
             }
-            "min" | "max" if matches!(ty.kind(self.db), TypeKind::Tuple(_)) => {
-                let message = format!("`{name}` of a tuple is not built yet");
-                let hint = "put the values in a list: `max([a, b])` (roadmap 1.9.428)";
-                return Some(
-                    self.lowerer
-                        .error(argument, &message, "not built yet", Some(hint)),
-                );
-            }
+            "min" | "max" if matches!(ty.kind(self.db), TypeKind::Tuple(_)) => return None,
             "bool" if self.ambiguous_truth(ty) => {
                 let message = format!("`bool` of an array has no single answer, found `{shown}`");
                 let hint = "ask `a.any()` or `a.all()`, as NumPy does";
@@ -176,6 +169,33 @@ impl<'db> Body<'db> {
         let hint = format!("`{name}` of several `str`s, lists or tuples is not built yet");
         self.lowerer
             .error(node, &message, "not a number", Some(hint.as_str()))
+    }
+
+    /// Whether `ty` is a number type.
+    pub(super) fn is_number(&self, ty: Type<'db>) -> bool {
+        matches!(ty.kind(self.db), TypeKind::Primitive(primitive) if numbers::is_number(*primitive))
+    }
+
+    /// The type of `min` or `max`, `name`, of the tuple `argument` with items of types `items`:
+    /// what `name` of the items as its arguments gives (roadmap 1.7.47). Reports an empty tuple,
+    /// which has no smallest item, and a single item that is not a number.
+    pub(super) fn extreme_item(
+        &mut self,
+        name: &str,
+        argument: NodeId,
+        items: &[Type<'db>],
+    ) -> Type<'db> {
+        match items {
+            [] => {
+                let message = format!("`{name}` of an empty tuple has no value");
+                self.lowerer.error(argument, &message, "no items", None)
+            }
+            &[only] if self.is_number(only) => only,
+            &[only] => self.several_not_numbers(name, argument, argument, only, only),
+            &[first, ref rest @ ..] => {
+                self.several(name, &vec![argument; items.len()], first, rest)
+            }
+        }
     }
 
     /// The type of `min` or `max`, `name`, of several values, of types `first` and `rest`,
