@@ -16,7 +16,7 @@ from math import isnan, nan
 from astrobaryon_convolution_kernels import KernelSizeError
 
 MAX_NORMALIZATION: Final = 100.0  # a kernel summing to less than 1 / this cannot be normalized
-PIECE: Final = 4096  # how many values of a line are convolved at once: they fit in the fastest cache
+PIECE: Final = 4096  # how many values of a line are convolved at once, to fit the fastest cache
 
 
 class Options(Struct):

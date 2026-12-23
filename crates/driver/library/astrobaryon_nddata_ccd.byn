@@ -114,7 +114,7 @@ class CCDData(Struct):
         self, operand: CCDData, *, propagate_uncertainties: bool | None = True,
         uncertainty_correlation: float = 0.0, handle_meta: str | None = None,
     ) -> Raises[CCDData, ValueError]:
-        """This image minus the image `operand`, as AstroPy's `CCDData.subtract``; the other
+        """This image minus the image `operand`, as AstroPy's `CCDData.subtract`; the other
         arguments and the errors are `add`'s."""
         return _applied(
             "subtract", self, operand, propagate_uncertainties, uncertainty_correlation, handle_meta
@@ -140,7 +140,7 @@ class CCDData(Struct):
         self, operand: CCDData, *, propagate_uncertainties: bool | None = True,
         uncertainty_correlation: float = 0.0, handle_meta: str | None = None,
     ) -> Raises[CCDData, ValueError]:
-        """This image times the image `operand`, as AstroPy's `CCDData.multiply``; the other
+        """This image times the image `operand`, as AstroPy's `CCDData.multiply`; the other
         arguments and the errors are `add`'s."""
         return _applied(
             "multiply", self, operand, propagate_uncertainties, uncertainty_correlation, handle_meta
@@ -166,7 +166,7 @@ class CCDData(Struct):
         self, operand: CCDData, *, propagate_uncertainties: bool | None = True,
         uncertainty_correlation: float = 0.0, handle_meta: str | None = None,
     ) -> Raises[CCDData, ValueError]:
-        """This image over the image `operand`, as AstroPy's `CCDData.divide``; the other
+        """This image over the image `operand`, as AstroPy's `CCDData.divide`; the other
         arguments and the errors are `add`'s."""
         return _applied(
             "divide", self, operand, propagate_uncertainties, uncertainty_correlation, handle_meta
