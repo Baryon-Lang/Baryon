@@ -380,7 +380,10 @@ impl<'db> Body<'db> {
             return error;
         }
         match (base.kind(self.db), indices.as_slice()) {
-            (TypeKind::List(_), [_]) if sliced => base,
+            (TypeKind::List(_), [_]) if sliced => {
+                self.list_sliced(node, base);
+                base
+            }
             (TypeKind::List(item), [_]) => *item,
             (TypeKind::Str, [_]) => base,
             (TypeKind::TextArray, _) => self.text_array_index(node, sliced, &indices),
