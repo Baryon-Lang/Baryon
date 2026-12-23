@@ -43,7 +43,10 @@ gives. Python's `min(x, y)` of two numbers keeps its own rule instead: it return
 their axis forms, return the one met first. NumPy's choice depends on which SIMD path it runs
 and is often the last one, so the sign of a zero result can differ from NumPy's; the two zeros
 compare equal (roadmap 1.9.186), as in [`quantile` and `percentile`](statistics.md). Each makes
-one pass: four million `f64`s take 1.3 ms, and 2 ms when they are sorted.
+one pass: four million `f64`s take 1.3 ms, and 2 ms when they are sorted. Of a whole-array
+expression, such as `abs(a - b).max()`, they give the same result without storing the
+expression ([decision 0041](../decisions/0041-one-pass-reductions.md)); one of `bool`s, and
+`e.max(axis=k)`, store it first.
 
 `a.dot(b)` of two `Array`s of different lengths panics, as whole-array arithmetic does:
 
