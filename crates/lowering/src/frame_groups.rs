@@ -12,7 +12,7 @@
 //! numbers takes shorter ways, with the same results (roadmap 3.13.21): the library's
 //! `run_starts` finds where each group starts without reading every row, and its
 //! `keyed_sums` sums floats in one pass over the rows as they are stored, on every core. When
-//! every reduction is such a sum or mean, the rows are not sorted either (roadmap 3.13.27).
+//! every reduction is such a sum or mean, the rows are not sorted either (roadmap 3.13.28).
 //! A key of `str`
 //! is grouped by the
 //! integers the library's `text_codes` gives for its text, and copied with `text_taken`; a
@@ -53,7 +53,7 @@ pub(crate) struct Groups {
     /// other groups.
     pub(crate) key: Option<Place>,
     /// Whether `order` holds only the first row of each group, which is all that `keyed_sums`
-    /// needs of it (roadmap 3.13.27).
+    /// needs of it (roadmap 3.13.28).
     pub(crate) firsts: bool,
 }
 

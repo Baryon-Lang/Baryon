@@ -263,9 +263,29 @@ def check(rows: i64, kind: i64):
         assert same(gaps.s[group], there.s[group])
 
 
+def overflowing(rows: i64):
+    """Groups `rows` rows in which the values of key 1, spread over the rows, pass the largest `f64`
+    on the way to 3, and those of key 2 add up to more than it."""
+    df = table(rows, 0)
+    for i in range(rows):
+        df.key[i] = 0
+    huge = [1.7e308, 1.7e308, -1.7e308, 3.0, -1.7e308]
+    for at in range(5):
+        df.key[at * (rows // 5)] = 1
+        df.value[at * (rows // 5)] = huge[at]
+        df.key[at * (rows // 5) + 1] = 2
+        df.value[at * (rows // 5) + 1] = abs(huge[at])
+    sums = df.groupby("key").agg(s=("value", "sum"), m=("value", "mean"))
+    mixed = df.groupby("key").agg(s=("value", "sum"), m=("value", "mean"), n=("value", "size"))
+    assert sums.s[1] == 3.0 and sums.m[1] == 0.6 and sums.s[2] == inf
+    assert mixed.s[1] == 3.0 and mixed.m[1] == 0.6 and mixed.s[2] == inf
+
+
 def main() -> None:
     for kind in range(4):
         check(200000, kind)
+    overflowing(20)
+    overflowing(200000)
     df = table(200000, 0)
     print(df.groupby("flag").agg(single=("single", "sum"), mean=("count", "mean")))
     print(df.head(0).groupby("key").agg(s=("value", "sum")))

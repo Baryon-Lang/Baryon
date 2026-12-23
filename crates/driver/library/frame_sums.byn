@@ -1,5 +1,5 @@
 """The sums and means of `groupby` by one key of whole numbers, on every core, written in Baryon
-(decision 0045, roadmap 3.13.27).
+(decision 0045, roadmap 3.13.28).
 
 The compiler calls these functions; a program cannot import this file. When each reduction of a
 grouping is the sum or the mean of a column and its key is one column of whole numbers, text or
@@ -12,7 +12,41 @@ once, so the result is the same bits on any machine. `bench/dataframe/README.md`
 """
 
 from frame_order import ordered_integers
-from math import fsum, nan
+from math import fsum, isfinite, nan
+
+
+def exact_sum(values: list[f64]) -> f64:
+    """The exact sum of `values`, which hold no NaN, rounded once: `math.fsum`, whose result is
+    infinite when a running total passes the largest `f64` on the way, even if the sum itself does
+    not. Such values are added again in another order, a positive one whenever the total so far is
+    not positive and a negative one when it is, so that no total passes the largest `f64` before
+    the sum does. The order of the values then never changes a sum. Cost: `fsum`'s, and for such
+    values two lists and a second `fsum`."""
+    total = fsum(values)
+    if isfinite(total):
+        return total
+    above: list[f64] = []
+    below: list[f64] = []
+    for value in values:
+        if not isfinite(value):
+            return total
+        if value > 0.0:
+            above.append(value)
+        else:
+            below.append(value)
+    ordered: list[f64] = []
+    running = 0.0
+    high = 0
+    low = 0
+    while high < len(above) or low < len(below):
+        if low == len(below) or (running <= 0.0 and high < len(above)):
+            ordered.append(above[high])
+            high += 1
+        else:
+            ordered.append(below[low])
+            low += 1
+        running += ordered[len(ordered) - 1]
+    return fsum(ordered)
 
 
 class _Span(Struct, Copy):
@@ -139,9 +173,9 @@ def _joined(slots: InOut[_Slots], parts: int, width: int):
 def _summed_again(
     column: Array[f64, 1], key: Array[i64, 1], span: _Span, slots: InOut[_Slots]
 ):
-    """Sums with `fsum` the values of each slot whose two floats are not the exact sum, into the
+    """Sums with `exact_sum` the values of each slot whose two floats are not the exact sum, into the
     slot's `high`, and sets its `low` to 0. Cost: none when every slot is exact, and otherwise a
-    pass over the rows, a copy of those slots' values and their `fsum`s, in parallel."""
+    pass over the rows, a copy of those slots' values and their sums, in parallel."""
     again: list[int] = []
     place = Array.fill((span.width,), -1)
     starts = [0]
@@ -161,7 +195,8 @@ def _summed_again(
             place[slot] += 1
     totals = Array.zeros(len(again))
     for at in prange(len(again)):
-        totals[at] = fsum(values[starts[at] : starts[at + 1]])
+        held = [values[row] for row in range(starts[at], starts[at + 1])]
+        totals[at] = exact_sum(held)
     for at in range(len(again)):
         slots.high[0, again[at]] = totals[at]
         slots.low[0, again[at]] = 0.0
@@ -180,7 +215,7 @@ def _gathered(
             value = column[order[at]]
             if value == value:
                 values.append(value)
-        result[group] = fsum(values)
+        result[group] = exact_sum(values)
         if mean:
             result[group] = result[group] / f64(len(values)) if len(values) > 0 else nan
     return result
@@ -196,16 +231,15 @@ def keyed_sums(
 ) -> Array[f64, 1]:
     """The sum of each group's values of `column`, when `how` is 0, or their mean, when it is 6,
     NaN left out: what `group_floats` of `<std>/frames.byn` gives, bit for bit, for rows grouped
-    by the one column `key`, unless a running total passes the largest `f64`, where one of the
-    two may be infinite and the other the exact sum. `order` is the rows of the groups sorted by
+    by the one column `key`. `order` is the rows of the groups sorted by
     `key`, or what `group_firsts` gives, which `firsts` says, and `starts` what `run_starts` gives
     for it.
 
     When every row is in a group and the keys lie in a range no wider than the number of rows and
     1024 more, the rows are read once in the order they are stored, and each adds to the sum of
     its key's slot. A slot's sum is kept exactly as two floats, and one addition of the two is
-    then the exact sum rounded once. A slot that could not stay exact is summed by `fsum`, and so
-    is every group when the keys are too far apart.
+    then the exact sum rounded once. A slot that could not stay exact is summed by
+    `exact_sum`, and so is every group when the keys are too far apart.
 
     Cost: one pass over the rows, in parallel, and four arrays of one element for each key of the
     range and each part."""

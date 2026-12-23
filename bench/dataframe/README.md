@@ -86,7 +86,7 @@ What they say:
   nearly every one; and the start of each group is found without reading every row. What
   is left is mostly the sort of the rows by key, which the result's key column still needs.
   Since then a grouping whose every reduction is a sum or a mean of numbers does not sort the
-  rows (roadmap 3.13.27, below).
+  rows (roadmap 3.13.28, below).
 - `counts` is ahead of pandas. `nunique` numbers the column's values with a sort; `size`
   needs only the groups. How the time divides between them has not been measured.
 - `write` is ahead of pandas and writes the same bytes, 20 million floats among them, each
@@ -105,7 +105,7 @@ What they say:
 
 ### `groupby` without a sort, 2026-12-23
 
-The `groupby` row above, before and after roadmap 3.13.27, with pandas 3.1.2 on NumPy 2.5.5, on
+The `groupby` row above, before and after roadmap 3.13.28, with pandas 3.1.2 on NumPy 2.5.5, on
 the same machine type, 10 million rows, in seconds, fastest of 3:
 
 | | 1 core | 4 cores |
