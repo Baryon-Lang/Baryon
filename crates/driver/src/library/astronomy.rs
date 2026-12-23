@@ -64,6 +64,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "astrobaryon_models_curved_powerlaws",
     "astrobaryon_models_fittable",
     "astrobaryon_models_gaussian",
+    "astrobaryon_models_integrate",
     "astrobaryon_models_joins",
     "astrobaryon_models_lines",
     "astrobaryon_models_moffat",

@@ -141,7 +141,7 @@ Baryon and in what order the rows are built.
 | `make_100gaussians_image` | Mapped | [`make_100gaussians_image`](photutils-datasets.md) |
 | `make_4gaussians_image` | Mapped | [`make_4gaussians_image`](photutils-datasets.md) |
 | `make_gwcs` | Not provided | GWCS is a different standard from FITS WCS |
-| `make_model_image` | Mapped | [`make_model_image`](photutils-datasets.md#simulated-images); `model_shape` always given |
+| `make_model_image` | Mapped | [`make_model_image`](photutils-datasets.md#simulated-images); a box for each source as `model_shapes=` |
 | `make_model_params` | Mapped | [`make_model_params`](photutils-datasets.md#simulated-images); ranges in a `dict` |
 | `make_noise_image` | Mapped | [`make_noise_image`](photutils-datasets.md) |
 | `make_random_models_table` | Mapped | [`make_random_models_table`](photutils-datasets.md#simulated-images) |
@@ -268,7 +268,7 @@ Baryon and in what order the rows are built.
 | `decode_segmentation_flags` | Mapped | [`SourceCatalog`](photutils-catalog.md#making-a-catalog); names only, no `return_bit_values` |
 | `detect_sources` | Mapped | [`detect_sources`](photutils-segmentation.md#detecting-sources); images only |
 | `detect_threshold` | Mapped | [`detect_threshold`](photutils-segmentation.md#detecting-sources); background and error both numbers or both images |
-| `make_2dgaussian_kernel` | Mapped | [`make_2dgaussian_kernel`](photutils-segmentation.md#detecting-and-deblending-in-one-call); no `"integrate"` mode |
+| `make_2dgaussian_kernel` | Mapped | [`make_2dgaussian_kernel`](photutils-segmentation.md#detecting-and-deblending-in-one-call) |
 
 ## `photutils.utils`
 

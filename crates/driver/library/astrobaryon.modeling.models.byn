@@ -32,11 +32,13 @@ from astrobaryon_models_curved_powerlaws import (
     ExponentialCutoffPowerLaw1D as ExponentialCutoffPowerLaw1D,
 )
 from astrobaryon_models_curved_powerlaws import LogParabola1D as LogParabola1D
+from astrobaryon_models_fittable import Bounded2DModel as Bounded2DModel
 from astrobaryon_models_fittable import Fittable1DModel as Fittable1DModel
 from astrobaryon_models_fittable import Fittable2DModel as Fittable2DModel
 from astrobaryon_models_fittable import FittableModel as FittableModel
 from astrobaryon_models_fittable import Linear1DModel as Linear1DModel
 from astrobaryon_models_fittable import Linear2DModel as Linear2DModel
+from astrobaryon_models_fittable import Scaled2DModel as Scaled2DModel
 from astrobaryon_models_gaussian import Gaussian1D as Gaussian1D
 from astrobaryon_models_gaussian import Gaussian2D as Gaussian2D
 from astrobaryon_models_lines import Const1D as Const1D

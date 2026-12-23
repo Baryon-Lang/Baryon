@@ -9,7 +9,7 @@ is in `THIRD-PARTY-NOTICES.md`.
 
 from math import atan2, cos, sin, tan
 
-from astrobaryon_models_fittable import Fittable2DModel
+from astrobaryon_models_fittable import Bounded2DModel, Fittable2DModel
 from special_quadrature import roots_legendre
 
 DEGREE: Final = 0.017453292519943295  # one degree in radians
@@ -20,16 +20,11 @@ GAUSSIAN_FWHM_TO_SIGMA: Final = 0.42466090014400953
 BoundingRectangle = tuple[tuple[f64, f64], tuple[f64, f64]]
 
 
-class PSFModel(Fittable2DModel, Protocol):
-    """A model of the image a star makes: a `Fittable2DModel` with parameters named `flux`, `x_0`
-    and `y_0`, and a rectangle outside which it is taken as 0. Every model of `photutils.psf`
+class PSFModel(Bounded2DModel, Protocol):
+    """A model of the image a star makes: a `Bounded2DModel` with parameters named `flux`, `x_0`
+    and `y_0`, taken as 0 outside the rectangle of its `fit_bounding_box`. Every model of `photutils.psf`
     has this trait, and a program's own model that has it can be fitted and drawn as they are.
     It is Baryon's own: Photutils checks a model's parameters as the program runs."""
-
-    def fit_bounding_box(self, values: Array[f64, 1]) -> BoundingRectangle:
-        """The rectangle to draw the model of the parameter `values` in, `((y_low, y_high),
-        (x_low, x_high))`."""
-        ...
 
 
 class PointProfile(Protocol):

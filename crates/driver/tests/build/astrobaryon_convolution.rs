@@ -123,10 +123,6 @@ def main() -> Raises[None, ValueError | KernelSizeError | IndexError]:
         kernel.normalize(\"area\")
     except ValueError as error:
         print(error.message)
-    try:
-        Gaussian1DKernel(1.0, mode=\"integrate\")
-    except ValueError as error:
-        print(error.message)
     box = Box2DKernel(3.0)
     print(box.shape, box.center, box.dimension, box.separable, box.is_bool, box.truncation)
     marked = CustomKernel(Array([0.0, 1.0, 0.0]))
@@ -151,7 +147,6 @@ def main() -> Raises[None, ValueError | KernelSizeError | IndexError]:
          Kernel size must be odd in all axes.\n\
          Invalid (mode, ndim) combination for discretize_model. Got mode='sample', ndim=1\n\
          invalid mode, must be 'integral' or 'peak'\n\
-         mode='integrate' is not provided yet; 'oversample' with a large factor is close\n\
          (3, 3) [1, 1] 2 True True 0.0\n\
          True\n",
     )

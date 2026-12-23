@@ -18,7 +18,8 @@ domain, as Netlib distributes it, so no license applies.
 
 | File | Holds |
 | --- | --- |
-| [`crates/driver/library/integrate_quadpack.byn`](crates/driver/library/integrate_quadpack.byn) | `dqk21` and `dqk15i` with their nodes and weights, `dqelg`, `dqpsrt` and the end of `dqagse`, `dqagpe` and `dqagie` |
+| [`crates/driver/library/integrate_kronrod.byn`](crates/driver/library/integrate_kronrod.byn) | `dqk21` with its nodes and weights |
+| [`crates/driver/library/integrate_quadpack.byn`](crates/driver/library/integrate_quadpack.byn) | `dqk15i` with its nodes and weights, `dqelg`, `dqpsrt` and the end of `dqagse`, `dqagpe` and `dqagie` |
 | [`crates/driver/library/integrate_quad.byn`](crates/driver/library/integrate_quad.byn) | The bodies of `dqagse`, `dqagpe` and `dqagie` |
 | [`crates/driver/library/integrate_chebyshev.byn`](crates/driver/library/integrate_chebyshev.byn) | `dqk15w` with its nodes and weights, `dqwgtf`, `dqwgtc`, `dqwgts` and `dqcheb` |
 | [`crates/driver/library/integrate_oscillatory.byn`](crates/driver/library/integrate_oscillatory.byn) | `dqc25f`, with the moments it computes |
@@ -376,6 +377,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/tests/fixtures/astrobaryon_modeling/`](crates/driver/tests/fixtures/astrobaryon_modeling/) | The script that records AstroPy's models, and the program that checks them, with its values |
 | [`crates/driver/tests/fixtures/wcs/`](crates/driver/tests/fixtures/wcs/) | The scripts that record AstroPy's answers for 180 systems, four headers, 60 SIP distortions and `SkyCoord` results, and the programs that check `astrobaryon.wcs` against them |
 | [`crates/driver/library/astrobaryon_models_fittable.byn`](crates/driver/library/astrobaryon_models_fittable.byn) | The fittable model base classes of `astropy/modeling/core.py`, as traits |
+| [`crates/driver/library/astrobaryon_models_integrate.byn`](crates/driver/library/astrobaryon_models_integrate.byn) | `discretize_integrate_1D` and `discretize_integrate_2D` of `astropy/convolution/utils.py` |
 | [`crates/driver/library/astrobaryon_fitting.byn`](crates/driver/library/astrobaryon_fitting.byn) | The constraint handling, objective, Jacobian wrapper and covariance of `astropy/modeling/fitting.py`, with the `leastsq` driver and messages of SciPy's `scipy/optimize/_minpack_py.py` |
 | [`crates/driver/library/astrobaryon_fitting_runs.byn`](crates/driver/library/astrobaryon_fitting_runs.byn) | The fitter runs and non-finite filtering of `astropy/modeling/fitting.py` |
 | [`crates/driver/library/astrobaryon_models_profiles.byn`](crates/driver/library/astrobaryon_models_profiles.byn) | `Lorentz1D` and `Moffat1D` of `astropy/modeling/functional_models.py` |

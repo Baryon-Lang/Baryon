@@ -186,6 +186,12 @@ Changes merged since 0.4.2. They become the notes of the next release.
   `LocalBackground` takes lists of positions and runs on every core: 20,000 rings take 0.10 s on 4
   cores, where Photutils takes 0.20 s with 4 threads
   ([Background estimation](docs/reference/photutils-background.md), roadmap 4.7.27).
+- `make_model_image` draws each source on its own bounding box, on one of `bbox_factor` widths, or
+  on one from `model_shapes`
+  ([The box of each source](docs/reference/photutils-datasets.md#the-box-of-each-source)). It and the
+  kernels of `astrobaryon.convolution` take `"integrate"`, the model integrated over each pixel,
+  with AstroPy's bits for a smooth model: 1,000 stars in boxes of 25 by 25 take 2.8 s on 4 cores.
+  `Gaussian2D` and `Box2D` have `bounding_box` (roadmap 4.7.28).
 - `SourceCatalog` gives each source's own apertures, to draw or to measure another image in:
   `kron_aperture`, `make_kron_apertures`, `make_circular_apertures`, `local_background_aperture`,
   `plot_kron_apertures` and `plot_circular_apertures`. A Kron aperture is always an ellipse, where

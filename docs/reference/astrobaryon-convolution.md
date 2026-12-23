@@ -99,8 +99,10 @@ and the Ricker wavelet keeps its height, 1/√(2π) for width 1, since a wavelet
 Every kernel but `CustomKernel`, the Ricker wavelets and the model kernels has weights normalized to
 sum to 1. Its weights are its model sampled at each pixel: at the pixel's centre (`mode="center"`),
 as the mean of the model at its edges or corners (`"linear_interp"`, which the box kernels always
-use), or as the mean of `factor` samples across it each way (`"oversample"`), each as AstroPy's
-`discretize_model` computes it.
+use), as the mean of `factor` samples across it each way (`"oversample"`), or as the model
+integrated over the pixel to 1.49e-8 (`"integrate"`), each as AstroPy's `discretize_model` computes
+it. Where the integral does not come within 1.49e-8, as at the edge of a ring, an
+`AstropyUserWarning` gives SciPy's text for why.
 
 ### Boundaries and missing values
 
@@ -156,7 +158,8 @@ NaN values, and arrays past a gigabyte without `allow_huge=True`.
 One multiply and one add per data value and kernel weight, in AstroPy's order, and a copy of the
 data padded by half the kernel each way: a 2000 by 2000 image with a 9 by 9 kernel is about 324
 million multiply-adds. Sampling a kernel evaluates its model once per pixel, four times with
-`"linear_interp"`, or `factor` squared times with `"oversample"`. The rows of an image, and the
+`"linear_interp"`, `factor` squared times with `"oversample"`, or 441 times and more with
+`"integrate"`. The rows of an image, and the
 pieces of a line longer than 4096 values, run on every core.
 
 `convolve_fft` takes three transforms of the padded size n, five with NaN values to
@@ -172,7 +175,7 @@ more during a transform. The transforms run on every core. A 2000 by 2000 image 
 | `from astropy.convolution import convolve, Gaussian2DKernel` | `from astrobaryon.convolution import convolve, Gaussian2DKernel` | None |
 | `convolve(data, kernel, boundary="extend", nan_treatment="fill", mask=m, preserve_nan=True)` | The same | None, to the last bit |
 | `isinstance(k, Gaussian2DKernel)`, `k.model` | Not provided | `Gaussian2DKernel` is a function that returns a `Kernel2D`, since Baryon has no inheritance; the model is not kept |
-| `Gaussian2DKernel(2.0, mode="integrate")` | Not yet | Integrating the model over each pixel needs `SciPy`'s `dblquad`; `"oversample"` with a large `factor` comes close |
+| `Gaussian2DKernel(2.0, mode="integrate")` | The same | None, to the last bit; a ring, disk or trapezoid disk, whose edge crosses pixels, takes a fraction of a second, where AstroPy takes minutes |
 | `convolve(array, kernel)` with a 3-dimensional array, or a `Quantity` | Not yet | Lines and images of plain numbers |
 | `normalize_kernel=my_function` | Not yet | True or False |
 | `kernel1 + kernel2`, `kernel1 - kernel2`, `2 * kernel` | The same | `2 * kernel` leaves `kernel` as it was, where AstroPy scales the original's weights too |
@@ -212,7 +215,7 @@ them. The kernels and the arithmetic match to the last bit on Linux, and the Air
 held to 1e-14: Baryon's transforms are its own, and round differently from NumPy's pocketfft.
 
 [`record_models.py`](../../crates/driver/tests/fixtures/astrobaryon_convolution/record_models.py)
-writes 160 model kernels of ten of the library's models, each sampling mode and odd or even
-size, and `crates/driver/tests/build/astrobaryon_convolution_model_kernels.rs` checks them: every
+writes 190 model kernels of ten of the library's models, each sampling mode, 30 of them
+integrated, and odd or even size, and `crates/driver/tests/build/astrobaryon_convolution_model_kernels.rs` checks them: every
 weight matches to the last bit on Linux, as the models' values do. It also builds kernels of a
-program's own models.
+program's own models, and compares six of the named kernels, integrated.

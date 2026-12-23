@@ -17,14 +17,15 @@ from astrobaryon_convolution_models import (
     first_sample, line_means, mode_error, oversampled_axis, pixel_means, positive_factor,
 )
 from astrobaryon_models_fittable import Fittable1DModel, Fittable2DModel
+from astrobaryon_models_integrate import curve, line_integral, strip
 
 
 def Model1DKernel[M: Fittable1DModel](
     model: M, x_size: int, mode: str = "center", factor: int = 10,
 ) -> Raises[Kernel1D, ValueError]:
     """`model` sampled at `x_size` pixels centred on 0, as `AstroPy`'s `Model1DKernel`, and not
-    normalized. `mode` is `"center"`, `"linear_interp"` or `"oversample"`, with `factor`
-    samples a pixel; `"integrate"` is not provided. `x_size` must be given, as `AstroPy`
+    normalized. `mode` is `"center"`, `"linear_interp"`, `"oversample"`, with `factor`
+    samples a pixel, or `"integrate"`, the integral over each pixel. `x_size` must be given, as `AstroPy`
     needs it: it has no default size for a model's kernel. The kernel is neither separable nor
     marked boolean."""
     kernel = Kernel1D(_line(model, max(x_size, 0), mode, factor))
@@ -91,6 +92,13 @@ def _line[M: Fittable1DModel](
         positive_factor(factor)
         points = model.fit_evaluate(oversampled_axis(first, size, factor), values)
         return line_means(points, size, factor)
+    if mode == "integrate":
+        line = curve(model, values)
+        pixels: Array[f64, 1] = Array.zeros(size)
+        for i in range(size):
+            left = first - 0.5 + float(i)
+            pixels[i] = line_integral(line, left, left + 1.0)
+        return pixels
     raise mode_error(mode, 1)
 
 
@@ -141,4 +149,13 @@ def _image[M: Fittable2DModel](
         x, y = _grid(oversampled_axis(x0, columns, factor), oversampled_axis(y0, rows, factor))
         points = _shaped(model.fit_evaluate(x, y, values), rows * factor, columns * factor)
         return pixel_means(points, rows, columns, factor)
+    if mode == "integrate":
+        pixels: Array[f64, 2] = Array.zeros((rows, columns))
+        for i in prange(rows):
+            low = y0 - 0.5 + float(i)
+            line = strip(model, values, low, low + 1.0)
+            for j in range(columns):
+                left = x0 - 0.5 + float(j)
+                pixels[i, j] = line_integral(line, left, left + 1.0)
+        return pixels
     raise mode_error(mode, 2)

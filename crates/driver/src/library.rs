@@ -228,6 +228,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "integrate_events",
     "integrate_fourier",
     "integrate_ivp",
+    "integrate_kronrod",
     "integrate_oscillatory",
     "integrate_quad",
     "integrate_quad_weight",
