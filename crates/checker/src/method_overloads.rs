@@ -16,10 +16,8 @@ use crate::classes::Classes;
 use crate::outline::Entry;
 use crate::properties::is_property;
 use crate::receivers;
-use database::File;
 use diagnostics::Diagnostic;
 use std::collections::BTreeMap;
-use syntax::NodeId;
 use types::{Declaration, Item};
 
 impl Classes<'_> {
@@ -36,14 +34,11 @@ impl Classes<'_> {
                 .or_default()
                 .push(method);
         }
-        let owner = (self.file, entry.name);
         let class_name = self.text(entry.name);
         for (name, defined) in by_name {
             let mut seen: Vec<Item<'_>> = Vec::new();
             for &method in &defined {
-                let Some(&earlier) = seen
-                    .iter()
-                    .find(|&&earlier| self.clash(earlier, method, owner))
+                let Some(&earlier) = seen.iter().find(|&&earlier| self.clash(earlier, method))
                 else {
                     seen.push(method);
                     continue;
@@ -59,8 +54,8 @@ impl Classes<'_> {
                     let message = format!(
                         "`{class_name}` defines `{name}` twice with the same parameter types"
                     );
-                    let typed = receivers::receiver_arguments(self.db, earlier, owner).is_some()
-                        || receivers::receiver_arguments(self.db, method, owner).is_some();
+                    let typed = receivers::receiver_arguments(self.db, earlier).is_some()
+                        || receivers::receiver_arguments(self.db, method).is_some();
                     let note = if typed {
                         "each definition for a receiver type, and each for every type, takes \
                          different parameter types, so the compiler can pick one by its \
@@ -81,19 +76,20 @@ impl Classes<'_> {
         }
     }
 
-    /// Whether the methods `earlier` and `later`, of one name in the struct `class`, could never
-    /// be told apart: both exist for some receiver type (decision 0087), and one is a property or
-    /// both take the same parameter types.
-    fn clash(&self, earlier: Item<'_>, later: Item<'_>, class: (File, NodeId)) -> bool {
+    /// Whether the methods `earlier` and `later`, of one name in one struct, could never be
+    /// told apart: both exist for some receiver type (decision 0087), and one is a property or
+    /// both take the same parameter types after the receiver.
+    fn clash(&self, earlier: Item<'_>, later: Item<'_>) -> bool {
         let (first, second) = (
-            receivers::receiver_arguments(self.db, earlier, class),
-            receivers::receiver_arguments(self.db, later, class),
+            receivers::receiver_arguments(self.db, earlier),
+            receivers::receiver_arguments(self.db, later),
         );
         if first.is_some() && second.is_some() && first != second {
             return false;
         }
         is_property(self.db, earlier)
             || is_property(self.db, later)
-            || receivers::same_parameters(self.db, (earlier, later), class)
+            || receivers::parameter_types(self.db, earlier)
+                == receivers::parameter_types(self.db, later)
     }
 }

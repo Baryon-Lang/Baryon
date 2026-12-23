@@ -20,21 +20,17 @@
 //! not all written in full, `self: Pair[f64, W]`.
 
 use crate::body::relations;
-use crate::conformance::takes_owner;
 use crate::lower::Lowerer;
-use database::{File, Package};
+use database::Package;
 use syntax::NodeId;
-use types::{Declaration, Item, Nominal, Signature, Type, TypeDb, TypeKind};
+use types::{Declaration, Item, Nominal, Type, TypeDb, TypeKind};
 
 /// The type arguments the method `method` writes on its receiver, `[f64]` for
 /// `self: Time[f64]`, or `None` when it takes any receiver of its struct. An `__init__`'s
-/// receiver is the struct its signature returns. `class` is the struct that defines the method:
-/// a first parameter of another type, `x: Box[f64]` in a function of the class `Image`, is no
-/// receiver.
+/// receiver is the struct its signature returns.
 pub(crate) fn receiver_arguments<'db>(
     db: &'db dyn TypeDb,
     method: Item<'db>,
-    class: (File, NodeId),
 ) -> Option<&'db [Type<'db>]> {
     let Declaration::Function(signature) = &db.declaration(method).declaration else {
         return None;
@@ -50,8 +46,7 @@ pub(crate) fn receiver_arguments<'db>(
     let TypeKind::Struct(nominal) = receiver.kind(db) else {
         return None;
     };
-    let written = (nominal.file, nominal.name) == class
-        && !nominal.arguments.is_empty()
+    let written = !nominal.arguments.is_empty()
         && !nominal
             .arguments
             .iter()
@@ -64,40 +59,25 @@ pub(crate) fn receiver_arguments<'db>(
 /// A struct whose type arguments are not known yet, with none written, as a call of the class
 /// looks for its `__init__`, has every one.
 pub(crate) fn applies<'db>(db: &'db dyn TypeDb, method: Item<'db>, nominal: &Nominal<'db>) -> bool {
-    match receiver_arguments(db, method, (nominal.file, nominal.name)) {
+    match receiver_arguments(db, method) {
         None => true,
         Some(written) => nominal.arguments.is_empty() || nominal.arguments == written,
     }
 }
 
-/// Whether the methods `earlier` and `later` of the struct `class` take the same parameter types.
-/// A receiver is not compared, nor is what the other takes in its place, since a call through a
-/// value puts the value there. Two functions of the class, `def make(x: str)`, have no receiver,
-/// so every parameter counts (roadmap 1.9.2121).
-pub(crate) fn same_parameters<'db>(
+/// The types of the parameters the method `method` takes after its receiver, or `None` when
+/// it is not a function.
+pub(crate) fn parameter_types<'db>(
     db: &'db dyn TypeDb,
-    (earlier, later): (Item<'db>, Item<'db>),
-    class: (File, NodeId),
-) -> bool {
-    let (Declaration::Function(first), Declaration::Function(second)) = (
-        &db.declaration(earlier).declaration,
-        &db.declaration(later).declaration,
-    ) else {
-        return false;
-    };
-    let owner = Nominal {
-        file: class.0,
-        name: class.1,
-        arguments: Vec::new(),
+    method: Item<'db>,
+) -> Option<Vec<Type<'db>>> {
+    let Declaration::Function(signature) = &db.declaration(method).declaration else {
+        return None;
     };
     // An `__init__`'s signature has no `self` already (the `initializers` module).
-    let receives = !is_initializer_name(db, earlier)
-        && (takes_owner(db, first, &owner) || takes_owner(db, second, &owner));
-    let compared = |signature: &Signature<'db>| -> Vec<Type<'db>> {
-        let parameters = signature.parameters.iter().skip(usize::from(receives));
-        parameters.map(|parameter| parameter.ty).collect()
-    };
-    compared(first) == compared(second)
+    let skip = usize::from(!is_initializer_name(db, method));
+    let parameters = signature.parameters.get(skip..).unwrap_or_default();
+    Some(parameters.iter().map(|parameter| parameter.ty).collect())
 }
 
 /// Why the struct `nominal` has no method `wanted` when it defines one for other receiver
@@ -117,7 +97,7 @@ pub(crate) fn missing_note(
     for arguments in methods
         .iter()
         .filter(|&&method| crate::embed::item_name(db, method) == wanted)
-        .filter_map(|&method| receiver_arguments(db, method, (nominal.file, nominal.name)))
+        .filter_map(|&method| receiver_arguments(db, method))
     {
         let shown = Nominal {
             arguments: arguments.to_vec(),
