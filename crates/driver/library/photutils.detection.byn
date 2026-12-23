@@ -117,8 +117,8 @@ def find_peaks(
 
     `centroid_func` is any function of an image and a mask that returns `(x, y)`, such as
     `centroid_com` of `photutils.centroids`, or a function that calls `centroid_quadratic` with
-    the `fit_boxsize` to use. Masked and NaN pixels are masked in it. A peak whose centroid raises `ValueError` gets NaN for both, with an
-    `AstropyUserWarning`.
+    the `fit_boxsize` to use. Masked and NaN pixels are masked in it. A peak whose centroid raises
+    `ValueError` gets NaN for both, with an `AstropyUserWarning`.
 
     ```
     from photutils.centroids import centroid_com
