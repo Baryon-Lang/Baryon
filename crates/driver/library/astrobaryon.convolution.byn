@@ -10,7 +10,7 @@ any odd-sized array, and interpolates over NaN pixels as it goes. Every value is
 with the kernel's size, and agrees with `AstroPy`'s to the rounding of the transforms.
 `interpolate_replace_nans` fills only the NaN pixels. The kernels are `AstroPy`'s, and add,
 subtract and scale as `AstroPy`'s do. `Model1DKernel` and `Model2DKernel` sample any fittable
-model, a program's own included.
+model, a program's own included, and `discretize_model` samples one over any range of pixels.
 
 Convolving one kernel with another is not provided yet.
 
@@ -32,8 +32,10 @@ from astrobaryon_convolution_kernels import KernelArithmeticError as KernelArith
 from astrobaryon_convolution_kernels import Kernel2D as Kernel2D
 from astrobaryon_convolution_kernels import KernelSizeError as KernelSizeError
 from astrobaryon_convolution_kernels import Tophat2DKernel as Tophat2DKernel
+from astrobaryon_convolution_kernels import kernel_arithmetics as kernel_arithmetics
 from astrobaryon_convolution_model_kernels import Model1DKernel as Model1DKernel
 from astrobaryon_convolution_model_kernels import Model2DKernel as Model2DKernel
+from astrobaryon_convolution_model_kernels import discretize_model as discretize_model
 from astrobaryon_convolution_shapes import AiryDisk2DKernel as AiryDisk2DKernel
 from astrobaryon_convolution_shapes import Moffat2DKernel as Moffat2DKernel
 from astrobaryon_convolution_shapes import RickerWavelet1DKernel as RickerWavelet1DKernel

@@ -45,7 +45,7 @@ where.
 | `Kernel1D` | Mapped | [`Kernel1D`](astrobaryon-convolution.md) |
 | `Kernel2D` | Mapped | [`Kernel2D`](astrobaryon-convolution.md) |
 | `KernelArithmeticError` | Mapped | [`KernelArithmeticError`](astrobaryon-convolution.md) |
-| `KernelError` | Not yet built | Roadmap 4.2.9, with kernel arithmetic |
+| `KernelError` | Not provided | A base class: Baryon has no class inheritance, so `KernelSizeError` and `KernelArithmeticError` are each caught by name |
 | `KernelSizeError` | Mapped | [`KernelSizeError`](astrobaryon-convolution.md) |
 | `Model1DKernel` | Mapped | [`Model1DKernel`](astrobaryon-convolution.md) |
 | `Model2DKernel` | Mapped | [`Model2DKernel`](astrobaryon-convolution.md) |
@@ -56,8 +56,8 @@ where.
 | `Tophat2DKernel` | Mapped | [`Tophat2DKernel`](astrobaryon-convolution.md) |
 | `Trapezoid1DKernel` | Mapped | [`Trapezoid1DKernel`](astrobaryon-convolution.md) |
 | `TrapezoidDisk2DKernel` | Mapped | [`TrapezoidDisk2DKernel`](astrobaryon-convolution.md) |
-| `discretize_model` | Not yet built | Roadmap 4.2.9 |
-| `kernel_arithmetics` | Not yet built | Roadmap 4.2.9; `+`, `-` and `*` of kernels do its work meanwhile |
+| `discretize_model` | Mapped | [`discretize_model`](astrobaryon-convolution.md) |
+| `kernel_arithmetics` | Mapped | [`kernel_arithmetics`](astrobaryon-convolution.md) |
 
 ## `astropy.coordinates`
 
@@ -339,13 +339,13 @@ where.
 
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
-| `BitFlagNameMap` | Not yet built | Roadmap 4.2.15 |
+| `BitFlagNameMap` | Not provided | A class made while the program runs; a [`dict[str, int]`](astrobaryon-nddata.md#blocks-and-flags) names the flags |
 | `CCDData` | Mapped | [`CCDData`](astrobaryon-nddata.md#nddata-and-ccddata) |
 | `Covariance` | Not yet built | Roadmap 4.2.15: arithmetic, uncertainty propagation and the other containers |
 | `Cutout2D` | Mapped | [`Cutout2D`](astrobaryon-nddata.md) |
 | `FlagCollection` | Not yet built | Roadmap 4.2.15: arithmetic, uncertainty propagation and the other containers |
 | `IncompatibleUncertaintiesException` | Not yet built | Roadmap 4.2.15: arithmetic, uncertainty propagation and the other containers |
-| `InvalidBitFlag` | Not yet built | Roadmap 4.2.15 |
+| `InvalidBitFlag` | Not provided | The type of a flag in a `BitFlagNameMap`; a [`dict[str, int]`](astrobaryon-nddata.md#blocks-and-flags) holds plain integers |
 | `InverseVariance` | Mapped | [`InverseVariance`](astrobaryon-nddata.md#nddata-and-ccddata) |
 | `MissingDataAssociationException` | Not yet built | Roadmap 4.2.15: arithmetic, uncertainty propagation and the other containers |
 | `NDArithmeticMixin` | Not provided | A base class: Baryon has no class inheritance, so each container is its own struct |
@@ -355,22 +355,22 @@ where.
 | `NDDataRef` | Not yet built | Roadmap 4.2.15: arithmetic, uncertainty propagation and the other containers |
 | `NDIOMixin` | Not provided | A base class: Baryon has no class inheritance, so each container is its own struct |
 | `NDSlicingMixin` | Not provided | A base class: Baryon has no class inheritance, so each container is its own struct |
-| `NDUncertainty` | Not yet built | Roadmap 4.2.15: arithmetic, uncertainty propagation and the other containers |
+| `NDUncertainty` | Not provided | A base class: Baryon has no class inheritance, so [`Uncertainty`](astrobaryon-nddata.md#uncertainties) is one struct for every kind |
 | `NoOverlapError` | Not yet built | Roadmap 4.2.15: `extract_array` and `Cutout2D` raise `ValueError` with AstroPy's message meanwhile |
 | `PartialOverlapError` | Not yet built | Roadmap 4.2.15: `extract_array` and `Cutout2D` raise `ValueError` with AstroPy's message meanwhile |
 | `StdDevUncertainty` | Mapped | [`StdDevUncertainty`](astrobaryon-nddata.md#nddata-and-ccddata) |
 | `UnknownUncertainty` | Not yet built | Roadmap 4.2.15: arithmetic, uncertainty propagation and the other containers |
 | `VarianceUncertainty` | Mapped | [`VarianceUncertainty`](astrobaryon-nddata.md#nddata-and-ccddata) |
-| `add_array` | Not yet built | Roadmap 4.2.15 |
-| `bitfield_to_boolean_mask` | Not yet built | Roadmap 4.2.15 |
-| `block_reduce` | Not yet built | Roadmap 4.2.15 |
-| `block_replicate` | Not yet built | Roadmap 4.2.15 |
-| `extend_bit_flag_map` | Not yet built | Roadmap 4.2.15 |
+| `add_array` | Mapped | [`add_array`](astrobaryon-nddata.md#blocks-and-flags) |
+| `bitfield_to_boolean_mask` | Mapped | [`bitfield_to_boolean_mask`](astrobaryon-nddata.md#blocks-and-flags) |
+| `block_reduce` | Mapped | [`block_reduce`](astrobaryon-nddata.md#blocks-and-flags) |
+| `block_replicate` | Mapped | [`block_replicate`](astrobaryon-nddata.md#blocks-and-flags) |
+| `extend_bit_flag_map` | Not provided | It makes a class while the program runs; a [`dict[str, int]`](astrobaryon-nddata.md#blocks-and-flags) names the flags |
 | `extract_array` | Mapped | [`extract_array`](astrobaryon-nddata.md) |
-| `fits_ccddata_reader` | Not yet built | Roadmap 4.2.15: `CCDData.read` reads meanwhile |
-| `fits_ccddata_writer` | Not yet built | Roadmap 4.2.15: `CCDData.write` writes meanwhile |
-| `interpret_bit_flags` | Not yet built | Roadmap 4.2.15 |
+| `fits_ccddata_reader` | Mapped | [`fits_ccddata_reader`](astrobaryon-nddata.md#blocks-and-flags) |
+| `fits_ccddata_writer` | Mapped | [`fits_ccddata_writer`](astrobaryon-nddata.md#blocks-and-flags) |
+| `interpret_bit_flags` | Mapped | [`interpret_bit_flags`](astrobaryon-nddata.md#blocks-and-flags) |
 | `overlap_slices` | Mapped | [`overlap_slices`](astrobaryon-nddata.md) |
-| `reshape_as_blocks` | Not yet built | Roadmap 4.2.15 |
-| `subpixel_indices` | Not yet built | Roadmap 4.2.15 |
-| `support_nddata` | Not yet built | Roadmap 4.2.15 |
+| `reshape_as_blocks` | Mapped | [`reshape_as_blocks`](astrobaryon-nddata.md#blocks-and-flags) |
+| `subpixel_indices` | Mapped | [`subpixel_indices`](astrobaryon-nddata.md#blocks-and-flags) |
+| `support_nddata` | Not provided | A decorator that changes the arguments a function takes, which Baryon has no form for; pass `ccd.data` |

@@ -210,10 +210,16 @@ def oversampled_axis(first: f64, size: int, factor: int) -> Array[f64, 1]:
     """The `factor` points per pixel along an axis of `size` pixels from `first`, as
     `discretize_model`'s `"oversample"` spreads them: NumPy's `linspace` from half a pixel
     less half a step before `first` to the same distance before the axis's end."""
+    return oversampled_range((first, first + float(size)), factor)
+
+
+def oversampled_range(ends: tuple[f64, f64], factor: int) -> Array[f64, 1]:
+    """`oversampled_axis` for the pixels from the first of `ends` up to, and not including, the
+    second, which is a whole number of pixels after it."""
     inverse = 1.0 / float(factor)
     return _linspace(
-        first - 0.5 * (1.0 - inverse), first + float(size) - 0.5 * (1.0 + inverse),
-        size * factor,
+        ends[0] - 0.5 * (1.0 - inverse), ends[1] - 0.5 * (1.0 + inverse),
+        int((ends[1] - ends[0]) * float(factor)),
     )
 
 

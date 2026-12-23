@@ -5,6 +5,17 @@ published to a package registry yet. Releases are cut from what `main` holds eve
 each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
+## Unreleased
+
+### Added
+
+- More of `astropy.nddata` and `astropy.convolution` (roadmap 4.2.15.6): `block_reduce`,
+  `block_replicate`, `reshape_as_blocks`, `add_array`, `subpixel_indices`, `interpret_bit_flags`,
+  `bitfield_to_boolean_mask`, `fits_ccddata_reader` and `fits_ccddata_writer` in
+  `astrobaryon.nddata` ([reference](docs/reference/astrobaryon-nddata.md#blocks-and-flags)), and
+  `discretize_model` and `kernel_arithmetics` in `astrobaryon.convolution`
+  ([reference](docs/reference/astrobaryon-convolution.md#what-it-holds)).
+
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
 Everything merged since 0.4.2. AstroBaryon and Photutils-Baryon, previews until now, become
