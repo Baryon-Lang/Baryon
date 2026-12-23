@@ -714,6 +714,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - Repeating a list or a text more often than memory holds, `[0.0] * 10**15`, stops the program at
   once with `out of memory`, where it first filled the memory, and an empty list repeats at once
   ([Lists](docs/reference/collection-types.md#lists), issue #2524, roadmap 1.9.1441).
+- `Image.rectangle` and `Image.ellipse` with a `fill` and a wrong `outline` raise before they draw, so
+  the picture stays as it was ([Drawing](docs/reference/images.md), issue #2542, roadmap 1.9.1444).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

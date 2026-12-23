@@ -272,6 +272,8 @@ unknown color specifier: 'rgb(1,2)'
 unknown color specifier: 'rgb(1,2,256)'
 unknown color specifier: 'rgb(1,-2,3)'
 unknown color specifier: '#é'
+unknown color specifier: 'nocolor'
+unknown color specifier: 'nocolor'
 x1 must be greater than or equal to x0
 y1 must be greater than or equal to y0
 an ellipse is at most 46340 pixels wide and high
