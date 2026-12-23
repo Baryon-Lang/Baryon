@@ -1,5 +1,6 @@
 //! The image library's PNG decoder and encoder (roadmap 4.6.3.1 and 4.6.3.2), built and run. A
-//! program cannot import their files, so each test puts copies of them in its own package, beside the program.
+//! program cannot import their files, so each test puts copies of them in its own package,
+//! beside the program.
 //!
 //! The PNG files and what a second decoder reads from them are in `tests/fixtures/png`; its
 //! `README.md` says how they were made.
