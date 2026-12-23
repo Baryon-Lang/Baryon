@@ -411,7 +411,9 @@ back once more than the transform needs. AstroPy does so when it reads the angle
 position that has a velocity and no distance, and when it takes a position with a distance and a
 velocity into `GCRS`, `CIRS`, `ITRS` or `AltAz`. There an angle can differ by about 1e-13 degrees.
 
-Matching positions to a catalog is on its own page, [Matching catalogs](sky-matching.md).
+Matching positions to a catalog is on its own page, [Matching catalogs](sky-matching.md), and
+`get_constellation`, `angular_separation`, `offset_by` and other functions of angles and points
+are on [Angles and points on the sky](sky-functions.md).
 
 ## Cost
 

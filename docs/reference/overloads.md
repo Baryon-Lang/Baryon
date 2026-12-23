@@ -23,6 +23,9 @@ The rules:
   integer type, then `f64`, then `complex128`; a float literal `f64`, then `complex128`. So
   `loggamma(3)` is the real `loggamma`. Any other call that fits two overloads equally well is an
   error naming both.
+- A quantity in another unit of the kind a parameter names fits it, after one in exactly that unit,
+  and is converted, as for any other function: `search_around_sky(a, b, 10.0 * u.arcsec)` takes the
+  overload with one limit in degrees.
 - A call no overload fits is an error that lists the overloads.
 - An overloaded name used as a value, without calling it, must go where a `Callable` is expected,
   such as `apply(special.loggamma, z)` with `f: Callable[[complex128], complex128]`; it stands for

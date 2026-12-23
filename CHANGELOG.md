@@ -83,6 +83,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `biweight_midcovariance` and `biweight_midcorrelation`, `fold_intervals`, `cdf_from_intervals`,
   `histogram_intervals` and `interval_overlap_length`, and `RipleysKEstimator`
   ([reference](docs/reference/astrobaryon-stats-models.md)).
+- `astrobaryon.coordinates` gains AstroPy's functions of angles and points: `angular_separation`,
+  `position_angle`, `offset_by`, `cartesian_to_spherical`, `spherical_to_cartesian`,
+  `rotation_matrix`, `is_rotation_or_reflection`, `golden_spiral_grid`,
+  `uniform_spherical_random_surface` and `get_icrs_coordinates`; the constellation a position is
+  in, `get_constellation`; and matching by the distance in space, `match_coordinates_3d` and
+  `search_around_3d`, with their `SkyCoord` methods. All but the random points are AstroPy 8.0.3's
+  to the last bit ([reference](docs/reference/sky-functions.md), roadmap 4.2.18.1).
 
 ### Changed
 
@@ -93,6 +100,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   that raises, or shows a value that has no text yet, is now checked as it is elsewhere
   ([The message of an `assert`](docs/reference/errors.md#the-message-of-an-assert), roadmap
   1.7.44).
+
+### Fixed
+
+- A library function with several definitions converts a quantity given in another unit of the kind
+  its parameter names, as other functions do: `search_around_sky(a, b, 10.0 * u.arcsec)` was refused
+  ([#2461](https://github.com/Baryon-Lang/Baryon/issues/2461), roadmap 4.2.18.2).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

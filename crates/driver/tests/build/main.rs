@@ -291,6 +291,7 @@ mod sky_dated;
 mod sky_engine;
 mod sky_ephemeris;
 mod sky_frames;
+mod sky_functions;
 mod sky_interpolated;
 mod sky_itrs;
 mod sky_light_time;

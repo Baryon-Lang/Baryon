@@ -20,6 +20,7 @@ use super::calls::Arguments;
 use super::operator_methods::Method;
 use super::overloads::Given;
 use super::relations;
+use crate::literals::Value;
 use crate::outline::outline;
 use syntax::NodeId;
 use types::{Declaration, Item, Parameter, Type, TypeKind};
@@ -152,13 +153,7 @@ impl<'db> Body<'db> {
                 .takes_generic(parameter, argument.ty)
                 .then_some(GENERIC);
         }
-        let mut rank = match self.rank(parameter, None, argument) {
-            Some(rank) => rank,
-            // A quantity in another unit of the parameter's kind fits, converted as a plain
-            // call converts it (decision 0078 point 4, roadmap 1.9.452).
-            None if self.converts_to(parameter, argument.ty) => 2,
-            None => return None,
-        };
+        let mut rank = self.converting_rank(parameter, None, argument)?;
         // An argument of exactly the parameter's type comes before one the parameter only
         // holds, as a union or an optional holds it (decision 0086 point 2); number types keep
         // the literal ladder's ranks.
@@ -173,6 +168,20 @@ impl<'db> Body<'db> {
             _ => false,
         };
         Some(if written_open { GENERIC } else { rank })
+    }
+
+    /// The rank at which `argument` fits `parameter`, as `rank` gives it, or 2 for a quantity in
+    /// another unit of the parameter's kind, which fits after one in exactly its unit and is
+    /// converted as a plain call converts it (decision 0078 point 4, roadmap 1.9.452 for methods
+    /// and 4.2.18.2 for library functions).
+    pub(super) fn converting_rank(
+        &self,
+        parameter: Type<'db>,
+        listed: Option<&[Value]>,
+        argument: &Given<'db>,
+    ) -> Option<u8> {
+        let converts = || self.converts_to(parameter, argument.ty).then_some(2);
+        self.rank(parameter, listed, argument).or_else(converts)
     }
 
     /// Whether `found` is a quantity that a place of the quantity type `parameter` takes by

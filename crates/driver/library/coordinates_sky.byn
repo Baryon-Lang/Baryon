@@ -22,6 +22,7 @@ from astrobaryon.time import Time
 from coordinates_angle import Angle, Latitude, Longitude
 from coordinates_angles import angle_to
 from coordinates_catalog import Catalogs, NameResolveError
+from coordinates_constellations import boundaries, constellation_at
 from coordinates_dated import DatedFrame, seen_from
 from coordinates_dated_many import held_at
 from coordinates_dated_more import is_dated_more
@@ -54,6 +55,7 @@ from coordinates_sky_chosen import held_chosen, held_repeated, rows_chosen, time
 from coordinates_sky_chosen import times_repeated
 from coordinates_sky_match import catalog_checked, direction, directions, limits_checked
 from coordinates_sky_match import matched, one_held, pairs_within
+from coordinates_space_match import space_matched, space_pairs
 from coordinates_dated_many import HeldMany
 from coordinates_sky_many import held_copy, many_angles, many_latitudes, many_longitudes
 from coordinates_sky_many import many_lengths, many_made, many_parsecs, many_rates, rows_copy
@@ -892,6 +894,33 @@ class SkyCoord[V](Struct, Copy):
         found = matched(one_held(second.position), one_held(third.position),
                         one_held(spaced.position), catalogcoord.position, nthneighbor)
         return (found[0][0], Angle(found[1][0] * u.deg), found[2][0] * u.pc)
+
+    def match_to_catalog_3d(
+        self: SkyCoord[f64], catalogcoord: SkyCoord[Array[f64, 1]], nthneighbor: int = 1,
+    ) -> Raises[tuple[int, Angle[f64], Quantity[u.pc]], ValueError | IndexError]:
+        """The `nthneighbor`-th nearest position of `catalogcoord` in space, AstroPy's
+        `match_to_catalog_3d`: its index, the angle to it, and the distance to it. Raises as the
+        array form does (roadmap 4.2.18.1)."""
+        catalog_checked(catalogcoord.position, catalogcoord.rows is not None, 1)
+        there = self._beside(catalogcoord)
+        again = there._beside(catalogcoord)
+        found = space_matched(one_held(there.position), one_held(again.position),
+                              catalogcoord.position, nthneighbor)
+        return (found[0][0], Angle(found[1][0] * u.deg), found[2][0] * u.pc)
+
+    # The constellation.
+
+    def get_constellation(
+        self: SkyCoord[f64], short_name: bool = False, constellation_list: str = "iau",
+    ) -> Raises[str, ValueError]:
+        """The constellation the position is in, AstroPy's `get_constellation`: its name, or its
+        abbreviation when `short_name`, by the International Astronomical Union's boundaries at
+        the equinox B1875 (roadmap 4.2.18.1). Raises `ValueError` for another
+        `constellation_list` and for a position in none, such as a NaN."""
+        if constellation_list != "iau":
+            raise ValueError("only 'iau' us currently supported for constellation_list")
+        seen = self.transform_to(PrecessedGeocentric(equinox="B1875"))
+        return constellation_at(boundaries(), seen.ra.hour, seen.dec.degree, short_name)
 
     # Space motion.
 
@@ -1786,6 +1815,58 @@ class SkyCoord[V](Struct, Copy):
         indices, degrees, parsecs = matched(second.position, third.position, spaced.position,
                                             catalogcoord.position, nthneighbor)
         return (indices, Angle(degrees * u.deg), parsecs * u.pc)
+
+    def match_to_catalog_3d(
+        self: SkyCoord[Array[f64, 1]], catalogcoord: SkyCoord[Array[f64, 1]],
+        nthneighbor: int = 1,
+    ) -> Raises[
+        tuple[Array[int, 1], Angle[Array[f64, 1]], Quantity[Array[f64, 1], u.pc]],
+        ValueError | IndexError,
+    ]:
+        """For each position, the `nthneighbor`-th nearest position of `catalogcoord` in space,
+        AstroPy's `match_to_catalog_3d`: its index, the angle to it, and the distance to it.
+        Raises `ValueError` for an empty catalog and for a position without a distance in either
+        set, and `IndexError` when the catalog has fewer than `nthneighbor` positions."""
+        catalog_checked(catalogcoord.position, False, 0)
+        there = self._beside(catalogcoord)
+        again = there._beside(catalogcoord)
+        indices, degrees, parsecs = space_matched(there.position, again.position,
+                                                  catalogcoord.position, nthneighbor)
+        return (indices, Angle(degrees * u.deg), parsecs * u.pc)
+
+    def search_around_3d(
+        self: SkyCoord[Array[f64, 1]], searcharoundcoords: SkyCoord[Array[f64, 1]],
+        distlimit: Quantity[u.pc],
+    ) -> Raises[
+        tuple[Array[int, 1], Array[int, 1], Angle[Array[f64, 1]], Quantity[Array[f64, 1], u.pc]],
+        ValueError,
+    ]:
+        """Every pair of a position of `searcharoundcoords` and one of these at most `distlimit`
+        apart in space, AstroPy's `search_around_3d`: the index of each in its own set, in rising
+        order of the first, the angle between them and their distance. Raises `ValueError` for a
+        position without a distance in either set."""
+        first = searcharoundcoords._beside(self)
+        back = self._beside(first)
+        radii = [distlimit.value for _ in range(first.position.lon.shape[0])]
+        ones, twos, degrees, parsecs = space_pairs(first.position, self.position, back.position,
+                                                   radii)
+        return (ones, twos, Angle(degrees * u.deg), parsecs * u.pc)
+
+    def get_constellation(
+        self: SkyCoord[Array[f64, 1]], short_name: bool = False, constellation_list: str = "iau",
+    ) -> Raises[Array[str, 1], ValueError]:
+        """The constellation each position is in, as one position's form finds it, a text array.
+        Raises `ValueError` as that form does, for the first position in none."""
+        if constellation_list != "iau":
+            raise ValueError("only 'iau' us currently supported for constellation_list")
+        seen = self.transform_to(PrecessedGeocentric(equinox="B1875"))
+        hours = seen.ra.hour
+        degrees = seen.dec.degree
+        bounds = boundaries()
+        names: list[str] = []
+        for i in range(hours.shape[0]):
+            names.append(constellation_at(bounds, hours[i], degrees[i], short_name))
+        return Array(names)
 
     def search_around_sky(
         self: SkyCoord[Array[f64, 1]], searcharoundcoords: SkyCoord[Array[f64, 1]],
