@@ -171,8 +171,8 @@ where.
 | `frame_transform_graph` | Not provided | The transform graph: the frames are a closed set that `transform_to` connects directly (roadmap 4.2.4.2), so a program cannot add a frame or a transform |
 | `galactocentric_frame_defaults` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
 | `get_body` | Mapped | [`get_body`](sky-coordinates.md) |
-| `get_body_barycentric` | Not yet built | Roadmap 4.2.4.10 |
-| `get_body_barycentric_posvel` | Not yet built | Roadmap 4.2.4.10 |
+| `get_body_barycentric` | Mapped | [`get_body_barycentric`](sky-bodies.md#where-a-body-is-from-the-barycentre); always in au |
+| `get_body_barycentric_posvel` | Mapped | [`get_body_barycentric_posvel`](sky-bodies.md#where-a-body-is-from-the-barycentre); always in au and au a day |
 | `get_constellation` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
 | `get_icrs_coordinates` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
 | `get_sun` | Mapped | [`get_sun`](sky-coordinates.md) |

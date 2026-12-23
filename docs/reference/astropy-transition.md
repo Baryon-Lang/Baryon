@@ -79,6 +79,7 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
 | `astropy.coordinates`: angles and places | `astrobaryon.coordinates` | [Angles and places on Earth](angles-and-locations.md#for-astropy-users) |
 | `astropy.coordinates`: positions and frames | `astrobaryon.coordinates` | [Positions on the sky](sky-coordinates.md#for-astropy-users) |
 | `astropy.coordinates`: `match_coordinates_sky`, `search_around_sky` | The same, and the methods of `SkyCoord` | [Matching catalogs](sky-matching.md#for-astropy-users) |
+| `astropy.coordinates.erfa_astrom` | `astrobaryon.coordinates.erfa_astrom`, given to `transform_to` and not set for a block | [Faster transforms at many times](sky-interpolation.md#for-astropy-users) |
 | `astropy.coordinates`: `solar_system_ephemeris` | The settings file, and `get_body`'s `ephemeris=` | [JPL ephemeris files](jpl-ephemeris.md#for-astropy-users) |
 | `astropy.coordinates`: names | `astrobaryon.coordinates` | [Star catalogs](catalogs.md#for-astropy-users) |
 | `astropy.cosmology` | `astrobaryon.cosmology` | [Cosmology](astrobaryon-cosmology.md#for-astropy-users) |
@@ -89,6 +90,7 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
 | `astropy.modeling` | `astrobaryon.modeling` | [Models](astrobaryon-modeling.md#for-astropy-users) |
 | `astropy.wcs` | `astrobaryon.wcs` | [World coordinates](astrobaryon-wcs.md#for-astropy-users) |
 | `astropy.visualization` | `astrobaryon.visualization` | [Stretches](astrobaryon-visualization.md#for-astropy-users) |
+| `astropy.visualization.wcsaxes` | `astrobaryon.visualization.wcsaxes` | [Sky axes](astrobaryon-sky-axes.md#for-astropy-users) |
 | `astropy.timeseries` | `astrobaryon.timeseries` | [Lomb-Scargle](astrobaryon-lombscargle.md#for-astropy-users), [Box least squares](astrobaryon-bls.md#for-astropy-users) |
 | `astropy.nddata` | `astrobaryon.nddata` | [Cutouts, CCD images and their arithmetic](astrobaryon-nddata.md#for-astropy-users) |
 | `astropy.utils.iers` | `astrobaryon.utils.iers` | [Earth orientation data](earth-orientation.md#coming-from-astropy), [Settings](astrobaryon-settings.md#coming-from-astropy) |

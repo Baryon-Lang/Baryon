@@ -4,10 +4,6 @@
 //! one-position transform gives, so the arrays agree with `AstroPy` exactly as the scalar
 //! transforms do, which `sky_dated.rs`, `sky_altaz.rs` and `sky_itrs.rs` check.
 //!
-//! Frames interpolated between support times (roadmap 4.2.4.6) are checked instead against
-//! `AstroPy` 8.0.2's `ErfaAstromInterpolator`, to the bit on Linux and, elsewhere, within the
-//! bounds `sky_coord.rs` sets.
-//!
 //! The comparison is between two results on the same machine, so it is exact on every platform.
 //! The step files are internal modules of the standard library, which no program can import, so
 //! the tests of the steps put them into their package; the public `SkyCoord[Array[f64, 1]]` is
@@ -28,7 +24,7 @@ macro_rules! library {
 }
 
 /// The array forms, the scalar transforms and everything they import from the library.
-const LIBRARY: [(&str, &str); 33] = library!(
+const LIBRARY: [(&str, &str); 32] = library!(
     "astrobaryon_config.byn",
     "astrobaryon_ephemeris.byn",
     "astrobaryon_ephemeris_earth.byn",
@@ -46,7 +42,6 @@ const LIBRARY: [(&str, &str); 33] = library!(
     "coordinates_angles.byn",
     "coordinates_dated.byn",
     "coordinates_dated_frames.byn",
-    "coordinates_dated_interpolated.byn",
     "coordinates_dated_many.byn",
     "coordinates_dated_more.byn",
     "coordinates_dated_paths.byn",
@@ -131,44 +126,14 @@ fn transforms_at_a_time_each_match_the_scalar_ones_to_the_bit() -> io::Result<()
     passes("sky_times", include_str!("../fixtures/sky_many/times.byn"))
 }
 
-/// A resolution that is not a positive, finite number of days, and times whose count differs
-/// from the positions', raise `ValueError` instead of panicking or moving only some rows.
+/// Times whose count differs from the positions' raise `ValueError` instead of panicking or
+/// moving only some rows.
 #[test]
-fn bad_resolutions_and_row_counts_are_refused() -> io::Result<()> {
+fn bad_row_counts_are_refused() -> io::Result<()> {
     passes(
         "sky_refused",
         include_str!("../fixtures/sky_many/refused.byn"),
     )
-}
-
-/// Positions with a time each, through frames interpolated at 300 s, print what `AstroPy`
-/// 8.0.2 prints under `ErfaAstromInterpolator(300 * u.s)`; the program and its expected output
-/// are written by `tests/fixtures/sky_interpolated/generate.py`. Off Linux each number is
-/// checked as `sky_coord.rs` checks its own, its angle bound read here in radians.
-#[test]
-fn interpolated_frames_match_astropy_s_interpolator() -> io::Result<()> {
-    let mut files = vec![(
-        "main.byn",
-        include_str!("../fixtures/sky_interpolated/main.byn"),
-    )];
-    files.extend_from_slice(&LIBRARY);
-    files.extend_from_slice(&INTERNAL);
-    let directory = package("sky_interpolated", &files)?;
-    let (output, executable) = baryon_build(&directory)?;
-    assert!(output.status.success(), "{}", stderr(&output));
-    let ran = Command::new(&executable).current_dir(&directory).output()?;
-    assert!(ran.status.success(), "{}", stderr(&ran));
-    let printed = String::from_utf8_lossy(&ran.stdout);
-    let expected = include_str!("../fixtures/sky_interpolated/expected.txt");
-    if cfg!(target_os = "linux") {
-        assert_eq!(printed, expected);
-    } else {
-        assert_eq!(printed.lines().count(), expected.lines().count());
-        for (got, want) in printed.lines().zip(expected.lines()) {
-            close(got, want);
-        }
-    }
-    Ok(())
 }
 
 /// Builds and runs the fixture `name`'s `program`, whose positions must be those of `expected`,

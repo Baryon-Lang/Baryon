@@ -62,6 +62,12 @@ impl<'db> Builder<'db> {
             return self.warnings_call(place, &name, &given, node);
         }
         if let types::Callee::Builtin(name) = &call.callee
+            && (name.starts_with("gpu.") || name.starts_with("DeviceArray."))
+        {
+            let name = name.clone();
+            return self.device_call(place, &name, &given, node);
+        }
+        if let types::Callee::Builtin(name) = &call.callee
             && name.starts_with("h5by.")
         {
             let name = name.clone();
@@ -75,6 +81,9 @@ impl<'db> Builder<'db> {
         {
             return self.array_npy(place, name, &arguments, node);
         }
+        if let types::Callee::Constructor(item) = call.callee {
+            return self.constructor_call(place, item, &given, node);
+        }
         let mut given = given;
         if matches!(call.callee, types::Callee::Value) {
             // A call through a value holding a function may leave out the function's trailing
@@ -87,43 +96,10 @@ impl<'db> Builder<'db> {
         let Some(arguments) = given.into_iter().collect::<Option<Vec<NodeId>>>() else {
             return self.unsupported(node, "calls that leave out a defaulted argument");
         };
-        let ty = self.ty(node);
         match &call.callee {
-            types::Callee::Function(_) | types::Callee::Method(_) => {}
-            types::Callee::Constructor(item) => {
-                let fields = self.field_types(*item, ty);
-                // Each field's value is computed in source order, as Python computes keyword
-                // arguments, and converted to its field's type only once all are computed, so
-                // a later value that fails leaves an earlier one unmoved (roadmap 1.9.403).
-                let mut order: Vec<(usize, NodeId)> =
-                    arguments.iter().copied().enumerate().collect();
-                order.sort_by_key(|&(_, argument)| self.tree.span(argument).start());
-                let mut computed: Vec<Argument<'db>> =
-                    vec![Argument::Borrow(place.clone()); arguments.len()];
-                let mut owned = Vec::new();
-                for (position, argument) in order {
-                    // A field of a generic type takes its value's own type, except where the
-                    // value is wrapped, as a `T` stored in a `T | None` field is: the wrapped
-                    // value must have the field's layout once `T` is fixed (roadmap 1.9.865).
-                    let given = self.ty(argument);
-                    let to = match fields.get(position) {
-                        Some(&field) if !self.is_generic(field) || self.converts(given, field) => {
-                            field
-                        }
-                        _ => given,
-                    };
-                    computed[position] = self.owned_argument(position, argument, to, &mut owned);
-                }
-                self.convert_owned(&mut computed, &owned);
-                let operands = computed
-                    .into_iter()
-                    .filter_map(|argument| match argument {
-                        Argument::Owned(operand) => Some(operand),
-                        _ => None,
-                    })
-                    .collect();
-                self.assign(place, Rvalue::Aggregate(ty, operands), node);
-            }
+            types::Callee::Function(_)
+            | types::Callee::Method(_)
+            | types::Callee::Constructor(_) => {}
             types::Callee::Conversion(to) => self.conversion(place, *to, &arguments, node),
             types::Callee::Builtin(name) => self.named_builtin(place, name, &arguments, node),
             types::Callee::Value => self.value_call(place, &arguments, node),

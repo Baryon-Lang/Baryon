@@ -50,6 +50,8 @@ from coordinates_frames_solar import HeliocentricMeanEcliptic as HeliocentricMea
 from coordinates_frames_solar import HeliocentricTrueEcliptic as HeliocentricTrueEcliptic
 from coordinates_frames_solar import PrecessedGeocentric as PrecessedGeocentric
 from coordinates_bodies import get_body as get_body, get_sun as get_sun
+from coordinates_bodies import get_body_barycentric as get_body_barycentric
+from coordinates_bodies import get_body_barycentric_posvel as get_body_barycentric_posvel
 from coordinates_dated_frames import AltAz as AltAz, CIRS as CIRS, GCRS as GCRS, ITRS as ITRS
 from coordinates_sky import SkyCoord as SkyCoord
 from coordinates_matching import match_coordinates_sky as match_coordinates_sky

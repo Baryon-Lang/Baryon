@@ -31,6 +31,10 @@
 //! | [`baryon_rt_pairwise_leaves`], [`baryon_rt_pairwise_leaf_end`], [`baryon_rt_pairwise_combine_f64`], [`baryon_rt_pairwise_combine_f32`] | Sum a whole-array expression one pairwise leaf at a time without storing it, with the bits of `a.sum()` (decision 0041) |
 //! | [`baryon_rt_dot_f64`], [`baryon_rt_dot_f32`] | Add the products of two float arrays' elements in the same order, for `a.dot(b)` |
 //! | [`baryon_rt_dot_strided_f64`], [`baryon_rt_dot_strided_f32`] | The same for two rank-1 `Array`s that may be views, each with its stride |
+//! | [`baryon_rt_sin_f64`], [`baryon_rt_cos_f64`], [`baryon_rt_tan_f64`], [`baryon_rt_asin_f64`], [`baryon_rt_acos_f64`], [`baryon_rt_atan_f64`], [`baryon_rt_atan2_f64`], [`baryon_rt_exp_f64`], [`baryon_rt_log_f64`], [`baryon_rt_log2_f64`], [`baryon_rt_log10_f64`], [`baryon_rt_pow_f64`], [`baryon_rt_sinh_f64`], [`baryon_rt_cosh_f64`], [`baryon_rt_tanh_f64`], [`baryon_rt_cbrt_f64`], [`baryon_rt_hypot_f64`] | The `math` functions, each correctly rounded: the float nearest the exact value, on every platform |
+//! | [`baryon_rt_exp_f64x8`], [`baryon_rt_sin_f64x8`], [`baryon_rt_cos_f64x8`] | The same three of eight numbers at once, with the same bits, for a loop the compiler vectorizes |
+//! | [`baryon_rt_sin_f32`], [`baryon_rt_cos_f32`], [`baryon_rt_tan_f32`], [`baryon_rt_asin_f32`], [`baryon_rt_acos_f32`], [`baryon_rt_atan_f32`], [`baryon_rt_atan2_f32`], [`baryon_rt_exp_f32`], [`baryon_rt_log_f32`], [`baryon_rt_log2_f32`], [`baryon_rt_log10_f32`], [`baryon_rt_pow_f32`], [`baryon_rt_sinh_f32`], [`baryon_rt_cosh_f32`], [`baryon_rt_tanh_f32`], [`baryon_rt_cbrt_f32`], [`baryon_rt_hypot_f32`] | The same for an `f32` |
+//! | [`baryon_rt_sin_and_cos_f64`] | The sine and the cosine of one angle, for less than the price of both |
 //! | [`baryon_rt_print_complex128`], [`baryon_rt_print_complex64`] | Print a complex number as Python's `repr` writes it, such as `(1+2j)` |
 //! | [`baryon_rt_power_complex128`], [`baryon_rt_power_complex64`] | `z ** w` on complex numbers, as Python computes it |
 //! | [`baryon_rt_str_compare`], [`baryon_rt_str_contains`], [`baryon_rt_str_length`] | Compare two `str`s by code point, find one inside another, and count characters, for `==`, `<`, `in` and `len` of `str` |
@@ -99,6 +103,7 @@ mod complex;
 mod dict;
 mod files;
 mod format;
+mod gpu;
 mod location;
 mod memory;
 mod numbers;
@@ -109,6 +114,7 @@ mod philox;
 mod print;
 mod print_array;
 mod radix;
+mod rounded;
 mod shortest;
 mod streams;
 mod strings;
@@ -117,24 +123,34 @@ mod sum;
 mod warnings;
 
 pub use abi::{
-    ArrayHeader, CompletedProcess, ELEMENT_BOOL, ELEMENT_COMPLEX64, ELEMENT_COMPLEX128,
-    ELEMENT_F32, ELEMENT_F64, ELEMENT_I8, ELEMENT_I16, ELEMENT_I32, ELEMENT_I64, ELEMENT_U8,
-    ELEMENT_U16, ELEMENT_U32, ELEMENT_U64, ElementLayout, Gemm, OsError, OwnedList, OwnedText,
-    RaisedEndOfInput, RaisedError, RaisedValueError, TextBuilder, TextValue, ValueError,
-    baryon_rt_accumulator_chunk_done, baryon_rt_accumulator_finish, baryon_rt_accumulator_new,
-    baryon_rt_accumulator_slot, baryon_rt_accumulator_table, baryon_rt_allocate,
-    baryon_rt_allocate_array, baryon_rt_argument, baryon_rt_argument_count, baryon_rt_array_decode,
+    ArrayHeader, CompletedProcess, DeviceBuffer, DeviceError, DeviceKernel, DeviceMemory,
+    ELEMENT_BOOL, ELEMENT_COMPLEX64, ELEMENT_COMPLEX128, ELEMENT_F32, ELEMENT_F64, ELEMENT_I8,
+    ELEMENT_I16, ELEMENT_I32, ELEMENT_I64, ELEMENT_U8, ELEMENT_U16, ELEMENT_U32, ELEMENT_U64,
+    ElementLayout, FailedDeviceCheck, Gemm, OsError, OwnedList, OwnedText, RaisedDeviceError,
+    RaisedEndOfInput, RaisedError, RaisedValueError, SineAndCosine, TextBuilder, TextValue,
+    ValueError, baryon_rt_accumulator_chunk_done, baryon_rt_accumulator_finish,
+    baryon_rt_accumulator_new, baryon_rt_accumulator_slot, baryon_rt_accumulator_table,
+    baryon_rt_acos_f32, baryon_rt_acos_f64, baryon_rt_allocate, baryon_rt_allocate_array,
+    baryon_rt_argument, baryon_rt_argument_count, baryon_rt_array_decode,
     baryon_rt_array_from_file, baryon_rt_array_load, baryon_rt_array_save, baryon_rt_array_to_file,
-    baryon_rt_chunk_count, baryon_rt_current_directory, baryon_rt_deallocate, baryon_rt_dict_find,
-    baryon_rt_dict_free, baryon_rt_dict_insert, baryon_rt_dict_length, baryon_rt_dict_next,
-    baryon_rt_dict_remove, baryon_rt_dot_f32, baryon_rt_dot_f64, baryon_rt_dot_strided_f32,
-    baryon_rt_dot_strided_f64, baryon_rt_environment_entries, baryon_rt_environment_get,
-    baryon_rt_exit, baryon_rt_file_close, baryon_rt_file_drop, baryon_rt_file_flush,
+    baryon_rt_asin_f32, baryon_rt_asin_f64, baryon_rt_atan_f32, baryon_rt_atan_f64,
+    baryon_rt_atan2_f32, baryon_rt_atan2_f64, baryon_rt_cbrt_f32, baryon_rt_cbrt_f64,
+    baryon_rt_chunk_count, baryon_rt_cos_f32, baryon_rt_cos_f64, baryon_rt_cos_f64x8,
+    baryon_rt_cosh_f32, baryon_rt_cosh_f64, baryon_rt_current_directory, baryon_rt_deallocate,
+    baryon_rt_dict_find, baryon_rt_dict_free, baryon_rt_dict_insert, baryon_rt_dict_length,
+    baryon_rt_dict_next, baryon_rt_dict_remove, baryon_rt_dot_f32, baryon_rt_dot_f64,
+    baryon_rt_dot_strided_f32, baryon_rt_dot_strided_f64, baryon_rt_environment_entries,
+    baryon_rt_environment_get, baryon_rt_exit, baryon_rt_exp_f32, baryon_rt_exp_f64,
+    baryon_rt_exp_f64x8, baryon_rt_file_close, baryon_rt_file_drop, baryon_rt_file_flush,
     baryon_rt_file_open, baryon_rt_file_print, baryon_rt_file_read, baryon_rt_file_read_line,
     baryon_rt_file_read_lines, baryon_rt_file_standard, baryon_rt_file_write, baryon_rt_fits_cards,
     baryon_rt_fits_read, baryon_rt_fits_verify, baryon_rt_fits_write, baryon_rt_flush,
+    baryon_rt_gpu_allocate, baryon_rt_gpu_allocate_like, baryon_rt_gpu_copy, baryon_rt_gpu_device,
+    baryon_rt_gpu_free, baryon_rt_gpu_read, baryon_rt_gpu_run, baryon_rt_gpu_write,
     baryon_rt_hdf5_change, baryon_rt_hdf5_chunks, baryon_rt_hdf5_create, baryon_rt_hdf5_drop,
-    baryon_rt_hdf5_open, baryon_rt_hdf5_read, baryon_rt_input, baryon_rt_matrix_product_f32,
+    baryon_rt_hdf5_open, baryon_rt_hdf5_read, baryon_rt_hypot_f32, baryon_rt_hypot_f64,
+    baryon_rt_input, baryon_rt_log_f32, baryon_rt_log_f64, baryon_rt_log2_f32, baryon_rt_log2_f64,
+    baryon_rt_log10_f32, baryon_rt_log10_f64, baryon_rt_matrix_product_f32,
     baryon_rt_matrix_product_f64, baryon_rt_monotonic_clock, baryon_rt_netcdf_chunks,
     baryon_rt_netcdf_define, baryon_rt_netcdf_open, baryon_rt_netcdf_read, baryon_rt_netcdf_write,
     baryon_rt_pairwise_combine_f32, baryon_rt_pairwise_combine_f64, baryon_rt_pairwise_leaf_end,
@@ -143,25 +159,26 @@ pub use abi::{
     baryon_rt_panic_slice, baryon_rt_parallel_for, baryon_rt_path_is, baryon_rt_path_join,
     baryon_rt_path_list, baryon_rt_path_make_directory, baryon_rt_path_part, baryon_rt_path_remove,
     baryon_rt_path_rename, baryon_rt_path_size, baryon_rt_philox_new, baryon_rt_philox_uniform,
-    baryon_rt_power_complex64, baryon_rt_power_complex128, baryon_rt_print_array,
-    baryon_rt_print_bool, baryon_rt_print_complex64, baryon_rt_print_complex128,
-    baryon_rt_print_f32, baryon_rt_print_f64, baryon_rt_print_i64, baryon_rt_print_str,
-    baryon_rt_print_str_quoted, baryon_rt_print_u64, baryon_rt_round_f32, baryon_rt_round_f64,
-    baryon_rt_round_i64, baryon_rt_sort, baryon_rt_sort_str, baryon_rt_str_compare,
-    baryon_rt_str_contains, baryon_rt_str_encode, baryon_rt_str_ends_with, baryon_rt_str_find,
-    baryon_rt_str_join, baryon_rt_str_length, baryon_rt_str_lower, baryon_rt_str_parse_float,
-    baryon_rt_str_parse_int, baryon_rt_str_replace, baryon_rt_str_split,
-    baryon_rt_str_split_whitespace, baryon_rt_str_starts_with, baryon_rt_str_strip,
-    baryon_rt_str_strip_characters, baryon_rt_str_take, baryon_rt_str_upper,
+    baryon_rt_pow_f32, baryon_rt_pow_f64, baryon_rt_power_complex64, baryon_rt_power_complex128,
+    baryon_rt_print_array, baryon_rt_print_bool, baryon_rt_print_complex64,
+    baryon_rt_print_complex128, baryon_rt_print_f32, baryon_rt_print_f64, baryon_rt_print_i64,
+    baryon_rt_print_str, baryon_rt_print_str_quoted, baryon_rt_print_u64, baryon_rt_round_f32,
+    baryon_rt_round_f64, baryon_rt_round_i64, baryon_rt_sin_and_cos_f64, baryon_rt_sin_f32,
+    baryon_rt_sin_f64, baryon_rt_sin_f64x8, baryon_rt_sinh_f32, baryon_rt_sinh_f64, baryon_rt_sort,
+    baryon_rt_sort_str, baryon_rt_str_compare, baryon_rt_str_contains, baryon_rt_str_encode,
+    baryon_rt_str_ends_with, baryon_rt_str_find, baryon_rt_str_join, baryon_rt_str_length,
+    baryon_rt_str_lower, baryon_rt_str_parse_float, baryon_rt_str_parse_int, baryon_rt_str_replace,
+    baryon_rt_str_split, baryon_rt_str_split_whitespace, baryon_rt_str_starts_with,
+    baryon_rt_str_strip, baryon_rt_str_strip_characters, baryon_rt_str_take, baryon_rt_str_upper,
     baryon_rt_subprocess_run, baryon_rt_sum_f32, baryon_rt_sum_f64, baryon_rt_sum_strided_f32,
-    baryon_rt_sum_strided_f64, baryon_rt_text_bool, baryon_rt_text_captured,
-    baryon_rt_text_complex64, baryon_rt_text_complex128, baryon_rt_text_f32, baryon_rt_text_f64,
-    baryon_rt_text_finish, baryon_rt_text_i64, baryon_rt_text_new, baryon_rt_text_str,
-    baryon_rt_text_u64, baryon_rt_wall_clock, baryon_rt_warn, baryon_rt_warn_counted,
-    baryon_rt_warnings_close, baryon_rt_warnings_fail, baryon_rt_warnings_filter,
-    baryon_rt_warnings_record, baryon_rt_warnings_record_line, baryon_rt_warnings_record_text,
-    baryon_rt_warnings_recorded, baryon_rt_warnings_reset, baryon_rt_warnings_restore,
-    baryon_rt_warnings_save,
+    baryon_rt_sum_strided_f64, baryon_rt_tan_f32, baryon_rt_tan_f64, baryon_rt_tanh_f32,
+    baryon_rt_tanh_f64, baryon_rt_text_bool, baryon_rt_text_captured, baryon_rt_text_complex64,
+    baryon_rt_text_complex128, baryon_rt_text_f32, baryon_rt_text_f64, baryon_rt_text_finish,
+    baryon_rt_text_i64, baryon_rt_text_new, baryon_rt_text_str, baryon_rt_text_u64,
+    baryon_rt_wall_clock, baryon_rt_warn, baryon_rt_warn_counted, baryon_rt_warnings_close,
+    baryon_rt_warnings_fail, baryon_rt_warnings_filter, baryon_rt_warnings_record,
+    baryon_rt_warnings_record_line, baryon_rt_warnings_record_text, baryon_rt_warnings_recorded,
+    baryon_rt_warnings_reset, baryon_rt_warnings_restore, baryon_rt_warnings_save,
 };
 pub use accumulate::Accumulator;
 pub use dict::{DictLayout, KeyPart, STR_PART, Table};

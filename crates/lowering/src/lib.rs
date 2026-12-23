@@ -309,12 +309,14 @@ mod constant_integers;
 mod constants;
 mod creation;
 mod defaults;
+mod device;
 mod dicts;
 mod errors;
 mod escapes;
 mod evaluation_order;
 mod expressions;
 mod facts;
+mod field_defaults;
 mod files;
 mod fits;
 mod fits_table;
@@ -423,6 +425,9 @@ use types::{Declaration, Item, TypeDb};
 /// declaration or body has errors, which the checker already reports.
 pub fn lower<'db>(db: &'db dyn TypeDb, item: Item<'db>) -> Result<Body<'db>, Vec<Diagnostic>> {
     if definition(db.parse(item.file(db)).tree(), item.name(db)).is_none() {
+        if let Some(body) = field_defaults::lower(db, item) {
+            return body;
+        }
         return defaults::lower(db, item);
     }
     let Declaration::Function(signature) = &db.declaration(item).declaration else {

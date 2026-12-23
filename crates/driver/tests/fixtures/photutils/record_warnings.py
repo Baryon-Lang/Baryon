@@ -441,6 +441,84 @@ AREAS = {
             """),
         ],
     ),
+    "epsf": (
+        """
+        from photutils.psf import EPSFBuilder, EPSFStar, extract_stars
+        """,
+        [
+            ("star", "EPSFStar(stars([(5.0, 5.0)], (11, 11)))"),
+            ("star_bad_weights", """
+                weights: Array[f64, 2] = Array.ones((11, 11))
+                weights[1, 1] = nan
+                EPSFStar(stars([(5.0, 5.0)], (11, 11)), weights=weights)
+            """),
+            ("star_bad_pixel", """
+                image = stars([(5.0, 5.0)], (11, 11))
+                image[1, 1] = inf
+                EPSFStar(image)
+            """),
+            ("star_zero", "EPSFStar(Array.zeros((11, 11)))"),
+            ("star_zero_with_flux", "EPSFStar(Array.zeros((11, 11)), flux=5.0)"),
+            ("star_outside", """
+                EPSFStar(stars([(5.0, 5.0)], (11, 13)), cutout_center=(-0.5, 11.25))
+            """),
+            ("extract", """
+                image = stars([(20.0, 20.0)], (41, 41))
+                extract_stars(image_data(image), catalog([20.0], [20.0]), size=(11, 11))
+            """),
+            ("extract_left_out", """
+                image = stars([(20.0, 20.0)], (61, 61))
+                for i in range(11):
+                    for j in range(11):
+                        image[45 + i, 45 + j] = 0.0
+                x = [20.0, nan, 1.0, 60.0, 50.0]
+                y = [20.0, 5.0, 30.0, 30.0, 50.0]
+                extract_stars(image_data(image), catalog(x, y), size=(11, 11))
+            """),
+            ("extract_bad_pixels", """
+                image = stars([(20.0, 20.0), (40.0, 40.0)], (61, 61))
+                image[18, 18] = nan
+                for i in range(11):
+                    for j in range(11):
+                        image[35 + i, 35 + j] = nan
+                places = catalog([20.0, 40.0], [20.0, 40.0])
+                extract_stars(image_data(image), places, size=(11, 11))
+            """),
+            ("builder", "EPSFBuilder(oversampling=4)"),
+            ("builder_settings", """
+                EPSFBuilder(oversampling=4, shape=(50, 61), center_accuracy=1.5, maxiters=101)
+            """),
+            ("builder_small_box", """
+                EPSFBuilder(oversampling=1, recentering_boxsize=(3, 3), maxiters=1)
+            """),
+            ("build", """
+                EPSFBuilder(oversampling=1, maxiters=6)(sample())
+            """),
+            ("build_excluded", """
+                found = sample()
+                found.all_stars[3].cutout_center = (1.5, 12.0)
+                EPSFBuilder(oversampling=1, maxiters=6)(found)
+            """),
+            ("build_unmeasured", """
+                builder = EPSFBuilder(oversampling=1, maxiters=2)
+                flat = image_data(Array.ones((101, 101)))
+                builder(extract_stars(flat, catalog([30.0, 60.0], [30.0, 60.0]), size=(11, 11)))
+            """),
+            ("build_same_phase", """
+                places: list[tuple[f64, f64]] = []
+                x: list[f64] = []
+                y: list[f64] = []
+                for k in range(36):
+                    x.append(20.0 * f64(k % 6) + 20.0)
+                    y.append(20.0 * f64(k // 6) + 20.0)
+                    places.append((x[k], y[k]))
+                found = extract_stars(
+                    image_data(stars(places, (141, 141))), catalog(x, y), size=(15, 15)
+                )
+                EPSFBuilder(oversampling=1, maxiters=2)(found)
+            """),
+        ],
+    ),
 }
 
 # What an area's cases use beyond Photutils, as ours writes it, and its imports.
@@ -450,9 +528,38 @@ def init_params(x: list[f64], y: list[f64], flux: list[f64]) -> Raises[PSFInitPa
     """Where stars are, and their fluxes."""
     return PSFInitParams(Array(x), Array(y), flux=Array(flux))
 ''',
+    "epsf": '''
+def image_data(image: Array[f64, 2]) -> Array[f64, 2]:
+    """`image`, which Photutils takes as an `NDData`."""
+    return image.copy()
+
+
+def catalog(x: list[f64], y: list[f64]) -> Raises[PSFInitParams, ValueError]:
+    """Where stars are."""
+    places: Array[f64, 1] = Array.zeros(len(x))
+    others: Array[f64, 1] = Array.zeros(len(x))
+    for k in range(len(x)):
+        places[k] = x[k]
+        others[k] = y[k]
+    return PSFInitParams(places, others)
+
+
+def sample() -> Raises[EPSFStars, ValueError]:
+    """Cutouts of nine stars, each at another place in its pixel."""
+    places: list[tuple[f64, f64]] = []
+    x: list[f64] = []
+    y: list[f64] = []
+    for i in range(3):
+        for j in range(3):
+            x.append(30.0 * f64(j) + 20.0 + 0.3 * f64(j) + 0.1 * f64(i))
+            y.append(30.0 * f64(i) + 20.0 + 0.3 * f64(i) + 0.05 * f64(j))
+            places.append((x[len(x) - 1], y[len(y) - 1]))
+    return extract_stars(stars(places, (101, 101)), catalog(x, y), size=(25, 25))
+''',
 }
 OURS_IMPORTS = {
     "psf": "from photutils.psf import PSFInitParams\n",
+    "epsf": "from photutils.psf import EPSFStars, PSFInitParams\n",
 }
 
 
@@ -463,13 +570,31 @@ def init_params(x, y, flux):
     return Table({"x": x, "y": y, "flux": flux})
 
 
-SHIMS = {"init_params": init_params}
+def catalog(x, y):
+    """Where stars are, as Photutils takes them."""
+    from astropy.table import Table
+
+    return Table({"x": np.array(x, float), "y": np.array(y, float)})
+
+
+def image_data(image):
+    """`image` as Photutils' `extract_stars` takes it."""
+    from astropy.nddata import NDData
+
+    return NDData(image)
+
+
+SHIMS = {"catalog": catalog, "image_data": image_data, "init_params": init_params}
 
 if __name__ == "__main__":
     for area in sys.argv[1:] or AREAS:
         imports, cases = AREAS[area]
         ours = OURS.get(area, "")
+        shared = STARS
+        if area == "epsf":
+            image = "stars(places, (101, 101))"
+            shared += ours[ours.index("def sample") :].replace(image, f"image_data({image})")
         write(
             Path(__file__).parent, area, imports, cases, ours=STARS + ours,
-            ours_imports=OURS_IMPORTS.get(area, ""), shared=STARS, shims=SHIMS,
+            ours_imports=OURS_IMPORTS.get(area, ""), shared=shared, shims=SHIMS,
         )

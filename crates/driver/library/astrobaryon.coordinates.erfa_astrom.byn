@@ -1,0 +1,16 @@
+"""AstroPy's `astropy.coordinates.erfa_astrom` (roadmap 4.2.4.6): `ErfaAstromInterpolator`,
+which makes transforms at many times far faster by working out the Earth's place and
+orientation every few minutes and filling in between.
+
+A program hands it to the transform that wants the speed:
+
+    from astrobaryon import units as u
+    from astrobaryon.coordinates.erfa_astrom import ErfaAstromInterpolator
+
+    seen = stars.transform_to(frame, erfa_astrom=ErfaAstromInterpolator(300 * u.s))
+
+AstroPy sets it for a block, `with erfa_astrom.set(...)`; Baryon has no global setting to
+change, so the call carries it, and a transform without it is exact.
+"""
+
+from coordinates_dated_interpolator import ErfaAstromInterpolator as ErfaAstromInterpolator

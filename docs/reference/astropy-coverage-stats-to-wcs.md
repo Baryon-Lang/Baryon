@@ -277,7 +277,7 @@ first part says what each status means and how the list is checked.
 | `CompositeStretch` | Mapped | [`CompositeStretch`](astrobaryon-visualization.md) |
 | `CompositeTransform` | Mapped | [`CompositeTransform`](astrobaryon-visualization.md) |
 | `ContrastBiasStretch` | Mapped | [`ContrastBiasStretch`](astrobaryon-visualization.md) |
-| `CoordinateHelper` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
+| `CoordinateHelper` | Mapped | [`CoordinateHelper`](astrobaryon-sky-axes.md#the-two-coordinates), an element of `ax.coords` |
 | `CoordinateTransform` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
 | `CurvedTransform` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
 | `EllipticalFrame` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
@@ -306,8 +306,8 @@ first part says what each status means and how the list is checked.
 | `SqrtStretch` | Mapped | [`SqrtStretch`](astrobaryon-visualization.md) |
 | `SquaredStretch` | Mapped | [`SquaredStretch`](astrobaryon-visualization.md) |
 | `SymmetricInterval` | Mapped | [`SymmetricInterval`](astrobaryon-visualization.md) |
-| `WCSAxes` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
-| `WCSAxesSubplot` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
+| `WCSAxes` | Mapped | [`WCSAxes`](astrobaryon-sky-axes.md), of `astrobaryon.visualization.wcsaxes` |
+| `WCSAxesSubplot` | Not provided | AstroPy's older name for `WCSAxes`; [`WCSAxes`](astrobaryon-sky-axes.md) is the one here |
 | `WCSPixel2WorldTransform` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
 | `WCSWorld2PixelTransform` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |
 | `World2PixelTransform` | Not yet built | Roadmap 4.2.10: plot axes in sky coordinates |

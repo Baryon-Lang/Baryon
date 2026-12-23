@@ -163,17 +163,17 @@ Baryon and in what order the rows are built.
 
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
-| `BILINEAR` | Not yet built | 4.7.17 |
+| `BILINEAR` | Mapped | [`BILINEAR`](photutils-isophote.md#ellipsesample), an integrator's name |
 | `Ellipse` | Mapped | [`Ellipse` and `fit_image`](photutils-isophote.md#ellipse-and-fit_image); a mask is its own argument; the geometry is copied |
 | `EllipseFitter` | Mapped | Inside [`fit_image`](photutils-isophote.md#ellipse-and-fit_image) and `fit_isophote`; not public |
 | `EllipseGeometry` | Mapped | [`EllipseGeometry`](photutils-isophote.md#ellipsegeometry); `fix` is a list; `find_center` raises `ValueError` where Photutils raises `MaskError` |
 | `EllipseSample` | Mapped | [`EllipseSample`](photutils-isophote.md#ellipsesample); a mask is its own argument |
-| `INTEGRATORS` | Not yet built | 4.7.17 |
+| `INTEGRATORS` | Not provided | A dictionary from the integrators' names to Photutils' internal classes: [`integrmode`](photutils-isophote.md#ellipsesample) takes the names |
 | `Isophote` | Mapped | [`Isophote`](photutils-isophote.md#isophote-and-isophotelist); made by the fit only; no `sample`; `to_table` gives the main columns as a `DataFrame` |
 | `IsophoteList` | Mapped | [`IsophoteList`](photutils-isophote.md#isophote-and-isophotelist); indexed through `.isophotes`; `to_table` gives the main columns as a `DataFrame` |
-| `MEAN` | Not yet built | 4.7.17 |
-| `MEDIAN` | Not yet built | 4.7.17 |
-| `NEAREST_NEIGHBOR` | Not yet built | 4.7.17 |
+| `MEAN` | Mapped | [`MEAN`](photutils-isophote.md#ellipsesample), an integrator's name |
+| `MEDIAN` | Mapped | [`MEDIAN`](photutils-isophote.md#ellipsesample), an integrator's name |
+| `NEAREST_NEIGHBOR` | Mapped | [`NEAREST_NEIGHBOR`](photutils-isophote.md#ellipsesample), an integrator's name |
 | `build_ellipse_model` | Mapped | [`build_ellipse_model`](photutils-isophote.md#build_ellipse_model) |
 | `first_and_second_harmonic_function` | Mapped | [Harmonic fits](photutils-isophote.md#harmonic-fits) |
 | `fit_first_and_second_harmonics` | Mapped | [Harmonic fits](photutils-isophote.md#harmonic-fits); gives a `HarmonicFit`, not a pair |
@@ -205,18 +205,18 @@ Baryon and in what order the rows are built.
 | `CircularGaussianPRF` | Mapped | [`CircularGaussianPRF`](photutils-psf.md#the-functional-models); numbers without units |
 | `CircularGaussianPSF` | Mapped | [`CircularGaussianPSF`](photutils-psf.md#the-functional-models); numbers without units |
 | `CircularGaussianSigmaPRF` | Mapped | [`CircularGaussianSigmaPRF`](photutils-psf.md#the-functional-models); numbers without units |
-| `EPSFBuildResults` | Not yet built | 4.7.12 |
-| `EPSFBuilder` | Not yet built | 4.7.12 |
-| `EPSFFitter` | Not yet built | 4.7.12 |
-| `EPSFStar` | Not yet built | 4.7.12 |
-| `EPSFStars` | Not yet built | 4.7.12 |
+| `EPSFBuildResults` | Mapped | [`EPSFBuildResults`](photutils-epsf.md#building-the-model) |
+| `EPSFBuilder` | Mapped | [`EPSFBuilder`](photutils-epsf.md#building-the-model); no `fitter`, and `recentering_func` by name |
+| `EPSFFitter` | Not provided | Deprecated in Photutils 3.0 and removed in 4.0; `EPSFBuilder` fits |
+| `EPSFStar` | Mapped | [`EPSFStar`](photutils-epsf.md#choosing-the-stars) |
+| `EPSFStars` | Mapped | [`EPSFStars`](photutils-epsf.md#choosing-the-stars) |
 | `GaussianPRF` | Mapped | [`GaussianPRF`](photutils-psf.md#the-functional-models); numbers without units |
 | `GaussianPSF` | Mapped | [`GaussianPSF`](photutils-psf.md#the-functional-models); numbers without units |
 | `GriddedPSFModel` | Mapped | [`GriddedPSFModel`](photutils-psf.md#models-from-images); images and places as arguments, not an `NDData`; no `read` |
 | `GriddedPSFModelRead` | Not provided | The class behind `GriddedPSFModel.read`; call `stdpsf_reader` or `webbpsf_reader` |
 | `ImagePSF` | Mapped | [`ImagePSF`](photutils-psf.md#models-from-images); no `interpolator` |
 | `IterativePSFPhotometry` | Mapped | [`IterativePSFPhotometry`](photutils-psf-photometry.md#stars-that-overlap); no `fit_results`, units or `fitter` |
-| `LinkedEPSFStar` | Not yet built | 4.7.12 |
+| `LinkedEPSFStar` | Not provided | [`EPSFStars.linked`](photutils-epsf.md#choosing-the-stars) says which images are of one star |
 | `MoffatPRF` | Mapped | [`MoffatPRF`](photutils-psf.md#the-functional-models); numbers without units |
 | `MoffatPSF` | Mapped | [`MoffatPSF`](photutils-psf.md#the-functional-models); numbers without units |
 | `ONE_PLANE` | Not provided | A constant inside `GriddedPSFModel` |
@@ -231,11 +231,11 @@ Baryon and in what order the rows are built.
 | `UNIT_WEIGHT` | Not provided | A constant inside `GriddedPSFModel` |
 | `ZERO_WEIGHT` | Not provided | A constant inside `GriddedPSFModel` |
 | `decode_psf_flags` | Mapped | [`decode_psf_flags`](photutils-psf-photometry.md#the-table); no `return_bit_values` |
-| `extract_stars` | Not yet built | 4.7.12 |
+| `extract_stars` | Mapped | [`extract_stars`](photutils-epsf.md#choosing-the-stars); places in a `PSFInitParams` or a `SkyCoord` |
 | `fit_2dgaussian` | Mapped | [`fit_2dgaussian`](photutils-psf-photometry.md#one-star-or-its-width) |
 | `fit_fwhm` | Mapped | [`fit_fwhm`](photutils-psf-photometry.md#one-star-or-its-width) |
-| `grid_from_epsfs` | Not yet built | 4.7.12 |
-| `make_epsf_from_psf` | Not yet built | 4.7.12 |
+| `grid_from_epsfs` | Not provided | Deprecated in Photutils 3.0 and removed in 4.0; use `GriddedPSFModel` |
+| `make_epsf_from_psf` | Mapped | [`make_epsf_from_psf`](photutils-epsf.md#from-a-finely-drawn-psf) |
 | `make_psf_model` | Not provided | Deprecated in Photutils 3.1 and removed in 4.0 |
 | `make_psf_model_image` | Mapped | [`make_psf_model_image`](photutils-datasets.md#simulated-images); ranges in a `dict` |
 | `stdpsf_reader` | Mapped | [`stdpsf_reader`](photutils-psf.md#reading-hubble-and-webb-models) |

@@ -349,16 +349,24 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
             TerminatorKind::Raise(error) => self.raise(error)?,
             TerminatorKind::Unreachable => self.line("unreachable"),
             TerminatorKind::ParallelFor {
-                device: Some(_), ..
-            } => return Err(Unsupported::new("a loop that runs on a GPU")),
-            TerminatorKind::ParallelFor {
-                device: None,
                 body,
                 count,
                 arguments,
                 reductions,
                 accumulations,
                 target,
+                device: Some(edge),
+            } if accumulations.is_empty() => {
+                self.device_loop(*body, count, arguments, reductions, (*target, edge))?;
+            }
+            TerminatorKind::ParallelFor {
+                body,
+                count,
+                arguments,
+                reductions,
+                accumulations,
+                target,
+                device: _,
             } => self.parallel_for(*body, count, arguments, reductions, accumulations, *target)?,
         }
         Ok(())

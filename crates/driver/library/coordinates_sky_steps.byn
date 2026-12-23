@@ -22,7 +22,7 @@ from coordinates_sky import SkyCoord
 from coordinates_sky_many import any_given, frames_of, row_frames_for, rows_copy
 from coordinates_sky_many import fk4_times, times_copy, times_filled, turned_many
 from coordinates_sky_paths import fixed_path, many_paths
-from coordinates_sky_parts import equinox_time, frame_target, has_part_velocity
+from coordinates_sky_parts import equinox_time, frame_target, has_part_velocity, has_rates
 from coordinates_sky_parts import moved_held, moved_place, one_time, turned
 from math import isnan
 
@@ -64,7 +64,7 @@ def _fixed_to(
             out.obstime = equinox_time(equinox1, equinox2)
     if len(path) == 0:
         return out
-    has_motion = not isnan(c.pm_lon_coslat)
+    has_motion = has_rates(c.pm_lon_coslat, c.pm_lat)
     has_speed = not isnan(c.radial_velocity_km_s)
     part = has_part_velocity(has_motion, has_speed, c.attributes.whole_velocity)
     out.position = turned(c.position, path, part)
@@ -98,7 +98,7 @@ def sky_holding(
     out.attributes.given = c.attributes.given | frame_attributes(code)
     out.attributes.dated = frame
     out.attributes.whole_velocity = True
-    motion = not isnan(c.pm_lon_coslat) or not isnan(c.radial_velocity_km_s)
+    motion = has_rates(c.pm_lon_coslat, c.pm_lat) or not isnan(c.radial_velocity_km_s)
     out.moved = c.moved or motion
     return out
 
@@ -207,7 +207,7 @@ def _many_fixed_to(
         icrs.position.is_vector = vector
         icrs.rows = None
         return _many_fixed_to(icrs, code, equinox1, equinox2, obstime, through)
-    has_motion = any_given(c.pm_lon_coslat)
+    has_motion = any_given(c.pm_lon_coslat) or any_given(c.pm_lat)
     has_speed = any_given(c.radial_velocity_km_s)
     part = has_part_velocity(has_motion, has_speed, c.attributes.whole_velocity)
     ends = PathEnds(c.frame_code, c.equinox1, c.equinox2, code, equinox1, equinox2)
@@ -255,8 +255,8 @@ def many_holding(
     out.attributes.given = c.attributes.given | frame_attributes(code)
     out.attributes.dated = frame
     out.attributes.whole_velocity = True
-    motion = any_given(c.pm_lon_coslat) or any_given(c.radial_velocity_km_s)
-    out.moved = c.moved or motion
+    motion = any_given(c.pm_lon_coslat) or any_given(c.pm_lat)
+    out.moved = c.moved or motion or any_given(c.radial_velocity_km_s)
     return out
 
 
@@ -351,11 +351,27 @@ def many_rows_to(
     here = c.attributes.dated
     if here is not None:
         moved = rows_moved(c.position, BETWEEN, many_frames(c, here), target)
-        out = many_holding(c, moved, frame, frame.code)
-    else:
-        there = _many_fixed_to(c, ICRS_FRAME, c.equinox1, c.equinox2, None, None, obstime)
-        moved = rows_moved(there.position, FROM_ICRS, target, target)
-        out = many_holding(there, moved, frame, frame.code)
+        return many_placed_rows(c, moved, frame, obstime, rows)
+    there = many_icrs_at(c, obstime)
+    moved = rows_moved(there.position, FROM_ICRS, target, target)
+    return many_placed_rows(there, moved, frame, obstime, rows)
+
+
+def many_icrs_at(
+    c: SkyCoord[Array[f64, 1]], obstime: Time[Array[f64, 1]],
+) -> SkyCoord[Array[f64, 1]]:
+    """The positions `c`, in a frame without a date, in ICRS on their way to a frame at each
+    one's time of `obstime`."""
+    return _many_fixed_to(c, ICRS_FRAME, c.equinox1, c.equinox2, None, None, obstime)
+
+
+def many_placed_rows(
+    c: SkyCoord[Array[f64, 1]], h: Owned[HeldMany], frame: DatedFrame,
+    obstime: Time[Array[f64, 1]], rows: Rows[Array[f64, 1]],
+) -> SkyCoord[Array[f64, 1]]:
+    """The positions `c` moved to `h` in the dated `frame` at each one's time of `obstime`,
+    whose `rows` they keep."""
+    out = many_holding(c, h, frame, frame.code)
     out.obstime = obstime.copy()
     out.rows = rows_copy(rows)
     if frame.code == ALTAZ_FRAME:

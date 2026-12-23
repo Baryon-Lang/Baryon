@@ -61,6 +61,8 @@ areas! {
     profiles_warn_as_photutils: "photutils/warnings_profiles",
     /// PSF photometry in one pass and many, and the fits of a Gaussian.
     psf_photometry_warns_as_photutils: "photutils/warnings_psf",
+    /// Stars cut out for an effective PSF, and its builder.
+    epsf_warns_as_photutils: "photutils/warnings_epsf",
     /// Depths, pixel areas, figures, and clipped estimators.
     utilities_warn_as_photutils: "photutils/warnings_utils",
     /// Clipping, blocks, convolution, cosmology, black bodies, time and Earth orientation.
