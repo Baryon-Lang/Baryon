@@ -50,7 +50,9 @@ class Particle(Struct):
   end = Point.on_axis(2.5)
   ```
 - A struct answers `+`, `==`, `+=` and the other operators by defining `__add__`, `__eq__`,
-  `__iadd__` and the rest: see [Operators on structs](operators.md).
+  `__iadd__` and the rest: see [Operators on structs](operators.md). It answers `x[i]`, `len(x)`,
+  `in` and `for` by defining `__getitem__` and the rest: see
+  [Indexing, length and loops on classes](class-indexing.md).
 - A method decorated `@property` is read as an attribute, without parentheses: see
   [Properties](properties.md).
 - A struct that defines `__call__` can be called like a function, as a Python object can:

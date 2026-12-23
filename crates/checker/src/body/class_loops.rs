@@ -40,7 +40,7 @@ impl<'db> Body<'db> {
         let Some(statement) = statement else {
             return Some(self.lowerer.error(
                 iterator,
-                "a comprehension over a class is not built yet",
+                "a comprehension over a class, or `zip` of one, is not built yet",
                 "not built yet",
                 Some("write a `for` statement that appends to a list (decision 0101)"),
             ));

@@ -1,0 +1,164 @@
+# Indexing, length and loops on classes
+
+A class of the program's own answers `x[i]`, `x[i] = v`, `del x[i]`, `v in x`, `len(x)` and a
+`for` loop by defining Python's methods for them
+([decision 0101](../decisions/0101-indexing-on-user-classes.md)). The compiler finds the method
+when it checks the program and calls it directly, as it does for an [operator](operators.md).
+
+```python
+class LightCurve(Struct):
+    times: Array[f64, 1]
+    fluxes: Array[f64, 1]
+
+    def __len__(self) -> int:
+        return len(self.times)
+
+    def __getitem__(self, night: int) -> f64:
+        return self.fluxes[night]
+
+    def __setitem__(self: InOut[Self], night: int, flux: f64):
+        self.fluxes[night] = flux
+
+    def __contains__(self, time: f64) -> bool:
+        return time in self.times
+
+
+def main():
+    curve = LightCurve(Array.arange(0.0, 3.0, 1.0), Array([1.0, 0.5, 1.0]))
+    curve[1] += 0.25
+    print(curve[1], len(curve), 2.0 in curve)    # 0.75 3 True
+    for flux in curve:
+        print(flux)                              # 1.0, then 0.75, then 1.0
+```
+
+The [light curves example](../examples/light_curves.byn) uses all of this page.
+
+## The methods
+
+| Written | Calls | The method |
+| --- | --- | --- |
+| `x[i]` | `x.__getitem__(i)` | reads `self`, returns any type |
+| `x[i] = v` | `x.__setitem__(i, v)` | takes `self: InOut[Self]`, returns nothing |
+| `del x[i]` | `x.__delitem__(i)` | takes `self: InOut[Self]`, returns nothing |
+| `x[i] += v` | `__getitem__`, then `+`, then `__setitem__` | `x` and `i` are computed once |
+| `v in x`, `v not in x` | `x.__contains__(v)` | returns `bool` |
+| `len(x)` | `x.__len__()` | returns `int`; a negative length panics |
+
+A method may raise: `x["name"]` whose `__getitem__` returns `Raises[f64, KeyError]` is handled as
+any call that raises ([errors](errors.md)).
+
+A method is looked for on the class itself. One that only an [`Embed`](structs.md) field's class
+defines is not used. A class has no truth value: `if x:` is an error, and `if len(x) > 0:` says
+what is meant.
+
+## The index
+
+The index arrives as it is written. `x[-1]` passes -1, so a class that counts from the end does
+it itself: `self.items[i if i >= 0 else len(self.items) + i]`. `x[i, j]` passes one
+`tuple[int, int]`.
+
+A class may define `__getitem__`, `__setitem__`, `__delitem__` and `__contains__` more than once,
+each for another type of index or value. The index's type picks one, by the rules of
+[overloaded methods](overloads.md):
+
+```python
+class Survey(Struct):
+    curves: list[LightCurve]
+    names: list[str]
+
+    def __getitem__(self, star: int) -> str:                       # survey[0]
+        return self.names[star].copy()
+
+    def __getitem__(self, name: str) -> Raises[int, KeyError]:     # survey["vega"]
+        for k in range(len(self.names)):
+            if self.names[k] == name:
+                return k
+        raise KeyError(f"no star {name}")
+```
+
+## Slices
+
+`x[1:3]` passes a `slice`, a copy type with the fields `start`, `stop` and `step`, each
+`int | None`: `None` for a part left out. A `slice` indexes a list, a `str` or an array too, so a
+class hands it on:
+
+```python
+class Track(Struct):
+    names: list[str]
+    values: Array[f64, 1]
+
+    def __getitem__(self, rows: slice) -> Track:
+        return Track(self.names[rows], self.values[rows].copy())
+```
+
+`x[1:3, 0]` passes a `tuple[slice, int]`, and `slice(1, 3)` and `slice(1, None, 2)` write a value
+of the type. A list, a `str` or an array takes from a `slice` value what it takes from the range
+written there, with one difference: *any* negative `start` or `stop` counts back from the end,
+where in a written range only a literal such as `-1` does. A bound outside then panics, as in a
+[written range](arrays.md).
+
+## A new value, or the element itself
+
+A `__getitem__` that returns `T` gives a new value on each `x[i]`. Changing that value would
+change nothing else, so `x[i].name = "b"` and `x[i].append(v)` are errors.
+
+A `__getitem__` that returns `Borrow[T]` hands out the element where it is stored, as a list
+does. Nothing is copied, and where `x` can be changed, so can `x[i]`:
+
+```python
+class Node(Struct):
+    text: str
+    children: list[Node]
+
+    def __getitem__(self, i: int) -> Borrow[Node]:
+        return self.children[i]
+
+
+def main():
+    root = Node("root", [Node("leaf", [])])
+    root[0].text = "changed"              # changes the tree
+    print(root[0].text, root.children[0].text)
+```
+
+- Each `return` of the method names a part of `self`: a field, or an element of one, with any
+  indices. Every `return` names the same fields; only the indices may differ.
+- `x[i]` can be read, passed to a function, passed as `InOut`, indexed again, and looped over.
+- Keeping it, `child = root[0]`, is an error unless `T` is a copy type, as for a list's element.
+  Keep a copy.
+- Replacing the whole element, `root[0] = node`, still calls `__setitem__`.
+- `Borrow` is written there and nowhere else. A parameter is borrowed without a word
+  ([values and references](values-and-references.md)).
+- With errors, the method returns `Raises[Borrow[T], KeyError]`.
+
+The bounds check is made inside the method, so an index out of range panics there.
+
+Speed: reading a field of 50,000 elements through such a method takes the time of reading it
+through the list itself; a method that returns a copy of each takes as long as the copies do
+([decision 0101](../decisions/0101-indexing-on-user-classes.md) has the measurement).
+
+Under both, the [exclusivity check](values-and-references.md#places-and-overlap) takes `x[i]` for
+a part of `x`. `push(x, x[0])` is an error when `push` changes `x`: read the item into a variable
+first. Which part a method reads is not known to its callers, so `x[i]` may overlap any field of
+`x`.
+
+## Loops
+
+A class with `__len__` and a `__getitem__` that takes an `int` is looped over: `for v in x` visits
+`x[0]` to `x[len(x) - 1]`, with the length asked once, before the first pass. Python counts up
+until `IndexError` instead. A class that defines [`__iter__` or `__next__`](syntax.md#iterators)
+is looped over by those. The loop's body cannot change `x`.
+
+## What is not built yet
+
+Each of these is a compile error that names it:
+
+- `None` or `...` in a class's index.
+- A comprehension over a class, and `enumerate`, `zip` and `reversed` of one: loop over
+  `range(len(x))`.
+- `x[i] += v` where the item or `v` is a struct with [operators](operators.md), and on an element
+  handed out by `Borrow` unless it is a copy type: write `x[i] = x[i] + v`.
+- Storing an item in an unpacking or as a loop's target, `x[0], y = 1, 2`.
+- `x[i]`, `len(x)` and `in` on a type parameter whose trait lists the methods.
+- Calling a `Borrow` method by name, `x.__getitem__(0)`: write `x[0]`.
+- A `slice` value as the index of an array of `str`, an array with missing values or a
+  `DataFrame`, and as the target of an assignment into a list.

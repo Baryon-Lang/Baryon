@@ -10,6 +10,15 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.2. They become the notes of the next release.
 
+### Added
+
+- Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
+  `len(x)` and `for v in x` call `__getitem__`, `__setitem__`, `__delitem__`, `__contains__` and
+  `__len__`, with one definition for each type of index. `x[1:3]` passes a `slice`, which also
+  indexes a list, a `str` or an array. A `__getitem__` that returns `Borrow[T]` hands out the
+  element itself, so `root[0].text = "x"` changes the tree
+  ([reference](docs/reference/class-indexing.md), roadmap 3.34.3).
+
 ### Changed
 
 - Faster builds of functions with many loops: a 71-line program of array reductions builds in 1.3

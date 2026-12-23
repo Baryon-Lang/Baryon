@@ -114,8 +114,9 @@ impl<'db> Body<'db> {
         true
     }
 
-    /// Checks `target = value` where `target` is `x[i]` and `x` is a struct with a
-    /// `__setitem__` or a `__getitem__`, recording the call of `__setitem__` at `target`.
+    /// Checks `target = value` where `target` is `x[i]` and `x` is a struct of
+    /// the program's own, or one with a `__getitem__`, recording the call of `__setitem__` at
+    /// `target`.
     /// Returns `false`, doing nothing, for any other target.
     ///
     /// The value is checked first, then `x`, then the index, the order they are computed in.
@@ -131,9 +132,8 @@ impl<'db> Body<'db> {
         };
         let Some(base) = self.place_type(receiver).filter(|&base| {
             !self.is_header(base)
-                && ["__setitem__", "__getitem__"]
-                    .iter()
-                    .any(|name| !self.class_methods(base, name).is_empty())
+                && (self.class_hint(base, "__setitem__").is_some()
+                    || !self.class_methods(base, "__getitem__").is_empty())
         }) else {
             return false;
         };
@@ -243,7 +243,11 @@ impl<'db> Body<'db> {
                 .error(statement, message, "not built yet", Some(hint));
             return;
         }
+        let before = self.lowerer.diagnostics.len();
         self.augmented_value(statement, (target, current), value);
+        if self.lowerer.diagnostics.len() > before {
+            return;
+        }
         if self.typed.calls.contains_key(&Key(statement)) {
             // The value is a struct whose reflected method computes the result.
             return self.unbuilt_struct_augmented(statement);
@@ -474,6 +478,7 @@ impl<'db> Body<'db> {
                 Some(format!("it defines {}", shown.join(", "))),
             )
         };
+        let hint = hint.or_else(|| self.class_hint(base, name).map(str::to_owned));
         let label = format!("type `{found}`");
         self.lowerer
             .error(operand, &message, &label, hint.as_deref())

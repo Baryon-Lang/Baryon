@@ -230,12 +230,11 @@ impl<'db> Body<'db> {
                     "`del` removes a dict entry, not an element of `{}`",
                     self.show(base)
                 );
-                self.lowerer.error(
-                    target,
-                    &message,
-                    "not a dict",
-                    Some("a list shrinks with `xs.pop()`; an array keeps its length"),
-                );
+                let hint = self
+                    .class_hint(base, "__delitem__")
+                    .unwrap_or("a list shrinks with `xs.pop()`; an array keeps its length");
+                self.lowerer
+                    .error(target, &message, "not a dict", Some(hint));
             }
             return;
         };

@@ -40,6 +40,7 @@ mod builtins;
 mod calls;
 mod captures;
 mod class_functions;
+mod class_hints;
 mod class_items;
 mod class_loops;
 mod class_patterns;
