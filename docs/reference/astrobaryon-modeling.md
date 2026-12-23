@@ -107,6 +107,7 @@ Sersic profile: both sit within the bounds of [accuracy](#accuracy).
 | `Scale`, `Multiply` | `factor=1.0` | `factor * x`; `inverse` divides. AstroPy's two differ for units alone |
 | `CompoundModel1D`, `CompoundModel2D` | Built by `+`, `-`, `*`, `/`, `**` and `\|`, by `fix_inputs`, or from a model of your own | Models of one input, or of two, joined as AstroPy's `CompoundModel` joins them ([compound models](#compound-models)) |
 | `Model1D`, `Model2D`, `Operand1D`, `Operand2D`, `Submodel` | — | The unions of the models a compound joins ([compound models](#compound-models)) |
+| `Bounded2DModel`, `Scaled2DModel` | — | The traits of a model with a bounding box, and of one whose box takes a factor, which Photutils' [`make_model_image`](photutils-datasets.md#the-box-of-each-source) draws each source in |
 | `FittableModel`, `Fittable1DModel`, `Fittable2DModel` | — | The traits a fitter fits a model by, which every model here has and a program's own model can name ([a model of your own](astrobaryon-fitting.md#a-model-of-your-own)) |
 | `Linear1DModel`, `Linear2DModel` | — | The traits of a model linear in its parameters, which `LinearLSQFitter` solves in one step: the polynomials, `Const1D`, `Linear1D` and `Planar2D` |
 | `Parameter` | `name`, `value`, `fixed=False`, `min=None`, `max=None` | One parameter: `model.amplitude.value` reads or sets the number, `fixed` holds it during a fit, `min` and `max` bound it, and `bounds` gives both |
@@ -432,6 +433,7 @@ and one column per point: a fit of a 25 by 25 cutout with `Gaussian2D` holds 6 b
 | AstroPy | AstroBaryon | Differences |
 | --- | --- | --- |
 | `from astropy.modeling.models import Gaussian2D` | `from astrobaryon.modeling.models import Gaussian2D` | None |
+| `Gaussian2D(...).bounding_box(factor=2)`, `Box2D(...).bounding_box` | `Gaussian2D(...).bounding_box(factor=2.0)`, `Box2D(...).bounding_box` | The same numbers as `((y_low, y_high), (x_low, x_high))`, a tuple; read only, and the other models have none yet |
 | `g(x, y)`, `g.evaluate(...)`, `g.fit_deriv(...)`, `g.x_fwhm` | The same | None, to the last bit when AstroPy runs on Baryon's [correctly rounded functions](array-functions.md#correct-rounding); `fit_deriv` gives one array with a row per parameter rather than a list of arrays |
 | `g.amplitude * 2`, `g.amplitude = 3.0` | `g.amplitude.value * 2`, `g.amplitude.value = 3.0` | A parameter is not a number: read and set its `value` |
 | `g.param_names` | The same | A list rather than a tuple |

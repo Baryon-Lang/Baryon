@@ -1,0 +1,145 @@
+"""`sigma_clip`, `SigmaClip` and `sigma_clipped_stats` with `grow` against the 120 cases AstroPy
+8.0.3 recorded in `grow.txt` (see `record_grow.py`): every clipped value, every statistic and
+every bound must have AstroPy's bits, NaN matching NaN. Prints `done`, or each value that
+differs."""
+
+from astrobaryon.stats import SigmaClip, sigma_clip, sigma_clipped_stats
+from math import isnan
+
+
+def _same(got: f64, want: f64) -> bool:
+    """Whether `got` is `want`, NaN matching NaN."""
+    if isnan(want):
+        return isnan(got)
+    return got == want
+
+
+def _optional(field: str) -> Raises[f64 | None, ValueError]:
+    """The float a header field holds, or None for `None`."""
+    if field == "None":
+        return None
+    return float(field)
+
+
+def _floats(line: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats of one line."""
+    fields = line.split(" ")
+    values: Array[f64, 1] = Array.zeros(len(fields))
+    for i in range(len(fields)):
+        values[i] = float(fields[i])
+    return values
+
+
+def _flags(line: str) -> Array[bool, 1]:
+    """The `0` and `1` flags of one line."""
+    fields = line.split(" ")
+    flags: Array[bool, 1] = Array.zeros(len(fields)) != 0.0
+    for i in range(len(fields)):
+        flags[i] = fields[i] == "1"
+    return flags
+
+
+def _compare(case: int, what: str, got: Array[f64, 1], want: Array[f64, 1]) -> int:
+    """How many of `got` differ from `want`, printing each."""
+    wrong = 0
+    for i in range(len(want)):
+        if not _same(got[i], want[i]):
+            print(f"case {case} {what} {i}: {got[i]}, want {want[i]}")
+            wrong += 1
+    return wrong
+
+
+def _image(values: Array[f64, 1], rows: int, columns: int) -> Array[f64, 2]:
+    """`values` as a `rows` by `columns` image, in C order."""
+    image: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            image[i, j] = values[i * columns + j]
+    return image
+
+
+def _flat(image: Array[f64, 2]) -> Array[f64, 1]:
+    """The pixels of `image` in C order."""
+    values: Array[f64, 1] = Array.zeros(image.shape[0] * image.shape[1])
+    for i in range(image.shape[0]):
+        for j in range(image.shape[1]):
+            values[i * image.shape[1] + j] = image[i, j]
+    return values
+
+
+def _mask_image(flags: Array[bool, 1], rows: int, columns: int) -> Array[bool, 2]:
+    """`flags` as a `rows` by `columns` mask, in C order."""
+    mask: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
+    for i in range(rows):
+        for j in range(columns):
+            mask[i, j] = flags[i * columns + j]
+    return mask
+
+
+def _case(case: int, block: list[str]) -> Raises[int, ValueError]:
+    """How many values of one recorded case, its five lines `block`, the port misses."""
+    header = block[0].split(" ")
+    rows = int(header[0])
+    columns = int(header[1])
+    ndim = int(header[2])
+    axis: int | None = None
+    if header[3] != "None":
+        axis = int(header[3])
+    sigma = float(header[4])
+    lower = _optional(header[5])
+    upper = _optional(header[6])
+    maxiters: int | None = None
+    if header[7] != "None":
+        maxiters = int(header[7])
+    cenfunc = header[8].copy()
+    stdfunc = header[9].copy()
+    grow = float(header[10])
+    ddof = int(header[11])
+    mask_value = _optional(header[12])
+    data = _floats(block[1])
+    want = _floats(block[2])
+    flags = _flags(block[3])
+    last = _floats(block[4])
+    clipper = SigmaClip(sigma, lower, upper, maxiters, cenfunc, stdfunc, grow)
+    wrong = 0
+    if ndim == 1:
+        wrong += _compare(case, "clipped", clipper(data, axis), want)
+        wrong += _compare(
+            case, "sigma_clip",
+            sigma_clip(data, sigma, lower, upper, maxiters, cenfunc, stdfunc, axis, grow),
+            want,
+        )
+        stats = sigma_clipped_stats(
+            data, mask=flags, mask_value=mask_value, sigma=sigma, sigma_lower=lower,
+            sigma_upper=upper, maxiters=maxiters, cenfunc=cenfunc, stdfunc=stdfunc,
+            std_ddof=ddof, grow=grow,
+        )
+        bounds = clipper.bounds(data, axis)
+        got = Array([stats[0], stats[1], stats[2], bounds[0], bounds[1]])
+        return wrong + _compare(case, "stats and bounds", got, last)
+    image = _image(data, rows, columns)
+    wrong += _compare(case, "clipped", _flat(clipper(image, axis)), want)
+    stats = sigma_clipped_stats(
+        image, mask=_mask_image(flags, rows, columns), mask_value=mask_value, sigma=sigma,
+        sigma_lower=lower, sigma_upper=upper, maxiters=maxiters, cenfunc=cenfunc,
+        stdfunc=stdfunc, std_ddof=ddof, grow=grow,
+    )
+    return wrong + _compare(case, "stats", Array([stats[0], stats[1], stats[2]]), last)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    lines: list[str] = []
+    with open("grow.txt") as file:
+        for line in file:
+            lines.append(line.strip())
+    wrong = 0
+    cases = len(lines) // 5
+    for case in range(cases):
+        block: list[str] = []
+        for k in range(5):
+            block.append(lines[5 * case + k].copy())
+        wrong += _case(case, block)
+    if cases != 120:
+        print(f"{cases} cases, want 120")
+    elif wrong == 0:
+        print("done")

@@ -1,0 +1,139 @@
+"""The integral of a model over a pixel (roadmap 4.7.28), as `AstroPy`'s `discretize_model` with
+`mode="integrate"` takes it through `SciPy`'s `quad` and `dblquad`.
+
+Both start from QUADPACK's 21-point rule on the whole pixel, and stop there when its error estimate
+is within 1.49e-8 of the integral or of 1, as it is for any model smooth over a pixel: those pixels
+have `SciPy`'s bits. A pixel that needs more, such as one the edge of a box crosses, is halved
+where the error is largest, as QUADPACK's `dqage` does, up to 50 pieces; `SciPy` extrapolates from
+the pieces too, so there the two agree to the tolerance.
+
+Internal to the standard library: the model kernels of `astrobaryon.convolution` and Photutils'
+`make_model_image` integrate here. `AstroPy` is copyright (c) 2011-2026, The Astropy Developers,
+under the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+import warnings
+
+from astrobaryon.utils.exceptions import AstropyUserWarning
+from astrobaryon_models_fittable import Fittable1DModel, Fittable2DModel
+from integrate_kronrod import EPSILON, kronrod21_points, kronrod21_sum
+from integrate_quad import failure
+
+TOLERANCE: Final = 1.49e-8  # `quad`'s absolute and relative tolerance
+PIECES: Final = 50  # the most intervals `quad` cuts a line into
+
+
+class Line(Protocol):
+    """A function of one number, called on many at once."""
+
+    def heights(self, points: Array[f64, 1]) -> Array[f64, 1]:
+        """The function at each of `points`."""
+        ...
+
+
+class Curve[M: Fittable1DModel](Struct, Line):
+    """A model of one input as a `Line`."""
+
+    model: M  # the model
+    values: Array[f64, 1]  # its parameters' values
+
+    def heights(self, points: Array[f64, 1]) -> Array[f64, 1]:
+        """The model at each of `points`."""
+        return self.model.fit_evaluate(points, self.values)
+
+
+class Upright[M: Fittable2DModel](Struct, Line):
+    """A model of two inputs along the line of one `x`."""
+
+    model: M  # the model
+    values: Array[f64, 1]  # its parameters' values
+    x: f64  # where the line stands
+
+    def heights(self, points: Array[f64, 1]) -> Array[f64, 1]:
+        """The model at `(x, y)` for each `y` of `points`."""
+        across: Array[f64, 1] = Array.fill(len(points), self.x)
+        return self.model.fit_evaluate(across, points, self.values)
+
+
+class Strip[M: Fittable2DModel](Struct, Line):
+    """A model of two inputs integrated over a range of `y`, a function of `x`."""
+
+    model: M  # the model
+    values: Array[f64, 1]  # its parameters' values
+    low: f64  # the least `y`
+    high: f64  # the largest `y`
+
+    def heights(self, points: Array[f64, 1]) -> Array[f64, 1]:
+        """The integral over `y` at each `x` of `points`."""
+        upright = Upright(self.model.with_parameters(self.values), self.values.copy(), 0.0)
+        out: Array[f64, 1] = Array.zeros(len(points))
+        for k in range(len(points)):
+            upright.x = points[k]
+            out[k] = line_integral(upright, self.low, self.high)
+        return out
+
+
+def curve[M: Fittable1DModel](model: M, values: Array[f64, 1]) -> Curve[M]:
+    """`model` with the parameters `values`, ready to integrate over pixels."""
+    return Curve(model.with_parameters(values), values.copy())
+
+
+def strip[M: Fittable2DModel](
+    model: M, values: Array[f64, 1], low: f64, high: f64
+) -> Strip[M]:
+    """`model` with the parameters `values` over the row of pixels from `low` to `high` in `y`,
+    ready to integrate over each pixel's `x`."""
+    return Strip(model.with_parameters(values), values.copy(), low, high)
+
+
+def line_integral[L: Line](line: L, low: f64, high: f64) -> f64:
+    """The integral of `line` from `low` to `high`, with an `AstropyUserWarning` where it does
+    not reach the tolerance, with `SciPy`'s text. Calls `line` on 21 points at a time, once for
+    a smooth line and at most 99 times."""
+    area, error, whole, deviation = _rule(line, low, high)
+    bound = max(TOLERANCE, TOLERANCE * abs(area))
+    if (error <= bound and error != deviation) or error == 0.0:
+        return area
+    if error <= 100.0 * EPSILON * whole:
+        _warn(2)
+        return area
+    lows: list[f64] = [low]
+    highs: list[f64] = [high]
+    areas: list[f64] = [area]
+    errors: list[f64] = [error]
+    while len(areas) < PIECES:
+        worst = 0
+        for k in range(1, len(errors)):
+            if errors[k] > errors[worst]:
+                worst = k
+        middle = 0.5 * (lows[worst] + highs[worst])
+        left, left_error, _, _ = _rule(line, lows[worst], middle)
+        right, right_error, _, _ = _rule(line, middle, highs[worst])
+        lows.append(middle)
+        highs.append(highs[worst])
+        areas.append(right)
+        errors.append(right_error)
+        highs[worst] = middle
+        areas[worst] = left
+        errors[worst] = left_error
+        total = 0.0
+        rest = 0.0
+        for k in range(len(areas)):
+            total += areas[k]
+            rest += errors[k]
+        area = total
+        if rest <= max(TOLERANCE, TOLERANCE * abs(total)):
+            return total
+    _warn(1)
+    return area
+
+
+def _rule[L: Line](line: L, low: f64, high: f64) -> tuple[f64, f64, f64, f64]:
+    """QUADPACK's `dqk21` of `line` from `low` to `high`: the integral, its error estimate, and
+    the integrals of the absolute value and of the distance from the mean."""
+    return kronrod21_sum(line.heights(kronrod21_points(low, high)), low, high)
+
+
+def _warn(code: int):
+    """Warns with `SciPy`'s text for QUADPACK's `code`."""
+    warnings.warn(failure(code, PIECES), AstropyUserWarning)
