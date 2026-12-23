@@ -1,6 +1,6 @@
 # 0101. How a class defines indexing, membership and length
 
-Status: Proposed
+Status: Accepted
 Date: 2026-12-23
 Roadmap: 3.34.3, from idea I.504
 
@@ -44,7 +44,7 @@ the text of each of 50,000 tree nodes, each with 20 children, took 88 to 92 ms t
 returns a copy, and 1.5 to 1.7 ms through the element where it is. The copy also cannot be used to
 change the tree.
 
-## The open question: what may `x[i]` be?
+## The question: what may `x[i]` be?
 
 1. **The element itself, or a new value, as the method's `return` says.** When every `return` of
    a `__getitem__` names a part of `self`, by the same fields and any indices, as
@@ -76,9 +76,12 @@ An ordinary method shows the difference: `push(bag, bag.get(0))` compiles today,
 under every option, so no program can come to rely on it. The other way, from option 1 to option
 2, breaks every class that would then need the word.
 
-## Proposed decision
+## Decision
 
-Points 1 to 7 hold whichever option is chosen. Point 8 is option 2.
+The chief designer chose **option 2** on 2026-12-23 (card 253, "The element, marked in the
+signature"). The answer accepts points 1 to 7, which the card stated, and point 8's choice. That
+every `return` of point 8 must name the same fields is a limit of the first build, not part of the
+answer: a later build may lift it without breaking a program.
 
 1. **Reading and writing.** `x[i]` calls `x.__getitem__(i)`. `x[i] = v` calls
    `x.__setitem__(i, v)`, whose `self` is `InOut[Self]`. `del x[i]` calls `x.__delitem__(i)`.
@@ -103,9 +106,9 @@ Points 1 to 7 hold whichever option is chosen. Point 8 is option 2.
    `push(x, x[0])` is an error when `push` changes `x`, even where `x[0]` is a new value.
 7. **Found as operators are:** on the class itself, at compile time, as one direct call. An
    `Embed` field's methods are not used. A trait may list these methods.
-8. **The element itself (option 2).** A `__getitem__` declared `-> Borrow[T]` returns, at every
-   `return`, the same part of `self`, by the same fields and any indices; anything else is an
-   error there. `x[i]` can then be read, passed to a call, changed in place where `x` can be
+8. **The element itself (option 2).** A `__getitem__` declared `-> Borrow[T]` returns a part of
+   `self`: in the first build, the same fields at every `return`, with any indices; anything else
+   is an error there. `x[i]` can then be read, passed to a call, changed in place where `x` can be
    changed, and indexed again. Keeping it is an error that suggests `.copy()`, unless it is a copy
    type. A loop by point 5 borrows each element. `Borrow[T]` is allowed on `__getitem__` only:
    `root.find("a")` still gives a new value.
