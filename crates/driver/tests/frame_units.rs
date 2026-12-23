@@ -299,3 +299,74 @@ error: `Table.write` can fail with `ValueError`, which is not handled here
 fn mistakes_in_table_calls_are_named() {
     assert_eq!(check_one(TABLES), TABLES_REPORTED);
 }
+
+/// Mistakes in the calls of `TimeSeries.read`.
+const SERIES: &str = r#"
+from astrobaryon.time import Time
+from astrobaryon.timeseries import TimeSeries
+
+
+class Light(Struct):
+    time: Time
+
+
+def reads() -> Raises[None, OSError | ValueError]:
+    a = TimeSeries.read("a.fits", format="tess.fits")
+    b: DataFrame[Light] = TimeSeries.read(format="tess.fits")
+    c: DataFrame[Light] = TimeSeries.read("a.fits")
+    d: DataFrame[Light] = TimeSeries.read("a.fits", format="tess.fits", time_column="t")
+
+
+def forgets():
+    curve: DataFrame[Light] = TimeSeries.read("a.fits", format="tess.fits")
+"#;
+
+/// What the checker reports for [`SERIES`], in source order.
+const SERIES_REPORTED: &str = r#"error: `TimeSeries.read` needs the frame's type from the context
+  --> main.byn:10:9
+   |
+10 |     a = TimeSeries.read("a.fits", format="tess.fits")
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ which columns, of which types?
+   = note: a compiled program must know the columns before it reads the file: write them as the fields of a struct and annotate the variable, `curve: DataFrame[Light] = TimeSeries.read(path, format="tess.fits")`
+
+error: `TimeSeries.read` takes the path of the file
+  --> main.byn:11:27
+   |
+11 |     b: DataFrame[Light] = TimeSeries.read(format="tess.fits")
+   |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
+   = note: for example `curve: DataFrame[Light] = TimeSeries.read(path, format="tess.fits")`
+
+error: `TimeSeries.read` needs `format=`
+  --> main.byn:12:27
+   |
+12 |     c: DataFrame[Light] = TimeSeries.read("a.fits")
+   |                           ^^^^^^^^^^^^^^^^^^^^^^^^^ which telescope's file?
+   = note: write `format="tess.fits"` or `format="kepler.fits"`, as in AstroPy
+
+error: `TimeSeries.read` does not take `time_column`
+  --> main.byn:13:73
+   |
+13 |     d: DataFrame[Light] = TimeSeries.read("a.fits", format="tess.fits", time_column="t")
+   |                                                                         ^^^^^^^^^^^ not a keyword it has
+   = note: it takes the path, `format=` and `columns=`
+
+error: `TimeSeries.read` can fail with `OSError`, which is not handled here
+  --> main.byn:17:31
+   |
+17 |     curve: DataFrame[Light] = TimeSeries.read("a.fits", format="tess.fits")
+   |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `OSError`
+   = note: catch it with `try:` and `except OSError:`, or let it pass on by declaring `-> Raises[None, OSError]`
+
+error: `TimeSeries.read` can fail with `ValueError`, which is not handled here
+  --> main.byn:17:31
+   |
+17 |     curve: DataFrame[Light] = TimeSeries.read("a.fits", format="tess.fits")
+   |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `ValueError`
+   = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, ValueError]`"#;
+
+/// `TimeSeries.read` is checked as `Table.read` is, and needs its `format=` too (roadmap
+/// 4.2.6.10).
+#[test]
+fn mistakes_in_reading_a_light_curve_are_named() {
+    assert_eq!(check_one(SERIES), SERIES_REPORTED);
+}

@@ -3,9 +3,8 @@ seconds from an epoch to each of many times, the fold of those seconds on a peri
 of a Kepler or TESS light curve, and the rows of each time bin with a reduction of one column
 over every bin, as `astropy.timeseries` 8.0.3 computes them.
 
-AstroPy's `TimeSeries` and `BinnedTimeSeries` hold these as columns of a table; what holds them
-in Baryon waits for a choice of the chief designer (card 221), so this file keeps only the
-arithmetic each choice needs, and no program imports it yet.
+AstroPy's `TimeSeries` and `BinnedTimeSeries` hold these as columns of a table. This file keeps only
+the arithmetic, on times and arrays, and no program imports it.
 
 Times are in seconds relative to an epoch. AstroPy takes a bin's edges in `long double`
 seconds; here they are `f64` seconds, the same for every time a light curve holds (a sector is

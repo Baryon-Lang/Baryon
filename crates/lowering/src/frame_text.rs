@@ -375,6 +375,7 @@ impl<'db> Builder<'db> {
             "astrobaryon_table_ecsv_write",
             "astrobaryon_table_ecsv_times",
             "astrobaryon_table_fits",
+            "astrobaryon_light_curves",
             "frame_csv",
             "frame_csv_types",
             "frame_csv_write",

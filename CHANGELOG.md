@@ -32,6 +32,9 @@ each may carry new features as well as fixes.
   field's unit, `Table.write` writes the units as AstroPy does, and `Table.info` lists the columns.
   A unit, a time's scale or a position's frame that would be lost is an error
   ([reference](docs/reference/astrobaryon-table.md#fits-files), roadmap 4.2.6.7).
+- **`TimeSeries.read(path, format="tess.fits")`**, and `"kepler.fits"`, reads a light curve into a
+  `DataFrame` whose `time` column holds times, with the rows that have none dropped, as AstroPy does
+  ([reference](docs/reference/astrobaryon-timeseries.md#timeseriesread), roadmap 4.2.6.10).
 - **`Table.info(path)`** lists a file's columns with their types, units, missing values and
   descriptions, and its notes. `info.struct("Star")` writes the struct and the `Table.read` call that
   read the file, to paste into a program (roadmap 4.2.6.8).

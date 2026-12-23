@@ -358,6 +358,7 @@ mod integer_checks;
 mod iterators;
 mod kept_axes;
 mod lanes;
+mod light_curves;
 mod list_contains;
 mod lists;
 mod loops;
