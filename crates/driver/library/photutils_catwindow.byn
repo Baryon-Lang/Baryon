@@ -1,0 +1,115 @@
+"""The part of the images that one source of Photutils-Baryon's `SourceCatalog` keeps when it is
+taken from the catalog by its place (roadmap 4.7.36), so that a loop over the sources copies the
+surroundings of each and not the whole images. Photutils shares the images instead. Internal to
+`photutils.segmentation`.
+"""
+
+from math import ceil, isfinite
+
+from photutils_catkron import Ellipses, Kron
+from photutils_catmeasure import Inputs
+
+_MARGIN: Final = 32.0  # the pixels kept past a source's bounding box, on every side
+_SLACK: Final = 3.0  # what an aperture reads past its radius: partial and mirrored pixels
+
+
+class Window(Struct):
+    """A part of the images a catalog holds, in their own rows and columns."""
+
+    top: int  # its first row
+    bottom: int  # one past its last row
+    left: int  # its first column
+    right: int  # one past its last column
+
+
+def everything(inputs: Inputs) -> Window:
+    """All that the catalog holds of its images."""
+    return Window(0, inputs.data.shape[0], 0, inputs.data.shape[1])
+
+
+def surroundings(
+    inputs: Inputs, shape: Ellipses, kron: Kron, kron_params: Array[f64, 1], k: int,
+) -> Window:
+    """What the source at the place `k` keeps: its bounding box and 32 pixels about it, and
+    twice its Kron aperture's semimajor axis about its centroid. `shape` and `kron` hold that
+    source alone."""
+    top = float(inputs.boxes[k, 0] - inputs.top) - _MARGIN
+    bottom = float(inputs.boxes[k, 1] - inputs.top) + _MARGIN
+    left = float(inputs.boxes[k, 2] - inputs.left) - _MARGIN
+    right = float(inputs.boxes[k, 3] - inputs.left) + _MARGIN
+    reach = 2.0 * kron_reach(shape, kron.radius, kron_params, 0) + _SLACK
+    x = shape.xcen[0] - float(inputs.left)
+    y = shape.ycen[0] - float(inputs.top)
+    if isfinite(x) and isfinite(y) and isfinite(reach):
+        top = min(top, y - reach)
+        bottom = max(bottom, y + reach)
+        left = min(left, x - reach)
+        right = max(right, x + reach)
+    rows, columns = inputs.data.shape
+    return Window(
+        int(max(top, 0.0)), int(ceil(min(bottom, float(rows)))),
+        int(max(left, 0.0)), int(ceil(min(right, float(columns)))),
+    )
+
+
+def kron_reach(
+    shapes: Ellipses, radius: Array[f64, 1], kron_params: Array[f64, 1], k: int,
+) -> f64:
+    """The semimajor axis of source `k`'s Kron aperture under `kron_params` and the Kron radii
+    `radius`, pixels, or the circular radius where that is 0."""
+    reach = shapes.a[k] * radius[k] * kron_params[0]
+    if reach == 0.0 and kron_params.shape[0] == 3:
+        return kron_params[2]
+    return reach
+
+
+def placed(shapes: Owned[Ellipses], inputs: Inputs) -> Ellipses:
+    """`shapes` with their centroids counted from the first pixel of the images held."""
+    shapes.xcen = shapes.xcen - float(inputs.left)
+    shapes.ycen = shapes.ycen - float(inputs.top)
+    return shapes
+
+
+def boxes_held(inputs: Inputs) -> Array[int, 2]:
+    """The sources' bounding boxes, counted from the first pixel of the images held."""
+    boxes = inputs.boxes.copy()
+    for k in range(boxes.shape[0]):
+        boxes[k, 0] -= inputs.top
+        boxes[k, 1] -= inputs.top
+        boxes[k, 2] -= inputs.left
+        boxes[k, 3] -= inputs.left
+    return boxes
+
+
+def check_held(
+    inputs: Inputs, shapes: Ellipses, k: int, across: f64, up: f64,
+) -> Raises[None, ValueError]:
+    """Raises `ValueError` when an aperture reaching `across` columns and `up` rows from the
+    centroid of source `k`, as `placed` counts it, needs pixels of the image that the catalog
+    does not hold."""
+    x = shapes.xcen[k]
+    y = shapes.ycen[k]
+    if shapes.all_masked[k] or not isfinite(x) or not isfinite(y):
+        return
+    if not isfinite(across) or not isfinite(up):
+        return
+    rows, columns = inputs.data.shape
+    held = inputs.left == 0 or x - across - _SLACK >= 0.0
+    held = held and (inputs.top == 0 or y - up - _SLACK >= 0.0)
+    held = held and (
+        inputs.left + columns == inputs.columns or x + across + _SLACK <= float(columns)
+    )
+    held = held and (inputs.top + rows == inputs.rows or y + up + _SLACK <= float(rows))
+    if not held:
+        raise ValueError(
+            f"source {inputs.labels[k]} was taken from its catalog with [i], which keeps the "
+            + "image around it alone; take it with select_label to measure further out"
+        )
+
+
+def whole_image(inputs: Inputs) -> Array[f64, 2]:
+    """An image as large as the whole one, with the data held in its place and 0 elsewhere."""
+    image: Array[f64, 2] = Array.zeros((inputs.rows, inputs.columns))
+    rows, columns = inputs.data.shape
+    image[inputs.top:inputs.top + rows, inputs.left:inputs.left + columns] = inputs.data
+    return image
