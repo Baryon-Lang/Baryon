@@ -71,6 +71,6 @@ def main():
     assert_eq!(
         report,
         "panic: assertion failed: fp and xp are not of the same length.\n  \
-         --> <std>/arrays.byn:182:5\n"
+         --> <std>/arrays.byn:186:5\n"
     );
 }

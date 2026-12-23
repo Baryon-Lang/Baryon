@@ -8,6 +8,10 @@ writes as NumPy's does, byte for byte, and fails with NumPy's `ValueError`s, wor
 
 from arrays_text import read_table
 
+# The elements `argmax` and `argmin` ask one question of at a time: enough that the question is
+# rare, few enough that searching them costs little.
+_STRETCH: Final = 1024
+
 
 def loadtxt(
     fname: str,
@@ -339,13 +343,36 @@ def diff[T: Number](a: Array[T, 1]) -> Array[T, 1]:
 def argmax[T: Number](a: Array[T, 1]) -> int:
     """`a.argmax()`: the position of the largest element of a rank-1 array, the first of them
     when several are equal, as NumPy gives. A NaN counts as the largest, so the position of
-    the first NaN is the result. An empty array panics, where NumPy raises `ValueError`."""
+    the first NaN is the result. An empty array panics, where NumPy raises `ValueError`.
+
+    After the first stretch, only one with an element above the best so far, or a NaN, is
+    searched element by element: whether it has one is asked several elements at a time. The
+    last element is looked at first, which settles it for rising data."""
     assert len(a) > 0, "attempt to get argmax of an empty sequence"
+    if len(a) <= _STRETCH:
+        return _argmax_of(a)
+    best = _argmax_of(a[:_STRETCH])
+    for first in range(_STRETCH, len(a), _STRETCH):
+        limit = a[best]
+        if limit != limit:
+            return best
+        stop = min(len(a), first + _STRETCH)
+        above = not (a[stop - 1] <= limit)
+        if not above:
+            for value in a[first:stop]:
+                above |= not (value <= limit)
+        if above:
+            best = first + _argmax_of(a[first:stop])
+    return best
+
+
+def _argmax_of[T: Number](row: Array[T, 1]) -> int:
+    """`argmax` of a `row` that is not empty, by comparing its elements one by one."""
     best = 0
-    for i in range(len(a)):
-        if a[i] != a[i]:
+    for i in range(len(row)):
+        if row[i] != row[i]:
             return i
-        if a[i] > a[best]:
+        if row[i] > row[best]:
             best = i
     return best
 
@@ -353,13 +380,33 @@ def argmax[T: Number](a: Array[T, 1]) -> int:
 def argmin[T: Number](a: Array[T, 1]) -> int:
     """`a.argmin()`: the position of the smallest element of a rank-1 array, the first of them
     when several are equal, as NumPy gives. The position of the first NaN is the result when
-    there is one. An empty array panics, where NumPy raises `ValueError`."""
+    there is one. An empty array panics, where NumPy raises `ValueError`. Searched as `argmax`
+    is."""
     assert len(a) > 0, "attempt to get argmin of an empty sequence"
+    if len(a) <= _STRETCH:
+        return _argmin_of(a)
+    best = _argmin_of(a[:_STRETCH])
+    for first in range(_STRETCH, len(a), _STRETCH):
+        limit = a[best]
+        if limit != limit:
+            return best
+        stop = min(len(a), first + _STRETCH)
+        below = not (a[stop - 1] >= limit)
+        if not below:
+            for value in a[first:stop]:
+                below |= not (value >= limit)
+        if below:
+            best = first + _argmin_of(a[first:stop])
+    return best
+
+
+def _argmin_of[T: Number](row: Array[T, 1]) -> int:
+    """`argmin` of a `row` that is not empty, by comparing its elements one by one."""
     best = 0
-    for i in range(len(a)):
-        if a[i] != a[i]:
+    for i in range(len(row)):
+        if row[i] != row[i]:
             return i
-        if a[i] < a[best]:
+        if row[i] < row[best]:
             best = i
     return best
 
