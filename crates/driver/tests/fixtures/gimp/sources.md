@@ -227,6 +227,24 @@ Read alike: 40 palettes and 58 patterns by a reader in Python, and 36 gradients 
 formulas the page does not give and the author remembers, and Photoshop's brushes (ABR), which
 Adobe's published format does not describe.
 
+## Rendering (`images.render`, `images_render_noise`, `images_render_cells`,
+`images_render_patterns`, `images_render_fractals`)
+
+GIMP's manual says what each filter of its Render menu is for. The random numbers are Baryon's own.
+
+| Function | Source |
+| --- | --- |
+| `lattice_noise` | Published: Perlin (2002), "Improving noise"; Gustavson and McEwan (2022), "Tiling simplex noise and flow noise in two and three dimensions"; Perlin (1985), "An image synthesizer", for octaves and turbulence. Their hashes are replaced by a table that `random.Philox` draws. Within 0.0000001 of the formulas in NumPy |
+| `scattered`, `nearest` | Published: Worley (1996), "A cellular texture basis function". Minkowski's distances for every shape between a diamond and a square. Within 0.0000001 of NumPy, which tries every point |
+| `checked`, `ruled` | Plain geometry: the share of each pixel that is covered |
+| `rippled` | Published: Young's rule of superposition (1802) |
+| `escapes` | Published: Peitgen and Richter (1986), "The Beauty of Fractals"; Vepstas (1997), "Renormalizing the Mandelbrot escape", for parts of a round. The Mandelbrot set has the area of the literature, 1.51 |
+| `gradient_map` | GIMP's manual for what it is for. Brightness is the grey of `convert("L")` |
+
+GIMP's Solid Noise and Plasma have no function of their own: octaves of noise do the same. What the
+author remembers of their code is not used. Left out of its Fractal Explorer: Barnsley 1 to 3, Spider
+and Man-o-War, whose formulas were not found in a source that may be read.
+
 ## Retouching (`images.retouch`, `images_retouch_move`, `images_retouch_heal`, `images_retouch_light`)
 
 | Function | Source |

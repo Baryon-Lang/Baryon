@@ -70,6 +70,8 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `heal.byn` | The program that checks `heal` against exact solutions of its equation |
 | `smudge.byn` | The program that drags colours with `Brush.smudge` and lightens with `dodge`, against numbers worked out by hand |
 | `symmetry.byn` | The program that checks where mirrored, turned and tiled copies of a path lie |
+| `render_noise.byn` | The program that checks noise and cells: their values, tiles and errors |
+| `render_patterns.byn` | The program that checks patterns, the Mandelbrot and Julia sets, and `gradient_map` |
 | `font_default.byn` | The program that checks the built-in font, and the characters that it lacks |
 | `fonts.byn` | The program that checks `images.fonts` as a program calls it, and every error |
 | `font.py` | The script that draws that font with fontTools |

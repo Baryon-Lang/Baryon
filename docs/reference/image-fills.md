@@ -136,7 +136,7 @@ def main() -> Raises[None, ValueError]:
 
 `gradient_map(image, stops, repeats=1.0)` gives each pixel the colour that its brightness has among
 `stops`, black the first and white the last. With `repeats` it goes through them that many times,
-which shows bands of equal height or, on a fractal, of equal count.
+which shows bands of equal height or, on a [fractal](image-render.md#fractals), of equal count.
 
 ```python
 from images import Image

@@ -1,0 +1,75 @@
+"""Internal file of the image library (roadmap 4.8.11.2): the Mandelbrot set and Julia sets, for
+`images.render`. A program cannot import this file.
+
+Every pixel is a number z of the complex plane, which is squared and moved by c over and over. What
+is drawn is how many rounds it takes to leave for good.
+
+Sources: Peitgen and Richter, "The Beauty of Fractals" (Springer, 1986), for the sets and the
+potential that gives counts between whole ones; Vepstas, "Renormalizing the Mandelbrot escape"
+(1997), <https://linas.org/art-gallery/escape/escape.html>, for the count's formula. GIMP's source
+was not read.
+"""
+
+from math import log
+
+# Where a number counts as gone, squared. Any above 4 will do, but the larger it is, the smoother
+# are the counts between whole ones: 1000 is off by less than 0.002.
+_GONE: Final = 1000000.0
+
+
+def escapes(
+    size: tuple[int, int],
+    center: tuple[f64, f64],
+    width: f64,
+    c: tuple[f64, f64] | None,
+    rounds: int,
+) -> Array[f32, 2]:
+    """How many of `rounds` each number takes to leave, as a share of them; 1 when it stays. The
+    middle of the picture is `center`, with the second part of a number growing upward, and the
+    picture is `width` wide.
+
+    With `c` the numbers begin at the pixels: a Julia set. Without it they begin at 0 and the
+    pixels are c: the Mandelbrot set."""
+    shares = Array.zeros((size[1], size[0]), f32)
+    columns = size[0]
+    step = width / float(columns)
+    # Counted from the middle, so that both halves of a symmetric set are rounded alike.
+    aside, above = 0.5 * float(columns - 1), 0.5 * float(size[1] - 1)
+    fixed = c is not None
+    real, imaginary = 0.0, 0.0
+    if c is not None:
+        real, imaginary = c[0], c[1]
+    for row in prange(size[1]):
+        y = center[1] + step * (above - float(row))
+        for column in range(columns):
+            x = center[0] + step * (float(column) - aside)
+            if fixed:
+                shares[row, column] = f32(_left_after(x, y, real, imaginary, rounds))
+            elif _stays(x, y):
+                shares[row, column] = 1.0
+            else:
+                shares[row, column] = f32(_left_after(0.0, 0.0, x, y, rounds))
+    return shares
+
+
+def _stays(x: f64, y: f64) -> bool:
+    """Whether the number is in the heart of the Mandelbrot set or the disc to its left, which
+    need no counting."""
+    near = (x - 0.25) * (x - 0.25) + y * y
+    heart = near * (near + (x - 0.25)) <= 0.25 * y * y
+    return heart or (x + 1.0) * (x + 1.0) + y * y <= 0.0625
+
+
+def _left_after(x: f64, y: f64, real: f64, imaginary: f64, rounds: int) -> f64:
+    """After which share of `rounds` the number `x`, `y` is gone, with parts of a round; 1 when it
+    stays."""
+    a, b = x, y
+    for count in range(rounds):
+        across, down = a * a, b * b
+        far = across + down
+        if far > _GONE:
+            part = float(count) + 1.0 - log(0.5 * log(far)) / log(2.0)
+            return max(0.0, min(1.0, part / float(rounds)))
+        b = 2.0 * a * b + imaginary
+        a = across - down + real
+    return 1.0
