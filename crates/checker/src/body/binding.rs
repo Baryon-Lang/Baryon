@@ -56,6 +56,9 @@ impl<'db> Body<'db> {
             // makes `2` an `f32`, as `x: f32 = 2` does.
             // `path.name = "x"` is reported before `change`, which would add that a borrowed
             // `path` cannot change; a part reached through a field is reported once typed.
+            if self.hdu_data_store(target, value) {
+                return;
+            }
             if self.path_part_changed(target) || self.property_changed(target) {
                 self.expression(value, None);
                 return;
