@@ -233,8 +233,10 @@ What the audit found, and what came of it:
 - **Gathers.** `x[columns[e]]` in `conjugate_gradient` is checked on every access, 0.5 s of its
   2.2 s; Fortran checks nothing. Idea I.44 would check the index array once.
 - **Indices that add two values.** Roadmap 3.2 did not hoist the check of an index such as the
-  FFT's `top = block + k`. Roadmap 2.15, from idea I.45, does. The `fft` kernel takes the same
-  time, 0.87 s: its loop still checks `twiddle_re[k * stride]`, an index that is a product.
+  FFT's `top = block + k`. Roadmap 2.15, from idea I.45, does, and roadmap 2.17 an index that is a
+  product, `twiddle_re[k * stride]`. With both, the `fft` kernel's inner loop has no checks: 4,000
+  transforms of 4,096 points take 0.24 s instead of 0.27 s. At the reference size, a million
+  points, memory sets the pace and the time is the same, 0.9 s, which is also the C++ program's.
 
 ## Compile speed
 
