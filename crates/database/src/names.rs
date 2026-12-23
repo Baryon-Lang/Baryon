@@ -164,7 +164,8 @@ pub const BUILTINS: [&str; 67] = [
 /// chief designer, 2026-12-09).
 /// `hashlib` is roadmap 1.13.22's SHA-1, SHA-256 and SHA-512, with Python's names, and
 /// `xml.etree.ElementTree` roadmap 3.28.1's XML reader and writer.
-pub const STANDARD_MODULES: [&str; 65] = [
+/// `re` is roadmap 3.26's regular expressions, named as Python's `re` is.
+pub const STANDARD_MODULES: [&str; 66] = [
     "math",
     "random",
     "sys",
@@ -194,6 +195,7 @@ pub const STANDARD_MODULES: [&str; 65] = [
     "base64",
     "hashlib",
     "xml.etree.ElementTree",
+    "re",
     "erfa",
     "astrobaryon.utils.exceptions",
     "astrobaryon.utils.iers",
