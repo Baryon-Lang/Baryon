@@ -115,11 +115,9 @@ has a Baryon form that rules already settle, so the port needs no new language r
   column Photutils has; input that makes no sense panics, as wrong shapes do elsewhere. Every
   case is listed in the transition guide.
 - **Tables are DataFrames.** Photutils returns AstroPy `QTable`s. In Baryon each result is a
-  `DataFrame` whose schema is a struct, with Photutils' column names. `to_table(columns=[...])`
-  takes its schema from the context, as `read_csv` does
-  ([decision 0045](../decisions/0045-dataframe.md)), so the compiler checks every column a
-  program reads. Units on columns arrive with AstroBaryon's tables (4.2.6); until then each
-  column's unit is in its documentation.
+  `DataFrame` whose schema is a struct, with Photutils' column names. A table of other
+  columns is a `DataFrame` that names them with their values, with units where the program gives
+  them (4.7.44), so the compiler checks every column a program reads.
 - **Inputs are arrays.** Photutils accepts NumPy arrays, `Quantity` arrays and `NDData`.
   Baryon takes `Array[f64, 2]` with `error=` and `mask=` keywords, as Photutils does for plain
   arrays; `NDData` inputs follow 4.2.15, and units on images follow 3.35 and 4.2.3.
@@ -278,6 +276,10 @@ table: DataFrame[Shapes] = catalog.to_table(columns=["label", "xcentroid", "ycen
 name and type. `catalog.to_table()` with no columns gives Photutils' default set, in a schema
 the library defines.
 
+As built (roadmap 4.7.44), a table of other columns names them with their values, which needs no
+struct and takes units: `DataFrame({"label": catalog.label, "area": catalog.area * u.pix**2})`.
+The chief designer settled on that form alone: `to_table(columns=...)` is not provided.
+
 ## The second comparison
 
 Rows 4.7.2 to 4.7.23 were planned from Photutils' 197 public names. On 2026-12-23, with every name
@@ -295,7 +297,7 @@ those names in 3.1.1, and every chapter of its user guide. What it found is rows
 | 4.7.29 | The rest of the polygons | `from_vertices` is how a region is drawn |
 | 4.7.30 | The rest of PSF photometry | Fitters and finders of one's own |
 | 4.7.31 | `NDData` inputs, angles with units | Saves unpacking an image by hand |
-| 4.7.32 | Images with units | Needs a design first |
+| 4.7.32 | Images with units | Built: the results carry the unit's name and the numbers stay plain, because an image's unit is known only when the program runs |
 | 4.7.33 | The missing guide chapters | Each uses what is built today |
 | 4.7.34 | Estimators, windows and penalties of one's own | Few programs write one |
 
