@@ -379,8 +379,11 @@ first, `[key.copy() for key in d]`.
   compare the lengths with `len` first.
 - `reversed(values)` gives the elements from the last to the first. It takes a sequence whose
   length is known, so not `enumerate` or `zip`; reverse the sequences inside instead,
-  `zip(reversed(a), reversed(b))`. Text is reversed with `text[::-1]`, since `reversed` of a `str`
-  is not built yet.
+  `zip(reversed(a), reversed(b))`. Of a `str` it gives the characters from the last, from a copy
+  of the text turned round once before the loop, as `text[::-1]` makes; of anything else it copies
+  nothing.
+- A `range` inside them may have a step known only when the program runs; a step of zero panics,
+  as in a plain loop.
 
 ```python
 def main():

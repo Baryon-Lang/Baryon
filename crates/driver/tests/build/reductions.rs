@@ -1,5 +1,6 @@
 //! `sum`, `min` and `max` of a sequence built and run (roadmap 1.13.13).
 
+use super::examples::prints;
 use super::{baryon_build, package, panic_report, stderr};
 use std::process::Command;
 
@@ -33,6 +34,27 @@ def main():
         String::from_utf8_lossy(&ran.stdout),
         "1.0 0.6 1.0\n6 16 3.5 1.3\n1.8 1.0 1e+17\n0.0 inf inf nan\n1 3 1.5 7.25\n7.0 1.0 4.0\n"
     );
+}
+
+/// `sum(array, start)` is `start + array.sum()` in their common type (roadmap 1.7.56), as
+/// `numpy.sum(array, initial=start)` gives it, for an array held, computed in the call, viewed
+/// and empty. Integers add exactly before a float start, and narrow ones cannot overflow.
+#[test]
+fn sum_of_an_array_starts_from_a_number() {
+    let program = r"
+def main():
+    a = Array([0.1, 0.2, 0.3])
+    print(sum(a, 1.0), sum(a, start=2), sum(a * 2.0, 0.5), sum(a[1:], 1.0), sum(a) + 1.0)
+    small = Array([u8(200), u8(100)])
+    print(sum(small, 0.5), sum(small * u8(1), 0.5), sum(Array.zeros(0), 4.0))
+    print(sum(Array([1, 2, 3]), 10), sum(Array([f32(0.1), f32(0.2)]), f32(1.0)))
+";
+    prints(
+        "builtins-sum-start",
+        program,
+        "1.6 2.6 1.7000000000000002 1.5 1.6\n300.5 300.5 4.0\n16 1.3\n",
+    )
+    .unwrap();
 }
 
 /// A NaN anywhere in a list makes its `min` and `max` NaN, as for an array, wherever the NaN

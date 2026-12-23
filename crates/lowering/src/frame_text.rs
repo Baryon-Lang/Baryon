@@ -366,7 +366,8 @@ impl<'db> Builder<'db> {
     /// calls into: `<std>/frames.byn`, `<std>/astrobaryon_table_ecsv.byn`,
     /// `<std>/astrobaryon_table_ecsv_write.byn`, `<std>/astrobaryon_table_ecsv_times.byn`,
     /// `<std>/astrobaryon_table_ecsv_positions.byn`,
-    /// `<std>/astrobaryon_table_fits.byn`,
+    /// `<std>/astrobaryon_table_fits.byn`, `<std>/astrobaryon_table_fits_times.byn`,
+    /// `<std>/astrobaryon_table_fits_positions.byn`,
     /// `<std>/frame_csv.byn`, `<std>/frame_csv_types.byn`,
     /// `<std>/frame_csv_write.byn`, `<std>/frame_joins.byn`, `<std>/frame_missing.byn`,
     /// `<std>/frame_outer.byn`, `<std>/frame_masks.byn`, `<std>/frame_order.byn`,
@@ -374,7 +375,7 @@ impl<'db> Builder<'db> {
     /// `<std>/frame_parquet.byn`, `<std>/frame_parquet_text.byn`,
     /// `<std>/frame_parquet_types.byn`, `<std>/frame_parquet_whole.byn`,
     /// `<std>/frame_parquet_put.byn` and `<std>/frame_parquet_write.byn`,
-    /// `<std>/text_repeats.byn` and, last,
+    /// `<std>/sort_keys.byn`, `<std>/text_repeats.byn` and, last,
     /// `<std>/arrays.byn`. In that last file `argmax`, `argmin`, `cumsum`, `cumprod` and
     /// `nonzero` are the array methods of those names, and `put_where` and `put_at` write an
     /// array to chosen elements. `None` when no file defines `name`. Costs one pass over the
@@ -387,6 +388,8 @@ impl<'db> Builder<'db> {
             "astrobaryon_table_ecsv_times",
             "astrobaryon_table_ecsv_positions",
             "astrobaryon_table_fits",
+            "astrobaryon_table_fits_times",
+            "astrobaryon_table_fits_positions",
             "astrobaryon_light_curves",
             "frame_csv",
             "frame_csv_types",
@@ -408,6 +411,7 @@ impl<'db> Builder<'db> {
             "frame_parquet_types",
             "frame_parquet_whole",
             "frame_parquet_write",
+            "sort_keys",
             "text_repeats",
             "arrays",
         ]

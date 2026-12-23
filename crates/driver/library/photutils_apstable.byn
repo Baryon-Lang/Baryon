@@ -1,0 +1,56 @@
+"""Photutils-Baryon's `ApertureStats` table (roadmap 4.7.25): the row type of `to_table()`, one
+per aperture, with Photutils 3.1.1's default columns. Internal to `photutils.aperture`, which
+re-exports `ApertureStatsRow`.
+
+Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+
+class ApertureStatsRow(Struct):
+    """One row of the table of an `ApertureStats`, Photutils' default columns of `to_table()`
+    but `sky_centroid`, which needs a WCS: plain numbers, in pixels, degrees and the data's
+    units, NaN where Photutils has None."""
+
+    id: int  # the aperture's id
+    x_centroid: f64  # the centroid's x, pixels
+    y_centroid: f64  # the centroid's y, pixels
+    sum: f64  # the sum by `sum_method`
+    sum_err: f64  # its 1-sigma error; NaN without an error image
+    sum_aper_area: f64  # the area `sum` covers, square pixels
+    center_aper_area: f64  # the pixels the other statistics use, square pixels
+    min: f64  # the smallest value
+    max: f64  # the largest value
+    mean: f64  # the mean value
+    median: f64  # the median value
+    mode: f64  # the mode, `3 * median - 2 * mean`
+    std: f64  # the standard deviation
+    mad_std: f64  # the standard deviation from the median absolute deviation
+    var: f64  # the variance
+    biweight_location: f64  # the biweight location
+    biweight_midvariance: f64  # the biweight midvariance
+    fwhm: f64  # the circularized full width at half maximum, pixels
+    semimajor_axis: f64  # the ellipse's semimajor axis, pixels
+    semiminor_axis: f64  # its semiminor axis, pixels
+    orientation: f64  # its major axis from the x axis, counterclockwise, degrees
+    eccentricity: f64  # its eccentricity
+    flags: int  # the flag bits
+
+
+def stats_rows(
+    ids: Array[int, 1], values: list[Array[f64, 1]], flags: Array[int, 1],
+) -> list[ApertureStatsRow]:
+    """The table's rows from the apertures' `ids`, `flags` and `values`: the columns
+    `x_centroid` to `eccentricity` in the order of `ApertureStatsRow`."""
+    rows: list[ApertureStatsRow] = []
+    for k in range(ids.shape[0]):
+        rows.append(ApertureStatsRow(
+            id=ids[k], x_centroid=values[0][k], y_centroid=values[1][k], sum=values[2][k],
+            sum_err=values[3][k], sum_aper_area=values[4][k], center_aper_area=values[5][k],
+            min=values[6][k], max=values[7][k], mean=values[8][k], median=values[9][k],
+            mode=values[10][k], std=values[11][k], mad_std=values[12][k], var=values[13][k],
+            biweight_location=values[14][k], biweight_midvariance=values[15][k],
+            fwhm=values[16][k], semimajor_axis=values[17][k], semiminor_axis=values[18][k],
+            orientation=values[19][k], eccentricity=values[20][k], flags=flags[k],
+        ))
+    return rows

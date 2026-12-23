@@ -61,17 +61,16 @@ error: `xs` has type `list[i64]`, which cannot be called
     );
 }
 
-/// A chain that starts with `is not None` and goes on to a struct's `==` is a chain of
-/// comparisons with a struct in it, not built yet (roadmap 1.9.877, Neon's issue #1330): it
-/// was refused as computing `None` twice once `None` was shared, and before that it gave
-/// `False` without calling `__eq__`.
+/// A chain that starts with `is not None` and goes on to a struct's `==` calls the struct's
+/// `__eq__` (roadmap 1.9.877, Neon's issue #1330, and 3.34.1): once it gave `False` without the
+/// call, and here the class defines no `__eq__` that takes `None`.
 #[test]
-fn a_chain_from_is_none_to_a_struct_comparison_is_refused() {
+fn a_chain_from_is_none_reaches_a_struct_comparison() {
     let program = r"class S(Struct):
     x: i64
 
-    def __eq__(self, other: S | None) -> bool:
-        return other is not None and self.x == other.x
+    def __eq__(self, other: S) -> bool:
+        return self.x == other.x
 
 
 def main() -> None:
@@ -82,12 +81,12 @@ def main() -> None:
     assert_eq!(
         check_one(program),
         "\
-error: a chain of comparisons with a struct in it is not built yet
-  --> main.byn:11:11
+error: `==` cannot compare `None` and `S`
+  --> main.byn:11:24
    |
 11 |     print(a is not None == b)
-   |           ^^^^^^^^^^^^^^^^^^ not built yet
-   = note: compare one pair at a time and join them with `and`"
+   |                        ^^^^^ no such operation
+   = note: `S` defines no `__eq__` that takes `None`"
     );
 }
 

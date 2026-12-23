@@ -10,9 +10,10 @@ use syntax::NodeId;
 use types::{Declaration, FormatSpec, Item, Type, TypeKind};
 
 impl<'db> Builder<'db> {
-    /// A new `str` holding the key at `key`, of type `ty`, as Python's `repr` writes it, for a
-    /// missing key's panic: `'Ar'`, `3`, `(1, 2)`, `True` or `Phase.GAS`.
-    pub(super) fn key_text(&mut self, key: &Place, ty: Type<'db>, node: NodeId) -> Operand<'db> {
+    /// A new `str` holding the key at `key`, of type `ty`, as Python's `repr` writes it, for the
+    /// panic of a missing key, or of a value missing from a list: `'Ar'`, `3`, `(1, 2)`,
+    /// `True` or `Phase.GAS`.
+    pub(crate) fn key_text(&mut self, key: &Place, ty: Type<'db>, node: NodeId) -> Operand<'db> {
         let mut pieces = Vec::new();
         self.key_pieces(key, ty, &mut pieces, node);
         let text_type = Type::new(self.db, TypeKind::Str);

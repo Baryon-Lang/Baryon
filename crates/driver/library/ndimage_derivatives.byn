@@ -1,0 +1,93 @@
+"""The edge filters of the `ndimage` module (roadmap 3.22.4): SciPy 1.18's `sobel`, `prewitt`,
+`laplace`, `gaussian_laplace` and `gaussian_gradient_magnitude`.
+
+Each measures how fast an image changes. `sobel` and `prewitt` give the slope along one axis
+averaged over three lines, `laplace` the sum of the second differences along both axes, and the
+Gaussian pair the same measures of the image smoothed first, so that noise does not drown them.
+
+Internal to the standard library: `ndimage` re-exports the public names. SciPy is copyright (c)
+2001-2002 Enthought, Inc. and 2003-2026 SciPy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import sqrt
+
+from ndimage_filters import correlate1d
+from ndimage_gaussian import gaussian_filter
+from ndimage_lines import axis_index
+
+
+def _slope(
+    input: Array[f64, 2], across: f64, axis: int, mode: str, cval: f64,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The difference of the two neighbours along `axis`, then each value added to its two
+    neighbours along the other axis, itself weighted by `across`."""
+    along = axis_index(axis, 2)
+    slope = correlate1d(input, Array([-1.0, 0.0, 1.0]), along, mode, cval)
+    return correlate1d(slope, Array([1.0, across, 1.0]), 1 - along, mode, cval)
+
+
+def sobel(
+    input: Array[f64, 2], axis: int = -1, mode: str = "reflect", cval: f64 = 0.0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The Sobel filter: eight times the image's slope along `axis`, the line through the pixel
+    counted twice beside its two neighbours. Raises `ValueError` for a bad axis and
+    `RuntimeError` for an unknown mode, with SciPy's messages."""
+    return _slope(input, 2.0, axis, mode, cval)
+
+
+def prewitt(
+    input: Array[f64, 2], axis: int = -1, mode: str = "reflect", cval: f64 = 0.0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The Prewitt filter: six times the image's slope along `axis`, averaged over three
+    lines."""
+    return _slope(input, 1.0, axis, mode, cval)
+
+
+def laplace(
+    input: Array[f64, 2], mode: str = "reflect", cval: f64 = 0.0,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The Laplacian: the second differences along both axes added, which is below zero on a peak
+    and changes sign at an edge."""
+    weights = Array([1.0, -2.0, 1.0])
+    curvature = correlate1d(input, weights, 0, mode, cval)
+    curvature += correlate1d(input, weights, 1, mode, cval)
+    return curvature
+
+
+def gaussian_laplace(
+    input: Array[f64, 2], sigma: f64, mode: str = "reflect", cval: f64 = 0.0,
+    truncate: f64 = 4.0, radius: int | None = None,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The Laplacian of the image smoothed by a Gaussian of standard deviation `sigma`, the
+    "Mexican hat" filter, lowest at the centre of a spot about `1.4 * sigma` in radius."""
+    return gaussian_laplace(input, (sigma, sigma), mode, cval, truncate, radius)
+
+
+def gaussian_laplace(
+    input: Array[f64, 2], sigma: tuple[f64, f64], mode: str = "reflect", cval: f64 = 0.0,
+    truncate: f64 = 4.0, radius: int | None = None,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The Laplacian of the smoothed image, with a standard deviation for each axis."""
+    curvature = gaussian_filter(input, sigma, (2, 0), mode, cval, truncate, radius)
+    curvature += gaussian_filter(input, sigma, (0, 2), mode, cval, truncate, radius)
+    return curvature
+
+
+def gaussian_gradient_magnitude(
+    input: Array[f64, 2], sigma: f64, mode: str = "reflect", cval: f64 = 0.0,
+    truncate: f64 = 4.0, radius: int | None = None,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """How steep the image smoothed by a Gaussian of standard deviation `sigma` is at each pixel,
+    in values per pixel, whatever the direction."""
+    return gaussian_gradient_magnitude(input, (sigma, sigma), mode, cval, truncate, radius)
+
+
+def gaussian_gradient_magnitude(
+    input: Array[f64, 2], sigma: tuple[f64, f64], mode: str = "reflect", cval: f64 = 0.0,
+    truncate: f64 = 4.0, radius: int | None = None,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """How steep the smoothed image is, with a standard deviation for each axis."""
+    down = gaussian_filter(input, sigma, (1, 0), mode, cval, truncate, radius)
+    along = gaussian_filter(input, sigma, (0, 1), mode, cval, truncate, radius)
+    return sqrt(down * down + along * along)

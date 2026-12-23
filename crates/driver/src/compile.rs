@@ -402,6 +402,10 @@ fn define<'db>(
     let declared = queries::declared(db, package);
     let destructor =
         |nominal: &Nominal<'db>| checker::destructor(db, package, nominal).map(|(item, _)| item);
+    let copier = |nominal: &Nominal<'db>| {
+        let (item, arguments) = checker::copier(db, package, nominal)?;
+        Some(Instance { item, arguments })
+    };
     let mut instances = Instances::new(roots);
     // Each function's lowering errors once, however many instances of it there are.
     let mut reported = std::collections::HashSet::new();
@@ -411,6 +415,7 @@ fn define<'db>(
             queries::Ready::Body(body) => {
                 instances.follow(db, body, &mut errors);
                 instances.follow_drops(db, body, &declared, &destructor);
+                instances.follow_copies(db, body, &declared, &copier);
                 match queries::written(db, settings, wanted) {
                     Some(Ok(written)) => module.absorb(written),
                     Some(Err(error)) => errors.push(error.clone()),

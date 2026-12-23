@@ -82,8 +82,10 @@ impl<'db> Builder<'db> {
     /// `target op= value` on a struct, the statement `statement`. An in-place method, such as
     /// `__iadd__`, changes the target where it is and gives nothing. Any other method the
     /// checker recorded is the binary one: its result replaces the target's value, which is
-    /// dropped first when it owns memory, after the result was computed from it. The checker
-    /// allows that form only on a target that is safe to compute twice.
+    /// dropped first when it owns memory, after the result was computed from it. The target is
+    /// read by the call and then written, so the indices in it, `next()` in
+    /// `items[next()] += b`, are computed once, first; each of the two checks them against the
+    /// target's length, which the value may have changed in between.
     pub(crate) fn struct_augmented(&mut self, statement: NodeId, target: NodeId) {
         let in_place = self
             .operator_method(statement)
@@ -94,6 +96,7 @@ impl<'db> Builder<'db> {
             return self.call(Place::from(result), statement);
         }
         let ty = self.ty(target);
+        let indices = self.compute_indices(target);
         let result = self.temporary(ty, statement);
         self.call(Place::from(result), statement);
         let Some(place) = self.place(target) else {
@@ -105,5 +108,6 @@ impl<'db> Builder<'db> {
         } else {
             self.assign(place, Rvalue::Use(value), statement);
         }
+        self.forget_evaluated(&indices);
     }
 }

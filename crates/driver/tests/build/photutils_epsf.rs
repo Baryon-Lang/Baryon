@@ -53,3 +53,43 @@ fn the_reference_s_effective_psf_example_runs() -> io::Result<()> {
     let (program, shown) = example_of(include_str!("../../../../docs/reference/photutils-epsf.md"));
     prints("photutils-epsf-page", program, shown)
 }
+
+/// A clipper that grows drops the stars beside a clipped one too, as Photutils' builder does:
+/// the values, printed to ten digits, are those Photutils 3.1.1 gives for the same 25 stars
+/// without and with `grow=1` (roadmap 4.7.27).
+#[test]
+fn a_clipper_that_grows_builds_photutils_model() -> io::Result<()> {
+    let program = "\
+from math import exp
+
+from astrobaryon.modeling.fitting import NonFiniteValueError
+from astrobaryon.stats import SigmaClip
+from photutils.psf import EPSFBuilder, PSFInitParams, extract_stars
+
+
+def main() -> Raises[None, ValueError | RuntimeError | NonFiniteValueError]:
+    x: Array[f64, 1] = Array.zeros(25)
+    y: Array[f64, 1] = Array.zeros(25)
+    for k in range(25):
+        x[k] = 10.0 + 20.0 * float(k % 5) + 0.1 * float((3 * k) % 7)
+        y[k] = 10.0 + 20.0 * float(k // 5) + 0.1 * float((5 * k) % 9)
+    image: Array[f64, 2] = Array.zeros((100, 100))
+    for i in range(100):
+        for j in range(100):
+            image[i, j] = float((7 * i + 11 * j * j) % 13)
+            for k in range(25):
+                squared = (float(j) - x[k]) ** 2 + (float(i) - y[k]) ** 2
+                image[i, j] += 1000.0 * exp(-squared / 6.0)
+    stars = extract_stars(image, PSFInitParams(x, y), size=(11, 11))
+    for grow in [0.0, 1.0]:
+        clip = SigmaClip(sigma=2.0, maxiters=3, grow=grow)
+        model = EPSFBuilder(oversampling=1, maxiters=2, sigma_clip=clip)(stars).epsf.data.copy()
+        print(f\"{model[5, 5]:.10f} {model[7, 8]:.10f} {model[3, 4]:.10f}\")
+";
+    prints(
+        "photutils-epsf-grown",
+        program,
+        "0.0505627835 0.0060999216 0.0224682338\n\
+         0.0506273777 0.0061129088 0.0219889028\n",
+    )
+}

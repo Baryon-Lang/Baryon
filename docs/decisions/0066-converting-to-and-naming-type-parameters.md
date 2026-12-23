@@ -88,3 +88,7 @@ stages that see each instance's own type write it: monomorphization calls a stru
 callee's text, as it finds a value shown through a type parameter (roadmap 1.9.67), so a
 copy reached through a local variable is not seen there, and the backend reports its type
 when it cannot copy it. Copying a tuple or a `T | None` part by part is a later card.
+
+Since roadmap 1.9.428 the types listed as not built are built, and so is a struct without a
+`copy` of its own, which outside a generic function the language always gave one: a type with a
+`.copy()` is copied through a type parameter as it is outside one.
