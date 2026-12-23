@@ -34,8 +34,9 @@
 //! # Cost
 //!
 //! Only innermost loops are versioned, so the code of each grows to twice its size at most, or
-//! three times for a loop over pixels; the checks hoisting before it can already have doubled it. A loop that allocates an array is
-//! left as it is: allocating costs far more than the multiplications.
+//! three times for a loop over pixels; the checks hoisting before it can already have doubled it. A
+//! loop that allocates an array is left as it is: allocating costs far more than the
+//! multiplications.
 
 use crate::loops::{CountedLoop, Headers, counted_loops, for_each_target, writes};
 use crate::pixels::pixels;
