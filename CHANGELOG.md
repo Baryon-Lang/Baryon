@@ -12,6 +12,9 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Added
 
+- A list unpacks into names, `y, x = position` and `for y, x in positions`, and one of another
+  length stops the program with both counts
+  ([Lists](docs/reference/collection-types.md#lists), roadmap 1.9.428).
 - `Final` constants of text and of truth values, `METHOD: Final = "median"`, where the build
   stopped before ([Constants](docs/reference/types.md#constants), roadmap 1.9.3).
 - **Warnings.** The [`warnings`](docs/reference/warnings.md) module has Python's names: `warn` with

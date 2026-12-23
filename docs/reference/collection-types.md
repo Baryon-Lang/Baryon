@@ -55,6 +55,11 @@ to an `Array` with `Array(values)` for numeric work.
   in Python. `values[i:i] = more` inserts at `i`, and `more` stays as it was. It rebuilds the
   list, one pass over both. A slice with a step, `values[::2] = more`, cannot be assigned to
   yet.
+- **Unpacking**, `y, x = position`, gives each name an element, in assignments and as the target
+  of a loop, `for y, x in positions`. The list's length is checked when it runs, and a list of
+  another length panics with both counts: `too many values to unpack (expected 2, got 3)`. A
+  list of numbers is only read, so it stays usable. One whose elements own memory, such as a
+  `list[str]`, moves into the names, as a tuple does; `a, b = names.copy()` keeps it.
 - **An empty list** needs its type written: `columns: list[i64] = []`.
 
 A list display of numbers or `bool`s written out, such as a table of 100,000 measured values,

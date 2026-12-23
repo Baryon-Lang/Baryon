@@ -141,6 +141,64 @@ def tuple_unpack():
     show(b)
 
 
+# site: list_unpack
+# A list of two values unpacked into two variables, one of which already holds a value, and
+# then a list that a call makes, on two passes of a loop.
+def list_unpack_make() -> list[ITEM]:
+    return [NEW1, NEW2]
+
+
+def list_unpack():
+    xs = [NEW1, NEW2]
+    b = NEW3
+    a, b = xs
+    show(a)
+    show(b)
+    for i in range(2):
+        c, d = list_unpack_make()
+        if i == 0:
+            continue
+        show(d)
+
+
+# site: list_unpack_loop
+# Lists unpacked by a loop's target, which borrows their elements, and by the target of a loop
+# over an iterator that gives a new list on each pass, which owns them.
+class ListUnpackLoop(Struct):
+    left: int
+
+    def __next__(self: InOut[Self]) -> Raises[list[ITEM], StopIteration]:
+        if self.left == 0:
+            raise StopIteration()
+        self.left -= 1
+        return [NEW1, NEW2]
+
+
+def list_unpack_loop():
+    rows = [[NEW1, NEW2], [NEW3, NEW1]]
+    for a, b in rows:
+        show(b)
+    for c, d in ListUnpackLoop(2):
+        show(c)
+
+
+# site: list_unpack_raises
+# A list whose second target raises, after the first took its element.
+def list_unpack_raises_at(i: int) -> Raises[int, Oops]:
+    if i > 0:
+        raise Oops("no slot")
+    return i
+
+
+def list_unpack_raises():
+    xs = [NEW3]
+    try:
+        xs[list_unpack_raises_at(0)], xs[list_unpack_raises_at(1)] = [NEW1, NEW2]
+    except Oops as e:
+        print("caught", e.what)
+    show(xs[0])
+
+
 # site: tuple_swap
 # Two variables swapped through a tuple.
 def tuple_swap():

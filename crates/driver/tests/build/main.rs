@@ -175,6 +175,7 @@ mod linalg;
 mod list_choosers;
 mod list_literals;
 mod list_slices;
+mod list_unpacking;
 mod lists_and_loops;
 mod lz4;
 mod lzma;

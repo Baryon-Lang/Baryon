@@ -213,19 +213,6 @@ impl<'db> Body<'db> {
             .error(node, &message, "not built yet", Some(hint))
     }
 
-    /// Reports `target`, names that a list is unpacked into, which is not built yet (roadmap
-    /// 1.9.428), and gives each of its `count` names the error type.
-    pub(super) fn list_unpacked(&mut self, target: NodeId, count: usize) -> Vec<Type<'db>> {
-        let hint = "take the elements by index: `a = xs[0]` (roadmap 1.9.428)";
-        self.lowerer.error(
-            target,
-            "unpacking a list into names is not built yet",
-            "not built yet",
-            Some(hint),
-        );
-        vec![self.lowerer.unknown(); count]
-    }
-
     /// Types `round(value, digits)`: the result has the type `value` has, and `digits`, the
     /// argument at `node`, must be a whole number, or an error is reported there.
     pub(super) fn round_to_digits(
