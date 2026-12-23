@@ -175,9 +175,7 @@ impl<'db> Builder<'db> {
             (None, [value, digits]) if name == "round" => {
                 self.round_digits(place, (*value, *digits), node);
             }
-            (None, [list, rest @ ..]) if name == "sorted" && rest.len() <= 1 => {
-                self.sorted(&place, *list, rest.first().copied(), node);
-            }
+            (None, [list, ..]) if name == "sorted" => self.sorted(&place, *list, node),
             (None, [argument]) if name == "abs" => self.absolute(place, *argument, node),
             (None, _) if name == "print" => self.print(place, arguments, node),
             (None, [list]) if name == "Array" && self.is_text_array(node) => {

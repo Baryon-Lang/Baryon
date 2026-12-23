@@ -144,6 +144,7 @@ mod sequences;
 mod shared;
 mod shown_parameters;
 mod slice_values;
+mod sort_keys;
 mod source_order;
 mod spread_calls;
 mod start;
