@@ -142,7 +142,8 @@ library modules that keep a Python module's name.
 
 ## What Python has that version 0 does not
 
-`lambda` and nested functions, generators and `yield`, `async`, `global` and `nonlocal`, `del`
+Nested functions, a `lambda` kept in a variable rather than [given to a
+call](function-types.md#a-lambda), generators and `yield`, `async`, `global` and `nonlocal`, `del`
 other than `del d[k]`, `*args` in a definition, `*` on anything but a tuple in a call, `**kwargs`,
 star assignment, `:=`, `set` displays, `set` comprehensions, generator expressions but in
 [`sum`, `any` and `all`](built-in-functions.md#generators-in-sum-any-and-all), `try` with

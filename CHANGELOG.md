@@ -97,6 +97,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `sorted(values, key=f)` and `values.sort(key=f)`, with a function you write, `len`, `abs`,
   `str.lower` or `str.upper`, and keys that may be tuples; and `sum(array, start)`
   ([Sorting by a key](docs/reference/collection-types.md#sorting-by-a-key), roadmap 1.7.56).
+- **`lambda`** as an argument of a call, as in Python: `stars.sort(key=lambda star: star[1])`,
+  `quad(lambda x: a * x, 0.0, 1.0)`. It is one expression, reads the variables around it without
+  copying them, and runs as fast as a named function there. It cannot be kept in a variable yet
+  ([A `lambda`](docs/reference/function-types.md#a-lambda), roadmap 1.7.95).
 - The operators on a class of the program's own that were left: `a < b < c`, `abs(x)` through
   `__abs__`, an operand taken as `Owned` or `InOut`, a method with type parameters of its own,
   `items[next()] += b` without an `__iadd__`, and operators on a type parameter through a trait

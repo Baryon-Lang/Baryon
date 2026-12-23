@@ -236,9 +236,10 @@ def main():
 ```
 
 - **The key** is a function of one element, which it reads and does not change: one you write with
-  `def`, or `len`, `abs`, `str.lower` or `str.upper`. It gives a number, a `bool`, a `str`, or a
-  tuple of those, which sorts by its first item, then by its second where the first are equal. A
-  NaN goes last, either way. Any other key is a compile error that says why.
+  `def` or as a [`lambda`](function-types.md#a-lambda), `key=lambda star: star.magnitude`, or `len`,
+  `abs`, `str.lower` or `str.upper`. It gives a number, a `bool`, a `str`, or a tuple of those,
+  which sorts by its first item, then by its second where the first are equal. A NaN goes last,
+  either way. Any other key is a compile error that says why.
 - **A key that can fail** passes its error on through the sort, as a call of it would, and leaves
   the list as it was.
 - **`values.sort(key=f)`** takes a list of any type and copies nothing. `sorted(values, key=f)`

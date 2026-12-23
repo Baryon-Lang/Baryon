@@ -247,12 +247,16 @@ pub(crate) fn ready<'db>(
 ) -> Result<Body<'db>, Vec<Diagnostic>> {
     let mut body = lowering::lower(db, instance.item)?;
     if !instance.arguments.is_empty() {
-        let Declaration::Function(signature) = &db.declaration(instance.item).declaration else {
+        // A lambda is generic in what the function around it writes (the decision 0026 amendment of
+        // 2026-12-23).
+        let around = super::functions::around_lambda(db, instance.item);
+        let function = around.unwrap_or(instance.item);
+        let Declaration::Function(signature) = &db.declaration(function).declaration else {
             return Err(Vec::new());
         };
         // Each `Callable` parameter is an implicit type parameter after the written ones
         // (decision 0026).
-        let parameters: Vec<types::Type<'db>> = class_parameters(db, instance.item)
+        let parameters: Vec<types::Type<'db>> = class_parameters(db, function)
             .into_iter()
             .chain(signature.type_parameters.iter().copied())
             .chain(
@@ -260,7 +264,9 @@ pub(crate) fn ready<'db>(
                     .parameters
                     .iter()
                     .map(|parameter| parameter.ty)
-                    .filter(|ty| matches!(ty.kind(db), TypeKind::Callable { .. })),
+                    .filter(|ty| {
+                        around.is_none() && matches!(ty.kind(db), TypeKind::Callable { .. })
+                    }),
             )
             .collect();
         if parameters.len() != instance.arguments.len() {

@@ -177,7 +177,8 @@ impl<'db> Body<'db> {
     pub(super) fn untyped(&mut self, arguments: &Arguments) -> Type<'db> {
         let keywords = arguments.keywords.iter().map(|&(_, value)| value);
         for argument in arguments.positional.iter().copied().chain(keywords) {
-            if !self.names_type(argument) {
+            // A lambda takes its parameters' types from the call, which is the one at fault.
+            if !self.names_type(argument) && self.tree.kind(argument) != SyntaxKind::Lambda {
                 self.expression(argument, None);
             }
         }

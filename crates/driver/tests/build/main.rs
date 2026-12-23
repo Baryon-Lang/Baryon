@@ -213,6 +213,7 @@ mod joining;
 mod jpeg;
 mod jpl_ephemeris;
 mod kernels;
+mod lambdas;
 mod late_conversions;
 mod least_squares;
 mod least_squares_edges;

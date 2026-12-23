@@ -112,6 +112,7 @@ mod item_equality;
 mod iterable_lists;
 mod joining;
 mod keyword_overloads;
+mod lambdas;
 mod lent;
 mod library;
 mod list_copies;
@@ -395,6 +396,9 @@ struct Body<'db> {
     /// Arguments checked ahead of the call that takes them, in source order, with their types
     /// (the `source_order` module).
     checked_early: BTreeMap<NodeId, Type<'db>>,
+    /// While a lambda's expression is checked rather than a function's body, what it reads and
+    /// raises (the `lambdas` module).
+    lambda: Option<lambdas::Lambda<'db>>,
 }
 
 impl<'db> Body<'db> {
