@@ -270,6 +270,7 @@ mod root_scalar;
 mod segment_images;
 mod segmentation;
 mod segments;
+mod series_tables;
 mod shapes;
 mod shown_holders;
 mod signed_literals;

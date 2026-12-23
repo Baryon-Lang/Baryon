@@ -51,6 +51,12 @@ each may carry new features as well as fixes.
   AstroPy's `ascii.fixed_width`, `ascii.fixed_width_two_line` and `ascii.fixed_width_no_header`. A
   character outside the columns is an error, where AstroPy drops it
   ([reference](docs/reference/fixed-width-tables.md), roadmap 4.2.6.15).
+- **Time series as frames**: `start + steps * u.min` gives the times of an evenly sampled series,
+  `times - start` the time since its start, and `TimeDelta` takes many intervals. The bins of
+  `aggregate_downsample` keep the format of their times, so AstroPy's `TimeSeries` and
+  `BinnedTimeSeries` files are read, and written so that AstroPy reads them back
+  ([reference](docs/reference/astrobaryon-timeseries.md#making-and-saving-a-series),
+  roadmap 4.2.15.6).
 - **`TimeSeries.read(path, format="tess.fits")`**, and `"kepler.fits"`, reads a light curve into a
   `DataFrame` whose `time` column holds times, with the rows that have none dropped, as AstroPy does
   ([reference](docs/reference/astrobaryon-timeseries.md#timeseriesread), roadmap 4.2.6.10).

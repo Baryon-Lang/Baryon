@@ -25,7 +25,10 @@ from astrobaryon_time_counts import (
     to_epoch_year as _to_epoch_year,
 )
 from astrobaryon_time_delta import TimeDelta as TimeDelta, delta as _delta
-from astrobaryon_time_delta import deltas_from_seconds as _deltas_from_seconds
+from astrobaryon_time_delta import (
+    deltas as _deltas, deltas_from_seconds as _deltas_from_seconds,
+    deltas_unscaled as _deltas_unscaled,
+)
 from astrobaryon_time_deltas import from_sec as _from_sec
 from astrobaryon_time_formats import to_iso as _to_iso, to_jd as _to_jd, to_mjd as _to_mjd
 from astrobaryon_time_many import (
@@ -320,12 +323,30 @@ class Time[V](Struct, Copy):
     def __add__(self: Time[f64], other: TimeDelta[Array[f64, 1]]) -> Time[Array[f64, 1]]:
         """`t + dts`: this time moved forward by each interval of `dts`, as AstroPy broadcasts
         one time against many intervals; each time has the bits of `t + dts[i]`."""
-        n = other.jd1.shape[0]
+        return self._shifted_many(other, 1.0)
+
+    def __sub__(self: Time[f64], other: TimeDelta[Array[f64, 1]]) -> Time[Array[f64, 1]]:
+        """`t - dts`: this time moved back by each interval of `dts`."""
+        return self._shifted_many(other, -1.0)
+
+    def __add__(self: Time[f64], other: Quantity[Array[f64, 1], _second]) -> Time[Array[f64, 1]]:
+        """`t + steps * u.min`: as `t + TimeDelta(other)`, such as the times of an evenly sampled
+        series from its start."""
+        return self._shifted_many(_deltas_unscaled(other.value), 1.0)
+
+    def __sub__(self: Time[f64], other: Quantity[Array[f64, 1], _second]) -> Time[Array[f64, 1]]:
+        """`t - steps * u.min`: as `t - TimeDelta(other)`."""
+        return self._shifted_many(_deltas_unscaled(other.value), -1.0)
+
+    def _shifted_many(
+        self: Time[f64], other: TimeDelta[Array[f64, 1]], sign: f64,
+    ) -> Time[Array[f64, 1]]:
+        """This time moved by each interval of `other`, as `_shifted` moves it by one."""
+        n = len(other)
         jd1 = Array.zeros(n)
         jd2 = Array.zeros(n)
         for i in prange(n):
-            moved = self._shifted(_delta(other.jd1[i], other.jd2[i], other.scale_code,
-                                         other.format_code), 1.0)
+            moved = self._shifted(other.at(i), sign)
             jd1[i] = moved.jd1
             jd2[i] = moved.jd2
         return Time(_TimeParts(jd1, jd2, self.scale_code, self.format_code, self.precision))
@@ -624,13 +645,87 @@ class Time[V](Struct, Copy):
     def __add__(self: Time[Array[f64, 1]], other: TimeDelta[Array[f64, 1]]) -> Time[Array[f64, 1]]:
         """`ts + dts`: each time moved forward by the interval of its row, each with the bits of
         `ts[i] + dts[i]`. Panics, as arrays of two lengths do, when the lengths differ."""
-        n = self.jd1.shape[0]
-        assert other.jd1.shape[0] == n, "times and intervals of different lengths"
+        return self._shifted_each(other, 1.0)
+
+    def __sub__(self: Time[Array[f64, 1]], other: TimeDelta[Array[f64, 1]]) -> Time[Array[f64, 1]]:
+        """`ts - dts`: each time moved back by the interval of its row. Panics as `ts + dts`."""
+        return self._shifted_each(other, -1.0)
+
+    def __add__(
+        self: Time[Array[f64, 1]], other: Quantity[Array[f64, 1], _second],
+    ) -> Time[Array[f64, 1]]:
+        """`ts + steps * u.min`: as `ts + TimeDelta(other)`."""
+        return self._shifted_each(_deltas_unscaled(other.value), 1.0)
+
+    def __sub__(
+        self: Time[Array[f64, 1]], other: Quantity[Array[f64, 1], _second],
+    ) -> Time[Array[f64, 1]]:
+        """`ts - steps * u.min`: as `ts - TimeDelta(other)`."""
+        return self._shifted_each(_deltas_unscaled(other.value), -1.0)
+
+    def __add__(self: Time[Array[f64, 1]], other: TimeDelta) -> Time[Array[f64, 1]]:
+        """`ts + dt`: every time moved forward by the one interval `dt`."""
+        return self._shifted_all(other, 1.0)
+
+    def __sub__(self: Time[Array[f64, 1]], other: TimeDelta) -> Time[Array[f64, 1]]:
+        """`ts - dt`: every time moved back by the one interval `dt`."""
+        return self._shifted_all(other, -1.0)
+
+    def __add__(self: Time[Array[f64, 1]], other: Quantity[_second]) -> Time[Array[f64, 1]]:
+        """`ts + 5.0 * u.min`: as `ts + TimeDelta(other)`, an interval of no scale."""
+        d1, d2 = _from_sec(other.value, 0.0)
+        return self._shifted_all(_delta(d1, d2, _NO_SCALE, _JD), 1.0)
+
+    def __sub__(self: Time[Array[f64, 1]], other: Quantity[_second]) -> Time[Array[f64, 1]]:
+        """`ts - 5.0 * u.min`: as `ts - TimeDelta(other)`."""
+        d1, d2 = _from_sec(other.value, 0.0)
+        return self._shifted_all(_delta(d1, d2, _NO_SCALE, _JD), -1.0)
+
+    def __sub__(self: Time[Array[f64, 1]], other: Time[f64]) -> TimeDelta[Array[f64, 1]]:
+        """`ts - t`: the interval from `t` to each time, each with the bits of `ts[i] - t`."""
+        n = len(self)
         jd1 = Array.zeros(n)
         jd2 = Array.zeros(n)
         for i in prange(n):
-            moved = self.at(i)._shifted(_delta(other.jd1[i], other.jd2[i], other.scale_code,
-                                               other.format_code), 1.0)
+            between = self.at(i) - other
+            jd1[i] = between.jd1
+            jd2[i] = between.jd2
+        return _deltas(jd1, jd2, self.scale_code if self.scale_code != 6 else 0)
+
+    def __sub__(self: Time[Array[f64, 1]], other: Time[Array[f64, 1]]) -> TimeDelta[Array[f64, 1]]:
+        """`ts - others`: the interval from the time of its row in `others` to each time. Panics,
+        as arrays of two lengths do, when the lengths differ."""
+        n = len(self)
+        assert len(other) == n, "times of different lengths"
+        jd1 = Array.zeros(n)
+        jd2 = Array.zeros(n)
+        for i in prange(n):
+            between = self.at(i) - other.at(i)
+            jd1[i] = between.jd1
+            jd2[i] = between.jd2
+        return _deltas(jd1, jd2, self.scale_code if self.scale_code != 6 else 0)
+
+    def _shifted_each(
+        self: Time[Array[f64, 1]], other: TimeDelta[Array[f64, 1]], sign: f64,
+    ) -> Time[Array[f64, 1]]:
+        """Each time moved by the interval of its row in `other`, as `_shifted` moves one."""
+        n = len(self)
+        assert len(other) == n, "times and intervals of different lengths"
+        jd1 = Array.zeros(n)
+        jd2 = Array.zeros(n)
+        for i in prange(n):
+            moved = self.at(i)._shifted(other.at(i), sign)
+            jd1[i] = moved.jd1
+            jd2[i] = moved.jd2
+        return Time(_TimeParts(jd1, jd2, self.scale_code, self.format_code, self.precision))
+
+    def _shifted_all(self: Time[Array[f64, 1]], other: TimeDelta, sign: f64) -> Time[Array[f64, 1]]:
+        """Every time moved by `other`, as `_shifted` moves one."""
+        n = len(self)
+        jd1 = Array.zeros(n)
+        jd2 = Array.zeros(n)
+        for i in prange(n):
+            moved = self.at(i)._shifted(other, sign)
             jd1[i] = moved.jd1
             jd2[i] = moved.jd2
         return Time(_TimeParts(jd1, jd2, self.scale_code, self.format_code, self.precision))

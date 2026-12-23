@@ -41,6 +41,61 @@ prints what AstroPy prints for the same series:
  '2020-06-01 00:00:00.000']
 ```
 
+## Making and saving a series
+
+AstroPy builds an evenly sampled series from a start, a step and a count, `TimeSeries(time_start=,
+time_delta=, n_samples=)`. Here the times are a sum, `start + steps * u.min`, and go in a frame with the
+measurements. The bins that `aggregate_downsample` gives go in a frame too, which is AstroPy's
+`BinnedTimeSeries`:
+
+```python
+from astrobaryon import units as u
+from astrobaryon.table import Table
+from astrobaryon.time import Time
+from astrobaryon.timeseries import aggregate_downsample
+
+
+class Sample(Struct):
+    time: Time
+    flux: Quantity[u.mJy]
+
+
+class Bin(Struct):
+    time_bin_start: Time
+    time_bin_size: Quantity[u.h]
+    flux: Quantity[u.mJy]
+
+
+def main() -> Raises[None, OSError | ValueError | IndexError]:
+    steps = Array.arange(0.0, 12.0)
+    times = Time("2025-01-01T00:00:00") + steps * 30.0 * u.min
+    series: DataFrame[Sample] = DataFrame({"time": times, "flux": (10.0 + steps ** 2) * u.mJy})
+    Table.write(series, "sampled.ecsv")
+
+    bins = aggregate_downsample(series.time, series.flux.value, time_bin_size=7200.0 * u.s)
+    means: DataFrame[Bin] = DataFrame({
+        "time_bin_start": bins.time_bin_start.copy(),
+        "time_bin_size": bins.time_bin_size.to(u.h),
+        "flux": bins.values * u.mJy,
+    })
+    Table.write(means, "binned.ecsv")
+    print(means)
+```
+
+```text
+           time_bin_start  time_bin_size        flux
+                                       h         mJy
+0 2025-01-01T00:00:00.000            2.0   16.000000
+1 2025-01-01T02:00:00.000            2.0   53.500000
+2 2025-01-01T04:00:00.000            2.0  110.666667
+```
+
+The rows of both files are AstroPy's byte for byte, and AstroPy's `TimeSeries.read` and
+`BinnedTimeSeries.read` take the files with `format="ascii.ecsv"`. `Table.read` gives the frames back,
+from these files or from those that AstroPy's series write. A series in a CSV or
+[text table](fixed-width-tables.md) whose times are text or Julian dates is read with a plain column,
+and `Time(frame.date)` or `Time(frame.jd, format="jd")` makes its times.
+
 ## `TimeSeries.read`
 
 `TimeSeries.read(path, format=, columns=)` reads a light curve, the brightness of one star over
@@ -133,11 +188,12 @@ flux = lc.PDCSAP_FLUX[curve.timed]
 | AstroPy | Baryon | Why |
 | --- | --- | --- |
 | `ts = TimeSeries(time=t, data={"flux": f})`, `ts.fold(...)` | `DataFrame({"time": t, "flux": f})` with the frame's type named, `fold(ts.time, ...)` | A frame with a column of times is the time series; the functions take the times and each column |
-| `ts.fold(...).time`, a `TimeDelta` | A `Quantity` in seconds, `TimeDelta(x, format="sec").sec` of AstroPy's | A program cannot yet make a `TimeDelta` of many intervals itself |
+| `ts.fold(...).time`, a `TimeDelta` | A `Quantity` in seconds, `TimeDelta(x, format="sec").sec` of AstroPy's | The functions give plain numbers with a unit; `TimeDelta(phases)` makes the intervals |
 | `period`, `epoch_phase` and `wrap_phase` in any unit of time | In days; convert another unit with `.to(u.day)` | An overloaded function takes a quantity in the unit it names; a period in hours can differ from AstroPy's in the last bit |
 | `normalize_phase=True` with dimensionless `epoch_phase` and `wrap_phase` | The same, as plain numbers; `normalize_phase=False` with plain numbers raises `ValueError` | The phase form and the time form are two overloads |
 | `aggregate_downsample(ts, aggregate_func=np.nanmedian)` | `aggregate_downsample(t, flux, aggregate_func="nanmedian")` | A function chosen by name works without passing a `Callable`; the twelve reductions are named, `"sum"` for `np.add` |
-| `BinnedTimeSeries` | `Downsampled`, one column | Each column is binned by its own call |
+| `TimeSeries(time_start=start, time_delta=30 * u.s, n_samples=n)` | `start + Array.arange(0.0, n) * 30.0 * u.s`, with `n` as an `f64` | [Making and saving a series](#making-and-saving-a-series) |
+| `BinnedTimeSeries` | `Downsampled`, one column, or a frame of the bins | Each column is binned by its own call |
 | `time_bin_size` in any unit of time, or a `TimeDelta` | In seconds | As for `fold` |
 | `TypeError` for no size and no count | `ValueError`, AstroPy's message | Baryon has no `TypeError` |
 | A NaN or infinite `time_bin_size` with a count of bins, or NaN among the sizes, gives bins that start at no time, all empty | Raises `ValueError` | A Baryon `Time` holds no NaN |
@@ -147,7 +203,6 @@ flux = lc.PDCSAP_FLUX[curve.timed]
 | An infinite `TIME` in a light curve gives a time that is NaN, with NumPy's warnings | Raises `ValueError` naming the row | A Baryon `Time` holds no NaN |
 | `NotImplementedError` for another telescope, `EXTVER` above 1 or times not in TDB | `ValueError` from `TimeSeries.read`, `RuntimeError` from `light_curve_times`, AstroPy's message | Baryon has no `NotImplementedError` |
 | The table found by its name, `LIGHTCURVE`, and a `T` column renamed `TIME` | HDU 1, which must have that name in a TESS file; `light_curve_times` reads its `TIME` column only | Every TESS and Kepler light curve has its table in HDU 1 |
-| Times in the `isot` format | The `jd` format | The same times; ask `t.isot` for the text |
 
 ## Accuracy
 
