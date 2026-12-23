@@ -119,8 +119,8 @@ asked for but not quite a Gaussian's shape: on a photograph with hard edges in i
 
 ## What differs from GIMP
 
-The Gaussian, median, box, selective, curvature, lens and motion blurs, `pixelize` and `convolve` are compared with what GIMP 3.2.2 makes of small pictures, and agree within 0.00001 on a
-scale of 1.
+The Gaussian, median, box, selective, curvature, lens and motion blurs, `pixelize` and `convolve`
+are compared with what GIMP 3.2.2 makes of small pictures, and agree within 0.00001 on a scale of 1.
 
 - `zoom_blur` and `circular_blur` take the mean along the whole line or arc, where GIMP takes a
   number of samples on it. On a photograph they were within 0.02 of 255 steps, on average, of the
