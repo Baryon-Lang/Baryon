@@ -333,6 +333,10 @@ Changes merged since 0.4.2. They become the notes of the next release.
   1,950, as `sph_harm_y(2400, 600, 0.25, 0.0)`, which is 0.43. It is now right to degrees in the
   thousands ([#2322](https://github.com/Baryon-Lang/Baryon/issues/2322), found by Claude,
   roadmap 1.9.2152).
+- Two enum members with the same value, `RED = 1` and `CRIMSON = 1`, are a compile error for now.
+  Python makes them one member; here `Color.RED == Color.CRIMSON` was `False` without a word. Give
+  each member its own value, or keep one name
+  ([#2314](https://github.com/Baryon-Lang/Baryon/issues/2314), found by Claude, roadmap 1.9.2153).
 - Fixed: `linalg.eig` gives accurate eigenvectors again for a matrix with subnormal entries beside
   entries near 1; one could be 33% off (roadmap 1.9.2116; #2124; found by Claude).
 - Fixed: two parts of one value, each indexed by an array or sliced from a list, go into one call
