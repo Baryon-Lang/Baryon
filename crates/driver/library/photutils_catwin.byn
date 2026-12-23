@@ -14,7 +14,7 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 from math import exp, isfinite, isnan, nan, sqrt
 
 from astrobaryon.stats import gaussian_fwhm_to_sigma
-from photutils_apsegment import CORRECTED, NONE, SOURCE, classify
+from photutils_apsegment import CORRECTED, NONE, classify
 from photutils_catkron import max_aperture_size
 from photutils_catmeasure import Inputs
 from photutils_catpass import error_at
@@ -68,7 +68,7 @@ def windowed(
         var_x=Array.zeros(count) + nan, var_y=Array.zeros(count) + nan,
         cov_xy=Array.zeros(count) + nan, fallback=Array.zeros(count, bool),
     )
-    limit = float(max_aperture_size(inputs.data))
+    limit = float(max_aperture_size(inputs))
     for k in prange(count):
         found.fallback[k] = not isfinite(half_light[k])
         if found.fallback[k]:
@@ -185,20 +185,23 @@ def _summed(
     radius_sq = radius * radius
     scale = -1.0 / (2.0 * sigma * sigma)
     for iy in range(y0, y1):
+        dy = float(iy) - y
+        if dy * dy > radius_sq:
+            continue
         for ix in range(x0, x1):
             dx = float(ix) - x
-            dy = float(iy) - y
             rr = dx * dx + dy * dy
             if rr > radius_sq or inputs.masked[iy, ix]:
                 continue
             sx = ix
             sy = iy
-            if method != NONE:
+            other = inputs.segm[iy, ix]
+            if method != NONE and other != 0 and other != label:
                 outcome, sx, sy = classify(
                     inputs.segm, inputs.masked, method, label, ix, iy, (x0, x1, y0, y1),
                     ccx, ccy,
                 )
-                if outcome != SOURCE and outcome != CORRECTED:
+                if outcome != CORRECTED:
                     continue
             w = exp(rr * scale)
             wv = inputs.data[sy, sx] * w
