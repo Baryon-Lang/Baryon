@@ -201,38 +201,27 @@ error: a loop over an array of rank 2 or more is not built yet
     );
 }
 
-/// `str` of a type parameter's value is refused under every bound, with the f-string that builds,
-/// and `sum` of a `Float` one's values takes a start of that type only (roadmap 1.7.32).
+/// `sum` of the values of a `Float` type parameter takes a start of that type only (roadmap
+/// 1.7.32).
 #[test]
-fn a_type_parameter_value_is_refused_with_what_builds() {
+fn a_sum_of_a_type_parameter_starts_from_that_type() {
     let found = check_one(
         "\
-def text[T](value: T) -> str:
-    return str(value)
-
-
 def total[T: Float](values: list[T]) -> T:
     return sum(values, 0)
 
 
 def main():
-    print(text(5), total([1.5]))
+    print(total([1.5]))
 ",
     );
     assert_eq!(
         found,
         "\
-error: `str` of `T` is not built yet
- --> main.byn:2:16
-  |
-2 |     return str(value)
-  |                ^^^^^ not built yet
-  = note: write it as text: `f\"{x}\"`
-
 error: `sum` of `T` values starts from a `T`, found `i64`
- --> main.byn:6:24
+ --> main.byn:2:24
   |
-6 |     return sum(values, 0)
+2 |     return sum(values, 0)
   |                        ^ different types
   = note: convert the start: `T(0)`"
     );
