@@ -413,6 +413,43 @@ def compare_KIND(values: Array[KIND, 1]) -> Raises[None, DeviceError]:
     prints("gpu-remainders", &program, "39204 0\n39204 0\n")
 }
 
+/// `abs` and `-x` give the host's zeros, whose sign `1.0 / x` shows, for both widths of float
+/// (roadmap 1.9.2123).
+#[test]
+fn the_sign_of_a_zero_is_the_host_s() -> io::Result<()> {
+    let program = r"import gpu
+from gpu import DeviceArray, DeviceError
+
+
+def inverse(a: DeviceArray[f64, 1], sizes: InOut[DeviceArray[f64, 1]],
+            others: InOut[DeviceArray[f64, 1]]) -> Raises[None, DeviceError]:
+    for i in prange(len(a)):
+        sizes[i] = 1.0 / abs(a[i])
+        others[i] = 1.0 / -a[i]
+
+
+def narrow_inverse(a: DeviceArray[f32, 1], sizes: InOut[DeviceArray[f32, 1]],
+                  others: InOut[DeviceArray[f32, 1]]) -> Raises[None, DeviceError]:
+    for i in prange(len(a)):
+        sizes[i] = f32(1.0) / abs(a[i])
+        others[i] = f32(1.0) / -a[i]
+
+
+def main() -> Raises[None, DeviceError]:
+    host = Array([0.0, -0.0, 2.0, -4.0])
+    sizes = gpu.zeros(4)
+    others = gpu.zeros(4)
+    inverse(gpu.to_device(host), sizes, others)
+    print(sizes.to_host(), others.to_host())
+    narrow = gpu.zeros(4, dtype=f32)
+    narrow_others = gpu.zeros(4, dtype=f32)
+    narrow_inverse(gpu.to_device(host.astype(f32)), narrow, narrow_others)
+    print(narrow.to_host(), narrow_others.to_host())
+";
+    let line = "[ inf  inf 0.5  0.25] [ -inf   inf -0.5   0.25]\n";
+    prints("gpu-signs", program, &line.repeat(2))
+}
+
 /// Device arrays move, live in structs, lists and unions with `None`, and are freed where their
 /// owner ends; the ones a loop reads through a struct's field are those of the struct.
 #[test]
