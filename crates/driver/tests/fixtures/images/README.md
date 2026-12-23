@@ -42,6 +42,7 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `paths.py` | The script that writes those two with NumPy and Shapely |
 | `paths_public.byn` | The program that checks `images.paths` as a program calls it, and every error |
 | `selections.byn` | The program that checks `images.selections` and `with_layer` as a program calls them, and every error |
+| `vectors.byn` | The program that checks `images.vectors` as a program calls it, and every error |
 
 ## Regenerating
 

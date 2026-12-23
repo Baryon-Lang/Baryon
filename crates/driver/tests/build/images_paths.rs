@@ -127,6 +127,82 @@ huge 38.0
 26 width must be finite and >= 0, not inf
 ";
 
+/// Vector layers are drawn with their colours and pens, alone and on a picture, and say what is wrong.
+#[test]
+fn vector_layers_draw_paths_in_colour() -> io::Result<()> {
+    let found = printed(
+        "images-vectors",
+        include_str!("../fixtures/images/vectors.byn"),
+        &[],
+    )?;
+    assert_eq!(found, VECTORS);
+    Ok(())
+}
+
+/// What `vectors.byn` prints.
+const VECTORS: &str = "\
+black by itself RGBA;16
+   [  0   0   0 255]
+   [  0   0   0 255]
+   [  0   0   0 128]
+   [0 0 0 0]
+half clear RGBA;16
+   [255   0   0 128]
+   [255   0   0 128]
+   [255   0   0  64]
+   [0 0 0 0]
+nothing RGBA;16
+   [0 0 0 0]
+   [0 0 0 0]
+   [0 0 0 0]
+   [0 0 0 0]
+a pen RGBA;16
+   [255 255 255 255]
+   [255 255 255 255]
+   [255 255 255 255]
+   [0 0 0 0]
+a pen that is half clear on blue RGBA;16
+   [188 188 255 255]
+   [188 188 255 255]
+   [213 213 255 191]
+   [255 255 255  64]
+dashes RGBA;16
+   [0 0 0 0]
+   [255   0   0 255]
+   [0 0 0 0]
+   [255   0   0 255]
+squares RGBA;16
+   [255   0   0 128]
+   [255   0   0 128]
+   [255   0   0 128]
+   [255   0   0 128]
+on black RGB
+   [255   0   0 255]
+   [255   0   0 255]
+   [255   0   0 255]
+   [255   0   0 255]
+by half RGB
+   [188   0   0 255]
+   [188   0   0 255]
+   [188   0   0 255]
+   [188   0   0 255]
+times black RGB
+   [  0   0   0 255]
+   [  0   0   0 255]
+   [  0   0   0 255]
+   [  0   0   0 255]
+a hole RGB
+   [255 255 255 255]
+   [  0   0   0 255]
+   [255 255 255 255]
+   [  0   0   0 255]
+0 unknown color specifier: 'blurple'
+1 unknown color specifier: ''
+2 width must be finite and >= 0, not nan
+3 a picture is at least 1 by 1
+4 opacity is 0 to 1, not 1.5
+";
+
 /// What `outlines.byn` prints.
 const OUTLINES: &str = "\
 outlines: True

@@ -15,6 +15,7 @@ what lies inside it, or of what a pen covers along it. It is a first draft;
 | [`curves`, `insert_node(curve, node, share=0.5)`](#nodes) | Every node, to read and change |
 | [`transform(matrix)`](#nodes) | The path moved, turned or made larger |
 | [`append(other)`](#filling) | Two paths in one |
+| [`VectorLayer(path, fill="black", stroke=None, width=1.0, ...)`](#vector-layers) | A path with colours and a pen, drawn when it is needed |
 | [`length()`, `bounds()`](#nodes) | How long it is, and the box around it |
 
 Places are `(x, y)` in pixels from the top left corner, so the middle of the first pixel is at
@@ -194,6 +195,50 @@ def main() -> Raises[None, ValueError]:
 The curves stay within `tolerance` pixels of the outline. A small one follows the steps between hard
 pixels and takes many nodes. A bend sharper than `corner` degrees becomes a corner.
 
+## Vector layers
+
+A `VectorLayer`, from `images.vectors`, keeps a path together with the colour it is filled with, the
+colour of its stroke and the pen. Nothing is drawn until `draw_on` lays it on a picture, or `render`
+gives it as a picture of its own. So everything about it can still be changed, and it is as sharp in
+a large picture as in a small one:
+
+```python
+from images import Image
+from images.paths import Join, Path
+from images.vectors import VectorLayer
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    blank: Array[u8, 2] = Array.zeros((200, 300), u8)
+    sky = Image.fromarray(blank).convert("RGB")
+    sky.rectangle((0, 0, 299, 199), fill="#1c2951")
+
+    roof = Path.polygon([(150.0, 40.0), (250.0, 150.0), (50.0, 150.0)])
+    sign = VectorLayer(roof, fill="gold", stroke="firebrick", width=14.0)
+    sign.join = Join.ROUND
+    small = sign.draw_on(sky)
+    small.save("sign.png")
+    sign.fill = "#ffd70080"
+    sign.path.curves[0].nodes[0].point = (150.0, 20.0)
+    changed = sign.draw_on(sky)
+
+    for name, x, y in [("sky", 10, 10), ("sign", 150, 120), ("rim", 150, 150)]:
+        print(name, small.to_array(u8)[y, x, :], changed.to_array(u8)[y, x, :])
+    print(sign.render((300, 200)).mode)
+```
+
+```text
+sky [28 41 81] [28 41 81]
+sign [255 215   0] [189 160  57]
+rim [178  34  34] [178  34  34]
+RGBA;16
+```
+
+Colours are text, as for [`Image.line`](images.md#drawing), and `None` leaves the fill or the stroke
+out. The other fields are `miter_limit`, `dashes`, `dash_offset`, `cap` and `join`, as in
+[`stroke`](#stroking), and `even_odd` for the fill. The stroke lies half on the fill and hides it
+there. `draw_on` takes a blend mode and an `opacity` too, which count for the two as one.
+
 ## Differences from GIMP
 
 The words and the results of filling are what PDF and SVG define. What is not GIMP's:
@@ -213,6 +258,7 @@ writing a path as SVG text (4.8.14.5).
 | `line_to`, `curve_to` or `close` before `move_to` | `ValueError` |
 | `insert_node` where no line follows the node, or a `share` outside 0 to 1 | `ValueError` |
 | `bounds` of a path without nodes | `ValueError` |
+| A colour that cannot be read, or an `opacity` outside 0 to 1 | `ValueError` |
 | A picture smaller than 1 by 1 | `ValueError` |
 | A `width`, dash or `dash_offset` that is not finite, a `width` or dash below 0, dashes that are all 0, or a `miter_limit` below 1 | `ValueError`, which names the setting |
 | More than a million dashes along one curve | `ValueError` |
@@ -224,3 +270,5 @@ On 4 cores, for a picture of 24 million pixels: filling an ellipse 5,000 pixels 
 seconds, a stroke along it 0.1, 1,160 dots along it 0.1, and finding it again with `from_selection`
 0.1. What counts is how many pixels the edges cross. A scribble of 400 curves, each thousands of
 pixels long, takes 0.4 seconds to fill, and 8 to draw with a pen of 60 pixels.
+
+`render` of a `VectorLayer` takes 1.6 seconds, and `draw_on` as long as `with_layer` on top of that.

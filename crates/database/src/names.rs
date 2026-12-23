@@ -166,8 +166,9 @@ pub const BUILTINS: [&str; 67] = [
 /// `xml.etree.ElementTree` roadmap 3.28.1's XML reader and writer. `images` is roadmap 4.6.3's
 /// image library, with Pillow's names (decision 0102), and `images.filters` and `images.layers`
 /// roadmap 4.8.5.6's filters and blend modes for its pictures. `images.selections` is roadmap
-/// 4.8.13.2's selections, and `images.paths` roadmap 4.8.14.3's paths.
-pub const STANDARD_MODULES: [&str; 70] = [
+/// 4.8.13.2's selections, and `images.paths` and `images.vectors` roadmap 4.8.14's paths
+/// and vector layers.
+pub const STANDARD_MODULES: [&str; 71] = [
     "math",
     "random",
     "sys",
@@ -186,6 +187,7 @@ pub const STANDARD_MODULES: [&str; 70] = [
     "images.layers",
     "images.paths",
     "images.selections",
+    "images.vectors",
     "spatial",
     "optimize",
     "fits",
