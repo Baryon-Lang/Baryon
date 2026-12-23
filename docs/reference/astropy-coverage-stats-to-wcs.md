@@ -64,7 +64,7 @@ first part says what each status means and how the list is checked.
 
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
-| `AstropyDatetimeLeapSecondWarning` | Not provided | A warning class: Baryon has no run-time warnings |
+| `AstropyDatetimeLeapSecondWarning` | Mapped | [`AstropyDatetimeLeapSecondWarning`](astrobaryon-time.md) |
 | `OperandTypeError` | Not yet built | Roadmap 4.2.2: a scale `Time` cannot reach raises `ValueError` or stops the program meanwhile ([For AstroPy users](astrobaryon-time.md#for-astropy-users)) |
 | `STANDARD_TIME_SCALES` | Not yet built | Roadmap 4.2.2; the scales and formats are listed on [Time](astrobaryon-time.md) |
 | `ScaleValueError` | Not yet built | Roadmap 4.2.2: a scale `Time` cannot reach raises `ValueError` or stops the program meanwhile ([For AstroPy users](astrobaryon-time.md#for-astropy-users)) |
@@ -84,7 +84,7 @@ first part says what each status means and how the list is checked.
 | `TimeDeltaDatetime` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
 | `TimeDeltaFormat` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
 | `TimeDeltaJD` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
-| `TimeDeltaMissingUnitWarning` | Not provided | A warning class: Baryon has no run-time warnings |
+| `TimeDeltaMissingUnitWarning` | Not provided | A warning class: nothing here gives it |
 | `TimeDeltaNumeric` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
 | `TimeDeltaQuantityString` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
 | `TimeDeltaSec` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
@@ -179,7 +179,7 @@ first part says what each status means and how the list is checked.
 | `UnitBase` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |
 | `UnitConversionError` | Not provided | A mismatched unit is a compile error ([Units](units.md)) |
 | `UnitLike` | Not provided | A type alias for annotations: a Baryon annotation names `Quantity[u.km]` |
-| `UnitParserWarning` | Not provided | A warning class: Baryon has no run-time warnings |
+| `UnitParserWarning` | Not provided | A warning class: nothing here gives it |
 | `UnitPower` | Not provided | A type alias for annotations: a Baryon annotation names `Quantity[u.km]` |
 | `UnitPowerLike` | Not provided | A type alias for annotations: a Baryon annotation names `Quantity[u.km]` |
 | `UnitPrefix` | Not yet built | Roadmap 4.2.3: units parsed from text or made at run time |
@@ -188,7 +188,7 @@ first part says what each status means and how the list is checked.
 | `UnitScaleLike` | Not provided | A type alias for annotations: a Baryon annotation names `Quantity[u.km]` |
 | `UnitTypeError` | Not provided | A mismatched unit is a compile error ([Units](units.md)) |
 | `UnitsError` | Not provided | A mismatched unit is a compile error ([Units](units.md)) |
-| `UnitsWarning` | Not provided | A warning class: Baryon has no run-time warnings |
+| `UnitsWarning` | Not provided | A warning class: nothing here gives it |
 | `UnrecognizedUnit` | Not provided | A class of AstroPy's run-time units: Baryon's units are part of a number's type, checked when the program is compiled ([Units](units.md)) |
 | `VOUnit` | Not yet built | Roadmap 4.2.3: unit text formats |
 | `add_enabled_aliases` | Not provided | The run-time unit registry: every unit is known when the program is compiled |
@@ -239,10 +239,10 @@ first part says what each status means and how the list is checked.
 | `FROM_IERS_A_PREDICTION` | Not yet built | Roadmap 4.2.2: the status codes of a table lookup |
 | `FROM_IERS_B` | Not yet built | Roadmap 4.2.2: the status codes of a table lookup |
 | `IERS` | Not provided | A base class: Baryon has no class inheritance, so each table is its own struct; `IERS_A` reads the table |
-| `IERSDegradedAccuracyWarning` | Not provided | A warning class: Baryon has no run-time warnings |
+| `IERSDegradedAccuracyWarning` | Mapped | [`IERSDegradedAccuracyWarning`](earth-orientation.md) |
 | `IERSRangeError` | Mapped | [`IERSRangeError`](time.md) |
-| `IERSStaleWarning` | Not provided | A warning class: Baryon has no run-time warnings |
-| `IERSWarning` | Not provided | A warning class: Baryon has no run-time warnings |
+| `IERSStaleWarning` | Not provided | A warning class: nothing here gives it |
+| `IERSWarning` | Not provided | A warning class: nothing here gives it |
 | `IERS_A` | Mapped | [`IERS_A`](time.md) |
 | `IERS_A_FILE` | Not provided | The bundled file's name: `bundled_date` and the settings file's `iers_file` say which table is read |
 | `IERS_A_README` | Not provided | The bundled file's name: `bundled_date` and the settings file's `iers_file` say which table is read |
@@ -343,7 +343,7 @@ first part says what each status means and how the list is checked.
 | `BaseLowLevelWCS` | Not provided | A base class: Baryon has no class inheritance, so each WCS is its own struct: `WCS` has the shared API's methods itself |
 | `Celprm` | Not yet built | Roadmap 3.32: the parts of wcslib's structure beyond the celestial slice |
 | `DistortionLookupTable` | Not yet built | Roadmap 3.32: the parts of wcslib's structure beyond the celestial slice |
-| `FITSFixedWarning` | Not provided | A warning class: Baryon has no run-time warnings |
+| `FITSFixedWarning` | Not provided | A warning class: nothing here gives it |
 | `FITSWCSAPIMixin` | Not provided | A base class: Baryon has no class inheritance, so each WCS is its own struct: `WCS` has the shared API's methods itself |
 | `HighLevelWCSMixin` | Not provided | A base class: Baryon has no class inheritance, so each WCS is its own struct: `WCS` has the shared API's methods itself |
 | `HighLevelWCSWrapper` | Not yet built | Roadmap 3.32: the shared WCS API's wrappers and slicing |

@@ -9,7 +9,9 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
 import math
+import warnings
 
+from astrobaryon.utils.exceptions import AstropyUserWarning
 from astrobaryon_fitting import (
     LevMarFitInfo, Limits, NonFiniteValueError, Points, TRFFitInfo, derivative_values,
     free_bounds, free_jacobian, free_values, full_values, levmar_fd, levmar_info, levmar_jac,
@@ -110,9 +112,9 @@ def points_of(
 ) -> Raises[Points, ValueError]:
     """The points of a fit from `arrays` (the inputs `x` and `y`, `y` empty for a one-input
     model, and the measured values) and `weights`. With `keep_finite`, the points where any of
-    them is not finite are left out, as `filter_non_finite=True` does. Raises `ValueError` with
-    `AstroPy`'s message when none is left, and with `AstroPy`'s or NumPy's when the lengths
-    differ; one weight is taken for every point, as NumPy broadcasts it (roadmap 1.9.1198)."""
+    them is not finite are left out, as `filter_non_finite=True` does, with its warning. Raises
+    `ValueError` with `AstroPy`'s message when none is left, and with `AstroPy`'s or NumPy's when
+    the lengths differ; one weight is taken for every point, as NumPy broadcasts it (roadmap 1.9.1198)."""
     x, y, measured = arrays
     m = len(measured)
     if len(y) == 0 and len(x) != m:
@@ -138,6 +140,10 @@ def points_of(
             good = good and math.isfinite(given[i])
         if good:
             kept.append(i)
+    if len(kept) < m:
+        warnings.warn(
+            "Non-Finite input data has been removed by the fitter.", AstropyUserWarning,
+        )
     if len(kept) == 0:
         raise ValueError("All input data or weights are non-finite.")
     return Points(
@@ -312,6 +318,24 @@ def trf_done[M: FittableModel](
     values = tied_values(model, full_values(fit.x, limits, False), limits, tie)
     fitted = model.with_parameters(values)
     return (fitted, TRFFitInfo(fit, param_cov))
+
+
+def warn_unsuccessful_levmar(info: LevMarFitInfo) -> None:
+    """`AstroPy`'s warning of a `LevMarLSQFitter` fit that MINPACK did not call a success."""
+    if info.ierr < 1 or info.ierr > 4:
+        warnings.warn(
+            "The fit may be unsuccessful; check fit_info['message'] for more information.",
+            AstropyUserWarning,
+        )
+
+
+def warn_unsuccessful_trf(info: TRFFitInfo) -> None:
+    """`AstroPy`'s warning of a `TRFLSQFitter` fit that `least_squares` did not call a success,
+    with its reason."""
+    if not info.success:
+        warnings.warn(
+            f"The fit may be unsuccessful; check: \n    {info.message}", AstropyUserWarning,
+        )
 
 
 def untied[M: FittableModel](model: InOut[M]):

@@ -16,9 +16,12 @@ public names. `AstroPy` is copyright (c) 2011-2026, The Astropy Developers, unde
 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import expm1, pi, pow
+import warnings
+
+from math import expm1, isfinite, pi, pow
 
 from astrobaryon import units as u
+from astrobaryon.utils.exceptions import AstropyUserWarning
 from astrobaryon_models_fittable import Fittable1DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
 from astrobaryon_units_equivalencies import C, C_AA_S, H, K_B
@@ -89,6 +92,16 @@ def energies_in_hz(energies: Array[f64, 1], joule_in_unit: f64) -> Array[f64, 1]
     for k in range(energies.shape[0]):
         out[k] = from_energy(energies[k], joule_in_unit)
     return out
+
+
+def usable(frequency: f64) -> bool:
+    """Whether light can have `frequency`, in Hz: above 0 and finite."""
+    return isfinite(frequency) and frequency > 0.0
+
+
+def warn_invalid_light() -> None:
+    """`AstroPy`'s warning of a frequency or wavelength that light cannot have."""
+    warnings.warn("Input contains invalid wavelength/frequency value(s)", AstropyUserWarning)
 
 
 def temperature_error(temperature: f64) -> ValueError:
@@ -227,6 +240,8 @@ class BlackBodyNu(Struct, Fittable1DModel):
         temperature was set below zero after the model was built."""
         temperature = self.temperature.value
         assert temperature >= 0.0, temperature_error(temperature).message
+        if not usable(frequency):
+            warn_invalid_light()
         value = per_frequency(frequency, temperature, self.scale.value)
         return value * (u.erg / (u.cm ** 2 * u.Hz * u.s * u.sr))
 
@@ -244,10 +259,15 @@ class BlackBodyNu(Struct, Fittable1DModel):
     ) -> Array[f64, 1]:
         """The black body of the parameters given, not the model's, at each frequency of `x` in
         Hz, in `erg / (cm2 Hz s sr)` as plain numbers, as `AstroPy`'s `evaluate` gives them
-        during a fit."""
+        during a fit. Gives an `AstropyUserWarning` for a frequency that is not above 0 and
+        finite."""
         out: Array[f64, 1] = Array.zeros(x.shape[0])
+        whole = True
         for k in range(x.shape[0]):
+            whole = whole and usable(x[k])
             out[k] = per_frequency(x[k], temperature, scale)
+        if not whole:
+            warn_invalid_light()
         return out
 
     def fit_parameters(self) -> list[Parameter]:

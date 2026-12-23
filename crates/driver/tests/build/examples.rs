@@ -2,6 +2,7 @@
 //! an example that builds today keeps building. Roadmap item 1.9.12 adds each example here as
 //! lowering learns what it needs; `docs/reference/status.md` lists the ones still missing.
 
+use super::library_warnings::prints_and_warns;
 use super::{baryon_build, package, panic_report, program_command, stderr};
 use std::io;
 
@@ -13,14 +14,7 @@ use std::io;
 ///
 /// When writing the package or starting `baryon` or the program fails.
 pub(super) fn prints(name: &str, text: &str, expected: &str) -> io::Result<()> {
-    let directory = package(name, &[("main.byn", text)])?;
-    let (output, program) = baryon_build(&directory)?;
-    assert!(output.status.success(), "{}", stderr(&output));
-    let ran = program_command(&program).current_dir(&directory).output()?;
-    assert_eq!(stderr(&ran), "");
-    assert_eq!(String::from_utf8_lossy(&ran.stdout), expected);
-    assert_eq!(ran.status.code(), Some(0));
-    Ok(())
+    prints_and_warns(name, text, expected, "")
 }
 
 /// The 3D heat equation: a stencil in a `prange` loop, `copy()`, a swap by unpacking and

@@ -15,6 +15,9 @@ Internal to the standard library: `photutils_segmimage` uses it. Photutils is co
 `THIRD-PARTY-NOTICES.md`.
 """
 
+import warnings
+
+from astrobaryon.utils.exceptions import AstropyUserWarning
 from byplot import Axes
 from cm import Colormap, get_cmap, listed
 from colors import to_rgb
@@ -139,12 +142,18 @@ def draw_mapped(
 ) -> tuple[Array[f64, 1], Array[int, 1]] | None:
     """Draws `data` on `ax` with each value replaced by its place among its distinct `values`,
     as Photutils' `imshow_map`, in `colors`. Adds a colorbar with a tick at each place named by
-    the value there, and gives both, unless there are no labels or more than `max_labels`."""
+    the value there, and gives both, unless there are no labels, or more than `max_labels`, which
+    Photutils' warning tells."""
     places: Array[int, 2] = Array.zeros((data.shape[0], data.shape[1]), dtype=int)
     for i in range(data.shape[0]):
         for j in range(data.shape[1]):
             places[i, j] = index_of(values, data[i, j])
     draw_labels(places, max(0, len(values) - 1), colors, alpha, ax)
+    if n_labels > max_labels:
+        warnings.warn(
+            "The colorbar was not plotted because the number of labels is greater than "
+            + f"max_labels={max_labels}.", AstropyUserWarning,
+        )
     if n_labels == 0 or n_labels > max_labels:
         return None
     ticks: Array[f64, 1] = Array.zeros(len(values))

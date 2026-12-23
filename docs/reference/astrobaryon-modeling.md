@@ -203,6 +203,8 @@ It prints what AstroPy 8.0.3 prints, to the last digit:
   bound of 0, as does `scale`. `BlackBody` raises `ValueError` with AstroPy's message for a
   temperature below zero; `BlackBodyNu(...)` and `BlackBodyLambda(...)` build without the
   check and stop the program with the same message when called.
+- A frequency or wavelength that is negative or not finite gives an `AstropyUserWarning`, as in
+  AstroPy, and a frequency of 0 does too.
 - A black body is called on a frequency, a wavelength or a photon energy, one quantity or an
   array of them, and on a plain number or array: Hz for `BlackBodyNu`, Å for `BlackBodyLambda`,
   as AstroPy takes a number without a unit. It converts as AstroPy does, through `c / λ` and

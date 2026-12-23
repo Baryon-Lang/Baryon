@@ -9,12 +9,13 @@ so a header a program builds is the bytes `AstroPy` would write:
 - A value is written right-justified to column 30, a string in quotes at least 8 characters
   wide; on a HIERARCH card whose keyword is longer than 8 characters, without the padding.
 - A string too long for its card goes on over `CONTINUE` cards, broken between words where it
-  can be; any other card too long has its comment cut at 80 characters.
+  can be; any other card too long has its comment cut at 80 characters, with a warning.
 
 A program cannot import this file; `<std>/fits.byn` and `<std>/fits_header_edit.byn` use it.
 """
 
 from fits_card_parse import card_commentary, card_marked
+from fits_card_warnings import warn_cut
 
 
 def py_repr(text: str) -> str:
@@ -63,21 +64,6 @@ def card_standard(keyword: str) -> bool:
     return True
 
 
-def card_new_keyword(keyword: str) -> Raises[tuple[str, bool], ValueError]:
-    """The keyword a new card gets from `keyword`, and whether it makes a HIERARCH card, as
-    `AstroPy`'s `Card.keyword` setter decides: without the spaces at its end; a standard keyword
-    upper case; any other of printable characters without `=` a HIERARCH card, without the
-    `HIERARCH ` a program may write before it. `AstroPy` warns when it makes a HIERARCH card the
-    program did not ask for; Baryon has no warnings yet (roadmap 1.7.23)."""
-    name = keyword.rstrip()
-    if card_keyword_standard(name):
-        if name.upper() == "END":
-            raise ValueError("Keyword 'END' not allowed.")
-    elif not card_keyword_legal(name):
-        raise ValueError(f"Illegal keyword name: {py_repr(name)}.")
-    return card_keyword_made(name)
-
-
 def card_keyword_standard(name: str) -> bool:
     """Whether `name`, without the spaces at its end, is a standard keyword in any case: at most
     8 of the letters, digits, `_` and `-`."""
@@ -91,7 +77,7 @@ def card_keyword_legal(name: str) -> bool:
 
 
 def card_keyword_made(name: str) -> tuple[str, bool]:
-    """The keyword a new card gets from `name`, a keyword `card_new_keyword` accepts without
+    """The keyword a new card gets from `name`, a keyword a card can hold without
     the spaces at its end, and whether it makes a HIERARCH card."""
     upper = name.upper()
     if card_keyword_standard(name):
@@ -258,7 +244,7 @@ def card_image(
     after a HIERARCH keyword goes when that alone makes the card fit; a string too long goes on
     over `CONTINUE` cards, and a commentary text over cards of its own; anything else too long is
     cut at 80 characters, its comment first, and followed by the whole comment, as
-    `<std>/fits_card_parse.byn`'s `card_marked` puts it."""
+    `<std>/fits_card_parse.byn`'s `card_marked` puts it, which gives a `VerifyWarning`."""
     head = card_keyword_text(keyword, hierarch) if keyword != "" else "        "
     commentary = card_commentary(keyword)
     shown = value.strip() if len(keyword) > 8 else value.copy()
@@ -277,4 +263,5 @@ def card_image(
         return cards
     if string and len(shown) > 80 - len(head) - 2:
         return _long_image(card_keyword_text(keyword, hierarch), raw, comment)
+    warn_cut()
     return card_marked(out[:80], comment)

@@ -12,6 +12,7 @@ from fits_card_format import py_repr
 from fits_card_parse import CardParts as CardParts
 from fits_card_parse import card_end, card_keyword, card_lines, card_parts
 from fits_card_verify import card_checked
+from fits_card_warnings import warn_faults
 from fits_header_ops import (
     entry_bool,
     entry_float,
@@ -82,34 +83,38 @@ class Card(Struct):
 
     def verify(self: InOut[Self], option: str = "warn") -> Raises[None, ValueError | VerifyError]:
         """Checks the card against the FITS standard, as AstroPy's `Card.verify(option)` does.
-        `"exception"` raises `VerifyError` with AstroPy's report of every fault; `"fix"` and
-        `"silentfix"` fix the faults that can be fixed and raise for any that cannot, as do
-        `"fix+exception"` and `"silentfix+exception"`; `"ignore"` checks nothing; with `+ignore`
-        or `+warn` a fault that cannot be fixed is passed over. Baryon has no warnings yet
-        (roadmap 1.7.23), so `"warn"`, the default, reports nothing, as AstroPy's does once its
-        warning is shown. Another option raises AstroPy's `ValueError`."""
+        `"warn"`, the default, gives a `fits.VerifyWarning` for each line of AstroPy's report of
+        the faults; `"exception"` raises `VerifyError` with the whole report; `"ignore"` checks
+        nothing. `"fix"` fixes the faults that can be fixed, with a warning that says so, and
+        raises for any that cannot, as does `"fix+exception"`; `"fix+warn"` warns of both, and
+        `"fix+ignore"` only of the fixed. `"silentfix"` and its three forms do the same without
+        a word about a fault they fixed. Another option raises AstroPy's `ValueError`."""
         known = ["ignore", "warn", "exception", "fix", "silentfix"]
         for first in ["fix", "silentfix"]:
             for then in ["ignore", "warn", "exception"]:
                 known.append(f"{first}+{then}")
         if option not in known:
             raise ValueError(f"Option {py_repr(option)} not recognized.")
-        if option == "ignore" or option == "warn":
+        if option == "ignore":
             return
-        fix = option.startswith("fix") or option.startswith("silentfix")
+        silent = option.startswith("silentfix")
+        fix = silent or option.startswith("fix")
         checked = card_checked(self._image, fix)
-        if len(checked.messages) == 0:
-            return
+        told: list[str] = []
         unfixed = False
-        for fixed in checked.fixable:
+        for index in range(len(checked.messages)):
+            fixed = checked.fixable[index]
+            if (fixed and silent) or (not fixed and option.endswith("+ignore")):
+                continue
             unfixed = unfixed or not fixed
-        if unfixed and (not fix or option.find("+") < 0 or option.endswith("+exception")):
-            report = "\n".join(checked.messages)
+            told.append(checked.messages[index].copy())
+        if unfixed and not option.endswith("warn"):
             raise VerifyError(
                 "\nVerification reported errors:\n"
-                + report
+                + "\n".join(told)
                 + "\nNote: astropy.io.fits uses zero-based indexing.\n"
             )
+        warn_faults(told)
         self._image = checked.image.copy()
 
     def _read(self) -> CardParts:

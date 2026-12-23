@@ -7,9 +7,13 @@ Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clau
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+import warnings
+
 from math import isfinite, isnan, nan, sqrt
 
+from astrobaryon.utils.exceptions import AstropyUserWarning
 from interpolate_hermite import PchipInterpolator
+from photutils_centroids import warn_nonfinite
 from photutils_photometry import Method, Shape, aperture_sums, named_method
 from photutils_shapes import checked_positions, one_position
 
@@ -28,8 +32,9 @@ def checked_setup(
     radii: Array[f64, 1], name: str, method: str, subpixels: int,
 ) -> Raises[Setup, ValueError]:
     """The inputs of Photutils' `ProfileBase.__init__`, checked in its order: the method, the
-    error's shape, the sizes `radii` (called `name` in messages), then the mask's shape. Raises
-    `ValueError` with Photutils' messages."""
+    error's shape, the sizes `radii` (called `name` in messages), then the mask's shape. Warns, as
+    Photutils does, when a pixel is left out only for not being finite. Raises `ValueError` with
+    Photutils' messages."""
     found = named_method(method, subpixels, "method")
     if error is not None and not _same_shape(error.shape, data.shape):
         raise ValueError("error must have the same shape as data")
@@ -43,14 +48,19 @@ def checked_setup(
     if mask is not None and not _same_shape(mask.shape, data.shape):
         raise ValueError("mask must have the same shape as data")
     left_out: Array[bool, 2] = Array.zeros((data.shape[0], data.shape[1]), bool)
+    nonfinite = False
     for i in range(data.shape[0]):
         for j in range(data.shape[1]):
             bad = not isfinite(data[i, j])
             if error is not None:
                 bad = bad or not isfinite(error[i, j])
+            masked = False
             if mask is not None:
-                bad = bad or mask[i, j]
-            left_out[i, j] = bad
+                masked = mask[i, j]
+            nonfinite = nonfinite or (bad and not masked)
+            left_out[i, j] = bad or masked
+    if nonfinite:
+        warn_nonfinite()
     return Setup(method=found, radii=radii.copy(), mask=left_out)
 
 
@@ -106,7 +116,7 @@ def measured(
 def normalization(raw: Array[f64, 1], method: str, current: f64) -> Raises[f64, ValueError]:
     """The value Photutils' `normalize` divides the profile by: the largest of `raw`
     (`"max"`) or its sum (`"sum"`), NaN values ignored, summed pairwise as NumPy does. Keeps
-    `current` when that is not finite and above 0, where Photutils warns. Raises `ValueError`
+    `current`, with Photutils' warning, when that is not finite and above 0. Raises `ValueError`
     with Photutils' message for another method."""
     if method != "max" and method != "sum":
         raise ValueError("invalid method, must be 'max' or 'sum'")
@@ -123,6 +133,10 @@ def normalization(raw: Array[f64, 1], method: str, current: f64) -> Raises[f64, 
         found = kept.sum()
     if isfinite(found) and found > 0.0:
         return found
+    warnings.warn(
+        "The profile cannot be normalized because the max or sum is not positive or is nonfinite.",
+        AstropyUserWarning,
+    )
     return current
 
 
