@@ -21,8 +21,8 @@ class Particle(Struct):
         return 0.5 * self.mass * self.velocity.dot(self.velocity)
 ```
 
-- A class with the base `Struct` is a struct. It lists every field with a type annotation and no
-  default.
+- A class with the base `Struct` is a struct. It lists every field with a type annotation, and
+  may give a field a [default](field-defaults.md).
 - `Particle(p, v, 1.0)` builds one, with arguments in field order, by position or by name.
 - Methods are `def` inside the class, with `self` first. How `self` is passed is in
   [Values and references](values-and-references.md#methods).

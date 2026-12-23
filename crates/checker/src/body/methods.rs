@@ -289,6 +289,15 @@ impl<'db> Body<'db> {
             {
                 Some(self.no_class_function(node, owner, callee, arguments))
             }
+            Some(&Definition::Local(binding))
+                if !subscript && self.lowerer.is_type_parameter(binding) =>
+            {
+                let base = self.lowerer.lower(value);
+                let Some(Trait::User(bound)) = self.trait_of(base) else {
+                    return None;
+                };
+                Some(self.trait_class_function(node, attribute, base, bound, arguments))
+            }
             Some(&Definition::Item(file, name)) => {
                 let parameters = match outline(self.db, file).get(name).map(|entry| &entry.kind) {
                     Some(Kind::Class(class)) if class.base == Base::Struct => {
