@@ -270,7 +270,7 @@ pub(crate) fn terminator_writes(terminator: &TerminatorKind<'_>, local: Local) -
             error,
             ..
         } => {
-            destination.local == local
+            whole(destination, local)
                 || argument_writes(arguments)
                 || error.as_ref().is_some_and(|edge| edge.error == local)
         }
