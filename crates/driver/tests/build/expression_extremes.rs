@@ -65,7 +65,7 @@ def whole(a: Array[int, 1]) -> int:
 def main() -> None:
     count = 0
     seed = 1
-    for size in [1, 2, 127, 128, 129, 256, 300]:
+    for size in [1, 2, 7, 8, 9, 13, 127, 128, 129, 256, 300]:
         a: Array[f64, 1] = Array.zeros(size)
         for i in range(size):
             seed = (seed * 16807) % 2147483647

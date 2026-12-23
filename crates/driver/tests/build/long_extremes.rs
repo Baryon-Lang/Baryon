@@ -61,7 +61,7 @@ def wrong(a: Array[f64, 1]) -> int:
 def main() -> None:
     count = 0
     seed = 1
-    for size in [1, 2, 63, 64, 65, 126, 128, 130, 1000]:
+    for size in [1, 2, 7, 8, 9, 13, 63, 64, 65, 126, 128, 130, 1000]:
         a: Array[f64, 1] = Array.zeros(size)
         for i in range(size):
             seed = (seed * 16807) % 2147483647
