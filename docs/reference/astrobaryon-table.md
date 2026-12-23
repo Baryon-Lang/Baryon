@@ -1,7 +1,7 @@
 # Tables with units: `astrobaryon.table`
 
-[What builds today](status.md) says which parts of AstroBaryon the compiler builds into programs
-yet.
+[What works and what is coming](status.md) says which parts of AstroBaryon the compiler
+builds into programs.
 
 An astronomer's table has a unit on most of its columns: a parallax in milliarcseconds, a proper
 motion in milliarcseconds a year, a colour in magnitudes. In Baryon a table is a
