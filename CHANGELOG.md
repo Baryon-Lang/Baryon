@@ -310,6 +310,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `min(times, default=0.0)` or `default=None` for a list that may be empty
   ([The smallest and largest element](docs/reference/collection-types.md#the-smallest-and-largest-element),
   roadmap 1.7.57).
+- A slice, `+` or `*` of a list of structs, arrays or lists is a compile error that shows the
+  copies to write, such as `[stars[i].copy() for i in range(1, len(stars))]`, where the build
+  stopped with "not lowered yet" ([Lists](docs/reference/collection-types.md#lists), roadmap
+  1.7.83).
 
 ### Changed
 
