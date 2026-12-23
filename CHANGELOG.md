@@ -430,6 +430,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   Perlin and simplex noise, cells, checkerboards, grids, ripples and the Mandelbrot and Julia sets;
   `images.flames` draws fractal flames and ferns, and `images.figures` spirograph curves and mazes
   as paths (roadmap 4.8.11).
+- **Tone mapping and dithering.** Five more functions of `images.filters`, on
+  [a page of their own](docs/reference/image-range.md): `tone_map` brings a wide range of brightness
+  onto a screen, `stress` and `retinex` open dark and bright parts at once, `color_to_grey` keeps
+  colours apart in grey, and `dither` makes do with few colours (roadmap 4.8.6).
 
 ### Changed
 
