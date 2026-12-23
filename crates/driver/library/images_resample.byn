@@ -62,12 +62,12 @@ def _resized[T: Number](
         return _picked(samples, height, width)
     if samples.shape[2] % 2 == 1:
         return _weighed(samples, height, width, filter, white == 255.0, load, store)
-    premultiplied = _multiplied(samples, white, load, store)
+    premultiplied = multiplied(samples, white, load, store)
     out = _weighed(premultiplied, height, width, filter, white == 255.0, load, store)
-    return _divided(out, white, load, store)
+    return divided(out, white, load, store)
 
 
-def _multiplied[T: Number](
+def multiplied[T: Number](
     samples: Array[T, 3], white: f64, load: Callable[[T], f64], store: Callable[[f64], T],
 ) -> Array[T, 3]:
     """`samples` with each colour multiplied by its pixel's alpha, `white` being 1."""
@@ -83,10 +83,10 @@ def _multiplied[T: Number](
     return out
 
 
-def _divided[T: Number](
+def divided[T: Number](
     samples: Array[T, 3], white: f64, load: Callable[[T], f64], store: Callable[[f64], T],
 ) -> Array[T, 3]:
-    """`_multiplied` undone. Whole samples are rounded down, as Pillow does, and the colour of a
+    """`multiplied` undone. Whole samples are rounded down, as Pillow does, and the colour of a
     pixel with alpha 0 is left as it is."""
     rows, columns, channels = samples.shape
     out: Array[T, 3] = Array.zeros((rows, columns, channels), T)

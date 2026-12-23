@@ -4,7 +4,7 @@ tries each error `images` raises.
 
 from math import inf, nan
 
-from images import Image
+from images import Image, Resampling
 
 
 def numbers() -> Raises[None, ValueError]:
@@ -84,3 +84,23 @@ def main() -> Raises[None, OSError | ValueError]:
             print(Image.fromarray(odd).mode)
         except ValueError as error:
             print("ValueError:", error.message)
+    turned = image.convert("RGBA;F").rotate(45.0, Resampling.BICUBIC, expand=True)
+    print(turned.mode, turned.size, turned.to_array(f32)[0, 0, 3])
+    for angle, filter in [(10.0, Resampling.LANCZOS), (nan, Resampling.NEAREST)]:
+        try:
+            print(image.rotate(angle, filter).size)
+        except ValueError as error:
+            print("ValueError:", error.message)
+    for box in [(2, 0, 1, 1), (0, 2, 1, 1)]:
+        try:
+            print(image.crop(box).size)
+        except ValueError as error:
+            print("ValueError:", error.message)
+    try:
+        print(image.resize((0, 5)).size)
+    except ValueError as error:
+        print("ValueError:", error.message)
+    try:
+        image.copy().paste(image, (0, 0), image)
+    except ValueError as error:
+        print("ValueError:", error.message)

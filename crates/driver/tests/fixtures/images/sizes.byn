@@ -1,10 +1,10 @@
-"""Resizes, crops and pastes small pictures of noise and compares each with `sizes.txt`, which
-`record_sizes.py` made with Pillow.
+"""Resizes, crops, pastes and turns small pictures of noise and compares each with `sizes.txt`,
+which `record_sizes.py` made with Pillow.
 """
 
 from zlib import crc32
 
-from images import Image, Resampling
+from images import Image, Resampling, Transpose
 
 
 def drawn(channels: int, height: int = 37, width: int = 53, seed: int = 1) -> Array[u16, 3]:
@@ -40,6 +40,21 @@ def filter_of(name: str) -> Resampling:
     if name == "BICUBIC":
         return Resampling.BICUBIC
     return Resampling.BOX if name == "BOX" else Resampling.HAMMING
+
+
+def method_of(name: str) -> Transpose:
+    """The turn called `name`."""
+    if name == "FLIP_LEFT_RIGHT":
+        return Transpose.FLIP_LEFT_RIGHT
+    if name == "FLIP_TOP_BOTTOM":
+        return Transpose.FLIP_TOP_BOTTOM
+    if name == "ROTATE_90":
+        return Transpose.ROTATE_90
+    if name == "ROTATE_180":
+        return Transpose.ROTATE_180
+    if name == "ROTATE_270":
+        return Transpose.ROTATE_270
+    return Transpose.TRANSPOSE if name == "TRANSPOSE" else Transpose.TRANSVERSE
 
 
 def check_of(image: Image) -> int:
@@ -94,6 +109,21 @@ def main() -> Raises[None, OSError | ValueError]:
                 else:
                     changed.paste(small, (place[0], place[1]), small)
                 fine = check_of(changed) == int(words[1])
+            elif words[0].startswith("turn-"):
+                parts = words[0].split("-")
+                made = picture("u1", int(parts[1])).transpose(method_of(parts[2]))
+                fine = check_of(made) == int(words[1])
+            elif words[0].startswith("rotate_"):
+                parts = words[0].split("_")
+                image = picture("u1", int(parts[1]))
+                made = image.rotate(float(parts[3]), filter_of(parts[2]), parts[4] == "1")
+                fine = check_of(made) == int(words[1])
+                fine = fine and made.width == int(words[2]) and made.height == int(words[3])
+            elif words[0].startswith("thumbnail-"):
+                size = [int(side) for side in words[0].replace("thumbnail-", "").split(",")]
+                small_one = picture("u1", 1)
+                small_one.thumbnail((size[0], size[1]))
+                fine = small_one.width == int(words[1]) and small_one.height == int(words[2])
             else:
                 parts = words[0].split("-")
                 size = [int(side) for side in parts[3].split("x")]

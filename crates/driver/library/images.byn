@@ -19,10 +19,11 @@ which and what the channels are. Black is 0 in every number type, and white is 2
 how samples stand for light: those of an sRGB file stay sRGB.
 
 `images_depth` changes a sample's number type and `images_modes` the channels, `images_resample`
-makes a picture larger or smaller, `images_paste` cuts and joins pictures, and `png_read` and
-`png_write`, with the files they import, know the file format.
+makes a picture larger or smaller, `images_turn` turns one, `images_paste` cuts and joins pictures,
+and `png_read` and `png_write`, with the files they import, know the file format.
 """
 
+from math import ceil, floor, isfinite
 from os import ErrorKind
 from pathlib import Path
 
@@ -41,6 +42,8 @@ from images_modes import channels_in, depth_in, mode_name, one_channel, regroupe
 from images_paste import cut, put, put_through
 from images_resample import Resampling as Resampling
 from images_resample import resized
+from images_turn import Transpose as Transpose
+from images_turn import rotated, turned
 from png_read import GREY, GREY_ALPHA, RGB, RGBA, PngImage, is_png, read_png
 from png_samples import expanded8, expanded16
 from png_write import packed8, packed16, write_png
@@ -168,6 +171,11 @@ class Image(Struct):
             return to_floats(self._words)
         return self._floats.copy()
 
+    def copy(self) -> Image:
+        """The same picture in memory of its own, so that `paste` and `thumbnail`, which change an
+        image, leave the other alone."""
+        return Image(self._bytes.copy(), self._words.copy(), self._floats.copy(), self._depth)
+
     def convert(self, mode: str) -> Raises[Image, ValueError]:
         """The image in another `mode`, one of those the `mode` property gives.
 
@@ -224,6 +232,82 @@ class Image(Struct):
         if self._depth == 16:
             return _of_words(resized(self._words, height, width, resample))
         return _of_floats(resized(self._floats, height, width, resample))
+
+    def thumbnail(
+        self: InOut[Self], size: tuple[int, int], resample: Resampling = Resampling.BICUBIC
+    ) -> Raises[None, ValueError]:
+        """Shrinks this image, changing it, to fit in `size`, a width and a height, with its
+        proportions kept. An image that fits already is left as it is.
+
+        # Errors
+
+        `ValueError` when a side of `size` is less than 1.
+        """
+        width, height = size
+        if width < 1 or height < 1:
+            raise ValueError("height and width must be > 0")
+        if width >= self.width and height >= self.height:
+            return
+        aspect = f64(self.width) / f64(self.height)
+        if f64(width) / f64(height) >= aspect:
+            wide = f64(height) * aspect
+            low = int(floor(wide))
+            high = int(ceil(wide))
+            nearer = abs(aspect - f64(low) / f64(height)) <= abs(aspect - f64(high) / f64(height))
+            width = max(low if nearer else high, 1)
+        else:
+            tall = f64(width) / aspect
+            low = int(floor(tall))
+            high = int(ceil(tall))
+            nearer = low == 0 or abs(aspect - f64(width) / f64(low)) <= abs(
+                aspect - f64(width) / f64(high)
+            )
+            height = max(low if nearer else high, 1)
+        made = self.resize((width, height), resample)
+        self._bytes = made._bytes.copy()
+        self._words = made._words.copy()
+        self._floats = made._floats.copy()
+
+    def transpose(self, method: Transpose) -> Image:
+        """The picture turned by quarters or mirrored, with every sample kept."""
+        if self._depth == 8:
+            return _of_bytes(turned(self._bytes, method))
+        if self._depth == 16:
+            return _of_words(turned(self._words, method))
+        return _of_floats(turned(self._floats, method))
+
+    def rotate(
+        self, angle: f64, resample: Resampling = Resampling.NEAREST, expand: bool = False
+    ) -> Raises[Image, ValueError]:
+        """The picture turned `angle` degrees counterclockwise about its centre. It keeps its size,
+        and loses its corners, unless `expand` makes it large enough for all of it. What was
+        outside is black, and transparent when there is alpha.
+
+        `resample` is `NEAREST`, `BILINEAR` or `BICUBIC`: one old pixel for each new one, a mean of
+        four, or a cubic through sixteen. 8-bit results are Pillow's exactly.
+
+        # Errors
+
+        `ValueError` for another filter, or an angle that is not finite.
+        """
+        if resample != Resampling.NEAREST and resample != Resampling.BILINEAR:
+            if resample != Resampling.BICUBIC:
+                raise ValueError("rotate takes Resampling.NEAREST, BILINEAR or BICUBIC")
+        if not isfinite(angle):
+            raise ValueError("the angle must be finite")
+        turn = angle % 360.0
+        if turn == 0.0:
+            return self.copy()
+        if turn == 180.0:
+            return self.transpose(Transpose.ROTATE_180)
+        if (turn == 90.0 or turn == 270.0) and (expand or self.width == self.height):
+            quarter = Transpose.ROTATE_90 if turn == 90.0 else Transpose.ROTATE_270
+            return self.transpose(quarter)
+        if self._depth == 8:
+            return _of_bytes(rotated(self._bytes, turn, resample, expand))
+        if self._depth == 16:
+            return _of_words(rotated(self._words, turn, resample, expand))
+        return _of_floats(rotated(self._floats, turn, resample, expand))
 
     def crop(self, box: tuple[int, int, int, int]) -> Raises[Image, ValueError]:
         """A copy of the rectangle `box`: its left and upper edges and its right and lower ones,

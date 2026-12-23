@@ -15,7 +15,11 @@ JPEG, TIFF and drawing are [roadmap](../../ROADMAP.md) 4.6.4 and later.
 | [`image.size`, `image.width`, `image.height`](#pixels-as-numbers) | The size in pixels; `size` is `(width, height)` |
 | [`image.mode`](#modes) | What a pixel holds, such as `"RGB"` |
 | [`image.convert(mode)`](#modes) | The picture in another mode |
+| `image.copy()` | The same picture in memory of its own |
 | [`image.resize(size, resample=Resampling.BICUBIC)`](#resizing) | The picture larger or smaller |
+| [`image.thumbnail(size, resample=Resampling.BICUBIC)`](#resizing) | Shrinks the picture itself to fit in `size` |
+| [`image.rotate(angle, resample=Resampling.NEAREST, expand=False)`](#turning) | The picture turned by any angle |
+| [`image.transpose(method)`](#turning) | The picture turned by quarters or mirrored |
 | [`image.crop(box)`](#cropping-and-pasting) | A rectangle of it |
 | [`image.paste(im, box=(0, 0), mask=None)`](#cropping-and-pasting) | Puts another picture into this one |
 | [`image.save(fp, compress_level=6)`](#saving) | Writes a PNG file |
@@ -180,6 +184,49 @@ below 0 or above 1.
 Colours count by their alpha, so a transparent pixel's colour does not bleed into its neighbours.
 The sums are over the numbers as they are, sRGB included, as Pillow's are.
 
+`image.thumbnail(size, resample)` shrinks the picture itself, keeping its proportions, until it fits
+in `size`. A picture that fits already is left alone; it never grows.
+
+## Turning
+
+`image.transpose(method)` turns or mirrors without changing a sample. `Transpose.ROTATE_90`,
+`ROTATE_180` and `ROTATE_270` are counterclockwise; `FLIP_LEFT_RIGHT` and `FLIP_TOP_BOTTOM` mirror;
+`TRANSPOSE` swaps rows and columns, and `TRANSVERSE` does so in the other diagonal.
+
+`image.rotate(angle, resample, expand)` turns by any number of degrees, counterclockwise about the
+centre:
+
+- The result has the size of the old picture and loses its corners. `expand=True` makes it large
+  enough for all of it instead.
+- What was outside is black, and transparent when there is alpha. `convert("RGBA")` first gives
+  clean edges to paste.
+- `Resampling.NEAREST`, the default, takes one old pixel for each new one and gives jagged lines.
+  `BILINEAR` takes a mean of four and `BICUBIC` a cubic through sixteen. The other filters raise
+  `ValueError`.
+
+```python
+from images import Image, Resampling, Transpose
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    bar: Array[u8, 2] = Array.zeros((100, 200), u8)
+    bar[45:55, :] = u8(255)
+    picture = Image.fromarray(bar)
+    print(picture.transpose(Transpose.ROTATE_90).size)
+    tilted = picture.rotate(30.0, Resampling.BICUBIC, expand=True)
+    print(tilted.size, tilted.to_array(u8)[93, 111, 0])
+    tilted.thumbnail((64, 64))
+    print(tilted.size)
+```
+
+It prints:
+
+```text
+(100, 200)
+(224, 188) 255
+(64, 54)
+```
+
 ## Cropping and pasting
 
 `image.crop((left, upper, right, lower))` copies a rectangle. The edges are counted in pixels from
@@ -250,7 +297,7 @@ takes 0.6 and 9 ([the benchmark](../../bench/images/README.md)). Saving uses eve
 takes about 21 seconds. `compress_level=1` is faster and gives a larger file.
 
 Shrinking it to 1500 by 1000 takes 0.12 seconds with `BICUBIC` and 0.17 with `LANCZOS` on 4 cores,
-and enlarging the result back 0.28 and 0.37.
+and enlarging the result back 0.28 and 0.37. Rotating it takes 0.6 seconds with `BICUBIC`.
 
 ## Differences from Pillow
 
@@ -267,16 +314,17 @@ and enlarging the result back 0.28 and 0.37.
 - **There is no mode `"F"`**, since `"L;F"` runs from 0 to 1.
 
 Smaller ones: `Resampling` is imported from `images`, where Pillow has `Image.Resampling`; `resize`
-has no `box` or `reducing_gap`, and `paste` takes a picture, not a colour, and its upper left
-corner; pixels come from `image.to_array(u8)` rather than `numpy.asarray(image)`; a transparent
-colour becomes an alpha channel, where Pillow puts it in `image.info`; and `fromarray` raises
-`ValueError`, not `TypeError`, for too many channels.
+has no `box` or `reducing_gap`, and `thumbnail` weighs every pixel, as Pillow's does with
+`reducing_gap=None`; `rotate` has no `center`, `translate` or `fillcolor`; `paste` takes a picture,
+not a colour, and its upper left corner; pixels come from `image.to_array(u8)` rather than
+`numpy.asarray(image)`; a transparent colour becomes an alpha channel, where Pillow puts it in
+`image.info`; and `fromarray` raises `ValueError`, not `TypeError`, for too many channels.
 
 ## How it is checked
 
 `crates/driver/tests/build/images.rs` opens 155 PNG files of every colour type and depth, converts
 each to all 12 modes, and compares the samples with Pillow's for the 8-bit modes and with NumPy's
 for the others. It saves each in the 8 modes PNG holds and opens it again. All 65,536 16-bit values
-are changed to the other types and back. Pictures of noise are resized with every filter, cropped
-and pasted in 235 cases: Pillow's 8-bit results are met exactly, and its 16-bit and float ones to
-one step and to the rounding of `f32`. Every program on this page is run.
+are changed to the other types and back. Pictures of noise are resized with every filter, turned,
+cropped and pasted in 473 cases: Pillow's 8-bit results are met exactly, and its 16-bit and float
+ones to one step and to the rounding of `f32`. Every program on this page is run.

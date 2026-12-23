@@ -1,9 +1,11 @@
-"""Writes `sizes.txt`: what Pillow 13.0.0 makes of small pictures it resizes, crops and pastes.
+"""Writes `sizes.txt`: what Pillow 13.0.0 makes of small pictures it resizes, crops, pastes and
+turns.
 
 Each line is a case, as `sizes.byn` names it, and the CRC-32 of the samples; a 16-bit or float
-case has the samples themselves, since the last digit of a sine may move one of them a step. Pillow has no 16-bit or float colour, so its one-channel results are put
-together a channel at a time, with alpha multiplied in and out in NumPy as Pillow does for 8 bits.
-Run it from this directory with Pillow and NumPy installed.
+case has the samples themselves, since the last digit of a sine may move one of them a step.
+Pillow has no 16-bit or float colour, so its one-channel results are put together a channel at a
+time, with alpha multiplied in and out in NumPy as Pillow does for 8 bits. Run it from this
+directory with Pillow and NumPy installed.
 """
 
 import zlib
@@ -84,3 +86,19 @@ with open("sizes.txt", "w") as out:
             changed = base.copy()
             changed.paste(small, box, mask)
             print(f"paste-{name}-{box[0]},{box[1]}", check(np.asarray(changed)), file=out)
+    for method in Image.Transpose:
+        for channels in [1, 4]:
+            made = np.asarray(Image.fromarray(picture(channels, "u1").squeeze()).transpose(method))
+            print(f"turn-{channels}-{method.name}", check(made), file=out)
+    for angle in [0, 3, 30, 45, 90, 180, 270, 342.5, -17.5]:
+        for name in ["NEAREST", "BILINEAR", "BICUBIC"]:
+            for channels in [1, 2, 3, 4]:
+                for expand in [0, 1]:
+                    source = Image.fromarray(picture(channels, "u1").squeeze())
+                    made = np.asarray(source.rotate(angle, Image.Resampling[name], expand))
+                    case = f"rotate_{channels}_{name}_{angle}_{expand}"
+                    print(case, check(made), made.shape[1], made.shape[0], file=out)
+    for size in [(20, 20), (100, 100), (53, 10), (10, 3), (7, 1000), (1, 1), (52, 37), (40, 28)]:
+        made = Image.fromarray(picture(1, "u1").squeeze())
+        made.thumbnail(size)
+        print(f"thumbnail-{size[0]},{size[1]}", made.width, made.height, file=out)
