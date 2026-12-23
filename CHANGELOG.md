@@ -136,6 +136,8 @@ Changes merged since 0.4.2. They become the notes of the next release.
   a pixel is NaN, infinite or too large to square: it was NaN, as the exact image's term was
   multiplied by 0 instead of left out
   ([#2150](https://github.com/Baryon-Lang/Baryon/issues/2150), found by Claude, roadmap 1.9.2117).
+- Fixed: `linalg.eig` gives accurate eigenvectors again for a matrix with subnormal entries beside
+  entries near 1; one could be 33% off (roadmap 1.9.2116; #2124; found by Claude).
 - Fixed: two parts of one value, each indexed by an array or sliced from a list, go into one call
   after a check for `None`: `S(x.a[p], x.b[p])` was refused as moving `x`, though each makes a new
   value (issue #2109, found by Claude, roadmap 1.9.2110).
