@@ -30,6 +30,36 @@ fn views_print_what_numpy_prints() {
     assert_eq!(stdout, NUMPY);
 }
 
+/// A view in an f-string is written where it stands, a slice, a transpose or a reshape, of a
+/// variable or a parameter (issue #2383): a compiler with its own checks on refused to build it.
+#[test]
+fn views_are_written_in_an_f_string() {
+    let program = r#"def show(m: Array[f64, 2], row: i64) -> str:
+    return f"{m[row, :]} and {m.T[1:, 0]}"
+
+
+def main():
+    a = Array.zeros((2, 3), f64)
+    a[1, 2] = 4.0
+    print(f"{a[1, :]}, {a[:, 2]}")
+    print(f"{a[:, 1:]}")
+    print(f"{a[1, ::-1]} {a.reshape(6)[4:]}")
+    print(show(a, 1), len(f"{a[1, :]}" + "!"))
+"#;
+    let (code, stdout, report) = run("views-in-text", program).unwrap();
+    assert_eq!((code, report.as_str()), (Some(0), ""));
+    assert_eq!(
+        stdout,
+        "\
+[0. 0. 4.], [0. 4.]
+[[0. 0.]
+ [0. 4.]]
+[4. 0. 0.] [0. 4.]
+[0. 0. 4.] and [0. 0.] 11
+"
+    );
+}
+
 /// Lengths whose product is not the array's size panic with both counts, as `NumPy` raises
 /// `ValueError`; a negative length panics saying so, even where the product is the size.
 #[test]
