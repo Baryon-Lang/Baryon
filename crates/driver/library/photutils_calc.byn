@@ -107,6 +107,12 @@ def nanmedian(values: Array[f64, 1]) -> f64:
     return (kept[count // 2 - 1] + kept[count // 2]) / 2.0
 
 
+def standard_deviation(values: Array[f64, 1]) -> f64:
+    """The noise of a box's `values` when a program gives a function for the background only: the
+    standard deviation, divided by the count."""
+    return nan_std(values, 0, False)
+
+
 def sextractor(mean: f64, median: f64, std: f64) -> f64:
     """SExtractor's background from a sample's mean, median and standard deviation, as
     `SExtractorBackground` mixes them: the mean when the deviation is 0, the median when the

@@ -1,0 +1,101 @@
+"""Images that carry their own mask, errors and world coordinate system, `NDData` and `CCDData`,
+taken apart for Photutils-Baryon's photometry (roadmap 4.7.31), as Photutils' `unpack_nddata` and
+`PSFPhotometry._coerce_nddata`.
+
+Internal to the standard library: `photutils.aperture` and `photutils.psf` use it. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
+is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import inf, nan, sqrt
+
+from astrobaryon.nddata import CCDData, NDData, Uncertainty
+from astrobaryon_nddata_cutout import moved_wcs
+from astrobaryon_wcs_wcs import WCS
+
+# Either image that carries its own mask, errors and world coordinate system.
+AnyImage = NDData | CCDData
+
+
+class ImageParts(Struct):
+    """What photometry reads of an image."""
+
+    data: Array[f64, 2]  # the pixels
+    error: Array[f64, 2] | None  # their 1-sigma errors, None where the image has none
+    mask: Array[bool, 2] | None  # True where a pixel is left out, None for no pixel
+    wcs: WCS | None  # its world coordinate system, None without one
+
+    def sky(self) -> Raises[WCS, ValueError]:
+        """A copy of the world coordinate system, which sky apertures need: `ValueError` with
+        `aperture_photometry`'s message without one."""
+        match self.wcs:
+            case None:
+                raise ValueError(
+                    "A WCS transform must be defined by the input data or the wcs keyword when "
+                    + "using a SkyAperture object."
+                )
+            case wcs:
+                return _wcs_copy(wcs)
+
+
+def image_parts(image: AnyImage, every_kind: bool) -> Raises[ImageParts, ValueError]:
+    """The parts of `image`. Its errors are those of a `StdDevUncertainty`; those of another kind
+    are turned into standard deviations with `every_kind`, as PSF photometry does, and are left
+    out without, as aperture photometry does. Costs a copy of each part."""
+    match image:
+        case NDData() as nd:
+            return ImageParts(
+                nd.data.copy(), _errors(nd.uncertainty, every_kind), _mask_copy(nd.mask),
+                _maybe_wcs(nd.wcs),
+            )
+        case CCDData() as ccd:
+            return ImageParts(
+                ccd.data.copy(), _errors(ccd.uncertainty, every_kind), _mask_copy(ccd.mask),
+                _maybe_wcs(ccd.wcs),
+            )
+
+
+def _errors(uncertainty: Uncertainty | None, every_kind: bool) -> Array[f64, 2] | None:
+    """The standard deviations `uncertainty` gives, as `image_parts` says."""
+    if uncertainty is None:
+        return None
+    out = uncertainty.array.copy()
+    if uncertainty.uncertainty_type == "std":
+        return out
+    if not every_kind:
+        return None
+    inverse = uncertainty.uncertainty_type == "ivar"
+    for i in range(out.shape[0]):
+        for j in range(out.shape[1]):
+            out[i, j] = _deviation(out[i, j], inverse)
+    return out
+
+
+def _deviation(value: f64, inverse: bool) -> f64:
+    """The standard deviation of a variance, or of one over a variance when `inverse`: infinite
+    for an inverse variance of 0 and NaN below 0, as NumPy gives them."""
+    if inverse and value == 0.0:
+        return inf
+    variance = 1.0 / value if inverse else value
+    return sqrt(variance) if variance >= 0.0 else nan
+
+
+def _mask_copy(mask: Array[bool, 2] | None) -> Array[bool, 2] | None:
+    """A copy of `mask`, or None."""
+    if mask is None:
+        return None
+    return mask.copy()
+
+
+def _maybe_wcs(wcs: WCS | None) -> Raises[WCS | None, ValueError]:
+    """A copy of `wcs`, or None."""
+    if wcs is None:
+        return None
+    return _wcs_copy(wcs)
+
+
+def _wcs_copy(wcs: WCS) -> Raises[WCS, ValueError]:
+    """A copy of `wcs`."""
+    out = moved_wcs(wcs, 0.0, 0.0)
+    out.pixel_shape = wcs.pixel_shape
+    return out
