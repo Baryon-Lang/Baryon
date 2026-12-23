@@ -290,13 +290,13 @@ A brush can follow a path: see [Image brushes](image-brushes.md).
 
 | What went wrong | Error |
 | --- | --- |
-| A place, a handle or a box that is not finite, or a box that is upside down | `ValueError` |
+| A place, a handle or a box that is not finite or past 1e9 pixels, or a box that is upside down | `ValueError` |
 | `line_to`, `curve_to` or `close` before `move_to` | `ValueError` |
 | `insert_node` where no line follows the node, or a `share` outside 0 to 1 | `ValueError` |
 | `bounds` of a path without nodes | `ValueError` |
 | A colour that cannot be read, or an `opacity` outside 0 to 1 | `ValueError` |
 | A picture smaller than 1 by 1 | `ValueError` |
-| A `width`, dash or `dash_offset` that is not finite, a `width` or dash below 0, dashes that are all 0, or a `miter_limit` below 1 | `ValueError`, which names the setting |
+| A `width` that is not from 0 to 1e9, a dash or `dash_offset` that is not finite, a dash below 0, dashes that are all 0, or a `miter_limit` below 1 | `ValueError`, which names the setting |
 | More than a million dashes along one curve | `ValueError` |
 | Text for `from_svg` that is not a path | `ValueError`, which says at which character |
 | A `tolerance` that is not above 0, or a `corner` outside 0 to 180 | `ValueError` |

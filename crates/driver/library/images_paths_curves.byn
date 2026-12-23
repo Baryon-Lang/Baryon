@@ -11,7 +11,11 @@ Geometric Design" gives it in chapter 10, for how many lines a curve needs; Gaus
 rule for its length.
 """
 
-from math import ceil, hypot, inf, sqrt
+from math import ceil, hypot, inf, isfinite, sqrt
+
+# The farthest a place may lie from the corner of the picture, to each side, in pixels. No picture is
+# so large, and past it the squares in the formulas run out of digits.
+FARTHEST: Final = 1e9
 
 # The most lines one piece of a curve is drawn with, so a huge one does not fill the memory.
 _MOST_STEPS: Final = 10000.0
@@ -142,13 +146,22 @@ def flattened(curve: Curve, away: f64) -> Line:
     return line
 
 
+def check_place(place: tuple[f64, f64]) -> Raises[None, ValueError]:
+    """Raises a `ValueError` when `place` is not finite, or lies farther than `FARTHEST`."""
+    if not (abs(place[0]) <= FARTHEST and abs(place[1]) <= FARTHEST):
+        raise ValueError("a path must stay within 1e9 pixels of the corner")
+
+
 def length_of(curve: Curve) -> f64:
-    """The length of `curve` in pixels, to about ten digits."""
+    """The length of `curve` in pixels, to about ten digits, and NaN or infinity for nodes that no
+    formula can hold."""
     total = 0.0
     count = len(curve.nodes)
     for k in range(pieces_of(curve)):
         a, b = curve.nodes[k], curve.nodes[(k + 1) % count]
         whole = _by_gauss(a, b)
+        if not isfinite(whole):
+            return whole
         total += _length(a, b, whole, 1e-11 * whole, _MOST_HALVINGS)
     return total
 

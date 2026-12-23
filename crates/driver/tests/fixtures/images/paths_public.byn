@@ -10,12 +10,15 @@ def main() -> Raises[None, RuntimeError | ValueError]:
     shapes()
     editing()
     strokes()
-    for case in range(27):
+    for case in range(33):
         try:
             wrong(case)
             print(case, "no error")
         except ValueError as error:
             print(case, error.message)
+    far = (1.7e308, 0.0)
+    path = Path([Curve([Node(far, far, far), Node((0.0, 0.0), (0.0, 0.0), (0.0, 0.0))], False)])
+    print("lengths", path.length())
 
 
 def shown(selection: Selection) -> None:
@@ -143,5 +146,25 @@ def wrong_pen(case: int, path: Path) -> Raises[None, ValueError]:
         print(path.stroke(size, 1.0, dashes=[1.0], dash_offset=inf).size)
     elif case == 25:
         print(path.stroke(size, 1.0, dashes=[1e-7]).size)
-    else:
+    elif case == 26:
         print(path.stroke(size, inf).size)
+    else:
+        too_far(case, path)
+
+
+def too_far(case: int, path: Path) -> Raises[None, ValueError]:
+    """Raises the errors of widths and places that no picture has."""
+    size = (4, 4)
+    if case == 27:
+        print(path.stroke(size, 1e300, join=Join.ROUND).size)
+    elif case == 28:
+        print(Path.polygon([(0.0, 0.0), (1.7e308, 0.0), (0.0, 1.7e308)]).length())
+    elif case == 29:
+        print(Path.ellipse((0.0, 0.0, 1.0, 2e9)).length())
+    elif case == 30:
+        print(Path.from_svg("M 0,0 L 1e200,0").length())
+    elif case == 31:
+        start = Node((0.0, 0.0), (0.0, 0.0), (0.0, 1e154))
+        print(Path([Curve([start, path.curves[0].nodes[1]], False)]).bounds())
+    else:
+        print(path.transform((1e9, 0.0, 0.0, 0.0, 1.0, 0.0)).length())
