@@ -6,9 +6,9 @@
 //! The result holds no `None`, so it is stored as a plain array: `dropna` chooses the values
 //! whose validity bit is set, through the mask the library's `missing` makes and the
 //! [`Builder::chosen_values`] every choice of rows uses, and `fillna` copies the values and
-//! writes the value where a bit is clear, in the library's `filled` (`<std>/frame_missing.byn`, decision
-//! 0038). A frame does the same for each column that may hold `None`, with one mask for all
-//! of them, and copies or chooses from its other columns.
+//! writes the value where a bit is clear, in the library's `filled`
+//! (`<std>/frame_missing.byn`, decision 0038). A frame does the same for each column that may
+//! hold `None`, with one mask for all of them, and copies or chooses from its other columns.
 
 use crate::builder::Builder;
 use crate::frame_distinct::Key;
