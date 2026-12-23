@@ -194,6 +194,38 @@ pub unsafe extern "C" fn baryon_rt_panic_reshape(
     panic(failure, unsafe { self::location(location) })
 }
 
+/// Ends the program with a panic for `a, b = xs` with a `list` of `found` elements and `expected`
+/// names, as Python raises a `ValueError` (roadmap 1.9.428). Compiled code calls it on the failing
+/// side of an IR `UnpackLength` check.
+///
+/// Prints `panic: not enough values to unpack (expected <expected>, got <found>)`, or `too many`,
+/// and the location, as [`baryon_rt_panic`] does.
+///
+/// # Safety
+///
+/// `location` is null or points to a valid [`Location`] that lives as long as the program.
+///
+/// # Example
+///
+/// ```no_run
+/// use runtime::{Location, baryon_rt_panic_unpack};
+///
+/// static HERE: Location = Location::new("main.byn", 3, 5);
+/// // SAFETY: the location is a constant that lives as long as the program.
+/// unsafe { baryon_rt_panic_unpack(2, 3, &HERE) }
+/// ```
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_panic_unpack(
+    expected: u32,
+    found: i64,
+    location: *const Location,
+) -> ! {
+    let failure = Failure::UnpackLength { expected, found };
+    // SAFETY: the caller's promise about `location`, passed on.
+    panic(failure, unsafe { self::location(location) })
+}
+
 /// Ends the program with a panic for integer `**` with a negative `exponent`, whose result would
 /// be a fraction (language reference, "Errors and panics"). Compiled code calls it on the failing
 /// side of an IR `NonNegativeExponent` check.
