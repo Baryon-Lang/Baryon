@@ -166,24 +166,6 @@ fn an_optional_of_a_union_is_the_union_with_none() -> io::Result<()> {
         include_str!("../fixtures/optional_levels/copied_unions.txt"),
     )
 }
-<<<<<<< HEAD
-=======
-
-/// What [`an_optional_of_a_union_with_none_is_not_built`] reports.
-const UNION_LEVELS: &str = "\
-error: the LLVM backend does not compile an optional of an optional, made from `T | None` when a call fixes `T` to `Side | Wall | None`, yet
-  --> main.byn:15:5
-   |
-15 | def main():
-   |     ^^^^ the LLVM backend does not compile an optional of an optional, made from `T | None` when a call fixes `T` to `Side | Wall | None`, yet
-
-error: the LLVM backend does not compile an optional of an optional, made from `T | None` when a call fixes `T` to `Side | Wall | None`, yet
- --> main.byn:9:5
-  |
-9 | def some[T](x: Owned[T], keep: bool) -> T | None:
-  |     ^^^^ the LLVM backend does not compile an optional of an optional, made from `T | None` when a call fixes `T` to `Side | Wall | None`, yet
-
-";
 
 /// A slice, a column, a transpose and a reshape, each passed where an `Array` or `None` is
 /// borrowed. A view owns nothing, so its header is copied into the optional and never freed.
@@ -213,4 +195,3 @@ def main():
     )
     .unwrap();
 }
->>>>>>> refs/rv/2159
