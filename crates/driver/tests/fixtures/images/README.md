@@ -21,6 +21,7 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `filters.byn` | The program that checks `images.filters` and `images.layers` as a program calls them; the maths behind them is checked in [`../gimp`](../gimp/README.md) |
 | `adjust.byn` | The program that checks the colour adjustments of `images.filters` one pixel at a time: what each gives, that all depths agree, and each error |
 | `balance.byn` | The same for the colour adjustments that look at the whole picture |
+| `areas.byn` | The program that checks the blurs and area filters of `images.filters`: what each makes of a bright speck, that a flat picture stays flat, that all depths agree, and each error |
 | `gauss.byn` | The program that compares the fast `gaussian_blur` with slower ways to the same numbers, and the filters that use tables with the formulas |
 | `ranks.byn` | The program that compares the two ways `median_blur` finds a median, by counting and by sorting |
 | `clean.byn` | The program that compares the filters of `images_clean.byn` with the `clean_*.npy` files, and checks what must hold for any picture |

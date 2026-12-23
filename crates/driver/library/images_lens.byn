@@ -70,13 +70,18 @@ def zoom_blurred(picture: Array[f64, 3], center: tuple[f64, f64], factor: f64) -
             down = (center[1] * rows - row) * factor
             across = (center[0] * columns - column) * factor
             count = sample_count(hypot(across, down) + 1.0)
+            red, green, blue, alpha = 0.0, 0.0, 0.0, 0.0
             for step in range(count):
                 share = step / count
                 sample = _sample(source, row + share * down, column + share * across)
-                result[row, column, 0] += sample[0] / count
-                result[row, column, 1] += sample[1] / count
-                result[row, column, 2] += sample[2] / count
-                result[row, column, 3] += sample[3] / count
+                red += sample[0]
+                green += sample[1]
+                blue += sample[2]
+                alpha += sample[3]
+            result[row, column, 0] = red / count
+            result[row, column, 1] = green / count
+            result[row, column, 2] = blue / count
+            result[row, column, 3] = alpha / count
     return unweighed(result)
 
 
@@ -93,22 +98,28 @@ def circle_blurred(picture: Array[f64, 3], center: tuple[f64, f64], angle: f64) 
         for column in range(columns):
             down, across = row - middle, column - center_x
             count = sample_count(1.41 * hypot(across, down) * abs(arc))
-            inside = 0
+            # Each step turns by the same angle, so one sine and cosine serve them all.
+            turned, aside = cos(0.5 * arc), sin(0.5 * arc)
+            along, back = cos(arc / count), sin(arc / count)
+            red, green, blue, alpha, inside = 0.0, 0.0, 0.0, 0.0, 0
             for step in range(count):
-                turn = arc * (0.5 - step / count)
-                y = middle + across * sin(turn) + down * cos(turn)
-                x = center_x + across * cos(turn) - down * sin(turn)
+                y = middle + across * aside + down * turned
+                x = center_x + across * turned - down * aside
                 if 0.0 <= y < rows and 0.0 <= x < columns:
                     sample = _sample(source, y, x)
-                    result[row, column, 0] += sample[0]
-                    result[row, column, 1] += sample[1]
-                    result[row, column, 2] += sample[2]
-                    result[row, column, 3] += sample[3]
+                    red += sample[0]
+                    green += sample[1]
+                    blue += sample[2]
+                    alpha += sample[3]
                     inside += 1
-            for channel in range(4):
-                if inside > 0:
-                    result[row, column, channel] /= inside
-                else:
+                turned, aside = turned * along + aside * back, aside * along - turned * back
+            if inside > 0:
+                result[row, column, 0] = red / inside
+                result[row, column, 1] = green / inside
+                result[row, column, 2] = blue / inside
+                result[row, column, 3] = alpha / inside
+            else:
+                for channel in range(4):
                     result[row, column, channel] = source[row, column, channel]
     return unweighed(result)
 
@@ -132,6 +143,8 @@ def sample_count(wanted: f64) -> int:
 
 def _sample(source: Array[f64, 3], y: f64, x: f64) -> tuple[f64, f64, f64, f64]:
     """The bilinear mean of the four pixels round a place. Those outside the picture are clear."""
+    if 0.0 <= y < source.shape[0] - 1 and 0.0 <= x < source.shape[1] - 1:
+        return _inside(source, y, x)
     top, left = int(floor(y)), int(floor(x))
     red, green, blue, alpha = 0.0, 0.0, 0.0, 0.0
     for corner in range(4):
@@ -143,3 +156,23 @@ def _sample(source: Array[f64, 3], y: f64, x: f64) -> tuple[f64, f64, f64, f64]:
             blue += share * source[i, j, 2]
             alpha += share * source[i, j, 3]
     return (red, green, blue, alpha)
+
+
+def _inside(source: Array[f64, 3], y: f64, x: f64) -> tuple[f64, f64, f64, f64]:
+    """`_sample` where all four pixels are in the picture, as nearly always, without a check of
+    each. There `int` rounds down and is faster than `floor`."""
+    top, left = int(y), int(x)
+    down, across = y - top, x - left
+    first, second = (1.0 - down) * (1.0 - across), (1.0 - down) * across
+    third, fourth = down * (1.0 - across), down * across
+    i, j = top + 1, left + 1
+    return (
+        first * source[top, left, 0] + second * source[top, j, 0]
+        + third * source[i, left, 0] + fourth * source[i, j, 0],
+        first * source[top, left, 1] + second * source[top, j, 1]
+        + third * source[i, left, 1] + fourth * source[i, j, 1],
+        first * source[top, left, 2] + second * source[top, j, 2]
+        + third * source[i, left, 2] + fourth * source[i, j, 2],
+        first * source[top, left, 3] + second * source[top, j, 3]
+        + third * source[i, left, 3] + fourth * source[i, j, 3],
+    )

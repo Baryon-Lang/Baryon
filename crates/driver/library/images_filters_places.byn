@@ -1,0 +1,199 @@
+"""Internal file of `images.filters` (roadmap 4.8.10.3): the blurs that differ from place to place,
+as a camera's do, and the one for tiles. A program imports the functions from `images.filters`.
+
+The maths is in `images_blur`, `images_lens` and `images_focus`, which name their sources.
+"""
+
+from images import Image
+from images_blur import motion_blurred
+from images_checks import check_finite, check_radius, check_same_size, check_share
+from images_focus import Focus, Shape, focus_shares, seamlessly_blurred, variably_blurred
+from images_lens import circle_blurred, lens_blurred, zoom_blurred
+from images_light import image_of, light_of
+from images_whole import closed, opened
+
+
+def motion_blur(
+    image: Image, length: f64 = 10.0, angle: f64 = 0.0
+) -> Raises[Image, ValueError]:
+    """The picture as if the camera had moved while it was taken: each pixel becomes the mean along
+    a line of `length` pixels through it. The line is turned `angle` degrees from the horizontal,
+    clockwise as seen on the screen. Past the edges there is nothing, so near them the mean is that
+    of the part inside. The time grows with the length.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        motion_blur(Image.open("car.png"), 25.0).save("fast_car.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `length` is not from 0 to 1000000 or `angle` is not finite.
+    """
+    check_radius(length, "length")
+    check_finite(angle)
+    return closed(image, motion_blurred(opened(image, True, 4), length, angle), True)
+
+
+def zoom_blur(
+    image: Image, factor: f64 = 0.1, center: tuple[f64, f64] = (0.5, 0.5)
+) -> Raises[Image, ValueError]:
+    """The picture as if the camera had zoomed in while it was taken: each pixel becomes the mean of
+    those on the line from it towards `center`, over the share `factor` of the way, so that all
+    points stream towards one. A `factor` below 0 goes away from it. `center` is a share of the
+    width and of the height.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        zoom_blur(Image.open("stars.png"), 0.2).save("warp.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `factor` is outside -1 to 1 or `center` is not finite.
+    """
+    if not (abs(factor) <= 1.0):
+        raise ValueError(f"factor is -1 to 1, not {factor}")
+    check_finite(center[0])
+    check_finite(center[1])
+    return closed(image, zoom_blurred(opened(image, True, 4), center, factor), True)
+
+
+def circular_blur(
+    image: Image, angle: f64 = 5.0, center: tuple[f64, f64] = (0.5, 0.5)
+) -> Raises[Image, ValueError]:
+    """The picture as if the camera had turned while it was taken: each pixel becomes the mean along
+    an arc of `angle` degrees round `center`, itself in the middle. `center` is a share of the width
+    and of the height.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        circular_blur(Image.open("wheel.png"), 20.0).save("spinning.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `angle` is outside 0 to 360 or `center` is not finite.
+    """
+    if not (angle >= 0.0 and angle <= 360.0):
+        raise ValueError(f"angle is 0 to 360, not {angle}")
+    check_finite(center[0])
+    check_finite(center[1])
+    return closed(image, circle_blurred(opened(image, True, 4), center, angle), True)
+
+
+def lens_blur(
+    image: Image, radius: f64 = 4.0, boost: f64 = 0.0, low: f64 = 0.0, high: f64 = 1.0
+) -> Raises[Image, ValueError]:
+    """The picture as a lens out of focus shows it: each point spreads into an even disc of `radius`
+    pixels. `gaussian_blur` spreads it into a soft spot.
+
+    A `boost` above 0, up to 1, makes lights stand out as bright discs, though the picture could not
+    hold how bright they were: light of `low` or less counts once, and of `high` or more up to 1024
+    times. The time grows with the square of the radius.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        lens_blur(Image.open("street.png"), 8.0, boost=0.5, low=0.5).save("lights.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `radius` is not from 0 to 1000000, `boost` is outside 0 to 1, `low` is not
+    below `high`, or one of them is not finite.
+    """
+    check_radius(radius)
+    check_share("boost", boost)
+    check_finite(low)
+    check_finite(high)
+    if low >= high:
+        raise ValueError("low must be < high")
+    return closed(image, lens_blurred(opened(image, True, 4), radius, boost, low, high), True)
+
+
+def variable_blur(
+    image: Image, mask: Image, radius: f64 = 10.0
+) -> Raises[Image, ValueError]:
+    """The picture blurred more where `mask`, a picture of the same size, is lighter: by a Gaussian
+    of `radius` pixels where it is white, and not at all where it is black. A colour mask counts as
+    the grey that `convert("L")` gives. Shares that a mask cannot hold in 8 bits need `"L;F"`.
+
+    A mask made from distance blurs a photograph as a lens would:
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        photo, distance = Image.open("street.png"), Image.open("distance.png")
+        variable_blur(photo, distance, 12.0).save("shallow.png")
+    ```
+
+    # Errors
+
+    `ValueError` when the sizes differ or `radius` is not from 0 to 1000000.
+    """
+    check_radius(radius)
+    check_same_size(image.size, mask.size)
+    shares = mask.convert("L;F").to_array(f32)[:, :, 0].copy()
+    return image_of(variably_blurred(light_of(image), shares, radius, 0.0), image.mode)
+
+
+def focus_blur(
+    image: Image,
+    radius: f64 = 10.0,
+    size: f64 = 100.0,
+    center: tuple[f64, f64] = (0.5, 0.5),
+    shape: Shape = Shape.CIRCLE,
+    sharpness: f64 = 0.5,
+    midpoint: f64 = 0.5,
+    aspect: f64 = 1.0,
+    rotation: f64 = 0.0,
+) -> Raises[Image, ValueError]:
+    """The picture sharp around `center` and blurred away from it. The full blur, a Gaussian of
+    `radius` pixels, begins `size` pixels from the centre, which is a share of the width and of the
+    height. The share `sharpness` of that way stays sharp, and `midpoint`, of the way that is left,
+    is where the blur has half its strength.
+
+    `shape` is the outline of the sharp part, `aspect` how many times as wide as high it is, and
+    `rotation` how far it is turned, in degrees clockwise as seen on the screen. A band across a
+    view from above makes it look like a model:
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        town = Image.open("town.png")
+        focus_blur(town, 8.0, 200.0, (0.5, 0.6), Shape.HORIZONTAL).save("model.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `radius` is not from 0 to 1000000, `size` or `aspect` is not above 0,
+    `sharpness` is outside 0 to 1, `midpoint` is not between them, or a setting is not finite.
+    """
+    check_radius(radius)
+    check_share("sharpness", sharpness)
+    for setting in [size, center[0], center[1], midpoint, aspect, rotation]:
+        check_finite(setting)
+    if size <= 0.0 or aspect <= 0.0:
+        raise ValueError("size and aspect must be > 0")
+    if midpoint <= 0.0 or midpoint >= 1.0:
+        raise ValueError("midpoint must be > 0 and < 1")
+    # The shares count from the picture's corner, and rows and columns from the first one's middle.
+    row, column = center[1] * float(image.height) - 0.5, center[0] * float(image.width) - 0.5
+    focus = Focus(shape, row, column, size, sharpness, midpoint, aspect, rotation)
+    shares = focus_shares(image.height, image.width, focus)
+    return image_of(variably_blurred(light_of(image), shares, radius, 0.0), image.mode)
+
+
+def tileable_blur(image: Image, radius: f64 = 2.0) -> Raises[Image, ValueError]:
+    """`gaussian_blur` for a picture that is laid beside itself, such as a texture: what is blurred
+    over one edge comes in at the other, so no seam shows.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        tileable_blur(Image.open("sand.png"), 3.0).save("soft_sand.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `radius` is not from 0 to 1000000.
+    """
+    check_radius(radius)
+    return image_of(seamlessly_blurred(light_of(image), radius, radius, 0.0), image.mode)

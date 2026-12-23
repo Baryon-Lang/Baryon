@@ -109,22 +109,23 @@ def curvature_blurred(picture: Array[f64, 3], times: int) -> Array[f64, 3]:
     if picture.size == 0:
         return result
     numbers = _encoded(picture)
-    now = Array.zeros((rows + 2 * times, columns + 2 * times, 3), f64)
-    for row in range(now.shape[0]):
+    high, wide = rows + 2 * times, columns + 2 * times
+    now, new = Array.zeros((high, wide, 3), f64), Array.zeros((high, wide, 3), f64)
+    for row in prange(high):
         y = max(0, min(rows - 1, row - times))
-        for column in range(now.shape[1]):
+        for column in range(wide):
             x = max(0, min(columns - 1, column - times))
             for channel in range(3):
                 now[row, column, channel] = numbers[y, x, channel]
     for step in range(1, times + 1):
         # Each step makes sense of one pixel less at each edge, and leaves the picture at the end.
-        new = now.copy()
-        for row in prange(step, now.shape[0] - step):
-            for column in range(step, now.shape[1] - step):
+        for row in prange(step, high - step):
+            for column in range(step, wide - step):
                 for channel in range(3):
-                    new[row, column, channel] += 0.25 * _curving(now, row, column, channel)
-        now = new
-    for row in range(rows):
+                    change = 0.25 * _curving(now, row, column, channel)
+                    new[row, column, channel] = now[row, column, channel] + change
+        now, new = new, now
+    for row in prange(rows):
         for column in range(columns):
             for channel in range(3):
                 result[row, column, channel] = linear(now[row + times, column + times, channel])

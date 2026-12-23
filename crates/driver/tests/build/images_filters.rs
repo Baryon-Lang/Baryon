@@ -103,6 +103,59 @@ radius must be >= 0
 low must be <= high
 ";
 
+/// The blurs and the filters that work on an area give the same at every depth, leave a flat picture
+/// flat up to its edges, and refuse wrong settings.
+#[test]
+fn area_filters_agree_at_every_depth() -> io::Result<()> {
+    let found = printed(
+        "images-areas",
+        include_str!("../fixtures/images/areas.byn"),
+        &[],
+    )?;
+    assert_eq!(found, AREAS);
+    Ok(())
+}
+
+/// What `areas.byn` prints.
+const AREAS: &str = "\
+box_blur RGB [130 124 118] [130 124 118]
+selective_blur RGB [109 100  90] [108  98  89]
+mean_curvature_blur RGB [255 255 255] [100  90  80]
+pixelize RGB [106  97  89] [106  97  89]
+convolve RGB [198 196 194] [134 128 122]
+motion_blur RGB [143 137 133] [143 137 133]
+zoom_blur RGB [245 245 245] [114 106  98]
+circular_blur RGB [241 241 240] [117 109 102]
+lens_blur RGB [114 106  99] [114 106  99]
+variable_blur RGB [147 142 137] [128 121 115]
+focus_blur RGB [112 104  96] [111 103  94]
+tileable_blur RGB [141 136 131] [123 116 110]
+mask 0 255 187 187
+focus 0 255 187 187
+blocks [0 0 0] [200 100  50]
+past the edge 0
+past the edge 255
+past the edge 255
+radius is 0 to 1000000, not -1
+radius is 0 to 1000000, not 9223372036854775807
+threshold is 0 to 1, not 1.5
+steps is 0 to 10000, not -1
+size is 1 to 1000000, not 0
+ratio is 0 to 1, not 2.0
+unknown color specifier: 'clouds'
+weights must have an odd number of rows and columns
+divisor must not be 0
+length must be <= 1000000
+a setting must be finite
+factor is -1 to 1, not 2.0
+angle is 0 to 360, not -5.0
+low must be < high
+images do not match
+size and aspect must be > 0
+midpoint must be > 0 and < 1
+radius must be >= 0
+";
+
 /// Each program of the page on colours prints what the page says.
 #[test]
 fn the_page_on_colours_prints_what_it_says() -> io::Result<()> {
@@ -110,5 +163,15 @@ fn the_page_on_colours_prints_what_it_says() -> io::Result<()> {
         "image-colors",
         include_str!("../../../../docs/reference/image-colors.md"),
         3,
+    )
+}
+
+/// The program of the page on blurs prints what the page says.
+#[test]
+fn the_page_on_blurs_prints_what_it_says() -> io::Result<()> {
+    page_holds(
+        "image-blurs",
+        include_str!("../../../../docs/reference/image-blurs.md"),
+        1,
     )
 }
