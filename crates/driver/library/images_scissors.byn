@@ -40,14 +40,16 @@ def traced(
 ) -> Raises[list[tuple[int, int]], RuntimeError | ValueError]:
     """The cheapest way from `start` to `end`, both row and column, through neighbours by side or
     corner, with both of them on it. `samples` are red, green and blue as sRGB numbers, and anything
-    after them is not looked at. `scale` is the standard deviation, in pixels, of the blur that keeps
-    noise from passing for an edge.
+    after them is not looked at. `scale` is the standard deviation, in pixels, of the blur that
+    keeps noise from passing for an edge.
 
-    The way stays near its ends: in the box around them, made wider on each side by half the longer of its
-    sides, and by 16 pixels at least, which leaves room for half a circle. The time grows with the size of that area."""
+    The way stays near its ends: in the box around them, made wider on each side by half the longer
+    of its sides, and by 16 pixels at least, which leaves room for half a circle. The time grows
+    with the size of that area."""
     rows, columns = samples.shape[0], samples.shape[1]
     more = max(16, abs(end[0] - start[0]) // 2 + 2, abs(end[1] - start[1]) // 2 + 2)
-    top, bottom = max(0, min(start[0], end[0]) - more), min(rows, max(start[0], end[0]) + more + 1)
+    top = max(0, min(start[0], end[0]) - more)
+    bottom = min(rows, max(start[0], end[0]) + more + 1)
     left = max(0, min(start[1], end[1]) - more)
     right = min(columns, max(start[1], end[1]) + more + 1)
     edges = edges_of(samples[top:bottom, left:right, :].copy(), scale)
@@ -153,7 +155,7 @@ def _searched(edges: Edges, first: int, last: int) -> Array[i64, 1]:
     before: Array[i64, 1] = Array.fill(rows * columns, first)
     costs: Array[i64, 1] = Array.fill(rows * columns, _FAR)
     done: Array[bool, 1] = Array.zeros(rows * columns) != 0.0
-    piles: Array[i64, 1] = Array.fill(_BUCKETS, -1)  # the top of each pile, a place in the two lists
+    piles: Array[i64, 1] = Array.fill(_BUCKETS, -1)  # the top of each, in the two lists
     waiting: list[int] = [first]
     under: list[int] = [-1]  # what lies below each in its pile
     piles[0] = 0
