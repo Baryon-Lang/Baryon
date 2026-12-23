@@ -807,6 +807,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   check now says so ([Comparing tuples and
   lists](docs/reference/collection-types.md#comparing-tuples-and-lists), issue #2525, roadmap
   1.9.1442).
+- A whole number fits an `f64 | None` parameter of an overloaded function or method,
+  `ax.imshow(z, vmin=-1)`, as it does where there is one definition ([#2578](https://github.com/Baryon-Lang/Baryon/issues/2578)).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
