@@ -95,6 +95,7 @@ mod ds9_regions;
 mod edge_inputs;
 mod eight_lanes;
 mod end_indices;
+mod enums;
 mod erfa;
 mod erfa_tranche_two;
 mod errors;
