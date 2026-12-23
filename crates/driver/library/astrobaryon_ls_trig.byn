@@ -24,6 +24,11 @@ from fft_engine import transform
 _MOST_POINTS: Final = 288230376151711744
 
 
+def _too_far(time: f64, first: f64) -> str:
+    """The message for a time whose place on the FFT's grid is past the largest `f64`."""
+    return f"the fast methods cannot place t = {time} on their grid, counted from {first}"
+
+
 def bitceil(n: int) -> int:
     """The smallest power of two no smaller than `n`, up to 2**62, as AstroPy's `bitceil`."""
     power = 1
@@ -220,7 +225,8 @@ def trig_sum(
     """AstroPy's `trig_sum`: `(S, C)` at the `n` frequencies `freq_factor (f0 + df k)`.
     Any algorithm but `"lra"` is `"fasper"`, as in AstroPy's code. Raises AstroPy's
     `ValueError` for a step that is not positive, and for the fast sums a `ValueError` for no
-    times, a time that is not finite, and `"fasper"` settings it cannot spread with: fewer than
+    times, a time that is not finite or whose place on the grid is not (roadmap 1.9.1354), and
+    `"fasper"` settings it cannot spread with: fewer than
     one grid point per frequency, or `mfft` below 1, above the grid or from 171 on, where its
     factorial overflows (AstroPy raises `IndexError` or `OverflowError` for some of these)."""
     if df <= 0.0:
@@ -254,6 +260,8 @@ def trig_sum(
         places = Array.zeros(len(t))
         for j in range(len(t)):
             places[j] = (t[j] - t0) * step
+            if not isfinite(places[j] * f64(n) * 5.0):
+                raise ValueError(_too_far(t[j], t0))
         grid = nufft_lra(places, weighted, n, settings.eps)
     else:
         if settings.oversampling < 1:
@@ -272,6 +280,8 @@ def trig_sum(
                 angle = 2.0 * pi * start * (t[j] - t0)
                 weighted[j] = weighted[j] * complex(cos(angle), sin(angle))
             value = (t[j] - t0) * f64(nfft) * step
+            if not isfinite(value):
+                raise ValueError(_too_far(t[j], t0))
             places[j] = value % f64(nfft)
         spread = extirpolate(places, weighted, nfft, settings.mfft)
         turned = transform(spread, 1.0)

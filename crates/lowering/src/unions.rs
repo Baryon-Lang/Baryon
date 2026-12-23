@@ -9,8 +9,7 @@
 //! each field it names, by position or by keyword, with the same tests as any other part.
 //!
 //! The first version leaves out what [`patterns`](crate::patterns) leaves out (captures of
-//! values that are not copy types, captures inside `a | b`), and a class pattern that names a
-//! generic struct without its type arguments on a union that holds it at two of them.
+//! values that are not copy types, captures inside `a | b`).
 
 use crate::builder::Builder;
 use crate::frames::erase;
@@ -21,7 +20,7 @@ use mir::{
     TerminatorKind, UnaryOperator,
 };
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Item, Type, TypeKind};
+use types::{Declaration, Item, Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// Ends the block with the call of `item` at `type_arguments`, with `call`'s arguments,
@@ -43,7 +42,7 @@ impl<'db> Builder<'db> {
             Some((function, class @ Some(_))) => {
                 let text = item.file(self.db).source(self.db).text();
                 !matches!(&self.db.declaration(item).declaration,
-                types::Declaration::Function(signature) if crate::initializers::is_initializer(
+                Declaration::Function(signature) if crate::initializers::is_initializer(
                     self.db, tree, text, (function, class), signature,
                 ))
             }
@@ -168,12 +167,7 @@ impl<'db> Builder<'db> {
         captures: &mut Vec<Capture<'db>>,
     ) -> bool {
         let Some(position) = self.member_of(pattern, members) else {
-            let what = if self.tree.kind(pattern) == SyntaxKind::PatternClass {
-                "a class pattern that several members of the union match"
-            } else {
-                "this pattern on a union"
-            };
-            self.unsupported(pattern, what);
+            self.unsupported(pattern, "this pattern on a union");
             return false;
         };
         let tag = self.temporary(self.int_type(), pattern);
@@ -236,14 +230,18 @@ impl<'db> Builder<'db> {
     fn member_of(&self, pattern: NodeId, members: &[Type<'db>]) -> Option<usize> {
         match self.tree.kind(pattern) {
             SyntaxKind::PatternClass => {
+                // An alias that writes the type arguments, `PS = Pair[str]`, names that member
+                // alone. The checker refuses a plain `Pair` on a union of two of them.
                 let (class, written) = self.pattern_class(pattern)?;
-                let mut matching = members.iter().enumerate().filter(|(_, member)| {
-                    matches!(member.kind(self.db), TypeKind::Struct(nominal)
-                        if (nominal.file, nominal.name) == class
-                            && written.is_none_or(|written| written == **member))
-                });
-                let (position, _) = matching.next()?;
-                matching.next().is_none().then_some(position)
+                members.iter().position(|&member| {
+                    written.map_or_else(
+                        || {
+                            matches!(member.kind(self.db), TypeKind::Struct(nominal)
+                                if (nominal.file, nominal.name) == class)
+                        },
+                        |written| written == erase(self.db, member),
+                    )
+                })
             }
             SyntaxKind::PatternSingleton if self.text_of(pattern) == "None" => members
                 .iter()
@@ -257,8 +255,8 @@ impl<'db> Builder<'db> {
         }
     }
 
-    /// The class a class pattern names, as the file and `Name` node that declare it, with its
-    /// type when the pattern names it through an alias that writes its type arguments,
+    /// The class a class pattern names, as the file and `Name` node that declare it, and the
+    /// struct as lowering stores it when the name is an alias that writes its type arguments,
     /// `PS = Pair[str]`.
     fn pattern_class(
         &self,
@@ -269,16 +267,14 @@ impl<'db> Builder<'db> {
             SyntaxKind::Attribute => self.tree.child(class, Role::Attribute)?,
             _ => class,
         };
-        let &Definition::Item(file, name) = self.definition(name)? else {
+        let Some(&Definition::Item(file, name)) = self.definition(name) else {
             return None;
         };
         let item = Item::new(self.db, self.package, file, name);
-        if let types::Declaration::Alias(ty) = &self.db.declaration(item).declaration {
-            let ty = erase(self.db, *ty);
-            let TypeKind::Struct(nominal) = ty.kind(self.db) else {
-                return None;
-            };
-            return Some(((nominal.file, nominal.name), Some(ty)));
+        if let Declaration::Alias(ty) = &self.db.declaration(item).declaration
+            && let TypeKind::Struct(nominal) = ty.kind(self.db)
+        {
+            return Some(((nominal.file, nominal.name), Some(erase(self.db, *ty))));
         }
         Some(((file, name), None))
     }
@@ -389,8 +385,10 @@ impl<'db> Builder<'db> {
         let Some(fields) = self.fields((nominal.file, nominal.name)) else {
             return false;
         };
-        let item = Item::new(self.db, self.package, nominal.file, nominal.name);
-        let field_types = self.field_types(item, ty);
+        // The declared types with the struct's type arguments in them, `a: T` of a `Pair[str]`
+        // as `str` (roadmap 1.7.30).
+        let class = Item::new(self.db, self.package, nominal.file, nominal.name);
+        let types = self.field_types(class, ty);
         let items: Vec<NodeId> = self.tree.children_with(pattern, Role::Item).collect();
         let mut position = 0;
         for item in items {
@@ -410,11 +408,11 @@ impl<'db> Builder<'db> {
                 position += 1;
                 (position - 1, item)
             };
-            let (Some(&field), Ok(step)) = (field_types.get(index), u32::try_from(index)) else {
+            let (Some(&held), Ok(step)) = (types.get(index), u32::try_from(index)) else {
                 return false;
             };
             let part = place.clone().project(Projection::Field(step));
-            if !self.test(sub, part, field, fail, captures) {
+            if !self.test(sub, part, held, fail, captures) {
                 return false;
             }
         }

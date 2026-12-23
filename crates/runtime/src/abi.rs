@@ -14,7 +14,9 @@ mod complex;
 mod dict;
 mod files;
 mod fits;
+mod gpu;
 mod hdf5;
+mod lanes;
 mod memory;
 mod netcdf;
 mod npy;
@@ -28,6 +30,7 @@ mod philox;
 mod print_array;
 mod process;
 mod round;
+mod rounded;
 mod sort;
 mod streams;
 mod string_lists;
@@ -64,10 +67,16 @@ pub use files::{
 pub use fits::{
     baryon_rt_fits_cards, baryon_rt_fits_read, baryon_rt_fits_verify, baryon_rt_fits_write,
 };
+pub use gpu::{
+    DeviceBuffer, DeviceError, DeviceKernel, DeviceMemory, FailedDeviceCheck, RaisedDeviceError,
+    baryon_rt_gpu_allocate, baryon_rt_gpu_allocate_like, baryon_rt_gpu_copy, baryon_rt_gpu_device,
+    baryon_rt_gpu_free, baryon_rt_gpu_read, baryon_rt_gpu_run, baryon_rt_gpu_write,
+};
 pub use hdf5::{
     baryon_rt_hdf5_change, baryon_rt_hdf5_chunks, baryon_rt_hdf5_create, baryon_rt_hdf5_drop,
     baryon_rt_hdf5_open, baryon_rt_hdf5_read,
 };
+pub use lanes::{baryon_rt_cos_f64x8, baryon_rt_exp_f64x8, baryon_rt_sin_f64x8};
 pub use memory::{baryon_rt_allocate, baryon_rt_allocate_array, baryon_rt_deallocate};
 pub use netcdf::{
     baryon_rt_netcdf_chunks, baryon_rt_netcdf_define, baryon_rt_netcdf_open, baryon_rt_netcdf_read,
@@ -106,6 +115,17 @@ pub use process::{
     baryon_rt_environment_get, baryon_rt_exit,
 };
 pub use round::{baryon_rt_round_f32, baryon_rt_round_f64, baryon_rt_round_i64};
+pub use rounded::{
+    SineAndCosine, baryon_rt_acos_f32, baryon_rt_acos_f64, baryon_rt_asin_f32, baryon_rt_asin_f64,
+    baryon_rt_atan_f32, baryon_rt_atan_f64, baryon_rt_atan2_f32, baryon_rt_atan2_f64,
+    baryon_rt_cbrt_f32, baryon_rt_cbrt_f64, baryon_rt_cos_f32, baryon_rt_cos_f64,
+    baryon_rt_cosh_f32, baryon_rt_cosh_f64, baryon_rt_exp_f32, baryon_rt_exp_f64,
+    baryon_rt_hypot_f32, baryon_rt_hypot_f64, baryon_rt_log_f32, baryon_rt_log_f64,
+    baryon_rt_log2_f32, baryon_rt_log2_f64, baryon_rt_log10_f32, baryon_rt_log10_f64,
+    baryon_rt_pow_f32, baryon_rt_pow_f64, baryon_rt_sin_and_cos_f64, baryon_rt_sin_f32,
+    baryon_rt_sin_f64, baryon_rt_sinh_f32, baryon_rt_sinh_f64, baryon_rt_tan_f32,
+    baryon_rt_tan_f64, baryon_rt_tanh_f32, baryon_rt_tanh_f64,
+};
 pub use sort::{baryon_rt_sort, baryon_rt_sort_str};
 pub use streams::{
     RaisedEndOfInput, baryon_rt_file_print, baryon_rt_file_standard, baryon_rt_input,

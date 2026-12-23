@@ -15,6 +15,9 @@ and back, an array of positions at a time each into `AltAz`, and stars and bodie
 centred on the Sun or the Earth, FK4 and Galactocentric, and writes what AstroPy
 prints for the same calls, every float as its shortest round-trip text. The last line is the
 message for a time the file does not cover.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import math

@@ -1,8 +1,9 @@
 """Photutils-Baryon's `photutils.utils` (roadmap 4.7.14): Photutils 3.1.1's utilities. Each
 pixel's total error from the background error and the source's counts, a circular footprint,
 a cutout of an image, inverse-distance-weighted interpolation of scattered values, an image's
-limiting depth from random apertures, a table of random colours for labels, and the areas of
-pixels on the sky through a world coordinate system (roadmap 4.7.6).
+limiting depth from random apertures, a table of random colours for labels, the areas of pixels
+on the sky through a world coordinate system (roadmap 4.7.6), and Photutils-Baryon's warning
+categories.
 
 ```
 from photutils.utils import calc_total_error, circular_footprint
@@ -17,6 +18,8 @@ from photutils_cutout import CutoutImage as CutoutImage
 from photutils_depth import ImageDepth as ImageDepth
 from photutils_errors import calc_total_error as calc_total_error
 from photutils_errors import circular_footprint as circular_footprint
+from photutils_exceptions import DeblendWarning as DeblendWarning
+from photutils_exceptions import NoDetectionsWarning as NoDetectionsWarning
 from photutils_pixelarea import compute_pixel_area_map as compute_pixel_area_map
 from photutils_pixelarea import compute_pixel_areas as compute_pixel_areas
 from photutils_shepard import ShepardIDWInterpolator as ShepardIDWInterpolator

@@ -84,7 +84,7 @@ flux = lc.PDCSAP_FLUX[curve.timed]
 | `time_bin_size` in any unit of time, or a `TimeDelta` | In seconds | As for `fold` |
 | `TypeError` for no size and no count | `ValueError`, AstroPy's message | Baryon has no `TypeError` |
 | A NaN or infinite `time_bin_size` with a count of bins, or NaN among the sizes, gives bins that start at no time, all empty | Raises `ValueError` | A Baryon `Time` holds no NaN |
-| A size of 0 or NaN without a count raises `OverflowError` or `ValueError` from Python's `int`; a negative size or count, NumPy's `ValueError` | `ValueError` with the same messages | Baryon has no `OverflowError` |
+| A size of 0 or NaN without a count raises `OverflowError` or `ValueError` from Python's `int`; a negative size or count, NumPy's `ValueError`, or `OverflowError` for a size just below 0 | `ValueError` with the same messages | Baryon has no `OverflowError` |
 | More bins than memory holds raises `MemoryError` | More than 4,294,967,296 bins raises `ValueError`; fewer that still do not fit stop the program out of memory | Baryon has no `MemoryError` |
 | `TimeSeries.read(path, format="tess.fits")` | `light_curve_times(path)` and `fits.getdata(path, 1)` | The times here, the columns in a frame the program declares |
 | An infinite `TIME` in a light curve gives a time that is NaN, with NumPy's warnings | Raises `ValueError` naming the row | A Baryon `Time` holds no NaN |
@@ -94,14 +94,14 @@ flux = lc.PDCSAP_FLUX[curve.timed]
 
 ## Accuracy
 
-Every value is AstroPy 8.0.3's to the last bit in the recorded cases, on every platform for the
-binned values and where the maths library is glibc's for folds and dates, since a difference
-between two time scales passes through `sin` and `cos`
-([fixtures](../../crates/driver/tests/fixtures/astrobaryon_timeseries/README.md)). AstroPy
-compares a bin's edges in `long double` seconds, which hold a difference's two parts exactly;
-Baryon holds the same sums exactly as two `f64`s, so it finds the same edges equal. A NumPy
-`reduceat` starts each bin's total at its first value and adds the rest pairwise, and so does
-Baryon.
+Every value is AstroPy 8.0.3's to the last bit in the recorded cases, on macOS for the binned
+values and within 1e-14 for folds and dates (roadmap 3.31.3), since a difference between two time
+scales passes through `sin` and `cos`. AstroPy was recorded on Baryon's [correctly rounded
+functions](array-functions.md#correct-rounding)
+([fixtures](../../crates/driver/tests/fixtures/astrobaryon_timeseries/README.md)). AstroPy compares
+a bin's edges in `long double` seconds, which hold a difference's two parts exactly; Baryon holds
+the same sums exactly as two `f64`s, so it finds the same edges equal. A NumPy `reduceat` starts
+each bin's total at its first value and adds the rest pairwise, and so does Baryon.
 
 ## Cost
 

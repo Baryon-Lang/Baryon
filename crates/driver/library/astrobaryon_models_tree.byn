@@ -292,7 +292,7 @@ def _beside(given: Owned[Array[f64, 1]], held: HeldInput) -> _Inputs:
 
 def operated(left: Array[f64, 1], right: Array[f64, 1], operator: int) -> Array[f64, 1]:
     """`left` and `right` joined point by point by `operator`, as NumPy's arithmetic of two
-    arrays joins them; `**` is the C library's `pow`."""
+    arrays joins them; `**` is `pow`."""
     out: Array[f64, 1] = Array.zeros(left.shape[0])
     for k in range(left.shape[0]):
         if operator == ADD:

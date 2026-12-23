@@ -1,4 +1,4 @@
-# recorded with AstroPy 8.0.2, pyerfa 2.0.1.5, NumPy 2.5.3, SciPy 1.18.1
+# recorded with AstroPy 8.0.3, pyerfa 2.0.1.5, NumPy 2.5.5, SciPy 1.18.1
 # Time(utc) + TimeDelta(days, format='jd'): jd1, jd2 and isot of the sum, in UTC
 # utc_jd1 utc_jd2 days sum_jd1 sum_jd2 sum_isot
 2457204.0 -5.786970058208052e-06 1.0 2457205.0 -1.1574074074038876e-05 2015-07-01T11:59:59.000

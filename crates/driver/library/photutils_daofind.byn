@@ -12,10 +12,13 @@ Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-claus
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+import warnings
+
 from math import isfinite, log10
 
 from ndimage_filters import convolve
 from photutils_daostats import DAOMeasures, dao_measures
+from photutils_exceptions import NoDetectionsWarning
 from photutils_starkernel import (
     Positions, StarKernel, cutout, round_half_away, star_kernel, star_peaks,
 )
@@ -207,7 +210,8 @@ class DAOStarFinder(Struct):
         self, data: Array[f64, 2], mask: Array[bool, 2] | None = None,
     ) -> Raises[DataFrame[DAOStar] | None, RuntimeError | ValueError]:
         """The stars of `data`, `mask` True where pixels are left out of the peak search, as
-        a frame with Photutils' columns, or `None` when none is found or passes the filters.
+        a frame with Photutils' columns, or `None`, with a `NoDetectionsWarning`, when none is
+        found or passes the filters.
         Cost: one convolution of the image with the kernel, then a few sums over a cutout the
         kernel's size for each candidate."""
         convolved = convolve(data, self.kernel.data, "constant", 0.0)
@@ -219,6 +223,7 @@ class DAOStarFinder(Struct):
             self.xycoords, self.min_separation, mask, self.exclude_border,
         )
         if positions is None:
+            warn_none(0)
             return None
         return self._catalog(data, convolved, positions, scale)
 
@@ -249,6 +254,7 @@ class DAOStarFinder(Struct):
         kept: list[DAOMeasures] = []
         kept_x: list[int] = []
         kept_y: list[int] = []
+        found = 0
         for i in range(len(positions.x)):
             x = positions.x[i]
             y = positions.y[i]
@@ -257,11 +263,15 @@ class DAOStarFinder(Struct):
                 cutout(data, x, y, shape[0], shape[1]),
                 cutout(convolved, x, y, shape[0], shape[1]), self.kernel,
             )
+            if not _measurable(measures, x, y):
+                continue
+            found += 1
             if _passes(measures, x, y, rows, columns, self.ranges):
                 kept.append(measures)
                 kept_x.append(x)
                 kept_y.append(y)
         if len(kept) == 0:
+            warn_none(found)
             return None
         fluxes: list[f64] = []
         for measures in kept:
@@ -329,21 +339,34 @@ def _roundness2(measures: DAOMeasures) -> f64:
     return 2.0 * (measures.hx - measures.hy) / (measures.hx + measures.hy)
 
 
+def warn_none(found: int) -> None:
+    """The warning of a star finder that gives no star: none of the candidates could be measured,
+    or, of the `found` that could, none passed its filters."""
+    if found == 0:
+        warnings.warn("No sources were found.", NoDetectionsWarning)
+    else:
+        warnings.warn(
+            "Sources were found, but none pass the filtering criteria", NoDetectionsWarning,
+        )
+
+
+def _measurable(measures: DAOMeasures, x: int, y: int) -> bool:
+    """Whether every measure of a candidate is finite, Photutils' first filter."""
+    finite = isfinite(f64(x) + measures.dx) and isfinite(f64(y) + measures.dy)
+    finite = finite and isfinite(measures.hx) and isfinite(measures.hy)
+    finite = finite and isfinite(measures.sharpness) and isfinite(measures.roundness1)
+    finite = finite and isfinite(_roundness2(measures))
+    return finite and isfinite(measures.peak) and isfinite(measures.flux)
+
+
 def _passes(
     measures: DAOMeasures, x: int, y: int, rows: int, columns: int, ranges: Ranges,
 ) -> bool:
-    """Whether a star passes Photutils' filters: every measure finite, the centroid on the
-    image, the sharpness and both roundnesses in their ranges and the peak not above
-    `peak_max`."""
+    """Whether a star passes the rest of Photutils' filters: the centroid on the image, the
+    sharpness and both roundnesses in their ranges and the peak not above `peak_max`."""
     x_centroid = f64(x) + measures.dx
     y_centroid = f64(y) + measures.dy
     roundness2 = _roundness2(measures)
-    finite = isfinite(x_centroid) and isfinite(y_centroid) and isfinite(measures.hx)
-    finite = finite and isfinite(measures.hy) and isfinite(measures.sharpness)
-    finite = finite and isfinite(measures.roundness1) and isfinite(roundness2)
-    finite = finite and isfinite(measures.peak) and isfinite(measures.flux)
-    if not finite:
-        return False
     if x_centroid < -0.5 or x_centroid > f64(columns) - 0.5:
         return False
     if y_centroid < -0.5 or y_centroid > f64(rows) - 0.5:

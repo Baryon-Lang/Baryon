@@ -41,7 +41,9 @@ def main() -> Raises[None, ValueError]:
   they need, as an angle is not held in them; AstroPy holds them. Text that is no angle raises
   AstroPy's message, `Invalid character at col 2 parsing angle '10_20'` or `syntax error parsing
   angle '10d20h30s'`, `"nan"`, `"inf"` and a whole number with an exponent, `"1e3"`, among them;
-  so do minutes and seconds past 60, and hours past 24 with minutes after them. Units with other
+  so do minutes and seconds past 60, and hours past 24 with minutes after them. Just 60 or 24 is
+  read as written, with AstroPy's `IllegalMinuteWarning`, `IllegalSecondWarning` or
+  `IllegalHourWarning`, all three in `astrobaryon.coordinates`. Units with other
   prefixes, `mrad` or `harcsec`, are not read.
 - **`degree`, `hour`, `hourangle` and `radian`** are properties, with AstroPy's short names
   `deg` and `rad` for the first and last: the angle in each unit,
@@ -228,12 +230,12 @@ numbers, and the ten observatories from their published coordinates.
 numbers and from quantities in each unit, read back in each unit, `Longitude` wrapping arrays
 with and without an element out of range, and `Latitude` raising for arrays of each size.
 
-That digit-for-digit check holds on Linux, where Baryon and AstroPy call the same maths library,
-glibc. On macOS, Apple's `sin`, `cos` and `atan2` can round a last bit differently, so there each
-number may differ from AstroPy's by up to 1e-14 of itself or of 1, whichever is larger, as with
-[ERFA](erfa.md#accuracy). A height is the exception: it comes out of geocentric coordinates near
-6,000 km and carries their last-bit error, so its bound is 1e-14 of the Earth's equatorial
-radius, 64 nanometres.
+That digit-for-digit check holds when AstroPy runs on Baryon's [correctly rounded
+functions](array-functions.md#correct-rounding); an ordinary AstroPy's `sin`, `cos` and `atan2` can
+round a last bit differently. On macOS the test still allows 1e-14 of each number or of 1,
+whichever is larger, as with [ERFA](erfa.md#accuracy) (roadmap 3.31.3). A height is the exception:
+it comes out of geocentric coordinates near 6,000 km and carries their last-bit error, so its bound
+is 1e-14 of the Earth's equatorial radius, 64 nanometres.
 
 ## Not built yet
 

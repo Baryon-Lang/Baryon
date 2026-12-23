@@ -18,12 +18,13 @@ use std::process::Command;
 /// value or to 1, whichever is larger: the same bound `sky_coord.rs` gives distances.
 const TIME_ELSEWHERE: f64 = 1e-13;
 
-/// Checks one printed line of intervals and dates against the recorded one off Linux.
+/// Checks one printed line of intervals and dates against the recorded one off Linux;
+/// `sky_barycentric.rs` checks its places and velocities with it too.
 ///
 /// # Panics
 ///
 /// When the lines differ in a word or a number is further off than [`TIME_ELSEWHERE`].
-fn close_times(got: &str, want: &str) {
+pub(super) fn close_times(got: &str, want: &str) {
     let got: Vec<&str> = got.split(' ').collect();
     let want: Vec<&str> = want.split(' ').collect();
     assert_eq!(got.len(), want.len(), "{got:?} {want:?}");

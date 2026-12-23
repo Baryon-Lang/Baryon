@@ -1,0 +1,232 @@
+"""Calls that make Photutils warn, with the warnings ours give (roadmap 1.7.26): centroids.
+Written by `record_warnings.py`, whose Photutils 3.1.1 gives `warnings_centroids.txt`."""
+
+import warnings
+from astrobaryon.modeling.fitting import NonFiniteValueError
+from math import exp, nan, sin
+from photutils.centroids import centroid_1dg, centroid_2dg, centroid_com
+from photutils.centroids import centroid_quadratic, centroid_sources, centroid_symmetry
+
+
+def stars(places: list[tuple[f64, f64]], shape: tuple[int, int]) -> Array[f64, 2]:
+    """An image of `shape` with a round star of height 100 at each of `places`, `(x, y)`."""
+    image: Array[f64, 2] = Array.zeros((shape[0], shape[1]))
+    for i in range(shape[0]):
+        for j in range(shape[1]):
+            for x, y in places:
+                far = (f64(j) - x) ** 2 + (f64(i) - y) ** 2
+                image[i, j] += 100.0 * exp(-far / 4.5)
+    return image
+
+
+def numbered(shape: tuple[int, int]) -> Array[f64, 2]:
+    """An image of `shape` whose pixels are all different, and small."""
+    image: Array[f64, 2] = Array.zeros((shape[0], shape[1]))
+    for i in range(shape[0]):
+        for j in range(shape[1]):
+            image[i, j] = sin(f64(7 * i + 13 * j)) + 2.0
+    return image
+
+
+def show(name: str, log: list[warnings.WarningMessage]) -> None:
+    """Prints the name of a case, and the category and text of each of its warnings."""
+    print(name)
+    for warning in log:
+        print(f"    {warning.category}: {warning.message}")
+
+
+def case_com_not_finite() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `com_not_finite`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        image = stars([(5.0, 5.0)], (11, 11))
+        image[1, 1] = nan
+        centroid_com(image)
+    show("com_not_finite", log.records())
+
+
+def case_com_masked() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `com_masked`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        image = stars([(5.0, 5.0)], (11, 11))
+        mask = Array.zeros((11, 11), bool)
+        image[1, 1] = nan
+        mask[1, 1] = True
+        centroid_com(image, mask=mask)
+    show("com_masked", log.records())
+
+
+def case_com_zero() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `com_zero`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        centroid_com(Array.zeros((11, 11)))
+    show("com_zero", log.records())
+
+
+def case_quadratic() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `quadratic`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        centroid_quadratic(stars([(5.0, 5.0)], (11, 11)))
+    show("quadratic", log.records())
+
+
+def case_quadratic_not_finite() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `quadratic_not_finite`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        image = stars([(5.0, 5.0)], (11, 11))
+        image[1, 1] = nan
+        centroid_quadratic(image)
+    show("quadratic_not_finite", log.records())
+
+
+def case_quadratic_edge() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `quadratic_edge`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        centroid_quadratic(stars([(0.0, 5.0)], (11, 11)))
+    show("quadratic_edge", log.records())
+
+
+def case_quadratic_flat() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `quadratic_flat`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        centroid_quadratic(Array.ones((11, 11)))
+    show("quadratic_flat", log.records())
+
+
+def case_quadratic_zero() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `quadratic_zero`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        centroid_quadratic(Array.zeros((11, 11)))
+    show("quadratic_zero", log.records())
+
+
+def case_quadratic_few_pixels() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `quadratic_few_pixels`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        image = stars([(5.0, 5.0)], (11, 11))
+        mask = Array.ones((11, 11), bool)
+        mask[5, 4] = False
+        mask[5, 5] = False
+        mask[5, 6] = False
+        centroid_quadratic(image, mask=mask)
+    show("quadratic_few_pixels", log.records())
+
+
+def case_quadratic_large_box() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `quadratic_large_box`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        centroid_quadratic(stars([(5.0, 5.0)], (11, 11)), fit_boxsize=15)
+    show("quadratic_large_box", log.records())
+
+
+def case_quadratic_no_maximum() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `quadratic_no_maximum`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        image = 200.0 - stars([(5.0, 5.0)], (11, 11))
+        image[5, 5] = 201.0
+        centroid_quadratic(image)
+    show("quadratic_no_maximum", log.records())
+
+
+def case_symmetry_not_finite() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `symmetry_not_finite`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        image = stars([(5.0, 5.0)], (11, 11))
+        image[1, 1] = nan
+        centroid_symmetry(image)
+    show("symmetry_not_finite", log.records())
+
+
+def case_1dg_not_finite() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `1dg_not_finite`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        image = stars([(5.0, 5.0)], (11, 11))
+        image[1, 1] = nan
+        centroid_1dg(image)
+    show("1dg_not_finite", log.records())
+
+
+def case_2dg_not_finite() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `2dg_not_finite`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        image = stars([(5.0, 5.0)], (11, 11))
+        image[1, 1] = nan
+        centroid_2dg(image)
+    show("2dg_not_finite", log.records())
+
+
+def case_2dg() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `2dg`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        centroid_2dg(stars([(5.0, 5.0)], (11, 11)))
+    show("2dg", log.records())
+
+
+def case_sources() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `sources`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        image = stars([(10.0, 10.0), (20.0, 12.0)], (31, 31))
+        centroid_sources(image, Array([10.0, 20.0]), Array([10.0, 12.0]), box_size=7)
+    show("sources", log.records())
+
+
+def case_sources_not_finite() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `sources_not_finite`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        image = stars([(10.0, 10.0), (20.0, 12.0)], (31, 31))
+        image[8, 8] = nan
+        centroid_sources(image, Array([10.0, 20.0]), Array([10.0, 12.0]), box_size=7)
+    show("sources_not_finite", log.records())
+
+
+def case_sources_masked() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `sources_masked`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        image = stars([(10.0, 10.0), (20.0, 12.0)], (31, 31))
+        mask = Array.zeros((31, 31), bool)
+        for i in range(7, 14):
+            for j in range(7, 14):
+                mask[i, j] = not (i == 10 and j > 8 and j < 12)
+        centroid_sources(
+            image, Array([10.0, 20.0]), Array([10.0, 12.0]), box_size=7, mask=mask
+        )
+    show("sources_masked", log.records())
+
+
+def main() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """Every case."""
+    case_com_not_finite()
+    case_com_masked()
+    case_com_zero()
+    case_quadratic()
+    case_quadratic_not_finite()
+    case_quadratic_edge()
+    case_quadratic_flat()
+    case_quadratic_zero()
+    case_quadratic_few_pixels()
+    case_quadratic_large_box()
+    case_quadratic_no_maximum()
+    case_symmetry_not_finite()
+    case_1dg_not_finite()
+    case_2dg_not_finite()
+    case_2dg()
+    case_sources()
+    case_sources_not_finite()
+    case_sources_masked()

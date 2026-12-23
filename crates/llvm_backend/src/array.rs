@@ -42,18 +42,7 @@ impl<'db> Function<'_, '_, 'db> {
                 "a new array with the wrong number of lengths",
             ));
         }
-        // The stride of each dimension is the product of the lengths after it, and the element
-        // count is the first stride times the first length; each product is checked.
-        let mut strides = vec!["1".to_owned(); lengths.len()];
-        let mut count = "1".to_owned();
-        for dimension in (0..lengths.len()).rev() {
-            strides[dimension].clone_from(&count);
-            count = if count == "1" {
-                lengths[dimension].clone()
-            } else {
-                self.checked_multiply(&count, &lengths[dimension])
-            };
-        }
+        let (strides, mut count) = self.row_major(&lengths);
         // Two negative lengths multiply to a positive count, which the runtime would accept,
         // leaving a header with negative lengths over memory never written. So past rank 1 the
         // count passed is the first negative length, when there is one, and the runtime's
@@ -86,6 +75,23 @@ impl<'db> Function<'_, '_, 'db> {
         Ok(value)
     }
 
+    /// The strides of a new array of `lengths`, and its number of elements. The stride of each
+    /// dimension is the product of the lengths after it, and the count is the first stride times
+    /// the first length; each product is checked.
+    pub(crate) fn row_major(&mut self, lengths: &[String]) -> (Vec<String>, String) {
+        let mut strides = vec!["1".to_owned(); lengths.len()];
+        let mut count = "1".to_owned();
+        for dimension in (0..lengths.len()).rev() {
+            strides[dimension].clone_from(&count);
+            count = if count == "1" {
+                lengths[dimension].clone()
+            } else {
+                self.checked_multiply(&count, &lengths[dimension])
+            };
+        }
+        (strides, count)
+    }
+
     /// `left * right` on `i64`, panicking when the product overflows: an array of that shape
     /// could not fit in memory.
     fn checked_multiply(&mut self, left: &str, right: &str) -> String {
@@ -115,9 +121,13 @@ impl<'db> Function<'_, '_, 'db> {
         if matches!(ty.kind(self.types.db), TypeKind::Dict { .. }) {
             return Ok(self.dict_length(&address));
         }
+        let part = match ty.kind(self.types.db) {
+            TypeKind::DeviceArray { .. } => crate::device::LENGTHS,
+            _ => 1,
+        };
         let header = self.types.value(ty)?;
         let field = self.emit(&format!(
-            "getelementptr inbounds {header}, ptr {address}, i32 0, i32 1, i32 {dimension}"
+            "getelementptr inbounds {header}, ptr {address}, i32 0, i32 {part}, i32 {dimension}"
         ));
         Ok(self.emit(&format!("load i64, ptr {field}")))
     }
@@ -241,6 +251,10 @@ impl<'db> Function<'_, '_, 'db> {
     pub(crate) fn drop_value(&mut self, address: &str, ty: Type<'db>) -> Result<(), Unsupported> {
         match ty.kind(self.types.db) {
             TypeKind::Array { .. } => self.free_array(address, ty),
+            TypeKind::DeviceArray { .. } => {
+                self.free_device_array(address);
+                Ok(())
+            }
             TypeKind::List(_) => self.free_list(address, ty),
             TypeKind::Dict { .. } => self.free_dict(address, ty),
             TypeKind::Str => {
@@ -315,7 +329,8 @@ impl<'db> Function<'_, '_, 'db> {
         Ok(())
     }
 
-    /// Whether a value of `ty` owns memory a drop frees, or a file a drop closes: an array, a
+    /// Whether a value of `ty` owns memory a drop frees, or a file a drop closes: an array, on
+    /// the host or on a device, a
     /// list, a `dict`, a `str` or a `File`, or a tuple, struct, optional or union holding one;
     /// or is a struct whose class has `__del__`, which its drop calls.
     pub(crate) fn owns_memory(&self, ty: Type<'db>) -> bool {
@@ -327,9 +342,11 @@ impl<'db> Function<'_, '_, 'db> {
     /// (decision 0076).
     fn owns_memory_within(&self, ty: Type<'db>, open: &mut Vec<Type<'db>>) -> bool {
         match ty.kind(self.types.db) {
-            TypeKind::Array { .. } | TypeKind::List(_) | TypeKind::Dict { .. } | TypeKind::Str => {
-                true
-            }
+            TypeKind::Array { .. }
+            | TypeKind::DeviceArray { .. }
+            | TypeKind::List(_)
+            | TypeKind::Dict { .. }
+            | TypeKind::Str => true,
             // A boxed `T | None` owns its box.
             TypeKind::Optional(_) if self.types.boxed(ty) => true,
             TypeKind::Optional(value) => self.owns_memory_within(*value, open),
