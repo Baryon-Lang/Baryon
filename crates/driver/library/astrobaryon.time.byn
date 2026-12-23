@@ -19,7 +19,9 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 from astrobaryon.units import s as _second
 from astrobaryon.utils.iers import IERS_A, IERSRangeError
 from astrobaryon_time_arithmetic import day_frac as _day_frac, day_frac_over as _day_frac_over
-from astrobaryon_time_choices import read_number as _read_number, read_text as _read_text
+from astrobaryon_time_choices import (
+    number_form as _number_form, read_number as _read_number, read_text as _read_text,
+)
 from astrobaryon_time_counts import (
     to_count as _to_count, to_decimal_year as _to_decimal_year, to_epoch_text as _to_epoch_text,
     to_epoch_year as _to_epoch_year,
@@ -124,7 +126,7 @@ class Time[V](Struct, Copy):
         if scale is not None:
             _scale_code(scale)
         digits = _checked_precision(precision)
-        read = _read_number(val, val2, format, scale)
+        read = _read_number(val, val2, format, _number_form(format, scale))
         self.jd1 = read.jd1
         self.jd2 = read.jd2
         self.scale_code = read.scale

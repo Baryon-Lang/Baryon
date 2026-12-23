@@ -13,13 +13,17 @@ use std::io;
 /// program imports.
 const CHECK: &str = include_str!("../fixtures/erfa/check.byn");
 
-/// Stand-ins for the two internal files of `erfa` that the engine files of `astrobaryon` use, for
+/// Stand-ins for the three internal files of `erfa` that the engine files of `astrobaryon` use, for
 /// a test that puts those engine files into its package: only the library may import the files
 /// themselves.
-pub(super) const INTERNAL: [(&str, &str); 2] = [
+pub(super) const INTERNAL: [(&str, &str); 3] = [
     (
         "erfa_common.byn",
         include_str!("../fixtures/erfa/internal/erfa_common.byn"),
+    ),
+    (
+        "erfa_observed.byn",
+        include_str!("../fixtures/erfa/internal/erfa_observed.byn"),
     ),
     (
         "erfa_time.byn",

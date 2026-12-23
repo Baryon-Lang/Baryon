@@ -86,6 +86,12 @@ each may carry new features as well as fixes.
 - `match_to_catalog_sky` and `search_around_sky` take a catalog whose stars were observed at
   different times when its frame, such as ICRS, has no time of its own. It stopped the program.
 
+### Faster programs
+
+- A time series of a million rows, from `Time` to BJD_TDB, `AltAz` and airmass, takes 0.82 s on one
+  core instead of 1.09, with the same digits: building a `Time` of many numbers is three times as
+  fast, `light_travel_time` a quarter faster and `AltAz` a fifth (roadmap 4.2.17.1).
+
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
 Everything merged since 0.4.2. AstroBaryon and Photutils-Baryon, previews until now, become

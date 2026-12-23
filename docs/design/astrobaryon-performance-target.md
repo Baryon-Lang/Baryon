@@ -14,14 +14,14 @@ never copies their status.
 ## Verdict
 
 Measured on 2026-12-14 (row 4.2.14.2), and pipeline B again on 2026-12-22 once writing numbers
-as text was faster (row 1.13.23), every figure from a release build on one 4-core machine,
+as text was faster (row 1.13.23) and pipeline C on 2026-12-23 (row 4.2.17.1), every figure from a release build on one 4-core machine,
 against the expert AstroPy code, AstroPy's import left out:
 
 | Pipeline | AstroPy | Baryon, 1 core | Baryon, 4 cores |
 | --- | --- | --- | --- |
 | A, survey catalog | 2.78 s | 1.05 s, **2.6 times** | 0.63 s, **4.4 times** |
 | B, cross-match and cosmology | 14.62 s | 6.19 s, **2.4 times** | 2.91 s, **5.0 times** |
-| C, time series | 0.74 s | 1.07 s, **0.7 times** | 0.47 s, **1.6 times** |
+| C, time series | 0.80 s | 0.82 s, **1.0 times** | 0.41 s, **2.0 times** |
 
 - **5 times on 4 cores: met by B, by no margin, and not yet by A and C.** B's 5.0 rests on
   AstroPy's own total, which moved between 13.8 and 15.1 s from run to run. The estimates of
@@ -30,10 +30,10 @@ against the expert AstroPy code, AstroPy's import left out:
   small, hold the totals down: the k-d tree build (0.55 s, one core), reading the files and
   building `SkyCoord` (slower than AstroPy by 0.01 to 0.06 s each), and in C the per-exposure
   frame values.
-- **3 times on one core: not met**, as forecast: A 2.6, B 2.4, and C 0.7 times, where C's
-  per-exposure ERFA series cost Baryon about 170 µs against AstroPy's broadcast C code.
+- **3 times on one core: not met**, as forecast: A 2.6, B 2.4, and C 1.0 times, where C's
+  million rows each pay for `AltAz` arithmetic that AstroPy's C code does as fast.
 - **Against the obvious per-row AstroPy code**, which pipeline C's Baryon program is, Baryon is
-  122 times faster on one core and 280 times on 4 (AstroPy 131 s).
+  159 times faster on one core and 320 times on 4 (AstroPy 131 s).
 - **Every number agrees with AstroPy**: pipeline A bit for bit, pipeline B except the
   cosmology integral's last bits (1,529 of 997,794 distances and 9,554 distance moduli, at most
   6.5 × 10⁻¹⁶ apart relative to the value), and
@@ -120,21 +120,32 @@ broadcast against the sources.
 
 | Stage | AstroPy expert | Baryon, 1 core | Baryon, 4 cores |
 | --- | --- | --- | --- |
-| Build `Time` | 0.000 | 0.036 | 0.016 |
-| UTC to TDB | 0.013 | 0.036 | 0.024 |
-| Build `SkyCoord` | 0.000 | 0.042 | 0.043 |
-| Barycentric light travel time | 0.358 | 0.334 | 0.121 |
-| BJD_TDB, TDB plus the light travel time | 0.028 | 0.040 | 0.013 |
-| `AltAz` | 0.321 | 0.579 | 0.249 |
-| Airmass | 0.015 | 0.007 | 0.004 |
-| **Total** | **0.736** | **1.074**, 0.7 times | **0.469**, 1.6 times |
+| Build `Time` | 0.000 | 0.036 | 0.015 |
+| UTC to TDB | 0.014 | 0.026 | 0.018 |
+| Build `SkyCoord` | 0.000 | 0.028 | 0.030 |
+| Barycentric light travel time | 0.407 | 0.215 | 0.104 |
+| BJD_TDB, TDB plus the light travel time | 0.032 | 0.043 | 0.015 |
+| `AltAz` | 0.332 | 0.463 | 0.221 |
+| Airmass | 0.017 | 0.012 | 0.004 |
+| **Total** | **0.802** | **0.823**, 1.0 times | **0.408**, 2.0 times |
+
+Row 4.2.17.1 took the total on one core from 1.094 s to this, measured the same day on the same
+machine, with every output the same to the last bit:
+
+| Cause | Fix | One core, before | After |
+| --- | --- | --- | --- |
+| `Time` compared the names of the format and the scale as texts for every number | The names are looked up once for the array | `Time` 0.109 s | 0.036 s |
+| The light travel time worked out the Earth's place twice for each exposure | Only the time scales are worked out beside the site's own place | light travel time 0.288 s | 0.215 s, with the last line |
+| `AltAz` looked up UT1 − UTC and the pole on the Earth for every row, and worked out the hour angle, declination and right ascension, which it does not return | Once for a run of equal times, and only azimuth and zenith distance | `AltAz` 0.589 s | 0.463 s, with the last line |
+| `epv00` and `nut00a` took the sine and the cosine of one term at a time | 64 terms at a time, sines and cosines in loops of their own, which run eight at a time, added in ERFA's order | in both stages above | in both stages above |
 
 AstroPy's per-row code takes 131 s (UTC to TDB 6.0, light travel time 75.6, `AltAz` 49.1).
 
 AstroPy's broadcast holds 2,000 values per stage where Baryon holds a million, so building the
-arrays costs Baryon what it saves AstroPy. Baryon's `AltAz` rows cost 0.23 µs each, so about
-0.35 s of its 0.58 goes to the 2,000 frames, 170 µs each: ERFA's `pnm06a` and `epv00` series,
-and the frame structure copied for every row of the exposure.
+arrays costs Baryon what it saves AstroPy. Baryon's `AltAz` rows cost about 0.35 µs each, four
+arctangents and six pairs of sines and cosines taken one position at a time, so about 0.35 s of
+its 0.46 goes to the million rows and 0.11 to the 2,000 frames. Taking the rows in blocks, as
+the series now take their terms, is the next gain to be had.
 
 **Site and TDB**. AstroPy's `Time` can carry a site, and then its TDB includes the site's
 term, up to about 2 µs. AstroBaryon's `Time` holds no site yet, so its TDB is the geocentre's:
@@ -156,7 +167,8 @@ takes the Earth's position from 23 µs to 1.2 µs a time.
 | Each long series over every time before the next (row 4.2.4.13) | `AltAz` at a time per row 76 to 64 µs a row on one core, AstroPy's 56: the processor learns the branches of one series' sines and forgets them when three take turns |
 | The pole worked out once for a `CIRS` or `ITRS` frame (row 4.2.4.13) | With the line above, 103 to 66 µs a row on one core |
 | A fused pass for fixed frames | ICRS to Galactic 0.215 s against AstroPy's 0.25 s warm, 16 times on 4 cores against its first call |
-| Per-time values once per distinct time (row 4.2.17) | C written per row: 131 s in AstroPy, 1.07 s in Baryon |
+| Per-time values once per distinct time (row 4.2.17) | C written per row: 131 s in AstroPy, 0.82 s in Baryon |
+| ERFA's series 64 terms at a time, and no value of a time worked out twice (row 4.2.17.1) | C 1.09 to 0.82 s on one core, 0.48 to 0.41 on 4 |
 | Writing FITS (row 4.2.5.2) | 3.1 times AstroPy's speed on one core; the write does not split |
 | Shortest digits of a float in one pass, CSV cells written straight to the file (row 1.13.23) | B's CSV 1.40 to 0.31 s on one core, 2.7 times AstroPy's speed; a million rows of six numbers 5.4 to 1.3 s. The write does not split |
 
