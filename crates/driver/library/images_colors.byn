@@ -15,7 +15,8 @@ The matrices are worked out exactly from the standards' chromaticities, not copi
 about 15 digits.
 """
 
-from math import atan2, cbrt, cos, degrees, exp, floor, fma, hypot, radians, sin, sqrt
+from math import atan2, cbrt, cos, degrees, exp, floor, fma, hypot, isfinite, nan, radians, sin
+from math import sqrt
 
 # Lab's cube root gives way to a straight line below (6/29)³, where its slope would grow
 # without end.
@@ -174,7 +175,9 @@ def _turned(degrees_around: f64) -> f64:
 def _cosine_and_sine(angle: f64) -> tuple[f64, f64]:
     """The cosine and the sine of `angle` degrees. Whole quarter turns are taken off first, which
     is exact in degrees; in radians, where a quarter turn has no exact value, the smaller of the
-    two would lose digits."""
+    two would lose digits. Both are NaN when `angle` is not finite."""
+    if not isfinite(angle):
+        return (nan, nan)
     size = abs(angle) % 360.0
     quarters = floor(size / 90.0 + 0.5)
     rest = radians(size - 90.0 * f64(quarters))

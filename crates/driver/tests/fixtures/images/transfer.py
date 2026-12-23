@@ -1,5 +1,5 @@
-"""Writes the reference files of `transfer.byn` with NumPy: a picture, a sample, and the picture with
-the sample's colours. Run it here: `python3 transfer.py`.
+"""Writes the reference files of `transfer.byn` with NumPy: a picture, a sample, and the picture
+with the sample's colours. Run it here: `python3 transfer.py`.
 """
 
 import numpy as np
