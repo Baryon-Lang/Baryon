@@ -8,7 +8,8 @@
 //! as `3.0**2` and `x**0.5` for some `x` do. Such a result has at most 54 bits, and one that does
 //! not lies further from every number of 54 bits than the accurate step's error (Lauter and
 //! Lefèvre, "Rounding boundary cases for values of the exponential and power functions"), so the
-//! accurate step can tell the two apart.
+//! accurate step can tell the two apart. The exception is `x**-x` just below 1.0, which has a step
+//! of its own.
 
 use super::arithmetic::{Arithmetic, power_of_two};
 use super::exponential::wide_exp2;
@@ -199,7 +200,26 @@ fn accurate_power(x: f64, y: f64) -> f64 {
         // The error of a logarithm of 0.0 is `y` times over too, so a large `y` comes here.
         return 1.0;
     }
+    let below = 1.0 - x;
+    if y == -x && below > 0.0 && below < power_of_two(-30) {
+        return just_below_one_to_its_opposite(below);
+    }
     wide_power(x, y).to_float()
+}
+
+/// `x` to the power `-x` for `x = 1.0 - below`, where `below` is above zero and less than
+/// `2**-30`: `1 + below - below**3 / 2`, with the terms after it far smaller.
+///
+/// It is the one family of powers that come closer to halfway between two floats than the
+/// accurate step can tell from halfway itself, since the square of `below` cancels. The rest is
+/// below zero, so where `1 + below` lies halfway the result is the float before it (issue #2225).
+fn just_below_one_to_its_opposite(below: f64) -> f64 {
+    let sum = 1.0 + below;
+    if sum - 1.0 > below {
+        sum.next_down()
+    } else {
+        sum
+    }
 }
 
 /// `x`, above zero, finite and not 1.0, to the power `y`, right to about 113 bits, and exact when it

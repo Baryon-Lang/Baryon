@@ -328,6 +328,12 @@ Changes merged since 0.4.2. They become the notes of the next release.
 - `special.ivp` and `special.jvp` with `n` of 2 or more at an order such as 1e-10 and a small `x`
   give their value, where they were infinite, NaN or the value at order 0
   ([#2104](https://github.com/Baryon-Lang/Baryon/issues/2104)).
+- A comprehension in a parameter's default builds, `xs: list[int] = [i for i in range(3)]`, where the
+  build stopped ([#2215](https://github.com/Baryon-Lang/Baryon/issues/2215)). A class's name where
+  a value belongs, `gate = Gate` for `gate = Gate()`, is an error of the check, not of the build
+  alone ([#2217](https://github.com/Baryon-Lang/Baryon/issues/2217)). `special.zeta(s, q)` with `q`
+  below 0 and an `s` that is not whole gives its NaN at once, not after `s` steps
+  ([#2226](https://github.com/Baryon-Lang/Baryon/issues/2226)). Found by Claude.
 - `linalg.eig` and `eigvals` keep an entry near 1e-298 beside one near 1e298. The eigenvalues of
   `[[2, 1e-298], [1e298, 1]]` are 2.618 and 0.382, where they were 2 and 1, as NumPy still gives
   ([#2107](https://github.com/Baryon-Lang/Baryon/issues/2107)).
