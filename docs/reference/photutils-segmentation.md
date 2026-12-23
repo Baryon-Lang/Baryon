@@ -403,7 +403,7 @@ it drops.
 | `detect_sources(data, threshold, 5, connectivity=4)` | The same | None: the same labels, to the pixel; images only, not cubes |
 | `detect_sources(...)` of a threshold image of another shape | `ValueError` | NumPy broadcasts a threshold of a shape it can, Baryon takes the image's shape alone |
 | `segm.remove_labels(labels=[3, 5])` | The same | Labels are a list; a single label goes to the singular method, `remove_label(3)` |
-| `make_2dgaussian_kernel(3.0, 5, mode="integrate")` | Not taken | `AstroPy`'s integrating mode is not built yet; `"oversample"` with a large `oversampling` comes close |
+| `make_2dgaussian_kernel(3.0, 5, mode="integrate")` | The same | None, to the last bit |
 | `SourceFinder(5, n_threads=4)` | `SourceFinder(5)` | One thread |
 | `deblend_sources(data, segm, 5, n_threads=4)` | `deblend_sources(data, segm, 5)` | One thread; `n_threads` is not taken, and the result does not depend on it |
 | `segm.parent_to_deblended_labels[1]` | The same | The values are integer arrays of Baryon's `int` |

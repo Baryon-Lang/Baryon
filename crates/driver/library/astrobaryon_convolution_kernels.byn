@@ -270,8 +270,8 @@ def Gaussian1DKernel(
 ) -> Raises[Kernel1D, ValueError]:
     """A Gaussian of standard deviation `stddev`, sampled over `x_size` pixels, 8 standard
     deviations rounded up to odd by default, and normalized to sum to 1, as `AstroPy`'s
-    `Gaussian1DKernel`. `mode` is `"center"`, `"linear_interp"` or `"oversample"`, with
-    `factor` samples a pixel; `AstroPy`'s `"integrate"` is not provided."""
+    `Gaussian1DKernel`. `mode` is `"center"`, `"linear_interp"`, `"oversample"`, with
+    `factor` samples a pixel, or `"integrate"`, the integral over each pixel."""
     nonzero_width("stddev", stddev)
     model = Model(
         kind=GAUSSIAN_1D, amplitude=1.0 / (sqrt(2.0 * pi) * stddev), a=stddev, b=0.0, theta=0.0,

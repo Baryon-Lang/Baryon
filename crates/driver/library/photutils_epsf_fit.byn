@@ -14,6 +14,7 @@ from astrobaryon.stats import SigmaClip
 from astrobaryon_fitting import DEFAULT_ACC, DEFAULT_EPS, NonFiniteValueError, Points
 from astrobaryon_fitting_runs import Options, trf_2d, untied
 from astrobaryon_stats_bounds import Clipping, buffer_bounds, wirth_median
+from astrobaryon_stats_grow import grown
 from photutils_epsf_filters import DEPOSIT_HALF_WIDTH
 from photutils_epsf_stars import (
     EPSFStar, EPSFStars, FITTED, LEFT_CUTOUT, NO_PIXELS, OUTSIDE_CUTOUT,
@@ -120,7 +121,14 @@ def _middle_row(
                 found += 1
         if found == 0:
             continue
-        if clipping is not None:
+        if clipping is not None and clipping.grow > 0.0:
+            left = grown(deposits[:, first + j].copy(), stars, clipping, True).values
+            found = 0
+            for value in left:
+                if isfinite(value):
+                    buffer[found] = value
+                    found += 1
+        elif clipping is not None:
             lower, upper = buffer_bounds(buffer, found, clipping)
             found = 0
             for n in range(stars):

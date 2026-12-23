@@ -10,7 +10,9 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import fabs, isfinite, nan, sqrt
 
+from astrobaryon_stats_bounds import Clipping
 from astrobaryon_stats_clip import SigmaClip
+from astrobaryon_stats_grow import grown
 from photutils_apsegment import EXCLUDED, NEIGHBOUR, SOURCE, UNCORRECTED, active, classify
 from photutils_apsegment import round_half_away
 from photutils_photometry import MASKED_PIXELS, NON_FINITE_DATA, Shape, pixel_frac, source_grid
@@ -226,6 +228,10 @@ def clipped(pixels: Owned[Pixels], clip: SigmaClip | None) -> tuple[Pixels, Arra
     s = _ascending(pixels.values, pixels.count)
     if clip is None:
         return (pixels, s)
+    if clip.grow > 0.0:
+        left = grown_pixels(pixels, clip._clipping())
+        s = _ascending(left.values, left.count)
+        return (left, s)
     bounds = clip_bounds(s, pixels.count, clip)
     low = bounds[0]
     high = bounds[1]
@@ -233,11 +239,7 @@ def clipped(pixels: Owned[Pixels], clip: SigmaClip | None) -> tuple[Pixels, Arra
     for i in range(pixels.count):
         v = pixels.values[i]
         if not (v < low) and not (v > high):
-            pixels.values[kept] = v
-            pixels.x[kept] = pixels.x[i]
-            pixels.y[kept] = pixels.y[i]
-            pixels.fracs[kept] = pixels.fracs[i]
-            pixels.errors[kept] = pixels.errors[i]
+            _keep(pixels, i, kept)
             kept += 1
     pixels.count = kept
     lo = 0
@@ -247,3 +249,31 @@ def clipped(pixels: Owned[Pixels], clip: SigmaClip | None) -> tuple[Pixels, Arra
     while hi > lo and s[hi - 1] > high:
         hi -= 1
     return (pixels, s[lo:hi].copy())
+
+
+def grown_pixels(pixels: Owned[Pixels], clipping: Clipping) -> Pixels:
+    """`pixels` clipped by a clipper with `grow`: laid out in their box, so a clipped pixel takes
+    with it those near it on the image, as Photutils clips each aperture's cutout."""
+    size = pixels.rows * pixels.columns
+    if pixels.count == 0:
+        return pixels
+    cutout = Array.fill(size, nan)
+    for i in range(pixels.count):
+        cutout[pixels.y[i] * pixels.columns + pixels.x[i]] = pixels.values[i]
+    left = grown(cutout, pixels.columns, clipping).values
+    kept = 0
+    for i in range(pixels.count):
+        if isfinite(left[pixels.y[i] * pixels.columns + pixels.x[i]]):
+            _keep(pixels, i, kept)
+            kept += 1
+    pixels.count = kept
+    return pixels
+
+
+def _keep(pixels: InOut[Pixels], i: int, place: int) -> None:
+    """Moves pixel `i` to `place`, at or before it."""
+    pixels.values[place] = pixels.values[i]
+    pixels.x[place] = pixels.x[i]
+    pixels.y[place] = pixels.y[i]
+    pixels.fracs[place] = pixels.fracs[i]
+    pixels.errors[place] = pixels.errors[i]

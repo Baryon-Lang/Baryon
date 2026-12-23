@@ -14,9 +14,13 @@ from math import isnan, nan
 
 from astrobaryon.stats import SigmaClip
 from astrobaryon.utils.exceptions import AstropyUserWarning
-from photutils_estimators import BackgroundEstimator, RMSEstimator, box_spec, default_clip
+from byplot import Axes
+from photutils_boxes import RectangularAperture
+from photutils_calc import default_clip
+from photutils_estimators import BackgroundEstimator, box_spec
 from photutils_idw import filled_mesh
 from photutils_mesh import box_mesh, filtered_mesh, finite_mask, resampled
+from photutils_rms import RMSEstimator
 from stats import median
 
 
@@ -37,6 +41,7 @@ class State(Struct):
     background: Array[f64, 2]  # the filtered background mesh
     rms: Array[f64, 2]  # the filtered RMS mesh
     counts: Array[int, 2]  # the pixels each box kept
+    measured: Array[bool, 2]  # whether each box had enough good pixels to be measured
     background_map: Array[f64, 2]  # the background at every pixel
     rms_map: Array[f64, 2]  # the noise at every pixel
     counts_map: Array[int, 2]  # each pixel's box count
@@ -157,7 +162,8 @@ def estimate(
     pixels = counts_map(mesh.counts, shape, box)
     return State(
         settings=settings, background=background, rms=rms, counts=mesh.counts,
-        background_map=background_map, rms_map=rms_map, counts_map=pixels,
+        measured=mesh.background == mesh.background, background_map=background_map,
+        rms_map=rms_map, counts_map=pixels,
     )
 
 
@@ -244,7 +250,7 @@ class Background2D(Struct):
         bkg_estimator: BackgroundEstimator | None = None,
         bkg_rms_estimator: RMSEstimator | None = None,
     ) -> Raises[None, ValueError]:
-        """The background of `data` clipped by `sigma_clip`, or not clipped for None."""
+        """The background of `data`, clipped by `sigma_clip`, or not clipped for None."""
         self._state = estimate(
             data, box_size, mask, coverage_mask, fill_value, exclude_percentile, filter_size,
             filter_threshold, sigma_clip, bkg_estimator, bkg_rms_estimator,
@@ -271,10 +277,72 @@ class Background2D(Struct):
         bkg_estimator: BackgroundEstimator | None = None,
         bkg_rms_estimator: RMSEstimator | None = None,
     ) -> Raises[None, ValueError]:
-        """The background of `data` in square boxes, clipped by `sigma_clip`."""
+        """The background of `data` in square boxes, clipped by `sigma_clip`, or not clipped for
+        None."""
         self._state = estimate(
             data, (box_size, box_size), mask, coverage_mask, fill_value, exclude_percentile,
             filter_size, filter_threshold, sigma_clip, bkg_estimator, bkg_rms_estimator,
+        )
+
+    def __init__(
+        self, data: Array[f64, 2], box_size: tuple[int, int], filter_size: int,
+        mask: Array[bool, 2] | None = None, coverage_mask: Array[bool, 2] | None = None,
+        fill_value: f64 = 0.0, exclude_percentile: f64 = 10.0, filter_threshold: f64 | None = None,
+        bkg_estimator: BackgroundEstimator | None = None,
+        bkg_rms_estimator: RMSEstimator | None = None,
+    ) -> Raises[None, ValueError]:
+        """The background of `data`, with Photutils' default clipper, and filtered over squares of
+        `filter_size` boxes."""
+        self._state = estimate(
+            data, box_size, mask, coverage_mask, fill_value, exclude_percentile,
+            (filter_size, filter_size), filter_threshold, default_clip(), bkg_estimator,
+            bkg_rms_estimator,
+        )
+
+    def __init__(
+        self, data: Array[f64, 2], box_size: tuple[int, int], filter_size: int,
+        sigma_clip: SigmaClip | None, mask: Array[bool, 2] | None = None,
+        coverage_mask: Array[bool, 2] | None = None, fill_value: f64 = 0.0,
+        exclude_percentile: f64 = 10.0, filter_threshold: f64 | None = None,
+        bkg_estimator: BackgroundEstimator | None = None,
+        bkg_rms_estimator: RMSEstimator | None = None,
+    ) -> Raises[None, ValueError]:
+        """The background of `data`, clipped by `sigma_clip`, or not clipped for None, and filtered
+        over squares of `filter_size` boxes."""
+        self._state = estimate(
+            data, box_size, mask, coverage_mask, fill_value, exclude_percentile,
+            (filter_size, filter_size), filter_threshold, sigma_clip, bkg_estimator,
+            bkg_rms_estimator,
+        )
+
+    def __init__(
+        self, data: Array[f64, 2], box_size: int, filter_size: int,
+        mask: Array[bool, 2] | None = None, coverage_mask: Array[bool, 2] | None = None,
+        fill_value: f64 = 0.0, exclude_percentile: f64 = 10.0, filter_threshold: f64 | None = None,
+        bkg_estimator: BackgroundEstimator | None = None,
+        bkg_rms_estimator: RMSEstimator | None = None,
+    ) -> Raises[None, ValueError]:
+        """The background of `data` in square boxes, with Photutils' default clipper, and filtered
+        over squares of `filter_size` boxes."""
+        self._state = estimate(
+            data, (box_size, box_size), mask, coverage_mask, fill_value, exclude_percentile,
+            (filter_size, filter_size), filter_threshold, default_clip(), bkg_estimator,
+            bkg_rms_estimator,
+        )
+
+    def __init__(
+        self, data: Array[f64, 2], box_size: int, filter_size: int, sigma_clip: SigmaClip | None,
+        mask: Array[bool, 2] | None = None, coverage_mask: Array[bool, 2] | None = None,
+        fill_value: f64 = 0.0, exclude_percentile: f64 = 10.0, filter_threshold: f64 | None = None,
+        bkg_estimator: BackgroundEstimator | None = None,
+        bkg_rms_estimator: RMSEstimator | None = None,
+    ) -> Raises[None, ValueError]:
+        """The background of `data` in square boxes, clipped by `sigma_clip`, or not clipped for
+        None, and filtered over squares of `filter_size` boxes."""
+        self._state = estimate(
+            data, (box_size, box_size), mask, coverage_mask, fill_value, exclude_percentile,
+            (filter_size, filter_size), filter_threshold, sigma_clip, bkg_estimator,
+            bkg_rms_estimator,
         )
 
     @property
@@ -321,3 +389,26 @@ class Background2D(Struct):
     def background_rms(self) -> Array[f64, 2]:
         """The background noise at every pixel, resampled from the RMS mesh."""
         return self._state.rms_map.copy()
+
+    def plot_meshes(
+        self, ax: InOut[Axes], marker: str = "+", markersize: f64 = 36.0, color: str = "b",
+        outlines: bool = False, lw: f64 = 1.0,
+    ) -> Raises[None, ValueError]:
+        """Marks on `ax` the centre of each box that was measured, `markersize` its marker's area
+        in points squared, and with `outlines` its edge too, `lw` points wide. A box filled from
+        its neighbours is not marked. Draw the image first, with `ax.imshow`."""
+        height, width = self._state.settings.box_size
+        measured = self._state.measured.copy()
+        xs: list[f64] = []
+        ys: list[f64] = []
+        places: list[tuple[f64, f64]] = []
+        for i in range(measured.shape[0]):
+            for j in range(measured.shape[1]):
+                if measured[i, j]:
+                    xs.append(float(j * width) + float(width - 1) / 2.0)
+                    ys.append(float(i * height) + float(height - 1) / 2.0)
+                    places.append((xs[-1], ys[-1]))
+        ax.scatter(Array(xs), Array(ys), s=markersize, color=color, marker=marker)
+        if outlines:
+            boxes = RectangularAperture(places, float(width), float(height))
+            boxes.plot(ax, color=color, lw=lw)
