@@ -46,11 +46,14 @@ def put_through[T: Number](
     held = mask.shape[2] - 1
     first = max(-left, 0)
     last = min(added.shape[1], samples.shape[1] - left)
-    for row in range(max(-top, 0), min(added.shape[0], samples.shape[0] - top)):
+    channels = added.shape[2]
+    for row in prange(max(top, 0), min(top + added.shape[0], samples.shape[0])):
         for column in range(first, last):
-            share = load(mask[row, column, held])
-            for channel in range(added.shape[2]):
-                old = load(samples[top + row, left + column, channel])
-                new = load(added[row, column, channel])
+            share = load(mask[row - top, column, held])
+            if share == 0.0:
+                continue
+            for channel in range(channels):
+                old = load(samples[row, left + column, channel])
+                new = load(added[row - top, column, channel])
                 mixed = (old * (whole - share) + new * share) / whole
-                samples[top + row, left + column, channel] = store(mixed)
+                samples[row, left + column, channel] = store(mixed)

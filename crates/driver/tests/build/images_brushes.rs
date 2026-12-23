@@ -153,6 +153,7 @@ strokes
 [0, 14, 26, 34, 37, 37, 37, 34, 26, 14, 0]
 [0, 5, 20, 31, 31, 31, 31, 31, 20, 5, 0]
 [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+the fast way and the slow one are equal True
 marks
 plain
   (0.00, 0.00) radius 5.00, aspect 1.00, angle 0.00, hard 1.00, 1.00 by 1.00

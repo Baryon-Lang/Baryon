@@ -91,6 +91,8 @@ def _regrouped[T: Number](
     height, width, held = samples.shape
     if held == channels:
         return samples.copy()
+    if channels == 1 and held >= 3:
+        return _weighed(samples, grey)
     out: Array[T, 3] = Array.zeros((height, width, channels), T)
     colored = held >= 3
     wanted = channels >= 3
@@ -106,6 +108,18 @@ def _regrouped[T: Number](
                 out[row, column, 2] = samples[row, column, 2] if colored else first
             if channels == 2 or channels == 4:
                 out[row, column, channels - 1] = samples[row, column, held - 1] if alpha else opaque
+    return out
+
+
+def _weighed[T: Number](samples: Array[T, 3], grey: Callable[[T, T, T], T]) -> Array[T, 3]:
+    """The one channel that `grey` makes of the first three of `samples`. This is the commonest
+    change of all, and without a question for each pixel the processor does several at once."""
+    height, width, _ = samples.shape
+    out: Array[T, 3] = Array.zeros((height, width, 1), T)
+    for row in prange(height):
+        for column in range(width):
+            red, green = samples[row, column, 0], samples[row, column, 1]
+            out[row, column, 0] = grey(red, green, samples[row, column, 2])
     return out
 
 

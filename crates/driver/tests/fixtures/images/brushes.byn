@@ -41,6 +41,17 @@ def main() -> Raises[None, ValueError]:
     half = plain(3.0)
     half.opacity, half.flow = 0.5, 0.1
     show(stroked((5, 11), Tip.ROUND, dabs_along(half, line, 1), True))
+    # Even marks go a faster way. One of another shape, past the picture, sends all the slow one.
+    furthest = 0.0
+    for width, hardness in [(0.4, 1.0), (3.0, 1.0), (7.3, 0.0), (30.0, 0.5)]:
+        brush = plain(width)
+        brush.hardness, brush.opacity = hardness, 0.8
+        dabs = dabs_along(brush, [Touch(3.0, 5.0), Touch(33.0, 21.0), Touch(8.0, 30.0)], 1)
+        fast = stroked((32, 40), Tip.ROUND, dabs, False)
+        dabs.append(Dab(-500.0, -500.0, 1.0, 0.5, 0.0, 1.0, 1.0, 1.0))
+        slow = stroked((32, 40), Tip.ROUND, dabs, False)
+        furthest = max(furthest, f64(abs(fast - slow).max()))
+    print("the fast way and the slow one are equal", furthest < 1e-6)
 
     print("marks")
     brush = plain(10.0)
