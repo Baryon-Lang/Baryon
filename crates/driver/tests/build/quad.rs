@@ -218,38 +218,38 @@ fn invalid_arguments_panic() {
     let cases = [
         (
             "0.0, 3.0, limit=0",
-            "limit >= 1, \"Invalid 'limit' argument. There must be at least one subinterval\"",
+            "Invalid 'limit' argument. There must be at least one subinterval",
             422,
             9,
         ),
         (
             "0.0, 3.0, epsabs=0.0, epsrel=1e-15",
-            "not tight, ( \"If 'epsabs'<=0, 'epsrel' must be greater than both 5e-29 and \
-             50*(machine epsilon).\" )",
+            "If 'epsabs'<=0, 'epsrel' must be greater than both 5e-29 and \
+             50*(machine epsilon).",
             418,
             5,
         ),
         (
             "0.0, 3.0, points=[1.0, 2.0], limit=2",
-            "len(points) < limit, \"Number of break points must be less than subinterval \
-             limit\"",
+            "Number of break points must be less than subinterval \
+             limit",
             428,
             9,
         ),
         (
             "0.0, 3.0, points=[1.0, 5.0], limit=1",
-            "inside, \"All break points in 'points' must lie within the integration limits.\"",
+            "All break points in 'points' must lie within the integration limits.",
             427,
             9,
         ),
         (
             "0.0, inf, points=[1.0]",
-            "not infinite, \"Infinity inputs cannot be used with break points.\"",
+            "Infinity inputs cannot be used with break points.",
             474,
             9,
         ),
     ];
-    for (index, (arguments, assertion, line, column)) in cases.into_iter().enumerate() {
+    for (index, (arguments, message, line, column)) in cases.into_iter().enumerate() {
         let program = format!(
             "\
 from math import inf
@@ -269,7 +269,7 @@ def main() -> Raises[None, IntegrationError]:
         assert_eq!(
             report,
             format!(
-                "panic: assertion failed: {assertion}\n  \
+                "panic: assertion failed: {message}\n  \
                  --> <std>/integrate_quad.byn:{line}:{column}\n"
             ),
             "{arguments}"
