@@ -230,6 +230,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `rectangle` and `ellipse` give Pillow's pixels, and `Image.save_all` writes animated GIFs. A
   program's own `images.byn` must be renamed. The module is a preview, whose names and forms may
   still change (roadmap 4.6.3, 4.6.4, 4.6.5, 4.6.13).
+- **Images.** The [`images`](docs/reference/images.md) module opens, converts and saves PNG,
+  JPEG and TIFF files and older formats, from BMP to Radiance HDR, with Pillow's names, 16-bit
+  colour included, turns photographs upright, and gives their pixels as arrays:
+  `Image.open("moon.png").to_array(f32)`. `resize`, `rotate`, `crop`, `paste`, `line`,
+  `rectangle` and `ellipse` give Pillow's pixels, and `Image.save_all` writes animated GIFs. A
+  program's own `images.byn` must be renamed. The module is a preview, whose names and forms may
+  still change (roadmap 4.6.3, 4.6.4, 4.6.5, 4.6.13, 4.8.19).
 
 ### Changed
 

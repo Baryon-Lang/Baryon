@@ -3,12 +3,14 @@ file and the writer for a name, for `Image.open` and `Image.save`. A program can
 
 A reader is chosen by the first bytes of the file, as in Pillow, so a wrong extension does no harm.
 A writer is chosen by the extension. Each format's own files know nothing of the others or of
-`Image`; a new format is one more branch here.
+`Image`. `images_classic` does the same for the older formats.
 """
 
 from os import ErrorKind
 
+from images_classic import classic_file, classic_format, classic_in
 from images_modes import mode_name
+from images_samples import Samples, of_bytes, of_floats, of_words
 from images_turn import Transpose, turned
 from jpeg_read import exif_in, is_jpeg, read_jpeg
 from jpeg_write import write_jpeg
@@ -18,31 +20,6 @@ from png_write import packed8, packed16, write_png
 from tiff_read import TiffPage, is_tiff, orientation_in, read_tiff, tiff_pages
 from tiff_samples import tiff_bytes, tiff_floats, tiff_words
 from tiff_write import page_of_bytes, page_of_floats, page_of_words, write_tiff
-
-
-class Samples(Struct):
-    """The samples of a picture, height by width by channel, in the array of their type. The other
-    two are empty."""
-
-    bytes: Array[u8, 3]
-    words: Array[u16, 3]
-    floats: Array[f32, 3]
-    depth: int  # bits a sample, 8, 16 or 32, which says which array holds them
-
-
-def of_bytes(samples: Owned[Array[u8, 3]]) -> Samples:
-    """The 8-bit `samples`."""
-    return Samples(samples, Array.zeros((0, 0, 0), u16), Array.zeros((0, 0, 0), f32), 8)
-
-
-def of_words(samples: Owned[Array[u16, 3]]) -> Samples:
-    """The 16-bit `samples`."""
-    return Samples(Array.zeros((0, 0, 0), u8), samples, Array.zeros((0, 0, 0), f32), 16)
-
-
-def of_floats(samples: Owned[Array[f32, 3]]) -> Samples:
-    """The float `samples`."""
-    return Samples(Array.zeros((0, 0, 0), u8), Array.zeros((0, 0, 0), u16), samples, 32)
 
 
 def _bad_file(problem: Owned[str]) -> OSError:
@@ -76,7 +53,11 @@ def samples_in(
     if is_jpeg(data):
         _check_page(page, 1)
         return _turned(of_bytes(read_jpeg(data, max_pixels)), _exif_turn(data) if upright else 1)
-    raise _bad_file("cannot identify image file")
+    classic = classic_in(data, max_pixels)
+    if classic is None:
+        raise _bad_file("cannot identify image file")
+    _check_page(page, 1)
+    return classic
 
 
 def _check_page(page: int, count: int) -> Raises[None, OSError]:
@@ -145,7 +126,9 @@ def file_of(
     `ValueError` for an unknown extension, a `compress_level` outside 0 to 9, a `quality` outside 1
     to 100, or an empty picture. `OSError` for samples that the format cannot hold.
     """
-    if extension not in [".png", ".jpg", ".jpeg", ".jpe", ".jfif", ".tif", ".tiff"]:
+    classic = classic_format(extension)
+    known = extension in [".png", ".jpg", ".jpeg", ".jpe", ".jfif", ".tif", ".tiff"]
+    if classic == "" and not known:
         raise ValueError("unknown file extension: " + extension)
     if compress_level < 0 or compress_level > 9:
         raise ValueError(f"compress_level is 0 to 9, not {compress_level}")
@@ -156,6 +139,8 @@ def file_of(
         height, width, channels = words.shape
     elif depth == 32:
         height, width, channels = floats.shape
+    if classic != "":
+        return classic_file(classic, bytes, words, floats, depth)
     is_tiff_name = extension.startswith(".t")
     is_jpeg_name = extension.startswith(".j")
     if is_jpeg_name and (depth != 8 or channels % 2 == 0):
