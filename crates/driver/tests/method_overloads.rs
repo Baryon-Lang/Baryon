@@ -234,7 +234,7 @@ def main():
 
 /// The number literals of a tuple or a list written out in a call each take the nearest type,
 /// as they do outside one, and a display no definition takes at its nearest is ambiguous (roadmap
-/// 1.9.2122). A variable is no literal, so it is not converted, nor is an operator's operand.
+/// 1.9.2160). A variable is no literal, so it is not converted, nor is an operator's operand.
 #[test]
 fn literals_in_a_tuple_or_list_take_the_nearest_type() {
     let place = r#"

@@ -119,9 +119,10 @@ impl<'db> Body<'db> {
     /// float, then a complex type (decision 0067 point 4), so `a + 1` with an `__add__` for
     /// `f64` and one for `complex128` adds an `f64`; a parameter written with a type parameter
     /// fits last. A tuple or list written out is taken whole, at its own type:
-    /// its literals are not converted, since the operand is not checked again as an argument is. Two methods that fit equally well, such as one taking `A | B` and one taking
-    /// `A`, are reported as an ambiguous operator, and the first of them is returned so the
-    /// operator gets no second error.
+    /// its literals are not converted, since the operand is not checked again as an argument
+    /// is. Two methods that fit equally well, such as one taking `A | B` and one taking `A`, are
+    /// reported as an ambiguous operator, and the first of them is returned so the operator gets
+    /// no second error.
     pub(super) fn operator_method(
         &mut self,
         ty: Type<'db>,
