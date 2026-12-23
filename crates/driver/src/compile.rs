@@ -254,6 +254,7 @@ impl Session {
         }
         if profile == Profile::Release {
             module.wrap_on_overflow();
+            module.keep_private();
         }
         let mut errors = Vec::new();
         let mut entries = Vec::new();
