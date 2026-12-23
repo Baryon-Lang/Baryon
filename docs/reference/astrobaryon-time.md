@@ -129,8 +129,9 @@ def main() -> Raises[None, ValueError | IERSRangeError]:
 | `scale=` | `"tai"`, `"tt"`, `"tdb"`, `"tcg"`, `"tcb"` or `"ut1"`, or `None` (the default) for an interval of no scale |
 
 `d.jd`, `d.sec`, `d.value` (in the interval's own format), `d.scale` (a `str` or `None`),
-`d.format` and `d.quantity`, the interval as a quantity of days, read it: `d.quantity.to(u.s)`
-is AstroPy's `d.to(u.s)`. `d.tai`, `d.tt`, `d.tdb`, `d.tcg` and `d.tcb` give the same interval in
+`d.format` and `d.quantity`, the interval as a quantity of days, read it, and `d.to(u.s)` and
+`d.to_value(u.s)` in any unit of time ([one rule](angles-and-locations.md#reading-in-any-unit) for
+angles too). `d.tai`, `d.tt`, `d.tdb`, `d.tcg` and `d.tcb` give the same interval in
 another scale: TAI, TT and TCG change to one another, and TDB and TCB to each other, as in
 AstroPy; an interval in UT1 stays in UT1. An interval cannot be in UTC, whose days differ in
 length; `scale="utc"` raises `ValueError` with AstroPy's message.
@@ -146,6 +147,11 @@ length; `scale="utc"` raises `ValueError` with AstroPy's message.
 | `-d`, `d * 2.0`, `2.0 * d`, `d / 2.0` | A `TimeDelta` |
 | `t1 < t2`, `==`, and the rest | Whether one instant comes first, whatever the two scales |
 | `d1 < d2`, `==`, and the rest | Whether one interval is shorter |
+| `d < 1.0 * u.day`, and `<=`, `>`, `>=` | The same, with a quantity |
+| `d / (2.2 * u.day)` | How many times the quantity goes into the interval, a quantity without a unit: a phase |
+
+Each of `t`, `d` and the quantity may hold many, and the result then holds as many, each with the
+bits that one pair gives: `start + Array.linspace(0.0, 8.0, 50) * u.hour` is a night's times.
 
 Every one follows AstroPy's rules for the scale it works in. Adding an interval of no scale
 works in TAI, so a UTC time moved by `TimeDelta(60.0, format="sec")` across a leap second
@@ -209,20 +215,20 @@ ERFA's `dtdb` series for every time.
 A time of many changes each run of equal neighbouring times once and copies the result along
 the run, so a million rows taken at 2,000 exposures change scale in 0.04 s on one core.
 
-Intervals hold many too, `TimeDelta[Array[f64, 1]]`, as the light travel time gives them:
-`jd1`, `jd2`, `jd` and `sec` are arrays, `scale` is shared, and `d[i]`, `d[1:3]`, `d[mask]`,
-`d[order]`, `len(d)` and a loop choose among them as among times.
-`t + d` adds an interval of many to one time or to as many times, element by element, with
-one interval's rules, and gives a time of many; times and intervals of different lengths stop
-the program. Other arithmetic of many times, comparisons of many intervals, intervals of many made
-directly, and `t.shape` are not built yet.
+Intervals hold many too, `TimeDelta[Array[f64, 1]]`, as the light travel time gives them: `jd1`,
+`jd2`, `jd`, `sec` and `value` are arrays, `scale` is shared, and `d[i]`, `d[1:3]`, `d[mask]`,
+`d[order]`, `len(d)` and a loop choose among them as among times. The [arithmetic
+above](#arithmetic-and-comparisons) takes them, element by element; times and intervals of
+different lengths stop the program. Two sets of many intervals are not compared with each other
+yet, and `TimeDelta(array)` and `t.shape` are not built: add an array of quantities to a time
+instead.
 
 ## Light travel time
 
-`t.light_travel_time(skycoord, location=site)` is the time light from `skycoord` takes to
-travel from `site` to the solar system's barycentre, AstroPy's `light_travel_time` with its
-default `kind="barycentric"`; add it to the time in TDB for the barycentric Julian date,
-BJD_TDB:
+`t.light_travel_time(skycoord, kind="barycentric", location=site)` is the time light from
+`skycoord` takes to travel from `site` to the solar system's barycentre, AstroPy's
+`light_travel_time` with its default `kind="barycentric"`; add it to the time in TDB for the
+barycentric Julian date, BJD_TDB:
 
 ```python
 from astrobaryon import units as u
@@ -241,6 +247,9 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
 
 - **One time, many positions**: a `SkyCoord` of many gives an interval of many, the site's
   place found once.
+- **Many times, one star**: a light curve's, one interval per time.
+- **`kind="heliocentric"`** gives the time to the Sun's centre, for the HJD of older papers: add it
+  to the time in UTC, as they did, or in TT.
 - **A time per row**: a `Time` of many and a `SkyCoord` of as many give one interval per row,
   the site's place found once per distinct time and the rows run in parallel. Counts that
   differ raise `ValueError`, "500 positions cannot be paired with 2000 times".
@@ -249,9 +258,8 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
   calculate bary- or heliocentric corrections". AstroPy's TDB includes a site's term, up to
   about 2 µs, when its `Time` carries one, and then its BJD can differ in the last bit; with no
   site on AstroPy's `Time` the two agree bit for bit.
-- **Not built yet**: `kind="heliocentric"` raises `ValueError`, "The heliocentric light travel
-  time is not built yet: use barycentric"; any other `kind` raises AstroPy's message; and the
-  `ephemeris=` argument, which a JPL file named in the settings file stands in for.
+- Any other `kind` raises AstroPy's `ValueError`. The `ephemeris=` argument is not built: a JPL file
+  named in the settings file stands in for it.
 
 Cost, with `baryon build --release` on a 2.3 GHz Xeon: a million rows at 2,000 times take
 0.33 s on one core and 0.12 s on 4, against 0.36 s for AstroPy's code broadcast per exposure
@@ -272,12 +280,13 @@ and 76 s for its code with one time per row.
 | `Time(["2025-01-01 00:00:00", "2025-01-02 00:00:00"])`, `Time(array, format="jd")` | The same ([Many times at once](#many-times-at-once)) |
 | `t[i]`, `t[1:3]`, `t[mask]`, `t[order]`, `len(t)` | The same |
 | `t > start`, `t1 == t2` for many | The same |
-| `t1 - t2` for many | Not built |
+| `t1 - t2`, `t + d`, `t + hours * u.hour` for many | The same |
+| `(t - t0) / period`, `(t - t0).to(u.day)`, `t - t0 < 1 * u.day` | The same |
 | `t.ut1`, `Time(..., scale="ut1")` | The same, from the default table at each use ([UT1](#ut1)) |
 | `iers.earth_orientation_table.set(table)` | `t.to_scale("ut1", table)`, or `iers_file` in the settings file |
-| `Time(..., location=...)` | Not yet: TDB is taken at the geocentre until `EarthLocation` exists (roadmap 4.2.4.1) |
+| `Time(..., location=site)` | Not taken: give `location=site` to the call that needs it. TDB is taken at the geocentre, at most 2.1 µs from the place's |
 | `TimeDelta(5 * u.min)`, `t + 90 * u.s` | The same, with `5.0` and `90.0` |
-| `d.to(u.s)`, `d.to_value(u.s)` | `d.quantity.to(u.s)` and `d.quantity.to_value(u.s)`: a method cannot take a unit yet |
+| `d.to(u.s)`, `d.to_value(u.s)` | The same |
 | `print(t)` | Prints the struct's fields; print `t.iso` instead |
 
 These also differ from AstroPy, each on purpose:

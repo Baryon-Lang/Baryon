@@ -303,6 +303,7 @@ mod sky_many;
 mod sky_match;
 mod sky_motion;
 mod sky_offsets;
+mod sky_programs;
 mod sky_separation;
 mod sky_solar;
 mod slices;

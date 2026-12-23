@@ -9,7 +9,7 @@ AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause l
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from astrobaryon.units import d as _day, s as _second
+from astrobaryon.units import d as _day, one as _one, s as _second
 from astrobaryon_time_arithmetic import (
     day_frac_over as _day_frac_over, day_frac_times as _day_frac_times,
 )
@@ -48,9 +48,16 @@ class _DeltaManyParts(Struct):
     format_code: int  # the format: `_JD` or `_SEC`
 
 
-def deltas_from_seconds(seconds: Array[f64, 1]) -> TimeDelta[Array[f64, 1]]:
-    """Intervals of `seconds` in TDB, each as `TimeDelta(seconds[i] * u.s, scale="tdb")`
-    splits one, as AstroPy's `light_travel_time` returns them."""
+def deltas(
+    jd1: Owned[Array[f64, 1]], jd2: Owned[Array[f64, 1]], scale: int, format: int,
+) -> TimeDelta[Array[f64, 1]]:
+    """Intervals of the two parts `jd1 + jd2` days, already split, in `scale` or none."""
+    return TimeDelta(_DeltaManyParts(jd1, jd2, scale, format))
+
+
+def deltas_from_seconds(seconds: Array[f64, 1], scale: int) -> TimeDelta[Array[f64, 1]]:
+    """Intervals of `seconds` in the scale numbered `scale` or none, each as
+    `TimeDelta(seconds[i] * u.s)` splits one."""
     n = seconds.shape[0]
     jd1 = Array.zeros(n)
     jd2 = Array.zeros(n)
@@ -58,7 +65,7 @@ def deltas_from_seconds(seconds: Array[f64, 1]) -> TimeDelta[Array[f64, 1]]:
         a, b = _from_sec(seconds[i], 0.0)
         jd1[i] = a
         jd2[i] = b
-    return TimeDelta(_DeltaManyParts(jd1, jd2, 3, _JD))
+    return TimeDelta(_DeltaManyParts(jd1, jd2, scale, _JD))
 
 
 @default_types(f64)
@@ -222,6 +229,11 @@ class TimeDelta[V](Struct, Copy):
         jd1, jd2 = _day_frac_over(self.jd1, self.jd2, other)
         return delta(jd1, jd2, self.scale_code, self.format_code)
 
+    def __truediv__(self: TimeDelta[f64], other: Quantity[_day]) -> Quantity[_one]:
+        """`dt / period`: how many times `other`, a length of time in any unit, goes into the
+        interval, a plain number: `(t - t0) / (2.2 * u.day)` counts orbits."""
+        return ((self.jd1 + self.jd2) / other.value) * _one
+
     def _after(self: TimeDelta[f64], other: TimeDelta) -> f64:
         """How much longer this interval is than `other`, by `_longer`."""
         return _longer(self.jd1, self.jd2, self.scale_code, other.jd1, other.jd2, other.scale_code)
@@ -249,6 +261,22 @@ class TimeDelta[V](Struct, Copy):
     def __ge__(self: TimeDelta[f64], other: TimeDelta) -> bool:
         """Whether this interval is longer than `other` or as long."""
         return self._after(other) >= 0.0
+
+    def __lt__(self: TimeDelta[f64], other: Quantity[_day]) -> bool:
+        """Whether this interval is shorter than `other`, a length of time in any unit."""
+        return self.jd1 + self.jd2 < other.value
+
+    def __le__(self: TimeDelta[f64], other: Quantity[_day]) -> bool:
+        """Whether this interval is no longer than `other`, a length of time in any unit."""
+        return self.jd1 + self.jd2 <= other.value
+
+    def __gt__(self: TimeDelta[f64], other: Quantity[_day]) -> bool:
+        """Whether this interval is longer than `other`, a length of time in any unit."""
+        return self.jd1 + self.jd2 > other.value
+
+    def __ge__(self: TimeDelta[f64], other: Quantity[_day]) -> bool:
+        """Whether this interval is no shorter than `other`, a length of time in any unit."""
+        return self.jd1 + self.jd2 >= other.value
 
     # Many intervals, `TimeDelta[Array[f64, 1]]`, one element each (decision 0084): what
     # `light_travel_time` gives for many positions, added to a `Time` or read as numbers.
@@ -321,3 +349,98 @@ class TimeDelta[V](Struct, Copy):
     ) -> TimeDelta[Array[f64, 1]]:
         """Intervals of the parts `jd1 + jd2`, in this one's scale and format."""
         return TimeDelta(_DeltaManyParts(jd1, jd2, self.scale_code, self.format_code))
+
+    @property
+    def quantity(self: TimeDelta[Array[f64, 1]]) -> Quantity[Array[f64, 1], _day]:
+        """The intervals in days: `dts.to(u.s)` gives them in seconds."""
+        return self.jd * _day
+
+    @property
+    def value(self: TimeDelta[Array[f64, 1]]) -> Array[f64, 1]:
+        """The intervals in their format: `jd` for days, `sec` for seconds."""
+        return self.sec if self.format_code == _SEC else self.jd
+
+    def __neg__(self: TimeDelta[Array[f64, 1]]) -> TimeDelta[Array[f64, 1]]:
+        """`-dts`: each interval the other way."""
+        return self._kept(-self.jd1, -self.jd2)
+
+    def __mul__(self: TimeDelta[Array[f64, 1]], other: f64) -> TimeDelta[Array[f64, 1]]:
+        """`dts * x`: each interval `x` times over, each with the bits of `dts[i] * x`."""
+        n = self.jd1.shape[0]
+        jd1 = Array.zeros(n)
+        jd2 = Array.zeros(n)
+        for i in prange(n):
+            a, b = _day_frac_times(self.jd1[i], self.jd2[i], other)
+            jd1[i] = a
+            jd2[i] = b
+        return self._kept(jd1, jd2)
+
+    def __rmul__(self: TimeDelta[Array[f64, 1]], other: f64) -> TimeDelta[Array[f64, 1]]:
+        """`x * dts`: the same as `dts * x`."""
+        return self * other
+
+    def __truediv__(self: TimeDelta[Array[f64, 1]], other: f64) -> TimeDelta[Array[f64, 1]]:
+        """`dts / x`: each interval divided by `x`, each with the bits of `dts[i] / x`."""
+        n = self.jd1.shape[0]
+        jd1 = Array.zeros(n)
+        jd2 = Array.zeros(n)
+        for i in prange(n):
+            a, b = _day_frac_over(self.jd1[i], self.jd2[i], other)
+            jd1[i] = a
+            jd2[i] = b
+        return self._kept(jd1, jd2)
+
+    def __truediv__(
+        self: TimeDelta[Array[f64, 1]], other: Quantity[_day],
+    ) -> Quantity[Array[f64, 1], _one]:
+        """`dts / period`: how many times `other`, a length of time in any unit, goes into each
+        interval, plain numbers. `((times - t0) / period).value % 1.0` folds a light curve."""
+        return (self.jd / other.value) * _one
+
+    def _joined(
+        self: TimeDelta[Array[f64, 1]], other: TimeDelta[Array[f64, 1]], sign: f64,
+    ) -> Raises[TimeDelta[Array[f64, 1]], ValueError]:
+        """`self + other` for a `sign` of 1.0 and `self - other` for −1.0, row by row, each as one
+        interval's. Panics, as arrays of two lengths do, when the lengths differ."""
+        n = self.jd1.shape[0]
+        assert other.jd1.shape[0] == n, "intervals of different lengths"
+        jd1 = Array.zeros(n)
+        jd2 = Array.zeros(n)
+        scale = self.scale_code
+        format = self.format_code
+        for i in range(n):
+            a, b, scale, format = _sum_parts(
+                self.jd1[i], self.jd2[i], self.scale_code, self.format_code, other.jd1[i],
+                other.jd2[i], other.scale_code, other.format_code, sign,
+            )
+            jd1[i] = a
+            jd2[i] = b
+        return deltas(jd1, jd2, scale, format)
+
+    def __add__(
+        self: TimeDelta[Array[f64, 1]], other: TimeDelta[Array[f64, 1]],
+    ) -> Raises[TimeDelta[Array[f64, 1]], ValueError]:
+        """`dts + others`: the two intervals of each row together. Raises as one interval's `+`."""
+        return self._joined(other, 1.0)
+
+    def __sub__(
+        self: TimeDelta[Array[f64, 1]], other: TimeDelta[Array[f64, 1]],
+    ) -> Raises[TimeDelta[Array[f64, 1]], ValueError]:
+        """`dts - others`: each interval less the one of its row. Raises as one interval's `-`."""
+        return self._joined(other, -1.0)
+
+    def __lt__(self: TimeDelta[Array[f64, 1]], other: Quantity[_day]) -> Array[bool, 1]:
+        """Whether each interval is shorter than `other`: a mask to choose times or rows with."""
+        return self.jd < other.value
+
+    def __le__(self: TimeDelta[Array[f64, 1]], other: Quantity[_day]) -> Array[bool, 1]:
+        """Whether each interval is no longer than `other`: a mask to choose times or rows with."""
+        return self.jd <= other.value
+
+    def __gt__(self: TimeDelta[Array[f64, 1]], other: Quantity[_day]) -> Array[bool, 1]:
+        """Whether each interval is longer than `other`: a mask to choose times or rows with."""
+        return self.jd > other.value
+
+    def __ge__(self: TimeDelta[Array[f64, 1]], other: Quantity[_day]) -> Array[bool, 1]:
+        """Whether each interval is no shorter than `other`: a mask to choose times or rows with."""
+        return self.jd >= other.value

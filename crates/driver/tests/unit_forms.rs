@@ -440,3 +440,60 @@ error: `d` is changed by the call, so it must have type `Quantity[f64, pc]`, fou
    = note: the function may give it any `Quantity[f64, pc]`; declare the variable with that type: `k: Quantity[f64, pc]`"
     );
 }
+
+/// `to` on one of the library's classes that hold a quantity, an `Angle` or a `TimeDelta`, is
+/// checked as the quantity's own is, and a program's class with a `quantity` property does not get
+/// it (roadmap 4.2.18.18).
+#[test]
+fn the_library_s_angles_and_intervals_convert_as_their_quantities() {
+    let program = r#"
+from astrobaryon import units as u
+from astrobaryon.coordinates import Angle
+from astrobaryon.time import TimeDelta
+
+
+class Beam(Struct):
+    width: f64
+
+    @property
+    def quantity(self) -> Quantity[u.deg]:
+        return self.width * u.deg
+
+
+def main() -> Raises[None, ValueError]:
+    a = Angle(1.0, "deg")
+    print(a.to(u.s))
+    print(TimeDelta(1.0).to_value(u.deg))
+    print(Beam(1.0).to(u.arcsec))
+    print(a.to())
+"#;
+    assert_eq!(
+        check(program.strip_prefix('\n').unwrap_or(program)),
+        r"error: `deg` and `s` are different kinds of unit
+  --> main.byn:16:11
+   |
+16 |     print(a.to(u.s))
+   |           ^^^^^^^^^ cannot be converted
+   = note: `deg` reduces to `0.017453292519943295 rad` and `s` to `s`
+
+error: `d` and `deg` are different kinds of unit
+  --> main.byn:17:11
+   |
+17 |     print(TimeDelta(1.0).to_value(u.deg))
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ cannot be converted
+   = note: `d` reduces to `86400 s` and `deg` to `0.017453292519943295 rad`
+
+error: `Beam` has no field or method `to`
+  --> main.byn:18:11
+   |
+18 |     print(Beam(1.0).to(u.arcsec))
+   |           ^^^^^^^^^^^^ not defined on this struct
+
+error: `to` takes the unit to convert to
+  --> main.byn:19:11
+   |
+19 |     print(a.to())
+   |           ^^^^^^ not one unit
+   = note: for example `distance.to(u.m)`"
+    );
+}

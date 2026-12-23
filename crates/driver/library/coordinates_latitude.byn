@@ -9,7 +9,7 @@ AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause l
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from astrobaryon.units import deg as _deg
+from astrobaryon.units import arcmin as _arcmin, arcsec as _arcsec, deg as _deg
 from coordinates_angle import Angle
 from coordinates_angle_many import angles_to, latitudes_check
 from coordinates_angle_parts import checked_latitude, checked_unit, made_angle
@@ -175,3 +175,138 @@ class Latitude[V](Struct):
         """The latitude as `Angle.to_string` writes an angle, keyword for keyword."""
         angle = made_angle(self.value, self.unit)
         return angle.to_string(unit, decimal, sep, precision, alwayssign, pad, fields)
+
+    # Choosing among many latitudes, and comparing with a quantity (roadmap 4.2.18.18).
+
+    def __init__(self: Latitude[f64], many: Latitude[Array[f64, 1]], index: int):
+        """The latitude of `many` at `index`. Internal: a program writes `many[index]`."""
+        self.value = many.value[index + len(many) if index < 0 else index]
+        self.unit = many.unit.copy()
+
+    def __init__(
+        self: Latitude[Array[f64, 1]], many: Latitude[Array[f64, 1]], places: Array[i64, 1],
+    ):
+        """The latitudes of `many` at `places`. Internal: a program writes `many[places]`."""
+        self.value = many.value[places]
+        self.unit = many.unit.copy()
+
+    def __len__(self: Latitude[Array[f64, 1]]) -> int:
+        """How many latitudes there are."""
+        return self.value.shape[0]
+
+    def __getitem__(self: Latitude[Array[f64, 1]], index: int) -> Latitude[f64]:
+        """The latitude at `index`; `-1` is the last."""
+        return Latitude(self, index)
+
+    def __getitem__(self: Latitude[Array[f64, 1]], rows: slice) -> Latitude[Array[f64, 1]]:
+        """The latitudes in a range, `[1:3]`, holding an array of their own."""
+        return Latitude(self, Array.arange(len(self))[rows].copy())
+
+    def __getitem__(self: Latitude[Array[f64, 1]], mask: Array[bool, 1]) -> Latitude[Array[f64, 1]]:
+        """The latitudes where `mask`, one `bool` for each, is true."""
+        return Latitude(self, Array.arange(len(self))[mask])
+
+    def __getitem__(
+        self: Latitude[Array[f64, 1]], places: Array[i64, 1],
+    ) -> Latitude[Array[f64, 1]]:
+        """The latitudes at `places`, in their order, such as a match's indices."""
+        return Latitude(self, places)
+
+    @property
+    def arcmin(self: Latitude[f64]) -> f64:
+        """The latitude in minutes of arc."""
+        return self.quantity.to(_arcmin).value
+
+    @property
+    def arcminute(self: Latitude[f64]) -> f64:
+        """`arcmin`, by AstroPy's longer name."""
+        return self.arcmin
+
+    @property
+    def arcsec(self: Latitude[f64]) -> f64:
+        """The latitude in seconds of arc."""
+        return self.quantity.to(_arcsec).value
+
+    @property
+    def arcsecond(self: Latitude[f64]) -> f64:
+        """`arcsec`, by AstroPy's longer name."""
+        return self.arcsec
+
+    @property
+    def quantity(self: Latitude[f64]) -> Quantity[_deg]:
+        """The latitude in degrees as a quantity, which `.to(unit)` reads: AstroPy's
+        `.to(u.arcsec)` is written the same here."""
+        return self.degree * _deg
+
+    @property
+    def arcmin(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The latitudes in minutes of arc."""
+        return self.quantity.to(_arcmin).value
+
+    @property
+    def arcminute(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """`arcmin`, by AstroPy's longer name."""
+        return self.arcmin
+
+    @property
+    def arcsec(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The latitudes in seconds of arc."""
+        return self.quantity.to(_arcsec).value
+
+    @property
+    def arcsecond(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """`arcsec`, by AstroPy's longer name."""
+        return self.arcsec
+
+    @property
+    def quantity(self: Latitude[Array[f64, 1]]) -> Quantity[Array[f64, 1], _deg]:
+        """The latitudes in degrees as a quantity, which `.to(unit)` reads."""
+        return self.degree * _deg
+
+    def __lt__(self: Latitude[f64], other: Quantity[_deg]) -> bool:
+        """Whether the latitude is less than `other`, a quantity in any unit of angle."""
+        return self.degree < other.value
+
+    def __lt__(self: Latitude[Array[f64, 1]], other: Quantity[_deg]) -> Array[bool, 1]:
+        """Whether each latitude is less than `other`, a quantity in any unit of angle: a mask."""
+        return self.degree < other.value
+
+    def __le__(self: Latitude[f64], other: Quantity[_deg]) -> bool:
+        """Whether the latitude is at most `other`, a quantity in any unit of angle."""
+        return self.degree <= other.value
+
+    def __le__(self: Latitude[Array[f64, 1]], other: Quantity[_deg]) -> Array[bool, 1]:
+        """Whether each latitude is at most `other`, a quantity in any unit of angle: a mask."""
+        return self.degree <= other.value
+
+    def __gt__(self: Latitude[f64], other: Quantity[_deg]) -> bool:
+        """Whether the latitude is more than `other`, a quantity in any unit of angle."""
+        return self.degree > other.value
+
+    def __gt__(self: Latitude[Array[f64, 1]], other: Quantity[_deg]) -> Array[bool, 1]:
+        """Whether each latitude is more than `other`, a quantity in any unit of angle: a mask."""
+        return self.degree > other.value
+
+    def __ge__(self: Latitude[f64], other: Quantity[_deg]) -> bool:
+        """Whether the latitude is at least `other`, a quantity in any unit of angle."""
+        return self.degree >= other.value
+
+    def __ge__(self: Latitude[Array[f64, 1]], other: Quantity[_deg]) -> Array[bool, 1]:
+        """Whether each latitude is at least `other`, a quantity in any unit of angle: a mask."""
+        return self.degree >= other.value
+
+    def __eq__(self: Latitude[f64], other: Quantity[_deg]) -> bool:
+        """Whether the latitude is equal to `other`, a quantity in any unit of angle."""
+        return self.degree == other.value
+
+    def __eq__(self: Latitude[Array[f64, 1]], other: Quantity[_deg]) -> Array[bool, 1]:
+        """Whether each latitude is equal to `other`, a quantity in any unit of angle: a mask."""
+        return self.degree == other.value
+
+    def __ne__(self: Latitude[f64], other: Quantity[_deg]) -> bool:
+        """Whether the latitude is other than `other`, a quantity in any unit of angle."""
+        return self.degree != other.value
+
+    def __ne__(self: Latitude[Array[f64, 1]], other: Quantity[_deg]) -> Array[bool, 1]:
+        """Whether each latitude is other than `other`, a quantity in any unit of angle: a mask."""
+        return self.degree != other.value

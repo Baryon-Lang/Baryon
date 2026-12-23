@@ -14,9 +14,10 @@ moved in parallel.
 from astrobaryon.time import Time
 from astrobaryon.utils.iers import IERS_A, IERSRangeError
 from astrobaryon_ephemeris_earth import Ephemeris, configured_ephemeris, earth_values
-from astrobaryon_frames_dated import Instant, celestial_pole, instant_in, scales_in
-from coordinates_apparent import path_middle
-from coordinates_dated import DatedFrame, frame_with, gcrs_frame_in
+from astrobaryon_frames_bodies import observer_posvel
+from astrobaryon_frames_dated import Instant, Site, celestial_pole, instant_in, scales_in
+from coordinates_apparent import is_geocentre, path_middle
+from coordinates_dated import DatedFrame, frame_with, gcrs_frame_in, seen_from
 from coordinates_dated_many import BETWEEN, FROM_ICRS, TOWARD, HeldMany, held_at
 from coordinates_dated_more import between_any, to_icrs_toward
 from coordinates_dated_paths import Held, position_vector
@@ -86,6 +87,48 @@ def table_rows(
     return Rows(utc.jd1.copy(), utc.jd2.copy(), dut1, xp, yp)
 
 
+def row_observer(place: Site, rows: Rows[Array[f64, 1]], row: int) -> Raises[PV, ErfaError]:
+    """The GCRS position and velocity of `place` at time `row` of `rows`, metres and metres a
+    second: AstroPy's `obsgeoloc` and `obsgeovel` of a body seen from there."""
+    when = scales_in(rows.utc1[row], rows.utc2[row], rows.dut1[row], rows.xp[row], rows.yp[row])
+    return observer_posvel(when, place)
+
+
+def seen_from_a_place(frame: DatedFrame) -> bool:
+    """Whether `frame`, the first time's frame of many times, is the GCRS that `get_body` makes
+    from a place on the Earth, whose observer is another at each time (`row_observer`)."""
+    return frame.code == GCRS_FRAME and not is_geocentre(frame.place)
+
+
+def observer_of_row(
+    frame: DatedFrame | None, rows: Rows[Array[f64, 1]] | None, row: int, observer: PV,
+) -> PV:
+    """The observer position `row` of many keeps when it is taken out alone: the one its own
+    time has for positions in the GCRS `frame` from a place on the Earth, else `observer`."""
+    if frame is None or rows is None or not seen_from_a_place(frame):
+        return observer
+    try:
+        return row_observer(frame.place, rows, row)
+    except ErfaError as error:
+        # ERFA has read these same rows to make the positions.
+        assert False, error.message
+        return observer
+
+
+def _gcrs_of_row(
+    frame: DatedFrame, obstime: Time[Array[f64, 1]], rows: Rows[Array[f64, 1]], row: int,
+    ephemeris: Ephemeris | None,
+) -> Raises[DatedFrame, ValueError]:
+    """The GCRS `frame` remade at time `row` of `obstime`, seen from its place then."""
+    made = gcrs_frame_in(obstime.at(row), ephemeris)
+    if not seen_from_a_place(frame):
+        return made
+    try:
+        return seen_from(made, row_observer(frame.place, rows, row))
+    except ErfaError as error:
+        raise ValueError(error.message)
+
+
 def _frame_of_row(
     frame: DatedFrame, obstime: Time[Array[f64, 1]], rows: Rows[Array[f64, 1]], row: int,
     ephemeris: Ephemeris | None,
@@ -93,7 +136,7 @@ def _frame_of_row(
     """`frame` remade at time `row` of `obstime` from that row's values, the Earth's place
     from `ephemeris`."""
     if frame.code == GCRS_FRAME:
-        return gcrs_frame_in(obstime.at(row), ephemeris)
+        return _gcrs_of_row(frame, obstime, rows, row, ephemeris)
     try:
         when = instant_in(rows.utc1[row], rows.utc2[row], rows.dut1[row], rows.xp[row],
                           rows.yp[row], ephemeris)
@@ -156,7 +199,7 @@ def row_frames(
     if frame.code == GCRS_FRAME:
         for g in prange(count):
             try:
-                frames[g] = gcrs_frame_in(obstime.at(groups.first[g]), ephemeris)
+                frames[g] = _gcrs_of_row(frame, obstime, rows, groups.first[g], ephemeris)
             except ValueError:
                 failed[g] = True
     else:

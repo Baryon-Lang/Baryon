@@ -78,7 +78,8 @@ impl<'db> Body<'db> {
             self.untyped(arguments);
             return self.lowerer.unknown();
         }
-        if let Some(result) = self.quantity_to(node, (value, base), &callee, arguments) {
+        let converted = self.standing_quantity(function, (value, base), &callee);
+        if let Some(result) = self.quantity_to(node, converted, &callee, arguments) {
             return result;
         }
         // A method of a quantity's array, such as `sum`, is the array's, in its unit (0078).

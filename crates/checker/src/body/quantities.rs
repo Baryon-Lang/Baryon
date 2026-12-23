@@ -9,6 +9,7 @@
 
 mod closeness;
 mod equivalencies;
+mod standing;
 
 use super::Body;
 use super::operator_methods::Operand;

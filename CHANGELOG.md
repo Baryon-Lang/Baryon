@@ -95,11 +95,30 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `SkyCoord(az=..., alt=..., frame=AltAz(...))` or `SkyCoord(ha=..., dec=..., frame=HADec(...))`, one
   position or a night's log of them, AstroPy 8.0.3's to the bit
   ([reference](docs/reference/sky-pointing.md), roadmap 4.2.18.7).
-- **Proper motions and radial velocities go through a transform** between ICRS, FK5, Galactic,
-  Supergalactic, the barycentric ecliptics and offset frames, `star.galactic.pm_l_cosb`, and many
-  positions have `pm_ra_cosdec`, `pm_dec` and the rest and `radial_velocity` to read
-  ([reference](docs/reference/sky-coordinates.md#reading-a-position), roadmap 4.2.18.14). Reading
-  one stopped the program before.
+- **Proper motions and radial velocities go through a transform** between ICRS, FK5, FK4, Galactic,
+  Supergalactic, the barycentric ecliptics, offset frames and Galactocentric,
+  `star.galactic.pm_l_cosb`, with `v_x`, `v_y` and `v_z` in the last, and many positions have
+  `pm_ra_cosdec`, `pm_dec` and the rest and `radial_velocity` to read. Reading one stopped the
+  program before. `star.radial_velocity_correction(obstime=t, location=site)` gives what the Earth's
+  motion adds to a measured velocity ([reference](docs/reference/sky-velocities.md), roadmap
+  4.2.18.14 and 4.2.18.17).
+- **[Five AstroPy programs in Baryon](docs/reference/astropy-programs.md)**, side by side with the
+  same output: an observing plan, proper motions, a catalog match, a light curve and image cutouts,
+  with every line that has to change and why (roadmap 4.2.18.20).
+- **A night or a light curve at once**: `get_sun(times)`, `get_body("moon", times, site)` and one
+  star's `transform_to(frame)` in the frame of many times give a position for each
+  ([reference](docs/reference/sky-bodies.md#at-many-times), roadmap 4.2.18.16); many times and many
+  intervals add, subtract, scale and divide by a period; and `light_travel_time` takes many times
+  toward one star and `"heliocentric"`
+  ([reference](docs/reference/astrobaryon-time.md#arithmetic-and-comparisons), roadmap 4.2.18.18).
+- **`angle.to(u.arcsec)`, `interval.to(u.min)` and `distance.to(u.Mpc)`** read an `Angle`, a
+  `TimeDelta` and a `Distance` in any unit, `apart < 1.0 * u.arcsec` compares them, and `angles[mask]`
+  chooses among many ([reference](docs/reference/angles-and-locations.md#reading-in-any-unit), roadmap
+  4.2.18.18).
+- `SkyCoord.to_string("hmsdms", precision=2)`, motions beside angles given as text, an equinox given
+  as a `Time`, and `w.pixel_to_world(xs, ys)`, which gives one `SkyCoord` of many positions
+  ([positions](docs/reference/sky-coordinates.md#reading-a-position),
+  [images](docs/reference/astrobaryon-wcs.md), roadmap 4.2.18.19).
 - **`LSRK`, `LSRD` and `LSR`**, the local standards of rest of radio astronomy
   ([reference](docs/reference/sky-frames.md#at-rest-among-the-stars), roadmap 4.2.18.15).
 - **`units.allclose` and `units.isclose`**: whether quantities agree within a tolerance, each in
@@ -153,6 +172,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   that raises, or shows a value that has no text yet, is now checked as it is elsewhere
   ([The message of an `assert`](docs/reference/errors.md#the-message-of-an-assert), roadmap
   1.7.44).
+
+- `w.pixel_to_world(xs, ys)` of a `WCS` with arrays gives one `SkyCoord` of many positions, as AstroPy
+  does, where it gave a list of `SkyCoord`s: `.each()` gives the list (roadmap 4.2.18.19).
 
 ### Fixed
 

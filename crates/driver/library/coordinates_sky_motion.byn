@@ -10,19 +10,22 @@ velocity needs all of one: the distance makes the proper motion a speed, and the
 are the vector to add to. AstroPy's `BaseAffineTransform` does the same on units; the numbers here
 agree with its to a few parts in 1e15 of the whole motion.
 
-FK4's E-terms, a frame of a time and Galactocentric, where AstroPy finds a velocity from the
-positions a moment apart, are not built: a coordinate that came through one says so when its motion
-is read.
+FK4's E-terms move a direction by a little that changes over the sky, so they change a proper motion
+too, by their derivative, worked out here. AstroPy takes the difference between the positions half
+a second before and after, whose rounding leaves some 0.05 mas/yr and 0.004 km/s of noise. A
+Galactocentric velocity is turned and has the Sun's added, as in a standard of rest. A frame of
+a time is not built: a coordinate that came through one says so when its motion is read.
 """
 
 from coordinates_dated_many import HeldMany, held_at
 from coordinates_dated_paths import Held, held_radians, is_direction
-from coordinates_frame_paths import BOOST, FrameStep, ROTATE, through_e_terms
+from coordinates_frame_paths import BOOST, FrameStep, PRECESS, REMOVE_E_TERMS, ROTATE
+from coordinates_frames_more import with_e_terms, without_e_terms
 from coordinates_sky import SkyCoord
 from coordinates_sky_many import any_given
-from coordinates_sky_paths import ManyPaths
+from coordinates_sky_paths import ManyPaths, path_for_all
 from coordinates_sky_parts import has_rates, held_parsecs
-from erfa import Vec3, rxp
+from erfa import Vec3, pm, rxp
 from math import cos, isnan, nan, sin
 
 # The speed in km/s of a proper motion of 1 mas/yr at 1 pc, by AstroPy's units.
@@ -50,23 +53,42 @@ def check_rest(path: list[FrameStep], position: Held[f64]) -> None:
     out of a local standard of rest, where AstroPy raises `TypeError`."""
     if changes_velocity(path):
         far = not is_direction(position)
-        assert far, "a direction cannot move to or from a local standard of rest: give it a distance"
+        assert far, "a direction cannot enter or leave a local standard of rest: give it a distance"
 
 
-def _added(path: list[FrameStep], velocity: Vec3) -> Vec3:
-    """The vector `velocity` after each step of `path`: turned, or with a frame's velocity
-    added."""
-    out = velocity
-    for step in path:
-        out = rxp(step.matrix, out) if step.kind == ROTATE else out + step.terms
-    return out
+def _across(d: Vec3, q: Vec3, dq: Vec3, velocity: Vec3) -> Vec3:
+    """The velocity of a point after a step that moves its direction `d` along `q`, which need
+    not be a unit vector and changes by `dq` for the part of `velocity` across the line of sight.
+    The part along it stays, since the step keeps the distance."""
+    length = pm(q)
+    to = q * (1.0 / length)
+    across = (dq - to * to.dot(dq)) * (1.0 / length)
+    return across + to * velocity.dot(d)
+
+
+def _stepped(step: FrameStep, d: Vec3, velocity: Vec3) -> tuple[Vec3, Vec3]:
+    """The direction `d` and the vector `velocity` of a point there after `step`: turned, with a
+    frame's velocity added, or with FK4's E-terms taken out or put back."""
+    if step.kind == BOOST:
+        return (d, velocity + step.terms)
+    if step.kind == ROTATE or step.kind == PRECESS:
+        return (rxp(step.matrix, d), rxp(step.matrix, velocity))
+    a = step.terms
+    across = velocity - d * velocity.dot(d)
+    if step.kind == REMOVE_E_TERMS:
+        # `without_e_terms` moves the direction d along d - a + (a · d) d.
+        q = d - a + d * a.dot(d)
+        dq = across + d * a.dot(across) + across * a.dot(d)
+        return (without_e_terms(d, a), _across(d, q, dq, velocity))
+    # `with_e_terms` moves it along d + a.
+    return (with_e_terms(d, a), _across(d, d + a, across, velocity))
 
 
 def carried_motion(
     path: list[FrameStep], before: Held[f64], after: Held[f64], motion: SkyMotion,
 ) -> SkyMotion:
-    """The velocity `motion` of a coordinate that `path`, rotations and changes of velocity,
-    takes from the position `before` to `after`. Stops the program, as AstroPy raises, for a
+    """The velocity `motion` of a coordinate that `path` takes from the position `before` to
+    `after`. Stops the program, as AstroPy raises, for a
     change of velocity of a coordinate with only a proper motion or only a radial velocity."""
     moves = has_rates(motion.across, motion.up)
     recedes = not isnan(motion.away)
@@ -78,34 +100,33 @@ def carried_motion(
         assert whole, "a local standard of rest needs a proper motion and a radial velocity"
     if not moves:
         return motion
+    # A proper motion alone stays an angle in a time; one with a speed added becomes km/s.
     speed = held_parsecs(before, before.distance) * KM_S_AT_ONE_PARSEC if boosted else 1.0
     lon, lat = held_radians(before)
     east = Vec3(-sin(lon), cos(lon), 0.0)
     north = Vec3(-sin(lat) * cos(lon), -sin(lat) * sin(lon), cos(lat))
     velocity = east * (motion.across * speed) + north * (motion.up * speed)
+    toward = Vec3(cos(lat) * cos(lon), cos(lat) * sin(lon), sin(lat))
     if boosted:
-        outward = Vec3(cos(lat) * cos(lon), cos(lat) * sin(lon), sin(lat))
-        velocity = velocity + outward * motion.away
-    velocity = _added(path, velocity)
+        velocity = velocity + toward * motion.away
+    for step in path:
+        toward, velocity = _stepped(step, toward, velocity)
     lon, lat = held_radians(after)
     east = Vec3(-sin(lon), cos(lon), 0.0)
     north = Vec3(-sin(lat) * cos(lon), -sin(lat) * sin(lon), cos(lat))
     away = motion.away
     if boosted:
+        speed = held_parsecs(after, after.distance) * KM_S_AT_ONE_PARSEC
         away = velocity.dot(Vec3(cos(lat) * cos(lon), cos(lat) * sin(lon), sin(lat)))
     return SkyMotion(velocity.dot(east) / speed, velocity.dot(north) / speed, away)
 
 
 def with_motion(c: SkyCoord[f64], path: list[FrameStep], before: Held[f64]) -> SkyCoord[f64]:
     """`c`, which `path` brought from the position `before` to the one it holds, with its velocity
-    brought along too, or marked as one a transform dropped when the path has a step that is not
-    built for velocities."""
+    brought along too."""
     out = c
-    motion = SkyMotion(c.pm_lon_coslat, c.pm_lat, c.radial_velocity_km_s)
-    if through_e_terms(path):
-        moves = has_rates(motion.across, motion.up) or not isnan(motion.away)
-        out.moved = c.moved or moves
-    elif not c.moved:
+    if not c.moved:
+        motion = SkyMotion(c.pm_lon_coslat, c.pm_lat, c.radial_velocity_km_s)
         motion = carried_motion(path, before, c.position, motion)
         out.pm_lon_coslat = motion.across
         out.pm_lat = motion.up
@@ -113,18 +134,40 @@ def with_motion(c: SkyCoord[f64], path: list[FrameStep], before: Held[f64]) -> S
     return out
 
 
+def with_shift(
+    c: SkyCoord[f64], path: list[FrameStep], before: Held[f64], dropped: bool,
+) -> SkyCoord[f64]:
+    """`with_motion` for `c`, which `path` brought into or out of `Galactocentric` and which still
+    holds the velocity it had, unless `dropped` before. A part of a velocity has no place there,
+    and `c` stays marked as one whose velocity the transform dropped."""
+    whole = has_rates(c.pm_lon_coslat, c.pm_lat) and not isnan(c.radial_velocity_km_s)
+    if dropped or not whole:
+        return c
+    out = c
+    out.moved = False
+    return with_motion(out, path, before)
+
+
 def carry_motions(
-    c: InOut[SkyCoord[Array[f64, 1]]], path: list[FrameStep], before: HeldMany,
+    c: InOut[SkyCoord[Array[f64, 1]]], paths: ManyPaths, before: HeldMany,
 ) -> None:
-    """`with_motion` for the positions `c`, which `path` brought from `before`."""
+    """`with_motion` for the positions `c`, which `paths` brought from `before`."""
     moves = any_given(c.pm_lon_coslat) or any_given(c.pm_lat) or any_given(c.radial_velocity_km_s)
-    if through_e_terms(path):
-        c.moved = c.moved or moves
-    elif moves and not c.moved:
-        across, up, away = _carried_motions(path, before, c)
+    if moves and not c.moved:
+        across, up, away = _carried_motions(paths, before, c)
         c.pm_lon_coslat = across
         c.pm_lat = up
         c.radial_velocity_km_s = away
+
+
+def carry_shifts(
+    c: InOut[SkyCoord[Array[f64, 1]]], path: list[FrameStep], before: HeldMany, dropped: bool,
+) -> None:
+    """`with_shift` for the positions `c`, which `path` brought from `before`."""
+    moves = any_given(c.pm_lon_coslat) or any_given(c.pm_lat)
+    if not dropped and moves and any_given(c.radial_velocity_km_s):
+        c.moved = False
+        carry_motions(c, path_for_all(path), before)
 
 
 def check_rest_many(paths: ManyPaths, positions: HeldMany) -> None:
@@ -135,9 +178,9 @@ def check_rest_many(paths: ManyPaths, positions: HeldMany) -> None:
 
 
 def _carried_motions(
-    path: list[FrameStep], before: HeldMany, c: SkyCoord[Array[f64, 1]],
+    paths: ManyPaths, before: HeldMany, c: SkyCoord[Array[f64, 1]],
 ) -> tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1]]:
-    """`carried_motion` for the positions `c`, which `path` brought from `before` and which still
+    """`carried_motion` for the positions `c`, which `paths` brought from `before` and which still
     hold the velocities they had there, in parallel: each one's proper motion in longitude and in
     latitude and its radial velocity. As in AstroPy, a position that lacks a part the others
     have gets NaN from a change of velocity."""
@@ -145,7 +188,7 @@ def _carried_motions(
     across = Array.zeros(n)
     up = Array.zeros(n)
     away = Array.zeros(n)
-    boosted = changes_velocity(path)
+    boosted = changes_velocity(paths.first)
     if boosted:
         moves = any_given(c.pm_lon_coslat) or any_given(c.pm_lat)
         whole = moves and any_given(c.radial_velocity_km_s)
@@ -158,8 +201,32 @@ def _carried_motions(
             away[i] = nan
         else:
             one = SkyMotion(c.pm_lon_coslat[i], c.pm_lat[i], c.radial_velocity_km_s[i])
+            path = paths.at(i) if paths.each else paths.first.copy()
             one = carried_motion(path, held_at(before, i), held_at(c.position, i), one)
             across[i] = one.across
             up[i] = one.up
             away[i] = one.away
     return (across, up, away)
+
+
+def velocity_vector(position: Held[f64], motion: SkyMotion) -> Vec3:
+    """The velocity `motion` of a coordinate at `position` along x, y and z in km/s, NaN when it has
+    none."""
+    speed = held_parsecs(position, position.distance) * KM_S_AT_ONE_PARSEC
+    lon, lat = held_radians(position)
+    east = Vec3(-sin(lon), cos(lon), 0.0)
+    north = Vec3(-sin(lat) * cos(lon), -sin(lat) * sin(lon), cos(lat))
+    outward = Vec3(cos(lat) * cos(lon), cos(lat) * sin(lon), sin(lat))
+    return (
+        east * (motion.across * speed) + north * (motion.up * speed) + outward * motion.away
+    )
+
+
+def velocity_along(c: SkyCoord[Array[f64, 1]], index: int) -> Array[f64, 1]:
+    """Component `index` of `velocity_vector` for each position of `c`."""
+    n = c.position.lon.shape[0]
+    out = Array.zeros(n)
+    for i in prange(n):
+        one = SkyMotion(c.pm_lon_coslat[i], c.pm_lat[i], c.radial_velocity_km_s[i])
+        out[i] = velocity_vector(held_at(c.position, i), one)[index]
+    return out

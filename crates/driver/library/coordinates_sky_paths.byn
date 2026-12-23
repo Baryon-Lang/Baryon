@@ -6,7 +6,7 @@ of observation differ and FK4, whose turn against FK5 the time sets, is on the w
 from astrobaryon.time import Time
 from coordinates_dated_paths import EQUINOX, OBSTIME
 from coordinates_frame_paths import FrameStep, PathEnds, frame_path, path_codes
-from coordinates_frames import frame_has_equinox, is_fk4
+from coordinates_frames import ICRS_FRAME, frame_has_equinox, is_fk4
 from coordinates_sky_parts import all_one_time
 from math import nan
 
@@ -95,6 +95,13 @@ class ManyPaths(Struct):
         return fixed_path(ends.source, (ends.source1, ends.source2), self.given,
                           time_at(self.own, index), ends.target, (ends.target1, ends.target2),
                           seen, self.through)
+
+
+def path_for_all(path: list[FrameStep]) -> ManyPaths:
+    """The one `path` for every position, a step no two frames' names tell, such as a turn into an
+    offset frame."""
+    ends = PathEnds(ICRS_FRAME, 0.0, 0.0, ICRS_FRAME, 0.0, 0.0)
+    return ManyPaths(ends, 0, None, None, None, None, False, path.copy())
 
 
 def many_paths(

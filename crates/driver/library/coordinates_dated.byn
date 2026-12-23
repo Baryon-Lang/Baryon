@@ -42,7 +42,7 @@ from coordinates_frames import HADEC_FRAME, ITRS_FRAME, TEME_FRAME, TETE_FRAME, 
 from coordinates_lengths import LENGTH_AU
 from coordinates_observed import itrs_to_altaz, itrs_to_hadec
 from erfa import Astrom, ErfaError, Mat3, PV, Vec3, anpm, apio, c2ixys, era00, ir, s06, sp00
-from math import atan2, cos, sin, sqrt
+from math import atan2, cos, isnan, sin, sqrt
 
 
 class Air(Struct, Copy):
@@ -126,7 +126,11 @@ def seen_from(frame: DatedFrame, observer: PV) -> DatedFrame:
     """The GCRS `frame` with its observer at the GCRS position and velocity `observer`, metres
     and metres a second, AstroPy's `obsgeoloc` and `obsgeovel`, which a coordinate from
     `get_body` carries into each GCRS frame it moves to: `apcs` for that observer. Zeros, the
-    default, leave the frame at the Earth's centre."""
+    default, leave the frame at the Earth's centre. Stops the program for one that is not a
+    number, which many times have together where each has its own."""
+    assert not isnan(observer[0, 0]), (
+        "positions `get_body` found from a place at many times cannot move to another GCRS frame"
+    )
     for row in range(2):
         for axis in range(3):
             if observer[row, axis] != 0.0:
