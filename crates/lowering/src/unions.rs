@@ -8,8 +8,8 @@
 //! on the member, read with the [`Member`](mir::Projection::Member) step. A class pattern tests
 //! each field it names, by position or by keyword, with the same tests as any other part.
 //!
-//! The first version leaves out what [`patterns`](crate::patterns) leaves out (captures of
-//! values that are not copy types, captures inside `a | b`).
+//! The first version leaves out what [`patterns`](crate::patterns) leaves out: captures inside
+//! `a | b`.
 
 use crate::builder::Builder;
 use crate::frames::erase;
