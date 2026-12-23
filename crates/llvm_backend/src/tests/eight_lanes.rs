@@ -1,5 +1,6 @@
-//! `math.exp`, `math.sin` and `math.cos` in loops: the marks that let LLVM compute eight
-//! iterations at once, the loops that get them, and that `clang` acts on them (roadmap 1.13.26).
+//! `math.exp`, `math.sin`, `math.cos` and `math.pow` in loops: the marks that let LLVM compute
+//! eight iterations at once, the loops that get them, and that `clang` acts on them (roadmap
+//! 1.13.26 and 1.13.28).
 
 use super::{Database, end, module, parameter, primitive, span};
 use mir::{
@@ -10,7 +11,7 @@ use std::process::Command;
 use types::{Float, Integer, Mode, Primitive, Type};
 
 /// `def total(n: i64) -> T`: the sum over `i` below `n`,
-/// of each of `functions` of `T(i)`.
+/// of each of `functions` of `T(i)`, which is a power's base and exponent both.
 ///
 /// The blocks are in lowering's order: the header, the step, the exit, then the loop's body, so
 /// the body's jump to the step goes back in the order too but closes no loop.
@@ -42,7 +43,14 @@ fn total<'db>(database: &'db Database, float: Float, functions: &[MathFunction])
     for (index, (&function, &result)) in functions.iter().zip(&results).enumerate() {
         body.push_block(end(TerminatorKind::Call {
             callee: Callee::Builtin(Builtin::Math(function)),
-            arguments: vec![Argument::Owned(Operand::Copy(x.into()))],
+            arguments: vec![
+                Argument::Owned(Operand::Copy(x.into()));
+                if function == MathFunction::Power {
+                    2
+                } else {
+                    1
+                }
+            ],
             destination: result.into(),
             target: BlockId::new(first + index + 1),
             error: None,
@@ -87,6 +95,27 @@ fn a_loop_of_an_exponential_asks_for_eight_iterations() {
     assert_eq!(text.matches("!llvm.loop").count(), 2, "{text}");
     let node = "!0 = distinct !{!0, !{!\"llvm.loop.vectorize.width\", i32 8}}\n";
     assert!(text.contains(node), "{text}");
+}
+
+/// A power's call names a function of two vectors, whose eight registers hold the bases, then the
+/// exponents.
+#[test]
+fn a_loop_of_a_power_passes_two_vectors() {
+    let database = Database::default();
+    let body = total(&database, Float::F64, &[MathFunction::Power]);
+    let text = module(&database, &[("total", body)]);
+    let call = "call double @baryon_rt_pow_f64(double %t3, double %t3) \
+                \"vector-function-abi-variant\"=\
+                \"_ZGV_LLVM_N8vv_baryon_rt_pow_f64(baryon_pow_f64x8)\"";
+    assert!(text.contains(call), "{text}");
+    let written = "@baryon_pow_f64x8(<8 x double> %x, <8 x double> %y)";
+    assert!(text.contains(written), "{text}");
+    let last = "%y3 = shufflevector <8 x double> %y, <8 x double> poison, <2 x i32> <i32 6, i32 7>";
+    assert!(text.contains(last), "{text}");
+    let registers = "@baryon_rt_pow_f64x8(ptr %results, <2 x double> %x0, <2 x double> %x1, \
+                     <2 x double> %x2, <2 x double> %x3, <2 x double> %y0, <2 x double> %y1, \
+                     <2 x double> %y2, <2 x double> %y3)";
+    assert!(text.contains(registers), "{text}");
 }
 
 /// A sine and a cosine of one angle are two calls in a loop, which LLVM can vectorize, and one
@@ -163,7 +192,12 @@ fn other_loops_ask_for_nothing() {
 #[test]
 fn clang_vectorizes_the_marked_loops() {
     let database = Database::default();
-    let functions = [MathFunction::Exp, MathFunction::Sin, MathFunction::Cos];
+    let functions = [
+        MathFunction::Exp,
+        MathFunction::Sin,
+        MathFunction::Cos,
+        MathFunction::Power,
+    ];
     for function in functions {
         let body = total(&database, Float::F64, &[function]);
         let text = module(&database, &[("total", body)]);

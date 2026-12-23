@@ -404,6 +404,9 @@ Changes merged since 0.4.2. They become the notes of the next release.
   long as in 0.4.2, and one of sines about half. Taking a time series from UTC to TDB and folding it
   takes 0.76 times as long on one core and 0.79 times on four
   ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.26).
+- Faster: a loop of powers, `x ** y` or `math.pow`, runs eight iterations at once too, with the same
+  bits: 7.5 nanoseconds a power instead of 13 to 19 on a 2.3 GHz Xeon
+  ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.28).
 - Faster: a loop that stores a function's result in an array, `out[i] = sin(x[i])`, makes its index
   checks once before it starts, as other loops do (roadmap 1.13.26).
 - Slower where those functions are called one at a time, for the same bits on every platform: moving

@@ -32,7 +32,7 @@
 //! | [`baryon_rt_dot_f64`], [`baryon_rt_dot_f32`] | Add the products of two float arrays' elements in the same order, for `a.dot(b)` |
 //! | [`baryon_rt_dot_strided_f64`], [`baryon_rt_dot_strided_f32`] | The same for two rank-1 `Array`s that may be views, each with its stride |
 //! | [`baryon_rt_sin_f64`], [`baryon_rt_cos_f64`], [`baryon_rt_tan_f64`], [`baryon_rt_asin_f64`], [`baryon_rt_acos_f64`], [`baryon_rt_atan_f64`], [`baryon_rt_atan2_f64`], [`baryon_rt_exp_f64`], [`baryon_rt_log_f64`], [`baryon_rt_log2_f64`], [`baryon_rt_log10_f64`], [`baryon_rt_pow_f64`], [`baryon_rt_sinh_f64`], [`baryon_rt_cosh_f64`], [`baryon_rt_tanh_f64`], [`baryon_rt_cbrt_f64`], [`baryon_rt_hypot_f64`] | The `math` functions, each correctly rounded: the float nearest the exact value, on every platform |
-//! | [`baryon_rt_exp_f64x8`], [`baryon_rt_sin_f64x8`], [`baryon_rt_cos_f64x8`] | The same three of eight numbers at once, with the same bits, for a loop the compiler vectorizes |
+//! | [`baryon_rt_exp_f64x8`], [`baryon_rt_sin_f64x8`], [`baryon_rt_cos_f64x8`], [`baryon_rt_pow_f64x8`] | The same four of eight numbers at once, with the same bits, for a loop the compiler vectorizes |
 //! | [`baryon_rt_sin_f32`], [`baryon_rt_cos_f32`], [`baryon_rt_tan_f32`], [`baryon_rt_asin_f32`], [`baryon_rt_acos_f32`], [`baryon_rt_atan_f32`], [`baryon_rt_atan2_f32`], [`baryon_rt_exp_f32`], [`baryon_rt_log_f32`], [`baryon_rt_log2_f32`], [`baryon_rt_log10_f32`], [`baryon_rt_pow_f32`], [`baryon_rt_sinh_f32`], [`baryon_rt_cosh_f32`], [`baryon_rt_tanh_f32`], [`baryon_rt_cbrt_f32`], [`baryon_rt_hypot_f32`] | The same for an `f32` |
 //! | [`baryon_rt_sin_and_cos_f64`] | The sine and the cosine of one angle, for less than the price of both |
 //! | [`baryon_rt_print_complex128`], [`baryon_rt_print_complex64`] | Print a complex number as Python's `repr` writes it, such as `(1+2j)` |
@@ -159,17 +159,18 @@ pub use abi::{
     baryon_rt_panic_slice, baryon_rt_parallel_for, baryon_rt_path_is, baryon_rt_path_join,
     baryon_rt_path_list, baryon_rt_path_make_directory, baryon_rt_path_part, baryon_rt_path_remove,
     baryon_rt_path_rename, baryon_rt_path_size, baryon_rt_philox_new, baryon_rt_philox_uniform,
-    baryon_rt_pow_f32, baryon_rt_pow_f64, baryon_rt_power_complex64, baryon_rt_power_complex128,
-    baryon_rt_print_array, baryon_rt_print_bool, baryon_rt_print_complex64,
-    baryon_rt_print_complex128, baryon_rt_print_f32, baryon_rt_print_f64, baryon_rt_print_i64,
-    baryon_rt_print_str, baryon_rt_print_str_quoted, baryon_rt_print_u64, baryon_rt_round_f32,
-    baryon_rt_round_f64, baryon_rt_round_i64, baryon_rt_sin_and_cos_f64, baryon_rt_sin_f32,
-    baryon_rt_sin_f64, baryon_rt_sin_f64x8, baryon_rt_sinh_f32, baryon_rt_sinh_f64, baryon_rt_sort,
-    baryon_rt_sort_str, baryon_rt_str_compare, baryon_rt_str_contains, baryon_rt_str_encode,
-    baryon_rt_str_ends_with, baryon_rt_str_find, baryon_rt_str_join, baryon_rt_str_length,
-    baryon_rt_str_lower, baryon_rt_str_parse_float, baryon_rt_str_parse_int, baryon_rt_str_replace,
-    baryon_rt_str_split, baryon_rt_str_split_whitespace, baryon_rt_str_starts_with,
-    baryon_rt_str_strip, baryon_rt_str_strip_characters, baryon_rt_str_take, baryon_rt_str_upper,
+    baryon_rt_pow_f32, baryon_rt_pow_f64, baryon_rt_pow_f64x8, baryon_rt_power_complex64,
+    baryon_rt_power_complex128, baryon_rt_print_array, baryon_rt_print_bool,
+    baryon_rt_print_complex64, baryon_rt_print_complex128, baryon_rt_print_f32,
+    baryon_rt_print_f64, baryon_rt_print_i64, baryon_rt_print_str, baryon_rt_print_str_quoted,
+    baryon_rt_print_u64, baryon_rt_round_f32, baryon_rt_round_f64, baryon_rt_round_i64,
+    baryon_rt_sin_and_cos_f64, baryon_rt_sin_f32, baryon_rt_sin_f64, baryon_rt_sin_f64x8,
+    baryon_rt_sinh_f32, baryon_rt_sinh_f64, baryon_rt_sort, baryon_rt_sort_str,
+    baryon_rt_str_compare, baryon_rt_str_contains, baryon_rt_str_encode, baryon_rt_str_ends_with,
+    baryon_rt_str_find, baryon_rt_str_join, baryon_rt_str_length, baryon_rt_str_lower,
+    baryon_rt_str_parse_float, baryon_rt_str_parse_int, baryon_rt_str_replace, baryon_rt_str_split,
+    baryon_rt_str_split_whitespace, baryon_rt_str_starts_with, baryon_rt_str_strip,
+    baryon_rt_str_strip_characters, baryon_rt_str_take, baryon_rt_str_upper,
     baryon_rt_subprocess_run, baryon_rt_sum_f32, baryon_rt_sum_f64, baryon_rt_sum_strided_f32,
     baryon_rt_sum_strided_f64, baryon_rt_tan_f32, baryon_rt_tan_f64, baryon_rt_tanh_f32,
     baryon_rt_tanh_f64, baryon_rt_text_bool, baryon_rt_text_captured, baryon_rt_text_complex64,

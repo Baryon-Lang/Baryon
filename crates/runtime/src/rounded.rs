@@ -33,8 +33,8 @@
 //!
 //! # Eight numbers at once
 //!
-//! The [`lanes`] module gives `exp`, `sin` and `cos` of eight numbers, for loops: the same fast
-//! steps over vector registers, and so the same bits.
+//! The [`lanes`] module gives `exp`, `sin`, `cos` and `pow` of eight numbers, for loops: the
+//! same fast steps over vector registers, and so the same bits.
 //!
 //! # Provenance
 //!

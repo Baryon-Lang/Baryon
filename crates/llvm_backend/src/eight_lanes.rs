@@ -1,5 +1,5 @@
-//! `math.exp`, `math.sin` and `math.cos` of an `f64` in a loop, computed for eight iterations at
-//! once (roadmap 1.13.26).
+//! `math.exp`, `math.sin`, `math.cos` and `math.pow` of an `f64` in a loop, computed for eight
+//! iterations at once (roadmap 1.13.26 and 1.13.28).
 //!
 //! The runtime's functions of eight numbers, such as `baryon_rt_exp_f64x8`, give the same bits as
 //! those of one, so whether LLVM uses them never shows in a result. Two marks let it:
@@ -24,7 +24,8 @@ use std::fmt::Write as _;
 /// The loops of a function's body that could compute eight iterations at a time.
 #[derive(Default)]
 pub(crate) struct Lanes {
-    /// Every loop of a body that takes an exponential, a sine or a cosine; none for another.
+    /// Every loop of a body that calls a function with a form for eight numbers; none for
+    /// another.
     loops: Vec<Loop>,
     /// The headers of the loops that hold a call written so far with a function of eight.
     pub(crate) wanted: BTreeSet<BlockId>,
@@ -48,12 +49,9 @@ impl Lanes {
     /// of eight numbers.
     pub(crate) fn new(body: &Body<'_>) -> Self {
         let calls = body.blocks.iter().any(|block| {
-            mathematics(&block.terminator.kind).is_some_and(|function| {
-                matches!(
-                    function,
-                    MathFunction::Exp | MathFunction::Sin | MathFunction::Cos
-                )
-            })
+            mathematics(&block.terminator.kind)
+                .and_then(|function| function.name().strip_prefix("math."))
+                .is_some_and(|name| parameters(name).is_some())
         });
         if !calls {
             return Self::default();
@@ -131,22 +129,29 @@ impl Lanes {
     /// Its vectors arrive and leave in registers of two floats on every processor, as LLVM splits
     /// them. `weak_odr` keeps it until the loop vectorizer looks for it, though nothing calls it
     /// before, and lets every module that needs it hold one.
-    fn wrapper(name: &str) -> String {
+    fn wrapper(name: &str, parameters: &[&str]) -> String {
         let symbol = Self::symbol(name);
+        let vectors: Vec<String> = parameters
+            .iter()
+            .map(|parameter| format!("<8 x double> %{parameter}"))
+            .collect();
         let mut text = format!(
-            "define weak_odr hidden <8 x double> @{symbol}(<8 x double> %x) nounwind willreturn \
-             readnone {{\n  %results = alloca <8 x double>\n"
+            "define weak_odr hidden <8 x double> @{symbol}({}) nounwind willreturn readnone {{\n  \
+             %results = alloca <8 x double>\n",
+            vectors.join(", ")
         );
         let mut pairs = Vec::new();
-        for pair in 0..4 {
-            let first = 2 * pair;
-            let _ = writeln!(
-                text,
-                "  %pair{pair} = shufflevector <8 x double> %x, <8 x double> poison, <2 x i32> \
-                 <i32 {first}, i32 {}>",
-                first + 1
-            );
-            pairs.push(format!("<2 x double> %pair{pair}"));
+        for parameter in parameters {
+            for pair in 0..4 {
+                let first = 2 * pair;
+                let _ = writeln!(
+                    text,
+                    "  %{parameter}{pair} = shufflevector <8 x double> %{parameter}, <8 x double> \
+                     poison, <2 x i32> <i32 {first}, i32 {}>",
+                    first + 1
+                );
+                pairs.push(format!("<2 x double> %{parameter}{pair}"));
+            }
         }
         let _ = write!(
             text,
@@ -155,6 +160,15 @@ impl Lanes {
             pairs.join(", ")
         );
         text
+    }
+}
+
+/// The parameters of the runtime's function `name` of eight numbers, when there is one.
+fn parameters(name: &str) -> Option<&'static [&'static str]> {
+    match name {
+        "exp" | "sin" | "cos" => Some(&["x"]),
+        "pow" => Some(&["x", "y"]),
+        _ => None,
     }
 }
 
@@ -216,20 +230,24 @@ impl Function<'_, '_, '_> {
     /// `name` at the float type `suffix`, with a space before it. Nothing where there is no
     /// function of eight numbers, or no loop to use it in.
     pub(crate) fn in_lanes(&mut self, name: &str, suffix: &str) -> String {
-        if suffix != "f64" || !matches!(name, "exp" | "sin" | "cos") || !self.lanes.want(self.block)
-        {
+        let Some(parameters) = parameters(name).filter(|_| suffix == "f64") else {
+            return String::new();
+        };
+        if !self.lanes.want(self.block) {
             return String::new();
         }
         let runtime = format!("baryon_rt_{name}_f64x8");
+        let pairs = vec!["<2 x double>"; 4 * parameters.len()].join(", ");
         self.declare(
             &runtime,
-            &format!(
-                "declare void @{runtime}(ptr, <2 x double>, <2 x double>, <2 x double>, \
-                 <2 x double>) nounwind willreturn"
-            ),
+            &format!("declare void @{runtime}(ptr, {pairs}) nounwind willreturn"),
         );
         let symbol = Lanes::symbol(name);
-        self.declare(&symbol, &Lanes::wrapper(name));
-        format!(" \"vector-function-abi-variant\"=\"_ZGV_LLVM_N8v_baryon_rt_{name}_f64({symbol})\"")
+        self.declare(&symbol, &Lanes::wrapper(name, parameters));
+        let vectors = "v".repeat(parameters.len());
+        format!(
+            " \"vector-function-abi-variant\"=\
+             \"_ZGV_LLVM_N8{vectors}_baryon_rt_{name}_f64({symbol})\""
+        )
     }
 }

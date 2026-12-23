@@ -85,8 +85,8 @@ const DROP_UNUSED: &str = if cfg!(target_os = "macos") {
 /// every `clang` from 15, the oldest this driver accepts, knows it.
 ///
 /// `-hints-allow-reordering=false` keeps that order in a loop the module asks to run eight
-/// iterations to a step for its `exp`, `sin` or `cos` (roadmap 1.13.26). LLVM otherwise takes a
-/// loop's own width for leave to add its floats in any order, which would change the result.
+/// iterations to a step for its `exp`, `sin`, `cos` or `pow` (roadmap 1.13.26). LLVM otherwise
+/// takes a loop's own width for leave to add its floats in any order, which would change the result.
 /// `clang` 15 knows this one too.
 const OPTIMIZE: &[&str] = &[
     "-O2",

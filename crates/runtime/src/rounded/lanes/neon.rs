@@ -1,17 +1,19 @@
 //! The fast steps on arm64, two lanes to a register.
 
 use super::steps::fast_steps;
-use super::{Arguments, LANES, SHIFT, Two, finish};
+use super::{Arguments, LANES, SHIFT, Two, finish, finish_two};
 use crate::rounded::arithmetic::power_of_two;
 use crate::rounded::exponential::ERROR;
 use crate::rounded::exponential_tables::POWERS;
+use crate::rounded::logarithm_tables::RECIPROCALS;
+use crate::rounded::logarithm2_tables::LOGARITHMS2;
 use crate::rounded::pair::Pair;
 use crate::rounded::sine_tables::SINES;
 use std::arch::aarch64::{
     uint64x2_t, vabsq_f64, vaddq_f64, vaddq_u64, vandq_u64, vceqq_f64, vcltq_f64, vcombine_f64,
-    vdup_n_f64, vdupq_n_f64, vfmaq_f64, vfmsq_f64, vgetq_lane_f64, vgetq_lane_s64, vgetq_lane_u64,
-    vmulq_f64, vnegq_f64, vreinterpretq_f64_u64, vreinterpretq_s64_f64, vreinterpretq_u64_f64,
-    vshlq_n_u64, vshrq_n_u64, vsubq_f64, vzip1q_f64, vzip2q_f64,
+    vdup_n_f64, vdupq_n_f64, vdupq_n_u64, vfmaq_f64, vfmsq_f64, vgetq_lane_f64, vgetq_lane_s64,
+    vgetq_lane_u64, vmulq_f64, vnegq_f64, vorrq_u64, vreinterpretq_f64_u64, vreinterpretq_s64_f64,
+    vreinterpretq_u64_f64, vshlq_n_u64, vshrq_n_u64, vsubq_f64, vzip1q_f64, vzip2q_f64,
 };
 
 /// `value` in every lane.
@@ -117,6 +119,39 @@ fn scale(a: Two, steps: Two) -> Two {
         vreinterpretq_u64_f64(a),
         vshlq_n_u64::<52>(power),
     ))
+}
+
+/// Each lane, a normal float above zero, split as `logarithm::split_bits` does: its exponent, its
+/// entry in the tables of logarithms in the last bits, and its mantissa.
+#[inline]
+#[target_feature(enable = "neon")]
+fn split(x: Two) -> (Two, Two, Two) {
+    let bits = vreinterpretq_u64_f64(x);
+    let entry = vshrq_n_u64::<45>(bits);
+    let exponent = vshrq_n_u64::<52>(vaddq_u64(bits, vdupq_n_u64(1 << 45)));
+    let units = vreinterpretq_u64_f64(splat(power_of_two(52)));
+    let exponent = vreinterpretq_f64_u64(vorrq_u64(units, exponent));
+    let exponent = subtract(exponent, splat(power_of_two(52) + 1023.0));
+    let fraction = vandq_u64(bits, vdupq_n_u64((1 << 52) - 1));
+    let mantissa = vorrq_u64(fraction, vreinterpretq_u64_f64(splat(1.0)));
+    (
+        exponent,
+        vreinterpretq_f64_u64(entry),
+        vreinterpretq_f64_u64(mantissa),
+    )
+}
+
+/// The reciprocal and the binary logarithm of the entry in the last 7 bits of each lane.
+#[inline]
+#[target_feature(enable = "neon")]
+fn look_up_logarithm(entry: Two) -> (Two, Pairs) {
+    let entries = vreinterpretq_s64_f64(entry);
+    let reciprocal = |entry: i64| RECIPROCALS[usize::from(entry.to_le_bytes()[0] & 127)];
+    let reciprocals = vcombine_f64(
+        vdup_n_f64(reciprocal(vgetq_lane_s64::<0>(entries))),
+        vdup_n_f64(reciprocal(vgetq_lane_s64::<1>(entries))),
+    );
+    (reciprocals, look_up(&LOGARITHMS2, entry, 0))
 }
 
 /// The eight arguments in four registers, as they arrive.

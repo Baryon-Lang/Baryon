@@ -1,5 +1,5 @@
-//! Loops of `math.exp`, `math.sin` and `math.cos`, which a release build computes eight
-//! iterations of at once (roadmap 1.13.26): no result may show it.
+//! Loops of `math.exp`, `math.sin`, `math.cos` and powers, which a release build computes eight
+//! iterations of at once (roadmap 1.13.26 and 1.13.28): no result may show it.
 
 use super::{BARYON, build_runtime, package, stderr};
 use std::process::Command;
@@ -43,6 +43,15 @@ def show(n: int) -> None:
     print(mixed(out))
     for i in range(n):
         out[i] = math.sin(x[i]) - 2.0 * math.cos(x[i])
+    print(mixed(out))
+    for i in range(n):
+        out[i] = abs(x[i]) ** 0.23
+    print(mixed(out))
+    for i in range(n):
+        out[i] = min(math.pow(x[i], 0.125 * x[n - 1 - i]), 1.0e9)
+    print(out.sum())
+    for i in range(n):
+        out[i] = min(math.pow(abs(x[i]), 0.125 * x[n - 1 - i]), 1.0e9)
     print(mixed(out))
     total = 0.0
     for i in range(n):
