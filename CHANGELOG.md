@@ -10,6 +10,12 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.2. They become the notes of the next release.
 
+### Changed
+
+- Faster builds of functions with many loops: a 71-line program of array reductions builds in 1.3
+  seconds instead of 6.5. The pass that moves bounds checks out of loops asks which blocks come
+  before others only where it needs to know (roadmap 2.11).
+
 ## 0.4.2: 480 fixes, and more of AstroBaryon and Photutils-Baryon
 
 Everything merged since 0.4.1. Most of it is fixes: every real bug that 0.4.1 listed as known, and
