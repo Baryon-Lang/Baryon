@@ -293,6 +293,16 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `Callable[[f64], f64]` is taken, and so do `f = math.sqrt` and a default of `math.exp`
   ([Functions as arguments](docs/reference/function-types.md#functions-as-arguments)). Before, each
   needed a function written around it.
+- `match` on text: a string literal is a pattern on its own, `case "stop":`, and inside tuple and
+  class patterns ([Unions of structs](docs/reference/structs.md#unions-of-structs), roadmap 1.7.63).
+- `match` captures text, lists and other values that are not copied from any subject, so
+  `case other:` works on a local variable and on a value made for the `match`, such as
+  `match line.split():`. The capture borrows its part, the subject is whole after the `match`, and
+  changing either inside the case is an error. Before, only a borrowed subject, such as a
+  parameter, could be captured from
+  ([decision 0032](docs/decisions/0032-sum-types-are-unions-of-structs.md)).
+- `for ... else` and `while ... else`: the `else` runs when the loop ends without `break`
+  ([`else` on a loop](docs/reference/syntax.md#else-on-a-loop), roadmap 1.7.64).
 
 ### Changed
 
@@ -520,6 +530,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   an error at the constant instead of at its first use.
 - `math.trunc(x)` in a generic function, where `x` has a `Float` type parameter's type, builds.
   Before, the build stopped with "clang could not compile the program".
+- `break` or `continue` outside every loop is an error. Before, it compiled, and the rest of the
+  function was left out.
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
