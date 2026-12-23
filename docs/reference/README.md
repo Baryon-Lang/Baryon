@@ -190,6 +190,7 @@ of its page. The promise and its limits are
 | [Image blurs](image-blurs.md) | The blurs of `images.filters`, from a Gaussian to a lens, a moving camera and a mask, and the filters that work on an area: tiles of one colour, and weights of your own |
 | [Image colours](image-colors.md) | The colour adjustments of `images.filters`: levels, curves, greys, hues, tints, colour maps, and colours taken apart into another model |
 | [Image detail, edges and noise](image-detail.md) | The filters of `images.filters` that sharpen, take noise away or add it, split detail by size, and find edges, shapes and distances |
+| [Image tone mapping and dithering](image-range.md) | More of `images.filters`: a wide range of brightness brought onto a screen, contrast in dark and bright parts at once, greys that tell colours apart, and few colours that look like many |
 | [Image filters and layers](image-filters.md) | The `images.filters` and `images.layers` modules: how filters treat a picture's mode, and one picture on another through 33 blend modes |
 | [Image layers and GIMP files](image-layers.md) | The rest of `images.layers`: pictures kept apart as layers and groups, put together, and read from and written to XCF files |
 | [Image selections](image-selections.md) | The `images.selections` module: a part of a picture by shape or by colour, soft edges, and filters and layers limited to it |
