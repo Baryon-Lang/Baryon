@@ -1,8 +1,11 @@
 """Compares every colour conversion with the values of `colors.txt`, and takes each result back
 through the conversion's inverse. Prints one line for each kind: how many values it checked, and
-any that are further than `NEAR` from the reference, or `NEAR_LAB` for Lab, as a fraction of 1 or
-of the value where that is larger; the sRGB curve comes back within `JOINED`.
+any that are further than `NEAR` from the reference, as a fraction of 1 or of the value
+where that is larger. The sRGB curve comes back within `JOINED`, and Lab from LCh to `NEAR` of its
+chroma, since a hue written in degrees is rounded by that much.
 """
+
+from math import hypot
 
 from images_colors import (
     ciede2000,
@@ -27,7 +30,6 @@ from images_colors import (
 )
 
 NEAR: Final = 1e-14
-NEAR_LAB: Final = 1e-13  # a* is 500 times a difference, so the last bit of X moves it 5e-14
 JOINED: Final = 4e-8  # the standard's two pieces of the sRGB curve do not quite meet
 
 Triple = tuple[f64, f64, f64]
@@ -60,6 +62,8 @@ def converted(kind: str, given: list[f64]) -> list[f64]:
         return listed(xyz_to_lab(a, b, c, d50()))
     if kind == "lch":
         return listed(lab_to_lch(a, b, c))
+    if kind == "polar":
+        return listed(lch_to_lab(a, b, c))
     if kind == "hsv":
         return listed(rgb_to_hsv(a, b, c))
     if kind == "hsl":
@@ -106,10 +110,11 @@ def far(found: list[f64], wanted: list[f64]) -> f64:
     return worst
 
 
-def bound(kind: str) -> f64:
-    """How near the conversion `kind` must come: Lab's, and the colour difference worked out from
-    Lab, have numbers up to 100 and more made by subtraction."""
-    return NEAR_LAB if kind in ["lab65", "lab50", "lch", "difference"] else NEAR
+def turned_away(found: list[f64], wanted: list[f64]) -> f64:
+    """The distance between two Lab colours on the plane of a* and b*, as a fraction of 1 or of
+    the chroma where that is larger."""
+    distance = hypot(found[1] - wanted[1], found[2] - wanted[2])
+    return distance / max(1.0, hypot(wanted[1], wanted[2]))
 
 
 def main() -> Raises[None, OSError | ValueError]:
@@ -130,12 +135,14 @@ def main() -> Raises[None, OSError | ValueError]:
                     given.append(float(words[i]))
             found = converted(words[0], given)
             error = far(found, wanted)
-            if not error <= bound(words[0]):
+            if not error <= NEAR:
                 print(f"{words[0]} {given}: {found}, {error:.1e} from {wanted}")
-            if words[0] != "difference":
+            if words[0] != "difference" and words[0] != "polar":
                 error = far(returned(words[0], found), given)
+                if words[0] == "lch":
+                    error = turned_away(returned(words[0], found), given)
                 curve = words[0] == "linear" or words[0] == "encoded"
-                if not error <= (JOINED if curve else bound(words[0])):
+                if not error <= (JOINED if curve else NEAR):
                     print(f"{words[0]} {given}: comes back {error:.1e} away")
             counts[words[0].copy()] = counts.get(words[0], 0) + 1
     for kind, count in counts.items():

@@ -63,6 +63,11 @@ def lab(xyz, against):
     return 116 * y - 16, 500 * (x - y), 200 * (y - z)
 
 
+def given_white(exact):
+    """A white as a program gives it, to 16 digits. Lab's a* moves by 1e-14 with the last one."""
+    return [mpf(float(v)) for v in exact]
+
+
 def lch(light, a, b):
     """Lightness, chroma and hue."""
     hue = atan2(b, a) * 180 / pi if a or b else mpf(0)
@@ -118,10 +123,13 @@ def main():
         line("rgb", color, inverse(TO_XYZ) * exact)
         line("d50", color, TO_D50 * exact)
         line("d65", color, inverse(TO_D50) * exact)
-        line("lab65", color, lab(exact, D65))
-        line("lab50", color, lab(exact, D50))
+        line("lab65", color, lab(exact, given_white(D65)))
+        line("lab50", color, lab(exact, given_white(D50)))
         line("lch", (color[0] * 100, color[1] * 200 - 100, color[2] * 200 - 100),
              lch(*(mpf(v) for v in (color[0] * 100, color[1] * 200 - 100, color[2] * 200 - 100))))
+        around = (color[0] * 100, abs(color[1]) * 100, color[2] * 360)
+        light, chroma, hue = (mpf(v) for v in around)
+        line("polar", around, (light, chroma * cos(hue * pi / 180), chroma * sin(hue * pi / 180)))
     for color in colors:
         exact = [Fraction(v) for v in color]
         hue, saturation, value = colorsys.rgb_to_hsv(*exact)

@@ -15,7 +15,7 @@ The matrices are worked out exactly from the standards' chromaticities, not copi
 about 15 digits.
 """
 
-from math import atan2, cbrt, cos, degrees, exp, hypot, radians, sin, sqrt
+from math import atan2, cbrt, cos, degrees, exp, floor, fma, hypot, radians, sin, sqrt
 
 # Lab's cube root gives way to a straight line below (6/29)³, where its slope would grow
 # without end.
@@ -98,6 +98,41 @@ def _bent(ratio: f64) -> f64:
     return (_SLOPE * ratio + 16.0) / 116.0
 
 
+def _crossed(a: f64, b: f64, c: f64, d: f64) -> f64:
+    """`a * b - c * d` to its last digit or two, however close the products are, by Kahan's method:
+    `fma` gives what rounding `c * d` lost, and it is put back."""
+    product = c * d
+    lost = fma(-c, d, product)
+    return fma(a, b, -product) + lost
+
+
+def _apart(first: f64, first_white: f64, second: f64, second_white: f64) -> f64:
+    """`_bent(first / first_white) - _bent(second / second_white)`. Lab multiplies this by up to
+    500, so for a colour near grey the subtraction as written would leave an error of 1e-13. The
+    difference of the ratios is exact enough, and that of their cube roots is it over
+    p² + p q + q²."""
+    one = first / first_white
+    two = second / second_white
+    if one > _KNEE and two > _KNEE:
+        spread = _crossed(first, second_white, second, first_white) / (first_white * second_white)
+        root = _bent(one)
+        other = _bent(two)
+        return spread / (root * root + root * other + other * other)
+    if one > _KNEE:
+        return _above_knee(one) + _SLOPE * (_KNEE - two) / 116.0
+    if two > _KNEE:
+        return -(_above_knee(two) + _SLOPE * (_KNEE - one) / 116.0)
+    spread = _crossed(first, second_white, second, first_white) / (first_white * second_white)
+    return _SLOPE * spread / 116.0
+
+
+def _above_knee(ratio: f64) -> f64:
+    """How far `_bent(ratio)` is above its value at the knee, 6/29, for a `ratio` above that."""
+    root = cbrt(ratio)
+    knee = 6.0 / 29.0
+    return (ratio - _KNEE) / (root * root + root * knee + knee * knee)
+
+
 def _straightened(value: f64) -> f64:
     """The inverse of `_bent`."""
     if value > 6.0 / 29.0:
@@ -111,10 +146,10 @@ def xyz_to_lab(
     """L*, a* and b* of `x`, `y` and `z` against `white`, such as `d65()`: how light the colour
     is, from 0 to 100, how red rather than green, and how yellow rather than blue."""
     white_x, white_y, white_z = white
-    across = _bent(x / white_x)
-    middle = _bent(y / white_y)
-    deep = _bent(z / white_z)
-    return (116.0 * middle - 16.0, 500.0 * (across - middle), 200.0 * (middle - deep))
+    lightness = 116.0 * _bent(y / white_y) - 16.0
+    across = _apart(x, white_x, y, white_y)
+    deep = _apart(y, white_y, z, white_z)
+    return (lightness, 500.0 * across, 200.0 * deep)
 
 
 def lab_to_xyz(
@@ -136,6 +171,22 @@ def _turned(degrees_around: f64) -> f64:
     return 0.0 if around >= 360.0 else around
 
 
+def _cosine_and_sine(angle: f64) -> tuple[f64, f64]:
+    """The cosine and the sine of `angle` degrees. Whole quarter turns are taken off first, which
+    is exact in degrees; in radians, where a quarter turn has no exact value, the smaller of the
+    two would lose digits."""
+    size = abs(angle) % 360.0
+    quarters = floor(size / 90.0 + 0.5)
+    rest = radians(size - 90.0 * f64(quarters))
+    near = cos(rest)
+    far = sin(rest)
+    if quarters % 2 == 1:
+        near, far = -far, near
+    if quarters % 4 >= 2:
+        near, far = -near, -far
+    return (near, far if angle >= 0.0 else -far)
+
+
 def lab_to_lch(lightness: f64, a: f64, b: f64) -> tuple[f64, f64, f64]:
     """L*, the chroma C*, or how far the colour is from grey, and the hue h in degrees, 0 for a
     grey."""
@@ -144,8 +195,10 @@ def lab_to_lch(lightness: f64, a: f64, b: f64) -> tuple[f64, f64, f64]:
 
 
 def lch_to_lab(lightness: f64, chroma: f64, hue: f64) -> tuple[f64, f64, f64]:
-    """L*, a* and b* of a lightness, chroma and hue in degrees, the inverse of `lab_to_lch`."""
-    return (lightness, chroma * cos(radians(hue)), chroma * sin(radians(hue)))
+    """L*, a* and b* of a lightness, chroma and hue in degrees, the inverse of `lab_to_lch`.
+    There and back, a* and b* move by up to 5e-16 of the chroma, the last digit of the hue."""
+    across, along = _cosine_and_sine(hue)
+    return (lightness, chroma * across, chroma * along)
 
 
 def _hue(red: f64, green: f64, blue: f64, top: f64, spread: f64) -> f64:
@@ -256,10 +309,10 @@ def ciede2000(first: tuple[f64, f64, f64], second: tuple[f64, f64, f64]) -> f64:
     chroma = (chroma1 + chroma2) / 2.0
     uneven = (
         1.0
-        - 0.17 * cos(radians(around - 30.0))
-        + 0.24 * cos(radians(2.0 * around))
-        + 0.32 * cos(radians(3.0 * around + 6.0))
-        - 0.20 * cos(radians(4.0 * around - 63.0))
+        - 0.17 * _cosine_and_sine(around - 30.0)[0]
+        + 0.24 * _cosine_and_sine(2.0 * around)[0]
+        + 0.32 * _cosine_and_sine(3.0 * around + 6.0)[0]
+        - 0.20 * _cosine_and_sine(4.0 * around - 63.0)[0]
     )
     middle = (lightness - 50.0) ** 2.0
     scale_light = 1.0 + 0.015 * middle / sqrt(20.0 + middle)
@@ -272,11 +325,37 @@ def ciede2000(first: tuple[f64, f64, f64], second: tuple[f64, f64, f64]) -> f64:
         * sin(radians(60.0 * exp(-(((around - 275.0) / 25.0) ** 2.0))))
     )
     by_light = (light2 - light1) / scale_light
-    by_chroma = (chroma2 - chroma1) / scale_chroma
-    by_hue = 2.0 * sqrt(chroma1 * chroma2) * sin(radians(turn / 2.0)) / scale_hue
+    by_chroma = _chroma_change(a1, b1, a2, b2, stretch, chroma1 + chroma2) / scale_chroma
+    by_hue = _hue_change(a1, b1, a2, b2, stretch, chroma1 * chroma2, turn) / scale_hue
     return sqrt(
         by_light * by_light
         + by_chroma * by_chroma
         + by_hue * by_hue
         + rotation * by_chroma * by_hue
     )
+
+
+def _chroma_change(a1: f64, b1: f64, a2: f64, b2: f64, stretch: f64, both: f64) -> f64:
+    """How much larger the second colour's chroma is, where `both` is the sum of the two and each
+    a* counts `stretch` times. The difference of the squares over the sum keeps the digits that
+    subtracting two rounded chromas loses."""
+    if both == 0.0:
+        return 0.0
+    across = (a2 - a1) * (a2 + a1) * stretch * stretch
+    return (across + (b2 - b1) * (b2 + b1)) / both
+
+
+def _hue_change(
+    a1: f64, b1: f64, a2: f64, b2: f64, stretch: f64, product: f64, turn: f64
+) -> f64:
+    """The hue term of CIEDE2000, 2 √(C₁ C₂) sin(Δh / 2), where `product` is C₁ C₂ and each a*
+    counts `stretch` times. `turn` is Δh in degrees, whose rounding would show for close colours,
+    so only its sign is used, and only for hues more than a quarter turn apart."""
+    if product == 0.0:
+        return 0.0
+    dot = a1 * a2 * stretch * stretch + b1 * b2
+    if dot < 0.0:
+        size = sqrt(2.0 * (product - dot))
+        return size if turn > 0.0 else -size
+    cross = stretch * _crossed(a1, b2, a2, b1)
+    return cross * sqrt(2.0 / (product + dot))

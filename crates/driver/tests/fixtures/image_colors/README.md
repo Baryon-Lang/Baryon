@@ -4,7 +4,7 @@ The files [`../../build/image_colors.rs`](../../build/image_colors.rs) reads (ro
 
 | File | What it is |
 | --- | --- |
-| `colors.txt` | 1,347 conversions and colour differences: a kind, the numbers given, `=`, and the numbers wanted |
+| `colors.txt` | 1,457 conversions and colour differences: a kind, the numbers given, `=`, and the numbers wanted |
 | `check.byn` | The program that compares the library with them, and takes each result back |
 | `record.py` | The script that writes `colors.txt` from the standards, to 40 digits |
 
@@ -14,21 +14,22 @@ library. Its CIEDE2000 values also agree with `scikit-image` 0.26 and `colour-sc
 
 ## How near
 
-The largest error on Linux, as a fraction of 1 or of the value where that is larger:
+Everything is held to 1e-14, as a fraction of 1 or of the value where that is larger, except the
+way back through the sRGB curve. The largest errors on Linux, in this list and in one of 3,030
+random colours and 6,007 pairs made the same way:
 
-| Kind | From the reference | After coming back | Bound |
-| --- | --- | --- | --- |
-| The sRGB curve, to light (`linear`) | 3.8e-16 | 3.0e-8 | 1e-14, and 4e-8 back |
-| The sRGB curve, from light (`encoded`) | 2.3e-16 | 4.5e-16 | 1e-14, and 4e-8 back |
-| `xyz`, `rgb`, `d50`, `d65` | 4.2e-16 | 4.5e-16 | 1e-14 |
-| `hsv`, `hsl`, `cmyk` | 3.9e-16 | 6.7e-16 | 1e-14 |
-| `lab65`, `lab50` | 7.3e-14 | 1.3e-15 | 1e-13 |
-| `lch` | 2.2e-16 | 1.9e-14 | 1e-13 |
-| `difference` (CIEDE2000) | 2.9e-14 | | 1e-13 |
+| Kind | From the reference | After coming back |
+| --- | --- | --- |
+| `linear` and `encoded`, the sRGB curve | 5.7e-16 | 3.0e-8 and 4.5e-16 |
+| `xyz`, `rgb`, `d50`, `d65` | 4.4e-16 | 7.1e-16 |
+| `lab65`, `lab50` | 2.4e-15 | 3.6e-15 |
+| `lch`, and `polar`, its inverse | 2.9e-16 | 7.5e-16 of the chroma |
+| `hsv`, `hsl`, `cmyk` | 4.4e-16 | 1.3e-15 |
+| `difference`, CIEDE2000 | 1.4e-15 | |
 
-Lab's a* is 500 times the difference of two cube roots near 1, so the last bit of X or Y moves it by
-about 5e-14: no `f64` method comes nearer. The curve's 3.0e-8 is the gap between the standard's two
-pieces.
+The curve's 3.0e-8 is the gap between the standard's two pieces, and has a bound of 4e-8. Lab is
+measured against the white the program gives, in `f64`: the last digit of the white moves a* by up
+to 5e-14, whatever the method.
 
 ## Regenerating
 
