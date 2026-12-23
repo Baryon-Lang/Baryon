@@ -269,10 +269,19 @@ included, as `resize` weighs them.
 ## Cost
 
 The time grows with the new pixels and the square of the kernel's reach, and when the picture
-shrinks with the old pixels too. Rotating a frame of 4096 by 4096 `f32` numbers takes 0.3 seconds
-with `NEAREST`, 0.4 with `LINEAR`, 0.6 with `CUBIC` and 1.2 with `LANCZOS` on 4 cores. SciPy's
-`affine_transform`, which uses one core, takes 0.6 with order 0, 0.8 with order 1 and 2.7 with
-order 3. An array takes one more copy of itself while it is moved, and an `Image` one of its samples
+shrinks with the old pixels too. For a turn of a frame of 4096 by 4096 `f32` numbers:
+
+| Kernel | 4 cores | 1 core | SciPy's `affine_transform`, which uses one core |
+| --- | --- | --- | --- |
+| `NEAREST` | 0.3 s | 0.7 s | 0.4 to 0.6 s, order 0 |
+| `LINEAR` | 0.4 s | 1.3 s | 0.7 to 0.8 s, order 1 |
+| `CUBIC` | 0.4 s | 1.2 s | 2.2 to 2.7 s, order 3 |
+| `LANCZOS` | 0.9 s | 2.8 s | 4.8 to 5.0 s, order 5, which also reads 6 by 6 pixels |
+
+A turn of a photograph of 24 million 8-bit RGB pixels takes 2 seconds with `CUBIC` on 4 cores, where
+`Image.rotate` takes 0.9, because the samples are changed to `f32` and back.
+
+An array takes one more copy of itself while it is moved, and an `Image` one of its samples
 in `f32`.
 
 [`ndimage`](ndimage.md) has SciPy's `affine_transform` for programs that need SciPy's numbers. Its

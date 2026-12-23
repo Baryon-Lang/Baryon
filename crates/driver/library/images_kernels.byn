@@ -46,6 +46,8 @@ def line_weights(
         return (min(max(int(floor(center + 0.5)), 0), length - 1), 1)
     if kernel == Kernel.LANCZOS and widened == 1.0:
         return _lanczos_weights(center, length, weights)
+    if kernel == Kernel.CUBIC and widened == 1.0 and center >= 1.0 and center < f64(length - 2):
+        return _cubic_weights(center, weights)
     reach = kernel_reach(kernel) * widened
     first = max(int(floor(center - reach)) + 1, 0)
     last = min(int(floor(center + reach)), length - 1)
@@ -93,6 +95,18 @@ def _lanczos_weights(
     for i in range(count):
         weights[i] *= share
     return (first, count)
+
+
+def _cubic_weights(center: f64, weights: InOut[Array[f64, 1]]) -> tuple[int, int]:
+    """`line_weights` for `CUBIC`, the default, where the picture does not shrink and has all four
+    pixels: Keys's two cubics worked out for the four at once. They add up to 1 as they are."""
+    left = int(floor(center))
+    x = center - f64(left)
+    weights[0] = ((-0.5 * x + 1.0) * x - 0.5) * x
+    weights[1] = (1.5 * x - 2.5) * x * x + 1.0
+    weights[2] = ((-1.5 * x + 2.0) * x + 0.5) * x
+    weights[3] = (0.5 * x - 0.5) * x * x
+    return (left - 1, 4)
 
 
 def _curve(kernel: Kernel, away: f64) -> f64:
