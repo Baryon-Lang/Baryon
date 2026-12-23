@@ -57,9 +57,10 @@
 //!   in place by `=` and `+=` and copied in and back when passed `InOut` (the `slices` module).
 //!   Whole-array arithmetic stays one
 //!   [`Elementwise`](mir::Rvalue::Elementwise) expression for array expansion to loop over.
-//!   `Array.ones` and `fill` allocate with [`NewArray`](mir::Rvalue::NewArray) and fill the
-//!   elements in a loop nest, and so does `zeros` of anything but numbers and `bool`s, which is a
-//!   [`ZeroedArray`](mir::Rvalue::ZeroedArray); a `Fixed` array is an [`Aggregate`](mir::Rvalue::Aggregate) of
+//!   `Array.zeros` of numbers and `bool`s is a [`ZeroedArray`](mir::Rvalue::ZeroedArray), which
+//!   needs no writing. Other `zeros`, `ones` and `fill` allocate with
+//!   [`NewArray`](mir::Rvalue::NewArray) and fill the elements in a loop nest; a `Fixed` array is
+//!   an [`Aggregate`](mir::Rvalue::Aggregate) of
 //!   its elements in row-major order. `a.copy()` is a whole-array expression of `a` alone;
 //!   `a.sum()` and `a.dot(b)` of floats call [`Builtin::Sum`](mir::Builtin::Sum) and
 //!   [`Builtin::Dot`](mir::Builtin::Dot), and of integers add in a loop nest; `a.min()` and
