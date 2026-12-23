@@ -9,6 +9,12 @@ JPEG and TIFF files and a dozen older formats, and writes GIF. [Image filters an
 layers](image-filters.md) has the adjustments, blurs and blend modes,
 [Image layers and GIMP files](image-layers.md) keeps pictures apart and opens GIMP's XCF files, and
 [Image selections](image-selections.md) limits them to a part of a picture.
+[Image paths](image-paths.md) has curves to fill and to draw along, [Image text](image-text.md)
+letters, [Image brushes](image-brushes.md) a pencil, a paintbrush and an eraser, and
+[Image fills](image-fills.md) gradients and patterns, which [Image resources](image-resources.md)
+also reads from files. [Image retouching](image-retouch.md) repairs a picture with its own parts,
+and [Image symmetry](image-symmetry.md) makes patterns of a path. [Image render](image-render.md)
+makes clouds, cells and fractals of nothing but numbers.
 
 This module is a **preview**. It is complete in what it lists, but a later release may still change
 its names and forms, and will say so in the [change log](../../CHANGELOG.md).

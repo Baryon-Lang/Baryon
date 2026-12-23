@@ -1,0 +1,192 @@
+"""Internal file of the image library (roadmap 4.8.11.1): noise with a slope drawn at random at each
+point of a lattice, for `images.render`. A program cannot import this file.
+
+Perlin noise is a lattice of squares, simplex noise one of triangles. The value at a place is the
+sum of what each corner around it says: its slope times the way from it to the place, faded out with
+the distance. Layers of ever finer lattices, the octaves, add detail.
+
+Sources: Perlin, "Improving noise" (SIGGRAPH 2002), for the squares and their fade; Gustavson and
+McEwan, "Tiling simplex noise and flow noise in two and three dimensions" (Journal of Computer
+Graphics Techniques 11, 2022), for the triangles, their fade, their scale, turning the slopes, and
+tiles; Perlin, "An image synthesizer" (SIGGRAPH 1985), for octaves and turbulence. In place of the
+hashes in these papers the slopes are drawn by `random.Philox` into a table, one row of the lattice
+from a stream of its own, so a wider or taller picture goes on where a smaller one ends.
+"""
+
+from math import cos, floor, pi, sin
+from random import Philox
+
+# Octaves with cells of fewer pixels are left out: no picture can show them.
+_LEAST_CELL: Final = 2.0
+
+# More octaves than any picture has.
+_MOST_OCTAVES: Final = 64
+
+# Streams of random numbers from one octave to the next, more than a lattice has rows.
+_STREAMS: Final = 1000000000000
+
+# Brings the sum of the corners to -1 to 1: for squares exactly, for triangles by the paper.
+_SQUARES: Final = 1.4142135623730951
+_TRIANGLES: Final = 10.9
+
+
+class Lattice(Struct):
+    """The slopes at the corners of one octave. A place of the picture is at its pixels times
+    `step` plus `start`, in cells."""
+
+    slopes: Array[f32, 3]  # row by column by across and down, each of length 1
+    step: tuple[f64, f64]  # cells a pixel, across and down
+    start: tuple[f64, f64]
+    period: tuple[int, int]  # cells across and down after which it repeats; 0 for never
+
+
+def lattice_noise(
+    size: tuple[int, int],
+    scale: f64,
+    octaves: int,
+    roughness: f64,
+    triangles: bool,
+    turbulent: bool,
+    tileable: bool,
+    turn: f64,
+    seed: int,
+) -> Array[f32, 2]:
+    """Noise of `size`, width first, from 0 to 1, with cells of `scale` pixels, at least 2, in the
+    first octave and half as many in each after it, each `roughness` times as strong as the last.
+
+    The mean is about 0.5. When `turbulent` it is the size of each octave's noise that is added, so
+    there are dark creases on a lighter ground. `tileable` stretches the cells a little so that a
+    whole number fits. `turn` turns every slope by that share of a full turn."""
+    sums = Array.zeros((size[1], size[0]), f32)
+    strength, total, cell = 1.0, 0.0, scale
+    for octave in range(min(octaves, _MOST_OCTAVES)):
+        if octave > 0 and cell < _LEAST_CELL:
+            break
+        lattice = _lattice(size, scale, octave, triangles, tileable, turn, seed)
+        if triangles:
+            _add_triangles(sums, lattice, strength, turbulent)
+        else:
+            _add_squares(sums, lattice, strength, turbulent)
+        total += strength
+        strength *= roughness
+        cell *= 0.5
+    middle, half = 0.0 if turbulent else 0.5, (1.0 if turbulent else 0.5) / total
+    columns = size[0]
+    for row in prange(size[1]):
+        for column in range(columns):
+            value = middle + half * float(sums[row, column])
+            sums[row, column] = f32(max(0.0, min(1.0, value)))
+    return sums
+
+
+def _lattice(
+    size: tuple[int, int],
+    scale: f64,
+    octave: int,
+    triangles: bool,
+    tileable: bool,
+    turn: f64,
+    seed: int,
+) -> Lattice:
+    """The lattice of an octave, with slopes in every direction alike and a random start, so that
+    the corners of the octaves do not lie on each other."""
+    finer = float(1 << octave)
+    step, period = (finer / scale, finer / scale), (0, 0)
+    if tileable:
+        across = max(int(floor(float(size[0]) / scale + 0.5)), 1)
+        down = max(int(floor(float(size[1]) / scale + 0.5)), 1)
+        if triangles:
+            # Every other row of triangles lies half a cell aside, so only even numbers repeat.
+            down = max(2 * int(floor(0.5 * float(size[1]) / scale + 0.5)), 2)
+        period = (across << octave, down << octave)
+        step = (float(period[0]) / float(size[0]), float(period[1]) / float(size[1]))
+    draws = Philox(seed, _STREAMS * (octave + 1))
+    start = (draws.uniform(), draws.uniform())
+    columns, rows = period[0], period[1]
+    if not tileable:
+        columns = int(floor(float(size[0]) * step[0])) + 5
+        rows = int(floor(float(size[1]) * step[1])) + 4
+    slopes = Array.zeros((rows, columns, 2), f32)
+    for row in prange(rows):
+        angles = Philox(seed, _STREAMS * octave + row)
+        for column in range(columns):
+            angle = 2.0 * pi * (angles.uniform() + turn)
+            slopes[row, column, 0] = f32(cos(angle))
+            slopes[row, column, 1] = f32(sin(angle))
+    return Lattice(slopes, step, start, period)
+
+
+def _add_squares(
+    sums: InOut[Array[f32, 2]], lattice: Lattice, strength: f64, turbulent: bool
+) -> None:
+    """Adds `strength` times the Perlin noise of `lattice`, or its size when `turbulent`."""
+    columns = sums.shape[1]
+    for row in prange(sums.shape[0]):
+        y = (float(row) + 0.5) * lattice.step[1] + lattice.start[1]
+        above = int(floor(y))
+        down = y - float(above)
+        below = above + 1
+        if lattice.period[1] > 0:
+            above, below = above % lattice.period[1], below % lattice.period[1]
+        low = _faded(down)
+        for column in range(columns):
+            x = (float(column) + 0.5) * lattice.step[0] + lattice.start[0]
+            left = int(floor(x))
+            across = x - float(left)
+            right = left + 1
+            if lattice.period[0] > 0:
+                left, right = left % lattice.period[0], right % lattice.period[0]
+            aside = _faded(across)
+            one = _said(lattice.slopes, above, left, across, down)
+            one += aside * (_said(lattice.slopes, above, right, across - 1.0, down) - one)
+            other = _said(lattice.slopes, below, left, across, down - 1.0)
+            other += aside * (
+                _said(lattice.slopes, below, right, across - 1.0, down - 1.0) - other
+            )
+            value = _SQUARES * (one + low * (other - one))
+            sums[row, column] += f32(strength * (abs(value) if turbulent else value))
+
+
+def _add_triangles(
+    sums: InOut[Array[f32, 2]], lattice: Lattice, strength: f64, turbulent: bool
+) -> None:
+    """Adds `strength` times the simplex noise of `lattice`, or its size when `turbulent`. A row of
+    the lattice is 1 high, and each odd one lies half a cell to the left."""
+    columns = sums.shape[1]
+    for row in prange(sums.shape[0]):
+        y = (float(row) + 0.5) * lattice.step[1] + lattice.start[1]
+        for column in range(columns):
+            x = (float(column) + 0.5) * lattice.step[0] + lattice.start[0]
+            # Slanted, the triangles are halves of squares.
+            slanted = x + 0.5 * y
+            i, j = int(floor(slanted)), int(floor(y))
+            right = slanted - float(i) > y - float(j)
+            value = _corner(lattice, i, j, x, y) + _corner(lattice, i + 1, j + 1, x, y)
+            value += _corner(lattice, i + 1 if right else i, j if right else j + 1, x, y)
+            value *= _TRIANGLES
+            sums[row, column] += f32(strength * (abs(value) if turbulent else value))
+
+
+def _corner(lattice: Lattice, i: int, j: int, x: f64, y: f64) -> f64:
+    """What the corner `i`, `j` of the slanted squares adds at the place `x`, `y`."""
+    across, down = x - (float(i) - 0.5 * float(j)), y - float(j)
+    near = 0.8 - across * across - down * down
+    if near <= 0.0:
+        return 0.0
+    # Straightened, so that the table is as wide as the picture. The first column is for corners
+    # to the left of it.
+    row, column = j, i - j // 2 + 1
+    if lattice.period[0] > 0:
+        row, column = row % lattice.period[1], column % lattice.period[0]
+    near *= near
+    return near * near * _said(lattice.slopes, row, column, across, down)
+
+
+def _said(slopes: Array[f32, 3], row: int, column: int, across: f64, down: f64) -> f64:
+    """The slope at a corner times the way from there."""
+    return float(slopes[row, column, 0]) * across + float(slopes[row, column, 1]) * down
+
+
+def _faded(share: f64) -> f64:
+    """Perlin's curve from 0 to 1, level and unbent at both ends."""
+    return share * share * share * (share * (share * 6.0 - 15.0) + 10.0)

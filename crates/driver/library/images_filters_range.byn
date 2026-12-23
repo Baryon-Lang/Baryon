@@ -1,0 +1,195 @@
+"""Internal file of `images.filters` (roadmap 4.8.6): tone mapping, which brings a wide range of
+brightness into the one a screen has, and dithering, which makes do with few colours. GIMP has them
+under Colors > Tone Mapping, Colors > Desaturate and Colors > Dither. A program imports the
+functions from `images.filters`.
+
+The maths is in `images_range`, `images_stress` and `images_dither`, which name their sources.
+"""
+
+from math import hypot
+
+from images import Image
+from images_checks import check_count, check_radius, check_share, check_signed
+from images_dither import bayer_matrix, blue_noise, diffused, ordered, random_limits
+from images_modes import depth_in
+from images_range import adapted, without_shade
+from images_stress import greyed, stressed
+from images_whole import closed, opened
+
+
+class Dots(Enum):
+    """Which pixels `dither` makes lighter and which darker."""
+
+    FLOYD_STEINBERG = 0  # what one loses its neighbours get: the finest detail, some worms
+    BAYER = 1  # a regular pattern of 8 by 8 pixels
+    BLUE_NOISE = 2  # without a pattern, and yet even
+    RANDOM = 3  # by chance, as grain
+
+
+def tone_map(
+    image: Image,
+    brightness: f64 = 0.0,
+    contrast: f64 | None = None,
+    chromatic: f64 = 0.0,
+    local: f64 = 1.0,
+) -> Raises[Image, ValueError]:
+    """The picture with its whole range of brightness brought between black and white, as an eye
+    does that gets used to it: what is above white in a picture of a mode with "F" is seen again,
+    and dark parts open. Works on light.
+
+    `brightness`, from -8 to 8, is above 0 for a lighter result. `contrast`, above 0 to 1, comes
+    from the picture itself unless you give one. With `chromatic` from 0 to 1 the eye gets used to
+    each colour by itself, which takes a tint away. With `local` at 1 it gets used to each pixel,
+    and at 0 to the whole picture, which gives more contrast.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        tone_map(Image.open("window.png").convert("RGB;F"), brightness=1.0).save("seen.png")
+    ```
+
+    # Errors
+
+    `ValueError` when a setting is out of its range or not finite.
+    """
+    if not (brightness >= -8.0 and brightness <= 8.0):
+        raise ValueError(f"brightness is from -8 to 8, not {brightness}")
+    power = -1.0
+    if contrast is not None:
+        power = contrast
+        if not (power > 0.0 and power <= 1.0):
+            raise ValueError(f"contrast is above 0 and at most 1, not {power}")
+    check_share("chromatic", chromatic)
+    check_share("local", local)
+    return closed(
+        image, adapted(opened(image, True, 3), brightness, power, chromatic, local), True
+    )
+
+
+def stress(
+    image: Image, radius: f64 = 0.0, samples: int = 5, rounds: int = 10, seed: int = 0
+) -> Raises[Image, ValueError]:
+    """The picture with each colour of each pixel by where it lies between the darkest and the
+    brightest around it: more contrast in every part, no tint, and detail in dark and bright parts
+    at once. Works on sRGB numbers.
+
+    The darkest and the brightest are looked for among `samples` pixels drawn at random, nearer ones
+    more often, up to `radius` pixels away, or anywhere in the picture for a `radius` of 0. That is
+    done `rounds` times, and the mean counts. More of both take longer: more samples bring less
+    contrast and fewer grains, and more rounds fewer grains.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        stress(Image.open("fog.png"), radius=300.0).save("clear.png")
+    ```
+
+    # Errors
+
+    `ValueError` when `radius` is below 0 or not finite, or `samples` or `rounds` is not from 1 to
+    1000.
+    """
+    _check_spray(radius, samples, rounds)
+    numbers = opened(image, False, 3)
+    return closed(image, stressed(numbers, _reach(image, radius), samples, rounds, seed), False)
+
+
+def color_to_grey(
+    image: Image, radius: f64 = 0.0, samples: int = 5, rounds: int = 10, seed: int = 0
+) -> Raises[Image, ValueError]:
+    """The picture in greys that keep apart what only its colours tell apart, such as red berries in
+    green leaves, which `desaturate` can turn into one grey. Each pixel is as light as it is far on
+    the way from the darkest colour around it to the brightest. Works on light, and the mode stays.
+
+    The settings are those of `stress`.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        color_to_grey(Image.open("berries.png")).convert("L").save("grey.png")
+    ```
+
+    # Errors
+
+    `ValueError` as for `stress`.
+    """
+    _check_spray(radius, samples, rounds)
+    light = opened(image, True, 3)
+    return closed(image, greyed(light, _reach(image, radius), samples, rounds, seed), True)
+
+
+def retinex(
+    image: Image, scales: list[f64] = [15.0, 80.0, 250.0], cut: f64 = 0.01
+) -> Raises[Image, ValueError]:
+    """The picture without its light and shade: each pixel as bright as it is next to its
+    surroundings, blurred as wide as each of `scales` in pixels, with their mean. A face in a shadow
+    and a wall in the sun come out alike. Hue and strength of the colours stay. Works on sRGB
+    numbers.
+
+    `cut` is the share of the pixels that become black, and of those that become as bright as their
+    colour allows.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        retinex(Image.open("backlit.png")).save("even.png")
+    ```
+
+    # Errors
+
+    `ValueError` when there is no scale, one is not above 0 or not finite, or `cut` is not from 0 to
+    below 0.5.
+    """
+    if len(scales) == 0:
+        raise ValueError("retinex needs a scale")
+    for scale in scales:
+        check_radius(scale, "a scale")
+        if scale == 0.0:
+            raise ValueError("a scale is above 0, not 0.0")
+    if not (cut >= 0.0 and cut < 0.5):
+        raise ValueError(f"cut is at least 0 and below 0.5, not {cut}")
+    return closed(image, without_shade(opened(image, False, 3), scales, cut), False)
+
+
+def dither(
+    image: Image,
+    levels: tuple[int, int, int] = (4, 4, 4),
+    dots: Dots = Dots.FLOYD_STEINBERG,
+    seed: int = 0,
+) -> Raises[Image, ValueError]:
+    """The picture in few colours that looks as if it had many: each of red, green and blue has only
+    so many `levels`, evenly spaced from black to white, and a mixture of pixels stands for what is
+    between. Seen from afar the light is the same. A grey picture takes the first of `levels`. An
+    alpha stays as it is.
+
+    `dots` says which pixels get the lighter level. `seed` gives other blue noise and other grain.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        dither(Image.open("moon.png"), (2, 2, 2), Dots.BLUE_NOISE).save("print.png")
+    ```
+
+    # Errors
+
+    `ValueError` when one of `levels` is not from 2 to 256.
+    """
+    for count in [levels[0], levels[1], levels[2]]:
+        check_count("levels", count, 2, 256)
+    used = levels if image.mode.startswith("RGB") else (levels[0], levels[0], levels[0])
+    light = opened(image, True, 3)
+    if dots == Dots.FLOYD_STEINBERG:
+        return closed(image, diffused(light, used), True)
+    if dots == Dots.BAYER:
+        return closed(image, ordered(light, used, bayer_matrix()), True)
+    if dots == Dots.BLUE_NOISE:
+        return closed(image, ordered(light, used, blue_noise(seed)), True)
+    limits = random_limits(image.height, image.width, seed)
+    return closed(image, ordered(light, used, limits), True)
+
+
+def _check_spray(radius: f64, samples: int, rounds: int) -> Raises[None, ValueError]:
+    """`ValueError` unless pixels around another can be drawn with these settings."""
+    check_radius(radius)
+    check_count("samples", samples, 1, 1000)
+    check_count("rounds", rounds, 1, 1000)
+
+
+def _reach(image: Image, radius: f64) -> f64:
+    """`radius`, or for 0 the diagonal of `image`, as the authors of `stress` advise."""
+    return radius if radius > 0.0 else hypot(float(image.width), float(image.height))

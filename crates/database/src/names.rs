@@ -177,7 +177,9 @@ pub const BUILTINS: [&str; 68] = [
 /// transforms and resampling of pictures and astronomical frames.
 /// transforms and resampling of pictures and astronomical frames, and `images.stacking` roadmap
 /// 4.9.10's stacking of frames with rejection of outliers.
-pub const STANDARD_MODULES: [&str; 73] = [
+/// 4.8.13.2's selections, and `images.paths` and `images.vectors` roadmap 4.8.14's paths
+/// and vector layers.
+pub const STANDARD_MODULES: [&str; 84] = [
     "math",
     "random",
     "sys",
@@ -192,11 +194,22 @@ pub const STANDARD_MODULES: [&str; 73] = [
     "interpolate",
     "ndimage",
     "images",
+    "images.brushes",
+    "images.figures",
+    "images.fills",
     "images.filters",
+    "images.flames",
+    "images.fonts",
     "images.layers",
+    "images.paths",
+    "images.render",
+    "images.resources",
+    "images.retouch",
     "images.selections",
     "images.stacking",
     "images.transforms",
+    "images.symmetry",
+    "images.vectors",
     "spatial",
     "optimize",
     "fits",

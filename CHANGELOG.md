@@ -214,6 +214,30 @@ Changes merged since 0.5.0. They become the notes of the next release.
   offset for each frame, and says how many frames each pixel used. Given paths of `.npy` or FITS
   files, compressed ones too, it reads some rows of each at a time, so 100 frames of 4096 by 4096
   stack in 450 MB. The numbers are ccdproc's and AstroPy's to the last bit (roadmap 4.9.10).
+- **Tone mapping and dithering.** Five more functions of `images.filters`, on
+  [a page of their own](docs/reference/image-range.md): `tone_map` brings a wide range of brightness
+  onto a screen, `stress` and `retinex` open dark and bright parts at once, `color_to_grey` keeps
+  colours apart in grey, and `dither` makes do with few colours (roadmap 4.8.6).
+- **Paths and vector layers.** [`images.paths`](docs/reference/image-paths.md) has curves through
+  nodes, drawn step by step, as whole shapes or read from SVG text, that fill, stroke with caps,
+  joins and dashes, or select a part of a picture; an outline of a selection comes back as a path.
+  `images.vectors` keeps a path with its fill and pen to change until it is drawn. Previews, like
+  every module of the image library (roadmap 4.8.14).
+- **Brushes, fills and retouching.** [`images.brushes`](docs/reference/image-brushes.md) paints,
+  erases and smudges along a path or as a pen moves, with round, square, diamond or picture tips
+  that follow pressure, speed, tilt and chance. [`images.fills`](docs/reference/image-fills.md) has
+  gradients, patterns and the bucket, [`images.resources`](docs/reference/image-resources.md)
+  reads GIMP's palettes, gradients, patterns and brushes,
+  [`images.retouch`](docs/reference/image-retouch.md) clones, heals, dodges and burns, and
+  [`images.symmetry`](docs/reference/image-symmetry.md) repeats a path (roadmap 4.8.16, 4.8.17).
+- **Text on pictures.** [`images.fonts`](docs/reference/image-text.md) turns text into a path, in
+  the built-in font or any TrueType or OpenType file, with kerning, ligatures and accents, broken
+  into lines or along a curve. Scripts that need shaping, such as Arabic, are an error for now
+  (roadmap 4.8.15).
+- **Noise, patterns and fractals.** [`images.render`](docs/reference/image-render.md) makes
+  Perlin and simplex noise, cells, checkerboards, grids, ripples and the Mandelbrot and Julia sets;
+  `images.flames` draws fractal flames and ferns, and `images.figures` spirograph curves and mazes
+  as paths (roadmap 4.8.11).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

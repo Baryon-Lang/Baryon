@@ -1,0 +1,184 @@
+"""Internal file of the image library (roadmap 4.8.17.1): a picture moved, straight or along a plane
+seen in perspective, for `images.retouch`. A program cannot import this file.
+
+Source: Heckbert (1989), "Fundamentals of texture mapping and image warping", section 2.2, for the
+matrix that takes a square to four corners.
+"""
+
+from math import ceil, floor, isfinite
+
+
+class Move(Struct):
+    """Where each place of the moved picture comes from: `there` leads a place on the picture to the
+    plane, `step` is added to it on the plane, and `back` leads to the picture again. The matrices
+    act on places written as three numbers, the last 1."""
+
+    there: Array[f64, 2]
+    back: Array[f64, 2]
+    step: tuple[f64, f64]
+
+
+def straight(source: tuple[f64, f64], target: tuple[f64, f64]) -> Raises[Move, ValueError]:
+    """The move that brings what is at `source` to `target`."""
+    step = (source[0] - target[0], source[1] - target[1])
+    if not isfinite(step[0]) or not isfinite(step[1]):
+        raise ValueError("a place must be finite")
+    same = Array.zeros((3, 3), f64)
+    for k in range(3):
+        same[k, k] = 1.0
+    return Move(same.copy(), same, step)
+
+
+def along_plane(
+    source: tuple[f64, f64], target: tuple[f64, f64], corners: list[tuple[f64, f64]]
+) -> Raises[Move, ValueError]:
+    """The same on a plane, on which a square is seen with its four `corners` in turn. What is
+    farther away on it becomes smaller."""
+    if len(corners) != 4:
+        raise ValueError(f"a plane has 4 corners, not {len(corners)}")
+    side = 0.0
+    for k in range(4):
+        a, b, c = corners[k], corners[(k + 1) % 4], corners[(k + 2) % 4]
+        if not isfinite(a[0]) or not isfinite(a[1]):
+            raise ValueError("a place must be finite")
+        turn = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])
+        if turn == 0.0 or turn * side < 0.0:
+            raise ValueError("the corners of a plane go around it once, each a real corner")
+        side = turn
+    back = _to_corners(corners)
+    there = _inverted(back)
+    first, second = _led(there, source[0], source[1]), _led(there, target[0], target[1])
+    # The third number changes its sign at the horizon. Its sign in the square is the right one.
+    middle = _led(back, 0.5, 0.5)
+    right = _led(there, middle[0] / middle[2], middle[1] / middle[2])[2]
+    if not first[2] * right > 0.0 or not second[2] * right > 0.0:
+        raise ValueError("a place lies beyond the horizon of the plane")
+    if right < 0.0:
+        there = there * -1.0
+    step = (
+        first[0] / first[2] - second[0] / second[2], first[1] / first[2] - second[1] / second[2]
+    )
+    return Move(there, back, step)
+
+
+def moved(
+    pixels: Array[f32, 3],
+    shape: tuple[int, int],
+    move: Move,
+    corner: tuple[int, int] = (0, 0),
+    first: tuple[int, int] = (0, 0),
+) -> Array[f32, 3]:
+    """The picture of `shape`, rows first, in which each place shows what `move` finds for it in
+    `pixels`: red, green, blue and alpha, read between the four nearest pixels. What comes from
+    outside, or from beyond the horizon, is clear. The first pixel of the new picture is at
+    `corner`, a column and a row, and that of `pixels` at `first`, when either is a part of a larger
+    one."""
+    out = Array.zeros((shape[0], shape[1], 4), f32)
+    width = shape[1]
+    for row in prange(shape[0]):
+        for column in range(width):
+            x, y = float(corner[0] + column) + 0.5, float(corner[1] + row) + 0.5
+            on = _led(move.there, x, y)
+            if on[2] <= 0.0:
+                continue
+            place = _led(move.back, on[0] / on[2] + move.step[0], on[1] / on[2] + move.step[1])
+            if place[2] <= 0.0:
+                continue
+            x = place[0] / place[2] - 0.5 - float(first[0])
+            y = place[1] / place[2] - 0.5 - float(first[1])
+            color = _between(pixels, x, y)
+            if color[3] > 0.0:
+                out[row, column, 0] = f32(color[0] / color[3])
+                out[row, column, 1] = f32(color[1] / color[3])
+                out[row, column, 2] = f32(color[2] / color[3])
+                out[row, column, 3] = f32(color[3])
+    return out
+
+
+def seen(
+    box: tuple[int, int, int, int], size: tuple[int, int], move: Move
+) -> tuple[int, int, int, int]:
+    """The box of a picture of `size`, width first, that `moved` reads to fill `box`: left, top,
+    right and bottom, the last two left out. It is empty when all comes from outside."""
+    left, top, right, bottom = float(size[0]), float(size[1]), 0.0, 0.0
+    # A plane leads straight lines to straight lines, so the corners hold all between them.
+    for x in [box[0], box[2]]:
+        for y in [box[1], box[3]]:
+            on = _led(move.there, float(x), float(y))
+            if on[2] <= 0.0:
+                return (0, 0, size[0], size[1])
+            place = _led(move.back, on[0] / on[2] + move.step[0], on[1] / on[2] + move.step[1])
+            if place[2] <= 0.0:
+                return (0, 0, size[0], size[1])
+            across, down = place[0] / place[2], place[1] / place[2]
+            left, top = min(left, across - 2.0), min(top, down - 2.0)
+            right, bottom = max(right, across + 2.0), max(bottom, down + 2.0)
+    first = (int(floor(max(left, 0.0))), int(floor(max(top, 0.0))))
+    last = (int(ceil(min(right, float(size[0])))), int(ceil(min(bottom, float(size[1])))))
+    return (first[0], first[1], max(last[0], first[0]), max(last[1], first[1]))
+
+
+def _between(pixels: Array[f32, 3], x: f64, y: f64) -> tuple[f64, f64, f64, f64]:
+    """The colour of `pixels` at a place counted from the middle of the first pixel, with alpha
+    multiplied in. Outside it is clear."""
+    red, green, blue, alpha = 0.0, 0.0, 0.0, 0.0
+    if x <= -1.0 or y <= -1.0 or x >= float(pixels.shape[1]) or y >= float(pixels.shape[0]):
+        return (red, green, blue, alpha)
+    left, top = int(floor(x)), int(floor(y))
+    right, low = x - floor(x), y - floor(y)
+    for down in range(2):
+        for across in range(2):
+            share = (right if across == 1 else 1.0 - right) * (low if down == 1 else 1.0 - low)
+            row, column = top + down, left + across
+            inside = row >= 0 and row < pixels.shape[0]
+            # A place a hair off a pixel, as rounding leaves it, is on it.
+            if share > 1e-9 and inside and column >= 0 and column < pixels.shape[1]:
+                share *= f64(pixels[row, column, 3])
+                red += share * f64(pixels[row, column, 0])
+                green += share * f64(pixels[row, column, 1])
+                blue += share * f64(pixels[row, column, 2])
+                alpha += share
+    return (red, green, blue, alpha)
+
+
+def _to_corners(corners: list[tuple[f64, f64]]) -> Array[f64, 2]:
+    """The matrix that takes the square from 0 to 1 to `corners`, its corners (0, 0), (1, 0), (1, 1)
+    and (0, 1) in turn. The third number it gives is above 0 inside the square."""
+    a, b, c, d = corners[0], corners[1], corners[2], corners[3]
+    right, left = (b[0] - c[0], b[1] - c[1]), (d[0] - c[0], d[1] - c[1])
+    lean = (a[0] - b[0] + c[0] - d[0], a[1] - b[1] + c[1] - d[1])
+    whole = right[0] * left[1] - left[0] * right[1]
+    across = (lean[0] * left[1] - left[0] * lean[1]) / whole
+    down = (right[0] * lean[1] - lean[0] * right[1]) / whole
+    matrix = Array.zeros((3, 3), f64)
+    matrix[0, 0] = b[0] - a[0] + across * b[0]
+    matrix[0, 1] = d[0] - a[0] + down * d[0]
+    matrix[0, 2] = a[0]
+    matrix[1, 0] = b[1] - a[1] + across * b[1]
+    matrix[1, 1] = d[1] - a[1] + down * d[1]
+    matrix[1, 2] = a[1]
+    matrix[2, 0] = across
+    matrix[2, 1] = down
+    matrix[2, 2] = 1.0
+    return matrix
+
+
+def _inverted(matrix: Array[f64, 2]) -> Array[f64, 2]:
+    """The way back of `matrix`, but for a factor, which places do not feel."""
+    out = Array.zeros((3, 3), f64)
+    for row in range(3):
+        for column in range(3):
+            i, j = (column + 1) % 3, (column + 2) % 3
+            k, n = (row + 1) % 3, (row + 2) % 3
+            out[row, column] = matrix[i, k] * matrix[j, n] - matrix[i, n] * matrix[j, k]
+    return out
+
+
+def _led(matrix: Array[f64, 2], x: f64, y: f64) -> tuple[f64, f64, f64]:
+    """Where `matrix` takes a place, as three numbers: the first two are still to be divided by the
+    third."""
+    return (
+        matrix[0, 0] * x + matrix[0, 1] * y + matrix[0, 2],
+        matrix[1, 0] * x + matrix[1, 1] * y + matrix[1, 2],
+        matrix[2, 0] * x + matrix[2, 1] * y + matrix[2, 2],
+    )

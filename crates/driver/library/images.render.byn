@@ -1,0 +1,375 @@
+"""Pictures from nothing but numbers, as GIMP's Filters > Render menu makes (roadmap 4.8.11): noise
+that looks like clouds or marble, cells like those of skin, stone or cracked mud, regular patterns,
+and the Mandelbrot set.
+
+```python
+from images.render import noise
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    clouds = noise((800, 600), 200.0, octaves=6)
+    clouds.convert("L").save("clouds.png")
+```
+
+Each result depends on its settings and `seed` alone, however many cores work on it. The patterns
+are not those GIMP draws for the same seed.
+"""
+
+from math import isfinite
+
+from images import Image
+from images_named import color_of
+from images_render_cells import nearest, scattered
+from images_render_fractals import escapes
+from images_render_noise import lattice_noise
+from images_render_patterns import checked, painted, rippled, ruled, swayed
+
+
+class Lattice(Enum):
+    """Where the random slopes of `noise` are."""
+
+    SQUARES = 0  # Perlin's noise: many edges run straight across or down
+    TRIANGLES = 1  # simplex noise: rounder, no direction stands out
+
+
+def noise(
+    size: tuple[int, int],
+    scale: f64 = 64.0,
+    octaves: int = 1,
+    roughness: f64 = 0.5,
+    lattice: Lattice = Lattice.TRIANGLES,
+    turbulent: bool = False,
+    tileable: bool = False,
+    turn: f64 = 0.0,
+    seed: int = 0,
+) -> Raises[Image, ValueError]:
+    """Smooth noise of `size`, width first, in mode "L;F" from 0 to 1, about 0.5 on average.
+
+    Its spots are about `scale` pixels wide. Each further one of the `octaves` adds spots half as
+    wide and `roughness` times as strong, down to 2 pixels. When `turbulent`, light and dark meet
+    in dark creases, as in marble or smoke. A `tileable` one joins with itself on every side.
+    `turn` from 0 to 1 moves it smoothly and back to where it was, for an animation; halfway, light
+    and dark have changed places.
+
+    ```python
+    def main() -> Raises[None, ValueError]:
+        print(noise((64, 48), 16.0, octaves=3).to_array(f32).mean())
+    ```
+
+    # Errors
+
+    `ValueError` when a side of `size` is below 1, `scale` is below 2 pixels or not finite, there
+    are fewer than 1 of `octaves`, `roughness` is not from 0 to 1, or `turn` is not finite.
+    """
+    _check(size, scale, "scale")
+    if octaves < 1:
+        raise ValueError(f"there is at least 1 octave, not {octaves}")
+    if not (roughness >= 0.0 and roughness <= 1.0):
+        raise ValueError(f"roughness is 0 to 1, not {roughness}")
+    if not isfinite(turn):
+        raise ValueError("turn must be finite")
+    triangles = lattice == Lattice.TRIANGLES
+    return Image.fromarray(lattice_noise(
+        size, scale, octaves, roughness, triangles, turbulent, tileable, turn, seed
+    ))
+
+
+def cells(
+    size: tuple[int, int],
+    scale: f64 = 64.0,
+    rank: int = 1,
+    norm: f64 = 2.0,
+    tileable: bool = False,
+    seed: int = 0,
+) -> Raises[Image, ValueError]:
+    """How far each pixel is from the nearest of points scattered at random, in mode "L;F": 0 at a
+    point and 1 at `scale` pixels from it, or more beyond. There is one point on average in each
+    square of `scale` pixels.
+
+    `rank` 2 or 3 takes the second or third nearest point. `norm` is Minkowski's: 1 gives cells
+    like diamonds, 2 round ones, infinity square ones, and any number between is allowed.
+
+    ```python
+    def main() -> Raises[None, ValueError]:
+        near, next = cells((64, 48), 12.0).to_array(f32), cells((64, 48), 12.0, 2).to_array(f32)
+        walls = next - near  # 0 where two cells meet
+        print(walls.min() >= 0.0)
+    ```
+
+    # Errors
+
+    `ValueError` when a side of `size` is below 1, `scale` is below 2 pixels or not finite, `rank`
+    is not 1, 2 or 3, or `norm` is below 1.
+    """
+    _check_cells(size, scale, rank, norm)
+    points = scattered(size, scale, tileable, seed)
+    samples = Array.zeros((size[1], size[0]), f32)
+    width = size[0]
+    for row in prange(size[1]):
+        for column in range(width):
+            samples[row, column] = f32(nearest(points, column, row, rank, norm)[0])
+    return Image.fromarray(samples)
+
+
+def cell_colors(
+    size: tuple[int, int],
+    scale: f64 = 64.0,
+    rank: int = 1,
+    norm: f64 = 2.0,
+    tileable: bool = False,
+    seed: int = 0,
+) -> Raises[Image, ValueError]:
+    """The cells of [`cells`] with the same settings, each filled with a colour of its own at
+    random, in mode "RGB": a Voronoi diagram when `rank` is 1.
+
+    ```python
+    def main() -> Raises[None, ValueError]:
+        print(cell_colors((64, 48), 12.0).mode)
+    ```
+
+    # Errors
+
+    `ValueError` as for [`cells`].
+    """
+    _check_cells(size, scale, rank, norm)
+    points = scattered(size, scale, tileable, seed)
+    samples = Array.zeros((size[1], size[0], 3), u8)
+    width = size[0]
+    for row in prange(size[1]):
+        for column in range(width):
+            which = nearest(points, column, row, rank, norm)[1]
+            color = points.colors[which] if which >= 0 else 0
+            samples[row, column, 0] = u8(color >> 16)
+            samples[row, column, 1] = u8((color >> 8) % 256)
+            samples[row, column, 2] = u8(color % 256)
+    return Image.fromarray(samples)
+
+
+def checkerboard(
+    size: tuple[int, int],
+    tile: tuple[f64, f64] = (16.0, 16.0),
+    first: str = "black",
+    second: str = "white",
+    offset: tuple[f64, f64] = (0.0, 0.0),
+) -> Raises[Image, ValueError]:
+    """Tiles of `tile` pixels, width first, in two colours by turns, in mode "RGBA;F". The tile
+    whose upper left corner is at `offset` has the colour `first`. Tiles need not be whole pixels:
+    a pixel on an edge gets as much of each colour as covers it.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        checkerboard((640, 480), (40.0, 40.0), "teal", "ivory").save("floor.png")
+    ```
+
+    # Errors
+
+    `ValueError` when a side of `size` is below 1, one of `tile` is below 1 pixel, a number is not
+    finite, or a colour cannot be read.
+    """
+    _check_size(size)
+    _check_steps(tile, offset)
+    return Image.fromarray(painted(checked(size, tile, offset), color_of(first), color_of(second)))
+
+
+def grid(
+    size: tuple[int, int],
+    step: tuple[f64, f64] = (16.0, 16.0),
+    width: f64 = 1.0,
+    color: str = "black",
+    ground: str = "#0000",
+    offset: tuple[f64, f64] = (0.0, 0.0),
+) -> Raises[Image, ValueError]:
+    """Lines `width` pixels wide, a `step` from one to the next across and down, in mode "RGBA;F".
+    The first begin at `offset`. The `ground` between them is clear unless you name a colour, so a
+    grid can be laid on a photo.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        photo = Image.open("moon.png")
+        with_layer(photo, grid(photo.size, (50.0, 50.0), color="yellow")).save("measured.png")
+    ```
+
+    # Errors
+
+    `ValueError` when a side of `size` is below 1, one of `step` is below 1 pixel, `width` is not
+    from 0 to the smaller `step`, a number is not finite, or a colour cannot be read.
+    """
+    _check_size(size)
+    _check_steps(step, offset)
+    if not (width >= 0.0 and width <= min(step[0], step[1])):
+        raise ValueError(f"a line is at most a step wide, not {width}")
+    return Image.fromarray(painted(
+        ruled(size, step, width, offset), color_of(color), color_of(ground)
+    ))
+
+
+def ripples(
+    size: tuple[int, int], centers: list[tuple[f64, f64]], length: f64 = 16.0, phase: f64 = 0.0
+) -> Raises[Image, ValueError]:
+    """Waves around each of `centers`, in pixels, `length` pixels from crest to crest, that add up
+    where they meet, in mode "L;F" from 0 to 1. Two centres give the pattern of two slits, and one
+    far outside of the picture gives straight waves. `phase` from 0 to 1 moves them outward by one
+    wave.
+
+    ```python
+    def main() -> Raises[None, ValueError]:
+        slits = [(100.0, 80.0), (100.0, 120.0)]
+        print(ripples((400, 200), slits, 12.0).mode)
+    ```
+
+    # Errors
+
+    `ValueError` when a side of `size` is below 1, there is no centre, `length` is below 2 pixels,
+    or a number is not finite.
+    """
+    _check(size, length, "length")
+    if len(centers) == 0:
+        raise ValueError("ripples need a centre")
+    for x, y in centers:
+        if not isfinite(x + y + phase):
+            raise ValueError("a pattern must be finite")
+    return Image.fromarray(rippled(size, centers, length, phase))
+
+
+def coupled_maps(
+    size: tuple[int, int],
+    chaos: f64 = 1.75,
+    coupling: f64 = 0.3,
+    steps: int = 1,
+    unseen: int = 0,
+    seed: int = 0,
+) -> Raises[Image, ValueError]:
+    """A row of numbers that change step by step, each by itself and by its two neighbours, with
+    each row of the picture `steps` later than the one above it, in mode "L;F" from 0 to 1. It
+    shows how order and chaos live side by side, and makes cloth, bark and rain. The row goes
+    around, so the picture meets itself left and right.
+
+    At each step a number x from -1 to 1 becomes 1 - `chaos` x^2, and then takes the share
+    `coupling` of the mean of its neighbours. `chaos` is from 0 to 2: up to 1.4 all falls into a
+    rhythm, and above it most does not. `unseen` steps go by before the first row, which is drawn at
+    random.
+
+    ```python
+    def main() -> Raises[None, ValueError]:
+        cloth = coupled_maps((300, 200), 1.45, 0.4, steps=2, unseen=100)
+        print(cloth.mode)
+    ```
+
+    # Errors
+
+    `ValueError` when a side of `size` is below 1, `chaos` is not from 0 to 2, `coupling` is not
+    from 0 to 1, `steps` is not from 1 to 1000, or `unseen` not from 0 to 1,000,000.
+    """
+    _check_size(size)
+    if not (chaos >= 0.0 and chaos <= 2.0):
+        raise ValueError(f"chaos is 0 to 2, not {chaos}")
+    if not (coupling >= 0.0 and coupling <= 1.0):
+        raise ValueError(f"coupling is 0 to 1, not {coupling}")
+    if steps < 1 or steps > 1000:
+        raise ValueError(f"steps is 1 to 1000, not {steps}")
+    if unseen < 0 or unseen > 1_000_000:
+        raise ValueError(f"unseen is 0 to 1000000, not {unseen}")
+    return Image.fromarray(swayed(size, chaos, coupling, steps, unseen, seed))
+
+
+def mandelbrot(
+    size: tuple[int, int],
+    center: tuple[f64, f64] = (-0.75, 0.0),
+    width: f64 = 3.5,
+    rounds: int = 256,
+) -> Raises[Image, ValueError]:
+    """The Mandelbrot set, in mode "L;F": how many of `rounds` it takes until squaring z and
+    adding c, the place of the pixel, sends z away for good, as a share of them, with parts of a
+    round. It is 1 where z stays.
+    [`color_by_brightness`](image-fills.md#colours-by-brightness) gives it colours.
+
+    `center` is the number c in the middle, with its imaginary part growing upward, and `width`
+    how much of the plane the picture is wide. Zoom in with a smaller `width` and more `rounds`,
+    down to about 1e-13, where the pixels get closer than the numbers of an `f64`.
+
+    ```python
+    def main() -> Raises[None, ValueError]:
+        shares = mandelbrot((70, 40)).to_array(f32)
+        print(shares[20, 35, 0], shares[0, 0, 0] < 0.02)
+    ```
+
+    # Errors
+
+    `ValueError` when a side of `size` is below 1, `width` is not above 0, `rounds` is below 1, or
+    a number is not finite.
+    """
+    _check_plane(size, center, width, rounds)
+    return Image.fromarray(escapes(size, center, width, None, rounds))
+
+
+def julia(
+    size: tuple[int, int],
+    c: tuple[f64, f64],
+    center: tuple[f64, f64] = (0.0, 0.0),
+    width: f64 = 3.5,
+    rounds: int = 256,
+) -> Raises[Image, ValueError]:
+    """The Julia set of `c`: as [`mandelbrot`], but the pixel is where z begins, and `c` is the same
+    everywhere. Those of a `c` near the edge of the Mandelbrot set are the richest.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        julia((700, 500), (-0.8, 0.156)).convert("L").save("dragon.png")
+    ```
+
+    # Errors
+
+    `ValueError` as for [`mandelbrot`], or when `c` is not finite.
+    """
+    _check_plane(size, center, width, rounds)
+    if not isfinite(c[0] + c[1]):
+        raise ValueError("a place in the plane must be finite")
+    return Image.fromarray(escapes(size, center, width, c, rounds))
+
+
+def _check_plane(
+    size: tuple[int, int], center: tuple[f64, f64], width: f64, rounds: int
+) -> Raises[None, ValueError]:
+    """`ValueError` unless a part of the complex plane can be drawn with these settings."""
+    _check_size(size)
+    if not isfinite(center[0] + center[1]):
+        raise ValueError("a place in the plane must be finite")
+    if not (width > 0.0 and isfinite(width)):
+        raise ValueError(f"width is above 0, not {width}")
+    if rounds < 1:
+        raise ValueError(f"there is at least 1 round, not {rounds}")
+
+
+def _check_steps(
+    step: tuple[f64, f64], offset: tuple[f64, f64]
+) -> Raises[None, ValueError]:
+    """`ValueError` unless a pattern can repeat every `step` pixels from `offset` on."""
+    if not isfinite(step[0] + step[1] + offset[0] + offset[1]):
+        raise ValueError("a pattern must be finite")
+    if step[0] < 1.0 or step[1] < 1.0:
+        raise ValueError(f"a pattern repeats after 1 pixel or more, not {min(step[0], step[1])}")
+
+
+def _check_cells(
+    size: tuple[int, int], scale: f64, rank: int, norm: f64
+) -> Raises[None, ValueError]:
+    """`ValueError` unless there can be cells with these settings."""
+    _check(size, scale, "scale")
+    if rank < 1 or rank > 3:
+        raise ValueError(f"rank is 1, 2 or 3, not {rank}")
+    if not (norm >= 1.0):
+        raise ValueError(f"norm is at least 1, not {norm}")
+
+
+def _check(size: tuple[int, int], length: f64, name: str) -> Raises[None, ValueError]:
+    """`ValueError` unless there can be a picture of `size` with parts of `length` pixels, the
+    setting called `name`."""
+    _check_size(size)
+    if not (length >= 2.0 and isfinite(length)):
+        raise ValueError(f"{name} is at least 2 pixels, not {length}")
+
+
+def _check_size(size: tuple[int, int]) -> Raises[None, ValueError]:
+    """`ValueError` unless there can be a picture of `size`."""
+    if size[0] < 1 or size[1] < 1:
+        raise ValueError(f"a picture has at least one pixel, not {size[0]} by {size[1]}")
