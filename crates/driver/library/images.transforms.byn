@@ -28,6 +28,8 @@ from math import cos, isfinite, nan, radians, sin
 from images import Image
 from images_depth import from_float, to_float
 from images_kernels import Kernel as Kernel
+from images_points import Motion as Motion
+from images_points import fitted
 from images_resample import divided
 from images_resample import multiplied as with_alpha
 from images_warp import Clamp as Clamp
@@ -129,6 +131,24 @@ class Transform(Struct):
                 forward[i, j] = matrix[i, j]
         return _checked(forward)
 
+    def from_points(
+        old: Array[f64, 2], new: Array[f64, 2], motion: Motion = Motion.SIMILAR
+    ) -> Raises[Transform, ValueError]:
+        """The transform that takes the places `old` nearest to the places `new`: the same stars in
+        two frames, or the four corners of a page and where they should be. Both are n by 2, an x
+        and a y in each row, and row by row the same thing. `motion` is the kind of transform.
+
+        The sum of the squared distances left is the least there is, and no pair is thrown out, so
+        one wrong pair spoils it. `apply` shows how far off each place ends.
+
+        # Errors
+
+        `ValueError` for lists of other shapes, or too short for `motion`; for a number that is not
+        finite; and for places that do not settle the transform, such as stars on one line for
+        `AFFINE`.
+        """
+        return _checked(fitted(old, new, motion))
+
     def then(self, other: Transform) -> Raises[Transform, ValueError]:
         """This transform and `other` after it, as one. Joining them first and resampling once
         keeps more detail than resampling twice.
@@ -151,6 +171,15 @@ class Transform(Struct):
         across = m[0, 0] * x + m[0, 1] * y + m[0, 2]
         down = m[1, 0] * x + m[1, 1] * y + m[1, 2]
         return (across / depth, down / depth)
+
+    def apply(self, places: Array[f64, 2]) -> Array[f64, 2]:
+        """Where each of `places` goes, an x and a y in each row."""
+        out: Array[f64, 2] = Array.zeros((places.shape[0], 2))
+        for i in range(places.shape[0]):
+            x, y = self.apply(places[i, 0], places[i, 1])
+            out[i, 0] = x
+            out[i, 1] = y
+        return out
 
     @property
     def matrix(self) -> Array[f64, 2]:

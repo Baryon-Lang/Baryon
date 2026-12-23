@@ -1,4 +1,4 @@
-//! `images.transforms` (roadmap 4.8.9.2), built and run: moves of small pictures against a
+//! `images.transforms` (roadmap 4.8.9.2 and 4.8.9.3), built and run: moves of small pictures against a
 //! `NumPy` program written from the published formulas, drawn stars and noise, the errors, and the
 //! reference page's programs. The programs and `record.py` are in
 //! `tests/fixtures/image_transforms`.
@@ -8,7 +8,7 @@ use std::fs;
 use std::io;
 
 /// Builds the package `name` of one file, `main.byn` holding `text`, runs it with `moves.txt`
-/// beside it, and gives what it prints.
+/// and `points.txt` beside it, and gives what it prints.
 ///
 /// # Errors
 ///
@@ -17,6 +17,8 @@ fn printed(name: &str, text: &str) -> io::Result<String> {
     let directory = package(name, &[("main.byn", text)])?;
     let moves = include_str!("../fixtures/image_transforms/moves.txt");
     fs::write(directory.join("moves.txt"), moves)?;
+    let points = include_str!("../fixtures/image_transforms/points.txt");
+    fs::write(directory.join("points.txt"), points)?;
     let (output, program) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = program_command(&program).current_dir(&directory).output()?;
@@ -49,6 +51,31 @@ misshapen: the matrix is 3 by 3 or 2 by 3, not 2 by 2
 no size: height and width must be > 0
 no shape: height and width must be > 0
 nothing: cannot resample an empty picture
+";
+
+/// The transforms found between 45 pairs of lists of places are `SciPy`'s, and each misuse raises
+/// its error.
+#[test]
+fn transforms_from_points_are_the_best_ones() -> io::Result<()> {
+    let found = printed(
+        "image-transforms-points",
+        include_str!("../fixtures/image_transforms/points.byn"),
+    )?;
+    assert_eq!(found, POINTS);
+    Ok(())
+}
+
+/// What `points.byn` prints when every check passes.
+const POINTS: &str = "\
+45 transforms as SciPy finds them
+two lengths: old and new must both be n by 2
+too few: this motion needs at least 4 pairs of places, not 3
+one place: the old places are all the same
+to one place: the new places are all the same
+not finite: every place must be finite
+on a line: the places do not settle the transform: are they on one line?
+on a line: the places do not settle the transform: are they on one line?
+swapped: no perspective shows all these places: are two of them swapped?
 ";
 
 /// What moving does to stars, their sums and noise is what the reference page's tables say.
@@ -117,6 +144,6 @@ fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
         let name = format!("image-transforms-page-{programs}");
         assert_eq!(printed(&name, program)?, expected);
     }
-    assert_eq!(programs, 3);
+    assert_eq!(programs, 4);
     Ok(())
 }

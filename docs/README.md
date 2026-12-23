@@ -52,6 +52,8 @@ each as written, so every program in them builds and prints what the page shows.
     camera frame into light with an error for every pixel, measures stars that overlap, fits a
     galaxy's emission lines and draws a finding chart, each program beside its AstroPy and
     Photutils version.
+16. [Line up two frames of the same stars](guide/astronomy-align.md) finds the stars in two
+    exposures, works out how the telescope drifted, and moves one frame onto the other.
 
 To work in an editor, [Coding Baryon in VS Code](guide/vscode.md) sets up VS Code and walks
 through a first program there.

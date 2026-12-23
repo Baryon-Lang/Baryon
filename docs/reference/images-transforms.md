@@ -13,8 +13,9 @@ file.
 | [`Transform.shear(x, y=0, center=(0, 0))`](#transforms) | Slants |
 | [`Transform.resizing(size, new_size)`](#transforms) | Takes a picture of one size to another, edge onto edge |
 | [`Transform.from_matrix(matrix)`](#transforms) | Any 3 by 3 matrix, perspective included |
+| [`Transform.from_points(old, new, motion=Motion.SIMILAR)`](#a-transform-from-points) | The best transform between two lists of places |
 | [`move.then(other)`, `move.inverse()`](#transforms) | Two transforms as one, and the way back |
-| [`move.apply(x, y)`, `move.matrix`](#transforms) | Where a place goes, and the matrix |
+| [`move.apply(x, y)`, `move.apply(places)`, `move.matrix`](#transforms) | Where a place goes, or each row of an array, and the matrix |
 | [`resample(image, move, size=None, kernel=Kernel.CUBIC, clamp=Clamp.NONE)`](#resampling) | An `Image` moved |
 | [`resample(array, move, shape=None, kernel=..., clamp=..., fill=nan, conserve_flux=False)`](#resampling) | An array moved |
 | [`Kernel`](#which-kernel) | How a new pixel is read from the old ones |
@@ -78,6 +79,50 @@ upper left corner of a picture is therefore (-0.5, -0.5), and its middle is
 
 A transform that leaves only a line or a point, such as `scaling(0.0)`, raises `ValueError`, and so
 does a number that is not finite.
+
+## A transform from points
+
+`Transform.from_points(old, new, motion)` finds the transform that takes the places `old` nearest to
+the places `new`. Both are arrays of n rows and 2 columns, an x and a y in each row, and the same
+row is the same thing: a star in two frames, or a corner of a page and where it should be.
+
+| `Motion` | What it may do | Pairs needed |
+| --- | --- | --- |
+| `SHIFT` | Shift | 1 |
+| `RIGID` | Shift and turn | 2 |
+| `SIMILAR`, the default | Shift, turn and one scale | 2 |
+| `AFFINE` | Shift, turn, shear, and a scale each way | 3 |
+| `PERSPECTIVE` | Any 3 by 3 matrix | 4 |
+
+"Nearest" is the least sum of squared distances in the new picture. Take the motion with the least
+freedom that describes what happened: more freedom fits the errors of the places too. No pair is
+thrown out, so check what is left, `move.apply(old) - new`, for a wrong one. `ValueError` says when
+the places do not settle the transform, such as stars on one line for `AFFINE`.
+
+[Line up two frames](../guide/astronomy-align.md) does this with stars. Four corners straighten a page
+photographed from the side:
+
+```python
+from images import Image
+from images.transforms import Kernel, Motion, Transform, resample
+
+
+def main() -> Raises[None, ValueError]:
+    photo = Image.fromarray(Array.fill((300, 400), u8(200)))
+    corners = Array([[80.0, 40.0], [330.0, 70.0], [350.0, 260.0], [60.0, 240.0]])
+    page = Array([[0.0, 0.0], [209.0, 0.0], [209.0, 296.0], [0.0, 296.0]])
+    straight = Transform.from_points(corners, page, Motion.PERSPECTIVE)
+    x, y = straight.apply(330.0, 70.0)
+    print(f"the upper right corner goes to {x:.1f}, {abs(y):.1f}")
+    print(resample(photo, straight, (210, 297), Kernel.LANCZOS).size)
+```
+
+It prints:
+
+```text
+the upper right corner goes to 209.0, 0.0
+(210, 297)
+```
 
 ## Resampling
 
@@ -240,6 +285,9 @@ The kernels are Keys's cubic with a = -1/2 (1981), Mitchell and Netravali's with
 and Lanczos's window with a reach of 3 (Duchon, 1979). Widening them when a picture shrinks is
 Turkowski's method (*Filters for Common Resampling Tasks*, 1990). For a picture that is turned as
 well, the scale along an old axis is taken as the length of the step one new pixel makes along it.
+`from_points` uses the closed form of Umeyama (*Least-Squares Estimation of Transformation Parameters
+Between Two Point Patterns*, 1991) for turns, and for a perspective the linear solution of Hartley
+(*In Defense of the Eight-Point Algorithm*, 1997) followed by Gauss-Newton steps.
 The rules for NaN, for the edge and for the clamps are Baryon's own.
 
 ## How it is checked
@@ -248,5 +296,6 @@ The rules for NaN, for the edge and for the clamps are Baryon's own.
 transforms, two of them perspectives, with every kernel and clamp, with holes, and with
 `conserve_flux`. Each new pixel is compared with a NumPy program written from the papers' formulas,
 to 1 part in a billion. `Transform.resizing` gives `Image.resize`'s pixels, which are Pillow's, to
-3 parts in a million of white in `f32`. A flat field with holes stays flat to 13 digits. The tables
+3 parts in a million of white in `f32`. 45 transforms from points, exact and with scatter, are
+SciPy's `least_squares` to 1e-5 pixels at the corners of a frame of 2000 by 1500. A flat field with holes stays flat to 13 digits. The tables
 above are printed again and compared, and every program on this page is run.
