@@ -25,12 +25,8 @@ program prints `done` or every value that differs.
 Every value agrees to the bit with AstroPy running on Baryon's correctly rounded functions, as the
 values were recorded ([how](../rounded/README.md)).
 
-Baryon's functions have the same bits on every platform. The macOS bounds come from before they
-did and stay until roadmap 3.31.3 drops them: on macOS the test accepts an
-angle within one microarcsecond of the recorded one (the chief designer, 2026-12-13, card 169),
-and any other value, a distance, a position in metres, an airmass or a unit vector's part,
-within 1e-13 of it, relative to the value or 1, whichever is larger, as `quad_weight.rs` does
-for SciPy's values (the chief designer, 2026-12-13).
+Baryon's functions have the same bits on every platform, so the test asks for every bit on macOS as
+on Linux.
 
 Three more of NumPy's choices on that machine are followed exactly, and may differ on another:
 a 3×3 matrix product forms each element with two fused multiply-adds, `numpy.einsum` adds a

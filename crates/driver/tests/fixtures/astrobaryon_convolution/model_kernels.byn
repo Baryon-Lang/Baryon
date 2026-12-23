@@ -1,7 +1,7 @@
 """`Model1DKernel` and `Model2DKernel` against the 160 kernels AstroPy 8.0.3 recorded in
 `models.txt` (see `record_models.py`). Each weight must equal AstroPy's to within the relative
-bound on the first line of `tolerance.txt`, 0 where the C library is glibc, and each mode
-AstroPy refuses must raise its message. Prints `done`, or each weight or error that differs."""
+bound on the first line of `tolerance.txt`, 0, and each mode AstroPy refuses must raise its
+message. Prints `done`, or each weight or error that differs."""
 
 from astrobaryon.convolution import Kernel1D, Kernel2D, Model1DKernel, Model2DKernel
 from astrobaryon.modeling.models import (

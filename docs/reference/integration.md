@@ -198,10 +198,9 @@ error: `"tan"` is not a `weight` that `quad` takes
    = note: `weight` takes "cos", "sin", "cauchy", "alg", "alg-loga", "alg-logb", "alg-log"
 ```
 
-The integral and its error have SciPy's bits wherever SciPy gives a defined result. The
-routines call `math.cos`, `math.sin`, `pow` and `math.log` for the weight, so on a system whose
-mathematical library rounds those differently from Linux's, such as macOS, a result can differ
-from SciPy's on Linux in its last bits.
+The integral and its error have SciPy's bits wherever SciPy gives a defined result. The routines
+call `math.cos`, `math.sin`, `pow` and `math.log` for the weight, which Baryon [rounds
+correctly](array-functions.md#correct-rounding), so a result is the same on every platform.
 
 - **`"cos"` and `"sin"`** run QAWO on a finite interval: the modified Clenshaw-Curtis rule of
   degree 24 on pieces where ω times the half-length exceeds 2, against Chebyshev moments of

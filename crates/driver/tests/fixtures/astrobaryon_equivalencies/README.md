@@ -18,10 +18,7 @@ python3 record_public.py
 python3 names.py
 ```
 
-Every check asks for AstroPy's value to the last bit where the maths library is glibc's, as on
-the Linux x86_64 machine that recorded them. Elsewhere the test sets the program's `SAME_LIBM`
-to 0 and `check` allows `SLACK`, 1e-14 of the value, since the Doppler and brightness
-conversions go through `pow` and `sqrt`.
+Every check asks for AstroPy's value to the last bit.
 
 The values come from fixed seeds, so the files come out the same each time. `equivalencies.byn`
 imports the library's equivalency files as its own modules, to reach the functions by unit that

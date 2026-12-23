@@ -10,13 +10,13 @@ change from catalog coordinates to where a telescope points. AstroPy calls it th
 for its time and coordinate work, and AstroBaryon builds on this module the same way (roadmap
 3.31).
 
-`erfa` keeps `pyerfa`'s names, argument order and result order
-([decision 0039](../decisions/0039-astrobaryon-keeps-astropy-names.md)), so a `pyerfa` call ports
-by writing `from erfa import ...` and leaving the call alone. The port follows ERFA 2.0.1 step for
-step, in ERFA's order of operations. Every routine passes the test of the same name in ERFA's
-own `t_erfa_c.c`, and the tests also run the main chains, from UTC to TT, precession-nutation,
-sidereal time, the ephemerides, and catalog place to observed place and back, on random inputs:
-on Linux every result is `pyerfa`'s to the last bit (see [Accuracy](#accuracy) for macOS).
+`erfa` keeps `pyerfa`'s names, argument order and result order ([decision
+0039](../decisions/0039-astrobaryon-keeps-astropy-names.md)), so a `pyerfa` call ports by writing
+`from erfa import ...` and leaving the call alone. The port follows ERFA 2.0.1 step for step, in
+ERFA's order of operations. Every routine passes the test of the same name in ERFA's own
+`t_erfa_c.c`, and the tests also run the main chains, from UTC to TT, precession-nutation, sidereal
+time, the ephemerides, and catalog place to observed place and back, on random inputs: every result
+is `pyerfa`'s to the last bit ([Accuracy](#accuracy)).
 
 ## A worked example
 
@@ -158,8 +158,7 @@ multiply and an add unless the code calls `fma`. An ordinary `pyerfa` calls the 
 `cos` and `atan2`, so its results can differ by a unit or two in the last place, for 0.1 to 1.5% of
 calls by routine.
 
-The tests allow no difference on Linux, and still allow 10⁻¹⁴ of a result's size (of 1, for a result
-smaller than 1) on macOS until a run there has confirmed that it can go (roadmap 3.31.3).
+The tests allow no difference, on Linux or macOS.
 
 ## Limits
 

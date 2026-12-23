@@ -1,7 +1,7 @@
-"""`astrobaryon.wcs` against the 180 systems AstroPy 8.0.3 recorded in `wcs.txt` (see
-`record.py`): the world coordinates of 40 pixels each within 1e-11 degrees, and the pixels
-those map back to within 1e-9 pixels, NaN meeting NaN, the pixel scales to the bit and the
-area within `tolerance.txt`, relative: 0 on Linux. Prints `done`, or the largest differences."""
+"""`astrobaryon.wcs` against the 180 systems AstroPy 8.0.3 recorded in `wcs.txt` (see `record.py`):
+the world coordinates of 40 pixels each within 1e-11 degrees, and the pixels those map back to
+within 1e-9 pixels, NaN meeting NaN, the pixel scales to the bit and the area within
+`tolerance.txt`, relative: 0, the bit. Prints `done`, or the largest differences."""
 
 from math import isnan, nan
 

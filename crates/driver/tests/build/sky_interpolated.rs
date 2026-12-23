@@ -1,9 +1,7 @@
 //! `SkyCoord.transform_to(frame, erfa_astrom=...)` (roadmap 4.2.4.6), built and run beside
-//! `AstroPy` 8.0.3's `ErfaAstromInterpolator`: 1,165 lines, each the same, digit for digit, on
-//! Linux and, elsewhere, within the bounds `sky_coord.rs` sets. The program and its expected
-//! output are written by `tests/fixtures/sky_interpolated/generate.py`.
+//! `AstroPy` 8.0.3's `ErfaAstromInterpolator`: 1,165 lines, each the same, digit for digit. The
+//! program and its expected output are written by `tests/fixtures/sky_interpolated/generate.py`.
 
-use super::sky_coord::close;
 use super::{baryon_build, package, stderr};
 use std::io;
 use std::process::Command;
@@ -29,14 +27,7 @@ fn interpolated_transforms_match_astropy() -> io::Result<()> {
     let program = include_str!("../fixtures/sky_interpolated/main.byn");
     let expected = include_str!("../fixtures/sky_interpolated/expected.txt");
     let got = printed("sky-interpolated", program)?;
-    if cfg!(target_os = "linux") {
-        assert_eq!(got, expected);
-    } else {
-        assert_eq!(got.lines().count(), expected.lines().count());
-        for (got, want) in got.lines().zip(expected.lines()) {
-            close(got, want);
-        }
-    }
+    assert_eq!(got, expected);
     Ok(())
 }
 
@@ -58,13 +49,7 @@ fn the_reference_s_interpolation_example_runs() -> io::Result<()> {
     let program = block(page, "```python\n");
     let expected = block(page, "```text\n");
     let got = printed("sky-interpolated-example", program)?;
-    if cfg!(target_os = "linux") {
-        assert_eq!(got, expected);
-    } else {
-        for (got, want) in got.lines().zip(expected.lines()) {
-            close(got, want);
-        }
-    }
+    assert_eq!(got, expected);
     Ok(())
 }
 
