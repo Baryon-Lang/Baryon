@@ -153,7 +153,8 @@ chapter, which features `baryon build` compiles into a working program and which
 | [Clocks: `time`](time.md) | `time.perf_counter`, `time.monotonic` and `time.time`, for timing a program's phases |
 | [Data files](data-files.md) | Text tables, NumPy's `.npy` files, FITS, NetCDF and HDF5, each with its Python library's names: `Array.loadtxt`, `Array.save`, `fits.getdata`, `netCDF4.Dataset` and `h5by.File` |
 | [HDF5 files](hdf5-files.md) | `h5by.File`: an HDF5 file read and written with h5py's names, byte for byte as h5py writes it, with the errors, the cost and the differences from h5py |
-| [Image filters and layers](image-filters.md) | The `images.filters` and `images.layers` modules: levels, contrast, hue and saturation, blurs, sharpening, and one picture on another through 33 blend modes |
+| [Image colours](image-colors.md) | The colour adjustments of `images.filters`: levels, curves, greys, hues, tints, colour maps, and colours taken apart into another model |
+| [Image filters and layers](image-filters.md) | The `images.filters` and `images.layers` modules: how filters treat a picture's mode, blurs, sharpening, and one picture on another through 33 blend modes |
 | [Image selections](image-selections.md) | The `images.selections` module: a part of a picture by shape or by colour, soft edges, and filters and layers limited to it |
 | [Images](images.md) | The `images` module: PNG files opened, converted and saved with Pillow's names, and their pixels as arrays of `u8`, `u16` or `f32` |
 | [Plotting](plotting.md) | The `byplot` and `ticker` modules: line, scatter, bar, histogram, image and contour plots with matplotlib's names and look, saved as SVG, PNG or PDF |

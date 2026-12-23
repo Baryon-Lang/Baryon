@@ -1,0 +1,37 @@
+"""Internal file of the image library (roadmap 4.8.10.1): the checks of settings that the filters
+share. A program cannot import this file.
+"""
+
+from math import isfinite
+
+
+def check_finite(setting: f64) -> Raises[None, ValueError]:
+    """Refuses a setting that is infinite or not a number."""
+    if not isfinite(setting):
+        raise ValueError("a setting must be finite")
+
+
+def check_radius(radius: f64) -> Raises[None, ValueError]:
+    """Refuses a radius that is not a distance."""
+    check_finite(radius)
+    if radius < 0.0:
+        raise ValueError("radius must be >= 0")
+
+
+def check_signed(name: str, setting: f64) -> Raises[None, ValueError]:
+    """Refuses a setting, called `name`, outside -1 to 1."""
+    if not (setting >= -1.0 and setting <= 1.0):
+        raise ValueError(f"{name} is -1 to 1, not {setting}")
+
+
+def check_share(name: str, setting: f64) -> Raises[None, ValueError]:
+    """Refuses a setting, called `name`, outside 0 to 1."""
+    if not (setting >= 0.0 and setting <= 1.0):
+        raise ValueError(f"{name} is 0 to 1, not {setting}")
+
+
+def check_three(settings: tuple[f64, f64, f64]) -> Raises[None, ValueError]:
+    """`check_finite` for three settings, one for each of red, green and blue."""
+    check_finite(settings[0])
+    check_finite(settings[1])
+    check_finite(settings[2])

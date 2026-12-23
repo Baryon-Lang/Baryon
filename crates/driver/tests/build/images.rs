@@ -514,7 +514,7 @@ fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
 /// # Errors
 ///
 /// As for `printed`.
-fn page_holds(title: &str, page: &str, count: usize) -> io::Result<()> {
+pub(super) fn page_holds(title: &str, page: &str, count: usize) -> io::Result<()> {
     let mut programs = 0;
     for part in page.split("```python\n").skip(1) {
         let (program, rest) = part.split_once("```").unwrap_or((part, ""));

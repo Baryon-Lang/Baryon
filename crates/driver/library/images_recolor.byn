@@ -12,14 +12,14 @@ from images_colors import encoded, hsv_to_rgb, linear, rgb_to_hsv
 from images_tones import luminance
 
 
-class HueRange(Struct):
+class HueRange(Struct, Copy):
     """Part of the colour wheel."""
 
     start: f64  # the hue it begins at, in degrees
     sweep: f64  # how many degrees it goes on for, -360 to 360: below 0 it goes the other way
 
 
-class Greys(Struct):
+class Greys(Struct, Copy):
     """What Rotate Colors does with greys and with colours that are nearly grey."""
 
     below: f64  # a colour with less saturation than this counts as grey; with 0 none does

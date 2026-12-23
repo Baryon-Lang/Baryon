@@ -2,14 +2,12 @@
 
 `images.filters` changes how a picture from [`images`](images.md) looks, with the adjustments of
 GIMP's Colors menu and the effects of its Filters menu. `images.layers` lays one picture on another
-through a blend mode. Both are a first draft of six filters and one function for layers; the rest
-follow in [roadmap](../../ROADMAP.md) 4.8.
+through a blend mode. Both are a first draft; what is still to come is in
+[roadmap](../../ROADMAP.md) 4.8.
 
 | Name | What it does |
 | --- | --- |
-| [`levels(image, low_input=0.0, high_input=1.0, gamma=1.0, low_output=0.0, high_output=1.0)`](#adjusting-colours) | Stretches a range of brightness over another |
-| [`brightness_contrast(image, brightness=0.0, contrast=0.0)`](#adjusting-colours) | Makes it brighter and its contrast stronger |
-| [`hue_saturation(image, hue=0.0, saturation=0.0, lightness=0.0)`](#adjusting-colours) | Turns the hues and makes colours stronger or paler |
+| [Colour adjustments](image-colors.md) | 24 functions, from `levels` and `curves` to `decompose`, which have a page of their own |
 | [`gaussian_blur(image, radius=2.0, exact=False)`](#blurring-and-sharpening) | Puts it out of focus |
 | [`median_blur(image, radius=3)`](#blurring-and-sharpening) | Removes specks and keeps edges |
 | [`unsharp_mask(image, radius=3.0, amount=0.5, threshold=0.0)`](#blurring-and-sharpening) | Sharpens it |
@@ -74,22 +72,10 @@ row can turn a smooth sky into bands. `convert("RGB;16")` first, as above, keeps
 steps, and `convert("RGB;F")` keeps values above white and below black as well.
 
 Samples are taken to be sRGB numbers, as nearly every file holds
-([light is not linear in these numbers](images.md#pixels-as-numbers)). The blurs, sharpening,
-brightness and layers turn them into light, work on that and turn it back, as GIMP does. Levels and
-hue-saturation work on the numbers themselves, as GIMP does too.
-
-## Adjusting colours
-
-Brightness runs from 0, black, to 1, white, whatever the mode.
-
-- `levels` makes `low_input` as dark as `low_output` and `high_input` as bright as `high_output`.
-  What is outside goes further, and an 8-bit or 16-bit picture clips it. `gamma` above 1 brightens
-  the middle. With the two inputs the wrong way round it makes a negative.
-- `brightness_contrast` takes two settings from -1 to 1. A brightness of 1 goes half the way to
-  white. A contrast of -1 leaves one grey, and 1 leaves only black and white.
-- `hue_saturation` turns every hue by `hue` degrees, so that 120 makes red green. A `saturation` of
-  -1 leaves greys and 1 doubles it, as far as it goes. `lightness` goes to white at 1 and to black
-  at -1.
+([light is not linear in these numbers](images.md#pixels-as-numbers)). The blurs, sharpening and
+layers turn them into light, work on that and turn it back, as GIMP does.
+[Image colours](image-colors.md) says which of the adjustments work on light and which on the
+numbers themselves.
 
 ## Blurring and sharpening
 
@@ -165,16 +151,14 @@ It prints:
 
 | What went wrong | Error |
 | --- | --- |
-| A share outside its range, a `radius` or `threshold` below 0, a `gamma` of 0 or less, two equal inputs, or a setting that is infinite or not a number | `ValueError`, which names the setting |
+| A share outside its range, a `radius` or `threshold` below 0, or a setting that is infinite or not a number | `ValueError`, which names the setting |
 | A layer of another size | `ValueError`: `images do not match` |
 
 ## Cost
 
-On 4 cores, a photograph of 24 million 8-bit pixels takes 0.4 seconds for `levels` and
-`brightness_contrast`, 1.0 for `gaussian_blur` at any radius with 0.6 GB of memory, 1.9 for
-`unsharp_mask` with 1.2 GB, 0.6 for `hue_saturation`, and 0.7 for `with_layer` with 0.6 GB. A 16-bit
-picture takes somewhat longer. A float one takes several times as long for the first two, since it
-has too many samples for a table.
+On 4 cores, a photograph of 24 million 8-bit pixels takes 1.0 second for `gaussian_blur`
+at any radius with 0.6 GB of memory, 1.9 for `unsharp_mask` with 1.2 GB, and 0.7 for `with_layer`
+with 0.6 GB. A 16-bit picture takes somewhat longer.
 
 Seconds of a Gaussian blur on one core, for standard deviations of 1, 5 and 50 pixels:
 
