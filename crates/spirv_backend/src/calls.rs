@@ -136,6 +136,16 @@ impl<'db> Function<'_, '_, 'db> {
             let root = self.routine(Name::SquareRoot(bits), &values);
             return self.write(destination, root);
         }
+        if let (MathFunction::TruncatedRemainder, Number::Float(bits)) = (function, number) {
+            let remainder = self.routine(Name::Remainder(bits), &values);
+            return self.write(destination, remainder);
+        }
+        if let (MathFunction::CopySign, Number::Float(bits), [x, y]) =
+            (function, number, &values[..])
+        {
+            let signed = self.copy_sign(bits, *x, *y);
+            return self.write(destination, signed);
+        }
         let extended = match (function, number) {
             (MathFunction::Fabs, Number::Float(_)) => Extended::FAbs,
             (MathFunction::Floor, Number::Float(_)) => Extended::Floor,

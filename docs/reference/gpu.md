@@ -180,9 +180,9 @@ things:
   reductions](parallel-loops.md#reproducible-reductions)). Sums of whole numbers, `min` and `max`
   are the host's.
 - **Numbers too small to be normal**, below about 1e-308 in `f64` and 1e-38 in `f32`, may become
-  zero in `+`, `-` and `*`, where the card does so.
+  zero in `+`, `-`, `*`, `//` and `%`, where the card does so.
 
-Division and `math.sqrt` are rounded correctly on every card. Vulkan lets a card be off in the
-last bits of both, so Baryon computes them itself, which costs more than the card's own: where a
-loop divides many times by one number, multiply by `1.0 / x` instead if the last bit does not
-matter.
+Division, `//`, `%`, `math.fmod` and `math.sqrt` give the host's result on every card. Vulkan
+lets a card be off in the last bits of these, so Baryon computes them itself, which costs more than
+the card's own: where a loop divides many times by one number, multiply by `1.0 / x` instead if the
+last bit does not matter.

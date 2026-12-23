@@ -19,20 +19,20 @@ use crate::routine::Routine;
 
 /// The layout of a float `bits` wide.
 #[derive(Clone, Copy)]
-struct Format {
+pub(crate) struct Format {
     /// Its width.
     bits: u32,
     /// The digits after the point.
-    fraction: u32,
+    pub(crate) fraction: u32,
     /// What the exponent field of 1.0 holds.
-    bias: u64,
+    pub(crate) bias: u64,
     /// What the exponent field of infinity holds.
     top: u64,
 }
 
 impl Format {
     /// The format of a float 32 or 64 bits wide.
-    fn new(bits: u32) -> Self {
+    pub(crate) fn new(bits: u32) -> Self {
         if bits == 32 {
             Self {
                 bits,
@@ -53,19 +53,21 @@ impl Format {
 
 /// A float taken apart.
 #[derive(Clone, Copy)]
-struct Parts {
+pub(crate) struct Parts {
     /// The sign bit, where the float has it.
-    sign: Id,
+    pub(crate) sign: Id,
+    /// Every other bit.
+    pub(crate) magnitude: Id,
     /// The exponent field, as if exponents went below 1 instead of numbers being subnormal.
-    exponent: Id,
+    pub(crate) exponent: Id,
     /// The digits, the one before the point included. Meaningless for zero.
-    mantissa: Id,
+    pub(crate) mantissa: Id,
     /// Whether it is zero.
-    zero: Id,
+    pub(crate) zero: Id,
     /// Whether it is an infinity.
-    infinite: Id,
+    pub(crate) infinite: Id,
     /// Whether it is not a number.
-    nan: Id,
+    pub(crate) nan: Id,
 }
 
 /// Writes the division of floats `bits` wide and returns what to call it by.
@@ -158,7 +160,7 @@ fn bits_of(r: &mut Routine<'_>, format: Format, value: Id) -> Id {
 }
 
 /// The float whose bits are `value`, or a NaN where `undefined` holds.
-fn or_nan(r: &mut Routine<'_>, format: Format, undefined: Id, value: Id) -> Id {
+pub(crate) fn or_nan(r: &mut Routine<'_>, format: Format, undefined: Id, value: Id) -> Id {
     let quiet = (format.top << format.fraction) | (1 << (format.fraction - 1));
     let quiet = r.word(quiet);
     let value = r.choose(undefined, quiet, value);
@@ -172,7 +174,7 @@ fn or_nan(r: &mut Routine<'_>, format: Format, undefined: Id, value: Id) -> Id {
 }
 
 /// Takes the float `value` apart.
-fn take_apart(r: &mut Routine<'_>, format: Format, value: Id) -> Parts {
+pub(crate) fn take_apart(r: &mut Routine<'_>, format: Format, value: Id) -> Parts {
     let bits = bits_of(r, format, value);
     let sign = r.word(1 << (format.bits - 1));
     let sign = r.integer(Opcode::BitwiseAnd, bits, sign);
@@ -196,6 +198,7 @@ fn take_apart(r: &mut Routine<'_>, format: Format, value: Id) -> Parts {
     let fraction = r.integer(Opcode::BitwiseAnd, normal, mask);
     Parts {
         sign,
+        magnitude,
         exponent,
         mantissa: r.integer(Opcode::BitwiseOr, fraction, least),
         zero: r.test(Opcode::IEqual, magnitude, zero),
@@ -207,7 +210,7 @@ fn take_apart(r: &mut Routine<'_>, format: Format, value: Id) -> Parts {
 /// The bits of the positive number with exponent field `exponent`, which may be out of range,
 /// and digits `digits`: two more than the format holds, the last set when any after it would
 /// be. Rounds half to even, to a subnormal number or to infinity where it has to.
-fn pack(r: &mut Routine<'_>, format: Format, exponent: Id, digits: Id) -> Id {
+pub(crate) fn pack(r: &mut Routine<'_>, format: Format, exponent: Id, digits: Id) -> Id {
     let [zero, one] = [r.word(0), r.word(1)];
     // Digits to drop: the two extra, and one more for each step below the smallest exponent.
     // Past 60 there is nothing left but the last digit, which still says "more than zero".

@@ -11,7 +11,7 @@ use crate::module::{Id, Module};
 use crate::opcode::{Opcode, Storage};
 use crate::routine::Name;
 use crate::ty::{Form, Number};
-use crate::{FailedCheck, Program, Unsupported, exact};
+use crate::{FailedCheck, Program, Unsupported, exact, remainder};
 use database::Db;
 use mir::{
     Body, Constant, ConstantValue, Local, LocalKind, Operand, Place, Rvalue, StatementKind,
@@ -153,9 +153,8 @@ impl<'a, 'db> Writer<'a, 'db> {
 }
 
 impl<'db> Function<'_, '_, 'db> {
-    /// Calls the routine `name` on floats `bits` wide, writing it first at its first use.
+    /// Calls the routine `name`, writing it first at its first use.
     pub(crate) fn routine(&mut self, name: Name, arguments: &[Id]) -> Id {
-        let (Name::Divide(bits) | Name::SquareRoot(bits)) = name;
         let routine = if let Some(&routine) = self.kernel.routines.get(&name) {
             routine
         } else {
@@ -163,11 +162,12 @@ impl<'db> Function<'_, '_, 'db> {
             let routine = match name {
                 Name::Divide(bits) => exact::divide(module, bits),
                 Name::SquareRoot(bits) => exact::square_root(module, bits),
+                Name::Remainder(bits) => remainder::remainder(module, bits),
             };
             self.kernel.routines.insert(name, routine);
             routine
         };
-        let ty = self.kernel.module.float(bits);
+        let ty = self.kernel.module.float(name.bits());
         let mut operands = vec![routine];
         operands.extend(arguments);
         self.emit(Opcode::FunctionCall, ty, &operands)

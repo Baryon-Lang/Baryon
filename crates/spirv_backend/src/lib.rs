@@ -103,6 +103,7 @@ mod control;
 mod convert;
 mod exact;
 mod failure;
+mod floor;
 mod function;
 mod graph;
 mod kernel;
@@ -111,6 +112,7 @@ mod module;
 mod opcode;
 mod place;
 mod reduce;
+mod remainder;
 mod routine;
 mod ty;
 

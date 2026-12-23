@@ -58,19 +58,16 @@ fn unsupported_bodies_are_refused() {
         compile(&database, &text, &[]).unwrap_err().to_string(),
         "a loop on a GPU does not support a value of type `str` yet"
     );
-    let mut remainder = iteration(&types, &[("x", types.array, Mode::InOut)]);
+    let mut power = iteration(&types, &[("x", types.array, Mode::InOut)]);
     let x = || Operand::Copy(element(2));
-    remainder.blocks.push(block(
-        vec![(
-            element(2),
-            Rvalue::Binary(BinaryOperator::Remainder, x(), x()),
-        )],
+    power.blocks.push(block(
+        vec![(element(2), Rvalue::Binary(BinaryOperator::Power, x(), x()))],
         TerminatorKind::Return,
     ));
-    let refused = compile(&database, &remainder, &[]).unwrap_err();
+    let refused = compile(&database, &power, &[]).unwrap_err();
     assert_eq!(
         refused.to_string(),
-        "a loop on a GPU does not support `%` of floats yet"
+        "a loop on a GPU does not support `**` of floats yet"
     );
     assert_eq!(refused.span(), Some(span(10)));
 }

@@ -2,7 +2,7 @@
 //! rounding for `//` and `%`, arithmetic that reports overflow, and shifts of any amount.
 //!
 //! Vulkan leaves more undefined than LLVM does. The remainder of a negative number is one such
-//! case, so `%` is computed from the quotient.
+//! case, so `%` is computed from the quotient. `//` and `%` of floats are in the `floor` module.
 
 use crate::Unsupported;
 use crate::function::Function;
@@ -62,6 +62,12 @@ impl<'db> Function<'_, '_, 'db> {
         match (number, operator) {
             (Number::Float(bits), BinaryOperator::Divide) => {
                 Ok(self.routine(Name::Divide(bits), &[a, b]))
+            }
+            (Number::Float(bits), BinaryOperator::FloorDivide) => {
+                Ok(self.float_floor_divide(bits, a, b))
+            }
+            (Number::Float(bits), BinaryOperator::Remainder) => {
+                Ok(self.float_remainder(bits, a, b))
             }
             (Number::Float(_), _) => {
                 let opcode = match operator {
@@ -241,13 +247,10 @@ impl<'db> Function<'_, '_, 'db> {
 
 /// The error that `operator` has no instructions here.
 fn no_operator(operator: BinaryOperator) -> Unsupported {
-    let symbol = match operator {
-        BinaryOperator::FloorDivide => "//",
-        BinaryOperator::Remainder => "%",
-        BinaryOperator::Power => "**",
-        _ => return Unsupported::new(format!("`{operator:?}` on these values")),
-    };
-    Unsupported::new(format!("`{symbol}` of floats"))
+    if operator == BinaryOperator::Power {
+        return Unsupported::new("`**` of floats");
+    }
+    Unsupported::new(format!("`{operator:?}` on these values"))
 }
 
 /// The instruction for an operator that is one instruction on a `number`, comparisons and float

@@ -1,6 +1,6 @@
 //! Writing a *routine*: a function of the kernel that no program holds, such as an exact
-//! division. A [`Routine`] is straight code on numbers, so it needs none of what
-//! [`Function`](crate::function::Function) knows about a body.
+//! division. A [`Routine`] is code on numbers alone, with at most a simple loop, so it needs
+//! none of what [`Function`](crate::function::Function) knows about a body.
 
 use crate::code::Code;
 use crate::module::{Id, Module};
@@ -13,6 +13,16 @@ pub(crate) enum Name {
     Divide(u32),
     /// The square root of a float this wide, correctly rounded.
     SquareRoot(u32),
+    /// `fmod(a, b)` of floats this wide, exactly.
+    Remainder(u32),
+}
+
+impl Name {
+    /// The width of the floats it takes and gives.
+    pub(crate) fn bits(self) -> u32 {
+        let (Self::Divide(bits) | Self::SquareRoot(bits) | Self::Remainder(bits)) = self;
+        bits
+    }
 }
 
 /// A routine being written.
@@ -93,6 +103,52 @@ impl<'m> Routine<'m> {
     pub(crate) fn choose(&mut self, condition: Id, then: Id, otherwise: Id) -> Id {
         let ty = self.module.integer(64);
         self.emit(Opcode::Select, ty, &[condition, then, otherwise])
+    }
+
+    /// Runs `step` on the 64-bit integers `start`, then on what it gave, for as long as `holds`
+    /// of them does, and returns the last ones.
+    pub(crate) fn repeat<const N: usize>(
+        &mut self,
+        start: [Id; N],
+        holds: impl FnOnce(&mut Self, [Id; N]) -> Id,
+        step: impl FnOnce(&mut Self, [Id; N]) -> [Id; N],
+    ) -> [Id; N] {
+        let ty = self.module.integer(64);
+        let variables = start.map(|_| self.code.variable(self.module, ty));
+        self.store(variables, start);
+        let [header, body, again, after] = std::array::from_fn(|_| self.module.id());
+        self.code.branch(header);
+        self.code.open(header);
+        let values = self.load(variables);
+        let going = holds(self, values);
+        self.code
+            .end(Opcode::LoopMerge, &[after.word(), again.word(), 0]);
+        self.code.end(
+            Opcode::BranchConditional,
+            &[going.word(), body.word(), after.word()],
+        );
+        self.code.open(body);
+        let next = step(self, values);
+        self.store(variables, next);
+        self.code.branch(again);
+        self.code.open(again);
+        self.code.branch(header);
+        self.code.open(after);
+        values
+    }
+
+    /// Writes each of `values` to its variable.
+    fn store<const N: usize>(&mut self, variables: [Id; N], values: [Id; N]) {
+        for (variable, value) in variables.into_iter().zip(values) {
+            self.code
+                .act(Opcode::Store, &[variable.word(), value.word()]);
+        }
+    }
+
+    /// Reads the 64-bit integers in `variables`.
+    fn load<const N: usize>(&mut self, variables: [Id; N]) -> [Id; N] {
+        let ty = self.module.integer(64);
+        variables.map(|variable| self.emit(Opcode::Load, ty, &[variable]))
     }
 
     /// 1 where `condition` holds, else 0, in 64 bits.
