@@ -207,49 +207,52 @@ def main():
     prints("overloads-receivers", program, expected).unwrap();
 }
 
-/// Functions of a class, which take no receiver, share a name when any parameter differs, the
-/// first included: by an array's element type, by two instances of another generic struct, and
-/// with a generic one beside. Two that differed only in the first were refused as defined twice
-/// (roadmap 1.9.2121).
+/// Functions of a class, which take no `self`, told apart by their first parameter (issue #2186,
+/// roadmap 1.9.2121), beside methods of the same name: a call through a value runs a method and
+/// one through the class any of them, and a generic class's functions do the same.
 #[test]
-fn functions_of_a_class_pick_by_their_first_parameter() {
+fn class_functions_are_told_apart_by_their_first_parameter() {
     let program = "\
-class Box[T](Struct):
-    value: T
-
-
 class Image(Struct):
     width: int
-    kind: str
 
-    def make(pixels: Array[u8, 3]) -> Image:
-        return Image(pixels.shape[1], \"u8\")
+    def make(pixels: Array[u8, 2]) -> Image:
+        return Image(pixels.shape[0])
 
-    def make(pixels: Array[u16, 3]) -> Image:
-        return Image(pixels.shape[1], \"u16\")
+    def make(pixels: Array[u16, 2]) -> Image:
+        return Image(10 * pixels.shape[0])
 
-    def unpack(box: Box[int]) -> str:
-        return \"int\"
+    def of(width: int) -> Image:
+        return Image(width)
 
-    def unpack(box: Box[str]) -> str:
-        return \"str\"
+    def of(name: str, extra: int = 3) -> Image:
+        return Image(len(name) + extra)
 
-    def first(items: list[int]) -> str:
-        return \"ints\"
+    def of(self, times: int) -> Image:
+        return Image(self.width * times)
 
-    def first[T](items: list[T]) -> str:
-        return \"any\"
+    def of(self, name: str) -> Image:
+        return Image(self.width * len(name))
+
+
+class Box[T](Struct):
+    held: T
+
+    def of(count: int, held: T) -> Box[T]:
+        return Box(held.copy())
+
+    def of(name: str, held: T) -> Box[T]:
+        return Box(held.copy())
 
 
 def main():
-    small: Array[u8, 3] = Array.zeros((2, 3, 4))
-    large: Array[u16, 3] = Array.zeros((2, 5, 4))
-    a = Image.make(small)
-    b = Image.make(large)
-    print(a.width, a.kind, b.width, b.kind)
-    print(Image.unpack(Box(1)), Image.unpack(Box(\"x\")))
-    print(Image.first([1]), Image.first([\"x\"]))
+    print(Image.make(Array.zeros((4, 5), u8)).width, Image.make(Array.zeros((4, 5), u16)).width)
+    image = Image(5)
+    print(image.of(6).width, image.of(\"four\").width)
+    print(Image.of(7).width, Image.of(\"ab\").width, Image.of(image, 6).width)
+    print(Box[str].of(1, \"one\").held, Box[f64].of(\"a\", 2.5).held)
+    print(Box.of(1, \"one\").held, Box.of(\"a\", 2.5).held)
 ";
-    let expected = "3 u8 5 u16\nint str\nints any\n";
+    let expected = "4 40\n30 20\n7 5 30\none 2.5\none 2.5\n";
     prints("overloads-class-functions", program, expected).unwrap();
 }

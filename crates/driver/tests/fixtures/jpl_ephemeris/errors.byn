@@ -2,7 +2,8 @@
 the program, by changing a few bytes of `earth_sun_2025.bsp`, and prints the error that reading
 it, or asking it for a body, raises. The test checks the whole printed text."""
 
-from astrobaryon_ephemeris import OutOfRangeError, body_posvel, read_kernel
+from astrobaryon_ephemeris import OutOfRangeError, body_posvel, read_kernel, segment_posvel
+from math import inf, nan
 
 
 def read(path: str) -> str:
@@ -31,11 +32,27 @@ def ask(path: str, body: str) -> Raises[str, OSError | ValueError]:
     return "posvel"
 
 
+def at(tdb1: f64, tdb2: f64) -> Raises[str, OSError | ValueError]:
+    """The error asking the good file's first segment for the time `tdb1 + tdb2` raises, or
+    `posvel` when it gives a value."""
+    kernel = read_kernel("earth_sun_2025.bsp")
+    try:
+        segment_posvel(kernel.segments[0], tdb1, tdb2)
+    except OutOfRangeError as error:
+        return f"OutOfRangeError: {error.message}"
+    return "posvel"
+
+
 def main() -> Raises[None, OSError | ValueError]:
     for path in ["missing.bsp", "short.bsp", "text.bsp", "damaged.bsp", "big.bsp",
-                 "format.bsp", "trailer.bsp", "type3.bsp"]:
+                 "format.bsp", "trailer.bsp", "type3.bsp", "count.bsp",
+                 "next.bsp", "span.bsp", "size.bsp", "records.bsp", "interval.bsp"]:
         print(f"{path}: {read(path)}")
     print(f"type3.bsp sun: {ask('type3.bsp', 'sun')}")
     print(f"type3.bsp earth: {ask('type3.bsp', 'earth')}")
     print(f"earth_sun_2025.bsp mars: {ask('earth_sun_2025.bsp', 'mars')}")
     print(f"earth_sun_2025.bsp vulcan: {ask('earth_sun_2025.bsp', 'Vulcan')}")
+    # Times that fall in no interval, past an `int` when counted in intervals or not numbers.
+    for time in [nan, inf, -inf, 1e300]:
+        print(f"{time}: {at(time, 0.0)}")
+        print(f"2460800.5 + {time}: {at(2460800.5, time)}")

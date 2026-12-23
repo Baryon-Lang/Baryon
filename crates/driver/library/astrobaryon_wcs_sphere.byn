@@ -137,7 +137,16 @@ def celestial(rotation: Pole, phi: f64, theta: f64) -> tuple[f64, f64]:
 
 
 def native_of(rotation: Pole, lng: f64, lat: f64) -> tuple[f64, f64]:
-    """The native `(phi, theta)` of the celestial `(lng, lat)`, `phi` from -180 to 180."""
+    """The native `(phi, theta)` of the celestial `(lng, lat)`, `phi` from -180 to 180. Where the
+    native pole is a celestial pole the longitudes differ by a constant, as in `celestial`, so a
+    position at latitude 90 or -90 keeps its longitude: turning the sphere loses it there, and a
+    map such as `CAR` draws the pole as a line (issue #2236)."""
+    if abs(rotation.delta) == 90.0:
+        if rotation.delta > 0.0:
+            shift = _within_turn(rotation.phi - 180.0 - rotation.alpha)
+            return (_wrapped(_within_turn(lng + shift)), lat)
+        shift = _within_turn(rotation.phi + rotation.alpha)
+        return (_wrapped(_within_turn(shift - lng)), -lat)
     turn = lng - rotation.alpha
     sin_lat = sind(lat)
     cos_lat = cosd(lat)

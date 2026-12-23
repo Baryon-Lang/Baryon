@@ -65,7 +65,8 @@ def _argument(field: Field) -> Argument:
         )
     option = "--" + field.name.replace("_", "-")
     metavar = field.name.upper()
-    if type_name == "bool" and not is_list:
+    # `bool | None` has three values, so it takes `True` or `False` as an option's value.
+    if type_name == "bool" and field.type.strip() == "bool":
         # Any other text would not tell which flag turns the option the other way.
         literal = field.default == "True" or field.default == "False"
         assert literal, "write the default of a `bool` option as `True` or `False`"
