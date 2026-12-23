@@ -627,6 +627,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - A library function with several definitions converts a quantity given in another unit of the kind
   its parameter names, as other functions do: `search_around_sky(a, b, 10.0 * u.arcsec)` was refused
   ([#2461](https://github.com/Baryon-Lang/Baryon/issues/2461), roadmap 4.2.18.2).
+- Repeating a list or a text more often than memory holds, `[0.0] * 10**15`, stops the program at
+  once with `out of memory`, where it first filled the memory, and an empty list repeats at once
+  ([Lists](docs/reference/collection-types.md#lists), issue #2524, roadmap 1.9.1441).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
