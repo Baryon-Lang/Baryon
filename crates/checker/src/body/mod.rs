@@ -70,6 +70,7 @@ pub(crate) mod field_defaults;
 mod files;
 mod fits;
 mod fits_header;
+mod fits_open;
 mod fits_table;
 mod flow;
 mod formatted;
@@ -315,6 +316,9 @@ struct Body<'db> {
     /// recorded as moved at its target when the loop ends, and a read of it before it is
     /// assigned again is reported as a read after the loop (the `loops` module).
     loop_ends: BTreeSet<NodeId>,
+    /// The `hdu.data` reads not yet found to repeat in a loop, in the order they were checked (the
+    /// `fits_open` module).
+    hdu_reads: Vec<NodeId>,
     /// The variables enclosing `with` blocks hold for `__exit__`, innermost last (the
     /// `managers` module).
     held: Vec<managers::Held>,
