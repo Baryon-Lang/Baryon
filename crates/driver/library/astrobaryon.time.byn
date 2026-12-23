@@ -37,7 +37,7 @@ from astrobaryon_time_rules import (
     JD as _JD, MJD as _MJD, ISO as _ISO, ISOT as _ISOT, UNIX as _UNIX, UNIX_TAI as _UNIX_TAI,
     GPS as _GPS, CXCSEC as _CXCSEC, DECIMALYEAR as _DECIMALYEAR, JYEAR as _JYEAR,
     BYEAR as _BYEAR, JYEAR_STR as _JYEAR_STR, BYEAR_STR as _BYEAR_STR, YDAY as _YDAY,
-    FITS as _FITS, DATETIME as _DATETIME, NO_SCALE as _NO_SCALE, scale_name as _scale_name,
+    FITS as _FITS, NO_SCALE as _NO_SCALE, scale_name as _scale_name,
     scale_code as _scale_code, delta_scales as _delta_scales, at_geocentre as _convert,
     with_table as _with_table, format_name as _format_name,
     checked_precision as _checked_precision, rescaled as _rescaled,
@@ -215,16 +215,11 @@ class Time[V](Struct, Copy):
         return _to_fits(self.jd1, self.jd2, self.scale, self.precision)
 
     @property
-    def datetime(self: Time[f64]) -> str:
+    def datetime(self: Time[f64]) -> Raises[str, ValueError]:
         """The text Python's `str` writes for AstroPy's `t.datetime`,
-        `"2025-01-15 08:00:00.500000"`. A time in a leap second panics with AstroPy's
-        message, since a property cannot raise yet; `to_datetime` raises instead."""
-        text = ""
-        try:
-            text = _to_datetime(self.jd1, self.jd2, self.scale, "raise")
-        except ValueError as error:
-            assert False, error.message
-        return text
+        `"2025-01-15 08:00:00.500000"`. Raises `ValueError` with AstroPy's message for a time
+        in a leap second and a year outside 1 to 9999, which `to_datetime` can move on from."""
+        return _to_datetime(self.jd1, self.jd2, self.scale, "raise")
 
     def to_datetime(self: Time[f64], leap_second_strict: str = "raise") -> Raises[str, ValueError]:
         """`datetime` text, as AstroPy's `t.to_datetime()`: a time in a leap second raises
@@ -531,9 +526,10 @@ class Time[V](Struct, Copy):
         return _texts_written(self.jd1, self.jd2, self.scale_code, self.precision, _FITS)
 
     @property
-    def datetime(self: Time[Array[f64, 1]]) -> Array[str, 1]:
-        """`datetime` text of each time; a time in a leap second panics."""
-        return _texts_written(self.jd1, self.jd2, self.scale_code, self.precision, _DATETIME)
+    def datetime(self: Time[Array[f64, 1]]) -> Raises[Array[str, 1], ValueError]:
+        """`datetime` text of each time. Raises one time's `ValueError` for the first time that
+        has none."""
+        return _datetimes(self.jd1, self.jd2, self.scale_code, "raise")
 
     def to_datetime(
         self: Time[Array[f64, 1]], leap_second_strict: str = "raise",
