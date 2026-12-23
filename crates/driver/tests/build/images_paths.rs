@@ -196,7 +196,7 @@ huge 38.0
 30 a path must stay within 1e9 pixels of the corner
 31 a path must stay within 1e9 pixels of the corner
 32 a path must stay within 1e9 pixels of the corner
-lengths inf
+lengths 1.7e+308
 ";
 
 /// Vector layers are drawn with their colours and pens, alone and on a picture, and say what is
