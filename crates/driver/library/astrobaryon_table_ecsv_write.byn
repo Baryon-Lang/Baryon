@@ -81,12 +81,12 @@ def ecsv_write(
     columns: list[list[str]],
     rows: int,
 ) -> Raises[None, OSError | ValueError]:
-    """Writes the file `path`, a VOTable by `votable_write` when it is one, or ECSV: the header, which gives each column's name, unit and type, the
-    line of names, then `rows` lines of the cells `columns` holds, a list for each column. `kinds`
-    holds the format, scale and precision of each column of times, as `iso tdb 3`, what
-    `ecsv_position_kind` says of each of positions, whose cells are those of one part after another,
-    and an empty text for any other column. The other lists are as `ecsv_cells` takes them. A file
-    that is there already is replaced when `overwrite`.
+    """Writes the file `path`, a VOTable by `votable_write` when it is one, or ECSV: the header,
+    which gives each column's name, unit and type, the line of names, then `rows` lines of the cells
+    `columns` holds, a list for each column. `kinds` holds the format, scale and precision of each
+    column of times, as `iso tdb 3`, what `ecsv_position_kind` says of each of positions, whose
+    cells are those of one part after another, and an empty text for any other column. The other
+    lists are as `ecsv_cells` takes them. A file that is there already is replaced when `overwrite`.
 
     Raises `OSError` with AstroPy's message when the file is there and `overwrite` is false, and
     as the operating system does when it cannot be written, and `ValueError` for a format `Table`
@@ -101,7 +101,9 @@ def ecsv_write(
         raise OSError(ErrorKind.FILE_EXISTS, i32(0), message, "")
     if votable:
         no_objects(path, names, datatypes)
-        units_written = [_unit_written(units[at], scales[at], bases[at]) for at in range(len(units))]
+        units_written: list[str] = []
+        for at in range(len(units)):
+            units_written.append(_unit_written(units[at], scales[at], bases[at]))
         return votable_write(path, names, datatypes, quantities, units_written, columns, rows)
     listed: list[YamlNode] = []
     headings: list[str] = []

@@ -94,7 +94,9 @@ def _type_of(cards: list[str], number: int, path: str) -> Raises[str, OSError]:
     return f"{kind} {shape}" if shape != "" else f"{kind} [{form[0]}]"
 
 
-def _described(path: str, cards: list[str], header: InOut[TableColumns]) -> Raises[None, ValueError]:
+def _described(
+    path: str, cards: list[str], header: InOut[TableColumns]
+) -> Raises[None, ValueError]:
     """Reads into `header` what AstroPy wrote as YAML in the `COMMENT` cards of `cards`: the parts
     of its objects, and the columns' descriptions. Its lines are cut into pieces of 70 characters,
     with a backslash after each piece but the last."""
@@ -216,7 +218,8 @@ def fits_columns_checked(
         except ValueError:
             why = "which Baryon does not know"
         if why != "":
-            message = f"{path}: the column '{names[index]}' has the unit '{header.units[at]}', {why}"
+            message = f"{path}: the column '{names[index]}' has the unit '{header.units[at]}'"
+            message += f", {why}"
             raise ValueError(message + "; `fits.getdata` reads the column without its unit")
     return checked_columns(path, header, names, datatypes, quantities, units, scales, bases)
 
@@ -249,8 +252,9 @@ def fits_table_units(
 def _notes(cards: list[str], times: list[str]) -> YamlNode:
     """The table's notes as AstroPy's `meta` holds them: each card of `cards` that describes neither
     the table's shape nor one column, and the lines of `COMMENT` and `HISTORY` as lists. The scale
-    of a column that `times`, those of `TableColumns`, does not say is one to read as times is a note
-    too, `TCTYP3`, and so is every reference position, `TRPOS3`, which a `Time` does not hold."""
+    of a column that `times`, those of `TableColumns`, does not say is one to read as times is a
+    note too, `TCTYP3`, and so is every reference position, `TRPOS3`, which a `Time` does not
+    hold."""
     shape = [
         "XTENSION", "BITPIX", "NAXIS", "NAXIS1", "NAXIS2", "PCOUNT", "GCOUNT", "TFIELDS", "THEAP",
     ]
