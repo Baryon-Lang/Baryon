@@ -1,0 +1,229 @@
+"""AstroBaryon's simplex fitter (roadmap 4.2.7.8): `SimplexLSQFitter` of `AstroPy` 8.0's
+`astropy.modeling.fitting`, SciPy's Nelder-Mead search for the least sum of squared residuals.
+
+Internal to the standard library: `astrobaryon.modeling.fitting` re-exports the public names.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+import warnings
+
+from astrobaryon.utils.exceptions import AstropyUserWarning
+from astrobaryon_fitting import (
+    DEFAULT_ACC, DEFAULT_MAXITER, Limits, Points, free_values, full_values, limits_of,
+)
+from astrobaryon_fitting_runs import (
+    checked_ties, grid_raveled, points_of, residuals_1d, residuals_2d, tied_values, untied,
+)
+from astrobaryon_models_fittable import Fittable1DModel, Fittable2DModel, FittableModel
+from optimize import MinimizeResult, minimize
+
+
+class SimplexFitInfo(Struct, Copy):
+    """What a `SimplexLSQFitter` fit did, with the names of `AstroPy`'s dictionary."""
+
+    final_func_val: f64  # the sum of squared residuals at the end
+    numiter: int  # how many steps the simplex took
+    num_function_calls: int  # how many times the model was evaluated
+    exit_mode: int  # 0 for a fit that converged, 1 for too many calls, 2 for too many steps
+
+
+class SimplexLSQFitter(Struct):
+    """The simplex fitter, as `AstroPy`'s `SimplexLSQFitter`: SciPy's `fmin`, which finds the
+    least sum of squared residuals from the model's values alone, without derivatives. It is
+    slower than `TRFLSQFitter` and gives no covariance, but does not mind a model with corners,
+    such as `Trapezoid1D`. Bounds are kept by clipping the parameters to them. A fit gives
+    `AstroPy`'s parameters to the last bit when both run on correctly rounded functions, as
+    Baryon does.
+
+    ```
+    from astrobaryon.modeling.fitting import SimplexLSQFitter
+    from astrobaryon.modeling.models import Gaussian1D
+
+
+    def main() -> Raises[None, ValueError]:
+        x = Array([-2.0, -1.0, -0.5, 0.0, 0.5, 1.0, 2.0])
+        y = Array([0.05, 1.2, 2.3, 3.1, 2.4, 1.1, 0.04])
+        fitter = SimplexLSQFitter()
+        line = fitter(Gaussian1D(amplitude=2.0, mean=0.2, stddev=0.8), x, y, maxiter=500)
+        print(line.amplitude.value, line.mean.value, line.stddev.value)
+    ```
+    """
+
+    fit_info: SimplexFitInfo | None  # what the last fit did, or None before the first
+
+    def __init__(self):
+        """A fitter that has not fitted yet."""
+        self.fit_info = None
+
+    def __call__[M: Fittable1DModel](
+        self: InOut[Self], model: M, x: Array[f64, 1], y: Array[f64, 1],
+        weights: Array[f64, 1] | None = None, maxiter: int = DEFAULT_MAXITER,
+        acc: f64 = DEFAULT_ACC,
+    ) -> Raises[M, ValueError]:
+        """A copy of the one-input `model` fitted to the values `y` at the points `x`, each
+        residual times its weight when `weights` are given (`1 / sigma` for Gaussian errors).
+        `maxiter` bounds the steps of the simplex, and `acc` is how close together its points
+        come at the end; the values there come within 1e-4 of each other, `fmin`'s default.
+
+        # Errors
+
+        Raises `ValueError` when `x`, `y` and `weights` differ in length (one weight serves
+        every point), when every parameter is fixed, and when a parameter is flagged `tied`,
+        whose function goes to the form with `tied=`."""
+        checked_ties(model.fit_parameters(), False)
+        points = points_of((x.copy(), Array.zeros(0), y.copy()), weights, False)
+        fitted, info = _fitted_1d(model, points, (maxiter, acc), untied[M])
+        self.fit_info = info
+        return fitted
+
+    def __call__[M: Fittable1DModel](
+        self: InOut[Self], model: M, x: Array[f64, 1], y: Array[f64, 1],
+        weights: Array[f64, 1] | None = None, maxiter: int = DEFAULT_MAXITER,
+        acc: f64 = DEFAULT_ACC, *, tied: Callable[[InOut[M]], None],
+    ) -> Raises[M, ValueError]:
+        """The fit of the form without `tied`, the parameters flagged `tied` set by the
+        function `tied` after each step and in the fitted model. Raises `ValueError` as that
+        form does, and when no parameter is flagged `tied`."""
+        checked_ties(model.fit_parameters(), True)
+        points = points_of((x.copy(), Array.zeros(0), y.copy()), weights, False)
+        fitted, info = _fitted_1d(model, points, (maxiter, acc), tied)
+        self.fit_info = info
+        return fitted
+
+    def __call__[M: Fittable2DModel](
+        self: InOut[Self], model: M, x: Array[f64, 1], y: Array[f64, 1], z: Array[f64, 1],
+        weights: Array[f64, 1] | None = None, maxiter: int = DEFAULT_MAXITER,
+        acc: f64 = DEFAULT_ACC,
+    ) -> Raises[M, ValueError]:
+        """A copy of the two-input `model` fitted to the values `z` at the points
+        `(x[k], y[k])`, with the options of the one-input form."""
+        checked_ties(model.fit_parameters(), False)
+        points = points_of((x.copy(), y.copy(), z.copy()), weights, False)
+        fitted, info = _fitted_2d(model, points, (maxiter, acc), untied[M])
+        self.fit_info = info
+        return fitted
+
+    def __call__[M: Fittable2DModel](
+        self: InOut[Self], model: M, x: Array[f64, 1], y: Array[f64, 1], z: Array[f64, 1],
+        weights: Array[f64, 1] | None = None, maxiter: int = DEFAULT_MAXITER,
+        acc: f64 = DEFAULT_ACC, *, tied: Callable[[InOut[M]], None],
+    ) -> Raises[M, ValueError]:
+        """The fit of the form without `tied`, the parameters flagged `tied` set by the
+        function `tied` after each step and in the fitted model. Raises `ValueError` as that
+        form does, and when no parameter is flagged `tied`."""
+        checked_ties(model.fit_parameters(), True)
+        points = points_of((x.copy(), y.copy(), z.copy()), weights, False)
+        fitted, info = _fitted_2d(model, points, (maxiter, acc), tied)
+        self.fit_info = info
+        return fitted
+
+    def __call__[M: Fittable2DModel](
+        self: InOut[Self], model: M, x: Array[f64, 2], y: Array[f64, 2], z: Array[f64, 2],
+        weights: Array[f64, 2] | None = None, maxiter: int = DEFAULT_MAXITER,
+        acc: f64 = DEFAULT_ACC,
+    ) -> Raises[M, ValueError]:
+        """A copy of the two-input `model` fitted to an image `z` on the grid `x`, `y`, such as
+        `mgrid` gives, with the options of the one-input form. Raises `ValueError` with
+        `AstroPy`'s message when `x`, `y` and `z` differ in shape."""
+        checked_ties(model.fit_parameters(), False)
+        arrays, plain = grid_raveled(x, y, z, weights)
+        points = points_of(arrays, plain, False)
+        fitted, info = _fitted_2d(model, points, (maxiter, acc), untied[M])
+        self.fit_info = info
+        return fitted
+
+    def __call__[M: Fittable2DModel](
+        self: InOut[Self], model: M, x: Array[f64, 2], y: Array[f64, 2], z: Array[f64, 2],
+        weights: Array[f64, 2] | None = None, maxiter: int = DEFAULT_MAXITER,
+        acc: f64 = DEFAULT_ACC, *, tied: Callable[[InOut[M]], None],
+    ) -> Raises[M, ValueError]:
+        """The fit of the form without `tied`, the parameters flagged `tied` set by the
+        function `tied` after each step and in the fitted model. Raises `ValueError` as that
+        form does, and when no parameter is flagged `tied`."""
+        checked_ties(model.fit_parameters(), True)
+        arrays, plain = grid_raveled(x, y, z, weights)
+        points = points_of(arrays, plain, False)
+        fitted, info = _fitted_2d(model, points, (maxiter, acc), tied)
+        self.fit_info = info
+        return fitted
+
+
+def _squares_1d[M: Fittable1DModel](
+    free: Array[f64, 1], model: M, points: Points, limits: Limits, tie: Callable[[InOut[M]], None]
+) -> f64:
+    """`AstroPy`'s `leastsquare`: the sum of the squared residuals of the one-input `model` at
+    the free parameter values `free`."""
+    misses = residuals_1d(free, model, points, limits, tie)
+    return (misses * misses).sum()
+
+
+def _fitted_1d[M: Fittable1DModel](
+    model: M, points: Owned[Points], settings: tuple[int, f64], tie: Callable[[InOut[M]], None]
+) -> Raises[tuple[M, SimplexFitInfo], ValueError]:
+    """The one-input `model` fitted to `points` with `settings`, `maxiter` and `acc`, and what
+    the fit did."""
+    limits = limits_of(model.fit_parameters(), True)
+    start = _start(limits)
+    maxiter, acc = settings
+    held = limits_of(model.fit_parameters(), True)
+    args = (model.with_parameters(limits.start), points, held, tie)
+    found = minimize(
+        _squares_1d[M], start, args, method="Nelder-Mead", maxiter=maxiter, xatol=acc,
+    )
+    return _done(model, limits, found, tie)
+
+
+def _squares_2d[M: Fittable2DModel](
+    free: Array[f64, 1], model: M, points: Points, limits: Limits, tie: Callable[[InOut[M]], None]
+) -> f64:
+    """`AstroPy`'s `leastsquare`: the sum of the squared residuals of the two-input `model` at
+    the free parameter values `free`."""
+    misses = residuals_2d(free, model, points, limits, tie)
+    return (misses * misses).sum()
+
+
+def _fitted_2d[M: Fittable2DModel](
+    model: M, points: Owned[Points], settings: tuple[int, f64], tie: Callable[[InOut[M]], None]
+) -> Raises[tuple[M, SimplexFitInfo], ValueError]:
+    """The two-input `model` fitted to `points` with `settings`, `maxiter` and `acc`, and what
+    the fit did."""
+    limits = limits_of(model.fit_parameters(), True)
+    start = _start(limits)
+    maxiter, acc = settings
+    held = limits_of(model.fit_parameters(), True)
+    args = (model.with_parameters(limits.start), points, held, tie)
+    found = minimize(
+        _squares_2d[M], start, args, method="Nelder-Mead", maxiter=maxiter, xatol=acc,
+    )
+    return _done(model, limits, found, tie)
+
+
+def _start(limits: Limits) -> Raises[Array[f64, 1], ValueError]:
+    """The starting values of the free parameters. Raises `ValueError` with NumPy's message, as
+    `fmin` does, when there are none."""
+    if len(limits.free) == 0:
+        raise ValueError(
+            "zero-size array to reduction operation maximum which has no identity"
+        )
+    return free_values(limits)
+
+
+def _done[M: FittableModel](
+    model: M, limits: Limits, found: MinimizeResult, tie: Callable[[InOut[M]], None]
+) -> tuple[M, SimplexFitInfo]:
+    """The model holding the values `found`, clipped to their bounds and its tied ones set, and
+    what the fit did, with `AstroPy`'s warning for one that stopped early."""
+    if found.status == 1:
+        warnings.warn(
+            "The fit may be unsuccessful; Maximum number of function evaluations reached.",
+            AstropyUserWarning,
+        )
+    elif found.status == 2:
+        warnings.warn(
+            "The fit may be unsuccessful; Maximum number of iterations reached.",
+            AstropyUserWarning,
+        )
+    values = tied_values(model, full_values(found.x, limits, limits.clip), limits, tie)
+    info = SimplexFitInfo(found.fun, found.nit, found.nfev, found.status)
+    return (model.with_parameters(values), info)

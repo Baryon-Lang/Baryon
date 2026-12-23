@@ -1,0 +1,163 @@
+"""The reductions of `groupby` over rows sorted into groups, written in Baryon (decision 0045).
+
+The compiler calls these functions; a program cannot import this file. Each reads the rows of a
+group through `order`, the positions of the rows sorted by the keys, and `starts`, where each group
+starts in it and last where it ends. The groups are reduced in parallel, each from its own rows
+alone. `<std>/frame_sums.byn` reduces groups by one key of whole numbers without sorting the rows.
+"""
+
+from math import fsum, isfinite, nan, sqrt
+
+# Below this many rows the work is done on one core: it is over before the others have woken,
+# which takes them up to 0.3 ms.
+SHORT: Final = 50000
+
+
+def exact_sum(values: list[f64]) -> f64:
+    """The exact sum of `values`, which hold no NaN, rounded once: `math.fsum`, whose result is
+    infinite when a running total passes the largest `f64` on the way, even if the sum itself does
+    not. Such values are added again in another order, a positive one whenever the total so far is
+    not positive and a negative one when it is, so that no total passes the largest `f64` before
+    the sum does. The order of the values then never changes a sum. Cost: `fsum`'s, and for such
+    values two lists and a second `fsum`."""
+    total = fsum(values)
+    if isfinite(total):
+        return total
+    above: list[f64] = []
+    below: list[f64] = []
+    for value in values:
+        if not isfinite(value):
+            return total
+        if value > 0.0:
+            above.append(value)
+        else:
+            below.append(value)
+    ordered: list[f64] = []
+    running = 0.0
+    high = 0
+    low = 0
+    while high < len(above) or low < len(below):
+        if low == len(below) or (running <= 0.0 and high < len(above)):
+            ordered.append(above[high])
+            high += 1
+        else:
+            ordered.append(below[low])
+            low += 1
+        running += ordered[len(ordered) - 1]
+    return fsum(ordered)
+
+
+def _values(column: Array[f64, 1], order: Array[i64, 1], low: int, high: int) -> list[f64]:
+    """The values of one group, rows `low` to `high` of `order`, without NaN."""
+    values: list[f64] = []
+    for at in range(low, high):
+        value = column[order[at]]
+        if value == value:
+            values.append(value)
+    return values
+
+
+def _reduced(values: list[f64], how: int) -> f64:
+    """One group's values, which hold no NaN, reduced the way `how` numbers; see
+    `group_floats`."""
+    count = len(values)
+    if how == 5:
+        return f64(count)
+    if how == 0:
+        return exact_sum(values)
+    if count == 0:
+        return nan
+    if how == 1:
+        return min(values)
+    if how == 2:
+        return max(values)
+    if how == 3:
+        return values[0]
+    if how == 4:
+        return values[count - 1]
+    if how == 9:
+        middle = sorted(values)
+        return (middle[(count - 1) // 2] + middle[count // 2]) / 2.0
+    mean = exact_sum(values) / f64(count)
+    if how == 6:
+        return mean
+    if count == 1:
+        return nan
+    spread = fsum([(value - mean) * (value - mean) for value in values]) / f64(count - 1)
+    return spread if how == 7 else sqrt(spread)
+
+
+def group_floats(
+    column: Array[f64, 1], order: Array[i64, 1], starts: Array[i64, 1], how: int
+) -> Array[f64, 1]:
+    """One value for each group from the values of `column` in it, NaN left out, as pandas
+    leaves it out. `how` numbers the reduction: 0 sum, 1 min, 2 max, 3 first, 4 last,
+    5 count, 6 mean, 7 var, 8 std, 9 median. `var` and `std` divide by one less than the
+    count, and are NaN for a group of one value; a group with no values gives NaN, except
+    that its sum and its count are 0. The groups of a long frame are reduced in parallel."""
+    groups = len(starts) - 1
+    result = Array.zeros(groups)
+    if len(order) < SHORT:
+        for group in range(groups):
+            values = _values(column, order, starts[group], starts[group + 1])
+            result[group] = _reduced(values, how)
+        return result
+    for group in prange(groups):
+        result[group] = _reduced(_values(column, order, starts[group], starts[group + 1]), how)
+    return result
+
+
+def _reduced_integers(
+    column: Array[i64, 1], order: Array[i64, 1], low: int, high: int, how: int
+) -> i64:
+    """The values of one group, rows `low` to `high` of `order`, reduced the way `how` numbers; see
+    `group_integers`."""
+    if how == 5:
+        return high - low
+    value = column[order[high - 1]] if how == 4 else column[order[low]]
+    if how > 2:
+        return value
+    for at in range(low + 1, high):
+        other = column[order[at]]
+        if how == 0:
+            value += other
+        elif how == 1:
+            value = min(value, other)
+        else:
+            value = max(value, other)
+    return value
+
+
+def group_integers(
+    column: Array[i64, 1], order: Array[i64, 1], starts: Array[i64, 1], how: int
+) -> Array[i64, 1]:
+    """`group_floats` for a column of integers, for the reductions that give an integer:
+    0 sum, 1 min, 2 max, 3 first, 4 last, 5 count. No value is missing, so no group is
+    empty."""
+    groups = len(starts) - 1
+    result = Array.fill((groups,), 0)
+    if len(order) < SHORT:
+        for group in range(groups):
+            result[group] = _reduced_integers(column, order, starts[group], starts[group + 1], how)
+        return result
+    for group in prange(groups):
+        result[group] = _reduced_integers(column, order, starts[group], starts[group + 1], how)
+    return result
+
+
+def group_distinct[T: Number](
+    column: Array[T, 1], ids: Array[i64, 1], order: Array[i64, 1], starts: Array[i64, 1]
+) -> Array[i64, 1]:
+    """How many different values each group holds in `column`, NaN left out, as pandas's
+    `nunique` leaves it out. `ids` numbers the values: two rows have one number exactly when
+    they hold the same value, and no number reaches the count of rows. `seen` remembers the
+    last group each number was counted in, so the cost is one pass over the rows."""
+    seen = Array.fill((len(ids),), -1)
+    result = [0 for group in range(len(starts) - 1)]
+    for group in range(len(starts) - 1):
+        for at in range(starts[group], starts[group + 1]):
+            row = order[at]
+            if column[row] == column[row] and seen[ids[row]] != group:
+                seen[ids[row]] = group
+                result[group] += 1
+    return Array(result)

@@ -54,7 +54,13 @@ impl<'db> Instances<'db> {
         Some(instance)
     }
 
+    /// Whether every instance found so far has been handed out.
+    pub(crate) fn is_done(&self) -> bool {
+        self.handed == self.found.len()
+    }
+
     /// Adds each instance that `body` or one of its `prange` bodies calls and is not yet found.
+    /// Only the blocks that `runs` says can run count (the `members` module).
     /// The body is an instance's, so its type arguments are concrete. A call of a function
     /// that is not generic finds its root, already found, unless the function is one the roots
     /// leave out, such as a default's.
@@ -66,12 +72,13 @@ impl<'db> Instances<'db> {
         &mut self,
         db: &'db dyn TypeDb,
         body: &Body<'db>,
+        runs: &[bool],
         errors: &mut Vec<Diagnostic>,
     ) {
         for outlined in &body.outlined {
-            self.follow(db, outlined, errors);
+            self.follow(db, outlined, &vec![true; outlined.blocks.len()], errors);
         }
-        for block in &body.blocks {
+        for (block, _) in body.blocks.iter().zip(runs).filter(|(_, runs)| **runs) {
             if let TerminatorKind::Call {
                 callee:
                     Callee::Function {

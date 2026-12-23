@@ -59,6 +59,13 @@ error: a slice of an array cannot be kept
    |         ^^^^ a view of the array's memory
    = note: a slice can be passed to a call or assigned to, but to keep it, copy it: `f[s].copy()`
 
+error: a slice of a `list[list[str]]` would copy elements that own memory
+  --> main.byn:29:10
+   |
+29 |     ys = xs[s]
+   |          ^^^^^ not copied unasked
+   = note: write the copies out: `[xs[i].copy() for i in range(len(xs))]`; to copy nothing, loop over the positions
+
 error: `del` removes a dict entry, not an element of `list[list[str]]`
   --> main.byn:31:9
    |

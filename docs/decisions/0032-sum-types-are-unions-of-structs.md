@@ -1,6 +1,6 @@
 # 0032. A value that is one of several kinds is a union of structs, taken apart with `match`
 
-Status: Accepted
+Status: Accepted, amended on 2026-12-23
 Date: 2026-11-09
 Roadmap: D.10
 
@@ -119,7 +119,9 @@ def ghost_value(boundary: Boundary, inside: f64, dx: f64) -> f64:
   `match` that must handle it. Pyright reports the same missing case.
 - A capture binds by the subject's mode: a `Copy` field is copied, other fields are read-only
   borrows when the subject is borrowed and moved when it is owned, as for any field access
-  ([Values and references](../reference/values-and-references.md)).
+  ([Values and references](../reference/values-and-references.md)). The
+  [amendment](#amendment-2026-12-23-a-capture-always-borrows) changes this: they are borrows
+  whoever owns the subject.
 - Class patterns work on a plain struct subject too, which is useful by itself.
 - In version 0 `match` is the only way to narrow a union. `isinstance` is not added.
 
@@ -302,3 +304,38 @@ class Boundary(Enum):
 Keeps the existing `Enum` form and adds data as tuples of types. Rejected outright: fields have no
 names, types appear where Python expects values, and `Boundary.DIRICHLET(300.0)` is a call of an
 enum member, which Pyright and Python both reject.
+
+## Amendment, 2026-12-23: a capture always borrows
+
+Roadmap 1.7.63, agreed by the chief designer on the condition that it slows no program down.
+
+A capture of a part that is not a copy type is a read-only borrow of the subject, whoever owns the
+subject. The record said that it moves out of a subject the function owns. That was never built:
+the compiler refused such a capture, so the most common `match` on text, one with a last
+`case other:` on a local variable, did not compile.
+
+```python
+line = input("> ")
+match line.strip().split():
+    case words:
+        print(len(words))
+match line:
+    case "stop":
+        print("bye")
+    case other:
+        print("unknown:", other)
+print(line)          # still whole, as in Python
+```
+
+- Moving would leave the subject with a hole on some paths only: `line` would be gone after the
+  second `match` when the last case ran and whole when the first did. Python has no such rule, and
+  reading a variable after a `match` on it is ordinary code.
+- A subject that is not a variable, such as `line.strip().split()`, lives until its `match` ends.
+- Inside a case whose capture borrows, changing or moving the subject is a compile error, as
+  changing a list inside a loop over it is. So is changing or moving the capture. Both errors
+  suggest a copy, `other.copy()`.
+- It costs nothing: the capture is a name for memory that is already there. Programs without such
+  a capture did not change, and programs with one did not compile before.
+- Taking a part out of an owned union without a copy, `case Cat() as c: keep(c)`, is still not
+  possible. A later record may let a case that moves its capture consume the subject; no program
+  accepted under this rule would change meaning.

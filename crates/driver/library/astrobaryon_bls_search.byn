@@ -14,17 +14,43 @@ bin. AstroPy's C adds in order, and so does this file, so the results are AstroP
 `slow` method tries phases a fraction `1 / oversample` of each duration apart and adds with
 NumPy's pairwise sums, as here.
 
-Cost: `fast` takes n additions to bin each period, then `period / bin` steps per duration;
-`slow` takes n operations for each phase of each duration of each period.
+Binning is most of the fast method's time: C divides twice for each point at each period, once
+for the cycle of the period the point falls in and once for its bin, then adds two numbers to
+the bin and waits for each sum before the next point in the same bin. This file does the same
+arithmetic in an order the processor runs faster, without changing a bit of any sum:
+
+- It takes the points in blocks. Most blocks lie inside one cycle, which the earliest and the
+  latest time of the block prove, so they need no first division and the rest runs as a vector
+  loop (`_places`).
+- It bins `_TOGETHER` periods at once, each into bins of its own, so an addition for one period
+  fills the wait for another's. Each bin still gets its points in the order C adds them. The
+  bins are whole numbers before that loop starts, because turning a number whole checks its
+  range, and those checks leave the processor room for fewer additions at a time.
+- It finds the best box of a duration as the largest objective of a vector loop (`_highest`),
+  and looks for the box that has it only when it beats the best so far.
+
+Cost: `fast` takes n additions to bin each period, then `period / bin` steps per duration, and
+holds 128 bytes for each bin of the longest period; `slow` takes n operations for each phase
+of each duration of each period.
 """
 
-from math import inf, isfinite, nan, sqrt
+from math import inf, nan, sqrt
 
 DBL_EPSILON: Final = 2.220446049250313e-16  # C's `DBL_EPSILON`, the gap above 1
+TWO_52: Final = 4503599627370496.0  # 2**52, where doubles' spacing reaches 1
 
-# The most elements an array of `f64` can have: 2**60, as NumPy's arrays, whose size in bytes
-# must fit in an `i64`.
-_MOST_BINS: Final = 1152921504606846976
+# The most bins a period can have: 2**49, so that the sums of `_TOGETHER` periods have a size in
+# bytes that fits an `i64`.
+_MOST_BINS: Final = 562949953421312
+_TOGETHER: Final = 8  # the periods binned at once
+_BLOCK: Final = 128  # the points binned at once: a quarter day of a 2-minute light curve
+
+
+class _Sums(Struct, Copy):
+    """What one point adds to its bin, or the sums of a bin's points."""
+
+    y: f64  # the values times their inverse variances
+    ivar: f64  # the inverse variances
 
 
 class Search(Struct):
@@ -69,15 +95,158 @@ def _ceiling(x: f64) -> int:
     return whole
 
 
-def _floor(x: f64) -> f64:
-    """C's `floor`. A value that is not finite, or from 2**52 on, where every `f64` is whole,
-    is its own floor."""
-    if not isfinite(x) or abs(x) >= 4503599627370496.0:
-        return x
-    whole = f64(int(x))
-    if whole > x:
-        return whole - 1.0
-    return whole
+def _floored(x: f64) -> f64:
+    """C's `floor` for `0 <= x < 2**52`, in steps a vector loop can take: adding and taking away
+    2**52 rounds `x` to a whole number, and one comes off where that went up."""
+    whole = (x + TWO_52) - TWO_52
+    return whole - (1.0 if whole > x else 0.0)
+
+
+def _cycle(time: f64, period: f64) -> f64:
+    """The cycle of `period` that `time`, not negative, falls in: C's `floor(time / period)`.
+    From 2**52 on, where every `f64` is whole, the quotient is its own floor."""
+    cycles = time / period
+    below = _floored(cycles)
+    return below if cycles < TWO_52 else cycles
+
+
+def _places(
+    since: Array[f64, 1],
+    first: f64,
+    last: f64,
+    period: f64,
+    width: f64,
+    out: InOut[Array[f64, 1]],
+):
+    """Sets `out` to where each time of `since` falls when folded at `period`, in bins of
+    `width`: C's `fold / width`, to the bit, whose whole part is the time's bin. `first` and
+    `last` are the smallest and the largest of `since`: a division never puts a larger number
+    below a smaller one, so where those two are in one cycle of the period, all are.
+
+    Rounding can leave a folded time a hair outside one period when `since / period` is huge,
+    where AstroPy's C writes outside its bins; both loops keep it inside."""
+    cycle = _cycle(first, period)
+    if _cycle(last, period) == cycle:
+        begin = period * cycle
+        for n in simd(range(len(since))):
+            fold = min(max(since[n] - begin, 0.0), period)
+            out[n] = fold / width
+    else:
+        for n in simd(range(len(since))):
+            fold = min(max(since[n] - period * _cycle(since[n], period), 0.0), period)
+            out[n] = fold / width
+
+
+def _highest(
+    y_start: Array[f64, 1],
+    y_end: Array[f64, 1],
+    ivar_start: Array[f64, 1],
+    ivar_end: Array[f64, 1],
+    total: _Sums,
+    use_likelihood: bool,
+) -> f64:
+    """The highest objective of the boxes of one duration, given the running sums at each box's
+    start and end and the sums `total` of all points: minus infinity when no box has points
+    both in and out of transit and a dip rather than a rise."""
+    highest = -inf
+    for n in simd(range(len(y_start))):
+        value = _objective(
+            y_end[n] - y_start[n], ivar_end[n] - ivar_start[n], total, use_likelihood
+        )
+        highest = max(highest, value)
+    return highest
+
+
+def _objective(y_in: f64, ivar_in: f64, total: _Sums, use_likelihood: bool) -> f64:
+    """The objective of a box holding the sums `y_in` and `ivar_in`, with C's arithmetic; minus
+    infinity for a box C passes over, one that rises or lacks points in or out of transit, and
+    for one whose objective is not a number, which C never finds higher than another."""
+    ivar_out = total.ivar - ivar_in
+    level_in = y_in / ivar_in
+    level_out = (total.y - y_in) / ivar_out
+    depth = level_out - level_in
+    value = 0.0
+    if use_likelihood:
+        value = 0.5 * ivar_in * depth * depth
+    else:
+        value = depth / sqrt(1.0 / ivar_in + 1.0 / ivar_out)
+    enough = ivar_in >= DBL_EPSILON and ivar_out >= DBL_EPSILON
+    return value if enough and level_out >= level_in and value > -inf else -inf
+
+
+def _fold(
+    since: Array[f64, 1],
+    points: Array[_Sums, 1],
+    first: Array[f64, 1],
+    last: Array[f64, 1],
+    period: Array[f64, 1],
+    width: f64,
+    folded: InOut[Array[_Sums, 1]],
+):
+    """Adds each of `points`, at the times `since`, to its bin when folded at each `period`, at
+    most `_TOGETHER` of them. Bin `b` of period `lane` is `folded[b * _TOGETHER + lane]`.
+    `first` and `last` hold the smallest and the largest of `since` in each block of `_BLOCK`."""
+    lanes = len(period)
+    quotient = Array.zeros(_BLOCK)
+    place = Array.zeros((_TOGETHER, _BLOCK), dtype=int)
+    for begin in range(0, len(since), _BLOCK):
+        end = min(begin + _BLOCK, len(since))
+        block = begin // _BLOCK
+        for lane in range(lanes):
+            _places(
+                since[begin:end],
+                first[block],
+                last[block],
+                period[lane],
+                width,
+                quotient[0:end - begin],
+            )
+            # The turn to whole numbers, which checks each one, stays out of the loop below: there
+            # it held up the additions and took more time than they did.
+            for n in range(end - begin):
+                place[lane, n] = int(quotient[n]) * _TOGETHER + lane
+        if lanes == _TOGETHER:
+            for n in range(end - begin):
+                point = points[begin + n]
+                for lane in range(_TOGETHER):  # a fixed count, which the compiler unrolls
+                    at = place[lane, n]
+                    folded[at] = _Sums(folded[at].y + point.y, folded[at].ivar + point.ivar)
+        else:
+            for n in range(end - begin):
+                point = points[begin + n]
+                for lane in range(lanes):
+                    at = place[lane, n]
+                    folded[at] = _Sums(folded[at].y + point.y, folded[at].ivar + point.ivar)
+
+
+def _keep(
+    found: InOut[Search],
+    p: int,
+    highest: f64,
+    mean_y: Array[f64, 1],
+    mean_ivar: Array[f64, 1],
+    dur: int,
+    total: _Sums,
+    use_likelihood: bool,
+) -> int:
+    """Records in `found`, for period `p`, the power, depth and scores of the first box of
+    `dur` bins whose objective is `highest`, and returns the bin that box starts at."""
+    n = 0
+    y_in = mean_y[dur] - mean_y[0]
+    ivar_in = mean_ivar[dur] - mean_ivar[0]
+    while _objective(y_in, ivar_in, total, use_likelihood) != highest:
+        n += 1
+        y_in = mean_y[n + dur] - mean_y[n]
+        ivar_in = mean_ivar[n + dur] - mean_ivar[n]
+    ivar_out = total.ivar - ivar_in
+    depth = (total.y - y_in) / ivar_out - y_in / ivar_in
+    error = sqrt(1.0 / ivar_in + 1.0 / ivar_out)
+    found.power[p] = highest
+    found.depth[p] = depth
+    found.depth_err[p] = error
+    found.depth_snr[p] = depth / error
+    found.log_likelihood[p] = 0.5 * ivar_in * depth * depth
+    return n
 
 
 def bls_fast(
@@ -102,59 +271,72 @@ def bls_fast(
     min_t = inf
     sum_y = 0.0
     sum_ivar = 0.0
+    weighted = Array.zeros(len(t))
     for i in range(len(t)):
         min_t = min(min_t, t[i])
-        sum_y += y[i] * ivar[i]
+        weighted[i] = y[i] * ivar[i]
+        sum_y += weighted[i]
         sum_ivar += ivar[i]
-    found = _search(len(period))
-    for p in range(len(period)):
-        this = period[p]
-        ratio = this / bin_duration
-        if not (ratio + f64(oversample) < f64(_MOST_BINS)):
+    points = Array.fill(len(t), _Sums(0.0, 0.0))
+    since = Array.zeros(len(t))
+    for i in range(len(t)):
+        points[i] = _Sums(weighted[i], ivar[i])
+        since[i] = t[i] - min_t
+    blocks = (len(t) + _BLOCK - 1) // _BLOCK
+    first = Array.zeros(blocks)
+    last = Array.zeros(blocks)
+    for block in range(blocks):
+        end = min((block + 1) * _BLOCK, len(t))
+        first[block] = since[block * _BLOCK:end].min()
+        last[block] = since[block * _BLOCK:end].max()
+    for this in period:
+        if not (this / bin_duration + f64(oversample) < f64(_MOST_BINS)):
             raise ValueError(f"a period of {this} has more bins than an array holds")
-        n_bins = _ceiling(ratio) + oversample
-        mean_y = Array.zeros(n_bins + 1)
-        mean_ivar = Array.zeros(n_bins + 1)
-        for n in range(len(t)):
-            x = t[n] - min_t
-            wrapped = x - this * _floor(x / this)
-            # Rounding can leave the folded time a hair outside one period when `x / this` is
-            # huge, where AstroPy's C writes outside its bins; keep it inside.
-            wrapped = min(max(wrapped, 0.0), this)
-            place = int(wrapped / bin_duration) + 1
-            mean_y[place] += y[n] * ivar[n]
-            mean_ivar[place] += ivar[n]
-        for n in range(1, oversample + 1):
-            mean_y[n_bins - oversample + n - 1] = mean_y[n]
-            mean_ivar[n_bins - oversample + n - 1] = mean_ivar[n]
-        for n in range(1, n_bins + 1):
-            mean_y[n] += mean_y[n - 1]
-            mean_ivar[n] += mean_ivar[n - 1]
-        for k in range(len(duration)):
-            dur = _rounded(duration[k] / bin_duration)
-            for n in range(n_bins - dur + 1):
-                y_in = mean_y[n + dur] - mean_y[n]
-                ivar_in = mean_ivar[n + dur] - mean_ivar[n]
-                y_out = sum_y - y_in
-                ivar_out = sum_ivar - ivar_in
-                if ivar_in < DBL_EPSILON or ivar_out < DBL_EPSILON:
-                    continue
-                y_in /= ivar_in
-                y_out /= ivar_out
-                depth = y_out - y_in
-                log_like = 0.5 * ivar_in * depth * depth
-                error = sqrt(1.0 / ivar_in + 1.0 / ivar_out)
-                snr = depth / error
-                objective = log_like if use_likelihood else snr
-                if y_out >= y_in and objective > found.power[p]:
-                    found.power[p] = objective
-                    found.depth[p] = depth
-                    found.depth_err[p] = error
-                    found.depth_snr[p] = snr
-                    found.log_likelihood[p] = log_like
-                    found.duration[p] = f64(dur) * bin_duration
-                    start = f64(n) * bin_duration + 0.5 * found.duration[p] + min_t
-                    found.transit_time[p] = start % this
+    bins = Array.zeros(len(duration), dtype=int)
+    for k in range(len(duration)):
+        bins[k] = _rounded(duration[k] / bin_duration)
+    max_bins = _ceiling(period.max() / bin_duration) + oversample
+    folded = Array.fill((max_bins + 1) * _TOGETHER, _Sums(0.0, 0.0))
+    mean_y = Array.zeros(max_bins + 1)
+    mean_ivar = Array.zeros(max_bins + 1)
+    found = _search(len(period))
+    for group in range(0, len(period), _TOGETHER):
+        lanes = min(_TOGETHER, len(period) - group)
+        _fold(since, points, first, last, period[group:group + lanes], bin_duration, folded)
+        for lane in range(lanes):
+            this = period[group + lane]
+            n_bins = _ceiling(this / bin_duration) + oversample
+            mean_y[0] = 0.0
+            mean_ivar[0] = 0.0
+            for n in range(n_bins):
+                mean_y[n + 1] = folded[n * _TOGETHER + lane].y
+                mean_ivar[n + 1] = folded[n * _TOGETHER + lane].ivar
+                folded[n * _TOGETHER + lane] = _Sums(0.0, 0.0)
+            for n in range(1, oversample + 1):
+                mean_y[n_bins - oversample + n - 1] = mean_y[n]
+                mean_ivar[n_bins - oversample + n - 1] = mean_ivar[n]
+            for n in range(1, n_bins + 1):
+                mean_y[n] += mean_y[n - 1]
+                mean_ivar[n] += mean_ivar[n - 1]
+            total = _Sums(sum_y, sum_ivar)
+            for dur in bins:
+                starts = n_bins - dur + 1
+                highest = _highest(
+                    mean_y[0:starts],
+                    mean_y[dur:n_bins + 1],
+                    mean_ivar[0:starts],
+                    mean_ivar[dur:n_bins + 1],
+                    total,
+                    use_likelihood,
+                )
+                if highest > found.power[group + lane]:
+                    start = _keep(
+                        found, group + lane, highest, mean_y, mean_ivar, dur, total, use_likelihood
+                    )
+                    width = f64(dur) * bin_duration
+                    found.duration[group + lane] = width
+                    begin = f64(start) * bin_duration + 0.5 * width + min_t
+                    found.transit_time[group + lane] = begin % this
     return found
 
 
