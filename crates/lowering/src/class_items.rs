@@ -14,7 +14,7 @@ use mir::{BinaryOperator, Check, Constant, Local, Operand, Place, Rvalue, Termin
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Type, TypeKind};
 
-impl Builder<'_> {
+impl<'db> Builder<'db> {
     /// Whether `node` is a subscript the checker recorded as a call of a struct's method: a
     /// read, or the target of an assignment or a `del`.
     pub(crate) fn is_class_item(&self, node: NodeId) -> bool {
@@ -37,21 +37,22 @@ impl Builder<'_> {
         let int = self.int_type();
         let length = self.temporary(int, node);
         self.call(Place::from(length), node);
-        self.non_negative_length(length, node);
+        self.non_negative(length, Check::NonNegativeLength, node);
         self.assign(place, Rvalue::Use(Operand::Copy(Place::from(length))), node);
     }
 
-    /// Checks at `node` that `length`, what a struct's `__len__` gave, is not negative.
-    pub(crate) fn non_negative_length(&mut self, length: Local, node: NodeId) {
+    /// Makes `check` at `node`: that the `int` in `value`, such as the length a struct's
+    /// `__len__` gave, is not negative.
+    pub(crate) fn non_negative(&mut self, value: Local, check: Check<'db>, node: NodeId) {
         let int = self.int_type();
-        let length = Operand::Copy(Place::from(length));
+        let value = Operand::Copy(Place::from(value));
         let valid = self.temporary(self.boolean_type(), node);
         let zero = Operand::Constant(Constant::integer(int, 0));
-        let test = Rvalue::Binary(BinaryOperator::GreaterEqual, length, zero);
+        let test = Rvalue::Binary(BinaryOperator::GreaterEqual, value, zero);
         self.assign(Place::from(valid), test, node);
         self.then(node, |target| TerminatorKind::Assert {
             condition: Operand::Copy(Place::from(valid)),
-            check: Check::NonNegativeLength,
+            check,
             target,
         });
     }

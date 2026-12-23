@@ -15,7 +15,7 @@
 
 use crate::builder::Builder;
 use crate::loops::Pass;
-use mir::{Argument, Local, Operand, Place, TerminatorKind};
+use mir::{Argument, Check, Local, Operand, Place, TerminatorKind};
 use syntax::NodeId;
 use types::{Callee, Declaration, Item, Mode, Signature, Type, TypeKind};
 
@@ -49,7 +49,7 @@ impl<'db> Builder<'db> {
         let borrowed = vec![Argument::Borrow(holder.clone())];
         let measured = (length, &length_signature, borrowed);
         self.loop_call(Place::from(limit), ty, measured, statement);
-        self.non_negative_length(limit, iterator);
+        self.non_negative(limit, Check::NonNegativeLength, iterator);
         let (returned, _) = self.returned(signature);
         let element = self.instantiated(returned, ty, (item, signature));
         let owned = signature

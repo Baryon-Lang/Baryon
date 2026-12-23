@@ -109,6 +109,40 @@ fn a_slice_out_of_range_panics() {
     }
 }
 
+/// In the brackets of a class only a literal bound counts from the end, as in an array's range: a
+/// computed one that is negative panics where it is written, before the method runs.
+#[test]
+fn a_computed_negative_bound_panics() {
+    let class = "\
+class Track(Struct):
+    names: list[str]
+
+    def __getitem__(self, rows: slice) -> list[str]:
+        print(rows.start, rows.stop)
+        return self.names[rows]
+
+
+def main():
+    n = 3
+    track = Track([\"a\", \"b\", \"c\"])
+    print(track[-2:-1], track[slice(n - 5, None)])
+";
+    for (name, slice, bound, column) in [
+        ("start", "n - 5:", "n - 5", 17),
+        ("stop", "1:n - 4", "n - 4", 19),
+    ] {
+        let program = format!("{class}    print(track[{slice}])\n");
+        let report = panics(&format!("class-items-bound-{name}"), &program).unwrap();
+        assert_eq!(
+            report,
+            format!(
+                "panic: the bound `{bound}` is negative, and only a literal such as `-1` counts \
+                 from the end\n  --> main.byn:13:{column}\n"
+            )
+        );
+    }
+}
+
 /// A negative `__len__` panics, where Python raises `ValueError`, in `len(x)` and in a loop.
 #[test]
 fn a_negative_length_panics() {

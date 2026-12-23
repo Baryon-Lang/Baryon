@@ -48,7 +48,9 @@ impl<'db> Builder<'db> {
     }
 
     /// The range `node`, `1:3` or `::2`, as a `slice` into `place`: each part written, computed
-    /// from left to right, and `None` for each part left out.
+    /// from left to right, and `None` for each part left out. A computed `start` or `stop` that
+    /// is negative panics, as it does in the range of an array: only a literal counts from the
+    /// end, so the method that takes the `slice` can read a negative bound as one that does.
     pub(crate) fn slice_value(&mut self, place: Place, node: NodeId) {
         let ty = self.ty(node);
         let (int, absent) = (self.int_type(), Type::new(self.db, TypeKind::None));
@@ -57,6 +59,12 @@ impl<'db> Builder<'db> {
             .map(|role| {
                 if let Some(written) = self.tree.child(node, role) {
                     let value = self.operand_as(written, int);
+                    if role != Role::Step && self.signed_constant(written).is_none() {
+                        let bound = self.held(int, value, written);
+                        self.non_negative(bound, Check::NonNegativeBound, written);
+                        let value = Operand::Copy(Place::from(bound));
+                        return self.convert(value, int, part, written);
+                    }
                     return self.convert(value, int, part, written);
                 }
                 let left_out = Operand::Constant(Constant {
