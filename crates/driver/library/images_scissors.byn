@@ -5,8 +5,7 @@ Sources: Mortensen and Barrett, "Intelligent scissors for image composition" (SI
 the weights, and "Interactive segmentation with Intelligent Scissors" (Graphical Models and Image
 Processing 60, 1998), for the rest. A step from one pixel to the next costs little where the picture
 changes fast, where its second derivative changes sign, and where the step goes along the edge. The
-way is the cheapest one. How GIMP weighs these is not followed, since the author remembers parts of
-its code for it.
+way is the cheapest one.
 """
 
 from math import acos, hypot, pi, sqrt

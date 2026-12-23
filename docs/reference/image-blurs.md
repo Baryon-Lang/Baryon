@@ -133,7 +133,7 @@ are compared with what GIMP 3.2.2 makes of small pictures, and agree within 0.00
   the order.
 
 [Where each function comes from](../../crates/driver/tests/fixtures/gimp/sources.md) lists the
-published source or the measurement behind each. GIMP's source was not read.
+published source or the measurement behind each.
 
 ## Cost
 
