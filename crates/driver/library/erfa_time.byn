@@ -29,6 +29,9 @@ from erfa_common import D2PI, DAYSEC, DD2R, DJ00, DJM, DJM0, DJM77, ELB, ELG, TD
 from erfa_common import ErfaError, failure
 from erfa_fairhead import fairhead_number
 
+_BATCH: Final = 64  # the terms of `dtdb`'s series whose sines are computed in one loop
+_Terms = Fixed[f64, (64,)]  # one number for each of those terms
+
 _TT_MINUS_TAI: Final = 32.184 / 86400.0  # TT − TAI, in days
 _T77_DAYS: Final = 2400000.5 + 43144.0  # 1977 January 1, as a Julian date's whole part
 _T77_MJD: Final = 43144.0 + 32.184 / 86400.0  # 1977 January 1 00:00:32.184 TT, as an MJD
@@ -384,20 +387,45 @@ def _series(t: f64, first: int, last: int) -> f64:
     """The sum of the table's terms `first` down to `last`, each amplitude × sin(frequency × t
     + phase), from the smallest term up, in ERFA's order."""
     total = 0.0
-    j = first
-    while j >= last:
-        total += fairhead_number(3 * j) * sin(
-            fairhead_number(3 * j + 1) * t + fairhead_number(3 * j + 2)
-        )
-        j -= 1
+    amplitudes = _Terms.zeros()
+    angles = _Terms.zeros()
+    start = first
+    while start >= last:
+        count = min(start - last + 1, _BATCH)
+        for k in range(count):
+            j = 3 * (start - k)
+            amplitudes[k] = fairhead_number(j)
+            angles[k] = fairhead_number(j + 1) * t + fairhead_number(j + 2)
+        total = _add_sines(total, amplitudes, angles, count)
+        start -= _BATCH
     return total
 
 
 def _series_of(table: Array[f64, 1], t: f64, first: int, last: int) -> f64:
     """`_series` from `table`, a copy of the same table."""
     total = 0.0
-    j = first
-    while j >= last:
-        total += table[3 * j] * sin(table[3 * j + 1] * t + table[3 * j + 2])
-        j -= 1
+    amplitudes = _Terms.zeros()
+    angles = _Terms.zeros()
+    start = first
+    while start >= last:
+        count = min(start - last + 1, _BATCH)
+        for k in range(count):
+            j = 3 * (start - k)
+            amplitudes[k] = table[j]
+            angles[k] = table[j + 1] * t + table[j + 2]
+        total = _add_sines(total, amplitudes, angles, count)
+        start -= _BATCH
+    return total
+
+
+def _add_sines(start: f64, amplitudes: _Terms, angles: _Terms, count: int) -> f64:
+    """`start` plus amplitude × sin(angle) of the first `count` terms, added one by one in order.
+    The sines are a loop of their own, which the compiler runs eight at a time (roadmap
+    1.13.26)."""
+    sines = _Terms.zeros()
+    for k in range(count):
+        sines[k] = sin(angles[k])
+    total = start
+    for k in range(count):
+        total += amplitudes[k] * sines[k]
     return total

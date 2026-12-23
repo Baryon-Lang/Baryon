@@ -166,6 +166,7 @@ mod copies;
 mod debug;
 mod destructors;
 mod dict;
+mod eight_lanes;
 mod entry;
 mod errors;
 mod files;

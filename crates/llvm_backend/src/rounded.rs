@@ -8,7 +8,8 @@
 //!
 //! A sine and a cosine written with the same argument both come from
 //! `baryon_rt_sin_and_cos_f64`, which computes the two for less than the price of both. They are
-//! then the same call, which LLVM merges into one.
+//! then the same call, which LLVM merges into one. In a loop LLVM can vectorize they stay apart,
+//! since eight of each at once take less time still (the `eight_lanes` module).
 
 use crate::function::Function;
 use mir::{
@@ -33,7 +34,11 @@ impl<'db> Function<'_, '_, 'db> {
             _ => None,
         };
         let (symbol, result) = match part {
-            Some(_) if suffix == "f64" && self.takes_sine_and_cosine(arguments) => {
+            Some(_)
+                if suffix == "f64"
+                    && !self.lanes.apart(self.block)
+                    && self.takes_sine_and_cosine(arguments) =>
+            {
                 ("baryon_rt_sin_and_cos_f64".to_owned(), "{ double, double }")
             }
             _ => (format!("baryon_rt_{name}_{suffix}"), llvm),
@@ -45,7 +50,15 @@ impl<'db> Function<'_, '_, 'db> {
                 "declare {result} @{symbol}({parameters}) nounwind willreturn speculatable readnone"
             ),
         );
-        let call = self.emit(&format!("call {result} @{symbol}({})", values.join(", ")));
+        let lanes = if result == llvm {
+            self.in_lanes(name, suffix)
+        } else {
+            String::new()
+        };
+        let call = self.emit(&format!(
+            "call {result} @{symbol}({}){lanes}",
+            values.join(", ")
+        ));
         match part {
             Some(part) if result != llvm => {
                 self.emit(&format!("extractvalue {result} {call}, {part}"))

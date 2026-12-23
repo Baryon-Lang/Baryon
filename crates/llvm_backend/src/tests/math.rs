@@ -186,8 +186,9 @@ fn rounded_functions_are_called_in_the_runtime() {
     }
 }
 
-/// The sine and the cosine of one angle come from one function that computes both, and those of two
-/// angles from the functions for one.
+/// Outside a loop, the sine and the cosine of one angle come from one function that computes both,
+/// and those of two angles from the functions for one. In a loop they stay apart (the `eight_lanes`
+/// tests).
 #[test]
 fn a_sine_and_cosine_of_one_angle_are_computed_together() {
     let database = Database::default();

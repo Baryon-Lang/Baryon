@@ -5,6 +5,7 @@ use crate::Unsupported;
 use crate::constant_lists;
 use crate::constants::Constants;
 use crate::debug::UNWIND_TABLE;
+use crate::eight_lanes::Lanes;
 use crate::literal::wrap;
 use crate::ty::{Repr, Types};
 use mir::{BlockId, Body, LocalKind, Statement, StatementKind, Terminator, TerminatorKind};
@@ -77,7 +78,9 @@ pub(crate) struct Function<'f, 'a, 'db> {
     /// Which locals are lists [read in place](constant_lists) from constant data, by local.
     in_place: Vec<bool>,
     /// The block being written, whose arrays of unit stride `Body::unit_strides` lists.
-    block: BlockId,
+    pub(crate) block: BlockId,
+    /// The loops whose calls LLVM could compute eight at a time.
+    pub(crate) lanes: Lanes,
 }
 
 impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
@@ -113,6 +116,7 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
             ssa: ssa::Ssa::default(),
             in_place: Vec::new(),
             block: BlockId::new(0),
+            lanes: Lanes::new(body),
         }
     }
 
@@ -186,9 +190,10 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
         if let Some(scope) = &self.scope {
             let _ = write!(signature, " {UNWIND_TABLE} !dbg {scope}");
         }
-        // The loop metadata of each `simd` loop, by its header block, made at its first
-        // back edge.
-        let mut loops: BTreeMap<BlockId, String> = BTreeMap::new();
+        // Each jump to an earlier block, with where its line ends in the text, where a loop's
+        // metadata goes once every block is written.
+        let mut headers = Vec::new();
+        let mut ends = Vec::new();
         for (index, block) in body.blocks.iter().enumerate() {
             let id = BlockId::new(index);
             self.block = id;
@@ -202,23 +207,16 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
             }
             self.span = block.terminator.span;
             match block.terminator.kind {
-                // A jump back to a `simd` loop's header, from a block after it, is the loop's
-                // back edge, where LLVM reads the request to vectorize.
-                TerminatorKind::Goto(header)
-                    if header <= id && body.vectorized.contains(&header) =>
-                {
-                    let metadata = loops
-                        .entry(header)
-                        .or_insert_with(|| self.constants.vectorize());
-                    let metadata = metadata.clone();
-                    self.line(&format!(
-                        "br label %{}, !llvm.loop {metadata}",
-                        block_label(header)
-                    ));
+                TerminatorKind::Goto(header) if header <= id => {
+                    let jump = format!("br label %{}", block_label(header));
+                    headers.push(header);
+                    ends.push(self.code.len() + "  ".len() + jump.len());
+                    self.line(&jump);
                 }
                 _ => self.terminator(&block.terminator)?,
             }
         }
+        self.mark_loops(&headers, &ends);
         // The failure blocks pass values to the panic they report, so they are rewritten too.
         self.code.push_str(&self.failures);
         let code = self.ssa.finish(&self.code);
@@ -228,6 +226,28 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
             text.push_str(helper);
         }
         Ok(text)
+    }
+
+    /// Adds the loop metadata to the back edges among the jumps to an earlier block, to each of
+    /// `headers` from a line that ends at the same position of `ends` in the text: a back edge is where LLVM reads the request to
+    /// vectorize a `simd` loop, or to run one eight iterations to a step (the `eight_lanes`
+    /// module). Each loop has one node, whatever the number of its back edges.
+    fn mark_loops(&mut self, headers: &[BlockId], ends: &[usize]) {
+        let mut nodes: BTreeMap<BlockId, String> = BTreeMap::new();
+        for &header in headers {
+            let simd = self.body.vectorized.contains(&header);
+            let eight = self.lanes.wanted.contains(&header);
+            if simd || eight {
+                nodes
+                    .entry(header)
+                    .or_insert_with(|| self.constants.vectorize(simd, eight));
+            }
+        }
+        for (header, &end) in headers.iter().zip(ends).rev() {
+            if let Some(node) = nodes.get(header) {
+                self.code.insert_str(end, &format!(", !llvm.loop {node}"));
+            }
+        }
     }
 
     /// Writes one statement.

@@ -9,6 +9,7 @@ mod bytes;
 mod copies;
 mod debug;
 mod dicts;
+mod eight_lanes;
 mod errors;
 mod files;
 mod lists;

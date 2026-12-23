@@ -292,6 +292,34 @@ slowest when they come in random order. A processor without fused multiply-add, 
 before about 2013, takes up to twice as long again. The algorithms and every measurement are in the
 [study](../design/correctly-rounded-maths-study.md).
 
+### In loops
+
+A loop that takes `exp`, `sin` or `cos` of an `f64`, and calls nothing but mathematical functions,
+runs eight iterations at a time in a release build (`baryon build --release`):
+
+```python
+import math
+
+
+def gaussian(x: Array[f64, 1], center: f64, width: f64) -> Array[f64, 1]:
+    y = Array.zeros(len(x), f64)
+    for i in range(len(x)):
+        z = (x[i] - center) / width
+        y[i] = math.exp(-0.5 * z * z)
+    return y
+```
+
+Nothing needs to be asked for, `simd` included, and no result shows it: the eight results have the
+bits of eight calls, and a sum still adds in the order of the loop. On one core of a 2.3 GHz Xeon
+an `exp` takes 1.5 nanoseconds in such a loop and 4.3 outside one, a `sin` or a `cos` 2.5 and 7.4.
+On an x86-64 processor without AVX2 and fused multiply-add, those from before 2013, the loop takes
+as long as the calls.
+
+LLVM, the compiler behind Baryon, runs a loop that way when each iteration does not need the one
+before it. One that ends early, with `break` or a `raise`, is run one iteration at a time. When only
+the mathematics matters, move it to a loop of its own that writes to an array, and read the array
+in the loop that ends early.
+
 ### Exact sums
 
 `fsum(values)` adds a `list[f64]` or an `Array[f64, 1]` as if with infinite precision and rounds
